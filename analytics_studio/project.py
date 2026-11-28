@@ -15,7 +15,7 @@ from uuid import uuid4
 
 
 FORMAT_ID = "com.analytics-studio.project"
-FORMAT_VERSION = 85
+FORMAT_VERSION = 86
 MAX_M_SCRIPT_LENGTH = 32_000
 # Large-data store settings on a csv/parquet source (format v85). Local copies:
 # importing analytics_studio.store here would create an import cycle.
@@ -26,9 +26,25 @@ STORE_REQUIRED_KEYS = (
     "table", "row_count", "headers", "physical_types", "source_id",
     "data_file", "fingerprint", "generation", "duckdb_version",
 )
-STORE_OPTIONAL_KEYS = ("column_types", "notices", "source_arrow_types")
+STORE_OPTIONAL_KEYS = ("column_types", "notices", "source_arrow_types", "derived")
 STORE_ALLOWED_KEYS = frozenset(STORE_REQUIRED_KEYS + STORE_OPTIONAL_KEYS)
 STORE_FINGERPRINT_KEYS = ("size", "mtime_ns", "head_tail_sha256")
+# Derived-table record on a csv store source (format v86). The op names and fields are a local
+# copy of analytics_studio.store.pq_plan (importing the store here would create an import cycle);
+# a test compares this copy with the engine's table.
+STORE_DERIVED_KEYS = frozenset(
+    ("raw_table", "raw_headers", "raw_physical_types", "raw_row_count", "steps")
+)
+STORE_DERIVED_STEP_FIELDS: dict[str, frozenset[str]] = {
+    "rename_column": frozenset(("op", "column", "new_name")),
+    "remove_column": frozenset(("op", "column")),
+    "keep_columns": frozenset(("op", "columns")),
+    "reorder_columns": frozenset(("op", "columns")),
+    "duplicate_column": frozenset(("op", "column", "new_name")),
+    "keep_top_rows": frozenset(("op", "count")),
+    "remove_top_rows": frozenset(("op", "count")),
+}
+STORE_DERIVED_MAX_STEP_COUNT = 100_000
 REPORT_THEMES = {
     "Default": {"primary": "#0078D4", "secondary": "#107C71"},
     "Executive": {"primary": "#00188F", "secondary": "#252423"},
@@ -372,6 +388,9 @@ def _validate_store_source(source: dict[str, Any]) -> None:
         ):
             raise fail("need source_arrow_types to be a text list with one entry per header.")
 
+    if "derived" in store:
+        _validate_store_derived(source, store, fail)
+
     # The rows live in the store file, so the saved source must not carry rows or steps.
     if "rows" in source:
         raise ProjectFileError(
@@ -385,6 +404,73 @@ def _validate_store_source(source: dict[str, Any]) -> None:
         raise ProjectFileError(
             f"A store-backed data source needs a non-empty 'path' field ({source_id!r})."
         )
+
+
+def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail: Any) -> None:
+    """Validate store.derived: the raw imported table and the steps that built store.table (v86)."""
+    if source.get("kind") != "csv":
+        raise fail("can only record derived tables for a CSV source.")
+    derived = store["derived"]
+    if not isinstance(derived, dict):
+        raise fail("need derived to be a JSON object.")
+    for key in derived:
+        if key not in STORE_DERIVED_KEYS:
+            raise fail(f"contain an unknown derived key {key!r}.")
+    for key in sorted(STORE_DERIVED_KEYS):
+        if key not in derived:
+            raise fail(f"need the derived {key!r} field.")
+
+    raw_table = derived["raw_table"]
+    if (
+        not isinstance(raw_table, str)
+        or not raw_table.strip()
+        or raw_table.startswith("__")
+        or any(ord(char) < 32 or ord(char) == 127 for char in raw_table)
+    ):
+        raise fail("need derived raw_table to be a valid store table name.")
+    if _ascii_fold(raw_table) == _ascii_fold(store["table"]):
+        raise fail("need derived raw_table to differ from the table name.")
+
+    raw_headers = derived["raw_headers"]
+    if not isinstance(raw_headers, list) or len(raw_headers) > STORE_MAX_HEADERS:
+        raise fail(f"need derived raw_headers to be a list of at most {STORE_MAX_HEADERS} names.")
+    if any(not isinstance(header, str) or not header.strip() for header in raw_headers):
+        raise fail("need every derived raw header to be a non-empty text name.")
+    if len({_ascii_fold(header) for header in raw_headers}) != len(raw_headers):
+        raise fail("need unique derived raw header names; names that differ only by ASCII letter case are the same name.")
+    raw_types = derived["raw_physical_types"]
+    if not isinstance(raw_types, list) or len(raw_types) != len(raw_headers):
+        raise fail("need derived raw_physical_types with one entry per raw header.")
+    if any(item not in STORE_PHYSICAL_TYPES for item in raw_types):
+        raise fail(f"need derived raw_physical_types from {', '.join(STORE_PHYSICAL_TYPES)}.")
+    if not _is_whole_number(derived["raw_row_count"], 0):
+        raise fail("need a derived raw_row_count that is a whole number of at least 0.")
+
+    steps = derived["steps"]
+    if not isinstance(steps, list) or not steps:
+        raise fail("need derived steps to be a non-empty list.")
+    for position, step in enumerate(steps, start=1):
+        if not isinstance(step, dict):
+            raise fail(f"need derived step {position} to be a JSON object.")
+        op = step.get("op")
+        if not isinstance(op, str) or op not in STORE_DERIVED_STEP_FIELDS:
+            raise fail(f"contain a derived step {position} with an unsupported operation.")
+        if set(step) != STORE_DERIVED_STEP_FIELDS[op]:
+            raise fail(f"contain a derived step {position} with missing or unsupported fields for {op}.")
+        for field in ("column", "new_name"):
+            if field in step and (not isinstance(step[field], str) or not step[field].strip()):
+                raise fail(f"need derived step {position} {field} to be a non-empty text name.")
+        if "columns" in step and (
+            not isinstance(step["columns"], list)
+            or any(not isinstance(item, str) or not item.strip() for item in step["columns"])
+        ):
+            raise fail(f"need derived step {position} columns to be a list of non-empty text names.")
+        if "count" in step and not (
+            _is_whole_number(step["count"], 0) and step["count"] <= STORE_DERIVED_MAX_STEP_COUNT
+        ):
+            raise fail(
+                f"need derived step {position} count to be a whole number from 0 to {STORE_DERIVED_MAX_STEP_COUNT:,}."
+            )
 
 
 def validate_project(value: Any) -> dict[str, Any]:
@@ -572,6 +658,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v83_to_v84(value)
         elif version == 84:
             value = _migrate_v84_to_v85(value)
+        elif version == 85:
+            value = _migrate_v85_to_v86(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -2343,4 +2431,14 @@ def _migrate_v84_to_v85(value: dict[str, Any]) -> dict[str, Any]:
     """
     migrated = deepcopy(value)
     migrated["format_version"] = 85
+    return migrated
+
+
+def _migrate_v85_to_v86(value: dict[str, Any]) -> dict[str, Any]:
+    """Format v86 adds the optional store.derived record on csv store sources.
+
+    Nothing existing changes: a v85 project has no derived key, so only the version moves.
+    """
+    migrated = deepcopy(value)
+    migrated["format_version"] = 86
     return migrated
