@@ -258,10 +258,11 @@ def test_f3_step_with_bad_fields_keeps_the_field_error() -> None:
 COND_ERR_TABLE = _tab(["a", "b"], [["1", "x"], ["zz", "y"], ["2", "x"], ["3", "y"], ["4", "x"], ["5", "y"]])
 
 
-def _cond(clause_column: str, output: str = "Y", output_kind: str = "value", else_value: str = "N", else_kind: str = "value") -> dict:
-    clause = {"column": clause_column, "operator": "equals", "test_value": "x" if clause_column == "b" else "1",
-              "test_value_kind": "value", "output": output, "output_kind": output_kind}
-    return {"op": "conditional_column", "name": "c", "clauses": [clause], "else_value": else_value, "else_kind": else_kind}
+def _cond(clause_column: str, test_value: str = "1", test_kind: str = "value", output: str = "Y", output_kind: str = "value",
+          else_value: str = "N", else_kind: str = "value", operator: str = "equals", name: str = "c") -> dict:
+    clause = {"column": clause_column, "operator": operator, "test_value": test_value,
+              "test_value_kind": test_kind, "output": output, "output_kind": output_kind}
+    return {"op": "conditional_column", "name": name, "clauses": [clause], "else_value": else_value, "else_kind": else_kind}
 
 
 def test_f3_error_cells_split_merge_conditional_are_refused_by_name() -> None:
@@ -274,14 +275,39 @@ def test_f3_error_cells_split_merge_conditional_are_refused_by_name() -> None:
         "split_each_delimiter": {"op": "split_column_by_each_delimiter", "column": "a", "delimiter": "-"},
         "merge": {"op": "merge_columns", "columns": ["a", "b"], "separator": "-", "new_name": "m"},
         "cond_clause_column": _cond("a"),
-        "cond_output_column": _cond("b", output="a", output_kind="column"),
-        "cond_else_column": _cond("b", else_value="a", else_kind="column"),
+        # the clause reads the error column as its comparison value (kills the mutant that drops column-kind test values)
+        "cond_test_value_column": _cond("b", test_value="a", test_kind="column"),
     }
     for name, step in cases.items():
         item = _seq(f"f3_err_{name}", [_convert("a", "whole_number"), step])
         row = _by_id(_run_items(COND_ERR_TABLE, [item]), item["id"])
         assert row["status"] == "refused", (name, row)
         assert "error cells" in row["refusal_reason"], (name, row)
+
+
+def test_f3_conditional_that_only_copies_the_error_column_runs() -> None:
+    """A conditional column whose output or else value is the error column only copies the cell (no comparison reads
+    it): the engine copies the error cell, the store copies its text, and they match (measured), including for the
+    row that holds the error cell (b == y)."""
+    copy_output = _cond("b", test_value="y", output="a", output_kind="column")
+    copy_else = _cond("b", test_value="x", else_value="a", else_kind="column")
+    for name, step in {"output": copy_output, "else": copy_else}.items():
+        _assert_ran_same(COND_ERR_TABLE, _seq(f"f3_copy_{name}", [_convert("a", "whole_number"), step]))
+
+
+def test_f3_step_validation_beats_the_error_cell_refusal() -> None:
+    """The engine validates the step before it runs: with an error cell in the column, a step that is invalid raises
+    its own error and the tool must mirror that text, not refuse by name."""
+    cases = {
+        "cond_missing_column": (_cond("a", output="nope", output_kind="column"), "Conditional column refers to missing column 'nope'."),
+        "cond_existing_name": (_cond("a", name="b"), "Column 'b' already exists."),
+        "cond_bad_operator": (_cond("a", operator="bogus"), "has an unsupported operator."),
+        "split_bad_fields": ({"op": "split_column", "column": "a", "delimiter": "", "parts": 2}, "has missing or unsupported fields."),
+        "merge_long_separator": ({"op": "merge_columns", "columns": ["a", "b"], "separator": "x" * 32768, "new_name": "m"}, MC_LONG),
+        "merge_missing_column": ({"op": "merge_columns", "columns": ["a", "nope"], "separator": "-", "new_name": "m"}, "Column 'nope' does not exist."),
+    }
+    for name, (step, engine_text) in cases.items():
+        _assert_engine_error_matched(COND_ERR_TABLE, _seq(f"f3_val_{name}", [_convert("a", "whole_number"), step]), engine_text)
 
 
 def test_f3_text_or_any_column_holding_error_prefix_text_runs() -> None:
@@ -291,6 +317,50 @@ def test_f3_text_or_any_column_holding_error_prefix_text_runs() -> None:
     for kind in ("text", "any"):
         _assert_ran_same(t, _seq(f"f3_raw_split_{kind}", [_convert("a", kind), {"op": "split_column", "column": "a", "delimiter": "-"}]))
         _assert_ran_same(t, _seq(f"f3_raw_merge_{kind}", [_convert("a", kind), {"op": "merge_columns", "columns": ["a", "b"], "separator": "-", "new_name": "m"}]))
+
+
+def test_f3_type_error_comes_last_after_every_step_error() -> None:
+    """The engine raises "requires a text-typed column" only after it has run every step, so the data error of the same
+    step and the validation or data error of any later step come first; the tool must mirror those texts."""
+    lower = {"op": "lowercase_text", "column": "a"}
+    missing_rename = {"op": "rename_column", "column": "zz", "new_name": "q"}
+    t = _tab(["a", "b"], [["12", "x"], ["34", "y"], ["56", "z"], ["78", "w"], ["90", "v"], ["13", "u"]])
+    # a later step's own error (missing column)
+    _assert_engine_error_matched(t, _seq("t_later_missing", [_convert("a", "whole_number"), lower, missing_rename]), "Column 'zz' does not exist.")
+    # the same step's data error (delimiter absent from every cell), for the two extract steps and two types
+    by_delim = {"op": "extract_text_by_delimiter", "column": "a", "delimiter": "#", "side": "before", "occurrence": 0}
+    between = {"op": "extract_text_between_delimiters", "column": "a", "start_delimiter": "(", "end_delimiter": ")", "start_occurrence": 0, "end_occurrence": 0}
+    for kind in ("whole_number", "decimal_number"):
+        _assert_engine_error_matched(t, _seq(f"t_data_by_{kind}", [_convert("a", kind), by_delim]), "Could not find zero-based delimiter occurrence 0")
+        _assert_engine_error_matched(t, _seq(f"t_data_between_{kind}", [_convert("a", kind), between]), "Could not find start delimiter occurrence 0")
+    dates = _tab(["a", "b"], [["2024-01-02", "x"], ["2024-03-04", "y"], ["2024-05-06", "z"], ["2024-07-08", "w"], ["2024-09-10", "v"], ["2024-11-12", "u"]])
+    _assert_engine_error_matched(dates, _seq("t_data_date", [_convert("a", "date"), by_delim]), "Could not find zero-based delimiter occurrence 0")
+    # control: with no step error anywhere the type error is the engine's answer, also when a later step is refused by name
+    _assert_engine_error_matched(t, _seq("t_plain", [_convert("a", "whole_number"), lower, {"op": "lowercase_text", "column": "b"}]), F3_TEXT_STEPS["lowercase_text"][1])
+    # a later step that is refused by name (the store cannot mirror it) while the engine succeeds there: the type error
+    # still comes last. An error-cell column read after the text step is one such step.
+    err = _tab(["a", "b", "c"], [["1", "x", "5"], ["zz", "y", "6"], ["2", "x", "7"], ["3", "y", "8"], ["4", "x", "9"], ["5", "y", "1"]])
+    lower_c = {"op": "lowercase_text", "column": "c"}
+    split = {"op": "split_column", "column": "a", "delimiter": "-"}
+    _assert_engine_error_matched(err, _seq("t_later_error_cells", [_convert("a", "whole_number"), _convert("c", "whole_number"), lower_c, split]), F3_TEXT_STEPS["lowercase_text"][1])
+    named = {"op": "add_custom_column", "name": "c", "expression": "1"}
+    _assert_engine_error_matched(t, _seq("t_later_named", [_convert("a", "whole_number"), lower, named]), F3_TEXT_STEPS["lowercase_text"][1])
+
+
+def test_f3_text_step_after_a_convert_refused_by_name_keeps_the_type_error() -> None:
+    """A convert the store cannot mirror (a date cell the tool refuses by name) hides the later steps from the tool, but
+    the engine still raises the type error at the end: the tool reads the type through convert, rename and duplicate
+    steps and answers with the engine's text."""
+    dates = _tab(["a", "b"], [["2024-01-02", "x"], ["zz(q)-", "y"], ["2024-03-04", "z"], ["2024-05-06", "w"], ["2024-07-08", "v"], ["2024-09-10", "u"]])
+    step = {"op": "lowercase_text", "column": "a"}
+    convert_row = _by_id(_run_items(dates, [_seq("t_conv_only", [_convert("a", "date")])]), "t_conv_only")
+    assert convert_row["status"] == "refused", convert_row  # the convert alone is refused by name (engine succeeds)
+    _assert_engine_error_matched(dates, _seq("t_named_convert", [_convert("a", "date"), step]), F3_TEXT_STEPS["lowercase_text"][1])
+    # a text step with bad fields after the refused convert: the engine validates the fields first
+    bad_fields = {"op": "lowercase_text", "column": "a", "bogus": "1"}
+    _assert_engine_error_matched(dates, _seq("t_named_bad_fields", [_convert("a", "date"), bad_fields]), "has missing or unsupported fields.")
+    rename = {"op": "rename_column", "column": "a", "new_name": "c"}
+    _assert_engine_error_matched(dates, _seq("t_named_rename", [_convert("a", "date"), rename, {"op": "lowercase_text", "column": "c"}]), F3_TEXT_STEPS["lowercase_text"][1])
 
 
 # ------------------------------------------------------------------ Part 1: F4 Named refusal reporting

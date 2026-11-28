@@ -3591,8 +3591,10 @@ def _text_type_requirement_refusal(op: str, column: Any, types: dict[str, str]) 
 
 
 def _error_cell_step_columns(step: dict[str, Any]) -> list[str]:
-    """The column names a split, merge or conditional step reads: `column`, `columns`, and for a conditional
-    column every clause column, every column-kind test value or output, and a column-kind else value."""
+    """The column names a split, merge or conditional step reads as values to compare or cut: `column`, `columns`,
+    and for a conditional column every clause column and every column-kind test value. A column that a conditional
+    column only copies (a column-kind output or else value) is not read: the engine copies the error cell and the
+    store copies its text, the same (measured)."""
     names: list[str] = []
     column = step.get("column")
     if isinstance(column, str):
@@ -3604,13 +3606,39 @@ def _error_cell_step_columns(step: dict[str, Any]) -> list[str]:
         for clause in step.get("clauses") if isinstance(step.get("clauses"), list) else []:
             if not isinstance(clause, dict):
                 continue
-            for key, kind_key in (("column", None), ("test_value", "test_value_kind"), ("output", "output_kind")):
+            for key, kind_key in (("column", None), ("test_value", "test_value_kind")):
                 value = clause.get(key)
                 if isinstance(value, str) and (kind_key is None or str(clause.get(kind_key)).strip() == "column"):
                     names.append(value.strip())
-        if str(step.get("else_kind")).strip() == "column" and isinstance(step.get("else_value"), str):
-            names.append(step["else_value"].strip())
     return list(dict.fromkeys(names))
+
+
+def _static_text_refusal(steps: list[dict[str, Any]], types: dict[str, str]) -> Refusal | None:
+    """The type refusal of a text step after a step the tool could not map (it refused it by name).
+
+    The engine runs the refused step fine and raises the type error at the end, unless another step raises first
+    (then the status is a loud mismatch, as it was before). Types are followed only through convert, rename, duplicate
+    and index steps; any other step makes the headers unknown and the scan stops."""
+    types = dict(types)
+    for step in steps:
+        op = step.get("op")
+        shape_refusal = _d0h_shape_refusal(step)
+        if shape_refusal is not None:
+            return shape_refusal  # the engine validates the fields of every step before it runs the first
+        text_refusal = _text_type_requirement_refusal(op, step.get("column"), types)
+        if text_refusal is not None:
+            return text_refusal
+        if op in {"convert_type", "convert_type_using_locale"} and isinstance(step.get("column"), str) and isinstance(step.get("type"), str):
+            types[step["column"]] = step["type"]
+        elif op in {"rename_column", "duplicate_column"} and step.get("column") in types and isinstance(step.get("new_name"), str):
+            types[step["new_name"]] = types[step["column"]]
+            if op == "rename_column":
+                del types[step["column"]]
+        elif op == "add_index_column" and isinstance(step.get("new_name"), str):
+            types[step["new_name"]] = "whole_number"
+        elif op not in TEXT_STEP_DISPLAY_NAMES:
+            return None
+    return None
 
 
 def generate_sequence_sql(
@@ -3634,26 +3662,18 @@ def generate_sequence_sql(
     result: tuple[str, list[str]] | Refusal | str = Refusal("An empty step sequence cannot run.")
     seq_col_types: dict[str, str] = {}
     last_unpivot: tuple[dict[str, Any], dict[str, str]] | None = None
+    held_text_refusal: Refusal | None = None
     for index, step in enumerate(steps):
         step_op = step.get("op", "")
         target_col = step.get("column")
         prev_convert = steps[index - 1] if index and steps[index - 1].get("op") == "convert_type" else None
-        # F3 check 1: the engine's type tracking (`column_types_after_steps`) raises for a text step on a column whose
-        # tracked type is anything but text, `any` included; the tool mirrors the engine's text exactly.
-        # The engine validates every step's fields before it tracks types, so a step with bad fields keeps the field error.
-        text_refusal = _text_type_requirement_refusal(step_op, target_col, seq_col_types) if _d0h_shape_refusal(step) is None else None
-        if text_refusal is not None:
-            return text_refusal
-        # F3 check 2: error cells ("Error: ..." text) in a converted column that a split, merge or conditional step reads.
-        # The refusal is only for a column whose tracked type is neither text nor any: a text or any column holds the
-        # plain text "Error: raw" as a value, and the engine runs on it like the store does.
-        if step_op in ERROR_CELL_STEP_OPS:
-            for tc in _error_cell_step_columns(step):
-                if tc in seq_col_types and tc in current_headers and canonical_column_type(seq_col_types[tc]) not in {"text", "any"}:
-                    quoted = tc.replace('"', '""')
-                    cells = store.execute(f'SELECT "{quoted}" FROM "{current_name}"')
-                    if any(r[0] is not None and str(r[0]).startswith(CONVERT_ERROR_PREFIX) for r in cells):
-                        return Refusal(f"Cannot run {step_op} on column {tc!r} containing error cells after convert_type.")
+        # F3 check 1: the engine raises "requires a text-typed column" only once, after it has run every step
+        # (`column_types_after_steps`, called at the end of `apply_transformations`), and it validates every step's fields
+        # before it runs any. So the type refusal is held: the same step's own data error, and every later step's
+        # error that the tool mirrors with the engine's text, win over it (a step with bad fields returns its field error
+        # from the step mapper below, before the held refusal).
+        if held_text_refusal is None:
+            held_text_refusal = _text_type_requirement_refusal(step_op, target_col, seq_col_types)
         # D1e: the step right after a convert_type sees that convert (its error cells are the "Error: " text).
         step_item = {
             "id": item["id"],
@@ -3674,10 +3694,23 @@ def generate_sequence_sql(
             overrides=overrides, col_meta=current_meta, store=store,
         )
         if isinstance(result, Refusal):
-            return result
+            if result.expected_error is not None:
+                return result  # the engine's own error at this step comes before the type error at the end
+            return held_text_refusal or _static_text_refusal(steps[index:], seq_col_types) or result
+        # F3 check 2: error cells ("Error: ..." text) in a converted column that a split, merge or conditional step reads.
+        # It comes after the step's own validation (the engine's error wins) and is only for a column whose tracked type
+        # is neither text nor any: a text or any column holds the plain text "Error: raw" as a value, and the engine runs
+        # on it like the store does.
+        if step_op in ERROR_CELL_STEP_OPS:
+            for tc in _error_cell_step_columns(step):
+                if tc in seq_col_types and tc in current_headers and canonical_column_type(seq_col_types[tc]) not in {"text", "any"}:
+                    quoted = tc.replace('"', '""')
+                    cells = store.execute(f'SELECT "{quoted}" FROM "{current_name}"')
+                    if any(r[0] is not None and str(r[0]).startswith(CONVERT_ERROR_PREFIX) for r in cells):
+                        return held_text_refusal or Refusal(f"Cannot run {step_op} on column {tc!r} containing error cells after convert_type.")
         sql, out_headers = result
         if index == len(steps) - 1:
-            return result
+            return held_text_refusal or result
         derived = f"{item['id']}_step{index + 1}"
         try:
             out_rows = store.execute(sql)
