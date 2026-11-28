@@ -502,9 +502,18 @@ class ProjectStore:
         self._run_cancel_hooks()
 
     @property
-    def commit_pending(self) -> bool:
+    def is_commit_pending(self) -> bool:
         with self._lock:
             return self._commit_pending
+
+    @contextmanager
+    def commit_pending(self) -> Iterator[None]:
+        """Set the commit-pending flag for the body; always clear it (and notify) when the body ends or raises."""
+        self.set_commit_pending(True)
+        try:
+            yield
+        finally:
+            self.set_commit_pending(False)
 
     def set_commit_pending(self, pending: bool) -> None:
         """Set or clear the commit-pending flag. While set, new read leases refuse with StoreBusyError."""

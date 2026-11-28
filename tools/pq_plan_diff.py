@@ -1,16 +1,38 @@
+"""Proof tool for the store-side Power Query plan (analytics_studio/store/pq_plan.py).
+
+For random tables and random step variants it compares the engine (`apply_transformations`, the
+reference) with the table the store really builds (`create_table_as_select`), cell by cell.
+
+Status of one variant:
+  same               engine succeeded, the store table has the same headers, row count, cell text, dense __rn
+  refused            engine succeeded, the plan refused BY NAME (no engine text claimed): allowed, never a wrong value
+  engine-error-same  engine raised, the plan refused carrying exactly the engine's text
+  differs / crash    anything else (the tool exits non-zero)
+
+Rules enforced here:
+  * engine raised -> the plan MUST carry the engine's text (a named refusal there is `differs`)
+  * engine succeeded -> the plan may refuse by name, but never claim an engine error
+  * floor: every op needs at least --floor `same` per run size, else exit non-zero (a plan that refuses
+    everything cannot pass). Why 3: with the default 300 iterations an op sees hundreds of variants per
+    run size and a large share are `same`; 3 is far below that yet not 0, so one lucky variant cannot
+    hide a plan that refuses nearly everything.
+"""
+
 from __future__ import annotations
 
 import argparse
+import collections
+import copy
 import csv
-from pathlib import Path
 import random
 import shutil
 import sys
 import tempfile
 import time
+from pathlib import Path
 from typing import Any
 
-from analytics_studio.file_import import parse_file
+from analytics_studio.file_import import ImportCandidate, parse_file
 from analytics_studio.store import DuckStore, import_csv_to_store
 from analytics_studio.store import pq_plan
 from analytics_studio.transformations import apply_transformations
@@ -25,339 +47,472 @@ OPS = [
     "remove_top_rows",
 ]
 
+STATUSES = ["same", "refused", "engine-error-same", "differs", "crash"]
 
-def make_random_csv(csv_path: Path, rows: int, seed: int) -> list[str]:
-    """Generate a random CSV file with diverse cell contents and return its headers."""
-    rnd = random.Random(seed)
-    headers = ["id", "name", "category", "notes", "amount", "code"]
-    words = ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta"]
-    special_chars = ["", " ", "  ", "padded ", " quoted \"value\" ", "unicode \u00e9\u00e0\u00fc", "123", "0"]
+# Header fragments: plain, unicode, case pairs (E-acute / e-acute), quotes, reserved prefix, control chars.
+# The store import refuses the control-character, "__" and case-duplicate ones; the tool counts that and
+# still runs the plan against the engine for them (plan-only, no table).
+HDR_FRAGS = [
+    "id", "name", "amt", "Date", "Col", "COL", "col", "select", "from", "1", "0", "-", "A", "a", "B", "b",
+    "x y", "q\"q", "a,b", "a;b", "'q'", "é", "É", "ü", "日本", "İ", "ß", "SS",
+    "__x", "__rn", "a\nb", "a\tb", "a\x01b", "a\x00b", "a\x7fb", "a\u0085b", "a b", " pad ", "", "  ",
+    "y" * 60,
+]
 
-    with open(csv_path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.writer(f)
-        writer.writerow(headers)
-        for i in range(rows):
-            row = [
-                str(i),
-                rnd.choice(words) + " " + rnd.choice(special_chars),
-                rnd.choice(words),
-                rnd.choice(special_chars),
-                str(rnd.randint(0, 100000)),
-                f"code_{rnd.randint(10, 99)}",
-            ]
-            writer.writerow(row)
-    return headers
+CLEAN_FRAGS = ["a", "b", "Q", "é", "É", "x y", "q\"q", "日本"]
 
+CELLS = [
+    "", "x", " pad ", "é", "q\"q", "a,b", "multi\nline", "0", "-1", "1.50", "N/A", "y" * 200, "  ",
+    "日本", "'", "\"", "a\"b\"c", "line1\nline2\nline3", "É", "__rn", "NULL", "1e3", "007",
+]
 
-def generate_step_variants(headers: list[str], row_count: int, seed: int) -> list[tuple[str, dict[str, Any]]]:
-    """Generate step variants for testing all 7 ops covering happy paths, engine errors, and header traps."""
-    variants: list[tuple[str, dict[str, Any]]] = []
+NEWN = [
+    "n", "N", "__rn", "__x", "x\ny", "x\ty", "x\x01y", "x\x00y", "x\x7fy", "", "  ", " padded ", "é",
+    "É", "q\"q", "select", "a b", "A", "a", "b", "c", "y" * 300, "x" * 50, " z", 7, None, True,
+    "Column 2", "日本", "İ", "ß", "SS", ["a"], 1.5,
+]
 
-    # 1. rename_column
-    h0 = headers[0] if headers else "id"
-    h1 = headers[1] if len(headers) > 1 else "name"
-    # Happy paths
-    variants.append(("rename_column", {"op": "rename_column", "column": h0, "new_name": "renamed_id"}))
-    variants.append(("rename_column", {"op": "rename_column", "column": h1, "new_name": " padded_name "}))
-    variants.append(("rename_column", {"op": "rename_column", "column": h0, "new_name": h0}))  # rename to self
-    variants.append(("rename_column", {"op": "rename_column", "column": h0, "new_name": 'q"q'}))  # double quote in name
-    variants.append(("rename_column", {"op": "rename_column", "column": h0, "new_name": "\u00e9_unicode"}))
-    # Engine errors
-    variants.append(("rename_column", {"op": "rename_column", "column": "missing_col", "new_name": "x"}))
-    variants.append(("rename_column", {"op": "rename_column", "column": h0, "new_name": h1}))  # duplicate exact name
-    variants.append(("rename_column", {"op": "rename_column", "column": h0, "new_name": ""}))
-    variants.append(("rename_column", {"op": "rename_column", "column": h0, "new_name": "   "}))
-    # Header traps (store refusals)
-    variants.append(("rename_column", {"op": "rename_column", "column": h0, "new_name": h1.upper()}))  # case-variant of other
-    variants.append(("rename_column", {"op": "rename_column", "column": h0, "new_name": "__rn"}))
-    variants.append(("rename_column", {"op": "rename_column", "column": h0, "new_name": "__internal"}))
-    variants.append(("rename_column", {"op": "rename_column", "column": h0, "new_name": "newline\ncol"}))
-    variants.append(("rename_column", {"op": "rename_column", "column": h0, "new_name": "tab\tcol"}))
-    variants.append(("rename_column", {"op": "rename_column", "column": h0, "new_name": "ctrl\x01col"}))
-    variants.append(("rename_column", {"op": "rename_column", "column": h0, "new_name": "nul\x00col"}))
-
-    # 2. remove_column
-    variants.append(("remove_column", {"op": "remove_column", "column": h0}))
-    variants.append(("remove_column", {"op": "remove_column", "column": "non_existent_column"}))
-
-    # 3. duplicate_column
-    variants.append(("duplicate_column", {"op": "duplicate_column", "column": h0, "new_name": "dup_h0"}))
-    variants.append(("duplicate_column", {"op": "duplicate_column", "column": h1, "new_name": " padded_dup "}))
-    variants.append(("duplicate_column", {"op": "duplicate_column", "column": "non_existent_column", "new_name": "dup"}))
-    variants.append(("duplicate_column", {"op": "duplicate_column", "column": h0, "new_name": h1}))  # duplicate exact exists
-    variants.append(("duplicate_column", {"op": "duplicate_column", "column": h0, "new_name": h0}))  # duplicate to self exists
-    variants.append(("duplicate_column", {"op": "duplicate_column", "column": h0, "new_name": ""}))
-    variants.append(("duplicate_column", {"op": "duplicate_column", "column": h0, "new_name": "  "}))
-    variants.append(("duplicate_column", {"op": "duplicate_column", "column": h0, "new_name": h0.upper()}))  # case variant of self
-    variants.append(("duplicate_column", {"op": "duplicate_column", "column": h0, "new_name": h1.upper()}))  # case variant of other
-    variants.append(("duplicate_column", {"op": "duplicate_column", "column": h0, "new_name": "__rn"}))
-    variants.append(("duplicate_column", {"op": "duplicate_column", "column": h0, "new_name": "__dup"}))
-    variants.append(("duplicate_column", {"op": "duplicate_column", "column": h0, "new_name": "ctrl\x01dup"}))
-
-    # 4. keep_columns
-    if len(headers) >= 3:
-        variants.append(("keep_columns", {"op": "keep_columns", "columns": [headers[2], headers[0]]}))  # reverse source order
-        variants.append(("keep_columns", {"op": "keep_columns", "columns": [headers[1]]}))
-    variants.append(("keep_columns", {"op": "keep_columns", "columns": [h0, "non_existent_col"]}))
-    variants.append(("keep_columns", {"op": "keep_columns", "columns": [h0, h0]}))  # duplicate in list
-    variants.append(("keep_columns", {"op": "keep_columns", "columns": []}))
-
-    # 5. reorder_columns
-    if len(headers) >= 3:
-        variants.append(("reorder_columns", {"op": "reorder_columns", "columns": [headers[2], headers[0]]}))
-        variants.append(("reorder_columns", {"op": "reorder_columns", "columns": [headers[1]]}))  # single / partial
-    variants.append(("reorder_columns", {"op": "reorder_columns", "columns": [h0, "non_existent_col"]}))
-    variants.append(("reorder_columns", {"op": "reorder_columns", "columns": [h0, h0]}))  # duplicate in list
-    variants.append(("reorder_columns", {"op": "reorder_columns", "columns": []}))
-
-    # 6. keep_top_rows
-    variants.append(("keep_top_rows", {"op": "keep_top_rows", "count": min(5, row_count)}))
-    variants.append(("keep_top_rows", {"op": "keep_top_rows", "count": 0}))
-    variants.append(("keep_top_rows", {"op": "keep_top_rows", "count": row_count + 100}))
-    variants.append(("keep_top_rows", {"op": "keep_top_rows", "count": -1}))
-    variants.append(("keep_top_rows", {"op": "keep_top_rows", "count": 100_001}))
-
-    # 7. remove_top_rows
-    variants.append(("remove_top_rows", {"op": "remove_top_rows", "count": min(2, row_count)}))
-    variants.append(("remove_top_rows", {"op": "remove_top_rows", "count": 0}))
-    variants.append(("remove_top_rows", {"op": "remove_top_rows", "count": row_count}))
-    variants.append(("remove_top_rows", {"op": "remove_top_rows", "count": row_count + 50}))
-    variants.append(("remove_top_rows", {"op": "remove_top_rows", "count": -5}))
-    variants.append(("remove_top_rows", {"op": "remove_top_rows", "count": 100_001}))
-
-    return variants
+CNT = [
+    0, 1, 2, 3, 5, 100000, 100001, 1000000, -1, True, False, 1.0, "2", None, 10**30, 0.5, [], "",
+]
 
 
-def test_single_step(
-    cand: Any,
+def _case_variant(rnd: random.Random, s: str) -> str:
+    c = rnd.random()
+    if c < 0.2:
+        return s.upper()
+    if c < 0.4:
+        return s.lower()
+    if c < 0.5:
+        return s.swapcase()
+    return s
+
+
+def gen_headers(rnd: random.Random) -> list[str]:
+    n = rnd.choice([1, 1, 2, 3, 3, 4, 6, 8, 12, 30])
+    out = []
+    for _ in range(n):
+        h = rnd.choice(HDR_FRAGS)
+        if rnd.random() < 0.3:
+            h += rnd.choice(HDR_FRAGS)
+        out.append(_case_variant(rnd, h))
+    return out
+
+
+def gen_clean_headers(rnd: random.Random) -> list[str]:
+    return [f"c{i}_{rnd.choice(CLEAN_FRAGS)}" for i in range(rnd.randint(1, 6))]
+
+
+def gen_cell(rnd: random.Random) -> str:
+    c = rnd.random()
+    if c < 0.7:
+        return rnd.choice(CELLS)
+    if c < 0.85:
+        return "".join(rnd.choice("ab cé\n\"',;") for _ in range(rnd.randint(1, 12)))
+    return str(rnd.randint(-1000, 1000))
+
+
+def write_csv(path: Path, headers: list[str], nrows: int, rnd: random.Random) -> None:
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(headers)
+        for _ in range(nrows):
+            w.writerow([gen_cell(rnd) for _ in headers])
+
+
+def pick_col(rnd: random.Random, h: list[str]) -> Any:
+    c = rnd.random()
+    if c < 0.55:
+        return rnd.choice(h)
+    if c < 0.62:
+        return _case_variant(rnd, rnd.choice(h))
+    if c < 0.70:
+        return " " + rnd.choice(h) + " "
+    if c < 0.75:
+        return "zz"
+    if c < 0.78:
+        return ""
+    if c < 0.81:
+        return "  "
+    if c < 0.85:
+        return None
+    if c < 0.88:
+        return 5
+    if c < 0.90:
+        return ["a"]
+    return rnd.choice(h)
+
+
+def pick_new(rnd: random.Random, h: list[str]) -> Any:
+    c = rnd.random()
+    if c < 0.25:
+        return rnd.choice(h)
+    if c < 0.35:
+        return rnd.choice(h).upper()
+    if c < 0.40:
+        return rnd.choice(h).lower()
+    if c < 0.45:
+        return " " + rnd.choice(h) + " "
+    return rnd.choice(NEWN)
+
+
+def cols_list(rnd: random.Random, h: list[str]) -> Any:
+    c = rnd.random()
+    if c < 0.08:
+        return []
+    if c < 0.12:
+        return "a"
+    if c < 0.16:
+        return None
+    if c < 0.20:
+        return tuple(rnd.sample(h, min(len(h), 2)))
+    k = rnd.randint(1, min(len(h) + 1, 6))
+    if rnd.random() < 0.5:
+        return [rnd.choice(h) for _ in range(k)]  # may repeat names
+    if rnd.random() < 0.5 and len(h) >= k:
+        return rnd.sample(h, k)  # distinct valid names, random order
+    return [pick_col(rnd, h) for _ in range(k)]
+
+
+def gen_step(rnd: random.Random, h: list[str], nrows: int, op: str) -> Any:
+    s: dict[Any, Any] = {"op": op}
+    if op == "rename_column":
+        s.update(column=pick_col(rnd, h), new_name=pick_new(rnd, h))
+    elif op == "remove_column":
+        s.update(column=pick_col(rnd, h))
+    elif op == "duplicate_column":
+        s.update(column=pick_col(rnd, h), new_name=pick_new(rnd, h))
+    elif op in ("keep_columns", "reorder_columns"):
+        s.update(columns=cols_list(rnd, h))
+    else:
+        if rnd.random() < 0.5:
+            s.update(count=rnd.choice(CNT))
+        else:
+            s.update(count=rnd.choice([0, 1, nrows, max(0, nrows - 1), nrows + 1, nrows // 2, rnd.randint(0, nrows + 2)]))
+
+    r = rnd.random()
+    if r < 0.03:
+        s["extra"] = 1
+    elif r < 0.06:
+        k = [key for key in s if key != "op"]
+        if k:
+            del s[rnd.choice(k)]
+    elif r < 0.07:
+        s["op"] = rnd.choice(["bogus", 5, None, ["rename_column"]])
+    elif r < 0.08:
+        del s["op"]
+    elif r < 0.09:
+        s[7] = "x"
+    elif r < 0.10:
+        return rnd.choice([None, [], "rename_column", 5, [s]])
+    return s
+
+
+def _rows_text(headers: list[str], rows: list[dict[str, Any]]) -> list[list[str]]:
+    return [[("" if row.get(h) is None else str(row.get(h))) for h in headers] for row in rows]
+
+
+def check_step(
+    cand_headers: list[str],
+    cand_rows: list[dict[str, Any]],
     store: DuckStore,
     source_table: str,
+    step: Any,
     target_table: str,
-    headers: list[str],
-    step: dict[str, Any],
-) -> tuple[str, str]:
-    """Test a single step against engine and store.
-
-    Returns (status, detail) where status is one of:
-    - 'same'
-    - 'refused' (named store refusal)
-    - 'engine-error-same'
-    - 'differs'
-    - 'crash'
-    """
+    keep: bool = False,
+) -> tuple[str, str, Any]:
+    """Run one step on the engine and on the store. Returns (status, detail, derived) where derived is
+    (headers, rows) of the engine result when status is 'same' and keep is True (the derived table then
+    stays in the store; the caller drops it), else None."""
     engine_err: str | None = None
-    engine_headers: list[str] = []
-    engine_rows: list[list[str]] = []
-
+    eng_headers: list[str] = []
+    eng_rows: list[dict[str, Any]] = []
     try:
-        r = apply_transformations(cand, [step])
-        engine_headers = list(r.headers)
-        engine_rows = [
-            [("" if x is None else str(x)) for x in (row[h] for h in engine_headers)]
-            for row in r.rows
-        ]
-    except Exception as exc:
+        cand = ImportCandidate("csv", list(cand_headers), [dict(r) for r in cand_rows], {}, [])
+        res = apply_transformations(cand, [copy.deepcopy(step)])
+        eng_headers = list(res.headers)
+        eng_rows = [dict(r) for r in res.rows]
+    except Exception as exc:  # the engine's own refusal is the reference
         engine_err = str(exc)
+    eng_text = _rows_text(eng_headers, eng_rows)
 
-    plan_res = pq_plan.plan_step(source_table, headers, step)
+    store_headers = [c for c, _ in store.columns(source_table)]
+    try:
+        plan_res = pq_plan.plan_step(source_table, store_headers, copy.deepcopy(step))
+    except Exception as exc:
+        return "crash", f"plan_step raised {exc!r} for step {step!r}", None
 
     if isinstance(plan_res, pq_plan.PlanRefusal):
+        if engine_err is not None:
+            if plan_res.expected_error is None:
+                return "differs", (
+                    f"named refusal {plan_res.reason[:80]!r} but the engine raised {engine_err[:80]!r}"
+                ), None
+            if plan_res.expected_error != engine_err:
+                return "differs", (
+                    f"text differs: plan={plan_res.expected_error!r} engine={engine_err!r}"
+                ), None
+            return "engine-error-same", "engine text matched", None
         if plan_res.expected_error is not None:
-            # Expected engine error
-            if engine_err is not None and engine_err == plan_res.expected_error:
-                return "engine-error-same", f"engine err matched: {engine_err!r}"
             return "differs", (
-                f"engine error mismatch: expected {plan_res.expected_error!r}, got engine {engine_err!r}"
-            )
-        else:
-            # Store-only refusal
-            return "refused", f"named refusal: {plan_res.reason}"
+                f"plan claims engine error {plan_res.expected_error!r} but the engine succeeded"
+            ), None
+        return "refused", plan_res.reason, None
 
-    # plan_res is PlanSql
     if engine_err is not None:
-        return "differs", f"engine raised error {engine_err!r} but plan generated SQL"
+        return "differs", f"engine raised {engine_err!r} but the plan produced SQL", None
 
     try:
-        store.create_table_as_select(
-            target_table,
-            plan_res.select_sql,
-            expected_headers=plan_res.out_headers,
-        )
+        store.create_table_as_select(target_table, plan_res.select_sql, expected_headers=plan_res.out_headers)
     except Exception as exc:
-        return "differs", f"CTAS failed: {exc}"
+        return "differs", f"create_table_as_select failed: {exc}", None
 
+    keep_table = False
     try:
         stored_cols = [c for c, _ in store.columns(target_table)]
-        if stored_cols != engine_headers:
-            return "differs", f"headers differ: engine={engine_headers} stored={stored_cols}"
-
+        if stored_cols != eng_headers:
+            return "differs", f"headers differ: engine={eng_headers} stored={stored_cols}", None
         q_cols = ", ".join(pq_plan.quote_identifier(h) for h in stored_cols)
         q_target = pq_plan.quote_identifier(target_table)
-        sql_fetch = f'SELECT {q_cols}, "__rn" FROM {q_target} ORDER BY "__rn"' if q_cols else f'SELECT "__rn" FROM {q_target} ORDER BY "__rn"'
-        raw_rows = store.execute(sql_fetch)
-
-        stored_rows = [[("" if cell is None else str(cell)) for cell in row[:-1]] for row in raw_rows] if q_cols else [[] for _ in raw_rows]
-        rn_values = [row[-1] for row in raw_rows]
-
-        if len(stored_rows) != len(engine_rows):
-            return "differs", f"row count differ: engine={len(engine_rows)} stored={len(stored_rows)}"
-
-        # Check __rn density
-        expected_rn = list(range(len(rn_values)))
-        if rn_values != expected_rn:
-            return "differs", f"__rn not dense: {rn_values[:10]}..."
-
-        if stored_rows != engine_rows:
-            # Report first diff
-            for idx, (er, sr) in enumerate(zip(engine_rows, stored_rows)):
-                if er != sr:
-                    return "differs", f"row data differs at row {idx}: engine={er} stored={sr}"
-
-        return "same", "match"
+        raw = store.execute(f'SELECT {q_cols}, "__rn" FROM {q_target} ORDER BY "__rn"')
+        stored_rows = [[("" if v is None else str(v)) for v in r[:-1]] for r in raw]
+        rn = [r[-1] for r in raw]
+        if len(stored_rows) != len(eng_text):
+            return "differs", f"row count differs: engine={len(eng_text)} stored={len(stored_rows)}", None
+        if rn != list(range(len(rn))):
+            return "differs", f"__rn not dense: {rn[:10]}", None
+        for i, (er, sr) in enumerate(zip(eng_text, stored_rows)):
+            if er != sr:
+                return "differs", f"row {i} differs: engine={er} stored={sr}", None
+        keep_table = keep
+        return "same", "match", ((eng_headers, eng_rows) if keep else None)
     finally:
-        try:
-            store.drop_table(target_table)
-        except Exception:
-            pass
+        if not keep_table:
+            try:
+                store.drop_table(target_table)
+            except Exception:
+                pass
 
 
-def run_sweeps(rows_list: list[int], seeds_by_rows: dict[int, list[int]]) -> int:
-    counts: dict[str, dict[str, int]] = {
-        op: {"same": 0, "refused": 0, "engine-error-same": 0, "differs": 0, "crash": 0}
-        for op in OPS
-    }
-    chain_counts = {"same": 0, "refused": 0, "engine-error-same": 0, "differs": 0, "crash": 0}
-    total_start = time.time()
-    any_diff_or_crash = False
+class Tally:
+    def __init__(self) -> None:
+        self.by_op: dict[str, collections.Counter] = {op: collections.Counter() for op in OPS}
+        self.chains: collections.Counter = collections.Counter()
+        self.import_refused = 0
+        self.plan_only: collections.Counter = collections.Counter()
+        self.failed = False
 
-    temp_dir = Path(tempfile.mkdtemp())
+    def fail(self, msg: str) -> None:
+        self.failed = True
+        print("FAILED " + msg)
+
+
+def _make_table(
+    store: DuckStore, tmp: Path, name: str, headers: list[str], nrows: int, rnd: random.Random, tally: Tally
+) -> tuple[list[str], list[dict[str, Any]]] | None:
+    """Import a random CSV through the real import path. Returns (engine headers, engine rows) or None
+    when the store import refuses the headers (counted; a plan-only check runs on them)."""
+    path = tmp / f"{name}.csv"
+    write_csv(path, headers, nrows, rnd)
     try:
-        db_path = temp_dir / "store.db"
-        store = DuckStore(str(db_path))
+        try:
+            cand = parse_file(path)
+        except Exception:
+            tally.import_refused += 1
+            return None
+        try:
+            import_csv_to_store(store, name, path, {})
+        except Exception:
+            tally.import_refused += 1
+            _plan_only(cand, name, rnd, tally)
+            return None
+    finally:
+        path.unlink(missing_ok=True)
+    stored = [c for c, _ in store.columns(name)]
+    if stored != list(cand.headers):
+        tally.fail(f"import headers differ: engine={list(cand.headers)} stored={stored}")
+        return None
+    return list(cand.headers), [dict(r) for r in cand.rows]
 
+
+def _plan_only(cand: Any, name: str, rnd: random.Random, tally: Tally) -> None:
+    """The store cannot hold this table. Check the plan against the engine anyway: an engine error must
+    be matched by text; a plan that produces SQL is only counted."""
+    for _ in range(4):
+        op = rnd.choice(OPS)
+        step = gen_step(rnd, list(cand.headers), len(cand.rows), op)
+        try:
+            c2 = ImportCandidate("csv", list(cand.headers), [dict(r) for r in cand.rows], {}, [])
+            apply_transformations(c2, [copy.deepcopy(step)])
+            eng_err = None
+        except Exception as exc:
+            eng_err = str(exc)
+        try:
+            res = pq_plan.plan_step(name, list(cand.headers), copy.deepcopy(step))
+        except Exception as exc:
+            tally.fail(f"plan-only crash {exc!r} step={step!r}")
+            continue
+        if isinstance(res, pq_plan.PlanRefusal):
+            if eng_err is not None and res.expected_error != eng_err:
+                tally.fail(f"plan-only text differs plan={res.expected_error!r} engine={eng_err!r}")
+            elif eng_err is None and res.expected_error is not None:
+                tally.fail(f"plan-only claims engine error {res.expected_error!r}")
+            tally.plan_only["refused" if eng_err is None else "engine-error-same"] += 1
+        else:
+            if eng_err is not None:
+                tally.fail(f"plan-only SQL but engine raised {eng_err!r}")
+            tally.plan_only["sql"] += 1
+
+
+def _iters_for(size_index: int, iters: int) -> int:
+    # Tables of 0, 1, 2, 5 rows are cheap; the big table (last) gets a smaller share.
+    return max(3, iters // 20) if size_index == 4 else iters
+
+
+def _run_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int, tally: Tally) -> None:
+    rnd = random.Random(seed * 1_000_003 + rows)
+    sizes = [0, 1, 2, 5, rows]
+    for si, nrows in enumerate(sizes):
+        for t_idx in range(2 if si < 4 else 1):
+            hdrs = gen_headers(rnd)
+            src = f"src_{rows}_{seed}_{si}_{t_idx}"
+            made = _make_table(store, tmp, src, hdrs, nrows, rnd, tally)
+            if made is None:
+                made = _make_table(store, tmp, src, gen_clean_headers(rnd), nrows, rnd, tally)
+                if made is None:
+                    continue
+            headers, cand_rows = made
+            per_table = max(1, _iters_for(si, iters) // (2 if si < 4 else 1))
+            for op in OPS:
+                for _ in range(per_table):
+                    step = gen_step(rnd, headers, nrows, op)
+                    target = f"tgt_{rnd.randrange(10**9)}"
+                    chain = rnd.random() < 0.5
+                    try:
+                        status, detail, derived = check_step(headers, cand_rows, store, src, step, target, keep=chain)
+                    except Exception as exc:
+                        status, detail, derived = "crash", f"unexpected {exc!r}", None
+                    tally.by_op[op][status] += 1
+                    if status in ("differs", "crash"):
+                        tally.fail(f"variant {op} rows={nrows} seed={seed} step={step!r}: {detail}")
+                    if derived is not None:
+                        try:
+                            _run_chain(store, rnd, target, derived, tally, rows, seed)
+                        finally:
+                            try:
+                                store.drop_table(target)
+                            except Exception:
+                                pass
+            store.drop_table(src)
+
+
+def _run_chain(store: DuckStore, rnd: random.Random, d1: str, derived: Any, tally: Tally, rows: int, seed: int) -> None:
+    h1, r1 = derived
+    op2 = rnd.choice(OPS)
+    step2 = gen_step(rnd, h1, len(r1), op2)
+    d2 = f"chain_{rnd.randrange(10**9)}"
+    try:
+        status, detail, _ = check_step(h1, r1, store, d1, step2, d2)
+    except Exception as exc:
+        status, detail = "crash", f"unexpected {exc!r}"
+    tally.chains[status] += 1
+    if status in ("differs", "crash"):
+        tally.fail(f"chain {op2} rows={rows} seed={seed} step={step2!r}: {detail}")
+
+
+def _wide_tables(store: DuckStore, tally: Tally) -> None:
+    """512 columns and 513 columns (store table made directly, because the import refuses 513): every
+    op on the real engine and the real create_table_as_select."""
+    for n in (512, 513):
+        headers = [f"c{i}" for i in range(n)]
+        name = f"wide{n}"
+        store.create_table(name, [(c, "text") for c in headers])
+        row1 = [str(i) for i in range(n)]
+        row2 = ["", "b"] + ["z"] * (n - 2)
+        store.append_rows(name, [row1, row2])
+        rows = [dict(zip(headers, row1)), dict(zip(headers, row2))]
+        steps = [
+            {"op": "rename_column", "column": "c0", "new_name": "x0"},
+            {"op": "remove_column", "column": "c1"},
+            {"op": "duplicate_column", "column": "c0", "new_name": "dup"},
+            {"op": "keep_columns", "columns": ["c3", "c1"]},
+            {"op": "reorder_columns", "columns": ["c3", "c1"]},
+            {"op": "keep_top_rows", "count": 1},
+            {"op": "remove_top_rows", "count": 1},
+        ]
+        for step in steps:
+            status, detail, _ = check_step(headers, rows, store, name, step, f"w_out_{n}")
+            tally.by_op[step["op"]][status] += 1
+            print(f"  {n}-column table {step['op']}: {status}")
+            if status in ("differs", "crash"):
+                tally.fail(f"{n}-column {step['op']}: {detail}")
+        store.drop_table(name)
+
+
+def run_sweeps(
+    rows_list: list[int],
+    seeds_by_rows: dict[int, list[int]],
+    iters: int = 300,
+    min_floor: int = 3,
+) -> int:
+    started = time.time()
+    failed = False
+    tmp_root = Path(tempfile.mkdtemp())
+    try:
         for rows in rows_list:
             seeds = seeds_by_rows.get(rows, [1])
+            tally = Tally()
+            t0 = time.time()
             for seed in seeds:
-                t0 = time.time()
-                csv_path = temp_dir / f"data_{rows}_{seed}.csv"
-                headers = make_random_csv(csv_path, rows=rows, seed=seed)
-                src_tbl = f"src_{rows}_{seed}"
-                import_csv_to_store(store, src_tbl, csv_path, {})
-                cand = parse_file(csv_path)
-
-                variants = generate_step_variants(headers, rows, seed)
-                for op, step in variants:
-                    target_tbl = f"tgt_{op}"
-                    try:
-                        status, detail = test_single_step(
-                            cand, store, src_tbl, target_tbl, headers, step
-                        )
-                    except Exception as exc:
-                        status = "crash"
-                        detail = f"unexpected exception: {exc}"
-
-                    counts[op][status] += 1
-                    if status in ("differs", "crash"):
-                        print(f"FAILED variant {op} rows={rows} seed={seed}: {detail}")
-                        any_diff_or_crash = True
-
-                # Run a chain of two derived tables on this dataset:
-                # Step 1: rename_column, Step 2: remove_top_rows
-                try:
-                    step1 = {"op": "rename_column", "column": headers[1], "new_name": "renamed_second"}
-                    plan1 = pq_plan.plan_step(src_tbl, headers, step1)
-                    assert isinstance(plan1, pq_plan.PlanSql)
-                    store.create_table_as_select("chain_d1", plan1.select_sql, expected_headers=plan1.out_headers)
-                    cand1 = apply_transformations(cand, [step1])
-
-                    step2 = {"op": "remove_top_rows", "count": min(3, rows)}
-                    chain_status, chain_detail = test_single_step(
-                        cand1, store, "chain_d1", "chain_d2", plan1.out_headers, step2
-                    )
-                    chain_counts[chain_status] += 1
-                    if chain_status in ("differs", "crash"):
-                        print(f"FAILED chain rows={rows} seed={seed}: {chain_detail}")
-                        any_diff_or_crash = True
-                except Exception as exc:
-                    chain_counts["crash"] += 1
-                    print(f"FAILED chain crash rows={rows} seed={seed}: {exc}")
-                    any_diff_or_crash = True
-                finally:
-                    try:
-                        store.drop_table("chain_d1")
-                    except Exception:
-                        pass
-                    try:
-                        store.drop_table("chain_d2")
-                    except Exception:
-                        pass
-
-                store.drop_table(src_tbl)
-                csv_path.unlink(missing_ok=True)
-                elapsed = time.time() - t0
-                print(f"Rows {rows:5d} seed {seed:2d}: completed in {elapsed:.2f} s")
-
-        # 513-column table test
-        print("Testing 513-column table...")
-        wide_headers = [f"c{i}" for i in range(513)]
-        wide_step = {"op": "rename_column", "column": "c0", "new_name": "x"}
-        plan_513 = pq_plan.plan_step("wide_tbl", wide_headers, wide_step)
-        if isinstance(plan_513, pq_plan.PlanRefusal) and plan_513.expected_error:
-            counts["rename_column"]["engine-error-same"] += 1
-            print("513-column table: engine-error-same (OK)")
-        else:
-            counts["rename_column"]["differs"] += 1
-            print(f"513-column table: differs ({plan_513})")
-            any_diff_or_crash = True
-
+                store = DuckStore(str(tmp_root / f"s_{rows}_{seed}.db"))
+                _run_seed(store, tmp_root, rows, seed, iters, tally)
+            print(f"\nrun size rows={rows} seeds={seeds} iters={iters} per op per small table size "
+                  f"({time.time() - t0:.1f} s)")
+            print(f"{'op':20s} " + " ".join(f"{s:>17s}" for s in STATUSES))
+            for op in OPS:
+                c = tally.by_op[op]
+                print(f"{op:20s} " + " ".join(f"{c[s]:17d}" for s in STATUSES))
+                if c["same"] < min_floor:
+                    tally.fail(f"FLOOR: op {op} has {c['same']} 'same' < floor {min_floor} at rows={rows}")
+            print("chains (second op on a derived table): " + ", ".join(f"{s}={tally.chains[s]}" for s in STATUSES))
+            if tally.chains["same"] < min_floor:
+                tally.fail(f"FLOOR: chains have {tally.chains['same']} 'same' < floor {min_floor} at rows={rows}")
+            print(f"store import refused the generated headers {tally.import_refused} times; "
+                  f"plan-only checks on those: {dict(tally.plan_only)}")
+            failed = failed or tally.failed
+        wt = Tally()
+        print("\nwide tables (real engine, real create_table_as_select):")
+        _wide_tables(DuckStore(str(tmp_root / "wide.db")), wt)
+        failed = failed or wt.failed
+        print(f"\ntotal {time.time() - started:.1f} s; result: {'FAILED' if failed else 'ok'}")
     finally:
-        shutil.rmtree(temp_dir, ignore_errors=True)
-
-    total_time = time.time() - total_start
-    print("\n" + "=" * 65)
-    print(f"SWEEPS SUMMARY (Total time: {total_time:.2f} s)")
-    print("=" * 65)
-    print(f"{'Operation':20s} {'Same':>8s} {'Refused':>8s} {'EngErrSame':>12s} {'Differs':>8s} {'Crash':>8s}")
-    print("-" * 65)
-    for op in OPS:
-        c = counts[op]
-        print(f"{op:20s} {c['same']:8d} {c['refused']:8d} {c['engine-error-same']:12d} {c['differs']:8d} {c['crash']:8d}")
-    print("-" * 65)
-    cc = chain_counts
-    print(f"{'chains (2-derived)':20s} {cc['same']:8d} {cc['refused']:8d} {cc['engine-error-same']:12d} {cc['differs']:8d} {cc['crash']:8d}")
-    print("=" * 65)
-
-    return 1 if any_diff_or_crash else 0
+        shutil.rmtree(tmp_root, ignore_errors=True)
+    return 1 if failed else 0
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Power Query Store Plan Proof Tool")
-    parser.add_argument("--rows", type=int, default=None, help="Specific row count to test")
-    parser.add_argument("--seed", type=int, default=None, help="Specific seed to test")
-    parser.add_argument("--full-sweep", action="store_true", help="Run the full brief E0 sweep")
+    parser = argparse.ArgumentParser(description="Power Query store plan proof tool")
+    parser.add_argument("--rows", type=int, default=None)
+    parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--seeds", default=None, help="seed range such as 1-10 (overrides --seed)")
+    parser.add_argument("--iters", type=int, default=300, help="iterations per op per table size (default 300)")
+    parser.add_argument("--floor", type=int, default=3, help="minimum 'same' per op per run size (default 3)")
+    parser.add_argument("--full-sweep", action="store_true",
+                        help="rows 30 seeds 1-10, 400 seeds 1-10, 2000 seeds 1-5, 20000 seeds 1-2")
     args = parser.parse_args()
-
     if args.full_sweep:
         rows_list = [30, 400, 2000, 20000]
-        seeds_by_rows = {
-            30: list(range(1, 11)),
-            400: list(range(1, 11)),
-            2000: list(range(1, 6)),
-            20000: list(range(1, 3)),
-        }
-    elif args.rows is not None and args.seed is not None:
-        rows_list = [args.rows]
-        seeds_by_rows = {args.rows: [args.seed]}
-    elif args.rows is not None:
-        rows_list = [args.rows]
-        seeds_by_rows = {args.rows: [1]}
+        seeds_by_rows = {30: list(range(1, 11)), 400: list(range(1, 11)), 2000: list(range(1, 6)), 20000: [1, 2]}
     else:
-        # Default quick run
-        rows_list = [30]
-        seeds_by_rows = {30: [1]}
-
-    code = run_sweeps(rows_list, seeds_by_rows)
-    sys.exit(code)
+        rows = args.rows if args.rows is not None else 30
+        rows_list = [rows]
+        if args.seeds:
+            lo, _, hi = args.seeds.partition("-")
+            seeds = list(range(int(lo), int(hi or lo) + 1))
+        else:
+            seeds = [args.seed if args.seed is not None else 1]
+        seeds_by_rows = {rows: seeds}
+    sys.exit(run_sweeps(rows_list, seeds_by_rows, iters=args.iters, min_floor=args.floor))
 
 
 if __name__ == "__main__":
