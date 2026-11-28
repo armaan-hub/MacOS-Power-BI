@@ -363,6 +363,59 @@ def test_f3_text_step_after_a_convert_refused_by_name_keeps_the_type_error() -> 
     _assert_engine_error_matched(dates, _seq("t_named_rename", [_convert("a", "date"), rename, {"op": "lowercase_text", "column": "c"}]), F3_TEXT_STEPS["lowercase_text"][1])
 
 
+STATIC_DATES = _tab(["a", "b"], [["2024-01-02", "x"], ["zz(q)-", "y"], ["2024-03-04", "z"], ["2024-05-06", "w"], ["2024-07-08", "v"], ["2024-09-10", "u"]])
+STATIC_LOWER_ERROR = F3_TEXT_STEPS["lowercase_text"][1]
+
+
+def test_f3_static_scan_follows_duplicate_column() -> None:
+    """A convert refused by name, then duplicate_column a to c, then lowercase_text c: the engine copies the type, so
+    the type error is its answer (kills P09)."""
+    steps = [_convert("a", "date"), {"op": "duplicate_column", "column": "a", "new_name": "c"}, {"op": "lowercase_text", "column": "c"}]
+    _assert_engine_error_matched(STATIC_DATES, _seq("s_dup", steps), STATIC_LOWER_ERROR)
+
+
+def test_f3_static_scan_follows_add_index_column() -> None:
+    """A convert refused by name, then add_index_column idx, then lowercase_text idx: the index column is a whole
+    number for the engine, so the type error is its answer (kills P10)."""
+    steps = [_convert("a", "date"), {"op": "add_index_column", "new_name": "idx", "start": 1, "increment": 1}, {"op": "lowercase_text", "column": "idx"}]
+    _assert_engine_error_matched(STATIC_DATES, _seq("s_index", steps), STATIC_LOWER_ERROR)
+
+
+def test_f3_static_scan_follows_convert_type_using_locale() -> None:
+    """The step the store cannot map is a locale convert (culture de-DE is not mapped); the engine types the column
+    from it, then lowercase_text raises the type error (kills P13)."""
+    t = _tab(["a", "b"], [["1,5", "x"], ["2,5", "y"], ["3,5", "z"], ["4,5", "w"], ["5,5", "v"], ["6,5", "u"]])
+    locale = {"op": "convert_type_using_locale", "column": "a", "type": "decimal_number", "culture": "de-DE"}
+    only = _by_id(_run_items(t, [_seq("s_locale_only", [locale])]), "s_locale_only")
+    assert only["status"] == "refused", only  # the locale convert alone: the engine succeeds, the store cannot match
+    _assert_engine_error_matched(t, _seq("s_locale", [locale, {"op": "lowercase_text", "column": "a"}]), STATIC_LOWER_ERROR)
+
+
+def test_f3_static_scan_forgets_the_old_name_after_rename() -> None:
+    """Refused convert of a, rename a to c, lowercase_text a: the engine has no column `a` any more and raises the
+    missing-column error, never the type error. The tool cannot mirror the engine's answer here (the refused convert hides
+    it; a loud mismatch, listed as an open limit), but it must not predict a type error the engine never raises: a scan
+    that kept the old name typed would (kills P14)."""
+    steps = [_convert("a", "date"), {"op": "rename_column", "column": "a", "new_name": "c"}, {"op": "lowercase_text", "column": "a"}]
+    engine_text = _engine_error(STATIC_DATES, _seq("s_rename_old", steps))
+    assert "Column 'a' does not exist." in engine_text and STATIC_LOWER_ERROR not in engine_text
+    row = _by_id(_run_items(STATIC_DATES, [_seq("s_rename_old", steps)]), "s_rename_old")
+    assert row["status"] != "same", row
+    assert row["refusal_reason"] not in engine_text and STATIC_LOWER_ERROR != row["refusal_reason"], row
+
+
+def test_f3_static_scan_stops_at_a_step_it_does_not_follow() -> None:
+    """Refused convert of a, merge_columns a and b into a (a text column for the engine), lowercase_text a: the engine
+    raises no type error and the sequence succeeds, so the answer is `refused`. The scan must stop at the merge (it
+    does not follow it); one that went on would read `a` as a date and claim a type error (kills P12)."""
+    steps = [
+        _convert("a", "date"), {"op": "merge_columns", "columns": ["a", "b"], "separator": "-", "new_name": "a"},
+        {"op": "lowercase_text", "column": "a"},
+    ]
+    row = _by_id(_run_items(STATIC_DATES, [_seq("s_stop", steps)]), "s_stop")
+    assert row["status"] == "refused", row
+
+
 # ------------------------------------------------------------------ Part 1: F4 Named refusal reporting
 
 
