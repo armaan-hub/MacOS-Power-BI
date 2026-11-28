@@ -39,8 +39,10 @@ from analytics_studio.query_engine import append_candidates
 from analytics_studio.store import DuckStore, import_csv_to_store
 from analytics_studio.transformations import (
     _canonical_culture,
+    GROUP_AGGREGATION_M_TYPES_FOLDED,
     MAX_CONDITIONAL_CLAUSES,
     MAX_DELIMITER_OCCURRENCE,
+    MAX_MERGE_SEPARATOR_CHARS,
     MAX_SPLIT_POSITION,
     _CONDITIONAL_OPERATORS,
     _CONDITIONAL_VALUE_KINDS,
@@ -517,7 +519,7 @@ D1B_CHOICES: dict[str, list[str]] = {
     "b_date": ["2024-02-29", "2024-02-30", "2023-02-28", "0001-01-01", "9999-12-31", "", "2024-13-01", "2024-02-29"],
     "b_date_mixed": ["2024-02-29", "20240229", "2024-02-29T10:00:00", "2023-01-01", ""],
     "b_dt": ["2024-02-29 10:00:00", "2024-02-29T23:59:59", "2024-02-29", "2024-02-30 10:00:00", "",
-             "0001-01-01 00:00:00", "2024-02-29 25:00:00"],
+             "0001-01-01 00:00:00", "2024-02-29 23:00:00"],
     "b_time": ["10:30:15", "00:00:00", "23:59:59", "", "12:00:00", "09:05:01"],
     "b_text": ["a'b", "x", "", "Error fake", " pad ", "\u00fcn\u00ef"],
     # thousands-grouped text (en-US), drawn from its own random source so the other columns keep their draws
@@ -532,7 +534,7 @@ D1B_PLANTED = [
 ]
 
 
-def generate_d1b_csv(csv_file: Path, seed: int, shape: str = "d1b") -> list[str]:
+def generate_d1b_csv(csv_file: Path, seed: int, shape: str = "d1b", rows: int = 40) -> list[str]:
     """Write one D1b table and return its CSV headers.
 
     "d1b": D1B_ROWS rows drawn from D1B_CHOICES (padded, underscored, signed, exponent, long, tiny, Arabic-Indic,
@@ -554,8 +556,9 @@ def generate_d1b_csv(csv_file: Path, seed: int, shape: str = "d1b") -> list[str]
                 [rnd_d1b.choice(D1B_CHOICES[h]) for h in headers], [" ", ""] + [""] * (len(headers) - 3) + ["z"], one("w")]
     else:
         rnd_grp = random.Random(f"d1b-grp-{seed}")
+        d1b_rows = max(D1B_ROWS, rows)
         body = [[rnd_d1b.choice(D1B_CHOICES[h]) for h in headers[:-1]] + [rnd_grp.choice(D1B_CHOICES["b_grp"])]
-                for _ in range(D1B_ROWS)]
+                for _ in range(d1b_rows)]
         # Planted cells in rows 1 to 8 (after the draws, so the draws stay the same): each named refusal's trigger is
         # in every generated table, so the refused set of a run does not depend on the seed.
         for row_index, (column, value) in enumerate(D1B_PLANTED):
@@ -829,10 +832,11 @@ def _map_pivot_column(
                 message = f"Cannot pivot: row {pos} of key column {k!r} contains an error."
                 return Refusal(message, expected_error=message)
 
-    if _d1e_marked(prev_convert, attr) and prev_convert.get("type") == "boolean":
+    attr_type = effective_col_types.get(attr) or (prev_convert.get("type") if _d1e_marked(prev_convert, attr) else None)
+    if attr_type == "boolean":
         if any(rec[0] is not None and not is_error_text(rec[0]) for rec in scan):
             return Refusal("Boolean text in the attribute column is written TRUE or FALSE by the engine, not True or False.")
-    if (_d1e_marked(prev_convert, attr) and prev_convert.get("type") == "datetime") or (
+    if (attr_type == "datetime") or (
         unpivot_attr is not None and any(fact[3] for fact in unpivot_attr)
     ):
         return Refusal("Datetime attribute column headers use ISO 'T' formatting in the engine; SQL uses space.")
@@ -1968,6 +1972,9 @@ def _group_by_validation_refusal(step: dict[str, Any], headers: list[str]) -> Re
     aggregations = step["aggregations"]
     if not isinstance(aggregations, list) or not aggregations:
         return Refusal("The group step needs one or more aggregations.", expected_error="needs one or more aggregations.")
+    if len(keys) + len(aggregations) > MAX_COLUMNS:
+        message = f"A grouped result cannot exceed the {MAX_COLUMNS}-column import limit."
+        return Refusal(message, expected_error=message)
     outputs = set(keys)
     for number, aggregate in enumerate(aggregations, 1):
         if not isinstance(aggregate, dict):
@@ -1978,7 +1985,11 @@ def _group_by_validation_refusal(step: dict[str, Any], headers: list[str]) -> Re
         expected = {"operation", "new_name"} | ({"column"} if operation in GROUP_COLUMN_OPERATIONS else set())
         if not expected <= set(aggregate) <= expected | {"m_type"} or any(not isinstance(v, str) for v in aggregate.values()):
             return Refusal(f"Aggregation {number} in step 1 has missing or invalid fields.", expected_error=f"Aggregation {number} in step 1 has missing or invalid fields.")
+        if "m_type" in aggregate and aggregate["m_type"].strip().casefold() not in GROUP_AGGREGATION_M_TYPES_FOLDED:
+            return Refusal(f"Aggregation {number} in step 1 has an unsupported M type.", expected_error=f"Aggregation {number} in step 1 has an unsupported M type.")
         name = aggregate["new_name"].strip()
+        if not name:
+            return Refusal(f"Aggregation {number} in step 1 needs an output column name.", expected_error=f"Aggregation {number} in step 1 needs an output column name.")
         if name in outputs:
             return Refusal(
                 f"output column {name!r} conflicts",
@@ -2275,6 +2286,18 @@ def _map_merge_columns(
     columns = [c.strip() for c in columns]  # the engine looks the stripped names up
     if len(set(columns)) != len(columns):
         return Refusal("duplicate merge column", expected_error="contains a duplicate merge column.")
+    # The engine validates the whole step list first (separator type, separator length, new name, in that order)
+    # and only then runs the steps, where a missing column is found: so the validation texts win over a missing column.
+    if not isinstance(step.get("separator"), str):
+        message = "Transformation step 1 needs a text separator."
+        return Refusal(message, expected_error=message)
+    separator = step["separator"]
+    if len(separator) > MAX_MERGE_SEPARATOR_CHARS:
+        message = f"The merge separator may contain at most {MAX_MERGE_SEPARATOR_CHARS:,} characters."
+        return Refusal(message, expected_error=message)
+    if not isinstance(step.get("new_name"), str) or not step["new_name"].strip():
+        message = "Transformation step 1 needs a new column name."
+        return Refusal(message, expected_error=message)
     for name in columns:
         if name not in headers:
             return missing_column_refusal(name)
@@ -2286,7 +2309,6 @@ def _map_merge_columns(
     reason = unsafe_header_reason(new_name)
     if reason:
         return Refusal(reason)
-    separator = step["separator"]
     if overrides.get("mutant_merge_separator_off"):
         separator = separator[1:]
     sep_sql = sql_str(separator)
@@ -3051,7 +3073,7 @@ CONVERT_DIAG_CHARS = 120  # transformations.MAX_CONVERSION_DIAGNOSTIC_VALUE_CHAR
 CONVERT_YEAR_RX = r"([1-9][0-9]{3}|0[1-9][0-9]{2}|00[1-9][0-9]|000[1-9])"  # years 0001..9999
 # Strict forms the SQL mirrors (anything else non-blank is a named refusal: the engine's Python parser takes more).
 CONVERT_DATE_PY = CONVERT_YEAR_RX + r"-[0-9]{2}-[0-9]{2}"
-CONVERT_DATETIME_PY = CONVERT_DATE_PY + r"([ T][0-9]{2}:[0-9]{2}:[0-9]{2})?"
+CONVERT_DATETIME_PY = CONVERT_DATE_PY + r"([ T]([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9])?"
 CONVERT_TIME_PY = r"([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"
 CONVERT_DATE_SQL = "^" + CONVERT_DATE_PY + "$"
 CONVERT_DATETIME_SQL = "^" + CONVERT_DATETIME_PY + "$"
@@ -3459,7 +3481,7 @@ def _d0h_shape_refusal(step: dict[str, Any]) -> Refusal | None:
 # column (trim, replace, split, merge, group ...): the follow-up forgets the types then, and the pivot checks that
 # need a type are silent, which only ever makes the tool say `differs` (loud), never accept a wrong value.
 TYPE_KEEPING_OPS = frozenset({
-    "keep_columns", "remove_column", "reorder_columns", "duplicate_column", "keep_top_rows", "remove_top_rows",
+    "keep_columns", "remove_column", "reorder_columns", "rename_column", "duplicate_column", "keep_top_rows", "remove_top_rows",
     "keep_bottom_rows", "remove_bottom_rows", "keep_range_rows", "remove_alternate_rows", "add_index_column",
     "remove_blank_rows", "sort_rows", "sort_rows_by_columns", "filter_rows", "filter_rows_advanced",
     "remove_duplicates", "keep_duplicates", "fill_down", "fill_up", "remove_rows_with_errors",
@@ -3496,6 +3518,20 @@ def _follow_column_types(
         return {c: t for c, t in types.items() if c not in moved}, (step, {c: types.get(c, "text") for c in moved})
     if op in TYPE_KEEPING_OPS:
         keep = {c: t for c, t in types.items() if c in headers_after}
+        if op == "duplicate_column":
+            src = step.get("column")
+            dst = step.get("new_name")
+            if src in types and dst in headers_after:
+                keep[dst] = types[src]
+        elif op == "rename_column":
+            src = step.get("column")
+            dst = step.get("new_name")
+            if src in types and dst in headers_after:
+                keep[dst] = types[src]
+        elif op == "add_index_column":
+            dst = step.get("new_name")
+            if dst in headers_after:
+                keep[dst] = "whole_number"
         if last_unpivot is not None and not set(_unpivot_output_names(last_unpivot[0])) <= set(headers_after):
             last_unpivot = None
         return keep, last_unpivot
@@ -3528,6 +3564,83 @@ def _unpivot_attr_facts(u_rows: list[Any], source_types: dict[str, str]) -> list
     return facts
 
 
+TEXT_STEP_DISPLAY_NAMES = {
+    "clean_text": "Clean Text",
+    "lowercase_text": "Lowercase Text",
+    "uppercase_text": "Uppercase Text",
+    "proper_case_text": "Capitalize Each Word",
+    "reverse_text": "Reverse Text",
+    "extract_text_by_delimiter": "Extract Text Before/After Delimiter",
+    "extract_text_between_delimiters": "Extract Text Between Delimiters",
+}
+ERROR_CELL_STEP_OPS = frozenset({
+    "split_column", "merge_columns", "conditional_column", "split_column_to_rows",
+    "split_column_by_positions", "split_column_by_each_delimiter",
+})
+
+
+def _text_type_requirement_refusal(op: str, column: Any, types: dict[str, str]) -> Refusal | None:
+    """The engine's "requires a text-typed column" error (`column_types_after_steps`) for the seven text steps.
+
+    The engine raises when the tracked type of the column is anything but text (`any` too); a column it has no
+    type for counts as text."""
+    if op not in TEXT_STEP_DISPLAY_NAMES or column not in types or canonical_column_type(types[column]) == "text":
+        return None
+    message = f"{TEXT_STEP_DISPLAY_NAMES[op]} requires a text-typed column. Place it before a type conversion."
+    return Refusal(message, expected_error=message)
+
+
+def _error_cell_step_columns(step: dict[str, Any]) -> list[str]:
+    """The column names a split, merge or conditional step reads as values to compare or cut: `column`, `columns`,
+    and for a conditional column every clause column and every column-kind test value. A column that a conditional
+    column only copies (a column-kind output or else value) is not read: the engine copies the error cell and the
+    store copies its text, the same (measured)."""
+    names: list[str] = []
+    column = step.get("column")
+    if isinstance(column, str):
+        names.append(column)
+    columns = step.get("columns")
+    if isinstance(columns, list):
+        names.extend(c for c in columns if isinstance(c, str))
+    if step.get("op") == "conditional_column":
+        for clause in step.get("clauses") if isinstance(step.get("clauses"), list) else []:
+            if not isinstance(clause, dict):
+                continue
+            for key, kind_key in (("column", None), ("test_value", "test_value_kind")):
+                value = clause.get(key)
+                if isinstance(value, str) and (kind_key is None or str(clause.get(kind_key)).strip() == "column"):
+                    names.append(value.strip())
+    return list(dict.fromkeys(names))
+
+
+def _static_text_refusal(steps: list[dict[str, Any]], types: dict[str, str]) -> Refusal | None:
+    """The type refusal of a text step after a step the tool could not map (it refused it by name).
+
+    The engine runs the refused step fine and raises the type error at the end, unless another step raises first
+    (then the status is a loud mismatch, as it was before). Types are followed only through convert, rename, duplicate
+    and index steps; any other step makes the headers unknown and the scan stops."""
+    types = dict(types)
+    for step in steps:
+        op = step.get("op")
+        shape_refusal = _d0h_shape_refusal(step)
+        if shape_refusal is not None:
+            return shape_refusal  # the engine validates the fields of every step before it runs the first
+        text_refusal = _text_type_requirement_refusal(op, step.get("column"), types)
+        if text_refusal is not None:
+            return text_refusal
+        if op in {"convert_type", "convert_type_using_locale"} and isinstance(step.get("column"), str) and isinstance(step.get("type"), str):
+            types[step["column"]] = step["type"]
+        elif op in {"rename_column", "duplicate_column"} and step.get("column") in types and isinstance(step.get("new_name"), str):
+            types[step["new_name"]] = types[step["column"]]
+            if op == "rename_column":
+                del types[step["column"]]
+        elif op == "add_index_column" and isinstance(step.get("new_name"), str):
+            types[step["new_name"]] = "whole_number"
+        elif op not in TEXT_STEP_DISPLAY_NAMES:
+            return None
+    return None
+
+
 def generate_sequence_sql(
     item: dict[str, Any],
     headers: list[str],
@@ -3549,9 +3662,19 @@ def generate_sequence_sql(
     result: tuple[str, list[str]] | Refusal | str = Refusal("An empty step sequence cannot run.")
     seq_col_types: dict[str, str] = {}
     last_unpivot: tuple[dict[str, Any], dict[str, str]] | None = None
+    held_text_refusal: Refusal | None = None
     for index, step in enumerate(steps):
-        # D1e: the step right after a convert_type sees that convert (its error cells are the "Error: " text).
+        step_op = step.get("op", "")
+        target_col = step.get("column")
         prev_convert = steps[index - 1] if index and steps[index - 1].get("op") == "convert_type" else None
+        # F3 check 1: the engine raises "requires a text-typed column" only once, after it has run every step
+        # (`column_types_after_steps`, called at the end of `apply_transformations`), and it validates every step's fields
+        # before it runs any. So the type refusal is held: the same step's own data error, and every later step's
+        # error that the tool mirrors with the engine's text, win over it (a step with bad fields returns its field error
+        # from the step mapper below, before the held refusal).
+        if held_text_refusal is None:
+            held_text_refusal = _text_type_requirement_refusal(step_op, target_col, seq_col_types)
+        # D1e: the step right after a convert_type sees that convert (its error cells are the "Error: " text).
         step_item = {
             "id": item["id"],
             "step": step,
@@ -3570,16 +3693,31 @@ def generate_sequence_sql(
             step_item, current_headers, current_name, current_total,
             overrides=overrides, col_meta=current_meta, store=store,
         )
-        if isinstance(result, Refusal) or index == len(steps) - 1:
-            return result
+        if isinstance(result, Refusal):
+            if result.expected_error is not None:
+                return result  # the engine's own error at this step comes before the type error at the end
+            return held_text_refusal or _static_text_refusal(steps[index:], seq_col_types) or result
+        # F3 check 2: error cells ("Error: ..." text) in a converted column that a split, merge or conditional step reads.
+        # It comes after the step's own validation (the engine's error wins) and is only for a column whose tracked type
+        # is neither text nor any: a text or any column holds the plain text "Error: raw" as a value, and the engine runs
+        # on it like the store does.
+        if step_op in ERROR_CELL_STEP_OPS:
+            for tc in _error_cell_step_columns(step):
+                if tc in seq_col_types and tc in current_headers and canonical_column_type(seq_col_types[tc]) not in {"text", "any"}:
+                    quoted = tc.replace('"', '""')
+                    cells = store.execute(f'SELECT "{quoted}" FROM "{current_name}"')
+                    if any(r[0] is not None and str(r[0]).startswith(CONVERT_ERROR_PREFIX) for r in cells):
+                        return held_text_refusal or Refusal(f"Cannot run {step_op} on column {tc!r} containing error cells after convert_type.")
         sql, out_headers = result
+        if index == len(steps) - 1:
+            return held_text_refusal or result
         derived = f"{item['id']}_step{index + 1}"
         try:
             out_rows = store.execute(sql)
             if store.has_table(derived):
                 store.drop_table(derived)
             store.create_table(derived, [(h, "text") for h in out_headers])
-            store.append_rows(derived, [list(r) for r in out_rows])
+            store.append_rows(derived, [[str(v) if (v is not None and not isinstance(v, str)) else v for v in r] for r in out_rows])
         except Exception as exc:
             return str(exc)
         headers_before = current_headers
@@ -4440,7 +4578,7 @@ def run_pq_step_diff_many(
             if shape in D1E_SHAPES:
                 generate_d1e_csv(d1a_path, seed, shape, rows=rows)
             elif shape in D1B_SHAPES:
-                generate_d1b_csv(d1a_path, seed, shape)
+                generate_d1b_csv(d1a_path, seed, shape, rows=rows)
             else:
                 generate_d1a_csv(d1a_path, seed, shape, scale_rows=None if dataset is not None else rows)
             import_csv_to_store(store, f"t_{shape}", d1a_path, {})
