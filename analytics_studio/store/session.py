@@ -116,6 +116,7 @@ class ProjectStore:
         self._shutting_down = False
         self._shutdown_waiters = 0  # shutdown() calls currently in progress
         self._readers = 0  # read leases open (read_lease); exclusive operations are refused while > 0
+        self._commit_pending = False
         self._cancel_hooks: list[Callable[[], None]] = []
         self._lock = threading.Condition(threading.Lock())
         self._closed = False
@@ -457,7 +458,7 @@ class ProjectStore:
                 raise StoreError("The store is closed.")
             if self._shutting_down:
                 raise StoreError("The store is shutting down.")
-            if self._busy:
+            if self._busy or self._commit_pending:
                 raise StoreBusyError("The store is busy with another operation.")
             reader = self._store.reader()
             self._readers += 1
@@ -499,6 +500,31 @@ class ProjectStore:
         if store is not None:
             store.interrupt_all_readers()
         self._run_cancel_hooks()
+
+    @property
+    def commit_pending(self) -> bool:
+        with self._lock:
+            return self._commit_pending
+
+    def set_commit_pending(self, pending: bool) -> None:
+        """Set or clear the commit-pending flag. While set, new read leases refuse with StoreBusyError."""
+        with self._lock:
+            self._commit_pending = bool(pending)
+            self._lock.notify_all()
+
+    def wait_for_readers(self, timeout: float = 10.0) -> bool:
+        """Wait up to timeout seconds for all open read leases to finish.
+
+        Returns True if readers reached 0, False if timed out.
+        """
+        deadline = time.monotonic() + timeout
+        with self._lock:
+            while self._readers > 0:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                self._lock.wait(remaining)
+            return True
 
     def call(self, fn: Callable[[DuckStore], T]) -> T:
         """Call fn(self.store) on UI thread; raises busy StoreBusyError if busy."""

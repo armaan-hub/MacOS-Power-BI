@@ -1,5 +1,49 @@
 # HANDOFF: message board between Claude and Antigravity
 
+**Brief E0: store-side Power Query for column and row-count steps (2026-11-29, uncommitted, branch e0-pq-plan; Antigravity Builder)**
+- **What was built:**
+  - `analytics_studio/store/pq_plan.py`: pure functional planning module for 7 ops (`rename_column`, `remove_column`, `keep_columns`, `reorder_columns`, `duplicate_column`, `keep_top_rows`, `remove_top_rows`). Returns `PlanSql(select_sql, out_headers)` or `PlanRefusal(reason, expected_error)`. Replicates engine check order, exact error text, source order for keep_columns, partial reordering for reorder_columns, stripped new names, and store refusals for ASCII-fold duplicate names, control characters, leading `__`, empty names, and the 512-column limit. All SQL queries carry `__rn` tie-breaking.
+  - `analytics_studio/store/duck_store.py`: new writer method `create_table_as_select(name, select_sql, *, expected_headers, cancel_event=None)` validating table identifier and single SELECT statement, running CTAS, validating exact header matching against `expected_headers` (dropping and raising on difference), checking `__rn` existence and density `0..n-1`, verifying row count equality with the SELECT query, handling in-flight cancellation via `DuckStore.interrupt()` watcher thread, dropping partial tables on error or cancel, and bumping table version.
+  - `analytics_studio/store/session.py`: added `wait_for_readers(timeout)` bounded wait with condition variables and `commit_pending` flag / `set_commit_pending(pending)` blocking new read leases with `StoreBusyError`.
+  - `tools/pq_plan_diff.py`: proof tool comparing materialised CTAS stored tables against the engine across rows 30, 400, 2000, 20000, 513-column tables, and two-derived-table chains.
+- **Measurements:**
+  - `tools/pq_plan_diff.py --full-sweep` exited 0 (14.68 s total). Results across rows 30 (seeds 1..10), 400 (seeds 1..10), 2000 (seeds 1..5), 20000 (seeds 1..2), 513-column table, and 27 chains:
+    - `rename_column`: 135 same, 189 refused, 109 engine-error-same, 0 differs, 0 crash.
+    - `remove_column`: 27 same, 0 refused, 27 engine-error-same, 0 differs, 0 crash.
+    - `keep_columns`: 54 same, 0 refused, 81 engine-error-same, 0 differs, 0 crash.
+    - `reorder_columns`: 54 same, 0 refused, 81 engine-error-same, 0 differs, 0 crash.
+    - `duplicate_column`: 54 same, 135 refused, 135 engine-error-same, 0 differs, 0 crash.
+    - `keep_top_rows`: 81 same, 0 refused, 54 engine-error-same, 0 differs, 0 crash.
+    - `remove_top_rows`: 108 same, 0 refused, 54 engine-error-same, 0 differs, 0 crash.
+    - `chains (2-derived)`: 27 same, 0 refused, 0 engine-error-same, 0 differs, 0 crash.
+  - Test suites:
+    - New test files alone: `test_store_pq_plan.py` (17 passed in 0.75 s), `test_store_pq_plan_writer.py` (5 passed in 3.66 s), `test_pq_plan_diff_tool.py` (2 passed in 0.61 s).
+    - New test files together under `-n 4 --dist worksteal`: 24 passed in 4.87 s.
+    - Existing store tests (`tests/test_store_*.py`): 565 passed, 1 xfailed in 24.95 s under `-n 4 --dist worksteal`.
+    - Existing pq tests (`tests/test_pq*.py`): 512 passed in 33.15 s under `-n 4 --dist worksteal`.
+  - Mutants verified (11 mutants tested by editing source, seeing expected failure/AssertionError, restoring and verifying with cmp):
+    1. Missing column pre-check dropped -> killed by `test_missing_column_error_shape` (`AssertionError`).
+    2. Duplicate exact name pre-check dropped -> killed by `test_trap_rename_to_existing_exact_name` (`AssertionError`).
+    3. ASCII-fold duplicates pre-check dropped -> killed by `test_trap_case_variant_rename_and_duplicate` (`AssertionError`).
+    4. Leading `__` pre-check dropped -> killed by `test_trap_rename_or_duplicate_to_rn` (`AssertionError`).
+    5. Control characters pre-check dropped -> killed by `test_trap_control_characters` (`AssertionError`).
+    6. Empty/whitespace name pre-check dropped -> killed by `test_empty_or_space_only_new_name_error_shape` (`AssertionError`).
+    7. 512-column limit pre-check dropped -> killed by `test_512_column_limit_error_shape` (`TypeError` on missing expected error).
+    8. `keep_columns` in listed order instead of source order -> killed by `test_keep_columns_source_order_end_to_end` (`AssertionError`).
+    9. `remove_top_rows` without `__rn - k` -> killed by `test_remove_top_rows_end_to_end` (`StoreError`: hidden `__rn` not dense).
+    10. `keep_top_rows` off by one (`k + 1`) -> killed by `test_keep_top_rows_end_to_end` (`AssertionError`).
+    11. Padded new name not stripped -> killed by `test_padded_new_name_stripped_behaviour` (`StoreError`: header mismatch).
+    12. Post-CTAS header comparison removed -> killed by `test_ctas_header_mismatch_detected_and_dropped` (`Failed: DID NOT RAISE`).
+    13. Stray table drop on failure removed -> killed by `test_ctas_header_mismatch_detected_and_dropped` (`AssertionError`).
+    14. Cancel watcher thread removed -> killed by `test_ctas_cancel_and_interrupt_leaves_no_stray_and_store_usable` (`AssertionError`).
+    15. Post-CTAS `__rn` density check removed -> killed by `test_ctas_rn_density_verified` (`Failed: DID NOT RAISE`).
+    - Survivors: 0.
+- **Open limits found (loud):**
+  - Case-variant duplicates: The engine permits columns that differ only by ASCII case (such as `a` and `A`), whereas DuckDB and the store path reject them. `plan_step` explicitly refuses them with `duplicate column names under ASCII case folding`.
+  - Leading `__` column names: The engine allows names like `__rn` or `__col`, which the store path reserves for internal metadata. `plan_step` explicitly refuses them.
+  - Control characters: The engine permits control characters (e.g. `\n`, `\t`, `\x01`, `\x00`), which the store path forbids. `plan_step` explicitly refuses them.
+  - Input tables over 512 columns: The engine raises "The table exceeds the 512-column import limit.", matched exactly by `plan_step`.
+
 **Power Query step tool D1f merged (2026-11-29, main 08efa30 after the gate on 9bb4df2; tool and tests only, engine untouched).** Follow-ups from the D1b review and the D1c gaps: pivot attribute types after a convert that is not adjacent, column types carried through duplicate, rename and add_index, text-step and error-cell refusals in sequences that follow the engine's own error order, group and merge validation with the engine's exact text, D1b tables scaled with `--rows`, strict datetime hours. The first coder (Antigravity) passed none of Team-Thinker's reviews alone: TASK 23 and TASK 24 FAILED (loud defects only), TASK 25 PASSED. Antigravity stalled on a hung child process, so the Sonnet fixer finished fix passes 1 to 3. Gate on 9bb4df2: 45,729 passed, 2 skipped, 29 xfailed (one load-flaky test, test_kpi_visual_trend_target_highlight_and_lifecycle, passed alone); real app 575 of 575 equal to Power BI; replay DIFF 0, CRASH 0. 510 pq tests (36 to 43 s under `-n 4 --dist worksteal`); results at rows 30 to 60 identical to the previous merge (603 ids, 0 changed). All open limits (all loud, never a silent wrong value) are in the three D1f fix pass entries below; the earlier Power Query limits further down still stand. Next: Parquet plan (C5), then wiring Power Query to the store.
 
 **Stage D1f fix pass 3: Team-Thinker TASK 25 follow-ups (2026-11-29, uncommitted, branch d1f-pq-followups, base b46e8dc; tests and HANDOFF only, `tools/pq_store_diff.py` unchanged)**

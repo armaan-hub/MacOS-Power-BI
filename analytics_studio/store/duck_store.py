@@ -1371,3 +1371,155 @@ class DuckStore:
                 raise
             raise StoreError(f"Failed to create table '{name}' from Arrow batches: {exc}") from exc
 
+    @_thread_locked
+    @_refuse_while_read
+    def create_table_as_select(
+        self,
+        name: str,
+        select_sql: str,
+        *,
+        expected_headers: Sequence[str],
+        cancel_event: Optional[Any] = None,
+    ) -> None:
+        """Create a table from a validated SELECT statement (CTAS)."""
+        conn = self._check_open()
+        _validate_identifier(name, kind="Table name")
+        if name.startswith("__"):
+            raise StoreError(f"Table name '{name}' is reserved: names starting with '__' are internal.")
+
+        # Check existing tables case-insensitively
+        all_tables = self._get_raw_tables(conn)
+        target_lower = _ascii_lower(name)
+        for t in all_tables:
+            if _ascii_lower(t) == target_lower:
+                raise StoreError(f"Table '{name}' already exists (matches '{t}').")
+
+        # Validate that select_sql is a single SELECT statement
+        _validate_select(conn, select_sql)
+
+        quoted_name = _quote_identifier(name)
+        table_created = False
+
+        # Watcher thread for cancellation
+        stop_watcher = threading.Event()
+        watcher_thread: Optional[threading.Thread] = None
+        if cancel_event is not None:
+            if cancel_event.is_set():
+                from analytics_studio.file_import import ImportCancelledError
+                raise ImportCancelledError("Operation canceled.")
+
+            def _watch_cancel() -> None:
+                while not stop_watcher.is_set():
+                    if cancel_event.is_set():
+                        self.interrupt()
+                        break
+                    stop_watcher.wait(0.01)
+
+            watcher_thread = threading.Thread(
+                target=_watch_cancel, name="ctas-cancel-watch", daemon=True
+            )
+            watcher_thread.start()
+
+        try:
+            try:
+                conn.execute(f"CREATE TABLE {quoted_name} AS {select_sql}")
+                table_created = True
+            except Exception as exc:
+                if cancel_event is not None and cancel_event.is_set():
+                    from analytics_studio.file_import import ImportCancelledError
+                    raise ImportCancelledError("Operation canceled.") from exc
+                raise StoreError(f"Failed to create table '{name}' as select: {exc}") from exc
+
+            if cancel_event is not None and cancel_event.is_set():
+                from analytics_studio.file_import import ImportCancelledError
+                raise ImportCancelledError("Operation canceled.")
+
+            # Validate stored columns against expected_headers
+            # columns(name) returns List[Tuple[col_name, logical_type]], excluding __rn
+            stored_cols = [c_name for c_name, _ in self.columns(name)]
+            exp_list = list(expected_headers)
+            if stored_cols != exp_list:
+                # Find first difference
+                diff_msg = f"Stored headers {stored_cols} do not match expected headers {exp_list}."
+                min_len = min(len(stored_cols), len(exp_list))
+                for idx in range(min_len):
+                    if stored_cols[idx] != exp_list[idx]:
+                        diff_msg = (
+                            f"Header mismatch at position {idx}: "
+                            f"stored {stored_cols[idx]!r} != expected {exp_list[idx]!r}."
+                        )
+                        break
+                else:
+                    if len(stored_cols) != len(exp_list):
+                        diff_msg = (
+                            f"Header count mismatch: stored {len(stored_cols)} columns, "
+                            f"expected {len(exp_list)} columns."
+                        )
+                raise StoreError(diff_msg)
+
+            # Check that __rn exists, is dense 0..n-1, and row count matches SELECT count
+            raw_cols = conn.execute(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema = current_schema() AND table_name = ?",
+                [name],
+            ).fetchall()
+            has_rn = any(col[0] == "__rn" for col in raw_cols)
+            if not has_rn:
+                raise StoreError(f"Table '{name}' is missing the hidden '__rn' column.")
+
+            stats = conn.execute(f"""
+                SELECT
+                    COUNT(*),
+                    COUNT("__rn"),
+                    MIN("__rn"),
+                    MAX("__rn"),
+                    COUNT(DISTINCT "__rn")
+                FROM {quoted_name}
+            """).fetchone()
+
+            if stats is None:
+                raise StoreError(f"Failed to verify row statistics for table '{name}'.")
+
+            cnt, cnt_rn, min_rn, max_rn, dist_rn = stats
+            if cnt > 0:
+                if cnt_rn != cnt or min_rn != 0 or max_rn != cnt - 1 or dist_rn != cnt:
+                    raise StoreError(
+                        f"Hidden '__rn' column in table '{name}' is not dense 0..{cnt - 1}: "
+                        f"min={min_rn}, max={max_rn}, distinct={dist_rn}, non-null={cnt_rn}, total={cnt}."
+                    )
+            else:
+                if cnt_rn != 0:
+                    raise StoreError(f"Empty table '{name}' has non-zero '__rn' count: {cnt_rn}.")
+
+            sel_cnt = conn.execute(f"SELECT COUNT(*) FROM ({select_sql}) AS __q").fetchone()
+            expected_cnt = sel_cnt[0] if sel_cnt is not None else 0
+            if cnt != expected_cnt:
+                raise StoreError(
+                    f"Row count mismatch for table '{name}': created {cnt} rows, "
+                    f"expected {expected_cnt} rows from select."
+                )
+
+            with self._flagged(name):
+                self._bump_version(name)
+
+        except BaseException as exc:
+            if table_created:
+                try:
+                    conn.execute(f"DROP TABLE IF EXISTS {quoted_name}")
+                except Exception:
+                    pass
+            if cancel_event is not None and cancel_event.is_set():
+                from analytics_studio.file_import import ImportCancelledError
+                raise ImportCancelledError("Operation canceled.") from exc
+            if isinstance(exc, (StoreError, KeyboardInterrupt)):
+                raise
+            from analytics_studio.file_import import FileImportError, ImportCancelledError
+            if isinstance(exc, (FileImportError, ImportCancelledError)):
+                raise
+            raise StoreError(f"Failed to create table '{name}' as select: {exc}") from exc
+        finally:
+            stop_watcher.set()
+            if watcher_thread is not None:
+                watcher_thread.join(timeout=1.0)
+
+
