@@ -223,8 +223,17 @@ def test_cancel_mid_flight_interrupts_and_store_stays_usable(tmp_path):
     exc = expect_raises(ImportCancelledError, lambda: st.create_table_as_select(
         "d_mid", long_sql, expected_headers=["a"], cancel_event=cancel))
     th.join()
-    # The raise came from a real interrupt of the running statement (its DuckDB error is the cause).
-    assert exc.__cause__ is not None, "the CREATE was not interrupted while running"
+    # The raise came from a real interrupt of the running statement: somewhere in the cause chain is
+    # DuckDB's own interrupt error. If the watcher did not interrupt, the CREATE would run to the end and
+    # the late cancel check would raise a cancel error with no DuckDB error behind it.
+    chain = []
+    link = exc.__cause__
+    while link is not None:
+        chain.append(link)
+        link = link.__cause__
+    duck = [c for c in chain if "duckdb" in type(c).__module__]
+    assert duck, f"the CREATE was not interrupted while running; cause chain: {[repr(c) for c in chain]}"
+    assert "INTERRUPT" in str(duck[0]).upper(), f"DuckDB error in the chain is not an interrupt: {duck[0]}"
     assert "d_mid" not in tables(st)
     assert st.execute('SELECT count(*) FROM "t"')[0][0] == 3
 

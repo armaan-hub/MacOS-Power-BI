@@ -437,6 +437,53 @@ def test_del_character_127_is_refused(tmp_path):
                          ["col\x7fname", "colB", "colC"])
 
 
+def test_control_character_boundary_1f_refused_and_20_allowed(tmp_path):
+    # Killer for N05 (threshold 31 instead of 32): code 31 is the last control character, code 32 (space)
+    # is an ordinary name character. The store's own create_table draws the same line.
+    from analytics_studio.store.base import StoreError
+
+    probe = DuckStore(str(tmp_path / "probe.db"))
+    try:
+        probe.create_table("p31", [("a", "text"), ("x\x1fy", "text")])
+        raise AssertionError("the store accepted a column name with code 31")
+    except StoreError:
+        pass
+    probe.create_table("p32", [("a", "text"), ("x y", "text")])  # code 32 is accepted by the store
+    t = csv_table(tmp_path, BASE_CSV)
+    assert_named_refusal(t, {"op": "rename_column", "column": "colA", "new_name": "x\x1fy"}, ["x\x1fy", "colB", "colC"])
+    assert_named_refusal(t, {"op": "duplicate_column", "column": "colA", "new_name": "x\x1fy"},
+                         ["colA", "colB", "colC", "x\x1fy"])
+    assert_same(t, {"op": "rename_column", "column": "colA", "new_name": "x y"}, ["x y", "colB", "colC"], BASE_ROWS)
+    assert_same(t, {"op": "duplicate_column", "column": "colA", "new_name": "x y"},
+                ["colA", "colB", "colC", "x y"],
+                [r + [r[0]] for r in BASE_ROWS])
+
+
+def test_ascii_fold_covers_every_letter_from_a_to_z(tmp_path):
+    # Killers for N07 (Z not folded) and N08 (A not folded): headers differing only by ASCII case are
+    # duplicates for the store (it refuses to hold them), so the plan must refuse by name where the engine
+    # allows the result. A and Z are the ends of the range.
+    from analytics_studio.store.base import StoreError
+
+    probe = DuckStore(str(tmp_path / "probe.db"))
+    for pair in (("a", "A"), ("z", "Z"), ("m", "M")):
+        try:
+            probe.create_table("p_" + pair[0], [(pair[0], "text"), (pair[1], "text")])
+            raise AssertionError(f"the store accepted the headers {pair}")
+        except StoreError:
+            pass
+    for sub, (low, up) in enumerate((("a", "A"), ("z", "Z"), ("m", "M"))):
+        d = tmp_path / f"d{sub}"
+        d.mkdir()
+        t = direct_table(d, [low, "b"], [["1", "2"], ["3", "4"]])
+        assert_named_refusal(t, {"op": "rename_column", "column": "b", "new_name": up}, [low, up])
+        assert_named_refusal(t, {"op": "duplicate_column", "column": "b", "new_name": up}, [low, "b", up])
+        d2 = tmp_path / f"e{sub}"
+        d2.mkdir()
+        t2 = direct_table(d2, [up, "b"], [["1", "2"], ["3", "4"]])
+        assert_named_refusal(t2, {"op": "rename_column", "column": "b", "new_name": low}, [up, low])
+
+
 def test_unicode_case_variants_are_not_refused(tmp_path):
     # Killer for M13: the store folds ASCII only, so E-acute and e-acute are different names and the
     # engine's result must be built, not refused.
