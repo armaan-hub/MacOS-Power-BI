@@ -76,6 +76,11 @@ REFUSAL_KINDS = {
     "value-digits": pq_plan.VALUE_DIGITS_TEXT,
     "run-cap": pq_plan.RUN_CAP_TEXT,
 }
+# Slice E2a-2 S3: the only named refusals a sort may give where the engine succeeded, each counted apart.
+SORT_REFUSAL_KINDS = {
+    "exotic-number": pq_plan.SORT_EXOTIC_NUMBER_TEXT,
+    "run-cap": pq_plan.RUN_CAP_TEXT,
+}
 POSITION_ERROR = re.compile(r"^Value .* in row \d+ of column .* is not a valid number\.$", re.S)
 
 STATUSES = ["same", "refused", "engine-error-same", "differs", "crash"]
@@ -403,6 +408,28 @@ def read_numeric_facts(store: DuckStore, needs: Any, run_cap: int | None = None)
     )
 
 
+class CollationError(RuntimeError):
+    """The store does not order text as plain code points: the text sort would differ from the engine's."""
+
+
+def require_code_point_order(store: DuckStore) -> None:
+    """Fail loudly unless the store's default text ordering is the plain one. The engine sorts text as code points
+    (``case_sensitive=True``); DuckDB's default ordering equals that only while ``default_collation`` is empty."""
+    value = store.execute("SELECT current_setting('default_collation')")[0][0]
+    if value != "":
+        raise CollationError(
+            f"the store's default_collation is {value!r}, not the empty setting: a text sort would not follow code points"
+        )
+
+
+def sort_refusal_kind(reason: str) -> str | None:
+    """The kind of named refusal of a sort that ``reason`` is, or None."""
+    for kind, text in SORT_REFUSAL_KINDS.items():
+        if reason == text:
+            return kind
+    return None
+
+
 def refusal_kind(reason: str) -> str | None:
     """The kind of named refusal of a numeric filter that ``reason`` is, or None."""
     for kind, text in REFUSAL_KINDS.items():
@@ -430,6 +457,8 @@ def check_step(
     """Run one step on the engine and on the store. Returns (status, detail, derived) where derived is
     (headers, rows) of the engine result when status is 'same' and keep is True (the derived table then
     stays in the store; the caller drops it), else None."""
+    if isinstance(step, dict) and step.get("op") == "sort_rows":
+        require_code_point_order(store)
     engine_err: str | None = None
     eng_headers: list[str] = []
     eng_rows: list[dict[str, Any]] = []
@@ -514,6 +543,11 @@ def check_step(
             and plan_res.reason not in REFUSAL_KINDS.values()
         ):
             return "differs", f"a numeric filter was refused with an unnamed reason: {plan_res.reason[:120]!r}", None
+        if (
+            isinstance(step, dict) and step.get("op") == "sort_rows"
+            and plan_res.reason not in SORT_REFUSAL_KINDS.values()
+        ):
+            return "differs", f"a sort was refused with an unnamed reason: {plan_res.reason[:120]!r}", None
         return "refused", plan_res.reason, None
 
     if engine_err is not None:
@@ -553,7 +587,7 @@ def check_step(
 
 class Tally:
     def __init__(self) -> None:
-        self.by_op: dict[str, collections.Counter] = {op: collections.Counter() for op in OPS}
+        self.by_op: dict[str, collections.Counter] = {op: collections.Counter() for op in [*OPS, "sort_rows"]}
         self.chains: collections.Counter = collections.Counter()
         self.by_operator: dict[str, collections.Counter] = {
             name: collections.Counter() for name in FILTER_OPERATOR_NAMES
@@ -568,6 +602,10 @@ class Tally:
         self.numeric_chains: collections.Counter = collections.Counter()  # numeric filters run after an earlier step
         self.numeric_kinds: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
         self.plan_only: collections.Counter = collections.Counter()
+        self.sort_kinds: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+        self.sort_same: collections.Counter = collections.Counter()  # (direction, family) -> 'same' sorts
+        self.sort_refusals: collections.Counter = collections.Counter()  # named refusals of a sort, by kind
+        self.sort_chains: collections.Counter = collections.Counter()  # sorts after a step / steps after a sort
         self.failed = False
 
     def fail(self, msg: str) -> None:
@@ -1098,6 +1136,337 @@ def _numeric_deliberate(store: DuckStore, tmp: Path, seed: int, tally: Tally, ro
     store.drop_table(name)
 
 
+# ----------------------------------------------------------------------------------------------------------------
+# Slice E2a-2 S3: sort_rows on generated number and text columns
+# ----------------------------------------------------------------------------------------------------------------
+
+SORT_DIRECTIONS = ["asc", "desc"]
+# Equal numbers in different forms (they must keep their original order) next to a few other numbers.
+SORT_TIE_FORMS = [
+    "5", "5.0", "05", "+5", "-0", "0", "0.0", ".5", "5.", "+0", "-0.0", "5.00", "  5  ", "+.5", "4", "6", "-5", "10", "9",
+    "1.5", "05.50", "5.5",
+]
+SORT_CASE_WORDS = ["apple", "Apple", "APPLE", "Zebra", "zebra", "banana", "Banana", "aPPle", "ZEBRA", "b", "B", "a", "A"]
+SORT_ACCENT_WORDS = ["é", "e", "É", "E", "ñ", "n", "ü", "u", "Éa", "ea", "eä", "ÿ", "z", "Z", "ß", "ss", "ı", "i", "I", "İ"]
+# Code points above the surrogate range and astral ones (UTF-16 order would put the astral ones before U+E000).
+SORT_ASTRAL_WORDS = [
+    "\U0001f600", "a", "z", "\U0001d49c", "", "é", "日本", "\U0001f600x", "\U00010000", "퟿", "　a",
+    "\U0010ffff", "Ａ", "A",
+]
+SORT_PUNCT_WORDS = ["!", "~", "_", "-", "a-b", "a_b", "a b", "a.b", "(x)", "[x]", "\"q\"", "'q'", "a\\b", "a\tb", " a", "a ", "~a", "{"]
+SORT_DIGIT_WORDS = ["10", "9", "1a", "a1", "100", "2", "0x10", "1e5", "007", "7", "07", "1 000", "$5", "5%", "1,5", "-1", "+1"]
+SORT_EQUAL_WORDS = ["same", "same", "same", "other", "same", "other"]
+SORT_EXTRA_KINDS = [
+    "ties_forms", "num_empties", "txt_case", "txt_accents", "txt_astral", "txt_punct", "txt_digits", "txt_long",
+    "txt_equal", "txt_empties", "spaces_only", "mixed_word", "exotic_only",
+]
+SORT_KINDS = NUM_KINDS + SORT_EXTRA_KINDS
+SORT_NUMERIC_KINDS = {"safe", "ties", "long", "empties", "all_empty", "ties_forms", "num_empties"}
+
+
+# The engine reads a file of at most 500,000 cells: at the largest size some kinds are left out (each family remains).
+SORT_CELL_BUDGET = 480_000
+SORT_KINDS_LEFT_OUT_AT_SCALE = {"all_empty", "bad_last", "two_bads", "spaces", "txt_digits", "txt_empties", "exotic", "bad_mid"}
+
+
+def _sort_kinds_for(nrows: int) -> list[str]:
+    """The kinds of column a table of ``nrows`` rows gets: all of them while the file stays under the engine's cell limit."""
+    if (len(SORT_KINDS) + 1) * nrows <= SORT_CELL_BUDGET:
+        return list(SORT_KINDS)
+    return [kind for kind in SORT_KINDS if kind not in SORT_KINDS_LEFT_OUT_AT_SCALE]
+
+
+def _sort_family(kind: str) -> str:
+    return "numeric" if kind in SORT_NUMERIC_KINDS else "text"
+
+
+def _sort_column(rnd: random.Random, kind: str, n: int) -> list[str]:
+    def pool(cells: list[str]) -> list[str]:
+        return [rnd.choice(cells) for _ in range(n)]
+
+    if kind in NUM_KINDS:
+        return _numeric_column(rnd, kind, n)
+    if kind == "ties_forms":
+        return pool(SORT_TIE_FORMS)
+    if kind == "num_empties":
+        return [rnd.choice(["", rnd.choice(SORT_TIE_FORMS), rnd.choice(NUM_SAFE), rnd.choice(NUM_TIES)]) for _ in range(n)]
+    if kind == "txt_case":
+        return pool(SORT_CASE_WORDS)
+    if kind == "txt_accents":
+        return pool(SORT_ACCENT_WORDS)
+    if kind == "txt_astral":
+        return pool(SORT_ASTRAL_WORDS)
+    if kind == "txt_punct":
+        return pool(SORT_PUNCT_WORDS)
+    if kind == "txt_digits":
+        return pool(SORT_DIGIT_WORDS)
+    if kind == "txt_long":
+        return ["x" * rnd.choice([40, 80, 200]) + "".join(rnd.choice("abAB") for _ in range(rnd.randint(0, 6))) for _ in range(n)]
+    if kind == "txt_equal":
+        return pool(SORT_EQUAL_WORDS)
+    if kind == "txt_empties":
+        return [rnd.choice(["", "", rnd.choice(SORT_CASE_WORDS), rnd.choice(SORT_ACCENT_WORDS)]) for _ in range(n)]
+    if kind == "spaces_only":
+        return [rnd.choice(["  ", " ", rnd.choice(SORT_TIE_FORMS), rnd.choice(NUM_SAFE), "   "]) for _ in range(n)]
+    if kind == "mixed_word":  # numbers plus one word: the column is text, so "10" sorts before "9"
+        cells = pool(SORT_TIE_FORMS)
+        if cells:
+            cells[rnd.randrange(n)] = rnd.choice(["abc", "N/A", "x"])
+        return cells
+    if kind == "exotic_only":  # plain numbers and unusual forms, no word: refused by name
+        cells = pool(NUM_SAFE)
+        for _ in range(rnd.randint(1, 3)):
+            if cells:
+                cells[rnd.randrange(n)] = rnd.choice(NUM_EXOTIC)
+        return cells
+    raise ValueError(f"unknown sort column kind {kind!r}")
+
+
+def _make_sort_table(
+    store: DuckStore, tmp: Path, name: str, nrows: int, rnd: random.Random, tally: Tally, kinds: list[str],
+) -> tuple[list[str], list[dict[str, Any]]] | None:
+    """A table with a row id column and one column of each of ``kinds``, imported through the real import path."""
+    columns = {"id": [f"r{i}" for i in range(nrows)]}
+    for kind in kinds:
+        columns["s_" + kind] = _sort_column(rnd, kind, nrows)
+    path = tmp / f"{name}.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(list(columns))
+        for i in range(nrows):
+            w.writerow([columns[h][i] for h in columns])
+    try:
+        try:
+            cand = parse_file(path)
+            import_csv_to_store(store, name, path, {})
+        except Exception as exc:
+            tally.fail(f"sort table {name} could not be imported: {exc!r}")
+            return None
+    finally:
+        path.unlink(missing_ok=True)
+    stored = [c for c, _ in store.columns(name)]
+    if stored != list(cand.headers):
+        tally.fail(f"sort table import headers differ: engine={list(cand.headers)} stored={stored}")
+        return None
+    return list(cand.headers), [dict(r) for r in cand.rows]
+
+
+def _decimal_of(cell: str) -> Any:
+    """The finite number Python reads in ``cell`` (spaces stripped), or None."""
+    from decimal import Decimal, InvalidOperation
+
+    try:
+        number = Decimal(cell.strip())
+    except (InvalidOperation, ValueError):
+        return None
+    return number if number.is_finite() else None
+
+
+def _holds_unparseable_cell(rows: list[dict[str, Any]], column: str) -> bool:
+    """True when some non-empty cell of ``column`` is no number for Python (so the engine sorts the column as text)."""
+    return any(
+        isinstance(row.get(column), str) and row[column] != "" and _decimal_of(row[column]) is None for row in rows
+    )
+
+
+def _count_unusual(rows: list[dict[str, Any]], column: str) -> int:
+    """How many non-empty cells of ``column`` are not in the plain form but are finite numbers for Python."""
+    return sum(
+        1 for row in rows
+        if isinstance(row.get(column), str) and row[column] != "" and _TOOL_SAFE_CELL.fullmatch(row[column]) is None
+        and _decimal_of(row[column]) is not None
+    )
+
+
+def _unproven_sort_refusal(
+    rows: list[dict[str, Any]], step: Any, detail: str, facts_run_cap: int | None
+) -> str | None:
+    """Why a named refusal of a sort is NOT justified by the table, or None when it is (worked out from the cells with
+    Python's own Decimal, not by the plan's rule). A column with a cell that is no number is text: never refused."""
+    column = step.get("column") if isinstance(step, dict) else None
+    named = sort_refusal_kind(detail)
+    if not isinstance(column, str):
+        return f"refusal {detail[:80]!r} for column {column!r}"
+    if named is None:
+        return f"unnamed sort refusal {detail[:80]!r}"
+    if named == "exotic-number":
+        if _holds_unparseable_cell(rows, column):
+            return f"exotic-number refusal but column {column!r} holds a cell that is no number (a text sort)"
+        if _count_unusual(rows, column) == 0:
+            return f"exotic-number refusal but column {column!r} holds no unusual number"
+    elif named == "run-cap":
+        if facts_run_cap is None:
+            return "run-cap refusal but no run cap was passed in"
+        if _count_unusual(rows, column) <= facts_run_cap:
+            return f"run-cap refusal but column {column!r} holds no more than {facts_run_cap} unusual numbers"
+    return None
+
+
+def _sort_case(
+    store: DuckStore, tally: Tally, headers: list[str], rows: list[dict[str, Any]], src: str, step: Any,
+    kind: str, label: str, *, keep: bool = False, facts_run_cap: int | None = None,
+) -> Any:
+    target = f"sortt_{next(_TARGETS)}"
+    try:
+        status, detail, derived = check_step(
+            headers, rows, store, src, step, target, keep=keep, facts_run_cap=facts_run_cap
+        )
+    except CollationError:
+        raise
+    except Exception as exc:
+        status, detail, derived = "crash", f"unexpected {exc!r}", None
+    if status == "refused":
+        unproven = _unproven_sort_refusal(rows, step, detail, facts_run_cap)
+        if unproven is not None:
+            status, detail = "differs", unproven
+    tally.by_op["sort_rows"][status] += 1
+    tally.sort_kinds[kind][status] += 1
+    if status == "same" and isinstance(step, dict) and step.get("direction") in SORT_DIRECTIONS:
+        tally.sort_same[(step["direction"], _sort_family(kind))] += 1
+    elif status == "refused":
+        tally.sort_refusals[sort_refusal_kind(detail) or "unnamed"] += 1
+    if status in ("differs", "crash"):
+        tally.fail(f"sort {label} kind={kind} step={step!r}: {detail}")
+    return (target, derived) if derived is not None else None
+
+
+def _sort_step(rnd: random.Random, column: str, direction: str | None = None) -> dict[str, Any]:
+    return {"op": "sort_rows", "column": column, "direction": direction or rnd.choice(SORT_DIRECTIONS)}
+
+
+def _invalid_sort_step(rnd: random.Random) -> dict[str, Any]:
+    """A sort the engine refuses: the plan must carry the engine's own text, in the engine's order of checks."""
+    step = _sort_step(rnd, "s_safe")
+    pick = rnd.randrange(6)
+    if pick == 0:
+        step["column"] = rnd.choice(["zz", " s_safe ", "", "S_SAFE", "id2"])
+    elif pick == 1:
+        step["direction"] = rnd.choice(["ASC", "ascending", "", None, 5, " asc", "DESC", "up", True])
+    elif pick == 2:
+        step["column"], step["direction"] = "zz", "sideways"  # both wrong: the engine names the direction first
+    elif pick == 3:
+        step["extra"] = "x"
+    elif pick == 4:
+        del step["direction"]
+    else:
+        step["column"] = rnd.choice([None, 5, ["s_safe"]])
+    return step
+
+
+def _run_sort_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int, tally: Tally) -> None:
+    require_code_point_order(store)
+    rnd = random.Random(seed * 3_000_017 + rows)
+    for si, nrows in enumerate([0, 1, 2, 5, 12, rows]):
+        src = f"srt_{rows}_{seed}_{si}"
+        kinds = _sort_kinds_for(nrows)
+        made = _make_sort_table(store, tmp, src, nrows, rnd, tally, kinds)
+        if made is None:
+            continue
+        headers, cand_rows = made
+        # 1. every kind of column, both directions, straight on the imported table
+        for kind in kinds:
+            for direction in SORT_DIRECTIONS:
+                step = _sort_step(rnd, "s_" + kind, direction)
+                _sort_case(store, tally, headers, cand_rows, src, step, kind, f"rows={nrows} seed={seed}")
+        # 2. random kinds and directions: after an earlier row step (so __rn is no longer the file order), before a
+        #    later step (a second sort is stable on the first one's order), and invalid sorts
+        for _ in range(max(10, _iters_for(si, iters) // 6)):
+            kind = rnd.choice(kinds)
+            column = "s_" + kind
+            step = _sort_step(rnd, column)
+            roll = rnd.random()
+            if roll < 0.08:
+                step = _invalid_sort_step(rnd)
+                _sort_case(store, tally, headers, cand_rows, src, step, "invalid", f"rows={nrows} seed={seed}")
+                continue
+            if roll < 0.5 and nrows > 0:
+                pre = _numeric_prestep(rnd, nrows, column)
+                d1 = f"srtpre_{rnd.randrange(10**9)}"
+                try:
+                    status, detail, derived = check_step(headers, cand_rows, store, src, pre, d1, keep=True)
+                except Exception as exc:
+                    status, detail, derived = "crash", f"unexpected {exc!r}", None
+                tally.by_op[pre["op"]][status] += 1
+                if status in ("differs", "crash"):
+                    tally.fail(f"sort prestep rows={nrows} seed={seed} step={pre!r}: {detail}")
+                if derived is not None:
+                    h1, r1 = derived
+                    try:
+                        _sort_case(store, tally, h1, r1, d1, step, kind, f"after {pre!r} rows={nrows} seed={seed}")
+                        tally.sort_chains["after a row step"] += 1
+                    finally:
+                        try:
+                            store.drop_table(d1)
+                        except Exception:
+                            pass
+                continue
+            if roll < 0.8 and nrows > 0:
+                made2 = _sort_case(
+                    store, tally, headers, cand_rows, src, step, kind, f"first of two rows={nrows} seed={seed}", keep=True
+                )
+                if made2 is None:
+                    continue
+                d1, (h1, r1) = made2
+                try:
+                    if rnd.random() < 0.5:  # a second sort on another column: stable on the first one's order
+                        kind2 = rnd.choice(kinds)
+                        step2 = _sort_step(rnd, "s_" + kind2)
+                        _sort_case(store, tally, h1, r1, d1, step2, kind2, f"second sort rows={nrows} seed={seed}")
+                        tally.sort_chains["sort after a sort"] += 1
+                    else:
+                        step2 = {"op": rnd.choice(ROW_OPS), "count": rnd.choice([0, 1, 2, nrows // 2, nrows, nrows + 1])}
+                        d2 = f"srtnext_{rnd.randrange(10**9)}"
+                        try:
+                            status, detail, _ = check_step(h1, r1, store, d1, step2, d2)
+                        except Exception as exc:
+                            status, detail = "crash", f"unexpected {exc!r}"
+                        tally.by_op[step2["op"]][status] += 1
+                        tally.sort_chains["row step after a sort"] += 1
+                        if status in ("differs", "crash"):
+                            tally.fail(f"row step after a sort rows={nrows} seed={seed} step={step2!r}: {detail}")
+                finally:
+                    try:
+                        store.drop_table(d1)
+                    except Exception:
+                        pass
+                continue
+            _sort_case(store, tally, headers, cand_rows, src, step, kind, f"rows={nrows} seed={seed}")
+        store.drop_table(src)
+    _sort_deliberate(store, tmp, seed, tally, rows)
+
+
+def _sort_deliberate(store: DuckStore, tmp: Path, seed: int, tally: Tally, rows: int) -> None:
+    """Cases that must meet each named refusal of a sort (the engine succeeds on all of them), so the floor of one
+    example per refusal kind never depends on chance; and a column of equal numbers in other forms."""
+    name = f"srtdel_{rows}_{seed}"
+    cells = {
+        "id": [f"r{i}" for i in range(6)],
+        "ok": ["3", "1", "2", "1.0", "", "02"],
+        "ex": ["3", "1", "1e5", "2", "", "1"],
+        "five": ["1e5", "1e6", "1e7", "1e8", "1e9", "2"],
+        "ex_word": ["1e5", "x", "1", "2", "", "1e6"],
+    }
+    path = tmp / f"{name}.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(list(cells))
+        for i in range(6):
+            w.writerow([cells[h][i] for h in cells])
+    try:
+        cand = parse_file(path)
+        import_csv_to_store(store, name, path, {})
+    finally:
+        path.unlink(missing_ok=True)
+    headers, cand_rows = list(cand.headers), [dict(r) for r in cand.rows]
+    for direction in SORT_DIRECTIONS:
+        _sort_case(store, tally, headers, cand_rows, name, _sort_step(None, "ex", direction), "deliberate-exotic", f"seed={seed}")
+        _sort_case(store, tally, headers, cand_rows, name, _sort_step(None, "five", direction), "deliberate-cap",
+                   f"seed={seed}", facts_run_cap=2)
+        _sort_case(store, tally, headers, cand_rows, name, _sort_step(None, "ok", direction), "deliberate-ties", f"seed={seed}")
+        _sort_case(store, tally, headers, cand_rows, name, _sort_step(None, "ex_word", direction), "deliberate-text", f"seed={seed}")
+    store.drop_table(name)
+
+
 
 def _wide_tables(store: DuckStore, tally: Tally, ops: list[str] | None = None) -> None:
     """512 columns and 513 columns (store table made directly, because the import refuses 513): every
@@ -1127,6 +1496,8 @@ def _wide_tables(store: DuckStore, tally: Tally, ops: list[str] | None = None) -
             {"op": "replace_value", "column": "c1", "value": "b", "replacement": "B"},
             {"op": "filter_rows", "column": "c0", "operator": "greater_than", "value": "0"},
             {"op": "filter_rows", "column": "c1", "operator": "less_than_or_equal", "value": "5"},
+            {"op": "sort_rows", "column": "c0", "direction": "asc"},
+            {"op": "sort_rows", "column": "c1", "direction": "desc"},
         ]
         for step in steps:
             if ops is not None and step["op"] not in ops:
@@ -1148,6 +1519,8 @@ def run_sweeps(
 ) -> int:
     started = time.time()
     failed = False
+    with_sort = ops is None or "sort_rows" in ops
+    seed_ops = None if ops is None else [op for op in ops if op in OPS]  # the earlier ops; [] when only sorts run
     tmp_root = Path(tempfile.mkdtemp())
     limits_before = engine_limit_snapshot()
     try:
@@ -1157,19 +1530,23 @@ def run_sweeps(
             t0 = time.time()
             for seed in seeds:
                 store = DuckStore(str(tmp_root / f"s_{rows}_{seed}.db"))
-                _run_seed(store, tmp_root, rows, seed, iters, tally, ops)
+                if seed_ops is None or seed_ops:
+                    _run_seed(store, tmp_root, rows, seed, iters, tally, seed_ops)
                 if ops is None or "filter_rows" in ops:
                     _run_numeric_seed(store, tmp_root, rows, seed, iters, tally)
+                if with_sort:
+                    _run_sort_seed(store, tmp_root, rows, seed, iters, tally)
             print(f"\nrun size rows={rows} seeds={seeds} iters={iters} per op per small table size "
                   f"({time.time() - t0:.1f} s)")
             print(f"{'op':20s} " + " ".join(f"{s:>17s}" for s in STATUSES))
-            for op in (ops or OPS):
+            for op in (OPS if seed_ops is None else seed_ops) + (["sort_rows"] if with_sort else []):
                 c = tally.by_op[op]
                 print(f"{op:20s} " + " ".join(f"{c[s]:17d}" for s in STATUSES))
-                if c["same"] < min_floor:
+                if c["same"] < min_floor and op != "sort_rows":  # the sort has its own floors, per direction and family
                     tally.fail(f"FLOOR: op {op} has {c['same']} 'same' < floor {min_floor} at rows={rows}")
-            print("filter_rows per operator (text operators must reach the floor; typed ones are refused by name):")
-            print(f"  {'operator':24s} " + " ".join(f"{s:>17s}" for s in STATUSES))
+            if ops is None or "filter_rows" in ops:
+                print("filter_rows per operator (text operators must reach the floor; typed ones are refused by name):")
+                print(f"  {'operator':24s} " + " ".join(f"{s:>17s}" for s in STATUSES))
             for name in (FILTER_OPERATOR_NAMES if (ops is None or "filter_rows" in ops) else []):
                 c = tally.by_operator[name]
                 print(f"  {name:24s} " + " ".join(f"{c[s]:17d}" for s in STATUSES))
@@ -1195,10 +1572,35 @@ def run_sweeps(
                         tally.fail(f"FLOOR: only {tally.positioned} engine errors with a row position < 3 at rows={rows}")
                     if tally.numeric_chains["run"] < 1:
                         tally.fail(f"FLOOR: no numeric filter ran after an earlier step at rows={rows}")
-            print("chains (second op on a derived table): " + ", ".join(f"{s}={tally.chains[s]}" for s in STATUSES))
-            if tally.chains["same"] < min_floor:
-                tally.fail(f"FLOOR: chains have {tally.chains['same']} 'same' < floor {min_floor} at rows={rows}")
-            print(f"remove_blank_rows chains whose input held an all-blank row: {tally.blank_removed}")
+            if with_sort:
+                print("sort_rows per kind of column:")
+                for kind in sorted(tally.sort_kinds):
+                    c = tally.sort_kinds[kind]
+                    print(f"  {kind:24s} " + " ".join(f"{c[st]:17d}" for st in STATUSES))
+                print("sort_rows 'same' per direction and column family: " + ", ".join(
+                    f"{direction}/{family}={tally.sort_same[(direction, family)]}"
+                    for direction in SORT_DIRECTIONS for family in ("numeric", "text")))
+                print(f"sort_rows named refusals by kind {dict(tally.sort_refusals)}; chains {dict(tally.sort_chains)}")
+                if min_floor > 0:
+                    for direction in SORT_DIRECTIONS:
+                        for family in ("numeric", "text"):
+                            if tally.sort_same[(direction, family)] < min_floor:
+                                tally.fail(
+                                    f"FLOOR: sort {direction} on {family} columns has "
+                                    f"{tally.sort_same[(direction, family)]} 'same' < floor {min_floor} at rows={rows}"
+                                )
+                    for kind in SORT_REFUSAL_KINDS:
+                        if tally.sort_refusals[kind] < 1:
+                            tally.fail(f"FLOOR: sort refusal kind {kind} met 0 times at rows={rows}")
+                    for chain in ("after a row step", "sort after a sort", "row step after a sort"):
+                        if tally.sort_chains[chain] < 1:
+                            tally.fail(f"FLOOR: no sort chain of the kind {chain!r} ran at rows={rows}")
+            if seed_ops is None or seed_ops:
+                print("chains (second op on a derived table): " + ", ".join(f"{s}={tally.chains[s]}" for s in STATUSES))
+                if tally.chains["same"] < min_floor:
+                    tally.fail(f"FLOOR: chains have {tally.chains['same']} 'same' < floor {min_floor} at rows={rows}")
+            if seed_ops is None or seed_ops:
+                print(f"remove_blank_rows chains whose input held an all-blank row: {tally.blank_removed}")
             if tally.blank_removed < min_floor and (ops is None or "remove_blank_rows" in ops):
                 tally.fail(f"FLOOR: only {tally.blank_removed} remove_blank_rows chains met an all-blank row < floor {min_floor}")
             print(f"store import refused the generated headers {tally.import_refused} times; "
@@ -1346,8 +1748,8 @@ def main() -> None:
     parser.add_argument("--seeds", default=None, help="seed range such as 1-10 (overrides --seed)")
     parser.add_argument("--iters", type=int, default=300, help="iterations per op per table size (default 300)")
     parser.add_argument("--floor", type=int, default=3, help="minimum 'same' per op per run size (default 3)")
-    parser.add_argument("--ops", choices=["all", "value"], default="all",
-                        help="all ops (default) or only the six value ops of slice E2a-1")
+    parser.add_argument("--ops", choices=["all", "value", "sort"], default="all",
+                        help="all ops (default), only the six value ops of slice E2a-1, or only sort_rows")
     parser.add_argument("--big-counts", action="store_true",
                         help="big-count mode: a table of --rows rows (100,001 to the store limit), engine limits "
                              "raised, keep and remove top rows with counts around and above 100,000")
@@ -1371,7 +1773,7 @@ def main() -> None:
             seeds = [args.seed if args.seed is not None else 1]
         seeds_by_rows = {rows: seeds}
     sys.exit(run_sweeps(rows_list, seeds_by_rows, iters=args.iters, min_floor=args.floor,
-                        ops=(VALUE_OPS if args.ops == "value" else None)))
+                        ops={"value": VALUE_OPS, "sort": ["sort_rows"]}.get(args.ops)))
 
 
 if __name__ == "__main__":

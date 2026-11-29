@@ -11239,7 +11239,7 @@ class StudioController(QObject):
         watcher.start()
         try:
             counts = store.execute(query.counts_sql)
-            return query.read(counts, odd_cells)
+            return query.read(counts, odd_cells, run_cap=pq_facts.RUN_CAP)
         except ImportCancelledError:
             raise
         except Exception as exc:
@@ -11510,9 +11510,15 @@ class StudioController(QObject):
             ) + f"{self._counted(result['row_count'], 'row')} left."
         else:
             message = f"{step_text}: {shape}"
-        if kind in self._ROW_CHANGING_STORE_KINDS and grid is not None and list(grid.activeFilterColumns):
-            # The grid's own quick filter stays on after a step that changes the rows (it is a view setting, not a
-            # step), so the grid can show fewer rows than the status says are left: say so.
+        if (
+            kind in self._ROW_CHANGING_STORE_KINDS
+            and old_candidate.row_count != result["row_count"]
+            and grid is not None
+            and list(grid.activeFilterColumns)
+        ):
+            # The grid's own quick filter stays on after a step that really changed the rows (it is a view setting,
+            # not a step), so the grid can show fewer rows than the status says are left: say so. A step that removed
+            # no row leaves nothing to explain.
             message = f"{message} {self._GRID_FILTER_STILL_ON_TEXT}"
         undo_note = self._remember_store_undo(
             result,

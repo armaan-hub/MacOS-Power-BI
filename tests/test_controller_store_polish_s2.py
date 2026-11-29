@@ -138,7 +138,7 @@ def _row_steps(controller, sid):
     }
 
 
-@pytest.mark.parametrize("step", ["filter", "numeric", "duplicates", "blank", "keep", "remove_top"])
+@pytest.mark.parametrize("step", ["filter", "numeric", "duplicates", "keep", "remove_top"])  # "blank" removes 0 rows here
 def test_a_row_changing_step_says_a_grid_filter_is_still_on(tmp_path: Path, step: str) -> None:
     controller, sid = make_controller(tmp_path, HEADERS_V, ROWS_V)
     try:
