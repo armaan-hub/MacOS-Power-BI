@@ -10927,6 +10927,53 @@ class StudioController(QObject):
         source_ref = self._active_store_source_ref("remove_top_rows")
         return False if source_ref is None else self.removeTopStoreRows(source_ref, count)
 
+    @Slot(result="QVariantList")
+    def storeFilterOperators(self) -> list[dict[str, Any]]:  # noqa: N802
+        """The twelve text operators of Filter rows in menu order: engine name, plain label, whether a value is typed."""
+        from analytics_studio.project import STORE_FILTER_OPERATORS_WITHOUT_VALUE
+        from analytics_studio.store.pq_plan import TEXT_FILTER_OPERATORS
+
+        return [
+            {"name": name, "label": self._FILTER_PHRASES[name], "takesValue": name not in STORE_FILTER_OPERATORS_WITHOUT_VALUE}
+            for name in TEXT_FILTER_OPERATORS
+        ]
+
+    @Slot(str, str, str, result=bool)
+    def filterActiveStoreRows(self, column: str, operator: str, value: str) -> bool:  # noqa: N802
+        """The grid header menu entry: Filter rows on the table the grid shows."""
+        source_ref = self._active_store_source_ref("filter_rows")
+        return False if source_ref is None else self.filterStoreRows(source_ref, column, operator, value)
+
+    @Slot("QVariantList", result=bool)
+    def removeDuplicatesActiveStoreRows(self, columns: Any) -> bool:  # noqa: N802
+        """The grid header menu entries: Remove duplicates (an empty list: every column) on the table the grid shows."""
+        source_ref = self._active_store_source_ref("remove_duplicates")
+        return False if source_ref is None else self.removeStoreDuplicates(source_ref, columns)
+
+    @Slot(result=bool)
+    def removeBlankActiveStoreRows(self) -> bool:  # noqa: N802
+        """The grid header menu entry: Remove blank rows on the table the grid shows."""
+        source_ref = self._active_store_source_ref("remove_blank_rows")
+        return False if source_ref is None else self.removeStoreBlankRows(source_ref)
+
+    @Slot(str, result=bool)
+    def trimActiveStoreColumn(self, column: str) -> bool:  # noqa: N802
+        """The grid header menu entry: Trim text on the table the grid shows."""
+        source_ref = self._active_store_source_ref("trim_text")
+        return False if source_ref is None else self.trimStoreColumn(source_ref, column)
+
+    @Slot(str, result=bool)
+    def cleanActiveStoreColumn(self, column: str) -> bool:  # noqa: N802
+        """The grid header menu entry: Clean text on the table the grid shows."""
+        source_ref = self._active_store_source_ref("clean_text")
+        return False if source_ref is None else self.cleanStoreColumn(source_ref, column)
+
+    @Slot(str, str, str, result=bool)
+    def replaceActiveStoreValue(self, column: str, search: str, replacement: str) -> bool:  # noqa: N802
+        """The grid dialog: Replace values on the table the grid shows."""
+        source_ref = self._active_store_source_ref("replace_value")
+        return False if source_ref is None else self.replaceStoreValue(source_ref, column, search, replacement)
+
     @staticmethod
     def _counted(number: int, noun: str) -> str:
         """"1 row", "2 rows", "1,000 rows": the number with its thousands separator and the noun in the right number."""

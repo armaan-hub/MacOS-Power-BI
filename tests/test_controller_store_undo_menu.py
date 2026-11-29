@@ -29,7 +29,7 @@ from tests.test_controller_store_remove_column_menu import Window
 
 USED_FIXTURES = (FIXTURES, qapp, no_blocking_dialogs)
 
-UNDO_POSITION = 8  # after Remove column, Rename, Duplicate, Move left, Move right, Keep only, Keep top, Remove top
+UNDO_POSITION = 15  # after the 8 column and row steps and the 7 value steps (Filter, Remove duplicates x2, Remove blank, Trim, Clean, Replace)
 
 
 def _item(window: Window, index: int, what: str):

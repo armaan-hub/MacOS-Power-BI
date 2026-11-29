@@ -263,6 +263,204 @@ Item {
                 }
 
                 Dialog {
+                    id: dataFilterRowsDialog
+                    objectName: "dataViewFilterRowsDialog"
+                    // The grid header menu asks for the text operator and the value of Filter rows here.
+                    property string columnName: ""
+                    property string refusalText: ""
+                    // One entry per operator, from the controller: {name (engine), label (plain words), takesValue}.
+                    property var operatorChoices: []
+                    readonly property var currentChoice: operatorChoices.length > filterRowsOperatorBox.currentIndex
+                                                         && filterRowsOperatorBox.currentIndex >= 0
+                                                         ? operatorChoices[filterRowsOperatorBox.currentIndex] : null
+                    readonly property bool takesValue: currentChoice === null || currentChoice.takesValue
+                    property real overlayWidth: Overlay.overlay ? Overlay.overlay.width : root.width
+                    parent: Overlay.overlay
+                    anchors.centerIn: Overlay.overlay
+                    modal: true
+                    width: Math.min(420, Math.max(1, overlayWidth - 32))
+                    padding: 12
+                    title: "Filter rows"
+
+                    function openFor(column) {
+                        operatorChoices = root.appController.storeFilterOperators()
+                        columnName = column
+                        refusalText = ""
+                        filterRowsOperatorBox.currentIndex = 0
+                        filterRowsValueField.text = ""
+                        open()
+                        filterRowsOperatorBox.forceActiveFocus()
+                    }
+
+                    // A refusal keeps the dialog open and shows its text; the dialog closes when the command started
+                    // (and on Cancel). An operator that takes no value always sends the empty text.
+                    function submit() {
+                        const choice = currentChoice
+                        if (choice === null) {
+                            return
+                        }
+                        const started = root.appController.filterActiveStoreRows(
+                            columnName, choice.name, choice.takesValue ? filterRowsValueField.text : "")
+                        if (started) {
+                            refusalText = ""
+                            close()
+                        } else {
+                            refusalText = root.appController.statusMessage
+                        }
+                    }
+
+                    footer: DialogButtonBox {
+                        Button {
+                            objectName: "dataViewFilterRowsOk"
+                            text: "OK"
+                            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                            onClicked: dataFilterRowsDialog.submit()
+                        }
+                        Button {
+                            objectName: "dataViewFilterRowsCancel"
+                            text: "Cancel"
+                            DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+                        }
+                    }
+
+                    contentItem: ColumnLayout {
+                        spacing: 8
+                        Label {
+                            objectName: "dataViewFilterRowsColumn"
+                            Layout.fillWidth: true
+                            text: "Keep rows where column '" + dataFilterRowsDialog.columnName + "'"
+                            wrapMode: Text.WordWrap
+                            Accessible.name: text
+                        }
+                        ComboBox {
+                            id: filterRowsOperatorBox
+                            objectName: "dataViewFilterRowsOperator"
+                            Layout.fillWidth: true
+                            model: dataFilterRowsDialog.operatorChoices
+                            textRole: "label"
+                            Accessible.name: "Filter operator"
+                            onActivated: dataFilterRowsDialog.refusalText = ""
+                        }
+                        TextField {
+                            id: filterRowsValueField
+                            objectName: "dataViewFilterRowsValue"
+                            Layout.fillWidth: true
+                            visible: dataFilterRowsDialog.takesValue
+                            placeholderText: "Value"
+                            Accessible.name: "Filter value"
+                            onAccepted: dataFilterRowsDialog.submit()
+                            onTextEdited: dataFilterRowsDialog.refusalText = ""
+                        }
+                        Label {
+                            objectName: "dataViewFilterRowsRefusal"
+                            Layout.fillWidth: true
+                            visible: dataFilterRowsDialog.refusalText !== ""
+                            text: dataFilterRowsDialog.refusalText
+                            color: "#a4262c"
+                            wrapMode: Text.WordWrap
+                            Accessible.name: text
+                        }
+                    }
+                }
+
+                Dialog {
+                    id: dataReplaceValueDialog
+                    objectName: "dataViewReplaceValueDialog"
+                    // The grid header menu asks for the value to find and its replacement here.
+                    property string columnName: ""
+                    property string refusalText: ""
+                    property real overlayWidth: Overlay.overlay ? Overlay.overlay.width : root.width
+                    parent: Overlay.overlay
+                    anchors.centerIn: Overlay.overlay
+                    modal: true
+                    width: Math.min(420, Math.max(1, overlayWidth - 32))
+                    padding: 12
+                    title: "Replace values"
+
+                    function openFor(column) {
+                        columnName = column
+                        refusalText = ""
+                        replaceFindField.text = ""
+                        replaceWithField.text = ""
+                        open()
+                        replaceFindField.forceActiveFocus()
+                    }
+
+                    // Same contract as the other dialogs: a refusal stays inside, success and Cancel close it.
+                    function submit() {
+                        const started = root.appController.replaceActiveStoreValue(
+                            columnName, replaceFindField.text, replaceWithField.text)
+                        if (started) {
+                            refusalText = ""
+                            close()
+                        } else {
+                            refusalText = root.appController.statusMessage
+                        }
+                    }
+
+                    footer: DialogButtonBox {
+                        Button {
+                            objectName: "dataViewReplaceValueOk"
+                            text: "OK"
+                            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                            onClicked: dataReplaceValueDialog.submit()
+                        }
+                        Button {
+                            objectName: "dataViewReplaceValueCancel"
+                            text: "Cancel"
+                            DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+                        }
+                    }
+
+                    contentItem: ColumnLayout {
+                        spacing: 8
+                        Label {
+                            objectName: "dataViewReplaceValueColumn"
+                            Layout.fillWidth: true
+                            text: "Column '" + dataReplaceValueDialog.columnName
+                                  + "': replaces whole cell values. A cell changes only when all of its text equals the value to find."
+                            wrapMode: Text.WordWrap
+                            Accessible.name: text
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Value to find"
+                            Accessible.name: text
+                        }
+                        TextField {
+                            id: replaceFindField
+                            objectName: "dataViewReplaceValueFind"
+                            Layout.fillWidth: true
+                            Accessible.name: "Value to find"
+                            onAccepted: dataReplaceValueDialog.submit()
+                            onTextEdited: dataReplaceValueDialog.refusalText = ""
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: "Replace with"
+                            Accessible.name: text
+                        }
+                        TextField {
+                            id: replaceWithField
+                            objectName: "dataViewReplaceValueWith"
+                            Layout.fillWidth: true
+                            Accessible.name: "Replace with"
+                            onAccepted: dataReplaceValueDialog.submit()
+                            onTextEdited: dataReplaceValueDialog.refusalText = ""
+                        }
+                        Label {
+                            objectName: "dataViewReplaceValueRefusal"
+                            Layout.fillWidth: true
+                            visible: dataReplaceValueDialog.refusalText !== ""
+                            text: dataReplaceValueDialog.refusalText
+                            color: "#a4262c"
+                            wrapMode: Text.WordWrap
+                            Accessible.name: text
+                        }
+                    }
+                }
+
+                Dialog {
                     id: dataFilterDialog
                     objectName: "dataViewColumnFilterDialog"
                     property string columnName: ""
@@ -1092,6 +1290,55 @@ Item {
                                     visible: root.appController.canRemoveStoreColumn
                                     height: visible ? implicitHeight : 0
                                     onTriggered: dataRowCountDialog.openFor("remove")
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnFilterRows_" + index
+                                    text: "Filter rows…"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: dataFilterRowsDialog.openFor(root.columnNameAt(index))
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnRemoveDuplicates_" + index
+                                    text: "Remove duplicates"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: root.appController.removeDuplicatesActiveStoreRows([])
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnRemoveDuplicatesByColumn_" + index
+                                    text: "Remove duplicates by this column"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: root.appController.removeDuplicatesActiveStoreRows([root.columnNameAt(index)])
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnRemoveBlankRows_" + index
+                                    text: "Remove blank rows"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: root.appController.removeBlankActiveStoreRows()
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnTrimText_" + index
+                                    text: "Trim text"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: root.appController.trimActiveStoreColumn(root.columnNameAt(index))
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnCleanText_" + index
+                                    text: "Clean text"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: root.appController.cleanActiveStoreColumn(root.columnNameAt(index))
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnReplaceValues_" + index
+                                    text: "Replace values…"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: dataReplaceValueDialog.openFor(root.columnNameAt(index))
                                 }
                                 MenuItem {
                                     objectName: "dataColumnUndoLastStep_" + index
