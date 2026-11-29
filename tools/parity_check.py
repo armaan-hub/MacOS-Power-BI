@@ -31,7 +31,7 @@ import re
 import subprocess
 import tempfile
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -407,12 +407,30 @@ def _failed_test_ids(output: str) -> list[str]:
     return ids
 
 
+def _save_first_run_output(output: str) -> Path | None:
+    """Write the whole first-run pytest output to a file, so the text of a failure that passes on re-run is not lost.
+
+    The folder is the env var PARITY_LOG_DIR, or the system temp folder when it is not set.
+    """
+    try:
+        folder = Path(os.environ.get("PARITY_LOG_DIR") or tempfile.gettempdir())
+        folder.mkdir(parents=True, exist_ok=True)
+        handle, name = tempfile.mkstemp(dir=folder, prefix=f"pytest_first_run_{datetime.now().strftime('%Y%m%d_%H%M%S')}_", suffix=".log")
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write(output)
+    except OSError:
+        return None  # the gate result must not depend on whether the log could be written
+    return Path(name)
+
+
 def _finish_pytest(suite: subprocess.Popen, env: dict) -> list[str]:
     """Wait for the suite; a test that failed only in the parallel run is re-run alone before it counts as a failure."""
     output = _output(suite)
     print("pytest:", (output.strip().splitlines() or ["no output"])[-1])
     if suite.returncode == 0:
         return []
+    saved = _save_first_run_output(output)
+    print(f"pytest: first-run output saved to {saved}" if saved else "pytest: first-run output could not be saved")
     failed = _failed_test_ids(output)
     if not failed:
         return ["pytest suite failed (no test ids found in its output)"]

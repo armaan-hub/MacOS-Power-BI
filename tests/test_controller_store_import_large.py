@@ -11,7 +11,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox, QProgressDialog
 
 from analytics_studio import file_import
 from analytics_studio.controller import StudioController
@@ -948,6 +948,12 @@ def test_job_start_raising_store_error(qapp: QApplication, tmp_path: Path) -> No
         assert controller._large_import_project_store is None
         # Attempt-created store was closed
         assert controller._project_store is None
+    # The failed start leaves the application-modal progress dialog open; an open modal dialog drops every mouse
+    # event of the tests that run after this one in the same process, so close it here.
+    for widget in QApplication.topLevelWidgets():
+        if isinstance(widget, QProgressDialog):
+            widget.close()
+            widget.deleteLater()
 
 
 def test_options_reach_importer(qapp: QApplication, tmp_path: Path) -> None:
