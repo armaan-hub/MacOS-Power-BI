@@ -53,7 +53,21 @@ OPS = [
     "duplicate_column",
     "keep_top_rows",
     "remove_top_rows",
+    "filter_rows",
+    "remove_duplicates",
+    "remove_blank_rows",
+    "trim_text",
+    "clean_text",
+    "replace_value",
 ]
+
+# Slice E2a-1 part A: the value ops that need no column facts.
+VALUE_OPS = ["filter_rows", "remove_duplicates", "remove_blank_rows", "trim_text", "clean_text", "replace_value"]
+# Every filter operator the engine knows: the text ones must reach the floor; the typed ones are refused by name.
+FILTER_OPERATOR_NAMES = (
+    list(pq_plan.TEXT_FILTER_OPERATORS) + list(pq_plan.NUMERIC_FILTER_OPERATORS) + list(pq_plan.DATE_FILTER_OPERATORS)
+)
+TYPED_FILTER_OPERATORS = set(pq_plan.NUMERIC_FILTER_OPERATORS) | set(pq_plan.DATE_FILTER_OPERATORS)
 
 STATUSES = ["same", "refused", "engine-error-same", "differs", "crash"]
 BIG_STATUSES = ["same", "refused-by-name", "engine-error-same", "differs", "crash"]
@@ -106,6 +120,9 @@ CLEAN_FRAGS = ["a", "b", "Q", "é", "É", "x y", "q\"q", "日本"]
 CELLS = [
     "", "x", " pad ", "é", "q\"q", "a,b", "multi\nline", "0", "-1", "1.50", "N/A", "y" * 200, "  ",
     "日本", "'", "\"", "a\"b\"c", "line1\nline2\nline3", "É", "__rn", "NULL", "1e3", "007",
+    "null", "\t", "a\tb", "\u00a0", "\u2003", "\u200b", "x\u00a0", "\u00a0x\u2003", "\x01", "ab\x7f", "\x85", "\x1f",
+    "\x1fz", "\x0b", "\x0c", "\x1c", "\u3000y", "\u2028", "\ufeffz", "a\nb", "\n", "%", "_", "\\", "a%b", "a_b",
+    "^x$", "(.*)", "[a-z]", "Aa", "aA", "AA", "aa", "  x  ", "x ", " x", "X", "x", "x\u00a0", "\u00a0",
 ]
 
 NEWN = [
@@ -154,12 +171,31 @@ def gen_cell(rnd: random.Random) -> str:
     return str(rnd.randint(-1000, 1000))
 
 
-def write_csv(path: Path, headers: list[str], nrows: int, rnd: random.Random) -> None:
+def _near_variants(rnd: random.Random, cell: str) -> list[str]:
+    """The cell and values that differ from it only by case, a trailing space or a no-break space."""
+    out = [cell]
+    for variant in (cell.swapcase(), cell + " ", cell + "\u00a0", " " + cell):
+        if rnd.random() < 0.5:
+            out.append(variant)
+    return out
+
+
+def write_csv(path: Path, headers: list[str], nrows: int, rnd: random.Random, pooled: bool = False) -> None:
+    """Write a random CSV. ``pooled`` draws every column from a small pool of cells and near variants of them
+    (case, trailing or no-break space), so the table holds repeated and nearly repeated rows."""
+    pools = [
+        [v for base in (gen_cell(rnd) for _ in range(rnd.randint(1, 3))) for v in _near_variants(rnd, base)]
+        + rnd.choice([[], [""], ["", ""], ["", "  "]])  # blank cells, so a step that drops columns leaves blank rows
+        for _ in headers
+    ] if pooled else None
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(headers)
         for _ in range(nrows):
-            w.writerow([gen_cell(rnd) for _ in headers])
+            if pools is None:
+                w.writerow([gen_cell(rnd) for _ in headers])
+            else:
+                w.writerow([rnd.choice(pool) for pool in pools])
 
 
 def write_csv_no_blank_rows(path: Path, headers: list[str], nrows: int, rnd: random.Random) -> None:
@@ -228,7 +264,47 @@ def cols_list(rnd: random.Random, h: list[str]) -> Any:
     return [pick_col(rnd, h) for _ in range(k)]
 
 
-def gen_step(rnd: random.Random, h: list[str], nrows: int, op: str) -> Any:
+def pick_value(rnd: random.Random, rows: list[dict[str, Any]] | None, column: Any) -> Any:
+    """A comparison or search text for a value op: a real cell, a piece of one, a case variant, a padded or
+    LIKE-metacharacter text, the empty string, or a value of the wrong kind."""
+    c = rnd.random()
+    cells: list[str] = []
+    if rows and isinstance(column, str) and column in rows[0]:
+        cells = [r[column] for r in rows if isinstance(r.get(column), str)]
+    if cells and c < 0.45:
+        cell = rnd.choice(cells)
+        k = rnd.random()
+        if k < 0.35 or not cell:
+            return cell
+        if k < 0.5:
+            return cell[: rnd.randint(0, len(cell))]
+        if k < 0.65:
+            return cell[rnd.randint(0, len(cell)):]
+        if k < 0.75:
+            return cell.upper()
+        if k < 0.85:
+            return cell.lower()
+        if k < 0.92:
+            return " " + cell
+        return cell + "\u00a0"
+    if c < 0.60:
+        return rnd.choice(CELLS)
+    if c < 0.68:
+        return ""
+    if c < 0.72:
+        return rnd.choice(["a", "A", "x", "X", "é", "É", "1", "x ", " x"])
+    if c < 0.76:
+        return rnd.choice([None, 5, True, 1.5, ["a"], {"a": 1}])
+    return rnd.choice(CELLS) + rnd.choice(["", "", "%", "_", "\\", "'", "\u00a0"])
+
+
+FILTER_OPERATOR_CHOICES = FILTER_OPERATOR_NAMES + ["bogus", "", None, 5, "EQUALS", " equals"]
+
+
+def gen_step(
+    rnd: random.Random, h: list[str], nrows: int, op: str, rows: list[dict[str, Any]] | None = None,
+    operator: str | None = None,
+) -> Any:
     s: dict[Any, Any] = {"op": op}
     if op == "rename_column":
         s.update(column=pick_col(rnd, h), new_name=pick_new(rnd, h))
@@ -238,6 +314,40 @@ def gen_step(rnd: random.Random, h: list[str], nrows: int, op: str) -> Any:
         s.update(column=pick_col(rnd, h), new_name=pick_new(rnd, h))
     elif op in ("keep_columns", "reorder_columns"):
         s.update(columns=cols_list(rnd, h))
+    elif op == "filter_rows":
+        column = pick_col(rnd, h)
+        if operator is not None:
+            pass  # the caller cycles through the text operators so every one gets the same share of variants
+        elif rnd.random() < 0.8:
+            operator = rnd.choice(list(pq_plan.TEXT_FILTER_OPERATORS))
+        else:
+            operator = rnd.choice(FILTER_OPERATOR_CHOICES)
+        if operator in ("is_blank", "is_not_blank", "is_null", "is_not_null") and rnd.random() < 0.85:
+            value: Any = ""
+        elif operator in pq_plan.NUMERIC_FILTER_OPERATORS and rnd.random() < 0.8:
+            value = rnd.choice(["0", "1", "1.5", "-3", "10", "1e3", " 7 ", "abc", ""])
+        elif operator in TYPED_FILTER_OPERATORS and rnd.random() < 0.8:
+            value = rnd.choice(["2024-01-31", "2024-01-31 10:00:00", "2000-02-29", "abc", ""])
+        else:
+            value = pick_value(rnd, rows, column)
+        s.update(column=column, operator=operator, value=value)
+    elif op == "remove_duplicates":
+        c = rnd.random()
+        if c < 0.45:
+            pass
+        elif c < 0.9:
+            s["columns"] = cols_list(rnd, h)
+    elif op == "remove_blank_rows":
+        pass
+    elif op in ("trim_text", "clean_text"):
+        s.update(column=pick_col(rnd, h))
+    elif op == "replace_value":
+        column = pick_col(rnd, h)
+        s.update(column=column, value=pick_value(rnd, rows, column), replacement=pick_value(rnd, rows, column))
+        if rnd.random() < 0.4:
+            s["replacer"] = rnd.choice(["text", "text", "value", "bogus", None])
+        if rnd.random() < 0.08:
+            s["replacement"] = rnd.choice([None, 7, True, 2.5])
     else:
         if rnd.random() < 0.5:
             s.update(count=rnd.choice(CNT))
@@ -309,6 +419,14 @@ def check_step(
         return "crash", f"plan_step raised {exc!r} for step {step!r}", None
 
     if isinstance(plan_res, pq_plan.PlanRefusal):
+        if plan_res.expected_error is None and plan_res.reason.endswith(pq_plan.NEEDS_TYPED_COLUMN_TEXT):
+            # The one named refusal that may meet an engine error: numeric and date filters need the whole column
+            # (the engine decides from the cells, so it may raise on a cell). Only for those operators, and only
+            # after the plan has carried every engine error that does not depend on the cells.
+            operator = step.get("operator") if isinstance(step, dict) else None
+            if isinstance(step, dict) and step.get("op") == "filter_rows" and operator in TYPED_FILTER_OPERATORS:
+                return "refused", plan_res.reason, None
+            return "differs", f"typed-column refusal for a step that is not a typed filter: {plan_res.reason}", None
         if big and engine_err is not None and plan_res.expected_error is None:
             # The one named refusal of big mode: a count above the store's own limit. The engine raised too (its
             # text names the raised limit); the store text must name the store limit and this table's rows.
@@ -379,7 +497,13 @@ class Tally:
     def __init__(self) -> None:
         self.by_op: dict[str, collections.Counter] = {op: collections.Counter() for op in OPS}
         self.chains: collections.Counter = collections.Counter()
+        self.by_operator: dict[str, collections.Counter] = {
+            name: collections.Counter() for name in FILTER_OPERATOR_NAMES
+        }
         self.import_refused = 0
+        self.filter_cycle = 0  # next text filter operator to try (round robin)
+        self.typed_cycle = 0  # next numeric or date filter operator to try (round robin)
+        self.blank_removed = 0  # blank-row chains whose input really held an all-blank row
         self.plan_only: collections.Counter = collections.Counter()
         self.failed = False
 
@@ -390,12 +514,15 @@ class Tally:
 
 def _make_table(
     store: DuckStore, tmp: Path, name: str, headers: list[str], nrows: int, rnd: random.Random, tally: Tally,
-    *, keep_every_row: bool = False,
+    *, keep_every_row: bool = False, pooled: bool = False,
 ) -> tuple[list[str], list[dict[str, Any]]] | None:
     """Import a random CSV through the real import path. Returns (engine headers, engine rows) or None
     when the store import refuses the headers (counted; a plan-only check runs on them)."""
     path = tmp / f"{name}.csv"
-    (write_csv_no_blank_rows if keep_every_row else write_csv)(path, headers, nrows, rnd)
+    if keep_every_row:
+        write_csv_no_blank_rows(path, headers, nrows, rnd)
+    else:
+        write_csv(path, headers, nrows, rnd, pooled)
     try:
         try:
             cand = parse_file(path)
@@ -435,7 +562,10 @@ def _plan_only(cand: Any, name: str, rnd: random.Random, tally: Tally) -> None:
             tally.fail(f"plan-only crash {exc!r} step={step!r}")
             continue
         if isinstance(res, pq_plan.PlanRefusal):
-            if eng_err is not None and res.expected_error != eng_err:
+            if (
+                eng_err is not None and res.expected_error != eng_err
+                and not (res.expected_error is None and res.reason.endswith(pq_plan.NEEDS_TYPED_COLUMN_TEXT))
+            ):
                 tally.fail(f"plan-only text differs plan={res.expected_error!r} engine={eng_err!r}")
             elif eng_err is None and res.expected_error is not None:
                 tally.fail(f"plan-only claims engine error {res.expected_error!r}")
@@ -448,26 +578,43 @@ def _plan_only(cand: Any, name: str, rnd: random.Random, tally: Tally) -> None:
 
 def _iters_for(size_index: int, iters: int) -> int:
     # Tables of 0, 1, 2, 5 rows are cheap; the big table (last) gets a smaller share.
-    return max(3, iters // 20) if size_index == 4 else iters
+    return max(3, iters // 20) if size_index == 5 else iters
 
 
-def _run_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int, tally: Tally) -> None:
+def _run_seed(
+    store: DuckStore, tmp: Path, rows: int, seed: int, iters: int, tally: Tally, ops: list[str] | None = None
+) -> None:
     rnd = random.Random(seed * 1_000_003 + rows)
-    sizes = [0, 1, 2, 5, rows]
+    sizes = [0, 1, 2, 5, 12, rows]
     for si, nrows in enumerate(sizes):
-        for t_idx in range(2 if si < 4 else 1):
+        for t_idx in range(2 if si < 5 else 1):
             hdrs = gen_headers(rnd)
             src = f"src_{rows}_{seed}_{si}_{t_idx}"
-            made = _make_table(store, tmp, src, hdrs, nrows, rnd, tally)
+            pooled = rnd.random() < 0.5 or si == 4  # the 12-row tables always repeat their cells
+            made = _make_table(store, tmp, src, hdrs, nrows, rnd, tally, pooled=pooled)
             if made is None:
-                made = _make_table(store, tmp, src, gen_clean_headers(rnd), nrows, rnd, tally)
+                made = _make_table(store, tmp, src, gen_clean_headers(rnd), nrows, rnd, tally, pooled=pooled)
                 if made is None:
                     continue
             headers, cand_rows = made
-            per_table = max(1, _iters_for(si, iters) // (2 if si < 4 else 1))
-            for op in OPS:
+            per_table = max(1, _iters_for(si, iters) // (2 if si < 5 else 1))
+            for op in (ops or OPS):
                 for _ in range(per_table):
-                    step = gen_step(rnd, headers, nrows, op)
+                    if op == "remove_blank_rows" and nrows > 0 and rnd.random() < 0.6:
+                        _run_blank_chain(store, rnd, src, headers, cand_rows, tally, rows, seed)
+                        continue
+                    operator = None
+                    if op == "filter_rows":
+                        pick = rnd.random()
+                        if pick < 0.7:
+                            operator = pq_plan.TEXT_FILTER_OPERATORS[tally.filter_cycle % len(pq_plan.TEXT_FILTER_OPERATORS)]
+                            tally.filter_cycle += 1
+                        elif pick < 0.85:  # the typed operators get a fixed share too: they must always be refused by name
+                            operator = (
+                                pq_plan.NUMERIC_FILTER_OPERATORS + pq_plan.DATE_FILTER_OPERATORS
+                            )[tally.typed_cycle % (len(pq_plan.NUMERIC_FILTER_OPERATORS) + len(pq_plan.DATE_FILTER_OPERATORS))]
+                            tally.typed_cycle += 1
+                    step = gen_step(rnd, headers, nrows, op, cand_rows, operator)
                     target = f"tgt_{rnd.randrange(10**9)}"
                     chain = rnd.random() < 0.5
                     try:
@@ -475,6 +622,10 @@ def _run_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int, tal
                     except Exception as exc:
                         status, detail, derived = "crash", f"unexpected {exc!r}", None
                     tally.by_op[op][status] += 1
+                    if op == "filter_rows" and isinstance(step, dict) and step.get("op") == "filter_rows":
+                        operator = step.get("operator")
+                        if isinstance(operator, str) and operator in tally.by_operator:
+                            tally.by_operator[operator][status] += 1
                     if status in ("differs", "crash"):
                         tally.fail(f"variant {op} rows={nrows} seed={seed} step={step!r}: {detail}")
                     if derived is not None:
@@ -488,10 +639,51 @@ def _run_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int, tal
             store.drop_table(src)
 
 
+def _run_blank_chain(
+    store: DuckStore, rnd: random.Random, src: str, headers: list[str], cand_rows: list[dict[str, Any]],
+    tally: Tally, rows: int, seed: int,
+) -> None:
+    """An imported table never holds an all-blank row (the import drops them), so remove_blank_rows only has work
+    after a step that can make rows blank: keep a random subset of the columns, then remove the blank rows."""
+    blanks = {h: sum(1 for r in cand_rows if r.get(h) in (None, "")) for h in headers}
+    if rnd.random() < 0.7 and max(blanks.values()) > 0:
+        # one column that holds blank cells: every row blank there is all-blank after the step
+        subset = [rnd.choice([h for h in headers if blanks[h] == max(blanks.values())])]
+    else:
+        subset = rnd.sample(headers, rnd.randint(1, min(len(headers), 2) if rnd.random() < 0.5 else len(headers)))
+    keep = {"op": "keep_columns", "columns": subset}
+    d1 = f"blank_{rnd.randrange(10**9)}"
+    try:
+        status, detail, derived = check_step(headers, cand_rows, store, src, keep, d1, keep=True)
+    except Exception as exc:
+        status, detail, derived = "crash", f"unexpected {exc!r}", None
+    tally.by_op["keep_columns"][status] += 1
+    if status in ("differs", "crash"):
+        tally.fail(f"blank chain keep_columns rows={rows} seed={seed} step={keep!r}: {detail}")
+    if derived is None:
+        return
+    h1, r1 = derived
+    d2 = f"blankout_{rnd.randrange(10**9)}"
+    step2 = {"op": "remove_blank_rows"}
+    try:
+        status, detail, _ = check_step(h1, r1, store, d1, step2, d2)
+    except Exception as exc:
+        status, detail = "crash", f"unexpected {exc!r}"
+    finally:
+        try:
+            store.drop_table(d1)
+        except Exception:
+            pass
+    tally.by_op["remove_blank_rows"][status] += 1
+    tally.blank_removed += 1 if len(r1) and any(not any(v not in (None, "") for v in row.values()) for row in r1) else 0
+    if status in ("differs", "crash"):
+        tally.fail(f"blank chain remove_blank_rows rows={rows} seed={seed} columns={subset!r}: {detail}")
+
+
 def _run_chain(store: DuckStore, rnd: random.Random, d1: str, derived: Any, tally: Tally, rows: int, seed: int) -> None:
     h1, r1 = derived
     op2 = rnd.choice(OPS)
-    step2 = gen_step(rnd, h1, len(r1), op2)
+    step2 = gen_step(rnd, h1, len(r1), op2, r1)
     d2 = f"chain_{rnd.randrange(10**9)}"
     try:
         status, detail, _ = check_step(h1, r1, store, d1, step2, d2)
@@ -502,7 +694,7 @@ def _run_chain(store: DuckStore, rnd: random.Random, d1: str, derived: Any, tall
         tally.fail(f"chain {op2} rows={rows} seed={seed} step={step2!r}: {detail}")
 
 
-def _wide_tables(store: DuckStore, tally: Tally) -> None:
+def _wide_tables(store: DuckStore, tally: Tally, ops: list[str] | None = None) -> None:
     """512 columns and 513 columns (store table made directly, because the import refuses 513): every
     op on the real engine and the real create_table_as_select."""
     for n in (512, 513):
@@ -521,8 +713,17 @@ def _wide_tables(store: DuckStore, tally: Tally) -> None:
             {"op": "reorder_columns", "columns": ["c3", "c1"]},
             {"op": "keep_top_rows", "count": 1},
             {"op": "remove_top_rows", "count": 1},
+            {"op": "filter_rows", "column": "c1", "operator": "contains", "value": "b"},
+            {"op": "remove_duplicates"},
+            {"op": "remove_duplicates", "columns": ["c2", "c3"]},
+            {"op": "remove_blank_rows"},
+            {"op": "trim_text", "column": "c0"},
+            {"op": "clean_text", "column": "c1"},
+            {"op": "replace_value", "column": "c1", "value": "b", "replacement": "B"},
         ]
         for step in steps:
+            if ops is not None and step["op"] not in ops:
+                continue
             status, detail, _ = check_step(headers, rows, store, name, step, f"w_out_{n}")
             tally.by_op[step["op"]][status] += 1
             print(f"  {n}-column table {step['op']}: {status}")
@@ -536,10 +737,12 @@ def run_sweeps(
     seeds_by_rows: dict[int, list[int]],
     iters: int = 300,
     min_floor: int = 3,
+    ops: list[str] | None = None,
 ) -> int:
     started = time.time()
     failed = False
     tmp_root = Path(tempfile.mkdtemp())
+    limits_before = engine_limit_snapshot()
     try:
         for rows in rows_list:
             seeds = seeds_by_rows.get(rows, [1])
@@ -547,25 +750,40 @@ def run_sweeps(
             t0 = time.time()
             for seed in seeds:
                 store = DuckStore(str(tmp_root / f"s_{rows}_{seed}.db"))
-                _run_seed(store, tmp_root, rows, seed, iters, tally)
+                _run_seed(store, tmp_root, rows, seed, iters, tally, ops)
             print(f"\nrun size rows={rows} seeds={seeds} iters={iters} per op per small table size "
                   f"({time.time() - t0:.1f} s)")
             print(f"{'op':20s} " + " ".join(f"{s:>17s}" for s in STATUSES))
-            for op in OPS:
+            for op in (ops or OPS):
                 c = tally.by_op[op]
                 print(f"{op:20s} " + " ".join(f"{c[s]:17d}" for s in STATUSES))
                 if c["same"] < min_floor:
                     tally.fail(f"FLOOR: op {op} has {c['same']} 'same' < floor {min_floor} at rows={rows}")
+            print("filter_rows per operator (text operators must reach the floor; typed ones are refused by name):")
+            print(f"  {'operator':24s} " + " ".join(f"{s:>17s}" for s in STATUSES))
+            for name in (FILTER_OPERATOR_NAMES if (ops is None or "filter_rows" in ops) else []):
+                c = tally.by_operator[name]
+                print(f"  {name:24s} " + " ".join(f"{c[s]:17d}" for s in STATUSES))
+                if name in pq_plan.TEXT_FILTER_OPERATORS and c["same"] < min_floor:
+                    tally.fail(f"FLOOR: filter_rows operator {name} has {c['same']} 'same' < floor {min_floor} at rows={rows}")
+                if name in TYPED_FILTER_OPERATORS and c["same"] > 0:
+                    tally.fail(f"filter_rows operator {name} is typed but {c['same']} variants came out 'same'")
             print("chains (second op on a derived table): " + ", ".join(f"{s}={tally.chains[s]}" for s in STATUSES))
             if tally.chains["same"] < min_floor:
                 tally.fail(f"FLOOR: chains have {tally.chains['same']} 'same' < floor {min_floor} at rows={rows}")
+            print(f"remove_blank_rows chains whose input held an all-blank row: {tally.blank_removed}")
+            if tally.blank_removed < min_floor and (ops is None or "remove_blank_rows" in ops):
+                tally.fail(f"FLOOR: only {tally.blank_removed} remove_blank_rows chains met an all-blank row < floor {min_floor}")
             print(f"store import refused the generated headers {tally.import_refused} times; "
                   f"plan-only checks on those: {dict(tally.plan_only)}")
             failed = failed or tally.failed
         wt = Tally()
         print("\nwide tables (real engine, real create_table_as_select):")
-        _wide_tables(DuckStore(str(tmp_root / "wide.db")), wt)
+        _wide_tables(DuckStore(str(tmp_root / "wide.db")), wt, ops)
         failed = failed or wt.failed
+        if engine_limit_snapshot() != limits_before:
+            print(f"FAILED the engine limits leaked: before={limits_before} after={engine_limit_snapshot()}")
+            failed = True
         print(f"\ntotal {time.time() - started:.1f} s; result: {'FAILED' if failed else 'ok'}")
     finally:
         shutil.rmtree(tmp_root, ignore_errors=True)
@@ -701,6 +919,8 @@ def main() -> None:
     parser.add_argument("--seeds", default=None, help="seed range such as 1-10 (overrides --seed)")
     parser.add_argument("--iters", type=int, default=300, help="iterations per op per table size (default 300)")
     parser.add_argument("--floor", type=int, default=3, help="minimum 'same' per op per run size (default 3)")
+    parser.add_argument("--ops", choices=["all", "value"], default="all",
+                        help="all ops (default) or only the six value ops of slice E2a-1")
     parser.add_argument("--big-counts", action="store_true",
                         help="big-count mode: a table of --rows rows (100,001 to the store limit), engine limits "
                              "raised, keep and remove top rows with counts around and above 100,000")
@@ -723,7 +943,8 @@ def main() -> None:
         else:
             seeds = [args.seed if args.seed is not None else 1]
         seeds_by_rows = {rows: seeds}
-    sys.exit(run_sweeps(rows_list, seeds_by_rows, iters=args.iters, min_floor=args.floor))
+    sys.exit(run_sweeps(rows_list, seeds_by_rows, iters=args.iters, min_floor=args.floor,
+                        ops=(VALUE_OPS if args.ops == "value" else None)))
 
 
 if __name__ == "__main__":
