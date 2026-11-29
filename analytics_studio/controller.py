@@ -9679,6 +9679,19 @@ class StudioController(QObject):
             self._set_status(str(exc))
             self._refresh_store_after_job()
             return False
+        except BaseException:
+            # not a StoreError (for example the thread pool failing to start the job): close the modal dialog and
+            # release the job so the user is not left with a blocked window and "already running", then re-raise
+            self._discard_progress_dialog(self._large_import_dialog)
+            self._large_import_job = None
+            self._large_import_binder = None
+            self._large_import_dialog = None
+            self._large_import_path = None
+            self._large_import_project_store = None
+            if self._large_import_created_store and not self._store_tables_loaded():
+                self._close_project_store()
+            self._large_import_created_store = False
+            raise
 
         return True
 
@@ -10125,6 +10138,16 @@ class StudioController(QObject):
             self._set_status(str(exc))
             self._refresh_store_after_job()
             return False
+        except BaseException:
+            # see _import_large: any other failure to start must not leave the modal dialog or the job behind
+            self._discard_progress_dialog(self._large_import_dialog)
+            self._large_import_job = None
+            self._large_import_binder = None
+            self._large_import_dialog = None
+            self._large_import_path = None
+            self._large_import_project_store = None
+            self._large_import_is_reload = False
+            raise
 
         return True
 
@@ -10892,6 +10915,9 @@ class StudioController(QObject):
             self._set_status(str(exc))
             self._refresh_store_after_job()
             return False
+        except BaseException:
+            release()  # any other failure to start: no modal dialog or job may stay behind (commit_pending is cleared by its context manager)
+            raise
         return True
 
     def _on_store_column_finished(self, result: Any) -> None:
