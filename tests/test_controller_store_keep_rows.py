@@ -57,7 +57,8 @@ from tests.test_controller_store_remove_column import REFERENCE_CASES, _measure
 USED_FIXTURES = (FIXTURES, qapp, no_blocking_dialogs)
 
 WIDE = [[i, f"R{i % 3}", i * 10, i % 4] for i in range(1, 31)]  # 30 rows: big enough for the row steps to cut
-ENGINE_COUNT_TEXT = "Transformation step 1 needs a whole number from 0 to 100,000."
+# E1a-4 fix 1: the controller always plans a row step against the store limit, so a negative count names 1,000,000.
+STORE_RANGE_TEXT = "Transformation step 1 needs a whole number from 0 to 1,000,000."
 # E1a-4: a count above the engine's 100,000 is planned against the store's own limit (1,000,000 rows).
 STORE_COUNT_TEXT = (
     "The number of rows must be a whole number from 0 to 1,000,000, the most a large-data table can hold. "
@@ -356,7 +357,7 @@ def test_the_saved_file_with_every_new_op_passes_the_validator(tmp_path: Path) -
         project_path = tmp_path / "p.npa"
         assert controller._save_to(project_path) is True
         saved = json.loads(project_path.read_text(encoding="utf-8"))
-        assert saved["format_version"] == 86
+        assert saved["format_version"] == 87
         steps = saved["data_sources"][0]["store"]["derived"]["steps"]
         assert [s["op"] for s in steps] == ["keep_columns", "keep_top_rows", "remove_top_rows"]
         validate_project(json.loads(json.dumps(saved)))
@@ -443,7 +444,7 @@ def test_the_count_limits_come_from_the_engine(tmp_path: Path) -> None:
     try:
         before = snapshot(controller)
         for command in (keep_top, remove_top):
-            for bad, text in ((-1, ENGINE_COUNT_TEXT), ("-5", ENGINE_COUNT_TEXT), (1_000_001, STORE_COUNT_TEXT),
+            for bad, text in ((-1, STORE_RANGE_TEXT), ("-5", STORE_RANGE_TEXT), (1_000_001, STORE_COUNT_TEXT),
                               ("1000001", STORE_COUNT_TEXT), (10_000_000, STORE_COUNT_TEXT)):
                 refuse(controller, lambda: getattr(controller, "keepTopStoreRows" if command is keep_top else "removeTopStoreRows")(sid, bad),
                        text, before)
@@ -896,10 +897,10 @@ def test_a_plan_refusal_in_the_job_changes_nothing(tmp_path: Path, monkeypatch: 
         real = pq_plan.plan_step
         calls = {"n": 0}
 
-        def refusing(table_name: str, headers: Any, step: dict[str, Any]) -> Any:
+        def refusing(table_name: str, headers: Any, step: dict[str, Any], **kwargs: Any) -> Any:
             calls["n"] += 1
             if calls["n"] == 1:  # the pre-check of the command passes; the planner of the job refuses
-                return real(table_name, headers, step)
+                return real(table_name, headers, step, **kwargs)
             return pq_plan.PlanRefusal("The planner says no.")
 
         monkeypatch.setattr(pq_plan, "plan_step", refusing)

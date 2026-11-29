@@ -8,10 +8,24 @@ MAX_DATA_ROWS = 100_000  # the in-memory engine's own count limit (E0 default; t
 
 
 def _store_row_limit() -> int:
-    """The most rows a large-data table can hold: the default row limit of the store's CSV importer."""
-    from analytics_studio.store.csv_import import import_csv_to_store
+    """The most rows a large-data table can hold: the ``max_rows`` default of ``run_large_import``.
 
-    return int((import_csv_to_store.__kwdefaults__ or {})["max_rows"])
+    ``run_large_import`` is what the app's import and reload paths call, so its default is the effective limit.
+    Read through ``inspect.signature`` (works for keyword-only and positional defaults); never a copied number.
+    """
+    import inspect
+
+    from analytics_studio.store.large_import import run_large_import
+
+    parameter = inspect.signature(run_large_import).parameters.get("max_rows")
+    default = None if parameter is None else parameter.default
+    if parameter is None or isinstance(default, bool) or not isinstance(default, int) or default < 1:
+        raise RuntimeError(
+            "pq_plan cannot find the large-data row limit: run_large_import must have a 'max_rows' parameter "
+            f"with a whole-number default of at least 1 (found {parameter!r}). Update _store_row_limit in "
+            "analytics_studio/store/pq_plan.py."
+        )
+    return default
 
 
 STORE_MAX_ROWS = _store_row_limit()

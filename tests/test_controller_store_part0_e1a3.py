@@ -179,7 +179,7 @@ def test_the_number_dialog_stays_open_on_a_refusal_shows_it_and_closes_on_succes
         assert window.wait_until(lambda: dialog.property("visible") is True), "the number dialog never opened"
         assert dialog.property("mode") == "keep"
         for typed, text in (("abc", "The number of rows must be a whole number."),
-                            ("-3", "Transformation step 1 needs a whole number from 0 to 100,000."),
+                            ("-3", "Transformation step 1 needs a whole number from 0 to 1,000,000."),
                             ("1000001", "The number of rows must be a whole number from 0 to 1,000,000, the most a large-data table "
                                         f"can hold. This table has {len(ROWS)} rows."),
                             ("", "The number of rows must be a whole number.")):

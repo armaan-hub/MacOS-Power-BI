@@ -41,7 +41,7 @@ LIMIT_TEXT = (
     "The number of rows must be a whole number from 0 to 1,000,000, the most a large-data table can hold. "
     "This table has {rows} rows."
 )
-ENGINE_TEXT = "Transformation step 1 needs a whole number from 0 to 100,000."
+STORE_RANGE_TEXT = "Transformation step 1 needs a whole number from 0 to 1,000,000."
 
 
 def big_controller(tmp_path: Path) -> tuple[StudioController, str]:
@@ -210,7 +210,7 @@ def test_negative_and_non_integer_counts_are_refused_as_before(tmp_path: Path, c
         method = controller.keepTopStoreRows if command == "keep" else controller.removeTopStoreRows
         for bad in (-1, "-120000", -1_000_001):
             assert method(sid, bad) is False
-            assert controller.statusMessage == ENGINE_TEXT
+            assert controller.statusMessage == STORE_RANGE_TEXT
         for bad in (2.5, "abc", "", "1e6", True, None):
             assert method(sid, bad) is False
             assert controller.statusMessage == "The number of rows must be a whole number."

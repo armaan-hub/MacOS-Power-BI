@@ -10657,18 +10657,12 @@ class StudioController(QObject):
 
     @staticmethod
     def _plan_store_step(planner: Any, table: str, headers: list[str], step: dict[str, Any], *, row_count: int) -> Any:
-        """Plan one step on a store table. A Keep top rows or Remove top rows count above the engine's own 100,000
-        limit is planned against the store's row limit (``STORE_MAX_ROWS``), because a store table can hold ten times
-        as many rows; every other step, and every count the engine accepts, is planned with the engine's rules."""
-        from analytics_studio.store.pq_plan import MAX_DATA_ROWS as ENGINE_MAX_COUNT, STORE_MAX_ROWS
+        """Plan one step on a store table. Keep top rows and Remove top rows are ALWAYS planned against the store's row
+        limit (``STORE_MAX_ROWS``) and the table's row count, so a negative or non-integer count is refused with the
+        store's limit text as well; every other step is planned with the engine's rules."""
+        from analytics_studio.store.pq_plan import STORE_MAX_ROWS
 
-        count = step.get("count")
-        if (
-            step.get("op") in ("keep_top_rows", "remove_top_rows")
-            and isinstance(count, int)
-            and not isinstance(count, bool)
-            and count > ENGINE_MAX_COUNT
-        ):
+        if step.get("op") in ("keep_top_rows", "remove_top_rows"):
             return planner(table, headers, step, max_count=STORE_MAX_ROWS, row_count=row_count)
         return planner(table, headers, step)
 

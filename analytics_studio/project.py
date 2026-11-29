@@ -15,7 +15,7 @@ from uuid import uuid4
 
 
 FORMAT_ID = "com.analytics-studio.project"
-FORMAT_VERSION = 86
+FORMAT_VERSION = 87
 MAX_M_SCRIPT_LENGTH = 32_000
 # Large-data store settings on a csv/parquet source (format v85). Local copies:
 # importing analytics_studio.store here would create an import cycle.
@@ -673,6 +673,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v84_to_v85(value)
         elif version == 85:
             value = _migrate_v85_to_v86(value)
+        elif version == 86:
+            value = _migrate_v86_to_v87(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -2462,4 +2464,16 @@ def _migrate_v85_to_v86(value: dict[str, Any]) -> dict[str, Any]:
             )
     migrated = deepcopy(value)
     migrated["format_version"] = 86
+    return migrated
+
+
+def _migrate_v86_to_v87(value: dict[str, Any]) -> dict[str, Any]:
+    """Format v87 raises the largest saved Keep/Remove top rows count on a derived step to 1,000,000.
+
+    Nothing existing changes: every v86 record is still valid, so only the version moves. The bump
+    exists so that an older build, whose limit is 100,000, refuses a newer file with
+    UnsupportedProjectVersion instead of falling back to the previous backup copy.
+    """
+    migrated = deepcopy(value)
+    migrated["format_version"] = 87
     return migrated

@@ -29,11 +29,13 @@ def test_the_store_limit_is_the_importers_row_limit_and_the_project_validator_ag
     assert pq_plan.MAX_DATA_ROWS == 100_000, "the engine's own limit stays the E0 default"
 
 
-def test_the_limit_follows_the_importers_default_and_is_not_a_copied_number(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_limit_follows_the_real_import_default_and_is_not_a_copied_number(monkeypatch: pytest.MonkeyPatch) -> None:
+    from analytics_studio.store.large_import import run_large_import
+
     assert pq_plan._store_row_limit() == LIMIT
-    patched = dict(import_csv_to_store.__kwdefaults__, max_rows=2_345_678)
-    monkeypatch.setattr(import_csv_to_store, "__kwdefaults__", patched)
-    assert pq_plan._store_row_limit() == 2_345_678, "the limit is read from the importer, not copied"
+    patched = dict(run_large_import.__kwdefaults__, max_rows=2_345_678)
+    monkeypatch.setattr(run_large_import, "__kwdefaults__", patched)
+    assert pq_plan._store_row_limit() == 2_345_678, "the limit is read from the import path, not copied"
 
 
 # ------------------------------------------------------------------ plan_step with max_count
