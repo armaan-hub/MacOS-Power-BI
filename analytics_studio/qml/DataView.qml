@@ -96,6 +96,55 @@ Item {
                 }
 
                 Dialog {
+                    id: dataNewNameDialog
+                    objectName: "dataViewNewNameDialog"
+                    // "rename" or "duplicate": the grid header menu asks for the new column name here.
+                    property string mode: "rename"
+                    property string columnName: ""
+                    property real overlayWidth: Overlay.overlay ? Overlay.overlay.width : root.width
+                    parent: Overlay.overlay
+                    anchors.centerIn: Overlay.overlay
+                    modal: true
+                    width: Math.min(420, Math.max(1, overlayWidth - 32))
+                    padding: 12
+                    title: (mode === "rename" ? "Rename column: " : "Duplicate column: ") + columnName
+                    standardButtons: Dialog.Ok | Dialog.Cancel
+
+                    function openFor(newMode, column) {
+                        mode = newMode
+                        columnName = column
+                        newNameField.text = newMode === "rename" ? column : column + " copy"
+                        open()
+                        newNameField.forceActiveFocus()
+                        newNameField.selectAll()
+                    }
+
+                    onAccepted: {
+                        if (mode === "rename")
+                            root.appController.renameActiveStoreColumn(columnName, newNameField.text)
+                        else
+                            root.appController.duplicateActiveStoreColumn(columnName, newNameField.text)
+                    }
+
+                    contentItem: ColumnLayout {
+                        spacing: 8
+                        Label {
+                            Layout.fillWidth: true
+                            text: "New column name"
+                            Accessible.name: text
+                        }
+                        TextField {
+                            id: newNameField
+                            objectName: "dataViewNewNameField"
+                            Layout.fillWidth: true
+                            maximumLength: 512
+                            Accessible.name: "New name for " + dataNewNameDialog.columnName
+                            onAccepted: dataNewNameDialog.accept()
+                        }
+                    }
+                }
+
+                Dialog {
                     id: dataFilterDialog
                     objectName: "dataViewColumnFilterDialog"
                     property string columnName: ""
@@ -861,7 +910,7 @@ Item {
                             TapHandler {
                                 acceptedButtons: Qt.RightButton
                                 onTapped: {
-                                    // The menu only holds Remove column, so it opens for large CSV tables only.
+                                    // The menu only holds column commands of the large-data store, so it opens for large CSV tables only.
                                     if (root.appController.canRemoveStoreColumn) {
                                         headerColumnMenu.popup()
                                     }
@@ -876,6 +925,34 @@ Item {
                                     visible: root.appController.canRemoveStoreColumn
                                     height: visible ? implicitHeight : 0
                                     onTriggered: root.appController.removeActiveStoreColumn(root.columnNameAt(index))
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnRenameColumn_" + index
+                                    text: "Rename column…"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: dataNewNameDialog.openFor("rename", root.columnNameAt(index))
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnDuplicateColumn_" + index
+                                    text: "Duplicate column…"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: dataNewNameDialog.openFor("duplicate", root.columnNameAt(index))
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnMoveLeft_" + index
+                                    text: "Move left"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: root.appController.moveActiveStoreColumn(root.columnNameAt(index), "left")
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnMoveRight_" + index
+                                    text: "Move right"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: root.appController.moveActiveStoreColumn(root.columnNameAt(index), "right")
                                 }
                             }
                             TapHandler {
