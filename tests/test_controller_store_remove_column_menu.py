@@ -14,6 +14,7 @@ from typing import Any
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QObject, QPointF, Qt, QUrl
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtTest import QTest
@@ -97,7 +98,25 @@ class Window:
         assert not failed and not expression.hasError(), expression.error().toString()
         return value
 
+    def close_stale_modal_windows(self) -> list[str]:
+        """Close application-modal windows that an earlier test left open (returns their titles).
+
+        Such a window (for example the progress dialog of a large import) makes Qt drop every mouse event sent to
+        another window, so a click never reaches the grid. It is closed here, not worked around, and only a modal
+        window other than this one is touched.
+        """
+        closed: list[str] = []
+        for _ in range(10):
+            self.app.processEvents()
+            modal = QGuiApplication.modalWindow()
+            if modal is None or modal is self.window:
+                break
+            closed.append(modal.title() or modal.objectName() or type(modal).__name__)
+            modal.close()
+        return closed
+
     def right_click_header(self, index: int = 0) -> None:
+        self.close_stale_modal_windows()
         header = self.child(f"dataColumnHeaderName_{index}")
         assert header is not None, "the column header must exist"
         center = header.mapToScene(QPointF(header.width() / 2, header.height() / 2)).toPoint()
