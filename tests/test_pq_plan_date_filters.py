@@ -408,11 +408,28 @@ def test_earliest_and_latest_on_only_aware_cells_are_refused_by_name(tmp_path):
     assert_named_refusal(store, headers, rows, flt("is_latest"), EXTREME)
 
 
+AWARE_DISTINCT = ["2026-01-05T10:00:00Z", "2026-01-06T10:00:00Z", "2026-01-07T10:00:00Z", "2026-01-08T10:00:00Z"]
+
+
 def test_the_type_error_is_given_even_when_the_scan_hit_the_cap_if_it_is_certain(tmp_path):
-    cells = ["2026-01-05T10:00:00Z", "20260105", "20260106", "20260107", "2026-01-04"]
-    store, headers, rows = make_store(tmp_path, cells)
+    # The scan has no order promise: every unusual cell here is aware, so any two of them prove the TypeError.
+    store, headers, rows = make_store(tmp_path, AWARE_DISTINCT + ["2026-01-04"])
     r = run_flow(store, headers, rows, flt("date_before", "2026-01-05"), run_cap=2)
     assert r["engine"][0] == "err" and r["plan"].expected_error == r["engine"][1] == TYPE_ERROR
+    # likewise an aware value against safe naive cells, and earliest or latest (safe cells are naive, any aware one proves it)
+    r = run_flow(store, headers, rows, flt("date_before", "2026-01-05T00:00:00Z"), run_cap=2)
+    assert r["engine"][0] == "err" and r["plan"].expected_error == r["engine"][1] == TYPE_ERROR
+    r = run_flow(store, headers, rows, flt("is_earliest"), run_cap=2)
+    assert r["engine"][0] == "err" and r["plan"].expected_error == r["engine"][1] == TYPE_ERROR
+
+
+def test_the_cap_refusal_is_given_where_the_type_error_is_not_proved_by_the_scanned_cells(tmp_path):
+    # The written exception (plan 12.2 point 1b): more distinct unusual cells than the cap, none of the scanned ones
+    # decides. Facts of a capped scan that saw only unparseable cells: the plan cannot know what lies beyond.
+    facts = DateFacts("t", "v", safe_ok=1, odd_naive=0, odd_aware=0, capped=True, non_empty=9, odd_ignored=2)
+    for operator in ("date_before", "is_latest"):
+        res = plan_step("t", ["id", "v"], flt(operator), facts=facts)
+        assert type(res) is PlanRefusal and res.reason == CAP and res.expected_error is None
 
 
 # ---------------------------------------------------------------------------------------------
@@ -546,12 +563,32 @@ def test_a_capped_scan_refuses_by_name_and_never_silently_passes(operator):
 
 
 def test_the_run_cap_through_the_whole_flow(tmp_path):
-    store, headers, rows = make_store(tmp_path, ["20260105"] * 4 + ["2026-01-04"])
+    store, headers, rows = make_store(tmp_path, ["20260101", "20260102", "20260103", "20260104"] * 3 + ["2026-01-04"])
     if transformations._parse_row_date_or_datetime("20260105") is None:
         pytest.skip("this Python does not read that form")
     assert_named_refusal(store, headers, rows, flt("date_before"), CAP, run_cap=3)
     assert_named_refusal(store, headers, rows, flt("is_latest"), CAP, run_cap=3)
     assert_named_refusal(store, headers, rows, flt("date_before"), EXOTIC, run_cap=4)  # exactly at the cap: not capped
+
+
+def test_a_placeholder_written_many_times_is_one_cell_for_the_cap(tmp_path):
+    store, headers, rows = make_store(tmp_path, ["-"] * 40 + ["N/A"] * 40 + ["2026-01-04"] * 3 + ["2026-01-06"])
+    assert_same(store, headers, rows, flt("date_before", "2026-01-05"), [80, 81, 82], run_cap=2)
+    assert_same(store, headers, rows, flt("is_latest"), [83], run_cap=2)
+    assert_named_refusal(store, headers, rows, flt("date_before", "2026-01-05"), CAP, run_cap=1)
+
+
+def test_110000_placeholders_and_110000_safe_dates_give_rows_at_the_real_cap(tmp_path):
+    cells = ["-", "2026-01-04"] * 110_000
+    store, headers, rows = make_store(tmp_path, cells)
+    plan = plan_step("t", headers, flt("date_before", "2026-01-05"))
+    facts = read_facts(store, plan.table, plan.column)
+    assert facts.capped is False and facts.odd_ignored == 1 and facts.safe_ok == 110_000
+    res = plan_step("t", headers, flt("date_before", "2026-01-05"), facts=facts)
+    assert type(res) is PlanSql
+    store.create_table_as_select("out", res.select_sql, expected_headers=res.out_headers)
+    assert store.execute('SELECT count(*), min("__rn"), max("__rn") FROM "out"') == [(110_000, 0, 109_999)]
+    store.drop_table("out")
 
 
 def test_the_cap_refusal_names_a_case_where_the_engine_succeeds_with_unparseable_odd_cells(tmp_path):
