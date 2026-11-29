@@ -164,3 +164,35 @@ def test_without_a_grid_filter_a_step_that_removed_rows_does_not_say_it(tmp_path
         assert "grid filter" not in controller.statusMessage
     finally:
         controller._close_project_store()
+
+
+def _with_two_blank_rows(tmp_path: Path):
+    """The CSV import drops blank lines, so two fully blank rows are made by replacing their values with nothing."""
+    rows = [["a", "1"], ["x", "y"], ["b", "2"], ["x", "y"], ["c", "4"]]
+    controller, sid = make_controller(tmp_path, HEADERS, rows)
+    assert run(controller, "replaceStoreValue", sid, "k", "x", "") is True, controller.statusMessage
+    assert run(controller, "replaceStoreValue", sid, "v", "y", "") is True, controller.statusMessage
+    return controller, sid
+
+
+def test_remove_blank_rows_that_removed_rows_says_a_grid_filter_is_on(tmp_path: Path) -> None:
+    controller, sid = _with_two_blank_rows(tmp_path)
+    try:
+        controller._store_table_model.setColumnFilter("v", "equals", "1")
+        assert list(controller._store_table_model.activeFilterColumns) == ["v"]
+        assert run(controller, "removeStoreBlankRows", sid) is True, controller.statusMessage
+        assert "Removed 2 blank rows; 3 rows left." in controller.statusMessage, controller.statusMessage
+        assert GRID_FILTER_NOTE in controller.statusMessage, controller.statusMessage
+    finally:
+        controller._close_project_store()
+
+
+def test_remove_blank_rows_that_removed_rows_without_a_grid_filter_does_not_say_it(tmp_path: Path) -> None:
+    controller, sid = _with_two_blank_rows(tmp_path)
+    try:
+        assert list(controller._store_table_model.activeFilterColumns) == []
+        assert run(controller, "removeStoreBlankRows", sid) is True, controller.statusMessage
+        assert "Removed 2 blank rows; 3 rows left." in controller.statusMessage, controller.statusMessage
+        assert "grid filter" not in controller.statusMessage, controller.statusMessage
+    finally:
+        controller._close_project_store()
