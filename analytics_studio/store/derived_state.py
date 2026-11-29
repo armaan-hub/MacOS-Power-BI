@@ -321,6 +321,13 @@ def _all_references(project: dict[str, Any], table_id: str, columns: Iterable[st
             for item in (step.get(field) if isinstance(step.get(field), list) else []):
                 if isinstance(item, dict) and isinstance(item.get("column"), str):
                     add(f"{where} {field}", item["column"].strip())
+                # A conditional_column clause may compare with, or output, another column.
+                if field == "clauses" and isinstance(item, dict):
+                    for value_field, kind_field in (("test_value", "test_value_kind"), ("output", "output_kind")):
+                        if item.get(kind_field) == "column" and isinstance(item.get(value_field), str):
+                            add(f"{where} {field} {value_field}", item[value_field].strip())
+        if step.get("else_kind") == "column" and isinstance(step.get("else_value"), str):
+            add(f"{where} else_value", step["else_value"].strip())
         for pair in (step.get("replacements") if isinstance(step.get("replacements"), list) else []):
             if isinstance(pair, (list, tuple)) and pair and isinstance(pair[0], str):
                 add(f"{where} replacements", pair[0].strip())
@@ -462,7 +469,8 @@ def find_column_references(
     dependent, as an input): merge keys on the side that comes from this table, a calculated
     table's expression, and the column fields of every saved step (column, columns,
     attribute_column, value_column, the column of each filter, conditional, sort and aggregation
-    entry, replace-error pairs, and custom-column or M script text as whole-word matches). Their
+    entry, a conditional clause's comparison and output and the else value when they are typed as
+    columns, replace-error pairs, and custom-column or M script text as whole-word matches). Their
     model tables, relationships, measures and report fields join the scan as the same table, so
     a column carried through a query keeps blocking. Conservative: any step that names the column,
     even after an earlier step renamed or replaced it, blocks. Not covered: appends (columns align
