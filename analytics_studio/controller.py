@@ -2123,6 +2123,7 @@ class StudioController(QObject):
         self._large_import_created_store: bool = False
         self._large_import_is_reload: bool = False
         self._store_column_ctx: dict[str, Any] | None = None  # the Remove column job in flight (it shares the _large_import_* fields)
+        self._store_last_move: tuple[str, str, str] | None = None  # (source id, table, column) of the move that made the table
         self._app_data_dir: str | None = app_data_dir
         no_reap = os.environ.get("ANALYTICS_STUDIO_NO_REAP", "").strip().lower() in ("1", "true", "yes")
         if app_data_dir is not None or not no_reap:
@@ -2170,6 +2171,7 @@ class StudioController(QObject):
         return self._project_store
 
     def _close_project_store(self) -> None:
+        self._store_last_move = None
         self._close_store_requests()  # first: no query may run while the store closes
         if self._project_store is not None:
             store = self._project_store
@@ -8395,8 +8397,10 @@ class StudioController(QObject):
 
     def _refuse_while_store_job_runs(self) -> bool:
         """True (with the status text set) while any large-data store job runs: the project must not be replaced under it."""
-        if self._large_import_job is None:
-            return False
+        project_store = self._project_store
+        store_busy = project_store is not None and not project_store.closed and project_store.busy
+        if self._large_import_job is None and not store_busy:
+            return False  # no job of ours runs and no other store job (Save As, copy_to, a DAX job) holds the store
         self._set_status(self._STORE_JOB_RUNNING_TEXT)
         return True
 
@@ -10369,6 +10373,39 @@ class StudioController(QObject):
             "failed_prefix": "Could not move the column",
             "blocking": False,
         },
+        "keep_columns": {
+            "command": "Keep columns",
+            "verb": "remove",
+            "disk": "Not enough free disk space to keep only these columns.",
+            "title": "Keeping columns...",
+            "progress": "Keeping the columns...",
+            "canceled": "Keep columns canceled.",
+            "failed": "Could not keep the columns. The table was not changed.",
+            "failed_prefix": "Could not keep the columns",
+            "blocking": True,
+        },
+        "keep_top_rows": {
+            "command": "Keep top rows",
+            "verb": "keep",
+            "disk": "Not enough free disk space to keep the top rows.",
+            "title": "Keeping top rows...",
+            "progress": "Keeping the top rows...",
+            "canceled": "Keep top rows canceled.",
+            "failed": "Could not keep the top rows. The table was not changed.",
+            "failed_prefix": "Could not keep the top rows",
+            "blocking": False,
+        },
+        "remove_top_rows": {
+            "command": "Remove top rows",
+            "verb": "remove",
+            "disk": "Not enough free disk space to remove the top rows.",
+            "title": "Removing top rows...",
+            "progress": "Removing the top rows...",
+            "canceled": "Remove top rows canceled.",
+            "failed": "Could not remove the top rows. The table was not changed.",
+            "failed_prefix": "Could not remove the top rows",
+            "blocking": False,
+        },
     }
 
     @Property(bool, notify=stateChanged)
@@ -10420,6 +10457,8 @@ class StudioController(QObject):
         *,
         new_name: str | None = None,
         direction: str | None = None,
+        columns: list[str] | None = None,
+        count: Any = None,
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str]:
         """Return (source record, step, "") when the command may start, else (None, None, the refusal text)."""
         from analytics_studio.project import STORE_DERIVED_MAX_STEPS
@@ -10467,10 +10506,29 @@ class StudioController(QObject):
         ):
             return None, None, "The large-data store is busy. Try again in a moment."
         headers = [str(h) for h in store_record.get("headers", [])]
-        if column not in headers:
-            return None, None, f"Column {column!r} does not exist."
+        removed_columns = [column]
         step: dict[str, Any]
-        if kind == "remove_column":
+        if kind in ("keep_top_rows", "remove_top_rows"):
+            rows_wanted = self._parse_row_count(count)
+            if rows_wanted is None:
+                return None, None, "The number of rows must be a whole number."
+            step = {"op": kind, "count": rows_wanted}
+            refused = plan_step(str(store_record["table"]), headers, step)
+            if isinstance(refused, PlanRefusal):
+                return None, None, refused.reason
+            removed_columns = []
+        elif kind == "keep_columns":
+            wanted = [str(c) for c in columns] if isinstance(columns, (list, tuple)) else []
+            step = {"op": "keep_columns", "columns": wanted}
+            refused = plan_step(str(store_record["table"]), headers, step)
+            if isinstance(refused, PlanRefusal):
+                return None, None, refused.reason
+            removed_columns = [h for h in headers if h not in set(wanted)]
+            if not removed_columns:
+                return None, None, "Nothing to remove: the list keeps every column of the table."
+        elif column not in headers:
+            return None, None, f"Column {column!r} does not exist."
+        elif kind == "remove_column":
             if len(headers) == 1:
                 return None, None, "Cannot remove the last column from a table."
             step = {"op": "remove_column", "column": column}
@@ -10500,6 +10558,8 @@ class StudioController(QObject):
                 return None, None, refused.reason
         derived = store_record.get("derived")
         step_count = len(derived.get("steps", [])) if isinstance(derived, dict) else 0
+        if kind == "reorder_columns" and self._move_replaces_last_step(source_id, store_record, column):
+            step_count -= 1  # the move takes the place of the move before it, so it uses no new step
         if step_count + 1 > STORE_DERIVED_MAX_STEPS:
             return None, None, (
                 f"This table already has {STORE_DERIVED_MAX_STEPS} Power Query steps, the most a table can keep. "
@@ -10519,7 +10579,7 @@ class StudioController(QObject):
         except OSError as exc:
             logger.warning("Could not check disk usage: %s", exc)
         if texts["blocking"]:
-            blocking = blocking_references(self._project, source_id, [column])
+            blocking = blocking_references(self._project, source_id, removed_columns)
             if blocking:
                 first = blocking[0]
                 more = f" (and {len(blocking) - 1} more place{'s' if len(blocking) > 2 else ''})" if len(blocking) > 1 else ""
@@ -10549,6 +10609,68 @@ class StudioController(QObject):
             return False
         return self._run_store_step("reorder_columns", str(source_ref), str(column), direction=str(direction))
 
+    @Slot(str, "QVariantList", result=bool)
+    def keepStoreColumns(self, source_ref: str, columns: Any) -> bool:  # noqa: N802
+        """Keep only the listed columns of a store-backed CSV table (they stay in the table's own order)."""
+        listed = [str(c) for c in columns] if isinstance(columns, (list, tuple)) else None
+        return self._run_store_step("keep_columns", str(source_ref), "", columns=listed)
+
+    @Slot(str, "QVariant", result=bool)
+    def keepTopStoreRows(self, source_ref: str, count: Any) -> bool:  # noqa: N802
+        """Keep only the first ``count`` rows of a store-backed CSV table."""
+        return self._run_store_step("keep_top_rows", str(source_ref), "", count=count)
+
+    @Slot(str, "QVariant", result=bool)
+    def removeTopStoreRows(self, source_ref: str, count: Any) -> bool:  # noqa: N802
+        """Remove the first ``count`` rows of a store-backed CSV table."""
+        return self._run_store_step("remove_top_rows", str(source_ref), "", count=count)
+
+    @Slot(str, result=bool)
+    def keepOnlyActiveStoreColumn(self, column: str) -> bool:  # noqa: N802
+        """The grid header menu entry: Keep only this column on the table the grid shows."""
+        source_ref = self._active_store_source_ref("keep_columns")
+        return False if source_ref is None else self.keepStoreColumns(source_ref, [column])
+
+    @Slot("QVariant", result=bool)
+    def keepTopActiveStoreRows(self, count: Any) -> bool:  # noqa: N802
+        """The grid menu entry: Keep top rows on the table the grid shows."""
+        source_ref = self._active_store_source_ref("keep_top_rows")
+        return False if source_ref is None else self.keepTopStoreRows(source_ref, count)
+
+    @Slot("QVariant", result=bool)
+    def removeTopActiveStoreRows(self, count: Any) -> bool:  # noqa: N802
+        """The grid menu entry: Remove top rows on the table the grid shows."""
+        source_ref = self._active_store_source_ref("remove_top_rows")
+        return False if source_ref is None else self.removeTopStoreRows(source_ref, count)
+
+    @staticmethod
+    def _parse_row_count(value: Any) -> int | None:
+        """A whole number from an int, an integral float or text of digits; None for anything else (a bool included)."""
+        if isinstance(value, bool):
+            return None
+        if isinstance(value, int):
+            return value
+        if isinstance(value, float):
+            return int(value) if value.is_integer() else None
+        if isinstance(value, str) and re.fullmatch(r"[+-]?[0-9]+", value.strip()):
+            return int(value.strip())
+        return None
+
+    def _move_replaces_last_step(self, source_id: str, store_record: dict[str, Any], column: str) -> bool:
+        """True when the last recorded step is the move of ``column`` that made the table as it is now.
+
+        A move after it then takes the place of that step (one reorder that ends in the same column order), so a run of
+        clicks on one column does not use a step each. Only a move this window just made counts: the marker is cleared
+        by every other command and when the store closes.
+        """
+        marker = self._store_last_move
+        derived = store_record.get("derived")
+        steps = derived.get("steps") if isinstance(derived, dict) else None
+        if marker != (source_id, str(store_record.get("table")), column) or not steps:
+            return False
+        last = steps[-1]
+        return last.get("op") == "reorder_columns" and last.get("columns") == list(store_record.get("headers", []))
+
     @staticmethod
     def _store_step_model_types(step: dict[str, Any], previous: dict[str, str], out_headers: list[str]) -> dict[str, str]:
         """Model type per output header. No store command changes a value, so each column keeps the type of the
@@ -10566,6 +10688,8 @@ class StudioController(QObject):
         *,
         new_name: str | None = None,
         direction: str | None = None,
+        columns: list[str] | None = None,
+        count: Any = None,
     ) -> bool:
         from PySide6.QtCore import QThreadPool, Qt
         from PySide6.QtWidgets import QProgressDialog
@@ -10576,7 +10700,7 @@ class StudioController(QObject):
 
         texts = self._STORE_STEP_KINDS[kind]
         source, step, refusal = self._store_step_refusal(
-            kind, source_ref, column, new_name=new_name, direction=direction
+            kind, source_ref, column, new_name=new_name, direction=direction, columns=columns, count=count
         )
         if source is None or step is None:
             self._set_status(refusal)
@@ -10590,6 +10714,7 @@ class StudioController(QObject):
         previous_table = str(store_record["table"])
         generation = int(store_record.get("generation", 1) or 1)
         previous_types = dict(candidate.model_types)
+        collapse = kind == "reorder_columns" and self._move_replaces_last_step(source_id, store_record, column)
 
         def fn(store, cancel, progress):
             from analytics_studio.store import stats as store_stats
@@ -10631,6 +10756,7 @@ class StudioController(QObject):
                 "column": column,
                 "new_name": step.get("new_name"),
                 "direction": direction,
+                "collapse": collapse,
                 "step": step,
                 "previous_table": previous_table,
                 "table": new_table,
@@ -10710,31 +10836,13 @@ class StudioController(QObject):
         self._store_column_ctx = None
         self._on_large_import_done()
 
-    @staticmethod
-    def _remap_after_duplicate(project: dict[str, Any], table_id: str, column: str, new_name: str) -> dict[str, Any]:
-        """Return a copy of the project where the copy ``new_name`` has the model type of ``column``.
-
-        A duplicate cannot break any reference, so only the type maps that hold the source column get one more key.
-        """
-        from analytics_studio.store.derived_state import _bookkeeping_holders
-
-        result = deepcopy(project)
-        source_key = column.casefold()
-        for holder in _bookkeeping_holders(result, table_id):
-            mapping = holder.get("column_types")
-            if isinstance(mapping, dict):
-                for name in list(mapping):
-                    if str(name).casefold() == source_key:
-                        mapping[new_name] = mapping[name]
-                        break
-        return result
-
     def _commit_store_step(self, result: dict[str, Any], project_store: "ProjectStore") -> bool:
         from analytics_studio.store.base import StoreError
         from analytics_studio.store.candidate import StoreCandidate
         from analytics_studio.store.derived_state import (
             DerivedStateError,
             build_derived_record,
+            remap_after_duplicate,
             remap_after_remove,
             remap_after_rename,
         )
@@ -10745,6 +10853,13 @@ class StudioController(QObject):
         source_id = result["source_id"]
         column = result["column"]
         candidate = self._active_store_candidate
+        # Columns that leave the table: their grid filter and sort go with them (a rename carries them over instead).
+        removed_columns: list[str] = []
+        if kind == "remove_column":
+            removed_columns = [column]
+        elif kind == "keep_columns" and candidate is not None:
+            kept = set(result["headers"])
+            removed_columns = [h for h in candidate.headers if h not in kept]
         source = next((s for s in self._project.get("data_sources", []) if s.get("id") == source_id), None)
         if (
             candidate is None
@@ -10766,8 +10881,13 @@ class StudioController(QObject):
 
         # Build the next project first (record, then remap, the order the kernel states); nothing live changes until it validates.
         try:
+            base_store = source["store"]
+            if result.get("collapse"):
+                # A move that replaces the move before it: record one reorder step that ends in the same column order.
+                base_store = deepcopy(base_store)
+                base_store["derived"]["steps"] = base_store["derived"]["steps"][:-1]
             new_store = build_derived_record(
-                source["store"],
+                base_store,
                 step=result["step"],
                 new_table=result["table"],
                 new_headers=result["headers"],
@@ -10781,10 +10901,12 @@ class StudioController(QObject):
             ]
             if kind == "remove_column":
                 next_project = remap_after_remove(next_project, source_id, [column])
+            elif kind == "keep_columns":
+                next_project = remap_after_remove(next_project, source_id, removed_columns)
             elif kind == "rename_column":
                 next_project = remap_after_rename(next_project, source_id, column, result["new_name"])
             elif kind == "duplicate_column":
-                next_project = self._remap_after_duplicate(next_project, source_id, column, result["new_name"])
+                next_project = remap_after_duplicate(next_project, source_id, column, result["new_name"])
             next_project = validate_project(next_project)
         except DerivedStateError as exc:
             self._set_status(str(exc))
@@ -10821,6 +10943,13 @@ class StudioController(QObject):
         old_warning = self._source_warning
         old_dirty = self._dirty
         grid = self._store_table_model
+        cleared: list[str] = []
+        if grid is not None:
+            for name in removed_columns:
+                if grid.columnFilter(name):
+                    cleared.append(f"The filter on {name!r} was cleared.")
+                if grid.sortColumn == name:
+                    cleared.append(f"The sort on {name!r} was cleared.")
 
         try:
             grid_ok = True if grid is None else grid.replace_data(
@@ -10829,6 +10958,8 @@ class StudioController(QObject):
                 column_types=dict(result["model_types"]),
                 table_key=source_id,
                 row_count=result["row_count"],
+                renamed_columns={column: result["new_name"]} if kind == "rename_column" else None,
+                keep_page=result["row_count"] == old_candidate.row_count,
             )
         except Exception as exc:
             logger.warning("Could not show the changed table: %s", exc, exc_info=True)
@@ -10872,6 +11003,8 @@ class StudioController(QObject):
                         column_types=dict(old_candidate.model_types),
                         table_key=source_id,
                         row_count=old_candidate.row_count,
+                        renamed_columns={result["new_name"]: column} if kind == "rename_column" else None,
+                        keep_page=True,
                     )
                 self._refresh_model_view()
                 self._refresh_report()
@@ -10880,6 +11013,7 @@ class StudioController(QObject):
             self._set_status(failed_text)
             return False
 
+        self._store_last_move = (source_id, result["table"], column) if kind == "reorder_columns" else None
         self._reset_silent_refusal_notice()
         self.stateChanged.emit()
         shape = f"{len(result['headers'])} columns, {result['row_count']:,} rows."
@@ -10889,8 +11023,17 @@ class StudioController(QObject):
             message = f"Renamed column {column!r} to {result['new_name']!r}: {shape}"
         elif kind == "duplicate_column":
             message = f"Duplicated column {column!r} as {result['new_name']!r}: {shape}"
-        else:
+        elif kind == "reorder_columns":
             message = f"Moved column {column!r} {result['direction']}: {shape}"
+        elif kind == "keep_columns":
+            kept_count = len(result["headers"])
+            message = f"Kept {kept_count} column{'s' if kept_count != 1 else ''}, removed {len(removed_columns)}: {shape}"
+        elif kind == "keep_top_rows":
+            message = f"Kept the top {result['step']['count']:,} rows: {shape}"
+        else:
+            message = f"Removed the top {result['step']['count']:,} rows: {shape}"
+        if cleared:
+            message = f"{message} {' '.join(cleared)}"
         self._set_status(message)
         self.activeSourceReady.emit()
         return True

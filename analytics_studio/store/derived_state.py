@@ -584,3 +584,21 @@ def remap_after_rename(project: dict[str, Any], table_id: str, old: str, new: st
             if isinstance(listed, list):
                 holder[key] = [new if str(c).casefold() == old_key else c for c in listed]
     return result
+
+
+def remap_after_duplicate(project: dict[str, Any], table_id: str, column: str, new_name: str) -> dict[str, Any]:
+    """Return a copy of the project where the copy ``new_name`` has the model type of ``column``.
+
+    A duplicate cannot break any reference, so no blocking check runs and only the type maps that hold the
+    source column get one more key. Names compare without case.
+    """
+    result = deepcopy(project)
+    source_key = str(column).casefold()
+    for holder in _bookkeeping_holders(result, table_id):
+        mapping = holder.get("column_types")
+        if isinstance(mapping, dict):
+            for name in list(mapping):
+                if str(name).casefold() == source_key:
+                    mapping[new_name] = mapping[name]
+                    break
+    return result
