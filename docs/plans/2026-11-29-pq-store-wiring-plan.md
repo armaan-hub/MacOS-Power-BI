@@ -101,3 +101,21 @@ False or loose points in section 8, corrected: the used-column check (8.3 step 1
 - **E1a-2:** "Rename column", then the remaining E0 ops.
 
 Test list additions (8.10): save, reopen, save again, Save As, open the copy; two commits then discard; two commits then save (middle table reclaimed, a third commit picks `d3` even if a stray `d2` exists); derived with missing raw table (refusal by name, no drops for any source); cancel and failure in stats and in validation leave no orphan; one used-column test per reference location; DAX measure over another column unchanged across a remove; Parquet refused; reload with steps (declined confirm leaves everything, accepted confirm clears and reclaims after the next save); v86 accept and reject cases, v85 build refusing a v86 file, migration from v85; busy-store refusal and `commit_pending` cleared after a failure.
+
+## 10. Re-plan of E1b after mapping the Transform dialog (2026-11-29, for Team-Thinker attack before any coding)
+
+Facts read in the code (file:line from the read-only map, controller.py and analytics_studio/local_table_dialogs.py at main cc0a8c6):
+1. The Transform data dialog is a Qt Widgets QDialog, `TransformDataDialog` (local_table_dialogs.py:4369, file of 13,352 lines), not QML. QML has only the ribbon button (Main.qml, commandId "data.transform") which calls `transform_data_dialog` (controller.py ~11552).
+2. Every edit in the dialog re-runs `apply_transformations` over the FULL in-memory rows (about 30 call sites), then shows the first rows; column profiles, type inference, reference/append/merge queries and the M script sync also read `candidate.rows`. Source refresh (`_raw_candidate_for_source`, ~14012) raises for store sources. OK (`_commit_transform_steps`, ~14762) replays the engine and compares snapshots, then persists `data_sources[i]["transform_steps"]`; project.py forbids `transform_steps` on store sources (project.py:403), whose steps live in `store.derived.steps` (cap 256).
+3. The gate `_store_tables_loaded()` (controller.py:2213) blocks the dialog for every table of a project that has any store table.
+4. `plan_step` supports 7 of the dialog's 55 ops: rename_column, remove_column, keep_columns, reorder_columns, duplicate_column, keep_top_rows, remove_top_rows. All seven already have grid-header commands (E1a-1 to E1a-4).
+5. The store path can only append a step (no undo, no edit or delete of an earlier step; rebuild from the raw table is not built).
+
+Options:
+- A. Store mode inside the existing dialog, limited to the 7 ops. Cost: rewrite of the preview, profile, type, commit and refresh layers inside a 13k-line dialog; value: nothing the grid menu does not already do.
+- B. No dialog work now. Next stage E2a extends `pq_plan.plan_step` and the proof tool to the most used value ops (filter rows, sort rows with `__rn` tie-break, remove duplicates, remove blank rows, trim and clean text, replace values, change type), each op proved against the engine by tools/pq_plan_diff.py on materialised tables before any UI, then exposed through grid commands on the same shared store-step path (header menu entries, small dialogs). A dialog for store tables comes after the ops exist.
+- C. A new small QML "Applied steps" panel for store tables (list of `store.derived.steps` with the step texts, an "Add step" op chooser that opens the per-op small dialogs of B, Remove last step by rebuild from the raw table as slice E1c), leaving the 13k dialog untouched and refusing "Transform data" for store tables with a pointer to the panel.
+
+Planner recommendation (guess, to be attacked): B now (ops with proof are the real work and they are needed by A and C), then C; A rejected.
+
+Questions for the attack: is B's op order right for large CSV (all-text columns: filter, sort and change type on text columns must equal the engine on typed values, which the engine infers; where does the store's text-to-type conversion for filter/sort live: in the plan or in `column_types` bookkeeping)? Does any op in the proposed E2a set change the column set or order in a way that breaks `remap_after_*` and `find_column_references`? Is "Remove last step by rebuild from raw" (E1c) a prerequisite for B because users will mis-click filters and sorts on a million-row table with no undo? What is the smallest first E2a slice that is still useful to the user?
