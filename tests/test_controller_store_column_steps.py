@@ -172,7 +172,7 @@ def test_command_save_close_reopen(tmp_path: Path, command: Any, headers: list[s
         assert controller._save_to(project_path) is True
         assert tables(controller) == sorted([g1, d1])
         saved = json.loads(project_path.read_text(encoding="utf-8"))
-        assert saved["format_version"] == 89
+        assert saved["format_version"] == 90
         assert saved["data_sources"][0]["store"]["derived"]["steps"] == [step]
         controller._close_project_store()
 

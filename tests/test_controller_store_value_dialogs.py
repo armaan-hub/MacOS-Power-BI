@@ -440,9 +440,9 @@ def test_undo_last_step_takes_back_a_step_made_in_a_dialog_and_stays_last(tmp_pa
         _wait(window, controller)
         assert "derived" in record(controller)
         open_menu(window, 0)
-        window.wait_header(0, "headerColumnMenu.itemAt(15).height > 0", True)
-        assert window.in_header(0, "headerColumnMenu.count") == 16
-        assert str(window.in_header(0, "headerColumnMenu.itemAt(15).text")).startswith("Undo last step: ")
+        window.wait_header(0, "headerColumnMenu.itemAt(16).height > 0", True)
+        assert window.in_header(0, "headerColumnMenu.count") == 17
+        assert str(window.in_header(0, "headerColumnMenu.itemAt(16).text")).startswith("Undo last step: ")
         trigger(window, 0, "undo")
         window.process()
         assert table_rows(controller) == cells_of(ROWS_V)

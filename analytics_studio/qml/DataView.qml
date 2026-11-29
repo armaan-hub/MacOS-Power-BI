@@ -478,6 +478,103 @@ Item {
                 }
 
                 Dialog {
+                    id: dataSortRowsDialog
+                    objectName: "dataViewSortRowsDialog"
+                    // The grid header menu asks for the direction of Sort rows (permanent step) here.
+                    property string columnName: ""
+                    property string refusalText: ""
+                    readonly property string direction: sortRowsDescending.checked ? "desc" : "asc"
+                    property real overlayWidth: Overlay.overlay ? Overlay.overlay.width : root.width
+                    parent: Overlay.overlay
+                    anchors.centerIn: Overlay.overlay
+                    modal: true
+                    width: Math.min(420, Math.max(1, overlayWidth - 32))
+                    padding: 12
+                    title: "Sort rows (permanent step)"
+
+                    function openFor(column) {
+                        columnName = column
+                        refusalText = ""
+                        sortRowsAscending.checked = true
+                        open()
+                        sortRowsAscending.forceActiveFocus()
+                    }
+
+                    // Same contract as the other dialogs: a refusal found before the job starts stays inside, success
+                    // and Cancel close it (a refusal found while the job runs shows in the status line).
+                    function submit() {
+                        const started = root.appController.sortActiveStoreRows(columnName, direction)
+                        if (started) {
+                            refusalText = ""
+                            close()
+                        } else {
+                            refusalText = root.appController.statusMessage
+                        }
+                    }
+
+                    footer: DialogButtonBox {
+                        Button {
+                            objectName: "dataViewSortRowsOk"
+                            text: "OK"
+                            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                            onClicked: dataSortRowsDialog.submit()
+                        }
+                        Button {
+                            objectName: "dataViewSortRowsCancel"
+                            text: "Cancel"
+                            DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+                        }
+                    }
+
+                    contentItem: ColumnLayout {
+                        spacing: 8
+                        Label {
+                            objectName: "dataViewSortRowsColumn"
+                            Layout.fillWidth: true
+                            text: "Sort the rows by column '" + dataSortRowsDialog.columnName + "'"
+                            wrapMode: Text.WordWrap
+                            Accessible.name: text
+                        }
+                        ButtonGroup { id: sortRowsDirectionGroup }
+                        RadioButton {
+                            id: sortRowsAscending
+                            objectName: "dataViewSortRowsAscending"
+                            text: "Ascending"
+                            checked: true
+                            ButtonGroup.group: sortRowsDirectionGroup
+                            Accessible.name: "Ascending"
+                            onClicked: dataSortRowsDialog.refusalText = ""
+                        }
+                        RadioButton {
+                            id: sortRowsDescending
+                            objectName: "dataViewSortRowsDescending"
+                            text: "Descending"
+                            ButtonGroup.group: sortRowsDirectionGroup
+                            Accessible.name: "Descending"
+                            onClicked: dataSortRowsDialog.refusalText = ""
+                        }
+                        Label {
+                            objectName: "dataViewSortRowsNote"
+                            Layout.fillWidth: true
+                            text: "This changes the order of the stored rows for good (until Undo last step). "
+                                  + "The grid's own header sort is a view setting and stays untouched."
+                            wrapMode: Text.WordWrap
+                            opacity: 0.7
+                            Accessible.name: text
+                        }
+                        Label {
+                            objectName: "dataViewSortRowsRefusal"
+                            Layout.fillWidth: true
+                            visible: dataSortRowsDialog.refusalText !== ""
+                            text: dataSortRowsDialog.refusalText
+                            color: "#a4262c"
+                            wrapMode: Text.WordWrap
+                            Accessible.name: text
+                        }
+                    }
+                }
+
+                Dialog {
                     id: dataFilterDialog
                     objectName: "dataViewColumnFilterDialog"
                     property string columnName: ""
@@ -1356,6 +1453,13 @@ Item {
                                     visible: root.appController.canRemoveStoreColumn
                                     height: visible ? implicitHeight : 0
                                     onTriggered: dataReplaceValueDialog.openFor(root.columnNameAt(index))
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnSortRows_" + index
+                                    text: "Sort rows (permanent step)…"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: dataSortRowsDialog.openFor(root.columnNameAt(index))
                                 }
                                 MenuItem {
                                     objectName: "dataColumnUndoLastStep_" + index

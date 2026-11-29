@@ -46,10 +46,11 @@ _SUPPORTED_OPS = {
     "trim_text",
     "clean_text",
     "replace_value",
+    "sort_rows",
 }
 # Ops the plan and the proof tool know but the project file does not yet (a test keeps _SUPPORTED_OPS equal to the
-# project validator's list; the sort joins both in the slice that adds its controller command and project format).
-_PLAN_ONLY_OPS = {"sort_rows"}
+# project validator's list). Empty since the sort joined both (project format 90).
+_PLAN_ONLY_OPS: set[str] = set()
 
 # Ops of slice E2a-1 part A: planned from the engine's own step validator, no column facts.
 _VALUE_OPS = {
@@ -353,20 +354,24 @@ def _sort_select(hdrs: list[str], table_name: str, column: str, numeric: bool, d
       TRY_CAST, which would turn a cell it cannot read into a silent NULL) and the cell text on the text path (the
       store's default ordering is plain code-point order, the engine's order for ``case_sensitive=True``);
     * the source ``__rn`` ascending is the tie break for BOTH directions: Python's stable sort with reverse=True keeps
-      equal keys in their original order.
+      equal keys in their original order;
+    * hardened against the connection's settings (``default_collation``, ``default_order``): every direction is spelled
+      out (the empty flag, the ``__rn`` tie break and the outer order are ``ASC``) and the text key is compared with
+      the ``BINARY`` collation, so a connection set to ``nocase`` or ``DESC`` still gives the engine's order. The
+      controller's job also refuses to run when the settings are not the defaults (a first line of defence).
     """
     column_q = quote_identifier(column)
     empty = f"{column_q} IS NULL OR {column_q} = ''"
     if numeric:
         key = f"CASE WHEN {empty} THEN NULL ELSE CAST(trim({column_q}) AS DECIMAL(38,18)) END"
     else:
-        key = f"CASE WHEN {empty} THEN NULL ELSE {column_q} END"
+        key = f'CASE WHEN {empty} THEN NULL ELSE {column_q} COLLATE "BINARY" END'
     word = "DESC" if direction == "desc" else "ASC"
     items = ", ".join(quote_identifier(h) for h in hdrs)
     return (
-        f"SELECT {items}, CAST(row_number() OVER (ORDER BY (CASE WHEN {empty} THEN 1 ELSE 0 END), "
-        f'{key} {word}, "__rn") - 1 AS BIGINT) AS "__rn" '
-        f'FROM {quote_identifier(table_name)} ORDER BY "__rn"'
+        f"SELECT {items}, CAST(row_number() OVER (ORDER BY (CASE WHEN {empty} THEN 1 ELSE 0 END) ASC, "
+        f'{key} {word}, "__rn" ASC) - 1 AS BIGINT) AS "__rn" '
+        f'FROM {quote_identifier(table_name)} ORDER BY "__rn" ASC'
     )
 
 

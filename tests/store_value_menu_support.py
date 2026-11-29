@@ -37,17 +37,18 @@ from tests.test_controller_store_remove_column_menu import Window
 # Menu positions after the eight column and row entries (Remove column ... Remove top rows).
 POSITIONS = {
     "filter": 8, "duplicates": 9, "duplicates_by_column": 10, "blank": 11, "trim": 12, "clean": 13, "replace": 14,
-    "undo": 15,
+    "sort": 15, "undo": 16,
 }
 NAMES = {
     "filter": "FilterRows", "duplicates": "RemoveDuplicates", "duplicates_by_column": "RemoveDuplicatesByColumn",
     "blank": "RemoveBlankRows", "trim": "TrimText", "clean": "CleanText", "replace": "ReplaceValues",
-    "undo": "UndoLastStep",
+    "sort": "SortRows", "undo": "UndoLastStep",
 }
 TEXTS = {
     "filter": "Filter rows…", "duplicates": "Remove duplicates",
     "duplicates_by_column": "Remove duplicates by this column", "blank": "Remove blank rows", "trim": "Trim text",
     "clean": "Clean text", "replace": "Replace values…",
+    "sort": "Sort rows (permanent step)…",
 }
 DIALOGLESS = ("duplicates", "duplicates_by_column", "blank", "trim", "clean")
 

@@ -478,5 +478,5 @@ def test_the_select_ends_with_the_order_by_of_the_new_position_like_every_other_
     store, headers, rows = make_store(tmp_path, ["2", "1"])
     for direction in ("asc", "desc"):
         res = plan_step("t", headers, sort(direction), facts=read_facts(store))
-        assert res.select_sql.rstrip().endswith('ORDER BY "__rn"'), res.select_sql
+        assert res.select_sql.rstrip().endswith('ORDER BY "__rn" ASC'), res.select_sql
         assert res.select_sql.count('AS "__rn"') == 1  # the position is the alias the last clause orders by
