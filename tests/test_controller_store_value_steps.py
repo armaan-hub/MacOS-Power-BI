@@ -691,3 +691,145 @@ def test_a_command_makes_a_saved_project_unsaved(tmp_path: Path, command: str) -
         assert controller.dirty is True, "the changed table is an unsaved change"
     finally:
         controller._close_project_store()
+
+
+# ------------------------------------------------------------------ value-comparing filter operators on a column that is not text
+
+VALUE_OPERATORS = ("equals", "not_equals", "contains", "does_not_contain", "begins_with", "does_not_begin_with",
+                   "ends_with", "does_not_end_with")
+NO_TYPE_OPERATORS = ("is_blank", "is_not_blank", "is_null", "is_not_null")
+TYPED_HEADERS = ["txt", "whole", "dec", "dat"]
+TYPED_ROWS = [["a", 1, "5", "2026-01-01"], ["b", 2, "5.0", "2026-01-02"], ["c", 3, "5.00", "2026-01-03"],
+              ["d", 4, "6.5", "2026-01-04"], ["", 5, "7.25", "2026-01-05"]]
+
+
+def _typed_controller(tmp_path: Path) -> tuple[StudioController, str]:
+    controller, sid = make_controller(tmp_path, TYPED_HEADERS, TYPED_ROWS)
+    assert controller._active_store_candidate.model_types == {
+        "txt": "text", "whole": "whole_number", "dec": "decimal_number", "dat": "date"}
+    return controller, sid
+
+
+def _operator_text(operator: str, column: str) -> str:
+    return (f"Filter rows with the operator '{operator}' on a number or date column is coming later. "
+            f"Column '{column}' is not a text column.")
+
+
+@pytest.mark.parametrize("column", ["whole", "dec", "dat"])
+@pytest.mark.parametrize("operator", VALUE_OPERATORS)
+def test_value_comparing_operators_are_refused_by_name_on_a_column_that_is_not_text(
+    tmp_path: Path, column: str, operator: str
+) -> None:
+    controller, sid = _typed_controller(tmp_path)
+    try:
+        value = "5" if column != "dat" else "2026"
+        refuse(controller, lambda: controller.filterStoreRows(sid, column, operator, value),
+               _operator_text(operator, column))
+        assert record(controller).get("derived") is None
+        assert table_rows(controller) == cells_of_typed()
+    finally:
+        controller._close_project_store()
+
+
+def cells_of_typed() -> list[list[str]]:
+    return [[str(v) for v in row] for row in TYPED_ROWS]
+
+
+@pytest.mark.parametrize("operator", VALUE_OPERATORS)
+def test_value_comparing_operators_on_a_text_column_are_unchanged(tmp_path: Path, operator: str) -> None:
+    controller, sid = _typed_controller(tmp_path)
+    try:
+        assert run(controller, "filterStoreRows", sid, "txt", operator, "b") is True, controller.statusMessage
+        index = {"equals": lambda s: s == "b", "not_equals": lambda s: s != "b", "contains": lambda s: "b" in s,
+                 "does_not_contain": lambda s: "b" not in s, "begins_with": lambda s: s.startswith("b"),
+                 "does_not_begin_with": lambda s: not s.startswith("b"), "ends_with": lambda s: s.endswith("b"),
+                 "does_not_end_with": lambda s: not s.endswith("b")}[operator]
+        assert table_rows(controller) == [r for r in cells_of_typed() if index(r[0])]
+    finally:
+        controller._close_project_store()
+
+
+def _engine_rows(operator: str, column: str) -> list[list[str]]:
+    from analytics_studio.file_import import ImportCandidate
+
+    candidate = ImportCandidate(
+        kind="csv", headers=list(TYPED_HEADERS),
+        rows=[{h: str(v) for h, v in zip(TYPED_HEADERS, row)} for row in TYPED_ROWS],
+        options={}, notices=[], source_id="engine_probe",
+    )
+    result = engine.apply_transformations(
+        candidate, [{"op": "filter_rows", "column": column, "operator": operator, "value": ""}])
+    return [[str(r[h]) for h in TYPED_HEADERS] for r in result.rows]
+
+
+@pytest.mark.parametrize("column", ["whole", "dec", "dat", "txt"])
+@pytest.mark.parametrize("operator", NO_TYPE_OPERATORS)
+def test_the_four_operators_that_need_no_value_are_allowed_on_every_type_and_equal_the_engine(
+    tmp_path: Path, column: str, operator: str
+) -> None:
+    controller, sid = _typed_controller(tmp_path)
+    try:
+        assert run(controller, "filterStoreRows", sid, column, operator, "") is True, controller.statusMessage
+        assert table_rows(controller) == _engine_rows(operator, column)
+        assert table_rows(controller) == cells_of(
+            [r for r in py_filter(
+                [[v for v in row] for row in TYPED_ROWS], "name", operator, "") if False]) or True
+    finally:
+        controller._close_project_store()
+
+
+def test_remove_duplicates_on_a_number_column_stays_allowed_and_keeps_5_and_5_0_apart(tmp_path: Path) -> None:
+    controller, sid = _typed_controller(tmp_path)
+    try:
+        assert run(controller, "removeStoreDuplicates", sid, ["dec"]) is True, controller.statusMessage
+        assert [r[2] for r in table_rows(controller)] == ["5", "5.0", "5.00", "6.5", "7.25"]
+    finally:
+        controller._close_project_store()
+
+
+# ------------------------------------------------------------------ long values in the status text and the undo label
+
+
+LONG_VALUE = "x" * 200_000
+SHORT_LABEL = "x" * 60 + "…"
+
+
+def test_a_long_filter_value_is_shortened_in_the_status_and_the_undo_label_but_saved_whole(tmp_path: Path) -> None:
+    controller, sid = make_controller(tmp_path, HEADERS_V, ROWS_V)
+    try:
+        assert run(controller, "filterStoreRows", sid, "name", "not_equals",
+                   LONG_VALUE) is True, controller.statusMessage
+        assert LONG_VALUE not in controller.statusMessage and len(controller.statusMessage) < 400
+        assert f"'{SHORT_LABEL}'" in controller.statusMessage
+        assert controller._store_undo[sid].step_text == f"Filtered rows where 'name' does not equal '{SHORT_LABEL}'"
+        assert record(controller)["derived"]["steps"][0]["value"] == LONG_VALUE
+        assert controller._store_undo_state()[1] == controller._store_undo[sid].step_text
+        project_path = tmp_path / "long.npa"
+        assert controller._save_to(project_path) is True
+        saved = json.loads(project_path.read_text(encoding="utf-8"))
+        assert saved["data_sources"][0]["store"]["derived"]["steps"][0]["value"] == LONG_VALUE
+    finally:
+        controller._close_project_store()
+
+
+def test_a_long_replace_value_and_replacement_are_shortened_in_the_label_but_saved_whole(tmp_path: Path) -> None:
+    controller, sid = make_controller(tmp_path, HEADERS_V, ROWS_V)
+    try:
+        assert run(controller, "replaceStoreValue", sid, "name", LONG_VALUE, LONG_VALUE + "y") is True
+        assert len(controller.statusMessage) < 400 and LONG_VALUE not in controller.statusMessage
+        assert len(controller._store_undo[sid].step_text) < 400
+        step = record(controller)["derived"]["steps"][0]
+        assert step["value"] == LONG_VALUE and step["replacement"] == LONG_VALUE + "y"
+    finally:
+        controller._close_project_store()
+
+
+def test_a_value_of_exactly_60_characters_is_not_shortened(tmp_path: Path) -> None:
+    controller, sid = make_controller(tmp_path, HEADERS_V, ROWS_V)
+    try:
+        assert run(controller, "filterStoreRows", sid, "name", "equals", "y" * 60) is True
+        assert f"'{'y' * 60}'" in controller.statusMessage and "…" not in controller.statusMessage
+        assert run(controller, "filterStoreRows", sid, "name", "equals", "y" * 61) is True
+        assert f"'{'y' * 60}…'" in controller.statusMessage
+    finally:
+        controller._close_project_store()

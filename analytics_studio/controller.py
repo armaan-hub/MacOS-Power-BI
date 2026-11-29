@@ -10704,7 +10704,7 @@ class StudioController(QObject):
         elif column not in headers:
             return None, None, f"Column {column!r} does not exist."
         elif kind in ("filter_rows", "trim_text", "clean_text", "replace_value"):
-            type_refusal = self._store_value_step_type_refusal(kind, column, candidate)
+            type_refusal = self._store_value_step_type_refusal(kind, column, candidate, operator)
             if type_refusal:
                 return None, None, type_refusal
             if kind == "filter_rows":
@@ -10776,13 +10776,40 @@ class StudioController(QObject):
                 return None, None, f"Cannot {texts['verb']} {first.detail}: it is still used by {first.location}{more}."
         return source, step, ""
 
-    def _store_value_step_type_refusal(self, kind: str, column: str, candidate: Any) -> str:
+    # Filter operators that compare the cell with a value: on a number or date column the grid compares by value
+    # ("5" equals "5.0"), the store compares the text, so they are refused there until the typed-column slice.
+    _VALUE_COMPARING_FILTER_OPERATORS = (
+        "equals", "not_equals", "contains", "does_not_contain", "begins_with", "does_not_begin_with",
+        "ends_with", "does_not_end_with",
+    )
+    _LABEL_VALUE_LIMIT = 60
+
+    @classmethod
+    def _label_text(cls, value: Any) -> str:
+        """A step value as the status text and the undo label show it: at most 60 characters, then an ellipsis."""
+        text = str(value)
+        return text if len(text) <= cls._LABEL_VALUE_LIMIT else text[: cls._LABEL_VALUE_LIMIT] + "\u2026"
+
+    def _store_value_step_type_refusal(
+        self, kind: str, column: str, candidate: Any, operator: str | None = None
+    ) -> str:
         """The refusal text of a value step that is not safe on this column's model type, or "".
 
         Clean Text on a column that is not text: the engine's own text (read from the engine's type walk, which the
         plan does not run because it knows no types). Trim Text and Replace Values on a column that is not text: refused
-        by name for now, because the result can change the type the column would be read as. Filter rows keeps every type.
+        by name for now, because the result can change the type the column would be read as. Filter rows keeps every type;
+        its value-comparing text operators are refused by name on a column that is not text (is_blank, is_not_blank,
+        is_null and is_not_null do not depend on the type and stay allowed).
         """
+        if kind == "filter_rows":
+            if operator not in self._VALUE_COMPARING_FILTER_OPERATORS:
+                return ""
+            if str(candidate.model_types.get(column, "text")) == "text":
+                return ""
+            return (
+                f"Filter rows with the operator {operator!r} on a number or date column is coming later. "
+                f"Column {column!r} is not a text column."
+            )
         if kind not in ("clean_text", "trim_text", "replace_value"):
             return ""
         column_type = str(candidate.model_types.get(column, "text"))
@@ -11337,7 +11364,7 @@ class StudioController(QObject):
             wanted = result["step"]
             phrase = self._FILTER_PHRASES[wanted["operator"]]
             no_value = wanted["operator"] in ("is_blank", "is_not_blank", "is_null", "is_not_null")
-            shown = phrase if no_value else f"{phrase} {wanted['value']!r}"
+            shown = phrase if no_value else f"{phrase} {self._label_text(wanted['value'])!r}"
             step_text = f"Filtered rows where {wanted['column']!r} {shown}"
         elif kind == "remove_duplicates":
             step_text = f"Removed {self._counted(old_candidate.row_count - result['row_count'], 'duplicate row')}"
@@ -11349,7 +11376,8 @@ class StudioController(QObject):
             step_text = f"Cleaned column {column!r}"
         else:
             step_text = (
-                f"Replaced {result['step']['value']!r} with {result['step']['replacement']!r} in column {column!r}"
+                f"Replaced {self._label_text(result['step']['value'])!r} with "
+                f"{self._label_text(result['step']['replacement'])!r} in column {column!r}"
             )
         if kind in ("filter_rows", "remove_duplicates", "remove_blank_rows"):
             dropped = old_candidate.row_count - result["row_count"]
