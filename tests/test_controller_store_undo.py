@@ -315,8 +315,8 @@ def test_undo_after_a_save_is_refused_by_name_and_the_saved_table_stays(tmp_path
         state = full_state(controller)
         assert undo(controller, sid) is False
         assert controller.statusMessage == (
-            "Cannot undo the last step: the project was saved after it, so the table before it was removed. "
-            "Import the table again to start over.")
+            "Cannot undo the last step: the project was saved after it. The table before it still exists, "
+            "but undo works only until the next save. Importing the table again starts over and clears all steps.")
         assert full_state(controller) == state
         # The next step starts a new record that works again.
         assert remove(controller, sid, "qty") is True

@@ -2011,6 +2011,7 @@ class _StoreUndoRecord:
         self.after_candidate: Any = None
         self.saves: int = 0
         self.run_length: int = 1
+        self.first_step: bool = False  # the table before the step is the raw table (no earlier step); kept after release
         self.saved: bool = False
         for name, value in fields.items():
             setattr(self, name, value)
@@ -9730,18 +9731,20 @@ class StudioController(QObject):
         self,
         project_store: "ProjectStore",
         table_name: str,
-    ) -> None:
-        """Drop an orphan table from the ProjectStore on commit failure."""
+    ) -> bool:
+        """Drop an orphan table from the ProjectStore on commit failure. Returns False when the table was left behind."""
         try:
             if project_store.closed or project_store.busy:
                 logger.warning(
                     "Project store is closed or busy; leaving orphan table %s for next open cleanup",
                     table_name,
                 )
-                return
+                return False
             project_store.call(lambda s: s.drop_table(table_name))
         except Exception as exc:
             logger.warning("Could not drop orphan table %s: %s", table_name, exc)
+            return False
+        return True
 
     def _commit_store_import(
         self,
@@ -11150,12 +11153,19 @@ class StudioController(QObject):
         """
         source_id = str(result["source_id"])
         existing = self._store_undo.get(source_id)
+        before_source = next(
+            (d for d in before_project.get("data_sources", []) if isinstance(d, dict) and d.get("id") == source_id), {}
+        )
+        first_step = not (isinstance(before_source.get("store"), dict) and before_source["store"].get("derived"))
         if (
             result.get("collapse")
             and existing is not None
             and not existing.saved
             and existing.saves == self._store_save_count
             and existing.after_candidate is before_candidate
+            # Nothing else in the project changed between the two moves; otherwise the undo of the run would also
+            # undo that work (it restores the project from before the FIRST move), so the second move starts its own record.
+            and self._project_fingerprint_difference(existing.after_project, before_project) is None
         ):
             existing.after_project = deepcopy(after_project)
             existing.after_candidate = after_candidate
@@ -11177,6 +11187,7 @@ class StudioController(QObject):
                 after_project=deepcopy(after_project),
                 after_candidate=after_candidate,
                 saves=self._store_save_count,
+                first_step=first_step,
             )
             note = ""
         self._sync_store_undo_signal()
@@ -11249,6 +11260,19 @@ class StudioController(QObject):
             return path or "project" if len(expected) != len(actual) else None
         return None if expected == actual else (path or "project")
 
+    @classmethod
+    def _project_fingerprint_difference(cls, expected: Any, actual: Any) -> str | None:
+        """Like ``_first_project_difference`` for the undo check, but the page the user looks at is not part of the project
+        state an undo protects: switching pages must neither block an undo nor be taken back by it."""
+
+        def without_page(project: Any) -> Any:
+            report = project.get("report") if isinstance(project, dict) else None
+            if isinstance(report, dict) and "active_page_id" in report:
+                return {**project, "report": {k: v for k, v in report.items() if k != "active_page_id"}}
+            return project
+
+        return cls._first_project_difference(without_page(expected), without_page(actual))
+
     def _store_undo_refusal(self, source_ref: str) -> tuple[_StoreUndoRecord | None, str]:
         """Return (the undo record, "") when the undo may run, else (None, the refusal text)."""
         from analytics_studio.store.base import StoreError
@@ -11295,9 +11319,14 @@ class StudioController(QObject):
         if record is None:
             return None, "There is no step to undo."
         if record.saved or record.saves != self._store_save_count:
+            if record.first_step:
+                return None, (
+                    "Cannot undo the last step: the project was saved after it. The table before it still exists, "
+                    "but undo works only until the next save. Importing the table again starts over and clears all steps."
+                )
             return None, (
-                "Cannot undo the last step: the project was saved after it, so the table before it was removed. "
-                "Import the table again to start over."
+                "Cannot undo the last step: the project was saved after it, and a save can remove the table before it. "
+                "Importing the table again starts over and clears all steps."
             )
         assert record.before_candidate is not None and record.after_project is not None
         try:
@@ -11308,7 +11337,7 @@ class StudioController(QObject):
             return None, (
                 f"Cannot undo the last step: the table before it ({record.previous_table}) is no longer in the store."
             )
-        difference = self._first_project_difference(record.after_project, self._project)
+        difference = self._project_fingerprint_difference(record.after_project, self._project)
         if difference is not None or record.after_candidate is not candidate:
             return None, (
                 f"Cannot undo the last step: the project changed after it (first change: {difference or 'the open table'}). "
@@ -11452,6 +11481,8 @@ class StudioController(QObject):
 
         try:
             self._project = deepcopy(record.before_project)
+            if isinstance(old_project.get("report"), dict) and "active_page_id" in old_project["report"]:
+                self._project["report"]["active_page_id"] = old_project["report"]["active_page_id"]  # the page stays as the user left it
             self._active_store_candidate = before
             self._loaded_candidates[source_id] = before
             self._raw_candidates[source_id] = before
@@ -11492,16 +11523,18 @@ class StudioController(QObject):
         # The project names the earlier table again; the tables of the undone step are not named by anything, so drop them
         # (never a table the restored project names). Readers are held off while they go.
         keep = {name.lower() for name in keep_tables(self._project)}
+        left_behind = False
         with project_store.commit_pending():
             project_store.request_cancel_readers()
             project_store.wait_for_readers(self._STORE_COLUMN_WAIT_S)
             for table in record.tables_to_drop:
-                if table.lower() not in keep:
-                    self._drop_orphan_table(project_store, table)
+                if table.lower() not in keep and not self._drop_orphan_table(project_store, table):
+                    left_behind = True
         self._clear_store_undo(record.source_id)
         self._reset_silent_refusal_notice()
         self.stateChanged.emit()
-        self._set_status(f"Undid the last step: {record.step_text}.")
+        note = " (a leftover table will be removed at the next save)" if left_behind else ""
+        self._set_status(f"Undid the last step: {record.step_text}.{note}")
         self.activeSourceReady.emit()
         return True
 
