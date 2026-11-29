@@ -81,6 +81,17 @@ SORT_REFUSAL_KINDS = {
     "exotic-number": pq_plan.SORT_EXOTIC_NUMBER_TEXT,
     "run-cap": pq_plan.RUN_CAP_TEXT,
 }
+# Slice E2a-2 S5a: the only named refusals a date filter may give where the engine succeeded, each counted apart.
+DATE_REFUSAL_KINDS = {
+    "exotic-date": pq_plan.DATE_EXOTIC_TEXT,
+    "extreme-date": pq_plan.DATE_EXTREME_TEXT,
+    "date-run-cap": pq_plan.DATE_RUN_CAP_TEXT,
+}
+DATE_OPERATORS = list(pq_plan.DATE_FILTER_OPERATORS)
+DATE_VALUE_OPERATORS = [name for name in DATE_OPERATORS if not name.startswith("is_")]
+# The tool's own copy of the engine's TypeError text (aware against naive datetimes): an `engine-error-same` with this
+# text is believed only because the engine really raised it on the same table.
+DATE_TYPE_ERROR = "can't compare offset-naive and offset-aware datetimes"
 POSITION_ERROR = re.compile(r"^Value .* in row \d+ of column .* is not a valid number\.$", re.S)
 
 STATUSES = ["same", "refused", "engine-error-same", "differs", "crash"]
@@ -408,6 +419,15 @@ def read_numeric_facts(store: DuckStore, needs: Any, run_cap: int | None = None)
     )
 
 
+def read_date_facts(store: DuckStore, needs: Any, run_cap: int | None = None, cancel: Any = None) -> Any:
+    """Run the date facts queries of a "needs facts" answer on the stored table it names, as the controller will:
+    the three counts, then the odd cells in row order with ``LIMIT cap + 1`` (the reader never looks past that)."""
+    cap = pq_facts.DATE_RUN_CAP if run_cap is None else run_cap
+    query = pq_facts.date_facts_query(needs.table, needs.column)
+    counts = store.execute(query.counts_sql)
+    return query.read(counts, lambda: store.execute(f"{query.odd_sql} LIMIT {cap + 1}"), run_cap=cap, cancel=cancel)
+
+
 class CollationError(RuntimeError):
     """The store does not order text as plain code points: the text sort would differ from the engine's."""
 
@@ -490,7 +510,10 @@ def check_step(
     try:
         plan_res = run_plan()
         if isinstance(plan_res, pq_plan.PlanNeedsFacts):
-            facts = read_numeric_facts(store, plan_res, facts_run_cap)
+            if plan_res.kind == "date_column":
+                facts = read_date_facts(store, plan_res, facts_run_cap)
+            else:
+                facts = read_numeric_facts(store, plan_res, facts_run_cap)
             plan_res = run_plan(facts)
     except Exception as exc:
         return "crash", f"plan_step raised {exc!r} for step {step!r}", None
@@ -499,15 +522,9 @@ def check_step(
         return "differs", f"the plan asked for facts again after it was given them: {plan_res.reason}", None
     if isinstance(plan_res, pq_plan.PlanRefusal):
         if plan_res.expected_error is None and plan_res.reason.endswith(pq_plan.NEEDS_TYPED_COLUMN_TEXT):
-            # The one named refusal that may meet an engine error: the date filters (not planned yet). The numeric
-            # filters are planned from the column facts and never end here.
-            operator = step.get("operator") if isinstance(step, dict) else None
-            if (
-                isinstance(step, dict) and step.get("op") == "filter_rows"
-                and operator in pq_plan.DATE_FILTER_OPERATORS
-            ):
-                return "refused", plan_res.reason, None
-            return "differs", f"typed-column refusal for a step that is not a date filter: {plan_res.reason}", None
+            # No operator is "refused as not planned yet" any more: the numeric and date filters and the sort are
+            # planned from column facts, so this reason can only come from a pre-check that was never answered.
+            return "differs", f"typed-column refusal for a planned step: {plan_res.reason}", None
         if big and engine_err is not None and plan_res.expected_error is None:
             # The one named refusal of big mode: a count above the store's own limit. The engine raised too (its
             # text names the raised limit); the store text must name the store limit and this table's rows.
@@ -548,6 +565,12 @@ def check_step(
             and plan_res.reason not in SORT_REFUSAL_KINDS.values()
         ):
             return "differs", f"a sort was refused with an unnamed reason: {plan_res.reason[:120]!r}", None
+        if (
+            isinstance(step, dict) and step.get("op") == "filter_rows"
+            and step.get("operator") in pq_plan.DATE_FILTER_OPERATORS
+            and plan_res.reason not in DATE_REFUSAL_KINDS.values()
+        ):
+            return "differs", f"a date filter was refused with an unnamed reason: {plan_res.reason[:120]!r}", None
         return "refused", plan_res.reason, None
 
     if engine_err is not None:
@@ -606,6 +629,12 @@ class Tally:
         self.sort_same: collections.Counter = collections.Counter()  # (direction, family) -> 'same' sorts
         self.sort_refusals: collections.Counter = collections.Counter()  # named refusals of a sort, by kind
         self.sort_chains: collections.Counter = collections.Counter()  # sorts after a step / steps after a sort
+        self.date_ops: dict[str, collections.Counter] = {name: collections.Counter() for name in pq_plan.DATE_FILTER_OPERATORS}
+        self.date_kinds: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+        self.date_refusals: collections.Counter = collections.Counter()  # named refusals of date filters, by kind
+        self.date_errors: collections.Counter = collections.Counter()  # engine errors of date filters, by kind
+        self.date_chains: collections.Counter = collections.Counter()  # date filters run after an earlier step, by op
+        self.date_cycle = 0  # next date operator to try (round robin)
         self.failed = False
 
     def fail(self, msg: str) -> None:
@@ -665,7 +694,6 @@ def _plan_only(cand: Any, name: str, rnd: random.Random, tally: Tally) -> None:
         if isinstance(res, pq_plan.PlanRefusal):
             if (
                 eng_err is not None and res.expected_error != eng_err
-                and not (res.expected_error is None and res.reason.endswith(pq_plan.NEEDS_TYPED_COLUMN_TEXT))
                 and not isinstance(res, pq_plan.PlanNeedsFacts)
             ):
                 tally.fail(f"plan-only text differs plan={res.expected_error!r} engine={eng_err!r}")
@@ -723,6 +751,8 @@ def _run_seed(
                         # The numeric filters run in `_run_numeric_seed`, on columns built for them. The step is still
                         # drawn (and the chain flag) so that the variants of every other op stay what they were.
                         continue
+                    if isinstance(step, dict) and step.get("op") == "filter_rows" and step.get("operator") in pq_plan.DATE_FILTER_OPERATORS:
+                        continue  # likewise the date filters: `_run_date_seed` runs them on columns built for them
                     try:
                         status, detail, derived = check_step(headers, cand_rows, store, src, step, target, keep=chain)
                     except Exception as exc:
@@ -1468,6 +1498,420 @@ def _sort_deliberate(store: DuckStore, tmp: Path, seed: int, tally: Tally, rows:
 
 
 
+# ----------------------------------------------------------------------------------------------------------------
+# Slice E2a-2 S5a: the six date filters on generated date columns
+# ----------------------------------------------------------------------------------------------------------------
+
+# Cells the store compares exactly: the safe form with a real calendar date (any mix of date, hh:mm, hh:mm:ss, a
+# fraction of 3 or 6 digits, a space or T before the time, plain spaces around).
+DATE_SAFE = [
+    "2026-01-05", "2026-01-06", "2026-01-04", "2026-01-05 10:00", "2026-01-05T10:00:00", "2026-01-05 10:00:00.123",
+    "2026-01-05T23:59:59.999999", "2024-02-29", "2000-02-29", "2026-01-05 00:00:00", "2026-01-05T10:00",
+    "0001-01-01", "9999-12-31 23:59:59.999999", "9999-12-31", "  2026-01-06  ", "2026-01-05 10:00:00.500",
+    "2026-01-05 10:00:00.000001", "2026-01-05 23:59:59", "2026-01-05 00:00:00.000", "2026-12-31", "2026-01-01",
+    "2026-01-05 09:59:59", "2026-01-05 10:00:01", "1999-12-31 23:59", "0004-02-29", "2026-01-05  ",
+]
+# Equal moments written in different forms, and a few distinct ones: ties for earliest and latest.
+DATE_TIES = [
+    "2026-01-05", "2026-01-05 00:00:00", "2026-01-05T00:00", "  2026-01-05  ", "2026-01-05 00:00:00.000",
+    "2026-01-05T00:00:00.000000", "2026-01-09", "2026-01-09 00:00:00.000", "2026-01-09T00:00:00.000000",
+    "2026-01-07", "2026-01-09 00:00", "2026-01-05 00:00:00.000001", "2026-01-08 23:59:59.999999",
+]
+# Safe form, but not a date for the engine (nor for the store's calendar test): dropped, never an error.
+DATE_INVALID = [
+    "2026-02-30", "2026-02-29", "1900-02-29", "2026-13-01", "2026-00-10", "2026-04-31", "2026-01-05 23:59:60",
+    "2026-01-05 10:60", "2026-01-00", "2026-01-32", "2023-02-29 10:00", "2026-01-05 10:00:60", "2026-06-31 10:00:00.123",
+    "2026-01-05 10:99:00", "2026-01-05 10:00:99",
+]
+DATE_YEAR0 = ["0000-01-01", "0000-12-31", "0000-01-01 10:00", "0000-02-29", "0000-06-15 12:00:00.123"]
+# Hour 24 forms (some read by this Python as the next day) and fractions of every length.
+DATE_HOUR24 = [
+    "2026-01-05T24:00:00", "2026-01-05 24:00", "2026-01-05 24:00:00", "2026-12-31 24:00:00", "2026-01-05T24:00:00.000",
+    "2026-01-05 24:00:01", "2024-02-29 24:00", "9999-12-31 24:00:00",
+]
+DATE_FRACTIONS = [
+    f"2026-01-05{sep}10:00:00.{digits}" for sep in (" ", "T")
+    for digits in ("1", "12", "1234", "12345", "1234567", "12345678", "123456789")
+]
+# Forms the engine reads but the store does not compare exactly: refused by name when the filter value is a naive date.
+DATE_ODD = [
+    "20260105", "2026-W01-1", "2026-W02-3", "2026-W53-7", "2026-01-05T10", "2026-01-05Z", "2026-01-06+04:00",
+    "2026-01-05t10:00", "2026-01-05x10:00", "2026-01-05_10:00", "2026-01-05  10:00", "2026-01-05\n", "\n2026-01-05",
+    "2026-01-05\t", " 2026-01-05 ", "2026-01-05 10:00", " 2026-01-05 ", "2026-01-05 10",
+    "20260105T100000", "2026-01-05T10:00:00.1", "2026-01-05 10:00:00.1234",
+]
+# Cells with a time zone: the engine makes them AWARE datetimes (compared with a naive one it raises a TypeError).
+DATE_AWARE = [
+    "2026-01-05T10:00:00Z", "2026-01-05 10:00:00+04:00", "2026-01-05T00:00:00-05:00", "2026-01-05T10:00:00+00:00",
+    "2026-01-05 10:00Z", "2026-01-05T10:00:00.5Z", "  2026-01-05T10:00:00Z ", "0001-01-01T00:00:00+23:59",
+    "9999-12-31T23:59:59-23:59", "2026-01-06T00:00:00Z",
+]
+DATE_TXT = [
+    "abc", "Total", "", "  ", "N/A", "2026", "12345678", "20261301", "1e5", "2026-1-5", "05/01/2026", "x 2026-01-05",
+    "5", "10.5", "-", "٢٠٢٦-٠١-٠٥", "２０２６-01-05", "2026-01", "202601", "2026-001",
+]
+DATE_KINDS = [
+    "safe", "ties", "safe_invalid", "empties", "year0", "hour24", "fractions", "odd", "aware", "aware_only",
+    "aware_all", "mixed", "txt", "unparseable", "numbers", "all_empty",
+]
+DATE_SAME_KINDS = ["safe", "ties", "safe_invalid", "empties", "year0"]  # columns on which a normal value gives `same`
+DATE_NORMAL_VALUES = [
+    "2026-01-05", "2026-01-05 10:00:00", "2026-01-05T10:00:00.5", "  2026-01-05", "2026-01-06", "2026-01-05 10:00:00.123",
+    "0001-01-01", "9999-12-31", "2024-02-29", "2026-01-05 00:00:00", "2026-01-05\n", "2026-01-04", "2026-01-05 10:00",
+    "2026-01-09", "2026-01-07", "2026-01-05 00:00:00.000001",
+]
+DATE_ODD_VALUES = [
+    "20260105", "2026-W01-1", "2026-01-05Z", "2026-01-06+04:00", "2026-01-05T10", "2026-01-05T24:00:00", "2026-01-05t10:00",
+    "2026-01-05 10:00:00.1234567",
+]
+DATE_AWARE_VALUES = ["2026-01-06T00:00:00Z", "2026-01-05T00:00:00+04:00", "2026-01-05T10:00:00-05:00", "0001-01-01T00:00:00+23:59"]
+DATE_BAD_VALUES = ["abc", "", "2026-1-5", "2026-02-30", " ", "0000-01-01", "2026-01-05 25:00", "5", "2026-01-05 10:00:00.", "12/31/2026"]
+
+
+def _date_column(rnd: random.Random, kind: str, n: int) -> list[str]:
+    def pool(cells: list[str]) -> list[str]:
+        return [rnd.choice(cells) for _ in range(n)]
+
+    def sprinkle(cells: list[str], extras: list[str], count: int) -> list[str]:
+        if cells:
+            for _ in range(count):
+                cells[rnd.randrange(n)] = rnd.choice(extras)
+        return cells
+
+    if kind == "safe":
+        return pool(DATE_SAFE)
+    if kind == "ties":
+        return pool(DATE_TIES)
+    if kind == "safe_invalid":
+        return pool(DATE_SAFE + DATE_INVALID)
+    if kind == "empties":
+        return [rnd.choice(["", "", rnd.choice(DATE_SAFE), rnd.choice(DATE_TIES)]) for _ in range(n)]
+    if kind == "year0":
+        return pool(DATE_SAFE + DATE_YEAR0)
+    if kind == "hour24":
+        return sprinkle(pool(DATE_SAFE), DATE_HOUR24, rnd.randint(1, 2))
+    if kind == "fractions":
+        return sprinkle(pool(DATE_SAFE), DATE_FRACTIONS, rnd.randint(1, 2))
+    if kind == "odd":
+        return sprinkle(pool(DATE_SAFE), DATE_ODD, rnd.randint(1, 3))
+    if kind == "aware":
+        return sprinkle(pool(DATE_SAFE), DATE_AWARE, rnd.randint(1, 2))
+    if kind == "aware_only":
+        return pool(DATE_AWARE + DATE_TXT)
+    if kind == "aware_all":
+        return pool(DATE_AWARE)
+    if kind == "mixed":
+        return pool(DATE_SAFE + DATE_INVALID + DATE_ODD + DATE_AWARE + DATE_TXT + DATE_HOUR24 + DATE_FRACTIONS)
+    if kind == "txt":
+        return pool(DATE_TXT)
+    if kind == "unparseable":
+        return pool(DATE_INVALID + DATE_YEAR0 + [c for c in DATE_TXT if c.strip() and not c.strip().isdigit()][:12])
+    if kind == "numbers":
+        return pool(["1", "2", "10", "2.5", "-3", "0", "100", "1e3", "007"])
+    return [""] * n  # all_empty
+
+
+def _make_date_table(
+    store: DuckStore, tmp: Path, name: str, nrows: int, rnd: random.Random, tally: Tally,
+) -> tuple[list[str], list[dict[str, Any]]] | None:
+    """A table whose first column is a row id and whose other columns are one of each kind of date column,
+    imported through the real import path. Returns the engine's headers and rows."""
+    columns = {"id": [f"r{i}" for i in range(nrows)]}
+    for kind in DATE_KINDS:
+        columns["c_" + kind] = _date_column(rnd, kind, nrows)
+    path = tmp / f"{name}.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(list(columns))
+        for i in range(nrows):
+            w.writerow([columns[h][i] for h in columns])
+    try:
+        try:
+            cand = parse_file(path)
+            import_csv_to_store(store, name, path, {})
+        except Exception as exc:
+            tally.fail(f"date table {name} could not be imported: {exc!r}")
+            return None
+    finally:
+        path.unlink(missing_ok=True)
+    stored = [c for c, _ in store.columns(name)]
+    if stored != list(cand.headers):
+        tally.fail(f"date table import headers differ: engine={list(cand.headers)} stored={stored}")
+        return None
+    return list(cand.headers), [dict(r) for r in cand.rows]
+
+
+def _date_value(rnd: random.Random, rows: list[dict[str, Any]], column: str) -> Any:
+    c = rnd.random()
+    if c < 0.55:
+        return rnd.choice(DATE_NORMAL_VALUES)
+    if c < 0.63:
+        return rnd.choice(DATE_ODD_VALUES)
+    if c < 0.77:
+        return rnd.choice(DATE_AWARE_VALUES)
+    if c < 0.85:
+        return rnd.choice(DATE_BAD_VALUES)
+    cells = [r.get(column) for r in rows if isinstance(r.get(column), str)]
+    if cells:
+        return rnd.choice(cells)
+    return rnd.choice(DATE_NORMAL_VALUES)
+
+
+def _date_step(rnd: random.Random, rows: list[dict[str, Any]], column: Any, operator: str) -> dict[str, Any]:
+    step: dict[str, Any] = {"op": "filter_rows", "column": column, "operator": operator}
+    if operator.startswith("is_"):
+        roll = rnd.random()
+        step["value"] = "" if roll < 0.9 else rnd.choice(["2026-01-05", "x", "5"])
+        if roll > 0.97:
+            step["parameter"] = "p"
+    else:
+        step["value"] = _date_value(rnd, rows, column if isinstance(column, str) else "")
+    return step
+
+
+# The tool's own reading of "written in the safe form" (not the plan's pattern object, and built differently): plain
+# digits and separators, then a year and an hour range test done with int().
+_TOOL_SAFE_DATE = re.compile(
+    r"[ ]*([0-9]{4})-[0-9]{2}-[0-9]{2}(?:[ T]([0-9]{2}):[0-9]{2}(?::[0-9]{2}(?:\.(?:[0-9]{3}|[0-9]{6}))?)?)?[ ]*"
+)
+
+
+def _tool_date_class(cell: Any) -> str:
+    """One of "empty", "safe", "invalid", "naive", "aware", "ignored" for a cell, worked out here with the engine's own
+    reader but the tool's own safe form: "safe" and "invalid" are in the safe form (a real or an impossible
+    calendar date); "naive", "aware" and "ignored" are the unusual forms (parsed without or with a time zone, or not
+    at all)."""
+    if cell is None or cell == "":
+        return "empty"
+    cell = str(cell)
+    match = _TOOL_SAFE_DATE.fullmatch(cell)
+    parsed = transformations._parse_row_date_or_datetime(cell)
+    if match is not None and int(match.group(1)) >= 1 and (match.group(2) is None or int(match.group(2)) <= 23):
+        return "invalid" if parsed is None else "safe"
+    if parsed is None:
+        return "ignored"
+    return "aware" if transformations._to_comparable_datetime(parsed).tzinfo is not None else "naive"
+
+
+def _date_counts(rows: list[dict[str, Any]], column: str) -> collections.Counter:
+    return collections.Counter(_tool_date_class(row.get(column)) for row in rows)
+
+
+def date_refusal_kind(reason: str) -> str | None:
+    """The kind of named refusal of a date filter that ``reason`` is, or None."""
+    for kind, text in DATE_REFUSAL_KINDS.items():
+        if reason == text:
+            return kind
+    return None
+
+
+def _step_value_is_aware(step: Any) -> bool | None:
+    """True when the step's filter value is a time-zone-aware datetime, False when naive, None when it does not parse."""
+    parsed = transformations._parse_row_date_or_datetime(step.get("value")) if isinstance(step, dict) else None
+    if parsed is None:
+        return None
+    return transformations._to_comparable_datetime(parsed).tzinfo is not None
+
+
+def _unproven_date_refusal(
+    rows: list[dict[str, Any]], step: Any, detail: str, facts_run_cap: int | None
+) -> str | None:
+    """Why a named refusal of a date filter is NOT justified by the table and the step, or None when it is (the cells
+    are classed here with the tool's own code: see ``_tool_date_class``)."""
+    column = step.get("column") if isinstance(step, dict) else None
+    operator = step.get("operator") if isinstance(step, dict) else None
+    named = date_refusal_kind(detail)
+    if named is None:
+        return f"unnamed date refusal {detail[:80]!r}"
+    if not isinstance(column, str):
+        return f"refusal {detail[:80]!r} for column {column!r}"
+    counts = _date_counts(rows, column)
+    naive_total = counts["safe"] + counts["naive"]
+    aware = counts["aware"]
+    odd_total = counts["naive"] + counts["aware"] + counts["ignored"]
+    value_operator = operator in DATE_VALUE_OPERATORS
+    if named == "exotic-date":
+        if not value_operator:
+            return f"exotic-date refusal for {operator!r}, which has its own refusal text"
+        value_aware = _step_value_is_aware(step)
+        if value_aware is None:
+            return f"exotic-date refusal but the value {step.get('value')!r} is no date"
+        if value_aware:
+            if aware == 0 or naive_total > 0:
+                return f"exotic-date refusal for an aware value but column {column!r} holds {dict(counts)}"
+        elif counts["naive"] == 0 or aware > 0:
+            return f"exotic-date refusal for a naive value but column {column!r} holds {dict(counts)}"
+    elif named == "extreme-date":
+        if value_operator:
+            return f"extreme-date refusal for the value operator {operator!r}"
+        if not (counts["naive"] > 0 or aware > 0) or (naive_total > 0 and aware > 0):
+            return f"extreme-date refusal but column {column!r} holds {dict(counts)}"
+    elif named == "date-run-cap":
+        if facts_run_cap is None:
+            return "date-run-cap refusal but no run cap was passed in"
+        if odd_total + 0 <= facts_run_cap:
+            return f"date-run-cap refusal but column {column!r} holds only {odd_total} unusual non-empty cells"
+    return None
+
+
+def _note_date(tally: Tally, kind: str, step: Any, status: str, detail: str) -> None:
+    operator = step.get("operator") if isinstance(step, dict) else None
+    tally.by_op["filter_rows"][status] += 1
+    if isinstance(operator, str) and operator in tally.by_operator:
+        tally.by_operator[operator][status] += 1
+    if isinstance(operator, str) and operator in tally.date_ops:
+        tally.date_ops[operator][status] += 1
+    tally.date_kinds[kind][status] += 1
+    if status == "refused":
+        tally.date_refusals[date_refusal_kind(detail) or "unnamed"] += 1
+    elif status == "engine-error-same":
+        text = detail.split(": ", 1)[-1]
+        if text == DATE_TYPE_ERROR:
+            if operator in ("is_earliest", "is_latest"):
+                tally.date_errors["type error, earliest or latest"] += 1
+            elif _step_value_is_aware(step):
+                tally.date_errors["type error, aware value"] += 1
+            else:
+                tally.date_errors["type error, naive value"] += 1
+        elif text.startswith("Transformation step"):
+            tally.date_errors["value or step error"] += 1
+        else:
+            tally.date_errors["other error"] += 1
+
+
+def _date_case(
+    store: DuckStore, tally: Tally, headers: list[str], rows: list[dict[str, Any]], src: str, step: Any,
+    kind: str, label: str, *, keep: bool = False, facts_run_cap: int | None = None,
+) -> Any:
+    target = f"datet_{next(_TARGETS)}"
+    try:
+        status, detail, derived = check_step(
+            headers, rows, store, src, step, target, keep=keep, facts_run_cap=facts_run_cap
+        )
+    except Exception as exc:
+        status, detail, derived = "crash", f"unexpected {exc!r}", None
+    if status == "refused":
+        unproven = _unproven_date_refusal(rows, step, detail, facts_run_cap)
+        if unproven is not None:
+            status, detail = "differs", unproven
+    _note_date(tally, kind, step, status, detail)
+    if status in ("differs", "crash"):
+        tally.fail(f"date {label} kind={kind} step={step!r}: {detail}")
+    return (target, derived) if derived is not None else None
+
+
+def _date_prestep(rnd: random.Random, nrows: int, column: str) -> dict[str, Any]:
+    """A step run before the date filter, so the filter sees other rows in another order (a sort included: a new
+    ``__rn`` that is no longer the file order)."""
+    if rnd.random() < 0.2:
+        return {"op": "sort_rows", "column": rnd.choice(["id", column]), "direction": rnd.choice(["asc", "desc"])}
+    return _numeric_prestep(rnd, nrows, column)
+
+
+def _run_date_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int, tally: Tally) -> None:
+    require_code_point_order(store)
+    rnd = random.Random(seed * 4_000_037 + rows)
+    for si, nrows in enumerate([0, 1, 2, 5, 12, rows]):
+        src = f"dat_{rows}_{seed}_{si}"
+        made = _make_date_table(store, tmp, src, nrows, rnd, tally)
+        if made is None:
+            continue
+        headers, cand_rows = made
+        # 1. every operator on the columns that always compare exactly, with a normal value
+        for kind in DATE_SAME_KINDS:
+            for operator in DATE_OPERATORS:
+                step = _date_step(rnd, cand_rows, "c_" + kind, operator)
+                if operator in DATE_VALUE_OPERATORS:
+                    step["value"] = rnd.choice(DATE_NORMAL_VALUES)
+                else:
+                    step["value"] = ""
+                    step.pop("parameter", None)
+                _date_case(store, tally, headers, cand_rows, src, step, kind, f"rows={nrows} seed={seed}")
+        # 2. random kinds, values and operators; a share of them after an earlier step
+        for _ in range(max(10, _iters_for(si, iters) // 6)):
+            operator = DATE_OPERATORS[tally.date_cycle % len(DATE_OPERATORS)]
+            tally.date_cycle += 1
+            kind = rnd.choice(DATE_KINDS)
+            column = "c_" + kind if rnd.random() > 0.06 else rnd.choice(["zz", " c_safe ", "", "C_SAFE", "id"])
+            step = _date_step(rnd, cand_rows, column, operator)
+            if rnd.random() < 0.5 and nrows > 0:
+                pre = _date_prestep(rnd, nrows, "c_" + kind)
+                d1 = f"datepre_{rnd.randrange(10**9)}"
+                try:
+                    status, detail, derived = check_step(headers, cand_rows, store, src, pre, d1, keep=True)
+                except Exception as exc:
+                    status, detail, derived = "crash", f"unexpected {exc!r}", None
+                tally.by_op[pre["op"]][status] += 1
+                if status in ("differs", "crash"):
+                    tally.fail(f"date prestep rows={nrows} seed={seed} step={pre!r}: {detail}")
+                if derived is not None:
+                    h1, r1 = derived
+                    try:
+                        _date_case(store, tally, h1, r1, d1, step, kind, f"after {pre!r} rows={nrows} seed={seed}")
+                        tally.date_chains[pre["op"]] += 1
+                    finally:
+                        try:
+                            store.drop_table(d1)
+                        except Exception:
+                            pass
+                continue
+            _date_case(store, tally, headers, cand_rows, src, step, kind, f"rows={nrows} seed={seed}")
+        store.drop_table(src)
+    _date_deliberate(store, tmp, seed, tally, rows)
+
+
+def _date_deliberate(store: DuckStore, tmp: Path, seed: int, tally: Tally, rows: int) -> None:
+    """Cases that must meet each named refusal and each engine error of the date filters (the engine succeeds, or
+    raises, on all of them), so the floors never depend on chance."""
+    name = f"datdel_{rows}_{seed}"
+    cells = {
+        "id": [f"r{i}" for i in range(6)],
+        "ok": ["2026-01-05", "2026-01-06 10:00", "2026-01-07T10:00:00.123", "", "2026-01-05", "2026-01-08"],
+        "aw": ["2026-01-05T10:00:00Z", "x", "2026-01-06T10:00:00+04:00", "", "2026-01-05T10:00:00Z", "abc"],
+        "mix": ["2026-01-05", "2026-01-06T10:00:00Z", "2026-01-07", "", "x", "2026-01-08 10:00"],
+        "ex": ["2026-01-05", "20260106", "2026-01-07", "", "2026-W02-3", "2026-01-08 24:00"],
+        "five": ["20260105", "20260106", "20260107", "20260108", "20260109", "2026-01-05"],
+        "none": ["x", "2026-02-30", "", "abc", "0000-01-01", "2026"],
+        "nums": ["1", "2", "3", "", "4", "5"],
+    }
+    path = tmp / f"{name}.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(list(cells))
+        for i in range(6):
+            w.writerow([cells[h][i] for h in cells])
+    try:
+        cand = parse_file(path)
+        import_csv_to_store(store, name, path, {})
+    finally:
+        path.unlink(missing_ok=True)
+    headers, cand_rows = list(cand.headers), [dict(r) for r in cand.rows]
+
+    def case(column: str, operator: str, value: str, label: str, cap: int | None = None) -> None:
+        step = {"op": "filter_rows", "column": column, "operator": operator, "value": value}
+        _date_case(store, tally, headers, cand_rows, name, step, label, f"seed={seed}", facts_run_cap=cap)
+
+    for operator in DATE_OPERATORS:
+        value = "" if operator.startswith("is_") else "2026-01-06"
+        aware_value = "" if operator.startswith("is_") else "2026-01-06T00:00:00Z"
+        case("ok", operator, value, "deliberate-same")
+        case("none", operator, value, "deliberate-unparseable")
+        case("nums", operator, value, "deliberate-numbers")
+        case("aw", operator, value, "deliberate-aware-cells")  # naive value / earliest on aware cells only
+        case("aw", operator, aware_value, "deliberate-aware-value")
+        case("ok", operator, aware_value, "deliberate-aware-value-naive-cells")
+        case("mix", operator, value, "deliberate-mixed")
+        case("mix", operator, aware_value, "deliberate-mixed-aware-value")
+        case("ex", operator, value, "deliberate-exotic")
+        case("ex", operator, aware_value, "deliberate-exotic-aware-value")
+        case("five", operator, value, "deliberate-cap", cap=2)
+        case("ok", operator, "abc" if not operator.startswith("is_") else "2026-01-05", "deliberate-value-error")
+        case("ok", operator, "" if not operator.startswith("is_") else "x", "deliberate-value-error")
+        case("zz", operator, value, "deliberate-missing-column")
+    store.drop_table(name)
+
+
+
 def _wide_tables(store: DuckStore, tally: Tally, ops: list[str] | None = None) -> None:
     """512 columns and 513 columns (store table made directly, because the import refuses 513): every
     op on the real engine and the real create_table_as_select."""
@@ -1507,6 +1951,17 @@ def _wide_tables(store: DuckStore, tally: Tally, ops: list[str] | None = None) -
             print(f"  {n}-column table {step['op']}: {status}")
             if status in ("differs", "crash"):
                 tally.fail(f"{n}-column {step['op']}: {detail}")
+        if ops is None or "date_filters" in ops:
+            for step in (
+                {"op": "filter_rows", "column": "c0", "operator": "date_before", "value": "2024-01-01"},
+                {"op": "filter_rows", "column": "c1", "operator": "is_earliest", "value": ""},
+                {"op": "filter_rows", "column": "c2", "operator": "is_latest", "value": ""},
+            ):
+                status, detail, _ = check_step(headers, rows, store, name, step, f"w_out_{n}")
+                tally.by_op[step["op"]][status] += 1
+                print(f"  {n}-column table {step['operator']}: {status}")
+                if status in ("differs", "crash"):
+                    tally.fail(f"{n}-column {step['operator']}: {detail}")
         store.drop_table(name)
 
 
@@ -1520,6 +1975,7 @@ def run_sweeps(
     started = time.time()
     failed = False
     with_sort = ops is None or "sort_rows" in ops
+    with_date = ops is None or "date_filters" in ops
     seed_ops = None if ops is None else [op for op in ops if op in OPS]  # the earlier ops; [] when only sorts run
     tmp_root = Path(tempfile.mkdtemp())
     limits_before = engine_limit_snapshot()
@@ -1536,6 +1992,8 @@ def run_sweeps(
                     _run_numeric_seed(store, tmp_root, rows, seed, iters, tally)
                 if with_sort:
                     _run_sort_seed(store, tmp_root, rows, seed, iters, tally)
+                if with_date:
+                    _run_date_seed(store, tmp_root, rows, seed, iters, tally)
             print(f"\nrun size rows={rows} seeds={seeds} iters={iters} per op per small table size "
                   f"({time.time() - t0:.1f} s)")
             print(f"{'op':20s} " + " ".join(f"{s:>17s}" for s in STATUSES))
@@ -1545,15 +2003,13 @@ def run_sweeps(
                 if c["same"] < min_floor and op != "sort_rows":  # the sort has its own floors, per direction and family
                     tally.fail(f"FLOOR: op {op} has {c['same']} 'same' < floor {min_floor} at rows={rows}")
             if ops is None or "filter_rows" in ops:
-                print("filter_rows per operator (text operators must reach the floor; typed ones are refused by name):")
+                print("filter_rows per operator (every operator must reach its floor; the typed ones in their own sections):")
                 print(f"  {'operator':24s} " + " ".join(f"{s:>17s}" for s in STATUSES))
             for name in (FILTER_OPERATOR_NAMES if (ops is None or "filter_rows" in ops) else []):
                 c = tally.by_operator[name]
                 print(f"  {name:24s} " + " ".join(f"{c[s]:17d}" for s in STATUSES))
                 if name in pq_plan.TEXT_FILTER_OPERATORS and c["same"] < min_floor:
                     tally.fail(f"FLOOR: filter_rows operator {name} has {c['same']} 'same' < floor {min_floor} at rows={rows}")
-                if name in pq_plan.DATE_FILTER_OPERATORS and c["same"] > 0:
-                    tally.fail(f"filter_rows operator {name} is a date operator but {c['same']} variants came out 'same'")
                 if name in NUMERIC_OPERATORS and c["same"] < min_floor:
                     tally.fail(f"FLOOR: filter_rows numeric operator {name} has {c['same']} 'same' < floor {min_floor} at rows={rows}")
             if ops is None or "filter_rows" in ops:
@@ -1572,6 +2028,37 @@ def run_sweeps(
                         tally.fail(f"FLOOR: only {tally.positioned} engine errors with a row position < 3 at rows={rows}")
                     if tally.numeric_chains["run"] < 1:
                         tally.fail(f"FLOOR: no numeric filter ran after an earlier step at rows={rows}")
+            if with_date:
+                print("date filters (facts flow), per operator (floor: 'same' per operator, from the date columns only):")
+                print(f"  {'operator':24s} " + " ".join(f"{st:>17s}" for st in STATUSES))
+                for name in DATE_OPERATORS:
+                    c = tally.date_ops[name]
+                    print(f"  {name:24s} " + " ".join(f"{c[st]:17d}" for st in STATUSES))
+                print("date filters per kind of column:")
+                for kind in sorted(tally.date_kinds):
+                    c = tally.date_kinds[kind]
+                    print(f"  {kind:34s} " + " ".join(f"{c[st]:17d}" for st in STATUSES))
+                print(f"date filters: named refusals by kind {dict(tally.date_refusals)}; "
+                      f"engine errors by kind {dict(tally.date_errors)}; run after an earlier step {dict(tally.date_chains)}")
+                if min_floor > 0:
+                    for name in DATE_OPERATORS:
+                        if tally.date_ops[name]["same"] < min_floor:
+                            tally.fail(
+                                f"FLOOR: date operator {name} has {tally.date_ops[name]['same']} 'same' < floor "
+                                f"{min_floor} at rows={rows}"
+                            )
+                    for kind in DATE_REFUSAL_KINDS:
+                        if tally.date_refusals[kind] < 1:
+                            tally.fail(f"FLOOR: date filter refusal kind {kind} met 0 times at rows={rows}")
+                    for kind in ("type error, naive value", "type error, aware value", "type error, earliest or latest"):
+                        if tally.date_errors[kind] < 1:
+                            tally.fail(f"FLOOR: no engine-error-same of the kind {kind!r} at rows={rows}")
+                    if tally.date_errors["value or step error"] < 2:
+                        tally.fail(f"FLOOR: only {tally.date_errors['value or step error']} value errors < 2 at rows={rows}")
+                    if sum(tally.date_chains.values()) < 1:
+                        tally.fail(f"FLOOR: no date filter ran after an earlier step at rows={rows}")
+                    if tally.date_chains["sort_rows"] < 1:
+                        tally.fail(f"FLOOR: no date filter ran after a sort at rows={rows}")
             if with_sort:
                 print("sort_rows per kind of column:")
                 for kind in sorted(tally.sort_kinds):
@@ -1748,8 +2235,9 @@ def main() -> None:
     parser.add_argument("--seeds", default=None, help="seed range such as 1-10 (overrides --seed)")
     parser.add_argument("--iters", type=int, default=300, help="iterations per op per table size (default 300)")
     parser.add_argument("--floor", type=int, default=3, help="minimum 'same' per op per run size (default 3)")
-    parser.add_argument("--ops", choices=["all", "value", "sort"], default="all",
-                        help="all ops (default), only the six value ops of slice E2a-1, or only sort_rows")
+    parser.add_argument("--ops", choices=["all", "value", "sort", "date"], default="all",
+                        help="all ops (default), only the six value ops of slice E2a-1, only sort_rows, "
+                             "or only the six date filter operators")
     parser.add_argument("--big-counts", action="store_true",
                         help="big-count mode: a table of --rows rows (100,001 to the store limit), engine limits "
                              "raised, keep and remove top rows with counts around and above 100,000")
@@ -1773,7 +2261,7 @@ def main() -> None:
             seeds = [args.seed if args.seed is not None else 1]
         seeds_by_rows = {rows: seeds}
     sys.exit(run_sweeps(rows_list, seeds_by_rows, iters=args.iters, min_floor=args.floor,
-                        ops={"value": VALUE_OPS, "sort": ["sort_rows"]}.get(args.ops)))
+                        ops={"value": VALUE_OPS, "sort": ["sort_rows"], "date": ["date_filters"]}.get(args.ops)))
 
 
 if __name__ == "__main__":
