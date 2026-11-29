@@ -237,6 +237,36 @@ def _refuse_while_read(func: _F) -> _F:
     return cast(_F, wrapper)
 
 
+# The three connection settings that decide text order, text equality and row order. Each is reset where the
+# connection opens, then read back. DuckDB reports its own default order as "ascending" and a value that was set
+# with SET as "ASC" or "DESC", so the order check compares in lower case. Readers (cursors) copy the settings of
+# the main connection when they are made, so a connection that passes here gives readers that pass too.
+_ORDER_SETTINGS = (
+    ("default_collation", ("",)),
+    ("default_order", ("asc", "ascending")),
+    ("default_null_order", ("nulls_last",)),
+)
+
+
+def _reset_and_require_default_order(conn: Any) -> None:
+    """Reset the text-order settings of ``conn`` to DuckDB's defaults and raise StoreError if one still differs."""
+    for name, _ in _ORDER_SETTINGS:
+        try:
+            conn.execute(f"RESET {name}")
+        except Exception as exc:
+            raise StoreError(f"Could not reset the DuckDB setting {name}: {exc}") from exc
+    for name, allowed in _ORDER_SETTINGS:
+        try:
+            value = str(conn.execute(f"SELECT current_setting('{name}')").fetchall()[0][0])
+        except Exception as exc:
+            raise StoreError(f"Could not read the DuckDB setting {name}: {exc}") from exc
+        if value.lower() not in allowed:
+            raise StoreError(
+                f"The DuckDB setting {name} is {value!r} but the store needs its default ({allowed[0]!r}); "
+                "text order and row order would differ from the engine."
+            )
+
+
 def _validate_select(conn: duckdb.DuckDBPyConnection, sql: Any) -> None:
     """Raise StoreError unless `sql` is exactly one SELECT statement. Shared by DuckStore.execute and StoreReader.execute."""
     if not isinstance(sql, str) or not sql.strip():
@@ -453,6 +483,11 @@ class DuckStore:
         except Exception as exc:
             self.close()
             raise StoreError(f"Failed to open DuckDB store at '{self.path}': {exc}") from exc
+        try:
+            _reset_and_require_default_order(self._conn)
+        except StoreError:
+            self.close()
+            raise
 
     def interrupt(self) -> None:
         """Stop the query that another thread is running on the MAIN connection of this store. Takes NO store lock.
