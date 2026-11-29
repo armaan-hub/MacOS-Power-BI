@@ -15,7 +15,7 @@ from uuid import uuid4
 
 
 FORMAT_ID = "com.analytics-studio.project"
-FORMAT_VERSION = 87
+FORMAT_VERSION = 88
 MAX_M_SCRIPT_LENGTH = 32_000
 # Large-data store settings on a csv/parquet source (format v85). Local copies:
 # importing analytics_studio.store here would create an import cycle.
@@ -43,7 +43,38 @@ STORE_DERIVED_STEP_FIELDS: dict[str, frozenset[str]] = {
     "duplicate_column": frozenset(("op", "column", "new_name")),
     "keep_top_rows": frozenset(("op", "count")),
     "remove_top_rows": frozenset(("op", "count")),
+    # Value steps (format v88). The shapes are the engine's own step shapes for the six store-planned operations:
+    # remove_duplicates lists "columns" only when it does not use every column (see the optional table below);
+    # replace_value never lists "replacer" (a whole-cell replacement), filter_rows never lists "parameter".
+    "filter_rows": frozenset(("op", "column", "operator", "value")),
+    "remove_duplicates": frozenset(("op",)),
+    "remove_blank_rows": frozenset(("op",)),
+    "trim_text": frozenset(("op", "column")),
+    "clean_text": frozenset(("op", "column")),
+    "replace_value": frozenset(("op", "column", "value", "replacement")),
 }
+# Fields a step may add to its required fields (the engine omits "columns" when remove_duplicates uses every column).
+STORE_DERIVED_OPTIONAL_STEP_FIELDS: dict[str, frozenset[str]] = {
+    "remove_duplicates": frozenset(("columns",)),
+}
+# The twelve text operators of a saved filter_rows step and the four that take no comparison value: local copies of
+# pq_plan.TEXT_FILTER_OPERATORS and the matching part of transformations.FILTER_OPERATORS_WITHOUT_VALUE (same
+# import-cycle reason as above; a test compares them).
+STORE_TEXT_FILTER_OPERATORS = (
+    "equals",
+    "not_equals",
+    "contains",
+    "does_not_contain",
+    "begins_with",
+    "does_not_begin_with",
+    "ends_with",
+    "does_not_end_with",
+    "is_blank",
+    "is_not_blank",
+    "is_null",
+    "is_not_null",
+)
+STORE_FILTER_OPERATORS_WITHOUT_VALUE = frozenset(("is_blank", "is_not_blank", "is_null", "is_not_null"))
 # The largest count of a Keep top rows or Remove top rows step: the store's row limit (a local copy for the same
 # import-cycle reason; a test compares it with pq_plan.STORE_MAX_ROWS).
 STORE_DERIVED_MAX_STEP_COUNT = 1_000_000
@@ -410,6 +441,25 @@ def _validate_store_source(source: dict[str, Any]) -> None:
         )
 
 
+def store_derived_step_fields_valid(op: str, keys: Any) -> bool:
+    """True when ``keys`` (the key names of a step) are exactly the required fields of ``op`` plus any of its optional
+    fields. Callers have already checked that ``op`` is in STORE_DERIVED_STEP_FIELDS."""
+    required = STORE_DERIVED_STEP_FIELDS[op]
+    keys = set(keys)
+    return required <= keys <= required | STORE_DERIVED_OPTIONAL_STEP_FIELDS.get(op, frozenset())
+
+
+def _is_storable_text(value: Any) -> bool:
+    """True for text a store plan can write as a literal: no NUL character and no lone surrogate."""
+    if not isinstance(value, str) or "\x00" in value:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail: Any) -> None:
     """Validate store.derived: the raw imported table and the steps that built store.table (v86)."""
     if source.get("kind") != "csv":
@@ -463,7 +513,7 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
         op = step.get("op")
         if not isinstance(op, str) or op not in STORE_DERIVED_STEP_FIELDS:
             raise fail(f"contain a derived step {position} with an unsupported operation.")
-        if set(step) != STORE_DERIVED_STEP_FIELDS[op]:
+        if not store_derived_step_fields_valid(op, step):
             raise fail(f"contain a derived step {position} with missing or unsupported fields for {op}.")
         for field in ("column", "new_name"):
             if field in step and (not isinstance(step[field], str) or not step[field].strip()):
@@ -484,6 +534,24 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
             raise fail(
                 f"need derived step {position} count to be a whole number from 0 to {STORE_DERIVED_MAX_STEP_COUNT:,}."
             )
+        if op == "filter_rows":
+            if step["operator"] not in STORE_TEXT_FILTER_OPERATORS:
+                raise fail(
+                    f"need derived step {position} operator to be one of the text filter operators: "
+                    f"{', '.join(STORE_TEXT_FILTER_OPERATORS)}."
+                )
+            if step["operator"] in STORE_FILTER_OPERATORS_WITHOUT_VALUE and step["value"] != "":
+                raise fail(
+                    f"need derived step {position} value to be empty for the operator {step['operator']}."
+                )
+        for field in ("value", "replacement"):
+            if field in step:
+                if not isinstance(step[field], str):
+                    raise fail(f"need derived step {position} {field} to be text.")
+                if not _is_storable_text(step[field]):
+                    raise fail(
+                        f"need derived step {position} {field} to be text without a NUL character or a lone surrogate."
+                    )
 
 
 def validate_project(value: Any) -> dict[str, Any]:
@@ -675,6 +743,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v85_to_v86(value)
         elif version == 86:
             value = _migrate_v86_to_v87(value)
+        elif version == 87:
+            value = _migrate_v87_to_v88(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -2476,4 +2546,17 @@ def _migrate_v86_to_v87(value: dict[str, Any]) -> dict[str, Any]:
     """
     migrated = deepcopy(value)
     migrated["format_version"] = 87
+    return migrated
+
+
+def _migrate_v87_to_v88(value: dict[str, Any]) -> dict[str, Any]:
+    """Format v88 lets a derived record list the value steps: filter_rows (text operators), remove_duplicates,
+    remove_blank_rows, trim_text, clean_text and replace_value.
+
+    Nothing existing changes: every v87 record is still valid, so only the version moves. The bump exists so that an
+    older build, which refuses these steps, refuses a newer file with UnsupportedProjectVersion instead of falling
+    back to the previous backup copy.
+    """
+    migrated = deepcopy(value)
+    migrated["format_version"] = 88
     return migrated

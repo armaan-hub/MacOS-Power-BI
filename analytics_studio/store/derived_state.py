@@ -18,6 +18,7 @@ from typing import Any, Collection, Iterable, Sequence
 from analytics_studio.project import (
     STORE_DERIVED_STEP_FIELDS,
     _ascii_fold,
+    store_derived_step_fields_valid,
 )
 
 BLOCKING = "blocking"
@@ -106,7 +107,7 @@ def build_derived_record(
     """
     if not isinstance(step, dict) or step.get("op") not in STORE_DERIVED_STEP_FIELDS:
         raise DerivedStateError("The step must be a whitelisted step object.")
-    if set(step) != STORE_DERIVED_STEP_FIELDS[step["op"]]:
+    if not store_derived_step_fields_valid(step["op"], step):
         raise DerivedStateError(f"The {step['op']} step has missing or unsupported fields.")
     if len(new_headers) != len(new_physical_types):
         raise DerivedStateError("new_physical_types needs one entry per new header.")

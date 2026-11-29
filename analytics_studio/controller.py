@@ -9658,21 +9658,26 @@ class StudioController(QObject):
         self._large_import_project_store = project_store
         self._large_import_created_store = not store_already_open
 
-        job.signals.finished.connect(self._on_large_import_finished)
-        job.signals.failed.connect(self._on_large_import_failed)
-        job.signals.canceled.connect(self._on_large_import_canceled)
-        job.signals.done.connect(self._on_large_import_done)
-
-        self._cancel_store_requests_for_job()  # a read lease would make job() refuse; the report is refreshed when the job ends
-        try:
-            job.start(QThreadPool.globalInstance())
-        except StoreError as exc:
+        def release() -> None:
             self._discard_progress_dialog(self._large_import_dialog)
             self._large_import_job = None
             self._large_import_binder = None
             self._large_import_dialog = None
             self._large_import_path = None
             self._large_import_project_store = None
+
+        # every failure after the references above are set (connecting the signals and cancelling the read leases
+        # included) must release the job and the modal dialog, or every later command answers "already running"
+        try:
+            job.signals.finished.connect(self._on_large_import_finished)
+            job.signals.failed.connect(self._on_large_import_failed)
+            job.signals.canceled.connect(self._on_large_import_canceled)
+            job.signals.done.connect(self._on_large_import_done)
+
+            self._cancel_store_requests_for_job()  # a read lease would make job() refuse; the report is refreshed when the job ends
+            job.start(QThreadPool.globalInstance())
+        except StoreError as exc:
+            release()
             if self._large_import_created_store and not self._store_tables_loaded():
                 self._close_project_store()
             self._large_import_created_store = False
@@ -9681,16 +9686,13 @@ class StudioController(QObject):
             return False
         except BaseException:
             # not a StoreError (for example the thread pool failing to start the job): close the modal dialog and
-            # release the job so the user is not left with a blocked window and "already running", then re-raise
-            self._discard_progress_dialog(self._large_import_dialog)
-            self._large_import_job = None
-            self._large_import_binder = None
-            self._large_import_dialog = None
-            self._large_import_path = None
-            self._large_import_project_store = None
+            # release the job so the user is not left with a blocked window and "already running", close the empty
+            # store a failed first import created, then re-raise
+            release()
             if self._large_import_created_store and not self._store_tables_loaded():
                 self._close_project_store()
             self._large_import_created_store = False
+            self._refresh_after_failed_store_start()
             raise
 
         return True
@@ -9737,8 +9739,19 @@ class StudioController(QObject):
         """Close a store-job progress dialog whose job never started; it is application-modal and would block every click."""
         if dialog is None:
             return
-        dialog.close()
-        dialog.deleteLater()
+        try:
+            dialog.close()
+            dialog.deleteLater()
+        except RuntimeError:
+            pass  # the C++ dialog is already deleted; a cleanup handler must never replace the original error
+
+    def _refresh_after_failed_store_start(self) -> None:
+        """A store job failed to start with an error that is re-raised: the cards and visuals that were refused as busy
+        ask again, and a failure of that refresh never replaces the error being raised."""
+        try:
+            self._refresh_store_after_job()
+        except Exception:
+            logger.warning("Could not refresh after a store job failed to start.", exc_info=True)
 
     def _refresh_store_after_job(self) -> None:
         """A store job ended (or never started): cards and visuals that were refused as busy, or forgotten, ask again."""
@@ -10119,15 +10132,7 @@ class StudioController(QObject):
         self._large_import_created_store = False
         self._large_import_is_reload = True
 
-        job.signals.finished.connect(self._on_large_import_finished)
-        job.signals.failed.connect(self._on_large_import_failed)
-        job.signals.canceled.connect(self._on_large_import_canceled)
-        job.signals.done.connect(self._on_large_import_done)
-
-        self._cancel_store_requests_for_job()  # a read lease would make job() refuse; the report is refreshed when the job ends
-        try:
-            job.start(QThreadPool.globalInstance())
-        except StoreError as exc:
+        def release() -> None:
             self._discard_progress_dialog(self._large_import_dialog)
             self._large_import_job = None
             self._large_import_binder = None
@@ -10135,18 +10140,24 @@ class StudioController(QObject):
             self._large_import_path = None
             self._large_import_project_store = None
             self._large_import_is_reload = False
+
+        try:
+            job.signals.finished.connect(self._on_large_import_finished)
+            job.signals.failed.connect(self._on_large_import_failed)
+            job.signals.canceled.connect(self._on_large_import_canceled)
+            job.signals.done.connect(self._on_large_import_done)
+
+            self._cancel_store_requests_for_job()  # a read lease would make job() refuse; the report is refreshed when the job ends
+            job.start(QThreadPool.globalInstance())
+        except StoreError as exc:
+            release()
             self._set_status(str(exc))
             self._refresh_store_after_job()
             return False
         except BaseException:
             # see _import_large: any other failure to start must not leave the modal dialog or the job behind
-            self._discard_progress_dialog(self._large_import_dialog)
-            self._large_import_job = None
-            self._large_import_binder = None
-            self._large_import_dialog = None
-            self._large_import_path = None
-            self._large_import_project_store = None
-            self._large_import_is_reload = False
+            release()
+            self._refresh_after_failed_store_start()
             raise
 
         return True
@@ -10484,6 +10495,81 @@ class StudioController(QObject):
             "failed_prefix": "Could not remove the top rows",
             "blocking": False,
         },
+        "filter_rows": {
+            "command": "Filter rows",
+            "verb": "filter",
+            "disk": "Not enough free disk space to filter the rows.",
+            "title": "Filtering rows...",
+            "progress": "Filtering the rows...",
+            "canceled": "Filter rows canceled.",
+            "failed": "Could not filter the rows. The table was not changed.",
+            "failed_prefix": "Could not filter the rows",
+            "blocking": False,
+        },
+        "remove_duplicates": {
+            "command": "Remove duplicates",
+            "verb": "remove",
+            "disk": "Not enough free disk space to remove the duplicate rows.",
+            "title": "Removing duplicate rows...",
+            "progress": "Removing the duplicate rows...",
+            "canceled": "Remove duplicates canceled.",
+            "failed": "Could not remove the duplicate rows. The table was not changed.",
+            "failed_prefix": "Could not remove the duplicate rows",
+            "blocking": False,
+        },
+        "remove_blank_rows": {
+            "command": "Remove blank rows",
+            "verb": "remove",
+            "disk": "Not enough free disk space to remove the blank rows.",
+            "title": "Removing blank rows...",
+            "progress": "Removing the blank rows...",
+            "canceled": "Remove blank rows canceled.",
+            "failed": "Could not remove the blank rows. The table was not changed.",
+            "failed_prefix": "Could not remove the blank rows",
+            "blocking": False,
+        },
+        "trim_text": {
+            "command": "Trim Text",
+            "verb": "trim",
+            "disk": "Not enough free disk space to trim the column.",
+            "title": "Trimming column...",
+            "progress": "Trimming the column...",
+            "canceled": "Trim Text canceled.",
+            "failed": "Could not trim the column. The table was not changed.",
+            "failed_prefix": "Could not trim the column",
+            "blocking": False,
+        },
+        "clean_text": {
+            "command": "Clean Text",
+            "verb": "clean",
+            "disk": "Not enough free disk space to clean the column.",
+            "title": "Cleaning column...",
+            "progress": "Cleaning the column...",
+            "canceled": "Clean Text canceled.",
+            "failed": "Could not clean the column. The table was not changed.",
+            "failed_prefix": "Could not clean the column",
+            "blocking": False,
+        },
+        "replace_value": {
+            "command": "Replace Values",
+            "verb": "replace",
+            "disk": "Not enough free disk space to replace the values.",
+            "title": "Replacing values...",
+            "progress": "Replacing the values...",
+            "canceled": "Replace Values canceled.",
+            "failed": "Could not replace the values. The table was not changed.",
+            "failed_prefix": "Could not replace the values",
+            "blocking": False,
+        },
+    }
+
+    # What a filter_rows step says in the status text, by operator.
+    _FILTER_PHRASES = {
+        "equals": "equals", "not_equals": "does not equal", "contains": "contains",
+        "does_not_contain": "does not contain", "begins_with": "begins with",
+        "does_not_begin_with": "does not begin with", "ends_with": "ends with",
+        "does_not_end_with": "does not end with", "is_blank": "is blank", "is_not_blank": "is not blank",
+        "is_null": "is null", "is_not_null": "is not null",
     }
 
     @Property(bool, notify=stateChanged)
@@ -10537,6 +10623,9 @@ class StudioController(QObject):
         direction: str | None = None,
         columns: list[str] | None = None,
         count: Any = None,
+        operator: str | None = None,
+        value: str | None = None,
+        replacement: str | None = None,
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str]:
         """Return (source record, step, "") when the command may start, else (None, None, the refusal text)."""
         from analytics_studio.project import STORE_DERIVED_MAX_STEPS
@@ -10604,8 +10693,31 @@ class StudioController(QObject):
             if isinstance(refused, PlanRefusal):
                 return None, None, refused.reason
             removed_columns = [h for h in headers if h not in set(wanted)]  # may be empty: the engine accepts a list that keeps every column
+        elif kind in ("remove_duplicates", "remove_blank_rows"):
+            step = {"op": kind}
+            if kind == "remove_duplicates" and columns:
+                step["columns"] = [str(c).strip() for c in columns]  # the engine strips each name
+            refused = plan_step(str(store_record["table"]), headers, step)
+            if isinstance(refused, PlanRefusal):
+                return None, None, refused.reason
+            removed_columns = []
         elif column not in headers:
             return None, None, f"Column {column!r} does not exist."
+        elif kind in ("filter_rows", "trim_text", "clean_text", "replace_value"):
+            type_refusal = self._store_value_step_type_refusal(kind, column, candidate)
+            if type_refusal:
+                return None, None, type_refusal
+            if kind == "filter_rows":
+                step = {"op": kind, "column": column, "operator": str(operator), "value": str(value if value is not None else "")}
+            elif kind == "replace_value":
+                step = {"op": kind, "column": column, "value": str(value if value is not None else ""),
+                        "replacement": str(replacement if replacement is not None else "")}
+            else:
+                step = {"op": kind, "column": column}
+            refused = plan_step(str(store_record["table"]), headers, step)
+            if isinstance(refused, PlanRefusal):
+                return None, None, refused.reason
+            removed_columns = []
         elif kind == "remove_column":
             if len(headers) == 1:
                 return None, None, "Cannot remove the last column from a table."
@@ -10663,6 +10775,66 @@ class StudioController(QObject):
                 more = f" (and {len(blocking) - 1} more place{'s' if len(blocking) > 2 else ''})" if len(blocking) > 1 else ""
                 return None, None, f"Cannot {texts['verb']} {first.detail}: it is still used by {first.location}{more}."
         return source, step, ""
+
+    def _store_value_step_type_refusal(self, kind: str, column: str, candidate: Any) -> str:
+        """The refusal text of a value step that is not safe on this column's model type, or "".
+
+        Clean Text on a column that is not text: the engine's own text (read from the engine's type walk, which the
+        plan does not run because it knows no types). Trim Text and Replace Values on a column that is not text: refused
+        by name for now, because the result can change the type the column would be read as. Filter rows keeps every type.
+        """
+        if kind not in ("clean_text", "trim_text", "replace_value"):
+            return ""
+        column_type = str(candidate.model_types.get(column, "text"))
+        if column_type == "text":
+            return ""
+        if kind == "clean_text":
+            from analytics_studio import transformations as engine
+
+            try:
+                engine.column_types_after_steps(
+                    [column], [{"op": "clean_text", "column": column}], initial_types={column: column_type}
+                )
+            except engine.TransformationError as exc:
+                return str(exc)
+            return "Clean Text requires a text-typed column."  # the engine accepted it: keep the refusal anyway
+        command = self._STORE_STEP_KINDS[kind]["command"]
+        return f"{command} on a number or date column is coming later. Column {column!r} is not a text column."
+
+    @Slot(str, str, str, str, result=bool)
+    def filterStoreRows(self, source_ref: str, column: str, operator: str, value: str) -> bool:  # noqa: N802
+        """Keep the rows of a store-backed CSV table whose ``column`` matches the text filter ``operator`` / ``value``."""
+        return self._run_store_step(
+            "filter_rows", str(source_ref), str(column), operator=str(operator), value=str(value)
+        )
+
+    @Slot(str, "QVariantList", result=bool)
+    def removeStoreDuplicates(self, source_ref: str, columns: Any) -> bool:  # noqa: N802
+        """Remove the duplicate rows of a store-backed CSV table (an empty list or None: all columns are the key)."""
+        listed = [str(c) for c in columns] if isinstance(columns, (list, tuple)) else None
+        return self._run_store_step("remove_duplicates", str(source_ref), "", columns=listed)
+
+    @Slot(str, result=bool)
+    def removeStoreBlankRows(self, source_ref: str) -> bool:  # noqa: N802
+        """Remove the rows of a store-backed CSV table whose every cell is empty."""
+        return self._run_store_step("remove_blank_rows", str(source_ref), "")
+
+    @Slot(str, str, result=bool)
+    def trimStoreColumn(self, source_ref: str, column: str) -> bool:  # noqa: N802
+        """Trim the spaces at both ends of every cell of one column of a store-backed CSV table."""
+        return self._run_store_step("trim_text", str(source_ref), str(column))
+
+    @Slot(str, str, result=bool)
+    def cleanStoreColumn(self, source_ref: str, column: str) -> bool:  # noqa: N802
+        """Remove the control characters from every cell of one column of a store-backed CSV table."""
+        return self._run_store_step("clean_text", str(source_ref), str(column))
+
+    @Slot(str, str, str, str, result=bool)
+    def replaceStoreValue(self, source_ref: str, column: str, search: str, replacement: str) -> bool:  # noqa: N802
+        """Replace the cells of one column that equal ``search`` by ``replacement`` (whole cell, case sensitive)."""
+        return self._run_store_step(
+            "replace_value", str(source_ref), str(column), value=str(search), replacement=str(replacement)
+        )
 
     @Slot(str, str, result=bool)
     def removeStoreColumn(self, source_ref: str, column: str) -> bool:  # noqa: N802
@@ -10774,8 +10946,10 @@ class StudioController(QObject):
 
     @staticmethod
     def _store_step_model_types(step: dict[str, Any], previous: dict[str, str], out_headers: list[str]) -> dict[str, str]:
-        """Model type per output header. No store command changes a value, so each column keeps the type of the
-        column it came from (a rename keeps the old column's type, a duplicate copies the source column's type)."""
+        """Model type per output header: each column keeps the type of the column it came from (a rename keeps the old
+        column's type, a duplicate copies the source column's type). The value steps keep every type too: the row steps
+        only drop rows, and Trim Text, Clean Text and Replace Values are accepted only on text columns (the controller
+        refuses them on any other type before planning), so a text column stays text."""
         origin = {h: h for h in out_headers}
         if step["op"] in ("rename_column", "duplicate_column"):
             origin[step["new_name"]] = step["column"]
@@ -10791,6 +10965,9 @@ class StudioController(QObject):
         direction: str | None = None,
         columns: list[str] | None = None,
         count: Any = None,
+        operator: str | None = None,
+        value: str | None = None,
+        replacement: str | None = None,
     ) -> bool:
         from PySide6.QtCore import QThreadPool, Qt
         from PySide6.QtWidgets import QProgressDialog
@@ -10801,7 +10978,8 @@ class StudioController(QObject):
 
         texts = self._STORE_STEP_KINDS[kind]
         source, step, refusal = self._store_step_refusal(
-            kind, source_ref, column, new_name=new_name, direction=direction, columns=columns, count=count
+            kind, source_ref, column, new_name=new_name, direction=direction, columns=columns, count=count,
+            operator=operator, value=value, replacement=replacement,
         )
         if source is None or step is None:
             self._set_status(refusal)
@@ -10887,11 +11065,6 @@ class StudioController(QObject):
         self._large_import_is_reload = False
         self._store_column_ctx = {"kind": kind, "source_id": source_id, "column": column}
 
-        job.signals.finished.connect(self._on_store_column_finished)
-        job.signals.failed.connect(self._on_store_column_failed)
-        job.signals.canceled.connect(self._on_store_column_canceled)
-        job.signals.done.connect(self._on_store_column_done)
-
         def release() -> None:
             self._discard_progress_dialog(self._large_import_dialog)
             self._large_import_job = None
@@ -10900,8 +11073,13 @@ class StudioController(QObject):
             self._large_import_project_store = None
             self._store_column_ctx = None
 
-        self._cancel_store_requests_for_job()  # a read lease would make job() refuse; the report is refreshed when the job ends
         try:
+            job.signals.finished.connect(self._on_store_column_finished)
+            job.signals.failed.connect(self._on_store_column_failed)
+            job.signals.canceled.connect(self._on_store_column_canceled)
+            job.signals.done.connect(self._on_store_column_done)
+
+            self._cancel_store_requests_for_job()  # a read lease would make job() refuse; the report is refreshed when the job ends
             with project_store.commit_pending():
                 project_store.request_cancel_readers()
                 if not project_store.wait_for_readers(self._STORE_COLUMN_WAIT_S):
@@ -10917,6 +11095,7 @@ class StudioController(QObject):
             return False
         except BaseException:
             release()  # any other failure to start: no modal dialog or job may stay behind (commit_pending is cleared by its context manager)
+            self._refresh_after_failed_store_start()
             raise
         return True
 
@@ -11152,9 +11331,33 @@ class StudioController(QObject):
             step_text = f"Kept {self._counted(kept_count, 'column')}, removed {len(removed_columns)}"
         elif kind == "keep_top_rows":
             step_text = f"Kept the top {self._counted(result['step']['count'], 'row')}"
-        else:
+        elif kind == "remove_top_rows":
             step_text = f"Removed the top {self._counted(result['step']['count'], 'row')}"
-        message = f"{step_text}: {shape}"
+        elif kind == "filter_rows":
+            wanted = result["step"]
+            phrase = self._FILTER_PHRASES[wanted["operator"]]
+            no_value = wanted["operator"] in ("is_blank", "is_not_blank", "is_null", "is_not_null")
+            shown = phrase if no_value else f"{phrase} {wanted['value']!r}"
+            step_text = f"Filtered rows where {wanted['column']!r} {shown}"
+        elif kind == "remove_duplicates":
+            step_text = f"Removed {self._counted(old_candidate.row_count - result['row_count'], 'duplicate row')}"
+        elif kind == "remove_blank_rows":
+            step_text = f"Removed {self._counted(old_candidate.row_count - result['row_count'], 'blank row')}"
+        elif kind == "trim_text":
+            step_text = f"Trimmed spaces in column {column!r}"
+        elif kind == "clean_text":
+            step_text = f"Cleaned column {column!r}"
+        else:
+            step_text = (
+                f"Replaced {result['step']['value']!r} with {result['step']['replacement']!r} in column {column!r}"
+            )
+        if kind in ("filter_rows", "remove_duplicates", "remove_blank_rows"):
+            dropped = old_candidate.row_count - result["row_count"]
+            message = f"{step_text}; " + (
+                f"removed {self._counted(dropped, 'row')}; " if kind == "filter_rows" else ""
+            ) + f"{self._counted(result['row_count'], 'row')} left."
+        else:
+            message = f"{step_text}: {shape}"
         undo_note = self._remember_store_undo(
             result,
             step_text=step_text,
