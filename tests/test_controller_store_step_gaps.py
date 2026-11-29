@@ -349,8 +349,8 @@ def test_removing_another_column_keeps_the_grid_sort(tmp_path: Path) -> None:
         controller._close_project_store()
 
 
-def test_renaming_a_column_drops_the_grid_filter_and_sort_set_on_its_old_name(tmp_path: Path) -> None:
-    # Pinned behaviour: a filter or sort is keyed by the column name, and the old name is gone after a rename.
+def test_renaming_a_column_carries_the_grid_filter_and_sort_to_the_new_name(tmp_path: Path) -> None:
+    # E1a-3 Part 0 item 4 replaces the E1a-2 pinned behaviour (the filter and sort were dropped on a rename).
     controller, sid = make_controller(tmp_path)
     try:
         grid = _grid(controller)
@@ -358,9 +358,10 @@ def test_renaming_a_column_drops_the_grid_filter_and_sort_set_on_its_old_name(tm
         grid.setColumnFilter("qty", "greater_than", "0")
         grid.sortByColumn(HEADERS.index("region"))
         assert rename(controller, sid, "region", "area") is True
-        assert grid.columnFilter("region") == {} and grid.columnFilter("area") == {}
+        assert grid.columnFilter("region") == {}
+        assert grid.columnFilter("area") == {"operator": "equals", "value": "R1"}
         assert grid.columnFilter("qty") == {"operator": "greater_than", "value": "0"}
-        assert grid.sortColumn == ""
+        assert grid.sortColumn == "area"
     finally:
         controller._close_project_store()
 
@@ -381,8 +382,9 @@ def test_duplicating_and_moving_keep_the_grid_filter_and_sort(tmp_path: Path) ->
 
 
 @pytest.mark.parametrize("command", ["remove", "rename", "duplicate", "move"])
-def test_the_grid_goes_back_to_the_first_page_after_a_command(tmp_path: Path, command: str) -> None:
-    # Pinned behaviour: the grid shows the first page of the new table (the page index is not kept).
+def test_the_grid_keeps_its_page_after_a_command(tmp_path: Path, command: str) -> None:
+    # E1a-3 Part 0 item 4 replaces the E1a-2 pinned behaviour (the grid went back to page 1): the row count is
+    # unchanged by these commands, so the page that was open stays open and shows the rows of that page.
     rows = [[i, f"R{i % 3}", i * 10, i % 4] for i in range(1, 1201)]
     controller, sid = make_controller(tmp_path, rows=rows)
     try:
@@ -396,8 +398,8 @@ def test_the_grid_goes_back_to_the_first_page_after_a_command(tmp_path: Path, co
             "move": lambda: move(controller, sid, "region", "left"),
         }[command]
         assert run() is True
-        assert grid.currentPage == 1 and grid.pageCount == 3
-        assert grid._rows[0]["id"] == "1", "the first page must show the first rows of the new table"
+        assert grid.currentPage == 2 and grid.pageCount == 3
+        assert grid._rows[0]["id"] == "501", "the open page must show its own rows of the new table"
     finally:
         controller._close_project_store()
 

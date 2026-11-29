@@ -269,6 +269,7 @@ class StoreTableModel(QAbstractTableModel):
         mutate: Callable[[], None],
         signals: tuple[Any, ...],
         cancel_event: threading.Event | None = None,
+        keep_page: int = 0,
     ) -> bool:
         """Apply `mutate` (plain attribute changes and store queries, no Qt calls),
         build the new row-id table and first page, then switch to them in one reset.
@@ -276,6 +277,8 @@ class StoreTableModel(QAbstractTableModel):
         Any failure restores the old attributes, drops the partial new table and keeps
         the old table in use. StoreError is reported through storeError and returns False;
         other errors (for example a cancel) are re-raised after the restore.
+
+        ``keep_page`` is the page index to show again (0 by default); it is cut back to the last page of the new view.
         """
         ev = self._effective_cancel_event(cancel_event)
         snap = self._snapshot()
@@ -283,7 +286,8 @@ class StoreTableModel(QAbstractTableModel):
         try:
             mutate()
             new_view, count = self._build_view(ev)
-            rows = self._fetch_page(new_view, count, 0)
+            page = max(0, min(int(keep_page), (max(count, 1) - 1) // PREVIEW_ROW_LIMIT))
+            rows = self._fetch_page(new_view, count, page)
         except BaseException as exc:
             self._restore(snap)
             self._drop_quiet(new_view)
@@ -297,7 +301,7 @@ class StoreTableModel(QAbstractTableModel):
         try:
             self._active_view_name = new_view
             self._filtered_rows = count
-            self._page_index = 0
+            self._page_index = page
             self._rows = rows
         finally:
             self.endResetModel()
@@ -1187,9 +1191,16 @@ class StoreTableModel(QAbstractTableModel):
         *,
         row_count: int | None = None,
         cancel_event: threading.Event | None = None,
+        renamed_columns: dict[str, str] | None = None,
+        keep_page: bool = False,
     ) -> bool:
         """Load data from a store table. Returns True on success, False on StoreError
-        (the previous table, sort, filters and page stay as they were)."""
+        (the previous table, sort, filters and page stay as they were).
+
+        ``renamed_columns`` maps an old column name to its new name: a filter or sort that this table key holds on
+        the old name moves to the new name instead of being dropped. ``keep_page`` shows the page that was open
+        (cut back to the last page) instead of the first.
+        """
         ev = self._effective_cancel_event(cancel_event)
         if ev is not None and ev.is_set():
             raise ImportCancelledError("Operation canceled.")
@@ -1229,7 +1240,14 @@ class StoreTableModel(QAbstractTableModel):
                 new_table_key, ("", "")
             )
             raw_filters = deepcopy(self._filters_by_table.get(new_table_key, {}))
+            if renamed_columns:
+                raw_filters = {renamed_columns.get(column, column): rule for column, rule in raw_filters.items()}
+                new_sort_col = renamed_columns.get(new_sort_col, new_sort_col)
+                if new_sort_col:
+                    self._sort_by_table[new_table_key] = (new_sort_col, new_sort_dir)
             old_col_types = getattr(self, "_column_types", {}) or {}
+            if renamed_columns:
+                old_col_types = {renamed_columns.get(c, c): v for c, v in old_col_types.items()}
             new_col_filters = {
                 column: rule
                 for column, rule in raw_filters.items()
@@ -1260,7 +1278,10 @@ class StoreTableModel(QAbstractTableModel):
                 self._filters_by_table[self._table_key] = deepcopy(self._column_filters)
 
         return self._transition(
-            mutate, (self.pageChanged, self.sortChanged, self.dataReplaced), ev
+            mutate,
+            (self.pageChanged, self.sortChanged, self.dataReplaced),
+            ev,
+            keep_page=self._page_index if keep_page else 0,
         )
 
     def replace_store(

@@ -141,7 +141,7 @@ def _ask_for_a_name(window: Window, controller: StudioController, index: int, po
     assert dialog.property("mode") == mode
     assert dialog.property("columnName") == HEADERS[index]
     field.setProperty("text", name)
-    window.in_header(index, "(function() { dataNewNameDialog.accept(); return true })()")
+    window.in_header(index, "(function() { dataNewNameDialog.submit(); return true })()")
     wait_for_job(controller)
     window.process()
 
@@ -171,7 +171,7 @@ def test_a_bad_name_typed_into_the_dialog_is_refused_by_name(tmp_path: Path) -> 
         window.right_click_header(1)
         _trigger(window, 1, 1)
         window.child("dataViewNewNameField").setProperty("text", "id")
-        window.in_header(1, "(function() { dataNewNameDialog.accept(); return true })()")
+        window.in_header(1, "(function() { dataNewNameDialog.submit(); return true })()")
         window.process()
         assert controller.statusMessage == "Column 'id' already exists."
         assert controller._active_store_candidate.headers == HEADERS

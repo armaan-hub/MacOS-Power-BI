@@ -101,6 +101,7 @@ Item {
                     // "rename" or "duplicate": the grid header menu asks for the new column name here.
                     property string mode: "rename"
                     property string columnName: ""
+                    property string refusalText: ""
                     property real overlayWidth: Overlay.overlay ? Overlay.overlay.width : root.width
                     parent: Overlay.overlay
                     anchors.centerIn: Overlay.overlay
@@ -108,22 +109,43 @@ Item {
                     width: Math.min(420, Math.max(1, overlayWidth - 32))
                     padding: 12
                     title: (mode === "rename" ? "Rename column: " : "Duplicate column: ") + columnName
-                    standardButtons: Dialog.Ok | Dialog.Cancel
 
                     function openFor(newMode, column) {
                         mode = newMode
                         columnName = column
+                        refusalText = ""
                         newNameField.text = newMode === "rename" ? column : column + " copy"
                         open()
                         newNameField.forceActiveFocus()
                         newNameField.selectAll()
                     }
 
-                    onAccepted: {
-                        if (mode === "rename")
-                            root.appController.renameActiveStoreColumn(columnName, newNameField.text)
-                        else
-                            root.appController.duplicateActiveStoreColumn(columnName, newNameField.text)
+                    // Runs the command. A refusal keeps the dialog open and shows its text so the name can be corrected;
+                    // the dialog closes when the command started (and on Cancel).
+                    function submit() {
+                        const started = mode === "rename"
+                                ? root.appController.renameActiveStoreColumn(columnName, newNameField.text)
+                                : root.appController.duplicateActiveStoreColumn(columnName, newNameField.text)
+                        if (started) {
+                            refusalText = ""
+                            close()
+                        } else {
+                            refusalText = root.appController.statusMessage
+                        }
+                    }
+
+                    footer: DialogButtonBox {
+                        Button {
+                            objectName: "dataViewNewNameOk"
+                            text: "OK"
+                            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                            onClicked: dataNewNameDialog.submit()
+                        }
+                        Button {
+                            objectName: "dataViewNewNameCancel"
+                            text: "Cancel"
+                            DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+                        }
                     }
 
                     contentItem: ColumnLayout {
@@ -139,7 +161,95 @@ Item {
                             Layout.fillWidth: true
                             maximumLength: 512
                             Accessible.name: "New name for " + dataNewNameDialog.columnName
-                            onAccepted: dataNewNameDialog.accept()
+                            onAccepted: dataNewNameDialog.submit()
+                            onTextEdited: dataNewNameDialog.refusalText = ""
+                        }
+                        Label {
+                            objectName: "dataViewNewNameRefusal"
+                            Layout.fillWidth: true
+                            visible: dataNewNameDialog.refusalText !== ""
+                            text: dataNewNameDialog.refusalText
+                            color: "#a4262c"
+                            wrapMode: Text.WordWrap
+                            Accessible.name: text
+                        }
+                    }
+                }
+
+                Dialog {
+                    id: dataRowCountDialog
+                    objectName: "dataViewRowCountDialog"
+                    // "keep" or "remove": the grid header menu asks how many top rows to keep or remove here.
+                    property string mode: "keep"
+                    property string refusalText: ""
+                    property real overlayWidth: Overlay.overlay ? Overlay.overlay.width : root.width
+                    parent: Overlay.overlay
+                    anchors.centerIn: Overlay.overlay
+                    modal: true
+                    width: Math.min(420, Math.max(1, overlayWidth - 32))
+                    padding: 12
+                    title: mode === "keep" ? "Keep top rows" : "Remove top rows"
+
+                    function openFor(newMode) {
+                        mode = newMode
+                        refusalText = ""
+                        rowCountField.text = ""
+                        open()
+                        rowCountField.forceActiveFocus()
+                    }
+
+                    // Same contract as the name dialog: a refusal stays inside the dialog, success and Cancel close it.
+                    function submit() {
+                        const started = mode === "keep"
+                                ? root.appController.keepTopActiveStoreRows(rowCountField.text)
+                                : root.appController.removeTopActiveStoreRows(rowCountField.text)
+                        if (started) {
+                            refusalText = ""
+                            close()
+                        } else {
+                            refusalText = root.appController.statusMessage
+                        }
+                    }
+
+                    footer: DialogButtonBox {
+                        Button {
+                            objectName: "dataViewRowCountOk"
+                            text: "OK"
+                            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                            onClicked: dataRowCountDialog.submit()
+                        }
+                        Button {
+                            objectName: "dataViewRowCountCancel"
+                            text: "Cancel"
+                            DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+                        }
+                    }
+
+                    contentItem: ColumnLayout {
+                        spacing: 8
+                        Label {
+                            Layout.fillWidth: true
+                            text: dataRowCountDialog.mode === "keep" ? "Number of rows to keep" : "Number of rows to remove"
+                            Accessible.name: text
+                        }
+                        TextField {
+                            id: rowCountField
+                            objectName: "dataViewRowCountField"
+                            Layout.fillWidth: true
+                            maximumLength: 12
+                            inputMethodHints: Qt.ImhFormattedNumbersOnly
+                            Accessible.name: dataRowCountDialog.title
+                            onAccepted: dataRowCountDialog.submit()
+                            onTextEdited: dataRowCountDialog.refusalText = ""
+                        }
+                        Label {
+                            objectName: "dataViewRowCountRefusal"
+                            Layout.fillWidth: true
+                            visible: dataRowCountDialog.refusalText !== ""
+                            text: dataRowCountDialog.refusalText
+                            color: "#a4262c"
+                            wrapMode: Text.WordWrap
+                            Accessible.name: text
                         }
                     }
                 }
@@ -953,6 +1063,27 @@ Item {
                                     visible: root.appController.canRemoveStoreColumn
                                     height: visible ? implicitHeight : 0
                                     onTriggered: root.appController.moveActiveStoreColumn(root.columnNameAt(index), "right")
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnKeepOnly_" + index
+                                    text: "Keep only this column"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: root.appController.keepOnlyActiveStoreColumn(root.columnNameAt(index))
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnKeepTopRows_" + index
+                                    text: "Keep top rows…"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: dataRowCountDialog.openFor("keep")
+                                }
+                                MenuItem {
+                                    objectName: "dataColumnRemoveTopRows_" + index
+                                    text: "Remove top rows…"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: dataRowCountDialog.openFor("remove")
                                 }
                             }
                             TapHandler {
