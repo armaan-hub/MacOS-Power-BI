@@ -8388,7 +8388,21 @@ class StudioController(QObject):
     def confirmClose(self) -> bool:  # noqa: N802
         return self._confirm_replace_project()
 
+    _STORE_JOB_RUNNING_TEXT = (
+        "A large-data job is still running (import, reload or a column change). "
+        "Wait for it to finish or cancel it before opening or starting a project."
+    )
+
+    def _refuse_while_store_job_runs(self) -> bool:
+        """True (with the status text set) while any large-data store job runs: the project must not be replaced under it."""
+        if self._large_import_job is None:
+            return False
+        self._set_status(self._STORE_JOB_RUNNING_TEXT)
+        return True
+
     def new_project_dialog(self) -> None:
+        if self._refuse_while_store_job_runs():
+            return
         if not self._confirm_replace_project():
             return
         self._replace_with_new_project()
@@ -8404,6 +8418,8 @@ class StudioController(QObject):
             self.open_project_path(Path(path))
 
     def open_project_path(self, path: Path) -> bool:
+        if self._refuse_while_store_job_runs():
+            return False
         if not self._confirm_replace_project():
             return False
         path = Path(path).expanduser().resolve()
@@ -10300,37 +10316,118 @@ class StudioController(QObject):
         self._offer_large_table_summary(new_candidate)
         return True
 
-    # --- Remove column on a store-backed CSV table (stage E1a-1). ---
+    # --- Column commands on a store-backed CSV table (stages E1a-1 and E1a-2): Remove, Rename, Duplicate, Move. ---
     # One StoreJob plans the NEW step on the current table, builds the next derived table with CREATE TABLE AS SELECT
     # and measures it. The window thread then builds the next project, validates it, swaps the candidate and the grid,
     # and restores everything when any step fails. The previous derived table stays in the store until the next save
     # (drop_unreferenced), so a discard or a crash before the save leaves the saved project readable.
     _STORE_COLUMN_WAIT_S = 5.0  # bounded wait for read leases to end before the job lock is taken
 
+    # Texts per command. "blocking" is True when existing references to the column would break (the project cannot rewrite them).
+    _STORE_STEP_KINDS: dict[str, dict[str, Any]] = {
+        "remove_column": {
+            "command": "Remove column",
+            "verb": "remove",
+            "disk": "Not enough free disk space to remove the column.",
+            "title": "Removing column...",
+            "progress": "Removing the column...",
+            "canceled": "Remove column canceled.",
+            "failed": "Could not remove the column. The table was not changed.",
+            "failed_prefix": "Could not remove the column",
+            "blocking": True,
+        },
+        "rename_column": {
+            "command": "Rename column",
+            "verb": "rename",
+            "disk": "Not enough free disk space to rename the column.",
+            "title": "Renaming column...",
+            "progress": "Renaming the column...",
+            "canceled": "Rename column canceled.",
+            "failed": "Could not rename the column. The table was not changed.",
+            "failed_prefix": "Could not rename the column",
+            "blocking": True,
+        },
+        "duplicate_column": {
+            "command": "Duplicate column",
+            "verb": "duplicate",
+            "disk": "Not enough free disk space to duplicate the column.",
+            "title": "Duplicating column...",
+            "progress": "Duplicating the column...",
+            "canceled": "Duplicate column canceled.",
+            "failed": "Could not duplicate the column. The table was not changed.",
+            "failed_prefix": "Could not duplicate the column",
+            "blocking": False,
+        },
+        "reorder_columns": {
+            "command": "Move column",
+            "verb": "move",
+            "disk": "Not enough free disk space to move the column.",
+            "title": "Moving column...",
+            "progress": "Moving the column...",
+            "canceled": "Move column canceled.",
+            "failed": "Could not move the column. The table was not changed.",
+            "failed_prefix": "Could not move the column",
+            "blocking": False,
+        },
+    }
+
     @Property(bool, notify=stateChanged)
     def canRemoveStoreColumn(self) -> bool:  # noqa: N802
-        """True for the active table when it is a CSV table held in the large-data store (the grid menu shows the item)."""
+        """True for the active table when it is a CSV table held in the large-data store (the grid menu shows the items)."""
         return getattr(self._active_store_candidate, "kind", "") == "csv"
+
+    def _active_store_source_ref(self, kind: str) -> str | None:
+        candidate = self._active_store_candidate
+        if candidate is None:
+            self._set_status(f"{self._STORE_STEP_KINDS[kind]['command']} is available only for large-data tables imported from CSV.")
+            return None
+        return str(candidate.source_id)
 
     @Slot(str, result=bool)
     def removeActiveStoreColumn(self, column: str) -> bool:  # noqa: N802
         """The grid header menu entry: Remove column on the table the grid shows."""
-        candidate = self._active_store_candidate
-        if candidate is None:
-            self._set_status("Remove column is available only for large-data tables imported from CSV.")
-            return False
-        return self.removeStoreColumn(candidate.source_id, column)
+        source_ref = self._active_store_source_ref("remove_column")
+        return False if source_ref is None else self.removeStoreColumn(source_ref, column)
+
+    @Slot(str, str, result=bool)
+    def renameActiveStoreColumn(self, column: str, new_name: str) -> bool:  # noqa: N802
+        """The grid header menu entry: Rename column on the table the grid shows."""
+        source_ref = self._active_store_source_ref("rename_column")
+        return False if source_ref is None else self.renameStoreColumn(source_ref, column, new_name)
+
+    @Slot(str, str, result=bool)
+    def duplicateActiveStoreColumn(self, column: str, new_name: str) -> bool:  # noqa: N802
+        """The grid header menu entry: Duplicate column on the table the grid shows."""
+        source_ref = self._active_store_source_ref("duplicate_column")
+        return False if source_ref is None else self.duplicateStoreColumn(source_ref, column, new_name)
+
+    @Slot(str, str, result=bool)
+    def moveActiveStoreColumn(self, column: str, direction: str) -> bool:  # noqa: N802
+        """The grid header menu entries: Move left and Move right on the table the grid shows."""
+        source_ref = self._active_store_source_ref("reorder_columns")
+        return False if source_ref is None else self.moveStoreColumn(source_ref, column, direction)
 
     def _store_free_space(self, directory: str) -> int:
         import shutil
 
         return shutil.disk_usage(directory).free
 
-    def _store_column_refusal(self, source_ref: str, column: str) -> tuple[dict[str, Any] | None, str]:
-        """Return (source record, "") when Remove column may start, else (None, the refusal text)."""
+    def _store_step_refusal(
+        self,
+        kind: str,
+        source_ref: str,
+        column: str,
+        *,
+        new_name: str | None = None,
+        direction: str | None = None,
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str]:
+        """Return (source record, step, "") when the command may start, else (None, None, the refusal text)."""
         from analytics_studio.project import STORE_DERIVED_MAX_STEPS
         from analytics_studio.store.derived_state import blocking_references
+        from analytics_studio.store.pq_plan import PlanRefusal, plan_step
 
+        texts = self._STORE_STEP_KINDS[kind]
+        command = texts["command"]
         sources = [s for s in self._project.get("data_sources", []) if isinstance(s, dict)]
         tables = [t for t in self._project.get("model", {}).get("tables", []) if isinstance(t, dict)]
         source = next((s for s in sources if s.get("id") == source_ref), None)
@@ -10345,14 +10442,14 @@ class StudioController(QObject):
                     (s for s in sources if s.get("id") in (table.get("source_id"), table.get("id"))), None
                 )
         if source is None:
-            return None, "The table was not found."
+            return None, None, "The table was not found."
         store_record = source.get("store")
         if not isinstance(store_record, dict):
-            return None, "Remove column is available only for large-data tables imported from CSV."
+            return None, None, f"{command} is available only for large-data tables imported from CSV."
         if source.get("kind") == "parquet" or store_record.get("source_arrow_types"):
-            return None, "Remove column is not available for Parquet tables yet."
+            return None, None, f"{command} is not available for Parquet tables yet."
         if source.get("kind") != "csv":
-            return None, "Remove column is available only for large-data tables imported from CSV."
+            return None, None, f"{command} is available only for large-data tables imported from CSV."
         source_id = str(source["id"])
         candidate = self._active_store_candidate
         if (
@@ -10360,7 +10457,7 @@ class StudioController(QObject):
             or candidate.source_id != source_id
             or self._loaded_candidates.get(source_id) is not candidate
         ):
-            return None, "Open the large-data table first."
+            return None, None, "Open the large-data table first."
         project_store = self._project_store
         if (
             self._large_import_job is not None
@@ -10368,16 +10465,43 @@ class StudioController(QObject):
             or project_store.closed
             or project_store.busy
         ):
-            return None, "The large-data store is busy. Try again in a moment."
+            return None, None, "The large-data store is busy. Try again in a moment."
         headers = [str(h) for h in store_record.get("headers", [])]
         if column not in headers:
-            return None, f"Column {column!r} does not exist."
-        if len(headers) == 1:
-            return None, "Cannot remove the last column from a table."
+            return None, None, f"Column {column!r} does not exist."
+        step: dict[str, Any]
+        if kind == "remove_column":
+            if len(headers) == 1:
+                return None, None, "Cannot remove the last column from a table."
+            step = {"op": "remove_column", "column": column}
+        elif kind in ("rename_column", "duplicate_column"):
+            stripped = str(new_name if new_name is not None else "").strip()
+            if kind == "rename_column" and stripped == column:
+                return None, None, f"The column is already named {column!r}."
+            step = {"op": kind, "column": column, "new_name": stripped}
+            refused = plan_step(str(store_record["table"]), headers, step)
+            if isinstance(refused, PlanRefusal):
+                return None, None, refused.reason
+        else:
+            if len(headers) == 1:
+                return None, None, "Cannot move the only column of a table."
+            position = headers.index(column)
+            if direction == "left":
+                if position == 0:
+                    return None, None, f"Column {column!r} is already the first column."
+                headers[position - 1], headers[position] = headers[position], headers[position - 1]
+            else:
+                if position == len(headers) - 1:
+                    return None, None, f"Column {column!r} is already the last column."
+                headers[position + 1], headers[position] = headers[position], headers[position + 1]
+            step = {"op": "reorder_columns", "columns": headers}
+            refused = plan_step(str(store_record["table"]), [str(h) for h in store_record.get("headers", [])], step)
+            if isinstance(refused, PlanRefusal):
+                return None, None, refused.reason
         derived = store_record.get("derived")
         step_count = len(derived.get("steps", [])) if isinstance(derived, dict) else 0
         if step_count + 1 > STORE_DERIVED_MAX_STEPS:
-            return None, (
+            return None, None, (
                 f"This table already has {STORE_DERIVED_MAX_STEPS} Power Query steps, the most a table can keep. "
                 "Import the table again to start over."
             )
@@ -10391,19 +10515,58 @@ class StudioController(QObject):
                 check_dir = parent
             current_data_size = os.path.getsize(data_file_path) if os.path.exists(data_file_path) else 0
             if self._store_free_space(check_dir) < current_data_size * 1.1:
-                return None, "Not enough free disk space to remove the column."
+                return None, None, texts["disk"]
         except OSError as exc:
             logger.warning("Could not check disk usage: %s", exc)
-        blocking = blocking_references(self._project, source_id, [column])
-        if blocking:
-            first = blocking[0]
-            more = f" (and {len(blocking) - 1} more place{'s' if len(blocking) > 2 else ''})" if len(blocking) > 1 else ""
-            return None, f"Cannot remove {first.detail}: it is still used by {first.location}{more}."
-        return source, ""
+        if texts["blocking"]:
+            blocking = blocking_references(self._project, source_id, [column])
+            if blocking:
+                first = blocking[0]
+                more = f" (and {len(blocking) - 1} more place{'s' if len(blocking) > 2 else ''})" if len(blocking) > 1 else ""
+                return None, None, f"Cannot {texts['verb']} {first.detail}: it is still used by {first.location}{more}."
+        return source, step, ""
 
     @Slot(str, str, result=bool)
     def removeStoreColumn(self, source_ref: str, column: str) -> bool:  # noqa: N802
         """Remove one column of a store-backed CSV table. The result text is in the status message."""
+        return self._run_store_step("remove_column", str(source_ref), str(column))
+
+    @Slot(str, str, str, result=bool)
+    def renameStoreColumn(self, source_ref: str, column: str, new_name: str) -> bool:  # noqa: N802
+        """Rename one column of a store-backed CSV table. The result text is in the status message."""
+        return self._run_store_step("rename_column", str(source_ref), str(column), new_name=str(new_name))
+
+    @Slot(str, str, str, result=bool)
+    def duplicateStoreColumn(self, source_ref: str, column: str, new_name: str) -> bool:  # noqa: N802
+        """Append a copy of one column of a store-backed CSV table under a new name."""
+        return self._run_store_step("duplicate_column", str(source_ref), str(column), new_name=str(new_name))
+
+    @Slot(str, str, str, result=bool)
+    def moveStoreColumn(self, source_ref: str, column: str, direction: str) -> bool:  # noqa: N802
+        """Move one column of a store-backed CSV table one place "left" or "right"."""
+        if direction not in ("left", "right"):
+            self._set_status("Move column needs the direction left or right.")
+            return False
+        return self._run_store_step("reorder_columns", str(source_ref), str(column), direction=str(direction))
+
+    @staticmethod
+    def _store_step_model_types(step: dict[str, Any], previous: dict[str, str], out_headers: list[str]) -> dict[str, str]:
+        """Model type per output header. No store command changes a value, so each column keeps the type of the
+        column it came from (a rename keeps the old column's type, a duplicate copies the source column's type)."""
+        origin = {h: h for h in out_headers}
+        if step["op"] in ("rename_column", "duplicate_column"):
+            origin[step["new_name"]] = step["column"]
+        return {h: previous.get(origin[h], "text") for h in out_headers}
+
+    def _run_store_step(
+        self,
+        kind: str,
+        source_ref: str,
+        column: str,
+        *,
+        new_name: str | None = None,
+        direction: str | None = None,
+    ) -> bool:
         from PySide6.QtCore import QThreadPool, Qt
         from PySide6.QtWidgets import QProgressDialog
         from analytics_studio.store.base import StoreError
@@ -10411,8 +10574,11 @@ class StudioController(QObject):
         from analytics_studio.store.jobs import ProgressDialogBinder, StoreJob
         from analytics_studio.store.pq_plan import PlanRefusal, plan_step
 
-        source, refusal = self._store_column_refusal(str(source_ref), str(column))
-        if source is None:
+        texts = self._STORE_STEP_KINDS[kind]
+        source, step, refusal = self._store_step_refusal(
+            kind, source_ref, column, new_name=new_name, direction=direction
+        )
+        if source is None or step is None:
             self._set_status(refusal)
             return False
         project_store = self._project_store
@@ -10424,7 +10590,6 @@ class StudioController(QObject):
         previous_table = str(store_record["table"])
         generation = int(store_record.get("generation", 1) or 1)
         previous_types = dict(candidate.model_types)
-        step = {"op": "remove_column", "column": column}
 
         def fn(store, cancel, progress):
             from analytics_studio.store import stats as store_stats
@@ -10439,12 +10604,12 @@ class StudioController(QObject):
                 raise StoreError(plan.reason)
             new_table = next_derived_table_name(source_id, store.table_names(), generation=generation)
             try:
-                report("Removing the column...")
+                report(texts["progress"])
                 store.create_table_as_select(
                     new_table, plan.select_sql, expected_headers=plan.out_headers, cancel_event=cancel
                 )
                 physical_types = [stored for _, stored in store.columns(new_table)]
-                model_types = {h: previous_types.get(h, "text") for h in plan.out_headers}
+                model_types = self._store_step_model_types(step, previous_types, list(plan.out_headers))
                 row_count = store.row_count(new_table)
                 stats = store_stats.compute_table_stats(
                     store,
@@ -10461,8 +10626,11 @@ class StudioController(QObject):
                     exc.add_note(f"The new table could not be removed: {drop_exc}")
                 raise
             return {
+                "kind": kind,
                 "source_id": source_id,
                 "column": column,
+                "new_name": step.get("new_name"),
+                "direction": direction,
                 "step": step,
                 "previous_table": previous_table,
                 "table": new_table,
@@ -10473,8 +10641,8 @@ class StudioController(QObject):
                 "stats": stats,
             }
 
-        job = StoreJob(project_store, fn, title="Removing column...")
-        dialog = QProgressDialog("Removing the column...", "Cancel", 0, 0)
+        job = StoreJob(project_store, fn, title=texts["title"])
+        dialog = QProgressDialog(texts["progress"], "Cancel", 0, 0)
         dialog.setWindowModality(Qt.WindowModality.ApplicationModal)
         dialog.setMinimumDuration(0)
         dialog.setAutoClose(False)
@@ -10488,7 +10656,7 @@ class StudioController(QObject):
         self._large_import_project_store = project_store
         self._large_import_created_store = False
         self._large_import_is_reload = False
-        self._store_column_ctx = {"source_id": source_id, "column": column}
+        self._store_column_ctx = {"kind": kind, "source_id": source_id, "column": column}
 
         job.signals.finished.connect(self._on_store_column_finished)
         job.signals.failed.connect(self._on_store_column_failed)
@@ -10524,10 +10692,10 @@ class StudioController(QObject):
         ok = False
         if store is not None:
             try:
-                ok = self._commit_store_column_remove(result, store)
+                ok = self._commit_store_step(result, store)
             except Exception as exc:
-                logger.warning("Remove column could not be completed: %s", exc, exc_info=True)
-                self._set_status("Could not remove the column. The table was not changed.")
+                logger.warning("Store column command could not be completed: %s", exc, exc_info=True)
+                self._set_status(self._STORE_STEP_KINDS[result["kind"]]["failed"])
         if not ok and store is not None:
             self._drop_orphan_table(store, result["table"])
 
@@ -10535,22 +10703,45 @@ class StudioController(QObject):
         self._set_status(message)
 
     def _on_store_column_canceled(self) -> None:
-        self._set_status("Remove column canceled.")
+        kind = (self._store_column_ctx or {}).get("kind", "remove_column")
+        self._set_status(self._STORE_STEP_KINDS[kind]["canceled"])
 
     def _on_store_column_done(self) -> None:
         self._store_column_ctx = None
         self._on_large_import_done()
 
-    def _commit_store_column_remove(self, result: dict[str, Any], project_store: "ProjectStore") -> bool:
+    @staticmethod
+    def _remap_after_duplicate(project: dict[str, Any], table_id: str, column: str, new_name: str) -> dict[str, Any]:
+        """Return a copy of the project where the copy ``new_name`` has the model type of ``column``.
+
+        A duplicate cannot break any reference, so only the type maps that hold the source column get one more key.
+        """
+        from analytics_studio.store.derived_state import _bookkeeping_holders
+
+        result = deepcopy(project)
+        source_key = column.casefold()
+        for holder in _bookkeeping_holders(result, table_id):
+            mapping = holder.get("column_types")
+            if isinstance(mapping, dict):
+                for name in list(mapping):
+                    if str(name).casefold() == source_key:
+                        mapping[new_name] = mapping[name]
+                        break
+        return result
+
+    def _commit_store_step(self, result: dict[str, Any], project_store: "ProjectStore") -> bool:
         from analytics_studio.store.base import StoreError
         from analytics_studio.store.candidate import StoreCandidate
         from analytics_studio.store.derived_state import (
             DerivedStateError,
             build_derived_record,
             remap_after_remove,
+            remap_after_rename,
         )
 
-        failed_text = "Could not remove the column. The table was not changed."
+        kind = result["kind"]
+        texts = self._STORE_STEP_KINDS[kind]
+        failed_text = texts["failed"]
         source_id = result["source_id"]
         column = result["column"]
         candidate = self._active_store_candidate
@@ -10570,7 +10761,7 @@ class StudioController(QObject):
                 result["table"], result["headers"], result["physical_types"], result["row_count"]
             )
         except StoreError as exc:
-            self._set_status(f"Could not remove the column: {exc}")
+            self._set_status(f"{texts['failed_prefix']}: {exc}")
             return False
 
         # Build the next project first (record, then remap, the order the kernel states); nothing live changes until it validates.
@@ -10588,13 +10779,18 @@ class StudioController(QObject):
                 {**s, "store": new_store} if s.get("id") == source_id else s
                 for s in next_project.get("data_sources", [])
             ]
-            next_project = remap_after_remove(next_project, source_id, [column])
+            if kind == "remove_column":
+                next_project = remap_after_remove(next_project, source_id, [column])
+            elif kind == "rename_column":
+                next_project = remap_after_rename(next_project, source_id, column, result["new_name"])
+            elif kind == "duplicate_column":
+                next_project = self._remap_after_duplicate(next_project, source_id, column, result["new_name"])
             next_project = validate_project(next_project)
         except DerivedStateError as exc:
             self._set_status(str(exc))
             return False
         except (ProjectFileError, ValueError, TypeError) as exc:
-            logger.warning("Project after Remove column did not validate: %s", exc)
+            logger.warning("Project after %s did not validate: %s", texts["command"], exc)
             self._set_status(failed_text)
             return False
 
@@ -10635,7 +10831,7 @@ class StudioController(QObject):
                 row_count=result["row_count"],
             )
         except Exception as exc:
-            logger.warning("Could not show the table without the column: %s", exc, exc_info=True)
+            logger.warning("Could not show the changed table: %s", exc, exc_info=True)
             grid_ok = False
         if not grid_ok:
             self._set_status(failed_text)
@@ -10653,7 +10849,7 @@ class StudioController(QObject):
             self._refresh_model_view()
             self._refresh_report()
         except Exception as exc:
-            logger.warning("Remove column could not be completed; restoring the old table: %s", exc, exc_info=True)
+            logger.warning("%s could not be completed; restoring the old table: %s", texts["command"], exc, exc_info=True)
             self._project = old_project
             self._active_store_candidate = old_candidate
             for mapping, had, old in (
@@ -10686,9 +10882,16 @@ class StudioController(QObject):
 
         self._reset_silent_refusal_notice()
         self.stateChanged.emit()
-        self._set_status(
-            f"Removed column {column!r}: {len(result['headers'])} columns, {result['row_count']:,} rows."
-        )
+        shape = f"{len(result['headers'])} columns, {result['row_count']:,} rows."
+        if kind == "remove_column":
+            message = f"Removed column {column!r}: {shape}"
+        elif kind == "rename_column":
+            message = f"Renamed column {column!r} to {result['new_name']!r}: {shape}"
+        elif kind == "duplicate_column":
+            message = f"Duplicated column {column!r} as {result['new_name']!r}: {shape}"
+        else:
+            message = f"Moved column {column!r} {result['direction']}: {shape}"
+        self._set_status(message)
         self.activeSourceReady.emit()
         return True
 
