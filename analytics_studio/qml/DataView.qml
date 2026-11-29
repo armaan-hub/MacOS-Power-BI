@@ -859,6 +859,26 @@ Item {
                                 elide: Text.ElideRight
                             }
                             TapHandler {
+                                acceptedButtons: Qt.RightButton
+                                onTapped: {
+                                    // The menu only holds Remove column, so it opens for large CSV tables only.
+                                    if (root.appController.canRemoveStoreColumn) {
+                                        headerColumnMenu.popup()
+                                    }
+                                }
+                            }
+                            Menu {
+                                id: headerColumnMenu
+                                objectName: "dataColumnMenu_" + index
+                                MenuItem {
+                                    objectName: "dataColumnRemoveColumn_" + index
+                                    text: "Remove column"
+                                    visible: root.appController.canRemoveStoreColumn
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: root.appController.removeActiveStoreColumn(root.columnNameAt(index))
+                                }
+                            }
+                            TapHandler {
                                 acceptedButtons: Qt.LeftButton
                                 onTapped: function(eventPoint, button) {
                                     const topLeft = filterColumnButton.mapToItem(null, 0, 0)

@@ -2122,6 +2122,7 @@ class StudioController(QObject):
         self._large_import_project_store: Any | None = None
         self._large_import_created_store: bool = False
         self._large_import_is_reload: bool = False
+        self._store_column_ctx: dict[str, Any] | None = None  # the Remove column job in flight (it shares the _large_import_* fields)
         self._app_data_dir: str | None = app_data_dir
         no_reap = os.environ.get("ANALYTICS_STUDIO_NO_REAP", "").strip().lower() in ("1", "true", "yes")
         if app_data_dir is not None or not no_reap:
@@ -8499,6 +8500,15 @@ class StudioController(QObject):
                             store_info["physical_types"],
                             store_info["row_count"],
                         )
+                        derived_info = store_info.get("derived")
+                        if isinstance(derived_info, dict):
+                            # A derived table is read from its raw table when the steps are rebuilt, so both must be intact.
+                            opened_store.validate_table(
+                                derived_info["raw_table"],
+                                derived_info["raw_headers"],
+                                derived_info["raw_physical_types"],
+                                derived_info["raw_row_count"],
+                            )
                     except StoreError as v_exc:
                         if reopened_same_store and restore_old_store_path is not None and self._project_store is None:
                             try:
@@ -8711,9 +8721,10 @@ class StudioController(QObject):
                 # Drop unreferenced generations only when EVERY store source validated;
                 # otherwise a table that a failed source names would be lost for good.
                 if len(validated_store_ids) == len(store_source_ids):
-                    store_tables = [
-                        s["store"]["table"] for s in sources if s.get("store")
-                    ]
+                    from analytics_studio.store.derived_state import keep_tables as _keep_store_tables
+
+                    # Every source's table plus the imported (raw) table of a derived source.
+                    store_tables = _keep_store_tables(candidate)
                     try:
                         self._project_store.drop_unreferenced(keep=store_tables)
                     except Exception as exc:
@@ -9949,6 +9960,22 @@ class StudioController(QObject):
             logger.warning("Could not check disk usage: %s", exc)
 
         store_dict = source_record.get("store") or {}
+        derived_info = store_dict.get("derived")
+        if isinstance(derived_info, dict) and derived_info.get("steps"):
+            # Asked before anything runs: a declined answer leaves the table, the project and the store as they are.
+            step_total = len(derived_info["steps"])
+            answer = QMessageBox.question(
+                None,
+                "Reload table",
+                "The saved Power Query steps for this table will be cleared "
+                f"({step_total} step{'s' if step_total != 1 else ''}). The file is imported again "
+                "and the table keeps no steps.\n\nContinue with reload?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self._set_status("Reload canceled.")
+                return False
         store_generation = int(store_dict.get("generation", 1) or 1)
         store_tables = project_store.call(lambda s: s.table_names())
         sanitized_id = "".join(
@@ -10048,9 +10075,22 @@ class StudioController(QObject):
         new_headers = list(result.headers)
         new_types = dict(result.model_types)
 
+        # A derived table is compared by the columns of the imported (raw) table it came from.
+        current_source = next(
+            (s for s in self._project.get("data_sources", []) if s.get("id") == source_id), None
+        )
+        current_derived = ((current_source or {}).get("store") or {}).get("derived")
+        has_derived = isinstance(current_derived, dict)
+        if has_derived:
+            old_headers = list(current_derived["raw_headers"])
+            old_types = {h: t for h, t in old_types.items() if h in old_headers}
+
         # Check column differences
         headers_equal = (old_headers == new_headers)
-        types_equal = (old_types == new_types)
+        if has_derived:
+            types_equal = all(new_types.get(h) == t for h, t in old_types.items())
+        else:
+            types_equal = (old_types == new_types)
         columns_changed = not (headers_equal and types_equal)
 
         if columns_changed:
@@ -10080,6 +10120,7 @@ class StudioController(QObject):
                 f"{col} ({old_types.get(col)} -> {new_types.get(col)})"
                 for col in old_headers
                 if col in new_types and old_types.get(col) != new_types.get(col)
+                and (not has_derived or col in old_types)
             ]
             if type_diffs:
                 diff_lines.append(f"Changed column types: {', '.join(type_diffs)}")
@@ -10257,6 +10298,398 @@ class StudioController(QObject):
         )
         self.activeSourceReady.emit()
         self._offer_large_table_summary(new_candidate)
+        return True
+
+    # --- Remove column on a store-backed CSV table (stage E1a-1). ---
+    # One StoreJob plans the NEW step on the current table, builds the next derived table with CREATE TABLE AS SELECT
+    # and measures it. The window thread then builds the next project, validates it, swaps the candidate and the grid,
+    # and restores everything when any step fails. The previous derived table stays in the store until the next save
+    # (drop_unreferenced), so a discard or a crash before the save leaves the saved project readable.
+    _STORE_COLUMN_WAIT_S = 5.0  # bounded wait for read leases to end before the job lock is taken
+
+    @Property(bool, notify=stateChanged)
+    def canRemoveStoreColumn(self) -> bool:  # noqa: N802
+        """True for the active table when it is a CSV table held in the large-data store (the grid menu shows the item)."""
+        return getattr(self._active_store_candidate, "kind", "") == "csv"
+
+    @Slot(str, result=bool)
+    def removeActiveStoreColumn(self, column: str) -> bool:  # noqa: N802
+        """The grid header menu entry: Remove column on the table the grid shows."""
+        candidate = self._active_store_candidate
+        if candidate is None:
+            self._set_status("Remove column is available only for large-data tables imported from CSV.")
+            return False
+        return self.removeStoreColumn(candidate.source_id, column)
+
+    def _store_free_space(self, directory: str) -> int:
+        import shutil
+
+        return shutil.disk_usage(directory).free
+
+    def _store_column_refusal(self, source_ref: str, column: str) -> tuple[dict[str, Any] | None, str]:
+        """Return (source record, "") when Remove column may start, else (None, the refusal text)."""
+        from analytics_studio.project import STORE_DERIVED_MAX_STEPS
+        from analytics_studio.store.derived_state import blocking_references
+
+        sources = [s for s in self._project.get("data_sources", []) if isinstance(s, dict)]
+        tables = [t for t in self._project.get("model", {}).get("tables", []) if isinstance(t, dict)]
+        source = next((s for s in sources if s.get("id") == source_ref), None)
+        if source is None:
+            source = next(
+                (s for s in sources if isinstance(s.get("store"), dict) and s["store"].get("table") == source_ref), None
+            )
+        if source is None:
+            table = next((t for t in tables if t.get("name") == source_ref or t.get("id") == source_ref), None)
+            if table is not None:
+                source = next(
+                    (s for s in sources if s.get("id") in (table.get("source_id"), table.get("id"))), None
+                )
+        if source is None:
+            return None, "The table was not found."
+        store_record = source.get("store")
+        if not isinstance(store_record, dict):
+            return None, "Remove column is available only for large-data tables imported from CSV."
+        if source.get("kind") == "parquet" or store_record.get("source_arrow_types"):
+            return None, "Remove column is not available for Parquet tables yet."
+        if source.get("kind") != "csv":
+            return None, "Remove column is available only for large-data tables imported from CSV."
+        source_id = str(source["id"])
+        candidate = self._active_store_candidate
+        if (
+            candidate is None
+            or candidate.source_id != source_id
+            or self._loaded_candidates.get(source_id) is not candidate
+        ):
+            return None, "Open the large-data table first."
+        project_store = self._project_store
+        if (
+            self._large_import_job is not None
+            or project_store is None
+            or project_store.closed
+            or project_store.busy
+        ):
+            return None, "The large-data store is busy. Try again in a moment."
+        headers = [str(h) for h in store_record.get("headers", [])]
+        if column not in headers:
+            return None, f"Column {column!r} does not exist."
+        if len(headers) == 1:
+            return None, "Cannot remove the last column from a table."
+        derived = store_record.get("derived")
+        step_count = len(derived.get("steps", [])) if isinstance(derived, dict) else 0
+        if step_count + 1 > STORE_DERIVED_MAX_STEPS:
+            return None, (
+                f"This table already has {STORE_DERIVED_MAX_STEPS} Power Query steps, the most a table can keep. "
+                "Import the table again to start over."
+            )
+        try:
+            data_file_path = project_store.path
+            check_dir = os.path.dirname(os.path.abspath(data_file_path))
+            while check_dir and not os.path.exists(check_dir):
+                parent = os.path.dirname(check_dir)
+                if parent == check_dir:
+                    break
+                check_dir = parent
+            current_data_size = os.path.getsize(data_file_path) if os.path.exists(data_file_path) else 0
+            if self._store_free_space(check_dir) < current_data_size * 1.1:
+                return None, "Not enough free disk space to remove the column."
+        except OSError as exc:
+            logger.warning("Could not check disk usage: %s", exc)
+        blocking = blocking_references(self._project, source_id, [column])
+        if blocking:
+            first = blocking[0]
+            more = f" (and {len(blocking) - 1} more place{'s' if len(blocking) > 2 else ''})" if len(blocking) > 1 else ""
+            return None, f"Cannot remove {first.detail}: it is still used by {first.location}{more}."
+        return source, ""
+
+    @Slot(str, str, result=bool)
+    def removeStoreColumn(self, source_ref: str, column: str) -> bool:  # noqa: N802
+        """Remove one column of a store-backed CSV table. The result text is in the status message."""
+        from PySide6.QtCore import QThreadPool, Qt
+        from PySide6.QtWidgets import QProgressDialog
+        from analytics_studio.store.base import StoreError
+        from analytics_studio.store.derived_state import next_derived_table_name
+        from analytics_studio.store.jobs import ProgressDialogBinder, StoreJob
+        from analytics_studio.store.pq_plan import PlanRefusal, plan_step
+
+        source, refusal = self._store_column_refusal(str(source_ref), str(column))
+        if source is None:
+            self._set_status(refusal)
+            return False
+        project_store = self._project_store
+        assert project_store is not None
+        source_id = str(source["id"])
+        candidate = self._active_store_candidate
+        assert candidate is not None
+        store_record = source["store"]
+        previous_table = str(store_record["table"])
+        generation = int(store_record.get("generation", 1) or 1)
+        previous_types = dict(candidate.model_types)
+        step = {"op": "remove_column", "column": column}
+
+        def fn(store, cancel, progress):
+            from analytics_studio.store import stats as store_stats
+
+            def report(message: str) -> None:
+                if progress is not None:
+                    progress(message, 0, 0)
+
+            headers = [name for name, _ in store.columns(previous_table)]
+            plan = plan_step(previous_table, headers, step)
+            if isinstance(plan, PlanRefusal):
+                raise StoreError(plan.reason)
+            new_table = next_derived_table_name(source_id, store.table_names(), generation=generation)
+            try:
+                report("Removing the column...")
+                store.create_table_as_select(
+                    new_table, plan.select_sql, expected_headers=plan.out_headers, cancel_event=cancel
+                )
+                physical_types = [stored for _, stored in store.columns(new_table)]
+                model_types = {h: previous_types.get(h, "text") for h in plan.out_headers}
+                row_count = store.row_count(new_table)
+                stats = store_stats.compute_table_stats(
+                    store,
+                    new_table,
+                    [model_types[h] for h in plan.out_headers],
+                    cancel_event=cancel,
+                    progress=report,
+                )
+            except BaseException as exc:
+                try:
+                    if store.has_table(new_table):
+                        store.drop_table(new_table)
+                except Exception as drop_exc:
+                    exc.add_note(f"The new table could not be removed: {drop_exc}")
+                raise
+            return {
+                "source_id": source_id,
+                "column": column,
+                "step": step,
+                "previous_table": previous_table,
+                "table": new_table,
+                "headers": list(plan.out_headers),
+                "physical_types": physical_types,
+                "model_types": model_types,
+                "row_count": row_count,
+                "stats": stats,
+            }
+
+        job = StoreJob(project_store, fn, title="Removing column...")
+        dialog = QProgressDialog("Removing the column...", "Cancel", 0, 0)
+        dialog.setWindowModality(Qt.WindowModality.ApplicationModal)
+        dialog.setMinimumDuration(0)
+        dialog.setAutoClose(False)
+        dialog.setAutoReset(False)
+        binder = ProgressDialogBinder(job, dialog)
+
+        self._large_import_job = job
+        self._large_import_binder = binder
+        self._large_import_dialog = dialog
+        self._large_import_path = None
+        self._large_import_project_store = project_store
+        self._large_import_created_store = False
+        self._large_import_is_reload = False
+        self._store_column_ctx = {"source_id": source_id, "column": column}
+
+        job.signals.finished.connect(self._on_store_column_finished)
+        job.signals.failed.connect(self._on_store_column_failed)
+        job.signals.canceled.connect(self._on_store_column_canceled)
+        job.signals.done.connect(self._on_store_column_done)
+
+        def release() -> None:
+            self._large_import_job = None
+            self._large_import_binder = None
+            self._large_import_dialog = None
+            self._large_import_project_store = None
+            self._store_column_ctx = None
+
+        self._cancel_store_requests_for_job()  # a read lease would make job() refuse; the report is refreshed when the job ends
+        try:
+            with project_store.commit_pending():
+                project_store.request_cancel_readers()
+                if not project_store.wait_for_readers(self._STORE_COLUMN_WAIT_S):
+                    release()
+                    self._set_status("The large-data store is busy. Try again in a moment.")
+                    self._refresh_store_after_job()
+                    return False
+                job.start(QThreadPool.globalInstance())
+        except StoreError as exc:
+            release()
+            self._set_status(str(exc))
+            self._refresh_store_after_job()
+            return False
+        return True
+
+    def _on_store_column_finished(self, result: Any) -> None:
+        store = self._large_import_project_store
+        ok = False
+        if store is not None:
+            try:
+                ok = self._commit_store_column_remove(result, store)
+            except Exception as exc:
+                logger.warning("Remove column could not be completed: %s", exc, exc_info=True)
+                self._set_status("Could not remove the column. The table was not changed.")
+        if not ok and store is not None:
+            self._drop_orphan_table(store, result["table"])
+
+    def _on_store_column_failed(self, message: str) -> None:
+        self._set_status(message)
+
+    def _on_store_column_canceled(self) -> None:
+        self._set_status("Remove column canceled.")
+
+    def _on_store_column_done(self) -> None:
+        self._store_column_ctx = None
+        self._on_large_import_done()
+
+    def _commit_store_column_remove(self, result: dict[str, Any], project_store: "ProjectStore") -> bool:
+        from analytics_studio.store.base import StoreError
+        from analytics_studio.store.candidate import StoreCandidate
+        from analytics_studio.store.derived_state import (
+            DerivedStateError,
+            build_derived_record,
+            remap_after_remove,
+        )
+
+        failed_text = "Could not remove the column. The table was not changed."
+        source_id = result["source_id"]
+        column = result["column"]
+        candidate = self._active_store_candidate
+        source = next((s for s in self._project.get("data_sources", []) if s.get("id") == source_id), None)
+        if (
+            candidate is None
+            or candidate.source_id != source_id
+            or source is None
+            or not isinstance(source.get("store"), dict)
+            or source["store"].get("table") != result["previous_table"]
+        ):
+            self._set_status(failed_text)
+            return False
+
+        try:
+            project_store.validate_table(
+                result["table"], result["headers"], result["physical_types"], result["row_count"]
+            )
+        except StoreError as exc:
+            self._set_status(f"Could not remove the column: {exc}")
+            return False
+
+        # Build the next project first (record, then remap, the order the kernel states); nothing live changes until it validates.
+        try:
+            new_store = build_derived_record(
+                source["store"],
+                step=result["step"],
+                new_table=result["table"],
+                new_headers=result["headers"],
+                new_physical_types=result["physical_types"],
+                new_row_count=result["row_count"],
+            )
+            next_project = deepcopy(self._project)
+            next_project["data_sources"] = [
+                {**s, "store": new_store} if s.get("id") == source_id else s
+                for s in next_project.get("data_sources", [])
+            ]
+            next_project = remap_after_remove(next_project, source_id, [column])
+            next_project = validate_project(next_project)
+        except DerivedStateError as exc:
+            self._set_status(str(exc))
+            return False
+        except (ProjectFileError, ValueError, TypeError) as exc:
+            logger.warning("Project after Remove column did not validate: %s", exc)
+            self._set_status(failed_text)
+            return False
+
+        new_candidate = StoreCandidate(
+            candidate.kind,
+            list(result["headers"]),
+            dict(candidate.options),
+            list(candidate.notices),
+            store_table=result["table"],
+            row_count=result["row_count"],
+            physical_types=list(result["physical_types"]),
+            model_types=dict(result["model_types"]),
+            source_id=source_id,
+            session=project_store,
+        )
+        new_candidate.stats = result["stats"]
+
+        # Snapshot what the swap changes.
+        old_candidate = candidate
+        old_project = self._project
+        had_loaded = source_id in self._loaded_candidates
+        old_loaded = self._loaded_candidates.get(source_id)
+        had_raw = source_id in self._raw_candidates
+        old_raw = self._raw_candidates.get(source_id)
+        had_query = source_id in self._query_candidates
+        old_query = self._query_candidates.get(source_id)
+        old_headers_live = list(self._headers)
+        old_warning = self._source_warning
+        old_dirty = self._dirty
+        grid = self._store_table_model
+
+        try:
+            grid_ok = True if grid is None else grid.replace_data(
+                table_name=result["table"],
+                headers=list(result["headers"]),
+                column_types=dict(result["model_types"]),
+                table_key=source_id,
+                row_count=result["row_count"],
+            )
+        except Exception as exc:
+            logger.warning("Could not show the table without the column: %s", exc, exc_info=True)
+            grid_ok = False
+        if not grid_ok:
+            self._set_status(failed_text)
+            return False
+
+        try:
+            self._project = next_project
+            self._active_store_candidate = new_candidate
+            self._loaded_candidates[source_id] = new_candidate
+            self._raw_candidates[source_id] = new_candidate
+            self._query_candidates[source_id] = new_candidate
+            self._headers = list(result["headers"])
+            self._source_warning = self._compose_source_warning()
+            self._dirty = True
+            self._refresh_model_view()
+            self._refresh_report()
+        except Exception as exc:
+            logger.warning("Remove column could not be completed; restoring the old table: %s", exc, exc_info=True)
+            self._project = old_project
+            self._active_store_candidate = old_candidate
+            for mapping, had, old in (
+                (self._loaded_candidates, had_loaded, old_loaded),
+                (self._raw_candidates, had_raw, old_raw),
+                (self._query_candidates, had_query, old_query),
+            ):
+                if had:
+                    mapping[source_id] = old
+                else:
+                    mapping.pop(source_id, None)
+            self._headers = old_headers_live
+            self._source_warning = old_warning
+            self._dirty = old_dirty
+            try:
+                if grid is not None:
+                    grid.replace_data(
+                        table_name=old_candidate.store_table,
+                        headers=list(old_candidate.headers),
+                        column_types=dict(old_candidate.model_types),
+                        table_key=source_id,
+                        row_count=old_candidate.row_count,
+                    )
+                self._refresh_model_view()
+                self._refresh_report()
+            except Exception as restore_exc:
+                logger.warning("Could not refresh after restoring the old table: %s", restore_exc)
+            self._set_status(failed_text)
+            return False
+
+        self._reset_silent_refusal_notice()
+        self.stateChanged.emit()
+        self._set_status(
+            f"Removed column {column!r}: {len(result['headers'])} columns, {result['row_count']:,} rows."
+        )
+        self.activeSourceReady.emit()
         return True
 
     def _columns_used_in_project(self, source_id: str, columns: list[str]) -> list[str]:
@@ -17089,11 +17522,10 @@ class StudioController(QObject):
         if old_store is not None:
             active_store = self._project_store or old_store
             if not active_store.closed and not active_store.busy:
-                keep_tables = [
-                    s["store"]["table"]
-                    for s in saved.get("data_sources", [])
-                    if isinstance(s.get("store"), dict) and s["store"].get("table")
-                ]
+                from analytics_studio.store.derived_state import keep_tables as _keep_store_tables
+
+                # The tables the saved project names, plus the imported (raw) table of a derived source.
+                keep_tables = _keep_store_tables(saved)
                 try:
                     active_store.drop_unreferenced(keep=keep_tables)
                 except Exception as exc:
