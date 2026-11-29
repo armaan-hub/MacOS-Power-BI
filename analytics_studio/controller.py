@@ -10506,6 +10506,17 @@ class StudioController(QObject):
             "failed_prefix": "Could not filter the rows",
             "blocking": False,
         },
+        "sort_rows": {
+            "command": "Sort rows",
+            "verb": "sort",
+            "disk": "Not enough free disk space to sort the rows.",
+            "title": "Sorting rows...",
+            "progress": "Sorting the rows...",
+            "canceled": "Sort rows canceled.",
+            "failed": "Could not sort the rows. The table was not changed.",
+            "failed_prefix": "Could not sort the rows",
+            "blocking": False,
+        },
         "remove_duplicates": {
             "command": "Remove duplicates",
             "verb": "remove",
@@ -10711,11 +10722,15 @@ class StudioController(QObject):
             removed_columns = []
         elif column not in headers:
             return None, None, f"Column {column!r} does not exist."
-        elif kind in ("filter_rows", "trim_text", "clean_text", "replace_value"):
+        elif kind in ("filter_rows", "trim_text", "clean_text", "replace_value", "sort_rows"):
             type_refusal = self._store_value_step_type_refusal(kind, column, candidate, operator)
             if type_refusal:
                 return None, None, type_refusal
-            if kind == "filter_rows":
+            if kind == "sort_rows":
+                # The engine decides numeric or text order from the CONTENT of the column (facts read in the job), so a
+                # sort is allowed on every model type; the plan checks the direction's spelling.
+                step = {"op": kind, "column": column, "direction": str(direction)}
+            elif kind == "filter_rows":
                 step = {"op": kind, "column": column, "operator": str(operator), "value": str(value if value is not None else "")}
             elif kind == "replace_value":
                 step = {"op": kind, "column": column, "value": str(value if value is not None else ""),
@@ -10723,8 +10738,8 @@ class StudioController(QObject):
             else:
                 step = {"op": kind, "column": column}
             refused = plan_step(str(store_record["table"]), headers, step)
-            # A numeric filter answers "needs facts" (a PlanRefusal subclass): that is no refusal, the job reads the
-            # facts and plans again. The subclass test must come BEFORE the refusal test.
+            # A numeric filter or a sort answers "needs facts" (a PlanRefusal subclass): that is no refusal, the job reads
+            # the facts and plans again. The subclass test must come BEFORE the refusal test.
             if not isinstance(refused, PlanNeedsFacts) and isinstance(refused, PlanRefusal):
                 return None, None, refused.reason
             removed_columns = []
@@ -10852,6 +10867,11 @@ class StudioController(QObject):
             "filter_rows", str(source_ref), str(column), operator=str(operator), value=str(value)
         )
 
+    @Slot(str, str, str, result=bool)
+    def sortStoreRows(self, source_ref: str, column: str, direction: str) -> bool:  # noqa: N802
+        """Sort the rows of a store-backed CSV table by ``column`` for good (a step): ``direction`` is "asc" or "desc"."""
+        return self._run_store_step("sort_rows", str(source_ref), str(column), direction=str(direction))
+
     @Slot(str, "QVariantList", result=bool)
     def removeStoreDuplicates(self, source_ref: str, columns: Any) -> bool:  # noqa: N802
         """Remove the duplicate rows of a store-backed CSV table (an empty list or None: all columns are the key)."""
@@ -10969,6 +10989,12 @@ class StudioController(QObject):
         """The grid header menu entry: Filter rows on the table the grid shows."""
         source_ref = self._active_store_source_ref("filter_rows")
         return False if source_ref is None else self.filterStoreRows(source_ref, column, operator, value)
+
+    @Slot(str, str, result=bool)
+    def sortActiveStoreRows(self, column: str, direction: str) -> bool:  # noqa: N802
+        """The grid header menu entry: Sort rows (permanent step) on the table the grid shows."""
+        source_ref = self._active_store_source_ref("sort_rows")
+        return False if source_ref is None else self.sortStoreRows(source_ref, column, direction)
 
     @Slot("QVariantList", result=bool)
     def removeDuplicatesActiveStoreRows(self, columns: Any) -> bool:  # noqa: N802
@@ -11102,6 +11128,10 @@ class StudioController(QObject):
                 if progress is not None:
                     progress(message, 0, 0)
 
+            if step["op"] == "sort_rows":
+                # The text order and the order of empty cells depend on two connection settings: refuse before any
+                # query that depends on them (same connection and lease as the facts query and the CTAS).
+                self._require_default_text_order(store)
             headers = [name for name, _ in store.columns(previous_table)]
             plan = self._plan_store_step(
                 plan_step, previous_table, headers, step, row_count=store.row_count(previous_table)
@@ -11205,6 +11235,24 @@ class StudioController(QObject):
             self._refresh_after_failed_store_start()
             raise
         return True
+
+    _TEXT_ORDER_REFUSAL = (
+        "Sort rows needs the store's default text order, but this store is set to collation {collation!r} and "
+        "order {order!r}. The table was not changed."
+    )
+
+    @classmethod
+    def _require_default_text_order(cls, store: Any) -> None:
+        """Raise StoreError unless the store connection orders text the default way (``default_collation`` empty =
+        code-point order, ``default_order`` ASC). Worker thread, under the job's lease. The check is per job, not per
+        connection open, and only the sort uses it so far (the equality-based facts and the other filters do not)."""
+        from analytics_studio.store.base import StoreError
+
+        rows = store.execute("SELECT current_setting('default_collation'), current_setting('default_order')")
+        collation, order = (str(rows[0][0]), str(rows[0][1])) if rows else ("?", "?")
+        # DuckDB reports its own default as "ascending" and a value set with SET default_order='asc' as "ASC".
+        if collation != "" or order.lower() not in ("asc", "ascending"):
+            raise StoreError(cls._TEXT_ORDER_REFUSAL.format(collation=collation, order=order.lower()))
 
     @staticmethod
     def _read_numeric_facts(store: Any, cancel: Any, needs: Any) -> Any:
@@ -11490,6 +11538,9 @@ class StudioController(QObject):
             no_value = wanted["operator"] in ("is_blank", "is_not_blank", "is_null", "is_not_null")
             shown = phrase if no_value else f"{phrase} {self._label_text(wanted['value'])!r}"
             step_text = f"Filtered rows where {wanted['column']!r} {shown}"
+        elif kind == "sort_rows":
+            way = "ascending" if result["step"]["direction"] == "asc" else "descending"
+            step_text = f"Sorted rows by {column!r} {way}"
         elif kind == "remove_duplicates":
             step_text = f"Removed {self._counted(old_candidate.row_count - result['row_count'], 'duplicate row')}"
         elif kind == "remove_blank_rows":

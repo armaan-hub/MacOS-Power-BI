@@ -88,7 +88,7 @@ def test_command_save_close_reopen(tmp_path: Path, command: str) -> None:
         assert controller._save_to(project_path) is True
         assert tables(controller) == sorted([raw_name(controller, sid), derived_name(controller, sid, 1)])
         saved = json.loads(project_path.read_text(encoding="utf-8"))
-        assert saved["format_version"] == 89
+        assert saved["format_version"] == 90
         assert saved["data_sources"][0]["store"]["derived"]["steps"] == [spec["step"]]
         loaded, recovered = load_project(project_path)
         assert recovered is False and validate_project(loaded)

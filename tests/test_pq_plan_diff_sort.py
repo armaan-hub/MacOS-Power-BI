@@ -160,10 +160,12 @@ def test_the_tool_fails_loudly_when_the_default_collation_is_not_empty(tmp_path)
 
 
 def test_a_changed_default_collation_is_a_real_difference_for_the_text_sort(tmp_path, monkeypatch):
-    """Why the check exists: with another collation the same SQL orders text differently from the engine."""
+    """Why the check exists: with another collation the same SQL orders text differently from the engine. The plan's
+    SQL itself is hardened (COLLATE "BINARY"), so this test strips that again to show what the check protects."""
     store, headers, rows = _store(tmp_path, ["b", "A", "a", "B"])
     store._conn.execute("SET default_collation='NOCASE'")
     monkeypatch.setattr(pq_plan_diff, "require_code_point_order", lambda store: None)  # what removing the check does
+    _wrap(monkeypatch, _sql_rewrite(lambda sql, step: sql.replace(' COLLATE "BINARY"', "")))
     status, detail, _ = pq_plan_diff.check_step(headers, rows, store, "t", _sort(), "o1")
     assert status == "differs", (status, detail)
 
@@ -173,7 +175,7 @@ def test_a_changed_default_collation_is_a_real_difference_for_the_text_sort(tmp_
 # ---------------------------------------------------------------------------------------------
 
 def test_tool_exits_nonzero_when_the_text_sort_lowercases(monkeypatch, capsys):
-    _wrap(monkeypatch, _sql_rewrite(lambda sql, step: re.sub(r'ELSE ("\w+") END (ASC|DESC)', r"ELSE lower(\1) END \2", sql), only="text"))
+    _wrap(monkeypatch, _sql_rewrite(lambda sql, step: re.sub(r'ELSE ("\w+") COLLATE "BINARY" END (ASC|DESC)', r"ELSE lower(\1) END \2", sql), only="text"))
     mutant_is_caught(capsys)
 
 
@@ -187,14 +189,14 @@ def test_tool_exits_nonzero_when_the_empty_cells_come_first_in_descending(monkey
 
 def test_tool_exits_nonzero_when_the_ties_are_broken_by_rn_descending_on_descending(monkeypatch, capsys):
     def change(sql, step):
-        return sql.replace(', "__rn") - 1', ', "__rn" DESC) - 1') if step["direction"] == "desc" else sql
+        return sql.replace(', "__rn" ASC) - 1', ', "__rn" DESC) - 1') if step["direction"] == "desc" else sql
 
     _wrap(monkeypatch, _sql_rewrite(change))
     mutant_is_caught(capsys)
 
 
 def test_tool_exits_nonzero_when_there_is_no_tie_break(monkeypatch, capsys):
-    _wrap(monkeypatch, _sql_rewrite(lambda sql, step: sql.replace(', "__rn") - 1', ') - 1')))
+    _wrap(monkeypatch, _sql_rewrite(lambda sql, step: sql.replace(', "__rn" ASC) - 1', ') - 1')))
     mutant_is_caught(capsys)
 
 

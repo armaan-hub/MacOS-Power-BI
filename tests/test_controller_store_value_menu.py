@@ -46,7 +46,7 @@ USED_FIXTURES = (FIXTURES, qapp, no_blocking_dialogs)
 
 OLD_ITEMS = ["Remove column", "Rename column…", "Duplicate column…", "Move left", "Move right",
              "Keep only this column", "Keep top rows…", "Remove top rows…"]
-NEW_ITEMS = [TEXTS[k] for k in ("filter", "duplicates", "duplicates_by_column", "blank", "trim", "clean", "replace")]
+NEW_ITEMS = [TEXTS[k] for k in ("filter", "duplicates", "duplicates_by_column", "blank", "trim", "clean", "replace", "sort")]
 CLEAN_REFUSAL = "Clean Text requires a text-typed column. Place it before a type conversion."
 TRIM_REFUSAL = "Trim text on a number or date column is coming later. Column 'qty' is not a text column."
 

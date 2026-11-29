@@ -15,7 +15,7 @@ from uuid import uuid4
 
 
 FORMAT_ID = "com.analytics-studio.project"
-FORMAT_VERSION = 89
+FORMAT_VERSION = 90
 MAX_M_SCRIPT_LENGTH = 32_000
 # Large-data store settings on a csv/parquet source (format v85). Local copies:
 # importing analytics_studio.store here would create an import cycle.
@@ -52,6 +52,8 @@ STORE_DERIVED_STEP_FIELDS: dict[str, frozenset[str]] = {
     "trim_text": frozenset(("op", "column")),
     "clean_text": frozenset(("op", "column")),
     "replace_value": frozenset(("op", "column", "value", "replacement")),
+    # Sort step (format v90): the engine's own step shape; direction is "asc" or "desc".
+    "sort_rows": frozenset(("op", "column", "direction")),
 }
 # Fields a step may add to its required fields (the engine omits "columns" when remove_duplicates uses every column).
 STORE_DERIVED_OPTIONAL_STEP_FIELDS: dict[str, frozenset[str]] = {
@@ -79,6 +81,8 @@ STORE_FILTER_OPERATORS_WITHOUT_VALUE = frozenset(("is_blank", "is_not_blank", "i
 # copy of pq_plan.NUMERIC_FILTER_OPERATORS (same import-cycle reason; a test compares them). They always carry a value
 # that the engine's number reader accepts.
 STORE_NUMERIC_FILTER_OPERATORS = ("greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal")
+# The two directions of a saved sort_rows step (v90): the exact spellings the engine's step validator accepts.
+STORE_SORT_DIRECTIONS = ("asc", "desc")
 # The largest count of a Keep top rows or Remove top rows step: the store's row limit (a local copy for the same
 # import-cycle reason; a test compares it with pq_plan.STORE_MAX_ROWS).
 STORE_DERIVED_MAX_STEP_COUNT = 1_000_000
@@ -563,6 +567,10 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
                     raise fail(
                         f"need derived step {position} value to be a number for the operator {step['operator']}."
                     ) from None
+        if op == "sort_rows" and step["direction"] not in STORE_SORT_DIRECTIONS:
+            raise fail(
+                f"need derived step {position} direction to be one of {' or '.join(STORE_SORT_DIRECTIONS)}."
+            )
         for field in ("value", "replacement"):
             if field in step:
                 if not isinstance(step[field], str):
@@ -766,6 +774,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v87_to_v88(value)
         elif version == 88:
             value = _migrate_v88_to_v89(value)
+        elif version == 89:
+            value = _migrate_v89_to_v90(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -2580,6 +2590,18 @@ def _migrate_v88_to_v89(value: dict[str, Any]) -> dict[str, Any]:
     """
     migrated = deepcopy(value)
     migrated["format_version"] = 89
+    return migrated
+
+
+def _migrate_v89_to_v90(value: dict[str, Any]) -> dict[str, Any]:
+    """Format v90 lets a derived record list sort_rows steps (a column and the direction "asc" or "desc").
+
+    Nothing existing changes: every v89 record is still valid, so only the version moves. The bump exists so that an
+    older build, which refuses this step, refuses a newer file with UnsupportedProjectVersion instead of falling
+    back to the previous backup copy.
+    """
+    migrated = deepcopy(value)
+    migrated["format_version"] = 90
     return migrated
 
 
