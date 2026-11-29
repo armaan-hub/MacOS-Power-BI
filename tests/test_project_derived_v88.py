@@ -51,8 +51,8 @@ def _step_refused(step: dict[str, Any], fragment: str) -> None:
 
 
 def test_the_project_format_is_88() -> None:
-    assert FORMAT_VERSION == 90
-    assert new_project()["format_version"] == 90
+    assert FORMAT_VERSION == 91
+    assert new_project()["format_version"] == 91
 
 
 @pytest.mark.parametrize("op", VALUE_OPS)
@@ -94,8 +94,10 @@ def test_the_local_tables_match_the_plan_and_the_engine() -> None:
 
     assert STORE_TEXT_FILTER_OPERATORS == pq_plan.TEXT_FILTER_OPERATORS
     assert len(STORE_TEXT_FILTER_OPERATORS) == 12
+    # (v91: the two date operators without a value, is_earliest and is_latest, join the four text ones)
     assert STORE_FILTER_OPERATORS_WITHOUT_VALUE == (
-        set(pq_plan.TEXT_FILTER_OPERATORS) & transformations.FILTER_OPERATORS_WITHOUT_VALUE
+        (set(pq_plan.TEXT_FILTER_OPERATORS) | set(pq_plan.DATE_FILTER_OPERATORS))
+        & transformations.FILTER_OPERATORS_WITHOUT_VALUE
     )
     assert set(STORE_DERIVED_STEP_FIELDS) == pq_plan._SUPPORTED_OPS
     for op in VALUE_OPS:
@@ -137,7 +139,7 @@ def test_rule_remove_duplicates_allows_only_columns_as_an_extra_key() -> None:
     _step_refused({"op": "remove_blank_rows", "columns": ["Region"]}, "missing or unsupported fields for remove_blank_rows")
 
 
-@pytest.mark.parametrize("operator", ("date_before", "is_earliest", "Equals", "", "nope"))
+@pytest.mark.parametrize("operator", ("Equals", "", "nope", "Is_Earliest", "date-before"))  # v91: the six date operators are valid
 def test_rule_filter_operator_must_be_a_text_operator(operator: str) -> None:
     step = {"op": "filter_rows", "column": "Region", "operator": operator, "value": ""}
     _step_refused(step, "operator to be one of the text filter operators")
@@ -233,7 +235,7 @@ def test_a_v87_project_walks_to_v88_with_only_the_version_changed() -> None:
     document = _document(_store(_derived()), version=87)
     before = copy.deepcopy(document)
     migrated = _accepted(document)
-    assert migrated["format_version"] == 90
+    assert migrated["format_version"] == 91
     expected = copy.deepcopy(before)
     expected["format_version"] = 88
     assert migrated == _accepted(expected)
@@ -245,7 +247,7 @@ def test_a_project_saved_by_this_build_with_value_steps_reopens_in_this_build(tm
     path = tmp_path / "values.aproj"
     save_project(path, _with(steps))
     on_disk = json.loads(path.read_text(encoding="utf-8"))
-    assert on_disk["format_version"] == 90
+    assert on_disk["format_version"] == 91
     loaded, recovered = load_project(path)
     assert recovered is False
     assert loaded["data_sources"][0]["store"]["derived"]["steps"] == steps

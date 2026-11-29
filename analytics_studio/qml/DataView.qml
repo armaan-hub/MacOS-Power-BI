@@ -274,6 +274,9 @@ Item {
                                                          && filterRowsOperatorBox.currentIndex >= 0
                                                          ? operatorChoices[filterRowsOperatorBox.currentIndex] : null
                     readonly property bool takesValue: currentChoice === null || currentChoice.takesValue
+                    // The value hint of the current operator's group: the date operators show the accepted forms.
+                    readonly property string valueHint: currentChoice !== null && currentChoice.group === "date"
+                                                        ? "yyyy-mm-dd or yyyy-mm-dd hh:mm[:ss]" : "Value"
                     property real overlayWidth: Overlay.overlay ? Overlay.overlay.width : root.width
                     parent: Overlay.overlay
                     anchors.centerIn: Overlay.overlay
@@ -340,7 +343,7 @@ Item {
                             textRole: "label"
                             Accessible.name: "Filter operator"
                             onActivated: dataFilterRowsDialog.refusalText = ""
-                            // The first operator of the second group (the number comparisons) has a divider above it.
+                            // The first operator of the second and third group (the number comparisons, the dates) has a divider above it.
                             delegate: ItemDelegate {
                                 required property var modelData
                                 required property int index
@@ -363,7 +366,7 @@ Item {
                             objectName: "dataViewFilterRowsValue"
                             Layout.fillWidth: true
                             visible: dataFilterRowsDialog.takesValue
-                            placeholderText: "Value"
+                            placeholderText: dataFilterRowsDialog.valueHint
                             Accessible.name: "Filter value"
                             onAccepted: dataFilterRowsDialog.submit()
                             onTextEdited: dataFilterRowsDialog.refusalText = ""

@@ -82,13 +82,16 @@ def test_the_operator_list_is_the_plans_twelve_operators_in_order_with_plain_lab
     controller, _sid = make_controller(tmp_path, HEADERS_V, ROWS_V)
     window = Window(controller)
     try:
-        # The list is the plan's text operators, then its numeric operators as a second group (E2a-2 S2).
-        operators = list(pq_plan.TEXT_FILTER_OPERATORS) + list(pq_plan.NUMERIC_FILTER_OPERATORS)
-        labels = LABELS + ["is greater than", "is greater than or equal to", "is less than", "is less than or equal to"]
+        # The list is the plan's text operators, then its numeric operators as a second group (E2a-2 S2), then its
+        # date operators as a third group (E2a-2 S5b).
+        operators = (list(pq_plan.TEXT_FILTER_OPERATORS) + list(pq_plan.NUMERIC_FILTER_OPERATORS)
+                     + list(pq_plan.DATE_FILTER_OPERATORS))
+        labels = LABELS + ["is greater than", "is greater than or equal to", "is less than", "is less than or equal to",
+                           "is before", "is after", "is on or after", "is on or before", "is earliest", "is latest"]
         choices = [dict(c) for c in controller.storeFilterOperators()]
         assert [c["name"] for c in choices] == operators
         assert [c["label"] for c in choices] == labels
-        assert [c["name"] for c in choices if not c["takesValue"]] == NO_VALUE
+        assert [c["name"] for c in choices if not c["takesValue"]] == NO_VALUE + ["is_earliest", "is_latest"]
         _open_filter(window, 0)
         shown = in_item(window, "dataViewFilterRowsOperator",
                         "(function() { const r = []; for (let i = 0; i < count; i++) r.push(textAt(i)); return r })()")

@@ -214,7 +214,7 @@ def test_a_sort_survives_save_close_reopen_and_is_not_replayed(tmp_path: Path, c
         project_path = tmp_path / "p.npa"
         assert controller._save_to(project_path) is True
         saved = json.loads(project_path.read_text(encoding="utf-8"))
-        assert saved["format_version"] == 90
+        assert saved["format_version"] == 91
         assert saved["data_sources"][0]["store"]["derived"]["steps"] == [sort(column, direction)]
         loaded, recovered = load_project(project_path)
         assert recovered is False and validate_project(loaded)

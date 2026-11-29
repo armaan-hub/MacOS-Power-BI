@@ -89,17 +89,17 @@ def test_the_operator_list_is_the_plans_text_operators_then_its_numeric_operator
     window = Window(controller)
     try:
         choices = [dict(c) for c in controller.storeFilterOperators()]
-        assert len(choices) == 16
-        assert [c["name"] for c in choices] == list(pq_plan.TEXT_FILTER_OPERATORS) + list(pq_plan.NUMERIC_FILTER_OPERATORS)
-        assert [c["label"] for c in choices] == ALL_LABELS
-        assert [c["name"] for c in choices if not c["takesValue"]] == NO_VALUE
-        assert [c["group"] for c in choices] == ["text"] * 12 + ["number"] * 4
-        assert [i for i, c in enumerate(choices) if c["startsGroup"]] == [12]
+        assert len(choices) == 22  # S5b: the six date operators are a third group
+        assert [c["name"] for c in choices][:16] == list(pq_plan.TEXT_FILTER_OPERATORS) + list(pq_plan.NUMERIC_FILTER_OPERATORS)
+        assert [c["label"] for c in choices][:16] == ALL_LABELS
+        assert [c["name"] for c in choices if not c["takesValue"]] == NO_VALUE + ["is_earliest", "is_latest"]
+        assert [c["group"] for c in choices] == ["text"] * 12 + ["number"] * 4 + ["date"] * 6
+        assert [i for i, c in enumerate(choices) if c["startsGroup"]] == [12, 16]
         _open_filter(window, NAME)
         shown = in_item(window, "dataViewFilterRowsOperator",
                         "(function() { const r = []; for (let i = 0; i < count; i++) r.push(textAt(i)); return r })()")
-        assert list(shown) == ALL_LABELS
-        assert [dict(c)["name"] for c in child(window, "dataViewFilterRowsDialog").property("operatorChoices")] == ALL_OPERATORS
+        assert list(shown)[:16] == ALL_LABELS and len(list(shown)) == 22
+        assert [dict(c)["name"] for c in child(window, "dataViewFilterRowsDialog").property("operatorChoices")][:16] == ALL_OPERATORS
     finally:
         finish(window, controller)
 
@@ -124,7 +124,7 @@ def test_the_numeric_group_is_set_apart_by_a_divider_above_its_first_entry(tmp_p
             }
             popup.close()
             return dividers })()""")
-        assert list(shown) == [12], f"the divider must show above entry 12 only, got {list(shown)}"
+        assert list(shown) == [12, 16], f"the divider must show above entries 12 and 16 only, got {list(shown)}"
     finally:
         finish(window, controller)
 

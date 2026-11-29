@@ -113,13 +113,45 @@ def test_a_busy_store_refuses_a_numeric_filter(tmp_path: Path, operator: str) ->
         controller._close_project_store()
 
 
-def test_date_operators_are_still_refused_by_name_before_any_job(tmp_path: Path) -> None:
-    controller, sid = _make(tmp_path)
+# column v is date-typed here (a text-typed column is refused for a date filter by the engine's type rule)
+DATE_ROWS = [["r1", "2026-01-01", "1"], ["r2", "2026-01-02", "2"], ["r3", "2026-01-03", "3"]]
+
+
+@pytest.mark.parametrize("operator", ["date_before", "date_after", "date_on_or_after", "date_on_or_before"])
+def test_date_operators_are_accepted_by_the_pre_check_and_start_a_job_but_a_bad_value_is_refused_before_any_job(
+    tmp_path: Path, operator: str
+) -> None:
+    # S5b: the six date operators are no longer refused by name; a valid value starts a job, an invalid one is refused
+    # by the engine's own text before any job (the dialog keeps that text).
+    controller, sid = _make(tmp_path, DATE_ROWS)
     try:
         before = snapshot(controller)
-        assert controller.filterStoreRows(sid, "v", "date_before", "2026-01-01") is False
-        assert controller.statusMessage == "Filter operator 'date_before' needs a typed column; coming later"
+        for bad in ("abc", "", "2026-1-5"):
+            assert controller.filterStoreRows(sid, "v", operator, bad) is False
+            assert controller.statusMessage == "Transformation step 1 needs a valid date (yyyy-mm-dd) or datetime value."
+            assert controller._large_import_job is None
         assert_unchanged(controller, before)
+        assert controller.filterStoreRows(sid, "v", operator, "2026-01-01") is True, controller.statusMessage
+        assert controller._large_import_job is not None, "a job started"
+        wait_for_job(controller)
+    finally:
+        controller._close_project_store()
+
+
+@pytest.mark.parametrize("operator", ["is_earliest", "is_latest"])
+def test_earliest_and_latest_start_a_job_without_a_value_and_refuse_a_value_before_any_job(
+    tmp_path: Path, operator: str
+) -> None:
+    controller, sid = _make(tmp_path, DATE_ROWS)
+    try:
+        before = snapshot(controller)
+        assert controller.filterStoreRows(sid, "v", operator, "2026-01-01") is False
+        assert controller.statusMessage == "Transformation step 1 does not use a comparison value for this filter."
+        assert controller._large_import_job is None
+        assert_unchanged(controller, before)
+        assert controller.filterStoreRows(sid, "v", operator, "") is True, controller.statusMessage
+        assert controller._large_import_job is not None, "a job started"
+        wait_for_job(controller)
     finally:
         controller._close_project_store()
 

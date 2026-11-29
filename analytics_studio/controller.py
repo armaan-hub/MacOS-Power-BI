@@ -10589,6 +10589,8 @@ class StudioController(QObject):
         "is_null": "is null", "is_not_null": "is not null",
         "greater_than": "is greater than", "greater_than_or_equal": "is greater than or equal to",
         "less_than": "is less than", "less_than_or_equal": "is less than or equal to",
+        "date_before": "is before", "date_after": "is after", "date_on_or_after": "is on or after",
+        "date_on_or_before": "is on or before", "is_earliest": "is earliest", "is_latest": "is latest",
     }
 
     @Property(bool, notify=stateChanged)
@@ -10723,7 +10725,7 @@ class StudioController(QObject):
         elif column not in headers:
             return None, None, f"Column {column!r} does not exist."
         elif kind in ("filter_rows", "trim_text", "clean_text", "replace_value", "sort_rows"):
-            type_refusal = self._store_value_step_type_refusal(kind, column, candidate, operator)
+            type_refusal = self._store_value_step_type_refusal(kind, column, candidate, operator, value)
             if type_refusal:
                 return None, None, type_refusal
             if kind == "sort_rows":
@@ -10816,7 +10818,7 @@ class StudioController(QObject):
         return text if len(text) <= cls._LABEL_VALUE_LIMIT else text[: cls._LABEL_VALUE_LIMIT] + "\u2026"
 
     def _store_value_step_type_refusal(
-        self, kind: str, column: str, candidate: Any, operator: str | None = None
+        self, kind: str, column: str, candidate: Any, operator: str | None = None, value: str | None = None
     ) -> str:
         """The refusal text of a value step that is not safe on this column's model type, or "".
 
@@ -10825,10 +10827,29 @@ class StudioController(QObject):
         by name for now, because the result can change the type the column would be read as. Filter rows keeps every type;
         its value-comparing text operators are refused by name on a column that is not text (is_blank, is_not_blank,
         is_null and is_not_null do not depend on the type and stay allowed); the four numeric operators are allowed
-        on every type.
+        on every type; the six date operators follow the engine's own type rule (a text-typed column is refused with
+        the engine's text, a number or date column passes).
         """
         if kind == "filter_rows":
-            from analytics_studio.store.pq_plan import NUMERIC_FILTER_OPERATORS
+            from analytics_studio.store.pq_plan import DATE_FILTER_OPERATORS, NUMERIC_FILTER_OPERATORS
+
+            if operator in DATE_FILTER_OPERATORS:
+                # The engine refuses a date filter on a column it knows as text, in its own type walk (which runs after
+                # the step's own validation, so a bad value shows the engine's value text first). Same function, same
+                # text, on the store table's model type.
+                from analytics_studio import transformations as engine
+
+                step = {"op": "filter_rows", "column": column, "operator": str(operator),
+                        "value": str(value if value is not None else "")}
+                try:
+                    # (the small-table path calls it with the table's headers and column types, as here)
+                    engine.column_types_after_steps(
+                        [str(h) for h in candidate.headers], [step],
+                        initial_types={str(h): str(t) for h, t in candidate.model_types.items()},
+                    )
+                except engine.TransformationError as exc:
+                    return str(exc)
+                return ""
 
             if operator in NUMERIC_FILTER_OPERATORS:
                 # The four numeric comparisons are allowed on every model type, text included: the engine decides
@@ -10967,13 +10988,19 @@ class StudioController(QObject):
     @Slot(result="QVariantList")
     def storeFilterOperators(self) -> list[dict[str, Any]]:  # noqa: N802
         """The operators of Filter rows in menu order: the twelve text operators, then the four numeric ones as a second
-        group. Each entry: engine name, plain label, whether a value is typed, its group and whether it starts a group
+        group, then the six date ones as a third. Each entry: engine name, plain label, whether a value is typed, its group and whether it starts a group
         after the first (the dialog draws a divider there)."""
         from analytics_studio.project import STORE_FILTER_OPERATORS_WITHOUT_VALUE
-        from analytics_studio.store.pq_plan import NUMERIC_FILTER_OPERATORS, TEXT_FILTER_OPERATORS
+        from analytics_studio.store.pq_plan import (
+            DATE_FILTER_OPERATORS,
+            NUMERIC_FILTER_OPERATORS,
+            TEXT_FILTER_OPERATORS,
+        )
 
         entries: list[dict[str, Any]] = []
-        for group, names in (("text", TEXT_FILTER_OPERATORS), ("number", NUMERIC_FILTER_OPERATORS)):
+        for group, names in (
+            ("text", TEXT_FILTER_OPERATORS), ("number", NUMERIC_FILTER_OPERATORS), ("date", DATE_FILTER_OPERATORS)
+        ):
             for position, name in enumerate(names):
                 entries.append({
                     "name": name,
@@ -11137,10 +11164,15 @@ class StudioController(QObject):
                 plan_step, previous_table, headers, step, row_count=store.row_count(previous_table)
             )
             if isinstance(plan, PlanNeedsFacts):
-                # A numeric filter: read the facts of the PREVIOUS table (immutable, the table the new one is built
-                # from, under this job's lease), then plan again. Facts are never stored in the step.
+                # A numeric or date filter, or a sort: read the facts of the PREVIOUS table (immutable, the table the
+                # new one is built from, under this job's lease), then plan again. Facts are never stored in the step.
                 report(texts["progress"])
-                facts = self._read_numeric_facts(store, cancel, plan)
+                if plan.kind == "date_column":
+                    facts = self._read_date_facts(store, cancel, plan)
+                elif plan.kind == "numeric_column":
+                    facts = self._read_numeric_facts(store, cancel, plan)
+                else:
+                    raise StoreError(f"The store does not know the column facts {plan.kind!r}. The table was not changed.")
                 plan = plan_step(previous_table, headers, step, facts=facts)
             if isinstance(plan, PlanRefusal):
                 # Reaches the user through the failed signal (the status line); no table exists yet.
@@ -11288,6 +11320,49 @@ class StudioController(QObject):
         try:
             counts = store.execute(query.counts_sql)
             return query.read(counts, odd_cells, run_cap=pq_facts.RUN_CAP)
+        except ImportCancelledError:
+            raise
+        except Exception as exc:
+            if cancel.is_set():
+                raise ImportCancelledError("Operation canceled.") from exc
+            raise
+        finally:
+            stop.set()
+            watcher.join(5)
+
+    @staticmethod
+    def _read_date_facts(store: Any, cancel: Any, needs: Any) -> Any:
+        """Run the date facts queries of a date filter on the table ``needs`` names (worker thread, under the job's
+        lease): the three counts, then the unusual cells in ``__rn`` order with ``LIMIT cap + 1``.
+
+        Same watcher as the numeric facts (``store.execute`` has no cancel of its own). The cancel flag is also given to
+        the reader, which checks it before every cell, so a long loop over many unusual cells stops too. A query or
+        loop that stops because of the flag, or any error once it is set, is a cancel.
+        """
+        from analytics_studio.file_import import ImportCancelledError
+        from analytics_studio.store import pq_facts
+
+        if cancel.is_set():
+            raise ImportCancelledError("Operation canceled.")
+        query = pq_facts.date_facts_query(needs.table, needs.column)
+        stop = threading.Event()
+
+        def watch() -> None:
+            while not stop.is_set():
+                if cancel.is_set():
+                    store.interrupt()
+                    break
+                stop.wait(0.01)
+
+        def odd_cells() -> Any:
+            # The reader never looks past DATE_RUN_CAP + 1 of these cells, so the query asks for no more.
+            return store.execute(f"{query.odd_sql} LIMIT {pq_facts.DATE_RUN_CAP + 1}")
+
+        watcher = threading.Thread(target=watch, name="facts-cancel-watch", daemon=True)
+        watcher.start()
+        try:
+            counts = store.execute(query.counts_sql)
+            return query.read(counts, odd_cells, run_cap=pq_facts.DATE_RUN_CAP, cancel=cancel)
         except ImportCancelledError:
             raise
         except Exception as exc:
@@ -11535,7 +11610,9 @@ class StudioController(QObject):
         elif kind == "filter_rows":
             wanted = result["step"]
             phrase = self._FILTER_PHRASES[wanted["operator"]]
-            no_value = wanted["operator"] in ("is_blank", "is_not_blank", "is_null", "is_not_null")
+            from analytics_studio.project import STORE_FILTER_OPERATORS_WITHOUT_VALUE
+
+            no_value = wanted["operator"] in STORE_FILTER_OPERATORS_WITHOUT_VALUE
             shown = phrase if no_value else f"{phrase} {self._label_text(wanted['value'])!r}"
             step_text = f"Filtered rows where {wanted['column']!r} {shown}"
         elif kind == "sort_rows":
