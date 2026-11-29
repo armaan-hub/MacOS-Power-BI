@@ -1992,6 +1992,41 @@ class CsvTableModel(QAbstractTableModel):
 from analytics_studio.large_table_error import LargeTableError
 
 
+class _StoreUndoRecord:
+    """What "Undo last step" needs for one store table: the state just before its last step and a copy of the project
+    just after it (so a later change to the project is seen and named). ``saved`` turns the record into a tombstone:
+    after a save the earlier table is reclaimable, so every field that held state is released."""
+
+    def __init__(self, **fields: Any) -> None:
+        self.source_id: str = ""
+        self.step_text: str = ""
+        self.previous_table: str = ""
+        self.tables_to_drop: list[str] = []
+        self.before_project: dict[str, Any] | None = None
+        self.before_candidate: Any = None
+        self.before_headers: list[str] = []
+        self.before_dirty: bool = False
+        self.grid_view: tuple[int, Any, Any] | None = None
+        self.after_project: dict[str, Any] | None = None
+        self.after_candidate: Any = None
+        self.saves: int = 0
+        self.run_length: int = 1
+        self.first_step: bool = False  # the table before the step is the raw table (no earlier step); kept after release
+        self.saved: bool = False
+        for name, value in fields.items():
+            setattr(self, name, value)
+
+    def release(self) -> None:
+        """Become a tombstone: keep the step text and the saved mark, drop everything that held project or table state."""
+        self.saved = True
+        self.before_project = None
+        self.before_candidate = None
+        self.after_project = None
+        self.after_candidate = None
+        self.grid_view = None
+        self.tables_to_drop = []
+
+
 class StudioController(QObject):
     """Owns application state and exposes deliberate, synchronous QML APIs."""
 
@@ -2001,6 +2036,7 @@ class StudioController(QObject):
     activeSourceReady = Signal()
     reportBusyChanged = Signal(bool)
     storeRequestsIdle = Signal()  # large-table requests: the last pending one was delivered (tests, QML)
+    storeUndoChanged = Signal()  # whether "Undo last step" is available for the open large-data table changed
 
     # Large-table cards, visuals and the preview calculate on a background thread (Stage C3b). False keeps the
     # synchronous reader path (the one lists and validation still use); only tests switch it.
@@ -2124,6 +2160,10 @@ class StudioController(QObject):
         self._large_import_is_reload: bool = False
         self._store_column_ctx: dict[str, Any] | None = None  # the Remove column job in flight (it shares the _large_import_* fields)
         self._store_last_move: tuple[str, str, str] | None = None  # (source id, table, column) of the move that made the table
+        self._store_undo: dict[str, _StoreUndoRecord] = {}  # per store source: the one step "Undo last step" can take back
+        self._store_save_count = 0  # counts the saves of this window; an undo record made before a save is dead
+        self._store_undo_shown: tuple[bool, str] = (False, "")
+        self.stateChanged.connect(lambda: self._sync_store_undo_signal())  # a lambda: a bound method would become a Qt slot
         self._app_data_dir: str | None = app_data_dir
         no_reap = os.environ.get("ANALYTICS_STUDIO_NO_REAP", "").strip().lower() in ("1", "true", "yes")
         if app_data_dir is not None or not no_reap:
@@ -2172,6 +2212,7 @@ class StudioController(QObject):
 
     def _close_project_store(self) -> None:
         self._store_last_move = None
+        self._clear_store_undo()
         self._close_store_requests()  # first: no query may run while the store closes
         if self._project_store is not None:
             store = self._project_store
@@ -8753,6 +8794,7 @@ class StudioController(QObject):
             self._close_project_store()
 
         self._formula_bar.reset()
+        self._clear_store_undo()  # the opened project is a different document: nothing of this window can be undone
         self._project = candidate
         self._project_path = path
         self._recovered_from_backup = recovered
@@ -9689,18 +9731,20 @@ class StudioController(QObject):
         self,
         project_store: "ProjectStore",
         table_name: str,
-    ) -> None:
-        """Drop an orphan table from the ProjectStore on commit failure."""
+    ) -> bool:
+        """Drop an orphan table from the ProjectStore on commit failure. Returns False when the table was left behind."""
         try:
             if project_store.closed or project_store.busy:
                 logger.warning(
                     "Project store is closed or busy; leaving orphan table %s for next open cleanup",
                     table_name,
                 )
-                return
+                return False
             project_store.call(lambda s: s.drop_table(table_name))
         except Exception as exc:
             logger.warning("Could not drop orphan table %s: %s", table_name, exc)
+            return False
+        return True
 
     def _commit_store_import(
         self,
@@ -10311,6 +10355,7 @@ class StudioController(QObject):
             self._set_status(failed_text)
             return False
 
+        self._clear_store_undo(source_id)  # a reload starts the table over: there is no earlier step to take back
         self._reset_silent_refusal_notice()
         self.stateChanged.emit()
         self._set_status(
@@ -11056,26 +11101,440 @@ class StudioController(QObject):
 
         self._store_last_move = (source_id, result["table"], column) if kind == "reorder_columns" else None
         self._reset_silent_refusal_notice()
-        self.stateChanged.emit()
         shape = f"{self._counted(len(result['headers']), 'column')}, {self._counted(result['row_count'], 'row')}."
         if kind == "remove_column":
-            message = f"Removed column {column!r}: {shape}"
+            step_text = f"Removed column {column!r}"
         elif kind == "rename_column":
-            message = f"Renamed column {column!r} to {result['new_name']!r}: {shape}"
+            step_text = f"Renamed column {column!r} to {result['new_name']!r}"
         elif kind == "duplicate_column":
-            message = f"Duplicated column {column!r} as {result['new_name']!r}: {shape}"
+            step_text = f"Duplicated column {column!r} as {result['new_name']!r}"
         elif kind == "reorder_columns":
-            message = f"Moved column {column!r} {result['direction']}: {shape}"
+            step_text = f"Moved column {column!r} {result['direction']}"
         elif kind == "keep_columns":
             kept_count = len(result["headers"])
-            message = f"Kept {self._counted(kept_count, 'column')}, removed {len(removed_columns)}: {shape}"
+            step_text = f"Kept {self._counted(kept_count, 'column')}, removed {len(removed_columns)}"
         elif kind == "keep_top_rows":
-            message = f"Kept the top {self._counted(result['step']['count'], 'row')}: {shape}"
+            step_text = f"Kept the top {self._counted(result['step']['count'], 'row')}"
         else:
-            message = f"Removed the top {self._counted(result['step']['count'], 'row')}: {shape}"
+            step_text = f"Removed the top {self._counted(result['step']['count'], 'row')}"
+        message = f"{step_text}: {shape}"
+        undo_note = self._remember_store_undo(
+            result,
+            step_text=step_text,
+            before_project=old_project,
+            before_candidate=old_candidate,
+            before_headers=old_headers_live,
+            before_dirty=old_dirty,
+            grid_view=grid_view,
+            after_project=next_project,
+            after_candidate=new_candidate,
+        )
+        if undo_note:
+            message = f"{message} {undo_note}"
+        self.stateChanged.emit()
         if cleared:
             message = f"{message} {' '.join(cleared)}"
         self._set_status(message)
+        self.activeSourceReady.emit()
+        return True
+
+    # ---------------------------------------------------------------- undo of the last store step (same session)
+
+    _UNDO_COMMAND = "Undo last step"
+
+    def _remember_store_undo(self, result: dict[str, Any], *, step_text: str, before_project: dict[str, Any],
+                             before_candidate: Any, before_headers: list[str], before_dirty: bool,
+                             grid_view: tuple[int, Any, Any] | None, after_project: dict[str, Any],
+                             after_candidate: Any) -> str:
+        """Keep the one undo record of the step that was just committed. Returns a note for the status text (may be "").
+
+        A move that replaced the move before it (the run of consecutive moves) keeps the record of the FIRST move of
+        the run, so one undo goes back to before the run; the tables of the run are all dropped by that undo.
+        """
+        source_id = str(result["source_id"])
+        existing = self._store_undo.get(source_id)
+        before_source = next(
+            (d for d in before_project.get("data_sources", []) if isinstance(d, dict) and d.get("id") == source_id), {}
+        )
+        first_step = not (isinstance(before_source.get("store"), dict) and before_source["store"].get("derived"))
+        if (
+            result.get("collapse")
+            and existing is not None
+            and not existing.saved
+            and existing.saves == self._store_save_count
+            and existing.after_candidate is before_candidate
+            # Nothing else in the project changed between the two moves; otherwise the undo of the run would also
+            # undo that work (it restores the project from before the FIRST move), so the second move starts its own record.
+            and self._project_fingerprint_difference(existing.after_project, before_project) is None
+        ):
+            existing.after_project = deepcopy(after_project)
+            existing.after_candidate = after_candidate
+            existing.tables_to_drop.append(str(result["table"]))
+            existing.run_length += 1
+            existing.step_text = f"Moved column {result['column']!r} ({existing.run_length} moves in a row)"
+            note = "Undo last step goes back to before the first of these moves."
+        else:
+            self._store_undo[source_id] = _StoreUndoRecord(
+                source_id=source_id,
+                step_text=step_text,
+                previous_table=str(result["previous_table"]),
+                tables_to_drop=[str(result["table"])],
+                before_project=deepcopy(before_project),
+                before_candidate=before_candidate,
+                before_headers=list(before_headers),
+                before_dirty=bool(before_dirty),
+                grid_view=grid_view,
+                after_project=deepcopy(after_project),
+                after_candidate=after_candidate,
+                saves=self._store_save_count,
+                first_step=first_step,
+            )
+            note = ""
+        self._sync_store_undo_signal()
+        return note
+
+    def _clear_store_undo(self, source_id: str | None = None) -> None:
+        """Forget the undo record of one source (or of every source): the earlier table is no longer held for undo."""
+        if source_id is None:
+            self._store_undo.clear()
+        else:
+            self._store_undo.pop(str(source_id), None)
+        self._sync_store_undo_signal()
+
+    def _release_store_undo_after_save(self) -> None:
+        """A save happened: the earlier tables are reclaimed, so every record becomes a tombstone that refuses by name."""
+        self._store_save_count += 1
+        for record in self._store_undo.values():
+            record.release()
+        self._sync_store_undo_signal()
+
+    def _store_undo_state(self) -> tuple[bool, str]:
+        """(an undo is available for the open table, the step it takes back). Cheap: no project comparison, no store call."""
+        candidate = self._active_store_candidate
+        if getattr(candidate, "kind", "") != "csv":
+            return False, ""
+        record = self._store_undo.get(str(candidate.source_id))
+        if (
+            record is None
+            or record.saved
+            or record.saves != self._store_save_count
+            or record.after_candidate is not candidate
+        ):
+            return False, ""
+        return True, record.step_text
+
+    def _sync_store_undo_signal(self) -> None:
+        state = self._store_undo_state()
+        if state != self._store_undo_shown:
+            self._store_undo_shown = state
+            self.storeUndoChanged.emit()
+
+    @Property(bool, notify=storeUndoChanged)
+    def canUndoStoreStep(self) -> bool:  # noqa: N802
+        """True when the open large-data table has a step that "Undo last step" can take back (the grid menu shows the item)."""
+        return self._store_undo_state()[0]
+
+    @Property(str, notify=storeUndoChanged)
+    def undoStoreStepLabel(self) -> str:  # noqa: N802
+        """The grid menu text of the undo item: it names the step it takes back."""
+        available, step_text = self._store_undo_state()
+        return f"Undo last step: {step_text}" if available else self._UNDO_COMMAND
+
+    @staticmethod
+    def _first_project_difference(expected: Any, actual: Any, path: str = "") -> str | None:
+        """The path of the first place where two project documents differ (None when they are equal)."""
+        if isinstance(expected, dict) and isinstance(actual, dict):
+            for key in sorted({*expected, *actual}, key=str):
+                here = f"{path}.{key}" if path else str(key)
+                if key not in expected or key not in actual:
+                    return here
+                found = StudioController._first_project_difference(expected[key], actual[key], here)
+                if found is not None:
+                    return found
+            return None
+        if isinstance(expected, list) and isinstance(actual, list):
+            for position in range(min(len(expected), len(actual))):
+                found = StudioController._first_project_difference(expected[position], actual[position], f"{path}[{position}]")
+                if found is not None:
+                    return found
+            return path or "project" if len(expected) != len(actual) else None
+        return None if expected == actual else (path or "project")
+
+    @classmethod
+    def _project_fingerprint_difference(cls, expected: Any, actual: Any) -> str | None:
+        """Like ``_first_project_difference`` for the undo check, but the page the user looks at is not part of the project
+        state an undo protects: switching pages must neither block an undo nor be taken back by it."""
+
+        def without_page(project: Any) -> Any:
+            report = project.get("report") if isinstance(project, dict) else None
+            if isinstance(report, dict) and "active_page_id" in report:
+                return {**project, "report": {k: v for k, v in report.items() if k != "active_page_id"}}
+            return project
+
+        return cls._first_project_difference(without_page(expected), without_page(actual))
+
+    def _store_undo_refusal(self, source_ref: str) -> tuple[_StoreUndoRecord | None, str]:
+        """Return (the undo record, "") when the undo may run, else (None, the refusal text)."""
+        from analytics_studio.store.base import StoreError
+
+        command = self._UNDO_COMMAND
+        sources = [s for s in self._project.get("data_sources", []) if isinstance(s, dict)]
+        source = next((s for s in sources if s.get("id") == source_ref), None)
+        if source is None:
+            source = next((s for s in sources if isinstance(s.get("store"), dict) and s["store"].get("table") == source_ref), None)
+        if source is None:
+            table = next(
+                (t for t in self._project.get("model", {}).get("tables", [])
+                 if isinstance(t, dict) and (t.get("name") == source_ref or t.get("id") == source_ref)),
+                None,
+            )
+            if table is not None:
+                source = next((s for s in sources if s.get("id") in (table.get("source_id"), table.get("id"))), None)
+        if source is None:
+            return None, "The table was not found."
+        store_record = source.get("store")
+        if not isinstance(store_record, dict):
+            return None, f"{command} is available only for large-data tables imported from CSV."
+        if source.get("kind") == "parquet" or store_record.get("source_arrow_types"):
+            return None, f"{command} is not available for Parquet tables."
+        if source.get("kind") != "csv":
+            return None, f"{command} is available only for large-data tables imported from CSV."
+        source_id = str(source["id"])
+        candidate = self._active_store_candidate
+        if (
+            candidate is None
+            or candidate.source_id != source_id
+            or self._loaded_candidates.get(source_id) is not candidate
+        ):
+            return None, "Open the large-data table first."
+        project_store = self._project_store
+        if (
+            self._large_import_job is not None
+            or project_store is None
+            or project_store.closed
+            or project_store.busy
+        ):
+            return None, "The large-data store is busy. Try again in a moment."
+        record = self._store_undo.get(source_id)
+        if record is None:
+            return None, "There is no step to undo."
+        if record.saved or record.saves != self._store_save_count:
+            if record.first_step:
+                return None, (
+                    "Cannot undo the last step: the project was saved after it. The table before it still exists, "
+                    "but undo works only until the next save. Importing the table again starts over and clears all steps."
+                )
+            return None, (
+                "Cannot undo the last step: the project was saved after it, and a save can remove the table before it. "
+                "Importing the table again starts over and clears all steps."
+            )
+        assert record.before_candidate is not None and record.after_project is not None
+        try:
+            previous_exists = project_store.call(lambda s: s.has_table(record.previous_table))
+        except StoreError:
+            return None, "The large-data store is busy. Try again in a moment."
+        if not previous_exists:
+            return None, (
+                f"Cannot undo the last step: the table before it ({record.previous_table}) is no longer in the store."
+            )
+        difference = self._project_fingerprint_difference(record.after_project, self._project)
+        if difference is not None or record.after_candidate is not candidate:
+            return None, (
+                f"Cannot undo the last step: the project changed after it (first change: {difference or 'the open table'}). "
+                "Undo works only while nothing else in the project has changed."
+            )
+        return record, ""
+
+    @Slot(str, result=bool)
+    def undoLastStoreStep(self, source_ref: str) -> bool:  # noqa: N802
+        """Take back the last step of a store-backed CSV table (same session, before the next save, one level)."""
+        from analytics_studio.store.base import StoreError
+
+        record, refusal = self._store_undo_refusal(str(source_ref))
+        if record is None:
+            self._set_status(refusal)
+            return False
+        project_store = self._project_store
+        assert project_store is not None
+        self._cancel_store_requests_for_job()  # a read lease would make the validation refuse; the report is refreshed below
+        done = False
+        restore: Any = None
+        try:
+            with project_store.commit_pending():
+                project_store.request_cancel_readers()
+                if not project_store.wait_for_readers(self._STORE_COLUMN_WAIT_S):
+                    self._set_status("The large-data store is busy. Try again in a moment.")
+                else:
+                    restore = self._apply_store_undo(record, project_store)
+            if restore is not None:
+                # Readers may run again here: the cards and visuals ask the restored table.
+                done = self._finish_store_undo(record, project_store, restore)
+        except StoreError as exc:
+            self._set_status(f"Could not undo the last step: {exc}")
+            done = False
+        self._refresh_store_after_job()
+        return done
+
+    @Slot(result=bool)
+    def undoActiveStoreStep(self) -> bool:  # noqa: N802
+        """The grid header menu entry: Undo last step on the table the grid shows."""
+        candidate = self._active_store_candidate
+        if candidate is None or getattr(candidate, "kind", "") != "csv":
+            self._set_status(f"{self._UNDO_COMMAND} is available only for large-data tables imported from CSV.")
+            return False
+        return self.undoLastStoreStep(str(candidate.source_id))
+
+    def _apply_store_undo(self, record: _StoreUndoRecord, project_store: "ProjectStore") -> Any:
+        """Validate the previous table, then swap it back: grid, project, candidate, bookkeeping. No store read runs.
+
+        Returns a function that puts the state after the step back (for a failure of the refresh that follows), or None
+        when the undo was refused or failed (the state after the step is then untouched).
+        """
+        from analytics_studio.store.base import StoreError
+
+        failed_text = "Could not undo the last step. The table was not changed."
+        source_id = record.source_id
+        before = record.before_candidate
+        assert before is not None and record.before_project is not None
+        try:
+            project_store.validate_table(before.store_table, before.headers, before.physical_types, before.row_count)
+        except StoreError as exc:
+            self._set_status(f"Could not undo the last step: {exc}")
+            return None
+
+        # Snapshot what the swap changes (the state just after the step), so a failure puts it back.
+        old_project = self._project
+        old_candidate = self._active_store_candidate
+        had_loaded = source_id in self._loaded_candidates
+        old_loaded = self._loaded_candidates.get(source_id)
+        had_raw = source_id in self._raw_candidates
+        old_raw = self._raw_candidates.get(source_id)
+        had_query = source_id in self._query_candidates
+        old_query = self._query_candidates.get(source_id)
+        old_headers_live = list(self._headers)
+        old_warning = self._source_warning
+        old_dirty = self._dirty
+        old_move = self._store_last_move
+        grid = self._store_table_model
+        grid_after: tuple[int, Any, Any] | None = None
+        if grid is not None:
+            grid_after = (
+                grid._page_index,
+                deepcopy(grid._filters_by_table.get(source_id)),
+                grid._sort_by_table.get(source_id),
+            )
+
+        def put_grid_view(view: tuple[int, Any, Any] | None) -> None:
+            if grid is None or view is None:
+                return
+            page, filters, sort = view
+            for per_table, value in ((grid._filters_by_table, filters), (grid._sort_by_table, sort)):
+                if value is None:
+                    per_table.pop(source_id, None)
+                else:
+                    per_table[source_id] = deepcopy(value)
+            grid._page_index = page  # replace_data(keep_page=True) shows this page again
+
+        def show(candidate: Any, view: tuple[int, Any, Any] | None) -> bool:
+            if grid is None:
+                return True
+            put_grid_view(view)
+            return bool(grid.replace_data(
+                table_name=candidate.store_table,
+                headers=list(candidate.headers),
+                column_types=dict(candidate.model_types),
+                table_key=source_id,
+                row_count=candidate.row_count,
+                keep_page=True,
+            ))
+
+        try:
+            grid_ok = show(before, record.grid_view)
+        except Exception as exc:
+            logger.warning("Could not show the table before the step: %s", exc, exc_info=True)
+            grid_ok = False
+        if not grid_ok:
+            try:
+                show(old_candidate, grid_after)
+            except Exception as restore_exc:
+                logger.warning("Could not show the table after the step again: %s", restore_exc)
+            self._set_status(failed_text)
+            return None
+
+        def restore_after_step() -> None:
+            self._project = old_project
+            self._active_store_candidate = old_candidate
+            for mapping, had, old in (
+                (self._loaded_candidates, had_loaded, old_loaded),
+                (self._raw_candidates, had_raw, old_raw),
+                (self._query_candidates, had_query, old_query),
+            ):
+                if had:
+                    mapping[source_id] = old
+                else:
+                    mapping.pop(source_id, None)
+            self._headers = old_headers_live
+            self._source_warning = old_warning
+            self._dirty = old_dirty
+            self._store_last_move = old_move
+            show(old_candidate, grid_after)
+
+        try:
+            self._project = deepcopy(record.before_project)
+            if isinstance(old_project.get("report"), dict) and "active_page_id" in old_project["report"]:
+                self._project["report"]["active_page_id"] = old_project["report"]["active_page_id"]  # the page stays as the user left it
+            self._active_store_candidate = before
+            self._loaded_candidates[source_id] = before
+            self._raw_candidates[source_id] = before
+            self._query_candidates[source_id] = before
+            self._headers = list(record.before_headers)
+            self._source_warning = self._compose_source_warning()
+            self._dirty = bool(record.before_dirty)
+            self._store_last_move = None
+        except Exception as exc:
+            logger.warning("%s could not be completed; restoring the table after the step: %s", self._UNDO_COMMAND, exc, exc_info=True)
+            try:
+                restore_after_step()
+            except Exception as restore_exc:
+                logger.warning("Could not show the table after the step again: %s", restore_exc)
+            self._set_status(failed_text)
+            return None
+        return restore_after_step
+
+    def _finish_store_undo(self, record: _StoreUndoRecord, project_store: "ProjectStore", restore_after_step: Any) -> bool:
+        """Refresh the model view and the report on the restored table, then drop the tables of the undone step."""
+        from analytics_studio.store.derived_state import keep_tables
+
+        failed_text = "Could not undo the last step. The table was not changed."
+        try:
+            self._refresh_model_view()
+            self._refresh_report()
+        except Exception as exc:
+            logger.warning("%s could not be completed; restoring the table after the step: %s", self._UNDO_COMMAND, exc, exc_info=True)
+            try:
+                restore_after_step()
+                self._refresh_model_view()
+                self._refresh_report()
+            except Exception as restore_exc:
+                logger.warning("Could not refresh after restoring the table after the step: %s", restore_exc)
+            self._set_status(failed_text)
+            return False
+
+        # The project names the earlier table again; the tables of the undone step are not named by anything, so drop them
+        # (never a table the restored project names). Readers are held off while they go.
+        keep = {name.lower() for name in keep_tables(self._project)}
+        left_behind = False
+        with project_store.commit_pending():
+            project_store.request_cancel_readers()
+            project_store.wait_for_readers(self._STORE_COLUMN_WAIT_S)
+            for table in record.tables_to_drop:
+                if table.lower() not in keep and not self._drop_orphan_table(project_store, table):
+                    left_behind = True
+        self._clear_store_undo(record.source_id)
+        self._reset_silent_refusal_notice()
+        self.stateChanged.emit()
+        note = " (a leftover table will be removed at the next save)" if left_behind else ""
+        self._set_status(f"Undid the last step: {record.step_text}.{note}")
         self.activeSourceReady.emit()
         return True
 
@@ -17902,6 +18361,7 @@ class StudioController(QObject):
         self._project_path = path
         self._recovered_from_backup = False
         self._dirty = False
+        self._release_store_undo_after_save()  # the save reclaims the tables before the last step
         self._active_page_id = saved["report"]["active_page_id"]
         self.stateChanged.emit()
         self._set_status(f"Saved {path.name}")

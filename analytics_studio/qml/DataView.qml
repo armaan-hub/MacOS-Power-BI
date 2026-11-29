@@ -1093,6 +1093,13 @@ Item {
                                     height: visible ? implicitHeight : 0
                                     onTriggered: dataRowCountDialog.openFor("remove")
                                 }
+                                MenuItem {
+                                    objectName: "dataColumnUndoLastStep_" + index
+                                    text: root.appController.undoStoreStepLabel
+                                    visible: root.appController.canRemoveStoreColumn && root.appController.canUndoStoreStep
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: root.appController.undoActiveStoreStep()
+                                }
                             }
                             TapHandler {
                                 acceptedButtons: Qt.LeftButton
