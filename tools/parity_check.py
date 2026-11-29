@@ -412,13 +412,20 @@ def _save_first_run_output(output: str) -> Path | None:
 
     The folder is the env var PARITY_LOG_DIR, or the system temp folder when it is not set.
     """
+    name = None
     try:
         folder = Path(os.environ.get("PARITY_LOG_DIR") or tempfile.gettempdir())
         folder.mkdir(parents=True, exist_ok=True)
         handle, name = tempfile.mkstemp(dir=folder, prefix=f"pytest_first_run_{datetime.now().strftime('%Y%m%d_%H%M%S')}_", suffix=".log")
         with os.fdopen(handle, "w", encoding="utf-8") as out:
             out.write(output)
-    except OSError:
+    except (OSError, ValueError):
+        # ValueError covers UnicodeEncodeError (a lone surrogate in the output): no half-written file may stay behind
+        if name is not None:
+            try:
+                os.unlink(name)
+            except OSError:
+                pass
         return None  # the gate result must not depend on whether the log could be written
     return Path(name)
 
