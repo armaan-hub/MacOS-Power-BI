@@ -1,7 +1,8 @@
 """The DuckDB text-order settings are reset and checked where the store opens its connection (slice H2).
 
 Text order, text equality and the order of rows without an explicit direction depend on three connection settings:
-default_collation, default_order and default_null_order. They are per connection, not per database or per process.
+default_collation, default_order and default_null_order. A plain SET is per database instance (every connection and
+cursor of the instance sees it); only SET SESSION is per connection.
 """
 
 from __future__ import annotations
@@ -127,6 +128,46 @@ def test_the_function_passes_on_a_default_connection_even_when_the_reset_does_no
         store.close()
 
 
+class _RaisesOn:
+    """A connection that passes everything through but raises when the SQL text matches ``trigger`` (upper case)."""
+
+    def __init__(self, conn, trigger):
+        self._conn = conn
+        self._trigger = trigger
+
+    def execute(self, sql, *args):
+        if sql.strip().upper() == self._trigger:
+            raise RuntimeError("boom")
+        return self._conn.execute(sql, *args)
+
+    def __getattr__(self, name):
+        return getattr(self._conn, name)
+
+
+@pytest.mark.parametrize("setting", SETTINGS)
+def test_the_function_names_the_setting_when_its_read_fails(tmp_path, setting):
+    store = _open(tmp_path)
+    try:
+        wrapper = _RaisesOn(store._conn, f"SELECT CURRENT_SETTING('{setting}')".upper())
+        with pytest.raises(StoreError) as caught:
+            duck_store._reset_and_require_default_order(wrapper)
+        assert f"Could not read the DuckDB setting {setting}" in str(caught.value)
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("setting", SETTINGS)
+def test_the_function_names_the_setting_when_its_reset_fails(tmp_path, setting):
+    store = _open(tmp_path)
+    try:
+        wrapper = _RaisesOn(store._conn, f"RESET {setting}".upper())
+        with pytest.raises(StoreError) as caught:
+            duck_store._reset_and_require_default_order(wrapper)
+        assert f"Could not reset the DuckDB setting {setting}" in str(caught.value)
+    finally:
+        store.close()
+
+
 # ----------------------------------------------------------------------------- the open of the store
 
 @pytest.mark.parametrize("setting", SETTINGS)
@@ -170,10 +211,12 @@ def test_opening_a_store_refuses_by_name_when_the_reset_fails_and_frees_the_lock
         again.close()
 
 
-# ----------------------------------------------------------------------------- settings are per connection
+# ----------------------------------------------------------------------------- two stores are independent instances
 
 @pytest.mark.parametrize("setting", SETTINGS)
 def test_a_setting_changed_on_one_store_does_not_reach_a_store_opened_later(tmp_path, setting):
+    """Two stores in one process are independent database instances (two .db files), so a SET on one does not reach
+    the other. This shows instance independence, not per-connection isolation."""
     first = _open(tmp_path, "first.db")
     try:
         first._conn.execute(f"SET {setting}='{CHANGED[setting]}'")

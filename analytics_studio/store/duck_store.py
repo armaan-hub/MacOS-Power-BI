@@ -239,8 +239,10 @@ def _refuse_while_read(func: _F) -> _F:
 
 # The three connection settings that decide text order, text equality and row order. Each is reset where the
 # connection opens, then read back. DuckDB reports its own default order as "ascending" and a value that was set
-# with SET as "ASC" or "DESC", so the order check compares in lower case. Readers (cursors) copy the settings of
-# the main connection when they are made, so a connection that passes here gives readers that pass too.
+# with SET as "ASC" or "DESC", so the order check compares in lower case. A plain SET is global to the database
+# instance, so every cursor of that instance sees a later change at once (measured); only SET SESSION is per
+# connection, and it is not copied to new cursors. A connection that passes here therefore gives readers that pass
+# too, until code runs SET on the instance afterwards.
 _ORDER_SETTINGS = (
     ("default_collation", ("",)),
     ("default_order", ("asc", "ascending")),
