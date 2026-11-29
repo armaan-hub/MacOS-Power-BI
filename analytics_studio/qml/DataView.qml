@@ -232,6 +232,14 @@ Item {
                             text: dataRowCountDialog.mode === "keep" ? "Number of rows to keep" : "Number of rows to remove"
                             Accessible.name: text
                         }
+                        Label {
+                            objectName: "dataViewRowCountLimit"
+                            Layout.fillWidth: true
+                            // A whole number from 0 to the most rows a large-data table can hold.
+                            text: "From 0 to " + root.appController.storeRowLimit().toLocaleString(Qt.locale("en_US"), "f", 0)
+                            opacity: 0.7
+                            Accessible.name: text
+                        }
                         TextField {
                             id: rowCountField
                             objectName: "dataViewRowCountField"

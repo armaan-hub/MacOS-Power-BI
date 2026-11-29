@@ -102,8 +102,8 @@ def slow_ctas(monkeypatch: pytest.MonkeyPatch, running: threading.Event, rows: i
     real_plan = pq_plan.plan_step
     real_ctas = DuckStore.create_table_as_select
 
-    def slow_plan(table_name: str, headers: Any, step: dict[str, Any]) -> Any:
-        plan = real_plan(table_name, headers, step)
+    def slow_plan(table_name: str, headers: Any, step: dict[str, Any], **kwargs: Any) -> Any:
+        plan = real_plan(table_name, headers, step, **kwargs)
         if isinstance(plan, pq_plan.PlanRefusal):
             return plan
         slow = (

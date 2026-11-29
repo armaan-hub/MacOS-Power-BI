@@ -57,7 +57,13 @@ from tests.test_controller_store_remove_column import REFERENCE_CASES, _measure
 USED_FIXTURES = (FIXTURES, qapp, no_blocking_dialogs)
 
 WIDE = [[i, f"R{i % 3}", i * 10, i % 4] for i in range(1, 31)]  # 30 rows: big enough for the row steps to cut
-ENGINE_COUNT_TEXT = "Transformation step 1 needs a whole number from 0 to 100,000."
+# E1a-4 fix 1: the controller always plans a row step against the store limit, so a negative count names 1,000,000.
+STORE_RANGE_TEXT = "Transformation step 1 needs a whole number from 0 to 1,000,000."
+# E1a-4: a count above the engine's 100,000 is planned against the store's own limit (1,000,000 rows).
+STORE_COUNT_TEXT = (
+    "The number of rows must be a whole number from 0 to 1,000,000, the most a large-data table can hold. "
+    "This table has 7 rows."
+)
 WHOLE_TEXT = "The number of rows must be a whole number."
 
 
@@ -351,7 +357,7 @@ def test_the_saved_file_with_every_new_op_passes_the_validator(tmp_path: Path) -
         project_path = tmp_path / "p.npa"
         assert controller._save_to(project_path) is True
         saved = json.loads(project_path.read_text(encoding="utf-8"))
-        assert saved["format_version"] == 86
+        assert saved["format_version"] == 87
         steps = saved["data_sources"][0]["store"]["derived"]["steps"]
         assert [s["op"] for s in steps] == ["keep_columns", "keep_top_rows", "remove_top_rows"]
         validate_project(json.loads(json.dumps(saved)))
@@ -360,7 +366,7 @@ def test_the_saved_file_with_every_new_op_passes_the_validator(tmp_path: Path) -
         # The validator refuses a count it cannot replay and a column list with a repeated name.
         for broken, change in (
             ("count", lambda p: p["data_sources"][0]["store"]["derived"]["steps"].__setitem__(
-                1, {"op": "keep_top_rows", "count": 100_001})),
+                1, {"op": "keep_top_rows", "count": 1_000_001})),
             ("columns", lambda p: p["data_sources"][0]["store"]["derived"]["steps"].__setitem__(
                 0, {"op": "keep_columns", "columns": ["id", "id"]})),
         ):
@@ -438,9 +444,10 @@ def test_the_count_limits_come_from_the_engine(tmp_path: Path) -> None:
     try:
         before = snapshot(controller)
         for command in (keep_top, remove_top):
-            for bad in (-1, "-5", 100_001, "100001", 10_000_000):
+            for bad, text in ((-1, STORE_RANGE_TEXT), ("-5", STORE_RANGE_TEXT), (1_000_001, STORE_COUNT_TEXT),
+                              ("1000001", STORE_COUNT_TEXT), (10_000_000, STORE_COUNT_TEXT)):
                 refuse(controller, lambda: getattr(controller, "keepTopStoreRows" if command is keep_top else "removeTopStoreRows")(sid, bad),
-                       ENGINE_COUNT_TEXT, before)
+                       text, before)
         assert keep_top(controller, sid, 100_000) is True, "100,000 is the limit and is allowed"
         assert remove_top(controller, sid, " 2 ") is True, "text of digits with spaces is read as a number"
         assert controller._active_store_candidate.row_count == 5
@@ -477,12 +484,9 @@ def test_keep_columns_refusals_name_the_reason(tmp_path: Path) -> None:
         refuse(controller, lambda: start(sid, [""]), "Transformation step 1 needs one or more column names.", before)
         refuse(controller, lambda: start(sid, None), "Transformation step 1 needs one or more column names.", before)
         refuse(controller, lambda: start(sid, ["id", "id"]), "Transformation step 1 contains a duplicate column name.", before)
-        refuse(controller, lambda: start(sid, ["qty", "id", "region", "amount"]),
-               "Nothing to remove: the list keeps every column of the table.", before)
-        refuse(controller, lambda: start(sid, HEADERS), "Nothing to remove: the list keeps every column of the table.", before)
+        # E1a-4: a list that keeps every column is no longer refused (the engine accepts it); see test_controller_store_e1a4_followups.
         assert keep_columns(controller, sid, ["id"]) is True
         assert controller._active_store_candidate.headers == ["id"]
-        refuse(controller, lambda: start(sid, ["id"]), "Nothing to remove: the list keeps every column of the table.")
     finally:
         controller._close_project_store()
 
@@ -893,10 +897,10 @@ def test_a_plan_refusal_in_the_job_changes_nothing(tmp_path: Path, monkeypatch: 
         real = pq_plan.plan_step
         calls = {"n": 0}
 
-        def refusing(table_name: str, headers: Any, step: dict[str, Any]) -> Any:
+        def refusing(table_name: str, headers: Any, step: dict[str, Any], **kwargs: Any) -> Any:
             calls["n"] += 1
             if calls["n"] == 1:  # the pre-check of the command passes; the planner of the job refuses
-                return real(table_name, headers, step)
+                return real(table_name, headers, step, **kwargs)
             return pq_plan.PlanRefusal("The planner says no.")
 
         monkeypatch.setattr(pq_plan, "plan_step", refusing)

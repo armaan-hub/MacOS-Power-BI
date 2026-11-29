@@ -132,7 +132,7 @@ def test_the_name_dialog_stays_open_on_a_refusal_shows_it_and_closes_on_success_
     try:
         _open_menu_item(window, 1, 1)  # Rename column... on "region"
         dialog, field = window.child("dataViewNewNameDialog"), window.child("dataViewNewNameField")
-        assert dialog.property("visible") is True
+        assert window.wait_until(lambda: dialog.property("visible") is True), "the name dialog never opened"
         before = snapshot(controller)
         field.setProperty("text", "id")  # a name the table already has
         _click(window, "dataViewNewNameOk")
@@ -176,10 +176,12 @@ def test_the_number_dialog_stays_open_on_a_refusal_shows_it_and_closes_on_succes
     try:
         _open_menu_item(window, 0, 6)  # Keep top rows...
         dialog, field = window.child("dataViewRowCountDialog"), window.child("dataViewRowCountField")
-        assert dialog.property("visible") is True and dialog.property("mode") == "keep"
+        assert window.wait_until(lambda: dialog.property("visible") is True), "the number dialog never opened"
+        assert dialog.property("mode") == "keep"
         for typed, text in (("abc", "The number of rows must be a whole number."),
-                            ("-3", "Transformation step 1 needs a whole number from 0 to 100,000."),
-                            ("100001", "Transformation step 1 needs a whole number from 0 to 100,000."),
+                            ("-3", "Transformation step 1 needs a whole number from 0 to 1,000,000."),
+                            ("1000001", "The number of rows must be a whole number from 0 to 1,000,000, the most a large-data table "
+                                        f"can hold. This table has {len(ROWS)} rows."),
                             ("", "The number of rows must be a whole number.")):
             field.setProperty("text", typed)
             _click(window, "dataViewRowCountOk")
@@ -193,7 +195,8 @@ def test_the_number_dialog_stays_open_on_a_refusal_shows_it_and_closes_on_succes
         wait_for_job(controller)
         assert controller._active_store_candidate.row_count == 4
         _open_menu_item(window, 0, 7)  # Remove top rows...
-        assert dialog.property("visible") is True and dialog.property("mode") == "remove"
+        assert window.wait_until(lambda: dialog.property("visible") is True), "the number dialog never opened"
+        assert dialog.property("mode") == "remove"
         assert dialog.property("refusalText") == "" and field.property("text") == ""
         field.setProperty("text", "x")
         _click(window, "dataViewRowCountOk")

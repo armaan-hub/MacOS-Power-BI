@@ -12,6 +12,11 @@ Status of one variant:
 Rules enforced here:
   * engine raised -> the plan MUST carry the engine's text (a named refusal there is `differs`)
   * engine succeeded -> the plan may refuse by name, but never claim an engine error
+  * big-count mode (--big-counts): tables of 100,001 to 150,000 rows, the engine run with its table-size limits
+    raised (the store holds up to `pq_plan.STORE_MAX_ROWS` rows, the engine only 100,000), the plan given
+    `max_count` and `row_count`. A count the store allows must be `same`; a count above the store limit must be
+    `refused-by-name` with the store's text (limit and row count); the plan without `max_count` must still carry
+    the engine's own 100,000 text.
   * floor: every op needs at least --floor `same` per run size, else exit non-zero (a plan that refuses
     everything cannot pass). Why 3: with the default 300 iterations an op sees hundreds of variants per
     run size and a large share are `same`; 3 is far below that yet not 0, so one lucky variant cannot
@@ -29,9 +34,12 @@ import shutil
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
+from analytics_studio import file_import, query_engine, transformations
 from analytics_studio.file_import import ImportCandidate, parse_file
 from analytics_studio.store import DuckStore, import_csv_to_store
 from analytics_studio.store import pq_plan
@@ -48,6 +56,40 @@ OPS = [
 ]
 
 STATUSES = ["same", "refused", "engine-error-same", "differs", "crash"]
+BIG_STATUSES = ["same", "refused-by-name", "engine-error-same", "differs", "crash"]
+ROW_OPS = ["keep_top_rows", "remove_top_rows"]
+
+# The engine's import limits that a table above 100,000 rows would hit; the store path has no such limit up to
+# `pq_plan.STORE_MAX_ROWS` rows, so the reference run raises them (the app's own values are restored on every exit).
+_RAISED_LIMITS = (
+    (file_import, "MAX_DATA_ROWS", pq_plan.STORE_MAX_ROWS),
+    (file_import, "MAX_CELLS", 100_000_000),
+    (transformations, "MAX_DATA_ROWS", pq_plan.STORE_MAX_ROWS),
+    (transformations, "MAX_CELLS", 100_000_000),
+    (query_engine, "MAX_DATA_ROWS", pq_plan.STORE_MAX_ROWS),
+    (query_engine, "MAX_CELLS", 100_000_000),
+)
+
+
+def engine_limit_snapshot() -> tuple[Any, ...]:
+    """The current values of every engine limit `raised_engine_limits` touches (the leak test compares two)."""
+    return tuple(getattr(module, name) for module, name, _ in _RAISED_LIMITS)
+
+
+@contextmanager
+def raised_engine_limits():
+    """Run the real engine with its row and cell limits raised to the store's. Every constant is put back on
+    every exit (normal, error, KeyboardInterrupt), because each patch is its own context-managed patch."""
+    patches = [patch.object(module, name, value) for module, name, value in _RAISED_LIMITS]
+    entered: list[Any] = []
+    try:
+        for one in patches:
+            one.__enter__()
+            entered.append(one)
+        yield
+    finally:
+        for one in reversed(entered):
+            one.__exit__(None, None, None)
 
 # Header fragments: plain, unicode, case pairs (E-acute / e-acute), quotes, reserved prefix, control chars.
 # The store import refuses the control-character, "__" and case-duplicate ones; the tool counts that and
@@ -118,6 +160,18 @@ def write_csv(path: Path, headers: list[str], nrows: int, rnd: random.Random) ->
         w.writerow(headers)
         for _ in range(nrows):
             w.writerow([gen_cell(rnd) for _ in headers])
+
+
+def write_csv_no_blank_rows(path: Path, headers: list[str], nrows: int, rnd: random.Random) -> None:
+    """Like write_csv, but the first cell of every row carries the row number, so the engine's parser (which drops
+    rows whose cells are all blank) keeps exactly ``nrows`` rows."""
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(headers)
+        for i in range(nrows):
+            cells = [gen_cell(rnd) for _ in headers]
+            cells[0] = f"{i}:{cells[0]}"
+            w.writerow(cells)
 
 
 def pick_col(rnd: random.Random, h: list[str]) -> Any:
@@ -220,6 +274,8 @@ def check_step(
     step: Any,
     target_table: str,
     keep: bool = False,
+    *,
+    big: bool = False,
 ) -> tuple[str, str, Any]:
     """Run one step on the engine and on the store. Returns (status, detail, derived) where derived is
     (headers, rows) of the engine result when status is 'same' and keep is True (the derived table then
@@ -229,7 +285,11 @@ def check_step(
     eng_rows: list[dict[str, Any]] = []
     try:
         cand = ImportCandidate("csv", list(cand_headers), [dict(r) for r in cand_rows], {}, [])
-        res = apply_transformations(cand, [copy.deepcopy(step)])
+        if big:  # reference run with the engine's table-size limits raised to the store's
+            with raised_engine_limits():
+                res = apply_transformations(cand, [copy.deepcopy(step)])
+        else:
+            res = apply_transformations(cand, [copy.deepcopy(step)])
         eng_headers = list(res.headers)
         eng_rows = [dict(r) for r in res.rows]
     except Exception as exc:  # the engine's own refusal is the reference
@@ -238,11 +298,32 @@ def check_step(
 
     store_headers = [c for c, _ in store.columns(source_table)]
     try:
-        plan_res = pq_plan.plan_step(source_table, store_headers, copy.deepcopy(step))
+        if big:
+            plan_res = pq_plan.plan_step(
+                source_table, store_headers, copy.deepcopy(step),
+                max_count=pq_plan.STORE_MAX_ROWS, row_count=len(cand_rows),
+            )
+        else:
+            plan_res = pq_plan.plan_step(source_table, store_headers, copy.deepcopy(step))
     except Exception as exc:
         return "crash", f"plan_step raised {exc!r} for step {step!r}", None
 
     if isinstance(plan_res, pq_plan.PlanRefusal):
+        if big and engine_err is not None and plan_res.expected_error is None:
+            # The one named refusal of big mode: a count above the store's own limit. The engine raised too (its
+            # text names the raised limit); the store text must name the store limit and this table's rows.
+            count = step.get("count") if isinstance(step, dict) else None
+            limit_text = f"{pq_plan.STORE_MAX_ROWS:,}"
+            rows_text = f"{len(cand_rows):,} rows"
+            if (
+                isinstance(count, int) and not isinstance(count, bool) and count > pq_plan.STORE_MAX_ROWS
+                and limit_text in plan_res.reason and rows_text in plan_res.reason
+            ):
+                return "refused-by-name", plan_res.reason, None
+            return "differs", (
+                f"named refusal {plan_res.reason[:120]!r} is not the store-limit text for count {count!r} "
+                f"(engine raised {engine_err[:80]!r})"
+            ), None
         if engine_err is not None:
             if plan_res.expected_error is None:
                 return "differs", (
@@ -308,12 +389,13 @@ class Tally:
 
 
 def _make_table(
-    store: DuckStore, tmp: Path, name: str, headers: list[str], nrows: int, rnd: random.Random, tally: Tally
+    store: DuckStore, tmp: Path, name: str, headers: list[str], nrows: int, rnd: random.Random, tally: Tally,
+    *, keep_every_row: bool = False,
 ) -> tuple[list[str], list[dict[str, Any]]] | None:
     """Import a random CSV through the real import path. Returns (engine headers, engine rows) or None
     when the store import refuses the headers (counted; a plan-only check runs on them)."""
     path = tmp / f"{name}.csv"
-    write_csv(path, headers, nrows, rnd)
+    (write_csv_no_blank_rows if keep_every_row else write_csv)(path, headers, nrows, rnd)
     try:
         try:
             cand = parse_file(path)
@@ -490,6 +572,128 @@ def run_sweeps(
     return 1 if failed else 0
 
 
+def big_counts_for(rows: int) -> list[int]:
+    """The counts the big-count mode runs for a table of ``rows`` rows (duplicates removed, order kept)."""
+    wanted = [
+        0, 1, rows - 1, rows, rows + 1, 100_000, 100_001, 120_000,
+        pq_plan.STORE_MAX_ROWS - 1, pq_plan.STORE_MAX_ROWS, pq_plan.STORE_MAX_ROWS + 1, 10**7,
+        -1, -100_001,
+    ]
+    return list(dict.fromkeys(wanted))
+
+
+def _check_default_text(store: DuckStore, source: str, headers: list[str], rows: int, tally: Tally) -> None:
+    """The plan without `max_count` (the E0 default) still carries the engine's own 100,000 text, and the real,
+    un-raised engine says exactly that for a count above 100,000."""
+    for op in ROW_OPS:
+        for count in (100_001, rows + 1, pq_plan.STORE_MAX_ROWS + 1):
+            step = {"op": op, "count": count}
+            try:
+                apply_transformations(ImportCandidate("csv", list(headers), [], {}, []), [copy.deepcopy(step)])
+                tally.fail(f"default {op} count={count}: the real engine accepted the count")
+                continue
+            except Exception as exc:
+                engine_text = str(exc)
+            res = pq_plan.plan_step(source, headers, copy.deepcopy(step))
+            if not isinstance(res, pq_plan.PlanRefusal) or res.expected_error != engine_text:
+                tally.fail(f"default {op} count={count}: plan={res!r} engine={engine_text!r}")
+            else:
+                tally.by_op[op]["engine-error-same"] += 1
+
+
+def _run_big_seed(store: DuckStore, tmp: Path, rows: int, seed: int, tally: Tally) -> None:
+    rnd = random.Random(seed * 1_000_003 + rows)
+    headers = gen_clean_headers(rnd)
+    src = f"big_{rows}_{seed}"
+    with raised_engine_limits():  # the reference table is read by the engine's own parser
+        made = _make_table(store, tmp, src, headers, rows, rnd, tally, keep_every_row=True)
+    if made is None:
+        tally.fail(f"the store import refused the clean headers {headers!r} at rows={rows} seed={seed}")
+        return
+    headers, cand_rows = made
+    if len(cand_rows) != rows:
+        tally.fail(f"imported {len(cand_rows)} rows, wanted {rows}")
+        return
+    _check_default_text(store, src, headers, rows, tally)
+    for op in ROW_OPS:
+        for count in big_counts_for(rows):
+            step = {"op": op, "count": count}
+            target = f"bigt_{rnd.randrange(10**9)}"
+            chain = 0 <= count <= pq_plan.STORE_MAX_ROWS and rnd.random() < 0.5
+            try:
+                status, detail, derived = check_step(headers, cand_rows, store, src, step, target, keep=chain, big=True)
+            except Exception as exc:
+                status, detail, derived = "crash", f"unexpected {exc!r}", None
+            tally.by_op[op][status] += 1
+            above = count > pq_plan.STORE_MAX_ROWS
+            valid = 0 <= count <= pq_plan.STORE_MAX_ROWS
+            if status in ("differs", "crash"):
+                tally.fail(f"big {op} rows={rows} seed={seed} count={count}: {detail}")
+            elif valid and status != "same":
+                tally.fail(f"big {op} rows={rows} seed={seed} count={count}: expected same, got {status} ({detail})")
+            elif above and status != "refused-by-name":
+                tally.fail(f"big {op} rows={rows} seed={seed} count={count}: expected refused-by-name, got {status}")
+            elif count < 0 and status != "engine-error-same":
+                tally.fail(f"big {op} rows={rows} seed={seed} count={count}: expected engine-error-same, got {status}")
+            if derived is not None:
+                try:
+                    _run_big_chain(store, rnd, target, derived, tally, rows, seed)
+                finally:
+                    try:
+                        store.drop_table(target)
+                    except Exception:
+                        pass
+    store.drop_table(src)
+
+
+def _run_big_chain(store: DuckStore, rnd: random.Random, d1: str, derived: Any, tally: Tally, rows: int, seed: int) -> None:
+    """A second row step on a derived table of up to 150,000 rows (counts around its new size)."""
+    h1, r1 = derived
+    n = len(r1)
+    op2 = rnd.choice(ROW_OPS)
+    count2 = rnd.choice([0, 1, n, max(0, n - 1), n + 1, n // 2, 100_001, 120_000])
+    d2 = f"bigchain_{rnd.randrange(10**9)}"
+    step2 = {"op": op2, "count": count2}
+    try:
+        status, detail, _ = check_step(h1, r1, store, d1, step2, d2, big=True)
+    except Exception as exc:
+        status, detail = "crash", f"unexpected {exc!r}"
+    tally.chains[status] += 1
+    if status != "same":
+        tally.fail(f"big chain {op2} rows={rows} seed={seed} count={count2}: expected same, got {status} ({detail})")
+
+
+def run_big_counts(rows: int, seeds: list[int], min_floor: int = 3) -> int:
+    """Big-count mode for one table size: every seed, keep and remove top rows, the counts of `big_counts_for`."""
+    if not 100_001 <= rows <= pq_plan.STORE_MAX_ROWS:
+        print(f"big-count mode needs --rows from 100,001 to {pq_plan.STORE_MAX_ROWS:,} (got {rows})")
+        return 2
+    started = time.time()
+    tmp_root = Path(tempfile.mkdtemp())
+    tally = Tally()
+    before = engine_limit_snapshot()
+    try:
+        for seed in seeds:
+            store = DuckStore(str(tmp_root / f"b_{rows}_{seed}.db"))
+            _run_big_seed(store, tmp_root, rows, seed, tally)
+        if engine_limit_snapshot() != before:
+            tally.fail(f"the engine limits leaked: before={before} after={engine_limit_snapshot()}")
+        print(f"\nbig-count run rows={rows} seeds={seeds} ({time.time() - started:.1f} s)")
+        print(f"{'op':20s} " + " ".join(f"{s:>17s}" for s in BIG_STATUSES))
+        for op in ROW_OPS:
+            c = tally.by_op[op]
+            print(f"{op:20s} " + " ".join(f"{c[s]:17d}" for s in BIG_STATUSES))
+            if c["same"] < min_floor:
+                tally.fail(f"FLOOR: op {op} has {c['same']} 'same' < floor {min_floor} at rows={rows}")
+            if c["refused-by-name"] < 1:
+                tally.fail(f"op {op} never met the store limit text at rows={rows}")
+        print("chains (second row step on a derived table): " + ", ".join(f"{s}={tally.chains[s]}" for s in BIG_STATUSES))
+        print(f"result: {'FAILED' if tally.failed else 'ok'}")
+    finally:
+        shutil.rmtree(tmp_root, ignore_errors=True)
+    return 1 if tally.failed else 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Power Query store plan proof tool")
     parser.add_argument("--rows", type=int, default=None)
@@ -497,9 +701,16 @@ def main() -> None:
     parser.add_argument("--seeds", default=None, help="seed range such as 1-10 (overrides --seed)")
     parser.add_argument("--iters", type=int, default=300, help="iterations per op per table size (default 300)")
     parser.add_argument("--floor", type=int, default=3, help="minimum 'same' per op per run size (default 3)")
+    parser.add_argument("--big-counts", action="store_true",
+                        help="big-count mode: a table of --rows rows (100,001 to the store limit), engine limits "
+                             "raised, keep and remove top rows with counts around and above 100,000")
     parser.add_argument("--full-sweep", action="store_true",
                         help="rows 30 seeds 1-10, 400 seeds 1-10, 2000 seeds 1-5, 20000 seeds 1-2")
     args = parser.parse_args()
+    if args.big_counts:
+        lo, _, hi = (args.seeds or str(args.seed if args.seed is not None else 1)).partition("-")
+        sys.exit(run_big_counts(args.rows if args.rows is not None else 100_001,
+                                list(range(int(lo), int(hi or lo) + 1)), min_floor=args.floor))
     if args.full_sweep:
         rows_list = [30, 400, 2000, 20000]
         seeds_by_rows = {30: list(range(1, 11)), 400: list(range(1, 11)), 2000: list(range(1, 6)), 20000: [1, 2]}

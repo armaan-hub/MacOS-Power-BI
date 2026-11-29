@@ -60,13 +60,13 @@ def _validated_store_source() -> dict[str, Any]:
 
 
 class StoreSourceValidationTests(unittest.TestCase):
-    def test_format_version_is_86(self) -> None:
-        self.assertEqual(FORMAT_VERSION, 86)
+    def test_format_version_is_87(self) -> None:
+        self.assertEqual(FORMAT_VERSION, 87)
 
     def test_valid_store_source_validates(self) -> None:
         migrated = validate_project(_document(_store()))
 
-        self.assertEqual(migrated["format_version"], 86)
+        self.assertEqual(migrated["format_version"], 87)
         self.assertEqual(migrated["data_sources"][0]["store"], _store())
 
     def test_csv_and_parquet_both_accept_store(self) -> None:
@@ -351,7 +351,7 @@ class StoreSourceValidationTests(unittest.TestCase):
 
 
 class StoreMigrationTests(unittest.TestCase):
-    def test_v84_project_migrates_to_v86_unchanged(self) -> None:
+    def test_v84_project_migrates_to_v87_unchanged(self) -> None:
         document = _v84_document()
         before = copy.deepcopy(document)
 
@@ -361,7 +361,7 @@ class StoreMigrationTests(unittest.TestCase):
         as_v85 = copy.deepcopy(before)
         as_v85["format_version"] = 85
         self.assertEqual(migrated, validate_project(as_v85))
-        self.assertEqual(migrated["format_version"], 86)
+        self.assertEqual(migrated["format_version"], 87)
         self.assertNotIn("store", migrated["data_sources"][0])
         self.assertEqual(document, before)
 
@@ -369,12 +369,12 @@ class StoreMigrationTests(unittest.TestCase):
         document = new_project("v84 no sources")
         document["format_version"] = 84
         migrated = validate_project(document)
-        self.assertEqual(migrated["format_version"], 86)
+        self.assertEqual(migrated["format_version"], 87)
         self.assertEqual(migrated["data_sources"], [])
 
-    def test_version_above_86_is_still_refused(self) -> None:
+    def test_version_above_87_is_still_refused(self) -> None:
         document = _document(_store())
-        document["format_version"] = 87
+        document["format_version"] = 88
         with self.assertRaises(UnsupportedProjectVersion):
             validate_project(document)
 
@@ -406,7 +406,7 @@ class StoreRoundTripTests(unittest.TestCase):
         second = validate_project(json.loads(text))
 
         self.assertEqual(second["data_sources"][0]["store"], _store())
-        self.assertEqual(second["format_version"], 86)
+        self.assertEqual(second["format_version"], 87)
         self.assertEqual(json.dumps(second, sort_keys=True), text)
 
 

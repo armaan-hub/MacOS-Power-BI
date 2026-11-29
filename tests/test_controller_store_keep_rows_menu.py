@@ -45,7 +45,8 @@ def test_the_new_entries_show_with_remove_column_for_a_store_csv_table(tmp_path:
     window = Window(controller)
     try:
         window.right_click_header(1)
-        assert window.in_header(1, "headerColumnMenu.opened") is True
+        window.wait_header(1, "headerColumnMenu.opened", True)
+        window.wait_header(1, f"headerColumnMenu.itemAt({len(ITEMS) - 1}).height > 0", True)
         for position, text in enumerate(ITEMS):
             assert item(window, 1, position, "text") == text
             assert item(window, 1, position, "visible") is True
@@ -115,14 +116,16 @@ def test_keep_only_this_column_runs_the_command_for_the_clicked_column(tmp_path:
         wait_for_job(controller)
         window.process()
         assert controller._active_store_candidate.headers == ["amount"]
-        assert controller.statusMessage == "Kept 1 column, removed 3: 1 columns, 7 rows."
+        assert controller.statusMessage == "Kept 1 column, removed 3: 1 column, 7 rows."
         assert record(controller)["derived"]["steps"] == [{"op": "keep_columns", "columns": ["amount"]}]
         assert table_rows(controller) == expected_cells(HEADERS, ROWS, ["amount"])
-        # The only column left: the entry refuses by name and changes nothing.
+        # The only column left: the entry keeps it (the engine accepts a list that keeps every column), one more step.
         window.right_click_header(0)
         _trigger(window, 0, 5)
-        assert controller.statusMessage == "Nothing to remove: the list keeps every column of the table."
-        assert len(record(controller)["derived"]["steps"]) == 1
+        wait_for_job(controller)
+        window.process()
+        assert controller.statusMessage == "Kept 1 column, removed 0: 1 column, 7 rows."
+        assert len(record(controller)["derived"]["steps"]) == 2
     finally:
         window.close()
         controller._close_project_store()
