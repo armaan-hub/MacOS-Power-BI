@@ -45,6 +45,8 @@ STORE_DERIVED_STEP_FIELDS: dict[str, frozenset[str]] = {
     "remove_top_rows": frozenset(("op", "count")),
 }
 STORE_DERIVED_MAX_STEP_COUNT = 100_000
+# The most steps one derived record may list (the same bound as a saved transformation sequence).
+STORE_DERIVED_MAX_STEPS = 256
 REPORT_THEMES = {
     "Default": {"primary": "#0078D4", "secondary": "#107C71"},
     "Executive": {"primary": "#00188F", "secondary": "#252423"},
@@ -410,6 +412,8 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
     """Validate store.derived: the raw imported table and the steps that built store.table (v86)."""
     if source.get("kind") != "csv":
         raise fail("can only record derived tables for a CSV source.")
+    if "source_arrow_types" in store:
+        raise fail("cannot combine derived with source_arrow_types.")
     derived = store["derived"]
     if not isinstance(derived, dict):
         raise fail("need derived to be a JSON object.")
@@ -423,8 +427,8 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
     raw_table = derived["raw_table"]
     if (
         not isinstance(raw_table, str)
-        or not raw_table.strip()
-        or raw_table.startswith("__")
+        or raw_table != raw_table.strip()
+        or not _ascii_fold(raw_table).startswith("src_")
         or any(ord(char) < 32 or ord(char) == 127 for char in raw_table)
     ):
         raise fail("need derived raw_table to be a valid store table name.")
@@ -449,6 +453,8 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
     steps = derived["steps"]
     if not isinstance(steps, list) or not steps:
         raise fail("need derived steps to be a non-empty list.")
+    if len(steps) > STORE_DERIVED_MAX_STEPS:
+        raise fail(f"need at most {STORE_DERIVED_MAX_STEPS} derived steps.")
     for position, step in enumerate(steps, start=1):
         if not isinstance(step, dict):
             raise fail(f"need derived step {position} to be a JSON object.")
@@ -465,6 +471,11 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
             or any(not isinstance(item, str) or not item.strip() for item in step["columns"])
         ):
             raise fail(f"need derived step {position} columns to be a list of non-empty text names.")
+        if "columns" in step and (
+            not step["columns"]
+            or len({item.strip() for item in step["columns"]}) != len(step["columns"])
+        ):
+            raise fail(f"need derived step {position} columns to list one or more different names.")
         if "count" in step and not (
             _is_whole_number(step["count"], 0) and step["count"] <= STORE_DERIVED_MAX_STEP_COUNT
         ):
@@ -2437,8 +2448,16 @@ def _migrate_v84_to_v85(value: dict[str, Any]) -> dict[str, Any]:
 def _migrate_v85_to_v86(value: dict[str, Any]) -> dict[str, Any]:
     """Format v86 adds the optional store.derived record on csv store sources.
 
-    Nothing existing changes: a v85 project has no derived key, so only the version moves.
+    Nothing existing changes: a v85 project has no derived key, so only the version moves. A file
+    that is older than v86 but carries one is refused, because no build before v86 writes it.
     """
+    for source in value.get("data_sources", []) if isinstance(value.get("data_sources"), list) else []:
+        store = source.get("store") if isinstance(source, dict) else None
+        if isinstance(store, dict) and "derived" in store:
+            raise ProjectFileError(
+                "A project saved before format version 86 cannot contain a derived-table record "
+                f"({source.get('id')!r})."
+            )
     migrated = deepcopy(value)
     migrated["format_version"] = 86
     return migrated

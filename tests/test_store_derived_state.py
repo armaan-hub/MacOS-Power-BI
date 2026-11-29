@@ -321,6 +321,171 @@ def test_reference_is_a_frozen_value() -> None:
     assert ref == Reference("somewhere", "column 'a'", BLOCKING)
 
 
+# ------------------------------------------------------------------ dependent query sources
+
+def _query(query_id: str, definition: dict[str, Any], steps: list[dict[str, Any]] | None = None
+           ) -> Callable[[dict[str, Any]], None]:
+    def change(project: dict[str, Any]) -> None:
+        project["data_sources"].append({
+            "id": query_id, "name": query_id.upper(), "kind": "query",
+            "query_definition": definition, "transform_steps": steps or [],
+        })
+        project["model"]["tables"].append(
+            {"id": query_id, "source_id": query_id, "name": query_id.upper(), "column_types": {}})
+    return change
+
+
+_REFERENCE_S1 = {"operation": "reference", "source_ids": ["s1"]}
+
+
+def _merge(left: str, right: str, left_keys: list[str], right_keys: list[str]) -> dict[str, Any]:
+    return {"operation": "merge", "source_ids": [left, right], "left_keys": left_keys,
+            "right_keys": right_keys, "join_kind": "inner", "right_name": "R"}
+
+
+def _step_query(*steps: dict[str, Any]) -> Callable[[dict[str, Any]], None]:
+    return _query("q1", _REFERENCE_S1, list(steps))
+
+
+_CALC_TABLE = {"operation": "calculated_table", "source_ids": ["s1"],
+               "expression": "DISTINCT(Sales[Qty])", "source_table": "Sales"}
+
+# (id, change, columns, fragment): table s1 is asked about; one reference at the fragment is expected.
+QUERY_LOCATIONS: list[tuple[str, Callable[[dict[str, Any]], None], list[str], str]] = [
+    ("merge_left_keys", _query("q1", _merge("s1", "s2", ["Qty"], ["Boss"])), ["Qty"], "merge left_keys"),
+    ("merge_right_keys", _query("q1", _merge("s2", "s1", ["Boss"], ["Qty"])), ["Qty"], "merge right_keys"),
+    ("calculated_table_expression", _query("q1", _CALC_TABLE), ["Qty"], "calculated table expression"),
+    ("step_column", _step_query({"op": "trim_text", "column": "Qty"}), ["Qty"], "(trim_text) column"),
+    ("step_columns", _step_query({"op": "keep_columns", "columns": ["Region", "Qty"]}), ["Qty"],
+     "(keep_columns) columns"),
+    ("step_attribute_column",
+     _step_query({"op": "pivot_column", "attribute_column": "Region", "value_column": "Qty", "aggregation": "sum"}),
+     ["Region"], "(pivot_column) attribute_column"),
+    ("step_value_column",
+     _step_query({"op": "pivot_column", "attribute_column": "Region", "value_column": "Qty", "aggregation": "sum"}),
+     ["Qty"], "(pivot_column) value_column"),
+    ("step_filter_clauses",
+     _step_query({"op": "filter_rows_advanced",
+                  "clauses": [{"column": "Qty", "operator": "equals", "value": "1", "join": "and"}]}),
+     ["Qty"], "(filter_rows_advanced) clauses"),
+    ("step_conditional_clauses",
+     _step_query({"op": "conditional_column", "name": "Flag", "else_value": "n", "else_kind": "value",
+                  "clauses": [{"column": "Qty", "operator": "equals", "test_value": "1",
+                               "test_value_kind": "value", "output": "y", "output_kind": "value"}]}),
+     ["Qty"], "(conditional_column) clauses"),
+    ("step_sorts",
+     _step_query({"op": "sort_rows_by_columns", "sorts": [{"column": "Qty", "direction": "asc"}]}),
+     ["Qty"], "(sort_rows_by_columns) sorts"),
+    ("step_group_by_columns",
+     _step_query({"op": "group_by", "columns": ["Region"],
+                  "aggregations": [{"operation": "sum", "column": "Qty", "new_name": "Total"}]}),
+     ["Region"], "(group_by) columns"),
+    ("step_group_by_aggregations",
+     _step_query({"op": "group_by", "columns": ["Region"],
+                  "aggregations": [{"operation": "sum", "column": "Qty", "new_name": "Total"}]}),
+     ["Qty"], "(group_by) aggregations"),
+    ("step_replace_error_pairs",
+     _step_query({"op": "replace_error_values", "replacements": [["Qty", "0"]]}),
+     ["Qty"], "(replace_error_values) replacements"),
+    ("step_custom_column_expression",
+     _step_query({"op": "add_custom_column", "name": "X", "expression": "[Qty] * 2"}),
+     ["Qty"], "(add_custom_column) expression"),
+    ("step_m_script_text",
+     _step_query({"op": "m_script", "source_binding": "Prev",
+                  "script": 'let Source = Prev in Table.RemoveColumns(Source, {"Qty"})'}),
+     ["Qty"], "(m_script) script"),
+    ("step_on_a_query_of_a_query",
+     lambda p: (_query("q1", _REFERENCE_S1)(p),
+                _query("q2", {"operation": "reference", "source_ids": ["q1"]},
+                       [{"op": "trim_text", "column": "Qty"}])(p)),
+     ["Qty"], "query source 'q2' step 1 (trim_text) column"),
+    ("merge_of_a_query_of_the_table",
+     lambda p: (_query("q1", _REFERENCE_S1)(p),
+                _query("q2", _merge("q1", "s2", ["Qty"], ["Boss"]))(p)),
+     ["Qty"], "query source 'q2' merge left_keys"),
+]
+
+
+@pytest.mark.parametrize(
+    "change,columns,fragment",
+    [pytest.param(*row[1:], id=row[0]) for row in QUERY_LOCATIONS],
+)
+def test_query_source_reference(change, columns, fragment) -> None:
+    project = base_project()
+    change(project)
+    validate_project(copy.deepcopy(project))  # a valid project today (the real validator)
+    found = [r for r in blocking_references(project, "s1", columns) if fragment in r.location]
+    assert len(found) == 1, f"expected one reference at {fragment!r}, got {blocking_references(project, 's1', columns)}"
+    assert found[0].kind == BLOCKING and columns[0] in found[0].detail
+    # Removing or renaming the column is refused, naming the query.
+    exc = expect_raises(DerivedStateError, lambda: remap_after_remove(project, "s1", columns))
+    assert "query source" in str(exc), str(exc)
+    expect_raises(DerivedStateError, lambda: remap_after_rename(project, "s1", columns[0], "Renamed"))
+
+
+def test_query_sources_that_do_not_use_the_column_are_not_references() -> None:
+    project = base_project()
+    _query("q1", _merge("s1", "s2", ["Qty"], ["Boss"]))(project)       # keys Qty and Boss only
+    _query("q2", {"operation": "reference", "source_ids": ["s2"]},     # a query of the OTHER table
+           [{"op": "trim_text", "column": "Qty"}])(project)
+    _query("q3", {"operation": "append", "source_ids": ["s1", "s2"]})(project)
+    _query("q4", {"operation": "calendar", "source_ids": [], "start_date": "2020-01-01",
+                  "end_date": "2020-12-31"})(project)
+    _query("q5", _REFERENCE_S1, [{"op": "add_custom_column", "name": "X", "expression": "[Qty2] + [MyQty]"}])(project)
+    validate_project(copy.deepcopy(project))
+    assert [r.location for r in blocking_references(project, "s1", ["Qty"])] == ["query source 'q1' merge left_keys"]
+    assert blocking_references(project, "s1", ["Region", "Cost", "Day", "Sales"]) == []
+    # Table s2 sees the merge's right key, the query of s2 and the append (no names: only the step).
+    assert [r.location for r in blocking_references(project, "s2", ["Boss"])] == ["query source 'q1' merge right_keys"]
+    assert [r.location for r in blocking_references(project, "s2", ["Qty"])] == [
+        "query source 'q2' step 1 (trim_text) column"]
+
+
+def test_query_step_matching_ignores_case_and_padding_and_uses_whole_words() -> None:
+    project = base_project()
+    _step_query({"op": "trim_text", "column": " QTY "},
+                {"op": "add_custom_column", "name": "X", "expression": "[cost] + 1"})(project)
+    validate_project(copy.deepcopy(project))
+    assert len(blocking_references(project, "s1", ["qty"])) == 1
+    assert len(blocking_references(project, "s1", ["Cost"])) == 1
+    assert blocking_references(project, "s1", ["Cos", "Sal", "Qt"]) == []
+
+
+def test_the_model_table_of_a_dependent_query_counts_as_the_same_table() -> None:
+    # A column carried through a query keeps blocking when the QUERY's table is used elsewhere.
+    project = base_project()
+    _query("q1", _REFERENCE_S1)(project)
+    project["model"]["relationships"] = [{
+        "relationship_version": 1, "id": "r9", "from": "Q1[Qty]", "to": "Regions[Boss]",
+        "from_table_id": "q1", "from_column": "Qty", "to_table_id": "s2", "to_column": "Boss",
+        "cardinality": "many_to_one", "cross_filter_direction": "single", "is_active": True,
+    }]
+    project["model"]["measures"] = [{"name": "Total", "expression": "SUM(Q1[Cost])"}]
+    _page(project).update(visuals=[_visual(table_id="q1", fields={"Axis": ["Day"]})])
+    validate_project(copy.deepcopy(project))
+    assert [r.location for r in blocking_references(project, "s1", ["Qty"])] == ["relationship 'r9' from_column"]
+    assert [r.location for r in blocking_references(project, "s1", ["Cost"])] == ["measure 'Total'"]
+    assert len(blocking_references(project, "s1", ["Day"])) == 1
+    # The other table does not see them.
+    assert blocking_references(project, "s2", ["Qty", "Cost", "Day"]) == []
+
+
+def test_a_dependent_model_table_with_its_own_id_counts_as_the_same_table() -> None:
+    # The model table of the query has an id that differs from the query source id.
+    project = base_project()
+    _query("q1", _REFERENCE_S1)(project)
+    project["model"]["tables"][-1]["id"] = "t_q1"
+    project["model"]["relationships"] = [{
+        "relationship_version": 1, "id": "r8", "from": "Q1[Cost]", "to": "Regions[Boss]",
+        "from_table_id": "t_q1", "from_column": "Cost", "to_table_id": "s2", "to_column": "Boss",
+        "cardinality": "many_to_one", "cross_filter_direction": "single", "is_active": True,
+    }]
+    _page(project).update(filters=[{**_filter("Day"), "table_id": "t_q1"}])
+    validate_project(copy.deepcopy(project))
+    assert [r.location for r in blocking_references(project, "s1", ["Cost"])] == ["relationship 'r8' from_column"]
+    assert [r.location for r in blocking_references(project, "s1", ["Day"])] == ["page 'Overview' page filter column"]
+
+
 # ------------------------------------------------------------------ remap
 
 def test_remap_after_remove_drops_bookkeeping_keys_and_leaves_the_original() -> None:
@@ -412,6 +577,85 @@ def test_rename_to_an_empty_name_is_refused() -> None:
         expect_raises(DerivedStateError, lambda bad=bad: remap_after_rename(base_project(), "s1", "Qty", bad))
 
 
+def test_rename_with_a_padded_new_name_stores_the_stripped_name() -> None:
+    # The engine strips the new name, so the stored name must be the stripped one.
+    result = remap_after_rename(base_project(), "s1", "Qty", "  Count \t")
+    assert list(_table(result)["column_types"]) == ["Region", "Sales", "Day", "Count", "Cost"]
+    assert list(result["data_sources"][0]["store"]["column_types"]) == ["Region", "Sales", "Day", "Count", "Cost"]
+    validate_project(result)
+
+
+def test_rename_collision_check_uses_the_stripped_new_name() -> None:
+    for padded in (" Sales", "sales  ", "\tSALES\t"):
+        exc = expect_raises(DerivedStateError, lambda padded=padded: remap_after_rename(base_project(), "s1", "Qty", padded))
+        assert "'Sales'" in str(exc), str(exc)
+    # A name that is only padding is empty once stripped.
+    expect_raises(DerivedStateError, lambda: remap_after_rename(base_project(), "s1", "Qty", " \t "))
+
+
+def _record_first(project: dict[str, Any], step: dict[str, Any], headers: list[str]) -> dict[str, Any]:
+    """The order E1a-1 uses: rebuild the store record, then remap the bookkeeping maps."""
+    record = build_derived_record(
+        project["data_sources"][0]["store"], step=step, new_table="src_s1_g1_d1",
+        new_headers=headers, new_physical_types=["text"] * len(headers), new_row_count=10)
+    moved = copy.deepcopy(project)
+    moved["data_sources"][0]["store"] = record
+    if step["op"] == "remove_column":
+        return remap_after_remove(moved, "s1", [step["column"]])
+    return remap_after_rename(moved, "s1", step["column"], step["new_name"])
+
+
+def _remap_first(project: dict[str, Any], step: dict[str, Any], headers: list[str]) -> dict[str, Any]:
+    remapped = (
+        remap_after_remove(project, "s1", [step["column"]]) if step["op"] == "remove_column"
+        else remap_after_rename(project, "s1", step["column"], step["new_name"]))
+    remapped["data_sources"][0]["store"] = build_derived_record(
+        remapped["data_sources"][0]["store"], step=step, new_table="src_s1_g1_d1",
+        new_headers=headers, new_physical_types=["text"] * len(headers), new_row_count=10)
+    return remapped
+
+
+def test_record_first_then_remap_leaves_correct_keys_after_a_remove() -> None:
+    project = base_project()
+    step = {"op": "remove_column", "column": "Cost"}
+    headers = [h for h in HEADERS if h != "Cost"]
+    result = _record_first(project, step, headers)
+    record = result["data_sources"][0]["store"]
+    assert record["headers"] == headers and record["table"] == "src_s1_g1_d1"
+    assert list(record["column_types"]) == headers
+    assert list(_table(result)["column_types"]) == headers
+    assert record["derived"]["raw_headers"] == HEADERS and record["derived"]["steps"] == [step]
+    assert result == _remap_first(project, step, headers), "the two orders give different projects"
+    validate_project(result)
+
+
+def test_record_first_then_remap_leaves_correct_keys_after_a_rename() -> None:
+    project = base_project()
+    _table(project).update(column_summarizations={"Qty": "sum"})
+    step = {"op": "rename_column", "column": "Qty", "new_name": "Count"}
+    headers = ["Region", "Sales", "Day", "Count", "Cost"]
+    try:
+        result = _record_first(project, step, headers)
+    except DerivedStateError as exc:
+        raise AssertionError(f"the record-first order was refused: {exc}")
+    record = result["data_sources"][0]["store"]
+    assert record["headers"] == headers
+    assert list(record["column_types"]) == headers
+    assert list(_table(result)["column_types"]) == headers
+    assert _table(result)["column_summarizations"] == {"Count": "sum"}
+    assert record["derived"]["raw_headers"] == HEADERS
+    assert result == _remap_first(project, step, headers), "the two orders give different projects"
+    validate_project(result)
+
+
+def test_record_first_order_still_refuses_a_real_name_clash() -> None:
+    # Headers already hold the new name once (the renamed column); a SECOND column with that name is a clash.
+    project = base_project()
+    step = {"op": "rename_column", "column": "Qty", "new_name": "Sales"}
+    expect_raises(DerivedStateError, lambda: _record_first(project, step, ["Region", "Sales", "Day", "Sales", "Cost"]))
+    expect_raises(DerivedStateError, lambda: _remap_first(project, step, ["Region", "Sales", "Day", "Sales", "Cost"]))
+
+
 # ------------------------------------------------------------------ keep_tables
 
 def test_keep_tables_without_derived() -> None:
@@ -438,45 +682,52 @@ def test_keep_tables_ignores_sources_without_a_store_and_keeps_original_case() -
 
 # ------------------------------------------------------------------ name allocator
 
-def test_first_derived_name_uses_the_imported_generation() -> None:
-    assert next_derived_table_name("s1", ["src_s1_g1"]) == "src_s1_g1_d1"
-    assert next_derived_table_name("s1", ["src_s1_g1", "src_s1_g3"]) == "src_s1_g3_d1"
+def test_first_derived_name_uses_the_given_generation() -> None:
+    assert next_derived_table_name("s1", ["src_s1_g1"], generation=1) == "src_s1_g1_d1"
+    # The generation is never guessed from the table names: g3 exists, the record says 1.
+    assert next_derived_table_name("s1", ["src_s1_g1", "src_s1_g3"], generation=1) == "src_s1_g1_d1"
+    assert next_derived_table_name("s1", ["src_s1_g1", "src_s1_g3"], generation=3) == "src_s1_g3_d1"
+    assert next_derived_table_name("s1", [], generation=2) == "src_s1_g2_d1"
+
+
+def test_generation_is_a_required_argument() -> None:
+    expect_raises(TypeError, lambda: next_derived_table_name("s1", ["src_s1_g1"]))  # type: ignore[call-arg]
 
 
 def test_next_name_is_one_above_the_highest_existing_derived_number() -> None:
     existing = ["src_s1_g1", "src_s1_g1_d1", "src_s1_g1_d7", "src_s1_g1_d3"]
-    assert next_derived_table_name("s1", existing) == "src_s1_g1_d8"
+    assert next_derived_table_name("s1", existing, generation=1) == "src_s1_g1_d8"
 
 
 def test_next_name_ignores_strays_that_do_not_match_exactly() -> None:
     existing = ["src_s1_g1", "src_s1_g1_dx", "src_s1_g1_d", "src_s1_g1_d2_bak", "src_s1_g1_d-5",
                 "src_s1_g1_d٣", "src_s10_g1_d9", "src_s1_g1x_d9", "tmp_src_s1_g1_d9", "src_s1_g1_D"]
-    assert next_derived_table_name("s1", existing) == "src_s1_g1_d1"
+    assert next_derived_table_name("s1", existing, generation=1) == "src_s1_g1_d1"
 
 
 def test_next_name_compares_without_case() -> None:
     existing = ["SRC_S1_G1", "Src_S1_G1_D4"]
-    assert next_derived_table_name("s1", existing) == "src_s1_g1_d5"
-    assert next_derived_table_name("S1", existing) == "src_s1_g1_d5"
+    assert next_derived_table_name("s1", existing, generation=1) == "src_s1_g1_d5"
+    assert next_derived_table_name("S1", existing, generation=1) == "src_s1_g1_d5"
 
 
-def test_next_name_counts_only_the_current_generation_and_source() -> None:
+def test_next_name_counts_only_the_given_generation_and_source() -> None:
     existing = ["src_s1_g1", "src_s1_g1_d6", "src_s1_g2", "src_s2_g2_d9"]
-    assert next_derived_table_name("s1", existing) == "src_s1_g2_d1"
+    assert next_derived_table_name("s1", existing, generation=2) == "src_s1_g2_d1"
     assert next_derived_table_name("s1", existing, generation=1) == "src_s1_g1_d7"
-    assert next_derived_table_name("s2", ["src_s2_g2", "src_s2_g2_d9"]) == "src_s2_g2_d10"
+    assert next_derived_table_name("s2", ["src_s2_g2", "src_s2_g2_d9"], generation=2) == "src_s2_g2_d10"
 
 
 def test_next_name_sanitises_the_source_id_like_the_store() -> None:
-    assert next_derived_table_name("A-b c", ["src_a_b_c_g4"]) == "src_a_b_c_g4_d1"
-    assert next_derived_table_name("a-b c", ["src_a_b_c_g4"]) == ProjectStore.table_name("a-b c", 4) + "_d1"
+    assert next_derived_table_name("A-b c", ["src_a_b_c_g4"], generation=4) == "src_a_b_c_g4_d1"
+    assert next_derived_table_name("a-b c", ["src_a_b_c_g4"], generation=4) == ProjectStore.table_name("a-b c", 4) + "_d1"
 
 
-def test_next_name_without_any_imported_table_or_generation_is_refused() -> None:
-    expect_raises(DerivedStateError, lambda: next_derived_table_name("s1", ["src_s2_g1"]))
-    expect_raises(DerivedStateError, lambda: next_derived_table_name("", ["src_s1_g1"]))
+def test_next_name_refuses_a_bad_source_id_or_generation() -> None:
+    expect_raises(DerivedStateError, lambda: next_derived_table_name("", ["src_s1_g1"], generation=1))
     expect_raises(DerivedStateError, lambda: next_derived_table_name("s1", [], generation=-1))
-    assert next_derived_table_name("s1", [], generation=2) == "src_s1_g2_d1"
+    expect_raises(DerivedStateError, lambda: next_derived_table_name("s1", [], generation="1"))  # type: ignore[arg-type]
+    expect_raises(DerivedStateError, lambda: next_derived_table_name("s1", [], generation=True))  # type: ignore[arg-type]
 
 
 def test_derived_names_never_move_the_reload_generation_counter() -> None:
@@ -499,7 +750,7 @@ def test_derived_names_never_move_the_reload_generation_counter() -> None:
     tables = ["src_s1_g2"]
     assert reload_generation("s1", tables, 2) == 3
     for _ in range(4):
-        tables.append(next_derived_table_name("s1", tables))
+        tables.append(next_derived_table_name("s1", tables, generation=2))
     assert tables[-1] == "src_s1_g2_d4"
     assert reload_generation("s1", tables, 2) == 3
     assert reload_generation("s1", tables + ["src_s1_g3"], 2) == 4
@@ -596,7 +847,7 @@ project = {
     "report": {"pages": [], "filters": []},
 }
 assert [r.kind for r in module.find_column_references(project, "s1", ["a"])] == ["blocking", "remap", "remap"]
-assert module.next_derived_table_name("s1", ["src_s1_g1"]) == "src_s1_g1_d1"
+assert module.next_derived_table_name("s1", ["src_s1_g1"], generation=1) == "src_s1_g1_d1"
 assert module.keep_tables(project) == ["src_s1_g1"]
 assert module.remap_after_remove(project, "s1", ["b"])["model"]["tables"][0]["column_types"] == {"a": "text"}
 print("NO-QT-OK")
@@ -645,7 +896,7 @@ def test_kernel_end_to_end_on_a_real_store(tmp_path) -> None:
         validate_project(project)
 
         # First derive: remove Note.
-        d1_name = next_derived_table_name("s1", ps.call(lambda s: s.table_names()))
+        d1_name = next_derived_table_name("s1", ps.call(lambda s: s.table_names()), generation=1)
         assert d1_name == "src_s1_g1_d1"
         step1 = {"op": "remove_column", "column": "Note"}
         headers, types, rows = _derive(ps, raw, ["Region", "Qty", "Note"], step1, d1_name)
@@ -664,7 +915,7 @@ def test_kernel_end_to_end_on_a_real_store(tmp_path) -> None:
 
         # A stray derived table (a crashed run) is in the store; the second derive skips past d1 and d2... d9.
         ps.store.create_table("src_s1_g1_d9", [("x", "text")])
-        d2_name = next_derived_table_name("s1", ps.call(lambda s: s.table_names()))
+        d2_name = next_derived_table_name("s1", ps.call(lambda s: s.table_names()), generation=1)
         assert d2_name == "src_s1_g1_d10"
         step2 = {"op": "rename_column", "column": "Qty", "new_name": "Count"}
         headers2, types2, rows2 = _derive(ps, d1_name, headers, step2, d2_name)
@@ -694,7 +945,7 @@ def test_kernel_end_to_end_on_a_real_store(tmp_path) -> None:
         ps.validate_table(record2["table"], record2["headers"], record2["physical_types"], record2["row_count"])
         ps.validate_table(raw_part["raw_table"], raw_part["raw_headers"], raw_part["raw_physical_types"], raw_part["raw_row_count"])
         # After the reclaim the next name still moves past the highest d number that is left.
-        assert next_derived_table_name("s1", remaining) == "src_s1_g1_d11"
+        assert next_derived_table_name("s1", remaining, generation=1) == "src_s1_g1_d11"
     finally:
         ps.shutdown()
 

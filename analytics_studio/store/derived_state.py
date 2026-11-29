@@ -59,38 +59,25 @@ def next_derived_table_name(
     source_id: str,
     existing_tables: Iterable[str],
     *,
-    generation: int | None = None,
+    generation: int,
 ) -> str:
     """Return ``src_<id>_g<n>_d<k>`` for the next derived table of a source.
 
-    ``n`` is the generation of the source's current imported table: pass it as ``generation``,
-    or leave it out and the highest ``src_<id>_g<n>`` among the existing tables is used.
+    ``n`` is ``generation``, the generation of the source's current imported table (the store
+    record's ``generation``); it is required and never guessed from the table names.
     ``k`` is 1 + the highest ``_d<number>`` among existing names of this source and generation
     (names compare without ASCII case; names that do not match exactly are ignored).
     Derived names never match the reload counter, which counts ``src_<id>_g<digits>`` only.
     """
     sanitized = _sanitized_source_id(source_id)
-    names = [str(name).lower() for name in existing_tables]
-    raw_pattern = re.compile(rf"^src_{re.escape(sanitized)}_g([0-9]+)$")
-    derived_pattern = re.compile(rf"^src_{re.escape(sanitized)}_g([0-9]+)_d([0-9]+)$")
-
-    if generation is None:
-        raw_generations = [int(m.group(1)) for n in names if (m := raw_pattern.match(n))]
-        if not raw_generations:
-            raw_generations = [int(m.group(1)) for n in names if (m := derived_pattern.match(n))]
-        if not raw_generations:
-            raise DerivedStateError(
-                f"No imported table of source {source_id!r} exists, so the generation is unknown."
-            )
-        generation = max(raw_generations)
-    elif type(generation) is not int or generation < 0:
+    if type(generation) is not int or generation < 0:
         raise DerivedStateError("generation must be a non-negative integer.")
-
+    pattern = re.compile(rf"^src_{re.escape(sanitized)}_g{generation}_d([0-9]+)$")
     highest = 0
-    for name in names:
-        match = derived_pattern.match(name)
-        if match and int(match.group(1)) == generation:
-            highest = max(highest, int(match.group(2)))
+    for name in existing_tables:
+        match = pattern.match(str(name).lower())
+        if match:
+            highest = max(highest, int(match.group(1)))
     return f"src_{sanitized}_g{generation}_d{highest + 1}"
 
 
@@ -109,6 +96,13 @@ def build_derived_record(
 
     The first derive copies the previous table, headers, types and row count into
     ``derived.raw_*``; later derives keep those and append the step.
+
+    Order with the remap functions: this builder changes only the ``store`` record (table,
+    headers, types, row count, derived), and the remap functions change only the type and
+    summarization maps; the pair gives the same project in either order. E1a-1 calls the
+    builder first and then ``remap_after_remove`` or ``remap_after_rename``. The rename
+    collision check reads ``store.headers`` and copes with headers that already hold the new
+    name.
     """
     if not isinstance(step, dict) or step.get("op") not in STORE_DERIVED_STEP_FIELDS:
         raise DerivedStateError("The step must be a whitelisted step object.")
@@ -174,23 +168,55 @@ def _extract_ast_references(node: Any) -> set[tuple[str, str]]:
     return refs
 
 
-def _table_scope(project: dict[str, Any], table_id: str) -> tuple[set[str], set[str], list[dict[str, Any]]]:
-    """Return (ids, casefolded model table names, model table dicts) for one table."""
+def _table_scope(
+    project: dict[str, Any], table_id: str
+) -> tuple[set[str], set[str], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return (ids, casefolded model table names, model tables, dependent query sources).
+
+    A query source whose definition lists the table (directly or through other queries) as an
+    input is a dependent: its table ids and names join the scope, because a column of the
+    store table flows through it by name.
+    """
     ids = {table_id}
+    queries: list[dict[str, Any]] = []
+    sources = [s for s in project.get("data_sources", []) if isinstance(s, dict)]
+    model = project.get("model")
+    model_tables_all = [
+        t for t in (model.get("tables", []) if isinstance(model, dict) else []) if isinstance(t, dict)
+    ]
+    for table in model_tables_all:
+        if table_id in (table.get("id"), table.get("source_id")):
+            ids.update(str(table[k]) for k in ("id", "source_id") if isinstance(table.get(k), str) and table[k])
+    changed = True
+    while changed:
+        changed = False
+        for source in sources:
+            definition = source.get("query_definition")
+            if (
+                source.get("kind") != "query"
+                or not isinstance(definition, dict)
+                or source.get("id") in ids
+                or not isinstance(definition.get("source_ids"), list)
+            ):
+                continue
+            if any(dep in ids for dep in definition["source_ids"]):
+                ids.add(source["id"])
+                queries.append(source)
+                for table in model_tables_all:
+                    if source["id"] in (table.get("id"), table.get("source_id")):
+                        ids.update(
+                            str(table[k]) for k in ("id", "source_id")
+                            if isinstance(table.get(k), str) and table[k]
+                        )
+                changed = True
     names: set[str] = set()
     tables: list[dict[str, Any]] = []
-    model = project.get("model")
-    for table in (model.get("tables", []) if isinstance(model, dict) else []):
-        if not isinstance(table, dict):
-            continue
-        if table.get("id") == table_id or table.get("source_id") == table_id:
+    for table in model_tables_all:
+        if table.get("id") in ids or table.get("source_id") in ids:
             tables.append(table)
-            for key in ("id", "source_id"):
-                if isinstance(table.get(key), str) and table[key]:
-                    ids.add(table[key])
             if isinstance(table.get("name"), str):
                 names.add(table["name"].casefold())
-    return ids, names, tables
+    return ids, names, tables, queries
 
 
 def _store_sources(project: dict[str, Any], ids: set[str]) -> list[dict[str, Any]]:
@@ -202,7 +228,7 @@ def _store_sources(project: dict[str, Any], ids: set[str]) -> list[dict[str, Any
 
 def _all_references(project: dict[str, Any], table_id: str, columns: Iterable[str]) -> list[Reference]:
     target = {str(column).casefold(): str(column) for column in columns}
-    ids, table_names, model_tables = _table_scope(project, table_id)
+    ids, table_names, model_tables, queries = _table_scope(project, table_id)
     found: list[Reference] = []
     seen: set[tuple[str, str, str]] = set()
 
@@ -234,7 +260,7 @@ def _all_references(project: dict[str, Any], table_id: str, columns: Iterable[st
                 if match and match.group(1).casefold() in table_names:
                     add(f"{label} {side}", match.group(2))
 
-    def scan(expression: str, location: str, in_source_table: bool) -> None:
+    def scan(expression: str, location: str, in_source_table: bool, extra_names: Collection[str] = ()) -> None:
         from analytics_studio.measures import parse_expression
 
         try:
@@ -249,7 +275,7 @@ def _all_references(project: dict[str, Any], table_id: str, columns: Iterable[st
             return
         for table_ref, col_ref in sorted(refs):
             if table_ref:
-                if table_ref.casefold() in table_names:
+                if table_ref.casefold() in table_names or table_ref.casefold() in extra_names:
                     add(location, col_ref)
             elif in_source_table:
                 add(location, col_ref)
@@ -271,6 +297,55 @@ def _all_references(project: dict[str, Any], table_id: str, columns: Iterable[st
     for measure in model.get("measures", []):
         if isinstance(measure, dict) and measure.get("expression"):
             scan(str(measure["expression"]), f"measure {measure.get('name', '')!r}", True)
+
+    # Dependent query sources (see _table_scope): merge keys on the side that comes from this
+    # table, a calculated table's expression, and every column field of every saved step.
+    def mentions(text: str, location: str) -> None:
+        folded = text.casefold()
+        for key in target:
+            if re.search(rf"(?<!\w){re.escape(key)}(?!\w)", folded):
+                add(location, key, note=" (named in step text)")
+
+    def scan_step(query_id: Any, number: int, step: Any) -> None:
+        if not isinstance(step, dict):
+            return
+        where = f"query source {query_id!r} step {number} ({step.get('op')})"
+        for field in ("column", "attribute_column", "value_column"):
+            if isinstance(step.get(field), str):
+                add(f"{where} {field}", step[field].strip())
+        if isinstance(step.get("columns"), list):
+            for column in step["columns"]:
+                if isinstance(column, str):
+                    add(f"{where} columns", column.strip())
+        for field in ("clauses", "sorts", "aggregations"):
+            for item in (step.get(field) if isinstance(step.get(field), list) else []):
+                if isinstance(item, dict) and isinstance(item.get("column"), str):
+                    add(f"{where} {field}", item["column"].strip())
+        for pair in (step.get("replacements") if isinstance(step.get("replacements"), list) else []):
+            if isinstance(pair, (list, tuple)) and pair and isinstance(pair[0], str):
+                add(f"{where} replacements", pair[0].strip())
+        for field in ("expression", "script"):
+            if isinstance(step.get(field), str):
+                mentions(step[field], f"{where} {field}")
+
+    for query in queries:
+        definition = query["query_definition"]
+        label = f"query source {query.get('id')!r}"
+        inputs = definition.get("source_ids", [])
+        if definition.get("operation") == "merge":
+            for position, field in ((0, "left_keys"), (1, "right_keys")):
+                if len(inputs) > position and inputs[position] in ids:
+                    for key in (definition.get(field) if isinstance(definition.get(field), list) else []):
+                        if isinstance(key, str):
+                            add(f"{label} merge {field}", key.strip())
+        elif definition.get("operation") == "calculated_table" and isinstance(definition.get("expression"), str):
+            scan(
+                definition["expression"], f"{label} calculated table expression", True,
+                {str(definition.get("source_table", "")).casefold()},
+            )
+        steps = query.get("transform_steps")
+        for number, step in enumerate(steps if isinstance(steps, list) else [], start=1):
+            scan_step(query.get("id"), number, step)
 
     # Report: visuals, then filters at report, page and visual level.
     report = project.get("report") if isinstance(project.get("report"), dict) else {}
@@ -382,6 +457,16 @@ def find_column_references(
     Each Reference has kind "blocking" or "remap"; ``kinds`` filters them. Expressions are read
     with the controller's rule: a column with no table counts for this table in measures, and in
     this table's own calculated columns; an expression that cannot be parsed is searched as text.
+
+    Dependent query sources are covered too (a query whose definition lists this table, or another
+    dependent, as an input): merge keys on the side that comes from this table, a calculated
+    table's expression, and the column fields of every saved step (column, columns,
+    attribute_column, value_column, the column of each filter, conditional, sort and aggregation
+    entry, replace-error pairs, and custom-column or M script text as whole-word matches). Their
+    model tables, relationships, measures and report fields join the scan as the same table, so
+    a column carried through a query keeps blocking. Conservative: any step that names the column,
+    even after an earlier step renamed or replaced it, blocks. Not covered: appends (columns align
+    by name and a missing one reads as blank) and calendar tables (no column names).
     """
     return [ref for ref in _all_references(project, table_id, columns) if ref.kind in kinds]
 
@@ -402,7 +487,7 @@ def _require_unused(project: dict[str, Any], table_id: str, columns: Sequence[st
 
 
 def _bookkeeping_holders(project: dict[str, Any], table_id: str) -> list[dict[str, Any]]:
-    ids, _, model_tables = _table_scope(project, table_id)
+    ids, _, model_tables, _q = _table_scope(project, table_id)
     holders = list(model_tables)
     for source in _store_sources(project, ids):
         if isinstance(source.get("store"), dict):
@@ -432,13 +517,21 @@ def remap_after_remove(project: dict[str, Any], table_id: str, removed: Iterable
     return result
 
 
-def _known_columns(project: dict[str, Any], table_id: str) -> list[str]:
-    ids, _, model_tables = _table_scope(project, table_id)
+def _known_columns(project: dict[str, Any], table_id: str, old_fold: str, new_fold: str) -> list[str]:
+    ids, _, model_tables, _q = _table_scope(project, table_id)
     names: list[str] = []
     for source in _store_sources(project, ids):
         store = source.get("store")
         if isinstance(store, dict):
-            names.extend(str(h) for h in store.get("headers", []))
+            headers = [str(h) for h in store.get("headers", [])]
+            if not any(_ascii_fold(h) == old_fold for h in headers):
+                # The record was already rebuilt with the new name (record first, then remap):
+                # the one header that holds the new name is the renamed column, not a clash.
+                for position, header in enumerate(headers):
+                    if _ascii_fold(header) == new_fold:
+                        del headers[position]
+                        break
+            names.extend(headers)
             if isinstance(store.get("column_types"), dict):
                 names.extend(str(c) for c in store["column_types"])
     for table in model_tables:
@@ -463,7 +556,7 @@ def remap_after_rename(project: dict[str, Any], table_id: str, old: str, new: st
     old_fold = _ascii_fold(str(old))
     new_fold = _ascii_fold(new)
     if new_fold != old_fold:
-        for name in _known_columns(project, table_id):
+        for name in _known_columns(project, table_id, old_fold, new_fold):
             if _ascii_fold(name) == new_fold:
                 raise DerivedStateError(
                     f"The name {new!r} is already used by column {name!r} (names that differ only by letter case are the same name)."

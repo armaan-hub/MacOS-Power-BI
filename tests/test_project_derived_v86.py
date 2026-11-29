@@ -165,6 +165,13 @@ def test_rule_raw_table_is_a_valid_store_table_name() -> None:
         _refused(_edit(lambda d, bad=bad: d.update(raw_table=bad)), "raw_table")
 
 
+def test_rule_raw_table_starts_with_src_and_has_no_padding() -> None:
+    for bad in ("tmp_s1_g1", "sales_table", " src_s1_g1", "src_s1_g1 ", "xsrc_s1_g1"):
+        _refused(_edit(lambda d, bad=bad: d.update(raw_table=bad)), "valid store table name")
+    # The store compares names without ASCII case (drop_unreferenced does), so upper case is fine.
+    _accepted(_edit(lambda d: d.update(raw_table="SRC_S1_G1")))
+
+
 def test_rule_raw_table_differs_from_the_table() -> None:
     _refused(_edit(lambda d: d.update(raw_table="src_s1_g1_d1")), "differ from the table")
     # The store compares names without ASCII case, so a case-only difference is the same table.
@@ -179,6 +186,12 @@ def test_rule_raw_headers_are_unique_under_ascii_folding() -> None:
     accepted = _edit(lambda d: d.update(
         raw_headers=["Region", "é", "É"], raw_physical_types=["text", "text", "text"]))
     _accepted(accepted)
+
+
+def test_rule_at_most_512_raw_headers() -> None:
+    names = [f"c{number}" for number in range(513)]
+    _refused(_edit(lambda d: d.update(raw_headers=names, raw_physical_types=["text"] * 513)), "at most 512")
+    _accepted(_edit(lambda d: d.update(raw_headers=names[:512], raw_physical_types=["text"] * 512)))
 
 
 def test_rule_raw_headers_are_non_empty_text() -> None:
@@ -244,6 +257,34 @@ def test_rule_step_values_have_the_right_type() -> None:
     _accepted(_edit(lambda d: d.update(steps=[{"op": "keep_top_rows", "count": 100_000}])))
 
 
+def test_rule_a_step_list_is_capped() -> None:
+    from analytics_studio.project import STORE_DERIVED_MAX_STEPS
+
+    assert STORE_DERIVED_MAX_STEPS == 256
+    step = {"op": "keep_top_rows", "count": 1}
+    _accepted(_edit(lambda d: d.update(steps=[dict(step) for _ in range(STORE_DERIVED_MAX_STEPS)])))
+    _refused(_edit(lambda d: d.update(steps=[dict(step) for _ in range(STORE_DERIVED_MAX_STEPS + 1)])),
+             "at most 256 derived steps")
+
+
+def test_rule_column_lists_in_a_step_are_not_empty_or_repeated() -> None:
+    for op in ("keep_columns", "reorder_columns"):
+        _refused(_edit(lambda d, op=op: d.update(steps=[{"op": op, "columns": []}])), "one or more different names")
+        _refused(_edit(lambda d, op=op: d.update(steps=[{"op": op, "columns": ["Sales", "Sales"]}])),
+                 "one or more different names")
+        _refused(_edit(lambda d, op=op: d.update(steps=[{"op": op, "columns": ["Sales", " Sales"]}])),
+                 "one or more different names")
+        _accepted(_edit(lambda d, op=op: d.update(steps=[{"op": op, "columns": ["Sales", "Region"]}])))
+
+
+def test_rule_derived_cannot_sit_beside_source_arrow_types() -> None:
+    store = _store(_derived())
+    store["source_arrow_types"] = ["string", "decimal128(18, 2)"]
+    _refused(_document(store), "source_arrow_types")
+    del store["derived"]
+    _accepted(_document(store))  # the arrow types alone are valid, so the derived record is the cause
+
+
 def test_rule_second_step_is_checked_too() -> None:
     steps = [{"op": "remove_column", "column": "Qty"}, {"op": "sort_rows"}]
     _refused(_edit(lambda d: d.update(steps=steps)), "step 2 with an unsupported operation")
@@ -277,13 +318,12 @@ def test_v85_project_migrates_to_v86_with_only_the_version_changed() -> None:
     assert migrated["data_sources"][0]["store"] == _store()
 
 
-def test_v85_project_with_derived_migrates_and_validates() -> None:
-    # The migration is the identity on data, so a derived record in an old-numbered file is
-    # judged by the same rules (an invalid one is still refused).
-    document = _document(_store(_derived()), version=85)
-    assert _accepted(document)["data_sources"][0]["store"]["derived"] == _derived()
-    broken = _document(_store({**_derived(), "steps": []}), version=85)
-    _refused(broken, "non-empty list")
+def test_rule_a_file_marked_v85_or_older_cannot_carry_derived() -> None:
+    # No build before v86 writes the record, so a file that claims an older version and has one is
+    # refused by the migration (the same record is accepted at v86).
+    for version in (85, 84, 50):
+        _refused(_document(_store(_derived()), version=version), "before format version 86")
+    _accepted(_document(_store(_derived()), version=86))
 
 
 def test_v84_project_walks_the_whole_chain_to_v86() -> None:
