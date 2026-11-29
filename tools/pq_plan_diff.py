@@ -916,6 +916,68 @@ def _note_numeric(tally: Tally, kind: str, operator: Any, status: str, detail: s
 
 _TARGETS = iter(range(10**12))
 
+# The tool's own reading of "written in the plain form the store compares exactly" (not the plan's pattern object):
+# plain spaces, a sign, at most 18 digits on each side of a point.
+_TOOL_SAFE_CELL = re.compile(r"[ ]*[+-]?(?:[0-9]{1,18}(?:\.[0-9]{0,18})?|\.[0-9]{1,18})[ ]*")
+
+
+def _holds_unusual_number(rows: list[dict[str, Any]], column: str) -> bool:
+    """True when some non-empty cell of ``column`` is not in the plain form but is a finite number for Python."""
+    from decimal import Decimal, InvalidOperation
+
+    for row in rows:
+        cell = row.get(column)
+        if not isinstance(cell, str) or cell == "" or _TOOL_SAFE_CELL.fullmatch(cell) is not None:
+            continue
+        try:
+            if Decimal(cell.strip()).is_finite():
+                return True
+        except (InvalidOperation, ValueError):
+            continue
+    return False
+
+
+def _value_is_not_exact(value: Any) -> bool:
+    """True when a filter value is not an exact DECIMAL(38,18): it needs a digit beyond the 18th after the point or is
+    20 or more digits wide on the left. Worked out here from the value itself with fractions, not by the plan's rule."""
+    from decimal import Decimal, InvalidOperation
+    from fractions import Fraction
+
+    try:
+        number = Decimal(value.strip()) if isinstance(value, str) else Decimal(value)
+    except (InvalidOperation, ValueError, TypeError):
+        return False
+    if not number.is_finite() or number == 0:
+        return False
+    if number.adjusted() > 19 or number.adjusted() < -18:
+        return True  # 20 or more integer digits, or a non-zero digit beyond the 18th after the point
+    scaled = Fraction(number) * 10**18
+    return scaled.denominator != 1
+
+
+def _unproven_refusal(
+    kind: str, rows: list[dict[str, Any]], step: Any, detail: str, facts_run_cap: int | None
+) -> str | None:
+    """Why a named refusal of a numeric filter is NOT justified by the table and the step, or None when it is.
+
+    The refusal text is only believed when its own condition is true in the data: a plan that refuses where nothing
+    stops it would otherwise count as a harmless "refused" and hide a missing filter."""
+    column = step.get("column") if isinstance(step, dict) else None
+    value = step.get("value") if isinstance(step, dict) else None
+    named = refusal_kind(detail)
+    if kind in NUM_SAME_KINDS and value in NUM_NORMAL_VALUES:
+        return f"refusal {detail[:80]!r} on a {kind} column with the normal value {value!r}"
+    if named == "exotic-number":
+        if not isinstance(column, str) or not _holds_unusual_number(rows, column):
+            return f"exotic-number refusal but column {column!r} holds no unusual number"
+    elif named == "value-digits":
+        if not _value_is_not_exact(value):
+            return f"value-digits refusal but the value {value!r} is exact"
+    elif named == "run-cap":
+        if facts_run_cap is None:
+            return "run-cap refusal but no run cap was passed in"
+    return None
+
 
 def _numeric_case(
     store: DuckStore, tally: Tally, headers: list[str], rows: list[dict[str, Any]], src: str, step: Any,
@@ -928,6 +990,10 @@ def _numeric_case(
         )
     except Exception as exc:
         status, detail, derived = "crash", f"unexpected {exc!r}", None
+    if status == "refused":
+        unproven = _unproven_refusal(kind, rows, step, detail, facts_run_cap)
+        if unproven is not None:
+            status, detail = "differs", unproven
     _note_numeric(tally, kind, step.get("operator") if isinstance(step, dict) else None, status, detail)
     if status in ("differs", "crash"):
         tally.fail(f"numeric {label} kind={kind} step={step!r}: {detail}")

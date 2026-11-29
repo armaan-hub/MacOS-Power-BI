@@ -308,6 +308,8 @@ def _plan_numeric_filter(
     if getattr(facts, "table", None) != table_name or getattr(facts, "column", None) != column:
         return PlanRefusal(FACTS_MISMATCH_TEXT)
     if facts.first_bad_cell is not None:
+        if facts.first_bad_rn is None:
+            return PlanRefusal(FACTS_MISMATCH_TEXT)  # a bad cell without its row: the facts are wrong, never a TypeError
         try:
             engine._parse_row_number(facts.first_bad_cell, int(facts.first_bad_rn) + 1, column)
         except Exception as exc:
@@ -316,6 +318,10 @@ def _plan_numeric_filter(
         return PlanRefusal(FACTS_MISMATCH_TEXT)  # the cell the facts call bad parses: the facts are wrong
     if facts.run_capped:
         return PlanRefusal(RUN_CAP_TEXT)
+    if facts.non_empty - facts.safe != facts.exotic:
+        # No bad cell and no cap: every non-empty cell that is not safe must be one of the counted unusual forms,
+        # else the SQL below would silently drop a row (a cell the cast does not read as the engine does).
+        return PlanRefusal(FACTS_MISMATCH_TEXT)
     if facts.exotic > 0:
         return PlanRefusal(EXOTIC_NUMBER_TEXT)
     literal = _decimal_literal(number)

@@ -247,10 +247,18 @@ def test_filter_on_the_second_column_and_chain_on_a_derived_table(tmp_path):
 # filter_rows: refusals and engine texts
 # ---------------------------------------------------------------------------------------------
 
-def test_numeric_and_date_operators_are_refused_by_name(tmp_path):
+def test_numeric_operators_ask_for_facts_and_are_not_refused(tmp_path):
     t = table(tmp_path)
     for operator, value in [
         ("greater_than", "1"), ("greater_than_or_equal", "1"), ("less_than", "1.5"), ("less_than_or_equal", "-3"),
+    ]:
+        asked = plan_step(t.name, HEADERS, flt("name", operator, value))
+        assert isinstance(asked, pq_plan.PlanNeedsFacts) and asked.table == t.name and asked.column == "name"
+
+
+def test_date_operators_are_refused_by_name(tmp_path):
+    t = table(tmp_path)
+    for operator, value in [
         ("date_before", "2024-01-31"), ("date_after", "2024-01-31"), ("date_on_or_after", "2024-01-31 10:00:00"),
         ("date_on_or_before", "2024-01-31"), ("is_earliest", ""), ("is_latest", ""),
     ]:
