@@ -4,7 +4,17 @@ from dataclasses import dataclass
 from typing import Any, Sequence
 
 MAX_COLUMNS = 512
-MAX_DATA_ROWS = 100_000
+MAX_DATA_ROWS = 100_000  # the in-memory engine's own count limit (E0 default; the store path may raise it, see max_count)
+
+
+def _store_row_limit() -> int:
+    """The most rows a large-data table can hold: the default row limit of the store's CSV importer."""
+    from analytics_studio.store.csv_import import import_csv_to_store
+
+    return int((import_csv_to_store.__kwdefaults__ or {})["max_rows"])
+
+
+STORE_MAX_ROWS = _store_row_limit()
 
 _SUPPORTED_OPS = {
     "rename_column",
@@ -65,10 +75,17 @@ def plan_step(
     table_name: str,
     headers: Sequence[str],
     step: dict[str, Any],
+    *,
+    max_count: int | None = None,
+    row_count: int | None = None,
 ) -> PlanSql | PlanRefusal:
     """Plan a single Power Query transformation step against a store table.
 
     Returns PlanSql on success or PlanRefusal on engine error / store refusal.
+
+    ``max_count`` raises the largest count that Keep top rows and Remove top rows accept (default: the engine's
+    100,000). A count above it is refused by name, with the limit and ``row_count`` (the table's rows, when known)
+    in the text; a negative or non-integer count keeps the engine's text, which names the limit in force.
     """
     if not isinstance(step, dict) or any(not isinstance(k, str) for k in step):
         return PlanRefusal("Transformation step 1 must be an object with string keys.",
@@ -202,15 +219,24 @@ def plan_step(
 
     elif op in {"keep_top_rows", "remove_top_rows"}:
         count = step.get("count")
-        if (
-            not isinstance(count, int)
-            or isinstance(count, bool)
-            or count < 0
-            or count > MAX_DATA_ROWS
-        ):
+        limit = MAX_DATA_ROWS if max_count is None else max_count
+        if not isinstance(count, int) or isinstance(count, bool) or count < 0:
             return PlanRefusal(
-                f"Transformation step 1 needs a whole number from 0 to {MAX_DATA_ROWS:,}.",
-                expected_error=f"Transformation step 1 needs a whole number from 0 to {MAX_DATA_ROWS:,}.",
+                f"Transformation step 1 needs a whole number from 0 to {limit:,}.",
+                expected_error=f"Transformation step 1 needs a whole number from 0 to {limit:,}.",
+            )
+        if count > limit:
+            if max_count is None:
+                return PlanRefusal(
+                    f"Transformation step 1 needs a whole number from 0 to {limit:,}.",
+                    expected_error=f"Transformation step 1 needs a whole number from 0 to {limit:,}.",
+                )
+            table_rows = (
+                f" This table has {row_count:,} row{'' if row_count == 1 else 's'}." if row_count is not None else ""
+            )
+            return PlanRefusal(
+                f"The number of rows must be a whole number from 0 to {limit:,}, "
+                f"the most a large-data table can hold.{table_rows}"
             )
         out_headers = list(hdrs)
 

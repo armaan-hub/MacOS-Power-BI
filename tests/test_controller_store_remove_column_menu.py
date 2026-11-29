@@ -7,7 +7,9 @@ for a Parquet store table. Triggering it must remove the column through the real
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
+from typing import Any
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -55,6 +57,21 @@ class Window:
             self.app.processEvents()
             QTest.qWait(10)
 
+    def wait_until(self, condition, timeout_s: float = 10.0) -> bool:
+        """Pump the event loop until ``condition()`` is true or ``timeout_s`` passes (bounded; a loaded machine only
+        makes it take longer). Returns the last value of the condition."""
+        deadline = time.monotonic() + timeout_s
+        value = bool(condition())
+        while not value and time.monotonic() < deadline:
+            self.app.processEvents()
+            QTest.qWait(10)
+            value = bool(condition())
+        return value
+
+    def wait_header(self, index: int, source: str, expected: Any = True) -> None:
+        """Wait until a JavaScript expression in the header delegate of column ``index`` gives ``expected``."""
+        assert self.wait_until(lambda: self.in_header(index, source) == expected), f"{source} never became {expected!r}"
+
     def child(self, name: str) -> QObject | None:
         item = self.window.findChild(QObject, name)
         if item is not None:
@@ -101,10 +118,10 @@ def test_menu_item_is_shown_for_a_store_csv_table_and_removes_the_column(tmp_pat
     try:
         assert controller.canRemoveStoreColumn is True
         window.right_click_header(1)  # the "region" header
+        window.wait_header(1, "headerColumnMenu.opened", True)
+        window.wait_header(1, "headerColumnMenu.itemAt(0).height > 0", True)
         assert window.in_header(1, "headerColumnMenu.itemAt(0).text") == "Remove column"
         assert window.in_header(1, "headerColumnMenu.itemAt(0).visible") is True
-        assert window.in_header(1, "headerColumnMenu.opened") is True
-        assert window.in_header(1, "headerColumnMenu.itemAt(0).height") > 0
         window.in_header(1, "(function() { headerColumnMenu.itemAt(0).triggered(); return true })()")
         wait_for_job(controller)
         window.process()

@@ -58,6 +58,11 @@ USED_FIXTURES = (FIXTURES, qapp, no_blocking_dialogs)
 
 WIDE = [[i, f"R{i % 3}", i * 10, i % 4] for i in range(1, 31)]  # 30 rows: big enough for the row steps to cut
 ENGINE_COUNT_TEXT = "Transformation step 1 needs a whole number from 0 to 100,000."
+# E1a-4: a count above the engine's 100,000 is planned against the store's own limit (1,000,000 rows).
+STORE_COUNT_TEXT = (
+    "The number of rows must be a whole number from 0 to 1,000,000, the most a large-data table can hold. "
+    "This table has 7 rows."
+)
 WHOLE_TEXT = "The number of rows must be a whole number."
 
 
@@ -360,7 +365,7 @@ def test_the_saved_file_with_every_new_op_passes_the_validator(tmp_path: Path) -
         # The validator refuses a count it cannot replay and a column list with a repeated name.
         for broken, change in (
             ("count", lambda p: p["data_sources"][0]["store"]["derived"]["steps"].__setitem__(
-                1, {"op": "keep_top_rows", "count": 100_001})),
+                1, {"op": "keep_top_rows", "count": 1_000_001})),
             ("columns", lambda p: p["data_sources"][0]["store"]["derived"]["steps"].__setitem__(
                 0, {"op": "keep_columns", "columns": ["id", "id"]})),
         ):
@@ -438,9 +443,10 @@ def test_the_count_limits_come_from_the_engine(tmp_path: Path) -> None:
     try:
         before = snapshot(controller)
         for command in (keep_top, remove_top):
-            for bad in (-1, "-5", 100_001, "100001", 10_000_000):
+            for bad, text in ((-1, ENGINE_COUNT_TEXT), ("-5", ENGINE_COUNT_TEXT), (1_000_001, STORE_COUNT_TEXT),
+                              ("1000001", STORE_COUNT_TEXT), (10_000_000, STORE_COUNT_TEXT)):
                 refuse(controller, lambda: getattr(controller, "keepTopStoreRows" if command is keep_top else "removeTopStoreRows")(sid, bad),
-                       ENGINE_COUNT_TEXT, before)
+                       text, before)
         assert keep_top(controller, sid, 100_000) is True, "100,000 is the limit and is allowed"
         assert remove_top(controller, sid, " 2 ") is True, "text of digits with spaces is read as a number"
         assert controller._active_store_candidate.row_count == 5
@@ -477,12 +483,9 @@ def test_keep_columns_refusals_name_the_reason(tmp_path: Path) -> None:
         refuse(controller, lambda: start(sid, [""]), "Transformation step 1 needs one or more column names.", before)
         refuse(controller, lambda: start(sid, None), "Transformation step 1 needs one or more column names.", before)
         refuse(controller, lambda: start(sid, ["id", "id"]), "Transformation step 1 contains a duplicate column name.", before)
-        refuse(controller, lambda: start(sid, ["qty", "id", "region", "amount"]),
-               "Nothing to remove: the list keeps every column of the table.", before)
-        refuse(controller, lambda: start(sid, HEADERS), "Nothing to remove: the list keeps every column of the table.", before)
+        # E1a-4: a list that keeps every column is no longer refused (the engine accepts it); see test_controller_store_e1a4_followups.
         assert keep_columns(controller, sid, ["id"]) is True
         assert controller._active_store_candidate.headers == ["id"]
-        refuse(controller, lambda: start(sid, ["id"]), "Nothing to remove: the list keeps every column of the table.")
     finally:
         controller._close_project_store()
 

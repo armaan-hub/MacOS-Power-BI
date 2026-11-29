@@ -38,7 +38,8 @@ def test_the_new_entries_show_with_remove_column_for_a_store_csv_table(tmp_path:
     window = Window(controller)
     try:
         window.right_click_header(1)
-        assert window.in_header(1, "headerColumnMenu.opened") is True
+        window.wait_header(1, "headerColumnMenu.opened", True)
+        window.wait_header(1, f"headerColumnMenu.itemAt({len(ITEMS) - 1}).height > 0", True)
         for position, text in enumerate(ITEMS):
             assert item(window, 1, position, "text") == text
             assert item(window, 1, position, "visible") is True

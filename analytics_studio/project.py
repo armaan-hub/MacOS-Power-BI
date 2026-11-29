@@ -44,7 +44,9 @@ STORE_DERIVED_STEP_FIELDS: dict[str, frozenset[str]] = {
     "keep_top_rows": frozenset(("op", "count")),
     "remove_top_rows": frozenset(("op", "count")),
 }
-STORE_DERIVED_MAX_STEP_COUNT = 100_000
+# The largest count of a Keep top rows or Remove top rows step: the store's row limit (a local copy for the same
+# import-cycle reason; a test compares it with pq_plan.STORE_MAX_ROWS).
+STORE_DERIVED_MAX_STEP_COUNT = 1_000_000
 # The most steps one derived record may list (the same bound as a saved transformation sequence).
 STORE_DERIVED_MAX_STEPS = 256
 REPORT_THEMES = {

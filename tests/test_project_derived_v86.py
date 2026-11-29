@@ -248,13 +248,14 @@ def test_rule_step_values_have_the_right_type() -> None:
         ({"op": "keep_columns", "columns": "Qty"}, "columns to be a list"),
         ({"op": "keep_columns", "columns": ["Qty", ""]}, "columns to be a list"),
         ({"op": "keep_top_rows", "count": -1}, "count to be a whole number"),
-        ({"op": "keep_top_rows", "count": 100_001}, "count to be a whole number"),
+        ({"op": "keep_top_rows", "count": 1_000_001}, "count to be a whole number"),
         ({"op": "keep_top_rows", "count": True}, "count to be a whole number"),
         ({"op": "remove_top_rows", "count": 2.5}, "count to be a whole number"),
     ]
     for step, fragment in cases:
         _refused(_edit(lambda d, step=step: d.update(steps=[step])), fragment)
-    _accepted(_edit(lambda d: d.update(steps=[{"op": "keep_top_rows", "count": 100_000}])))
+    for count in (100_000, 100_001, 1_000_000):  # E1a-4: up to the store's row limit
+        _accepted(_edit(lambda d, count=count: d.update(steps=[{"op": "remove_top_rows", "count": count}])))
 
 
 def test_rule_a_step_list_is_capped() -> None:

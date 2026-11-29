@@ -10513,7 +10513,9 @@ class StudioController(QObject):
             if rows_wanted is None:
                 return None, None, "The number of rows must be a whole number."
             step = {"op": kind, "count": rows_wanted}
-            refused = plan_step(str(store_record["table"]), headers, step)
+            refused = self._plan_store_step(
+                plan_step, str(store_record["table"]), headers, step, row_count=candidate.row_count
+            )
             if isinstance(refused, PlanRefusal):
                 return None, None, refused.reason
             removed_columns = []
@@ -10523,9 +10525,7 @@ class StudioController(QObject):
             refused = plan_step(str(store_record["table"]), headers, step)
             if isinstance(refused, PlanRefusal):
                 return None, None, refused.reason
-            removed_columns = [h for h in headers if h not in set(wanted)]
-            if not removed_columns:
-                return None, None, "Nothing to remove: the list keeps every column of the table."
+            removed_columns = [h for h in headers if h not in set(wanted)]  # may be empty: the engine accepts a list that keeps every column
         elif column not in headers:
             return None, None, f"Column {column!r} does not exist."
         elif kind == "remove_column":
@@ -10615,6 +10615,13 @@ class StudioController(QObject):
         listed = [str(c) for c in columns] if isinstance(columns, (list, tuple)) else None
         return self._run_store_step("keep_columns", str(source_ref), "", columns=listed)
 
+    @Slot(result=int)
+    def storeRowLimit(self) -> int:  # noqa: N802
+        """The most rows a large-data table can hold (the largest count Keep top rows and Remove top rows accept)."""
+        from analytics_studio.store.pq_plan import STORE_MAX_ROWS
+
+        return STORE_MAX_ROWS
+
     @Slot(str, "QVariant", result=bool)
     def keepTopStoreRows(self, source_ref: str, count: Any) -> bool:  # noqa: N802
         """Keep only the first ``count`` rows of a store-backed CSV table."""
@@ -10642,6 +10649,28 @@ class StudioController(QObject):
         """The grid menu entry: Remove top rows on the table the grid shows."""
         source_ref = self._active_store_source_ref("remove_top_rows")
         return False if source_ref is None else self.removeTopStoreRows(source_ref, count)
+
+    @staticmethod
+    def _counted(number: int, noun: str) -> str:
+        """"1 row", "2 rows", "1,000 rows": the number with its thousands separator and the noun in the right number."""
+        return f"{number:,} {noun}{'' if number == 1 else 's'}"
+
+    @staticmethod
+    def _plan_store_step(planner: Any, table: str, headers: list[str], step: dict[str, Any], *, row_count: int) -> Any:
+        """Plan one step on a store table. A Keep top rows or Remove top rows count above the engine's own 100,000
+        limit is planned against the store's row limit (``STORE_MAX_ROWS``), because a store table can hold ten times
+        as many rows; every other step, and every count the engine accepts, is planned with the engine's rules."""
+        from analytics_studio.store.pq_plan import MAX_DATA_ROWS as ENGINE_MAX_COUNT, STORE_MAX_ROWS
+
+        count = step.get("count")
+        if (
+            step.get("op") in ("keep_top_rows", "remove_top_rows")
+            and isinstance(count, int)
+            and not isinstance(count, bool)
+            and count > ENGINE_MAX_COUNT
+        ):
+            return planner(table, headers, step, max_count=STORE_MAX_ROWS, row_count=row_count)
+        return planner(table, headers, step)
 
     @staticmethod
     def _parse_row_count(value: Any) -> int | None:
@@ -10724,7 +10753,9 @@ class StudioController(QObject):
                     progress(message, 0, 0)
 
             headers = [name for name, _ in store.columns(previous_table)]
-            plan = plan_step(previous_table, headers, step)
+            plan = self._plan_store_step(
+                plan_step, previous_table, headers, step, row_count=store.row_count(previous_table)
+            )
             if isinstance(plan, PlanRefusal):
                 raise StoreError(plan.reason)
             new_table = next_derived_table_name(source_id, store.table_names(), generation=generation)
@@ -10944,7 +10975,15 @@ class StudioController(QObject):
         old_dirty = self._dirty
         grid = self._store_table_model
         cleared: list[str] = []
+        grid_view: tuple[int, Any, Any] | None = None
         if grid is not None:
+            # The page, filters and sort the grid shows now: a swap that fails after the grid moved to the new table
+            # (a row step goes back to page 1, a column step drops the filter and sort of a removed column) puts them back.
+            grid_view = (
+                grid._page_index,
+                deepcopy(grid._filters_by_table.get(source_id)),
+                grid._sort_by_table.get(source_id),
+            )
             for name in removed_columns:
                 if grid.columnFilter(name):
                     cleared.append(f"The filter on {name!r} was cleared.")
@@ -10997,6 +11036,14 @@ class StudioController(QObject):
             self._dirty = old_dirty
             try:
                 if grid is not None:
+                    if grid_view is not None:
+                        old_page, old_filters, old_sort = grid_view
+                        for per_table, old_value in ((grid._filters_by_table, old_filters), (grid._sort_by_table, old_sort)):
+                            if old_value is None:
+                                per_table.pop(source_id, None)
+                            else:
+                                per_table[source_id] = old_value
+                        grid._page_index = old_page  # replace_data(keep_page=True) shows this page again
                     grid.replace_data(
                         table_name=old_candidate.store_table,
                         headers=list(old_candidate.headers),
@@ -11016,7 +11063,7 @@ class StudioController(QObject):
         self._store_last_move = (source_id, result["table"], column) if kind == "reorder_columns" else None
         self._reset_silent_refusal_notice()
         self.stateChanged.emit()
-        shape = f"{len(result['headers'])} columns, {result['row_count']:,} rows."
+        shape = f"{self._counted(len(result['headers']), 'column')}, {self._counted(result['row_count'], 'row')}."
         if kind == "remove_column":
             message = f"Removed column {column!r}: {shape}"
         elif kind == "rename_column":
@@ -11027,11 +11074,11 @@ class StudioController(QObject):
             message = f"Moved column {column!r} {result['direction']}: {shape}"
         elif kind == "keep_columns":
             kept_count = len(result["headers"])
-            message = f"Kept {kept_count} column{'s' if kept_count != 1 else ''}, removed {len(removed_columns)}: {shape}"
+            message = f"Kept {self._counted(kept_count, 'column')}, removed {len(removed_columns)}: {shape}"
         elif kind == "keep_top_rows":
-            message = f"Kept the top {result['step']['count']:,} rows: {shape}"
+            message = f"Kept the top {self._counted(result['step']['count'], 'row')}: {shape}"
         else:
-            message = f"Removed the top {result['step']['count']:,} rows: {shape}"
+            message = f"Removed the top {self._counted(result['step']['count'], 'row')}: {shape}"
         if cleared:
             message = f"{message} {' '.join(cleared)}"
         self._set_status(message)
