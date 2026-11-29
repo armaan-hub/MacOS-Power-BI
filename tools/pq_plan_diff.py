@@ -95,6 +95,10 @@ DATE_TYPE_ERROR = "can't compare offset-naive and offset-aware datetimes"
 POSITION_ERROR = re.compile(r"^Value .* in row \d+ of column .* is not a valid number\.$", re.S)
 
 STATUSES = ["same", "refused", "engine-error-same", "differs", "crash"]
+# Slice E2a-2 S5a fix 2 (plan 12.2 point 1b): a run-cap refusal where the engine raised the aware-versus-naive
+# TypeError, believed only when the tool's own count shows more distinct unusual cells than the cap in force. It is a
+# status of its own: never `same`, reported on its own line, and not one of the columns of the tables above.
+CAP_REFUSED_ENGINE_RAISED = "cap-refused-engine-raised"
 BIG_STATUSES = ["same", "refused-by-name", "engine-error-same", "differs", "crash"]
 ROW_OPS = ["keep_top_rows", "remove_top_rows"]
 
@@ -480,6 +484,7 @@ def check_step(
     if isinstance(step, dict) and step.get("op") == "sort_rows":
         require_code_point_order(store)
     engine_err: str | None = None
+    engine_exc_type: str | None = None
     eng_headers: list[str] = []
     eng_rows: list[dict[str, Any]] = []
     try:
@@ -493,6 +498,7 @@ def check_step(
         eng_rows = [dict(r) for r in res.rows]
     except Exception as exc:  # the engine's own refusal is the reference
         engine_err = str(exc)
+        engine_exc_type = type(exc).__name__
     eng_text = _rows_text(eng_headers, eng_rows)
 
     store_headers = [c for c, _ in store.columns(source_table)]
@@ -541,6 +547,27 @@ def check_step(
                 f"(engine raised {engine_err[:80]!r})"
             ), None
         if engine_err is not None:
+            if (
+                plan_res.expected_error is None
+                and plan_res.reason == pq_plan.DATE_RUN_CAP_TEXT
+                and isinstance(step, dict) and step.get("op") == "filter_rows"
+                and step.get("operator") in pq_plan.DATE_FILTER_OPERATORS
+                and engine_exc_type == "TypeError" and engine_err == DATE_TYPE_ERROR
+            ):
+                # The written exception (plan 12.2 point 1b): believed ONLY because the tool's own count of distinct
+                # unusual cells (never the plan's facts) is over the cap in force.
+                cap = pq_facts.DATE_RUN_CAP if facts_run_cap is None else facts_run_cap
+                column = step.get("column")
+                distinct = distinct_unusual_date_cells(cand_rows, column) if isinstance(column, str) else 0
+                if distinct > cap:
+                    return CAP_REFUSED_ENGINE_RAISED, (
+                        f"run-cap refusal where the engine raised the TypeError ({distinct} distinct unusual cells "
+                        f"by the tool's own count, cap {cap})"
+                    ), None
+                return "differs", (
+                    f"run-cap refusal where the engine raised the TypeError, but the tool counts only {distinct} "
+                    f"distinct unusual cells, not more than the cap {cap}"
+                ), None
             if plan_res.expected_error is None:
                 return "differs", (
                     f"named refusal {plan_res.reason[:80]!r} but the engine raised {engine_err[:80]!r}"
@@ -635,6 +662,7 @@ class Tally:
         self.date_errors: collections.Counter = collections.Counter()  # engine errors of date filters, by kind
         self.date_chains: collections.Counter = collections.Counter()  # date filters run after an earlier step, by op
         self.date_cycle = 0  # next date operator to try (round robin)
+        self.date_cap_cases: collections.Counter = collections.Counter()  # the three cases of the capped sweep mode
         self.failed = False
 
     def fail(self, msg: str) -> None:
@@ -1531,7 +1559,10 @@ DATE_HOUR24 = [
 ]
 DATE_FRACTIONS = [
     f"2026-01-05{sep}10:00:00.{digits}" for sep in (" ", "T")
-    for digits in ("1", "12", "1234", "12345", "1234567", "12345678", "123456789")
+    for digits in (
+        "1", "12", "1234", "12345", "1234567", "12345678", "123456789",
+        "9999995", "99999949", "999999500", "9999999", "999999999",  # 7 to 9 digits near rounding up
+    )
 ]
 # Forms the engine reads but the store does not compare exactly: refused by name when the filter value is a naive date.
 DATE_ODD = [
@@ -1539,12 +1570,22 @@ DATE_ODD = [
     "2026-01-05t10:00", "2026-01-05x10:00", "2026-01-05_10:00", "2026-01-05  10:00", "2026-01-05\n", "\n2026-01-05",
     "2026-01-05\t", " 2026-01-05 ", "2026-01-05 10:00", " 2026-01-05 ", "2026-01-05 10",
     "20260105T100000", "2026-01-05T10:00:00.1", "2026-01-05 10:00:00.1234",
+    # Unicode whitespace around a date (Python's strip() removes it, the store's safe form does not allow it)
+    "\u00a02026-01-05", "2026-01-05\u00a0", "\u20032026-01-05 10:00", "\u30002026-01-05", "2026-01-05\u2028",
+    "\x1f2026-01-05", "2026-01-05\x1f", "\x852026-01-05", "2026-01-05\x85",
+    # a comma fraction, fractions of 7 to 9 digits
+    "2026-01-05T10:00:00,5", "2026-01-05 10:00:00,123456", "2026-01-05T10:00:00.9999995",
+    # a lowercase z: this engine does not read it (the cell is ignored, never an aware cell)
+    "2026-01-05T10:00:00z",
 ]
 # Cells with a time zone: the engine makes them AWARE datetimes (compared with a naive one it raises a TypeError).
 DATE_AWARE = [
     "2026-01-05T10:00:00Z", "2026-01-05 10:00:00+04:00", "2026-01-05T00:00:00-05:00", "2026-01-05T10:00:00+00:00",
     "2026-01-05 10:00Z", "2026-01-05T10:00:00.5Z", "  2026-01-05T10:00:00Z ", "0001-01-01T00:00:00+23:59",
     "9999-12-31T23:59:59-23:59", "2026-01-06T00:00:00Z",
+    # offsets in other writings
+    "2026-01-05T10:00:00+0400", "2026-01-05T10:00:00+04", "2026-01-05T10:00:00-00:00",
+    "2026-01-05 10:00:00.9999995Z", "2026-01-05T10:00:00.123456789+04:00",
 ]
 DATE_TXT = [
     "abc", "Total", "", "  ", "N/A", "2026", "12345678", "20261301", "1e5", "2026-1-5", "05/01/2026", "x 2026-01-05",
@@ -1554,21 +1595,58 @@ DATE_KINDS = [
     "safe", "ties", "safe_invalid", "empties", "year0", "hour24", "fractions", "odd", "aware", "aware_only",
     "aware_all", "mixed", "txt", "unparseable", "numbers", "all_empty",
 ]
+# Columns of the capped sweep mode: more DISTINCT unusual cells than the cap, then an aware or a naive cell after them.
+# The four ``cap_many_junk_*`` columns hold many more unusual cells than the cap, so the aware cell is likely beyond the
+# scan (the scan of the store has no row order: each column gives its own, independent chance).
+DATE_CAP_KINDS = [
+    "cap_junk_aware", "cap_junk_naive", "cap_junk_only", "cap_all_aware",
+    "cap_many_junk_a", "cap_many_junk_b", "cap_many_junk_c", "cap_many_junk_d",
+]
 DATE_SAME_KINDS = ["safe", "ties", "safe_invalid", "empties", "year0"]  # columns on which a normal value gives `same`
 DATE_NORMAL_VALUES = [
     "2026-01-05", "2026-01-05 10:00:00", "2026-01-05T10:00:00.5", "  2026-01-05", "2026-01-06", "2026-01-05 10:00:00.123",
     "0001-01-01", "9999-12-31", "2024-02-29", "2026-01-05 00:00:00", "2026-01-05\n", "2026-01-04", "2026-01-05 10:00",
-    "2026-01-09", "2026-01-07", "2026-01-05 00:00:00.000001",
+    "2026-01-09", "2026-01-07", "2026-01-05 00:00:00.000001", "2026-01-05 ",
 ]
 DATE_ODD_VALUES = [
     "20260105", "2026-W01-1", "2026-01-05Z", "2026-01-06+04:00", "2026-01-05T10", "2026-01-05T24:00:00", "2026-01-05t10:00",
-    "2026-01-05 10:00:00.1234567",
+    "2026-01-05 10:00:00.1234567", "2026-01-05 10:00:00.9999995", "\u00a02026-01-05", "\u30002026-01-05 ",
+    "2026-01-05T10:00:00,5", "2026-01-05T10:00:00z",
 ]
-DATE_AWARE_VALUES = ["2026-01-06T00:00:00Z", "2026-01-05T00:00:00+04:00", "2026-01-05T10:00:00-05:00", "0001-01-01T00:00:00+23:59"]
+DATE_AWARE_VALUES = [
+    "2026-01-06T00:00:00Z", "2026-01-05T00:00:00+04:00", "2026-01-05T10:00:00-05:00", "0001-01-01T00:00:00+23:59",
+    "2026-01-05T10:00:00+0400", "2026-01-05T10:00:00+04", "2026-01-05T10:00:00-00:00",
+]
 DATE_BAD_VALUES = ["abc", "", "2026-1-5", "2026-02-30", " ", "0000-01-01", "2026-01-05 25:00", "5", "2026-01-05 10:00:00.", "12/31/2026"]
 
 
-def _date_column(rnd: random.Random, kind: str, n: int) -> list[str]:
+def _cap_column(rnd: random.Random, kind: str, n: int, cap: int) -> list[str]:
+    """Cells in row order: more than ``cap`` distinct unusual cells first, then (by kind) an aware cell, a naive
+    unusual cell, nothing, or only aware cells; the rest of the rows (when the table is long enough) are safe dates, so
+    that an aware value, and earliest or latest, meet naive cells too. The scan of the store has no row order: which
+    of the unusual cells it reads first is not decided here, the sweep classes each case by what really happened."""
+    if kind == "cap_all_aware":
+        unusual = [f"2026-01-05T10:{i % 60:02d}:{i // 60 % 60:02d}Z" for i in range(cap + 1 + rnd.randint(0, 2))]
+    else:
+        count = cap + 1 + rnd.randint(0, 2)
+        if kind.startswith("cap_many_junk"):
+            count = max(cap + 1, min(n - 2, 8 * (cap + 1)))
+        tag = rnd.randrange(10**9)
+        unusual = [f"junk-{tag}-{i}" for i in range(count)]
+        if kind in ("cap_junk_aware",) or kind.startswith("cap_many_junk"):
+            unusual.append(rnd.choice(DATE_AWARE))
+        elif kind == "cap_junk_naive":
+            unusual.append(rnd.choice(["20260105", "2026-W01-1", "2026-01-05T10", "20260106"]))
+    cells = unusual[:n]
+    while len(cells) < n:
+        cells.append(rnd.choice(DATE_SAFE))
+    return cells
+
+
+def _date_column(rnd: random.Random, kind: str, n: int, cap: int | None = None) -> list[str]:
+    if kind in DATE_CAP_KINDS:
+        return _cap_column(rnd, kind, n, 2 if cap is None else cap)
+
     def pool(cells: list[str]) -> list[str]:
         return [rnd.choice(cells) for _ in range(n)]
 
@@ -1613,12 +1691,13 @@ def _date_column(rnd: random.Random, kind: str, n: int) -> list[str]:
 
 def _make_date_table(
     store: DuckStore, tmp: Path, name: str, nrows: int, rnd: random.Random, tally: Tally,
+    cap: int | None = None,
 ) -> tuple[list[str], list[dict[str, Any]]] | None:
     """A table whose first column is a row id and whose other columns are one of each kind of date column,
     imported through the real import path. Returns the engine's headers and rows."""
     columns = {"id": [f"r{i}" for i in range(nrows)]}
-    for kind in DATE_KINDS:
-        columns["c_" + kind] = _date_column(rnd, kind, nrows)
+    for kind in DATE_KINDS + (DATE_CAP_KINDS if cap is not None else []):
+        columns["c_" + kind] = _date_column(rnd, kind, nrows, cap)
     path = tmp / f"{name}.csv"
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
@@ -1697,6 +1776,22 @@ def _date_counts(rows: list[dict[str, Any]], column: str) -> collections.Counter
     return collections.Counter(_tool_date_class(row.get(column)) for row in rows)
 
 
+def distinct_unusual_date_cells(rows: list[dict[str, Any]], column: str) -> int:
+    """How many DISTINCT non-empty cells of ``column`` are not in the safe form, counted here with the tool's own
+    Python (``_tool_date_class``), never with the plan's facts or SQL."""
+    return len({
+        str(row.get(column)) for row in rows
+        if _tool_date_class(row.get(column)) in ("naive", "aware", "ignored")
+    })
+
+
+# The three cases the capped sweep mode must meet (floors of 3 each), counted by `_note_date`.
+CAP_CASE_RAISED = "cap refusal where the engine raised the TypeError (believed by the tool's own count)"
+CAP_CASE_SUCCESS = "cap refusal where the engine succeeded (allowed named refusal)"
+CAP_CASE_PROVED = "TypeError given with more distinct unusual cells than the cap (proved by the scanned cells)"
+CAP_CASE_FLOOR = 3
+
+
 def date_refusal_kind(reason: str) -> str | None:
     """The kind of named refusal of a date filter that ``reason`` is, or None."""
     for kind, text in DATE_REFUSAL_KINDS.items():
@@ -1728,7 +1823,7 @@ def _unproven_date_refusal(
     counts = _date_counts(rows, column)
     naive_total = counts["safe"] + counts["naive"]
     aware = counts["aware"]
-    odd_total = counts["naive"] + counts["aware"] + counts["ignored"]
+    odd_total = distinct_unusual_date_cells(rows, column)
     value_operator = operator in DATE_VALUE_OPERATORS
     if named == "exotic-date":
         if not value_operator:
@@ -1749,8 +1844,8 @@ def _unproven_date_refusal(
     elif named == "date-run-cap":
         if facts_run_cap is None:
             return "date-run-cap refusal but no run cap was passed in"
-        if odd_total + 0 <= facts_run_cap:
-            return f"date-run-cap refusal but column {column!r} holds only {odd_total} unusual non-empty cells"
+        if odd_total <= facts_run_cap:
+            return f"date-run-cap refusal but column {column!r} holds only {odd_total} distinct unusual non-empty cells"
     return None
 
 
@@ -1779,6 +1874,17 @@ def _note_date(tally: Tally, kind: str, step: Any, status: str, detail: str) -> 
             tally.date_errors["other error"] += 1
 
 
+def _note_cap_cases(tally: Tally, status: str, detail: str, beyond_cap: bool) -> None:
+    """Count the three cases of the capped sweep mode (``beyond_cap``: the table holds more distinct unusual cells than
+    the cap in force, by the tool's own count)."""
+    if status == "refused" and date_refusal_kind(detail) == "date-run-cap":
+        tally.date_cap_cases[CAP_CASE_SUCCESS] += 1
+    elif status == CAP_REFUSED_ENGINE_RAISED:
+        tally.date_cap_cases[CAP_CASE_RAISED] += 1
+    elif status == "engine-error-same" and beyond_cap and detail.split(": ", 1)[-1] == DATE_TYPE_ERROR:
+        tally.date_cap_cases[CAP_CASE_PROVED] += 1
+
+
 def _date_case(
     store: DuckStore, tally: Tally, headers: list[str], rows: list[dict[str, Any]], src: str, step: Any,
     kind: str, label: str, *, keep: bool = False, facts_run_cap: int | None = None,
@@ -1794,7 +1900,12 @@ def _date_case(
         unproven = _unproven_date_refusal(rows, step, detail, facts_run_cap)
         if unproven is not None:
             status, detail = "differs", unproven
+    beyond_cap = False
+    column = step.get("column") if isinstance(step, dict) else None
+    if facts_run_cap is not None and isinstance(column, str):
+        beyond_cap = distinct_unusual_date_cells(rows, column) > facts_run_cap
     _note_date(tally, kind, step, status, detail)
+    _note_cap_cases(tally, status, detail, beyond_cap)
     if status in ("differs", "crash"):
         tally.fail(f"date {label} kind={kind} step={step!r}: {detail}")
     return (target, derived) if derived is not None else None
@@ -1808,12 +1919,17 @@ def _date_prestep(rnd: random.Random, nrows: int, column: str) -> dict[str, Any]
     return _numeric_prestep(rnd, nrows, column)
 
 
-def _run_date_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int, tally: Tally) -> None:
+def _run_date_seed(
+    store: DuckStore, tmp: Path, rows: int, seed: int, iters: int, tally: Tally, date_run_cap: int | None = None,
+) -> None:
+    """One seed of the date filters. ``date_run_cap`` (the capped sweep mode) is passed to the facts reader and to the
+    plan for every generated case, and the generator adds the columns of ``DATE_CAP_KINDS``; None is the normal run."""
     require_code_point_order(store)
+    kinds = DATE_KINDS + (DATE_CAP_KINDS if date_run_cap is not None else [])
     rnd = random.Random(seed * 4_000_037 + rows)
     for si, nrows in enumerate([0, 1, 2, 5, 12, rows]):
         src = f"dat_{rows}_{seed}_{si}"
-        made = _make_date_table(store, tmp, src, nrows, rnd, tally)
+        made = _make_date_table(store, tmp, src, nrows, rnd, tally, date_run_cap)
         if made is None:
             continue
         headers, cand_rows = made
@@ -1826,12 +1942,28 @@ def _run_date_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int
                 else:
                     step["value"] = ""
                     step.pop("parameter", None)
-                _date_case(store, tally, headers, cand_rows, src, step, kind, f"rows={nrows} seed={seed}")
+                _date_case(store, tally, headers, cand_rows, src, step, kind, f"rows={nrows} seed={seed}",
+                           facts_run_cap=date_run_cap)
+        # 1b. capped sweep mode: every operator on every capped column, with a naive and with an aware value
+        if date_run_cap is not None:
+            for kind in DATE_CAP_KINDS:
+                for operator in DATE_OPERATORS:
+                    for aware in (False, True):
+                        step = _date_step(rnd, cand_rows, "c_" + kind, operator)
+                        if operator in DATE_VALUE_OPERATORS:
+                            step["value"] = rnd.choice(DATE_AWARE_VALUES if aware else DATE_NORMAL_VALUES)
+                        else:
+                            if aware:
+                                continue
+                            step["value"] = ""
+                            step.pop("parameter", None)
+                        _date_case(store, tally, headers, cand_rows, src, step, kind, f"rows={nrows} seed={seed}",
+                                   facts_run_cap=date_run_cap)
         # 2. random kinds, values and operators; a share of them after an earlier step
         for _ in range(max(10, _iters_for(si, iters) // 6)):
             operator = DATE_OPERATORS[tally.date_cycle % len(DATE_OPERATORS)]
             tally.date_cycle += 1
-            kind = rnd.choice(DATE_KINDS)
+            kind = rnd.choice(kinds)
             column = "c_" + kind if rnd.random() > 0.06 else rnd.choice(["zz", " c_safe ", "", "C_SAFE", "id"])
             step = _date_step(rnd, cand_rows, column, operator)
             if rnd.random() < 0.5 and nrows > 0:
@@ -1847,7 +1979,8 @@ def _run_date_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int
                 if derived is not None:
                     h1, r1 = derived
                     try:
-                        _date_case(store, tally, h1, r1, d1, step, kind, f"after {pre!r} rows={nrows} seed={seed}")
+                        _date_case(store, tally, h1, r1, d1, step, kind, f"after {pre!r} rows={nrows} seed={seed}",
+                                   facts_run_cap=date_run_cap)
                         tally.date_chains[pre["op"]] += 1
                     finally:
                         try:
@@ -1855,7 +1988,8 @@ def _run_date_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int
                         except Exception:
                             pass
                 continue
-            _date_case(store, tally, headers, cand_rows, src, step, kind, f"rows={nrows} seed={seed}")
+            _date_case(store, tally, headers, cand_rows, src, step, kind, f"rows={nrows} seed={seed}",
+                       facts_run_cap=date_run_cap)
         store.drop_table(src)
     _date_deliberate(store, tmp, seed, tally, rows)
 
@@ -1971,6 +2105,7 @@ def run_sweeps(
     iters: int = 300,
     min_floor: int = 3,
     ops: list[str] | None = None,
+    date_run_cap: int | None = None,
 ) -> int:
     started = time.time()
     failed = False
@@ -1993,7 +2128,7 @@ def run_sweeps(
                 if with_sort:
                     _run_sort_seed(store, tmp_root, rows, seed, iters, tally)
                 if with_date:
-                    _run_date_seed(store, tmp_root, rows, seed, iters, tally)
+                    _run_date_seed(store, tmp_root, rows, seed, iters, tally, date_run_cap)
             print(f"\nrun size rows={rows} seeds={seeds} iters={iters} per op per small table size "
                   f"({time.time() - t0:.1f} s)")
             print(f"{'op':20s} " + " ".join(f"{s:>17s}" for s in STATUSES))
@@ -2040,6 +2175,16 @@ def run_sweeps(
                     print(f"  {kind:34s} " + " ".join(f"{c[st]:17d}" for st in STATUSES))
                 print(f"date filters: named refusals by kind {dict(tally.date_refusals)}; "
                       f"engine errors by kind {dict(tally.date_errors)}; run after an earlier step {dict(tally.date_chains)}")
+                print(f"date filters: {CAP_REFUSED_ENGINE_RAISED} (cap refusal where the engine raised, believed only "
+                      f"by the tool's own count) = {sum(tally.date_ops[n][CAP_REFUSED_ENGINE_RAISED] for n in DATE_OPERATORS)}")
+                if date_run_cap is not None:
+                    print(f"date filters, capped sweep mode (date run cap {date_run_cap}): "
+                          + "; ".join(f"{name} = {tally.date_cap_cases[name]}" for name in (CAP_CASE_RAISED, CAP_CASE_SUCCESS, CAP_CASE_PROVED)))
+                    if min_floor > 0:
+                        for name in (CAP_CASE_RAISED, CAP_CASE_SUCCESS, CAP_CASE_PROVED):
+                            if tally.date_cap_cases[name] < CAP_CASE_FLOOR:
+                                tally.fail(f"FLOOR: capped sweep case {name!r} met {tally.date_cap_cases[name]} times < "
+                                           f"{CAP_CASE_FLOOR} at rows={rows}")
                 if min_floor > 0:
                     for name in DATE_OPERATORS:
                         if tally.date_ops[name]["same"] < min_floor:
@@ -2238,12 +2383,18 @@ def main() -> None:
     parser.add_argument("--ops", choices=["all", "value", "sort", "date"], default="all",
                         help="all ops (default), only the six value ops of slice E2a-1, only sort_rows, "
                              "or only the six date filter operators")
+    parser.add_argument("--date-run-cap", type=int, default=None, metavar="N",
+                        help="capped sweep mode (needs --ops date): the date facts reader and the plan use a run cap "
+                             "of N distinct unusual cells instead of 1,000,000, and the generator adds columns with "
+                             "more unusual cells than that; three floors for the cap cases (default: not capped)")
     parser.add_argument("--big-counts", action="store_true",
                         help="big-count mode: a table of --rows rows (100,001 to the store limit), engine limits "
                              "raised, keep and remove top rows with counts around and above 100,000")
     parser.add_argument("--full-sweep", action="store_true",
                         help="rows 30 seeds 1-10, 400 seeds 1-10, 2000 seeds 1-5, 20000 seeds 1-2")
     args = parser.parse_args()
+    if args.date_run_cap is not None and (args.ops != "date" or args.date_run_cap < 0 or args.big_counts or args.full_sweep):
+        parser.error("--date-run-cap needs --ops date, a cap of 0 or more, and neither --big-counts nor --full-sweep")
     if args.big_counts:
         lo, _, hi = (args.seeds or str(args.seed if args.seed is not None else 1)).partition("-")
         sys.exit(run_big_counts(args.rows if args.rows is not None else 100_001,
@@ -2261,7 +2412,8 @@ def main() -> None:
             seeds = [args.seed if args.seed is not None else 1]
         seeds_by_rows = {rows: seeds}
     sys.exit(run_sweeps(rows_list, seeds_by_rows, iters=args.iters, min_floor=args.floor,
-                        ops={"value": VALUE_OPS, "sort": ["sort_rows"], "date": ["date_filters"]}.get(args.ops)))
+                        ops={"value": VALUE_OPS, "sort": ["sort_rows"], "date": ["date_filters"]}.get(args.ops),
+                        date_run_cap=args.date_run_cap))
 
 
 if __name__ == "__main__":

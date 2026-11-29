@@ -192,10 +192,11 @@ def test_each_distinct_cell_is_parsed_once(monkeypatch):
         return real(value)
 
     monkeypatch.setattr(transformations, "_parse_row_date_or_datetime", counting)
-    rows = [(i, "20260105" if i % 2 else "abc") for i in range(1000)]
+    rows = [("20260105" if i % 2 else "abc",) for i in range(1000)]
     facts = date_facts_query("t", "v").read([(1000, 0, 0)], lambda: iter(rows))
     assert sorted(set(calls)) == ["20260105", "abc"] and len(calls) == 2
-    assert (facts.odd_naive, facts.odd_ignored) == (500, 500)
+    # the counts are counts of DISTINCT cells: a cell that comes again is not counted again
+    assert (facts.odd_naive, facts.odd_ignored) == (1, 1)
 
 
 def test_the_counts_row_must_have_three_numbers():
@@ -205,13 +206,55 @@ def test_the_counts_row_must_have_three_numbers():
             query.read(bad, lambda: iter([]))
 
 
+FOUR_DISTINCT = ["20260101", "20260102", "20260103", "20260104"]
+
+
 def test_the_reader_stops_at_the_cap_and_says_so(tmp_path):
-    store = make_store(tmp_path, ["20260105"] * 4)
+    store = make_store(tmp_path, FOUR_DISTINCT)
     assert read(store, run_cap=3).capped is True
     exact = read(store, run_cap=4)
     assert exact.capped is False and exact.odd_naive == 4
     for cap in (0, 1, 2):
         assert read(store, run_cap=cap).capped is True
+
+
+def test_the_cap_counts_distinct_unusual_cells_not_cells(tmp_path):
+    # 60 unusual cells but only 4 distinct ones: a cap of 4 is not reached, whatever the order of the rows
+    store = make_store(tmp_path, FOUR_DISTINCT * 15)
+    facts = read(store, run_cap=4)
+    assert facts.capped is False and facts.odd_naive == 4
+    assert read(store, run_cap=3).capped is True
+    # the reader counts distinct cells too when a feed repeats them (it does not trust the query)
+    query = date_facts_query("t", "v")
+    feed = [(c,) for c in FOUR_DISTINCT * 15]
+    again = query.read([(60, 0, 0)], lambda: iter(feed), run_cap=4)
+    assert again.capped is False and again.odd_naive == 4
+
+
+def test_the_odd_query_returns_each_distinct_unusual_cell_once(tmp_path):
+    store = make_store(tmp_path, ["-"] * 50 + ["2026-01-05"] * 5 + ["N/A"] * 7 + [""] * 3 + ["20260105"] * 4)
+    query = date_facts_query("t", "v")
+    assert sorted(store.execute(query.odd_sql)) == [("-",), ("20260105",), ("N/A",)]
+    facts = read(store, run_cap=3)
+    assert (facts.capped, facts.odd_ignored, facts.odd_naive, facts.safe_ok) == (False, 2, 1, 5)
+
+
+def test_110000_placeholders_beside_110000_safe_dates_are_not_capped(tmp_path):
+    cells = ["-", "2026-01-05"] * 110_000
+    store = make_store(tmp_path, cells)
+    facts = read(store)
+    assert facts.capped is False and (facts.safe_ok, facts.odd_ignored, facts.odd_naive, facts.odd_aware) == (110_000, 1, 0, 0)
+    assert len(store.execute(date_facts_query("t", "v").odd_sql)) == 1
+
+
+def test_the_odd_query_keeps_cells_that_differ_only_in_case_apart_under_any_collation(tmp_path):
+    store = make_store(tmp_path, ["2026-01-05T10:00:00Z", "2026-01-05T10:00:00z", "2026-01-05t10:00", "2026-01-05T10:00"])
+    query = date_facts_query("t", "v")
+    store._conn.execute("SET default_collation='nocase'")
+    try:  # the fourth cell is safe: three unusual cells, two of them differing only in case
+        assert len(store.execute(query.odd_sql)) == 3
+    finally:
+        store._conn.execute("SET default_collation=''")
 
 
 def test_the_capped_counts_are_lower_bounds_and_the_scan_stops_at_cap_plus_one():
@@ -220,16 +263,16 @@ def test_the_capped_counts_are_lower_bounds_and_the_scan_stops_at_cap_plus_one()
     def rows():
         for i in range(10_000):
             seen.append(i)
-            yield (i, "20260105")
+            yield (f"x{i}",)
 
     facts = date_facts_query("t", "v").read([(10_000, 0, 0)], rows, run_cap=5)
-    assert facts.capped is True and facts.odd_naive == 5
+    assert facts.capped is True and facts.odd_ignored == 5
     assert len(seen) == 6  # the sixth cell was fetched, found over the cap, and the scan stopped
 
 
-def test_the_real_cap_is_100000_and_is_used_by_default(tmp_path):
-    assert pq_facts.DATE_RUN_CAP == 100_000
-    store = make_store(tmp_path, ["20260105"] * 5)
+def test_the_real_cap_is_one_million_distinct_cells_and_is_used_by_default(tmp_path):
+    assert pq_facts.DATE_RUN_CAP == 1_000_000
+    store = make_store(tmp_path, ["20260105", "20260106", "20260107", "20260108", "20260109"])
     query = date_facts_query("t", "v")
     facts = query.read(store.execute(query.counts_sql), lambda: store.execute(query.odd_sql))
     assert facts.capped is False and facts.odd_naive == 5
@@ -249,7 +292,7 @@ def test_a_cancel_callable_is_accepted_and_stops_the_loop_part_way():
     def rows():
         for i in range(1000):
             consumed.append(i)
-            yield (i, "20260105")
+            yield (f"2026-W01-{i}",)
 
     def cancel() -> bool:
         return len(consumed) >= 10
@@ -271,7 +314,7 @@ def test_the_odd_generator_is_closed_when_the_scan_stops():
     def rows():
         try:
             for i in range(100):
-                yield (i, "20260105")
+                yield (f"x{i}",)
         finally:
             closed.append(True)
 
@@ -285,17 +328,18 @@ def test_the_facts_name_the_table_and_the_column(tmp_path):
     assert (facts.table, facts.column) == ("other table", "v")
 
 
-def test_the_odd_query_lists_the_unusual_cells_in_row_order(tmp_path):
-    store = make_store(tmp_path, ["2026-01-05", "zz", "", "20260105", None, "2026-01-06"])
+def test_the_odd_query_lists_the_unusual_cells_one_value_per_row_and_no_row_position(tmp_path):
+    store = make_store(tmp_path, ["2026-01-05", "zz", "", "20260105", None, "2026-01-06", "zz"])
     query = date_facts_query("t", "v")
-    assert store.execute(query.odd_sql) == [(1, "zz"), (3, "20260105")]
+    assert sorted(store.execute(query.odd_sql)) == [("20260105",), ("zz",)]
+    assert "__rn" not in query.odd_sql
 
 
 def test_a_cell_with_a_final_newline_is_not_safe_although_python_dollar_would_accept_it(tmp_path):
     store = make_store(tmp_path, ["2026-01-05\n"])
     query = date_facts_query("t", "v")
     assert store.execute(query.counts_sql) == [(1, 0, 0)]
-    assert store.execute(query.odd_sql) == [(0, "2026-01-05\n")]
+    assert store.execute(query.odd_sql) == [("2026-01-05\n",)]
     assert read(store).odd_naive == 1
 
 
@@ -308,3 +352,38 @@ def test_a_cell_with_a_tab_or_an_nbsp_around_it_is_not_safe(tmp_path):
 def test_the_safe_test_counts_cells_with_plain_spaces_around_them(tmp_path):
     store = make_store(tmp_path, ["   2026-01-05   ", " 2026-01-05 10:00 "])
     assert read(store).safe_ok == 2
+
+
+def test_a_cancel_flag_that_is_already_set_raises_even_when_there_are_no_unusual_cells():
+    query = date_facts_query("t", "v")
+    flag = threading.Event()
+    flag.set()
+
+    def boom() -> Any:
+        raise AssertionError("the odd cells were read")
+
+    with pytest.raises(ImportCancelledError):
+        query.read([(2, 2, 2)], boom, cancel=flag)
+    with pytest.raises(ImportCancelledError):
+        query.read([(0, 0, 0)], boom, cancel=lambda: True)
+
+
+def test_the_cancel_check_comes_before_the_counts_are_used():
+    query = date_facts_query("t", "v")
+    flag = threading.Event()
+    flag.set()
+    with pytest.raises(ImportCancelledError):
+        query.read([], lambda: iter(()), cancel=flag)  # bad counts: the cancel answer still wins
+
+
+@pytest.mark.parametrize("bad", [True, False, 1, 0, "stop", object()])
+def test_a_cancel_that_is_a_plain_value_raises_a_clear_type_error(bad):
+    query = date_facts_query("t", "v")
+    with pytest.raises(TypeError, match="cancel must be a callable"):
+        query.read([(1, 1, 1)], lambda: iter(()), cancel=bad)
+
+
+def test_a_row_of_the_odd_query_must_hold_exactly_one_cell():
+    query = date_facts_query("t", "v")
+    with pytest.raises(ValueError, match="exactly one cell value"):
+        query.read([(1, 0, 0)], lambda: iter([(1, "20260105")]))

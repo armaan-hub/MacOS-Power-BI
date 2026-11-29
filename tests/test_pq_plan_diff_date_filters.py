@@ -251,9 +251,12 @@ def test_a_named_refusal_is_believed_only_when_its_condition_is_true_in_the_data
     assert unproven(_rows("v", ["2026-01-04", "2026-01-05T10:00:00Z"]), earliest, extreme, None) is not None  # mix: error
     assert unproven(plain, value, "some other sentence", None) is not None  # unnamed
     assert unproven(plain, value, cap, None) is not None  # no cap passed in
-    many = _rows("v", ["abc"] * 5 + ["2026-01-04"])
+    many = _rows("v", ["abc", "def", "ghi", "jkl", "mno"] + ["2026-01-04"])
     assert unproven(many, value, cap, 3) is None
     assert unproven(many, value, cap, 5) is not None  # exactly at the cap is not over it
+    repeated = _rows("v", ["abc"] * 50 + ["def"] * 50 + ["2026-01-04"])
+    assert unproven(repeated, value, cap, 3) is not None  # the cap counts DISTINCT unusual cells: two here
+    assert unproven(repeated, value, cap, 1) is None
     assert unproven(many, {"column": 5, "operator": "date_before", "value": "2026-01-05"}, cap, 3) is not None
     assert unproven(plain, {**value, "operator": "is_earliest"}, exotic, None) is not None  # wrong text for the operator
     assert unproven(odd, value, extreme, None) is not None
@@ -530,3 +533,224 @@ def test_tool_exits_nonzero_when_the_date_sweep_leaks_an_engine_limit(monkeypatc
     code = run_sweeps([30], {30: [1]}, iters=ITERS, min_floor=0, ops=OPS)
     out = capsys.readouterr().out
     assert code != 0 and "leaked" in out, out[-400:]
+
+
+# ---------------------------------------------------------------------------------------------
+# slice S5a fix pass 2: the capped sweep mode and the cap refusal where the engine raised (plan 12.2 point 1b)
+# ---------------------------------------------------------------------------------------------
+
+CAP_TEXT = pq_plan.DATE_RUN_CAP_TEXT
+RAISED = pq_plan_diff.CAP_REFUSED_ENGINE_RAISED
+# unusual cells that never parse (ignored), then one aware cell, then a safe naive one: the engine raises the TypeError
+JUNK_THEN_AWARE = ["junk-1", "junk-2", "junk-3", "2026-01-05T10:00:00Z", "2026-01-04"]
+
+
+def _facts_that_saw_only_junk(monkeypatch, capped=True):
+    """The facts of a scan that stopped at the cap after reading only unparseable cells (the order of the real scan
+    is not decided, so the test decides it)."""
+    monkeypatch.setattr(
+        pq_plan_diff, "read_date_facts",
+        lambda store, needs, run_cap=None, cancel=None: pq_facts.DateFacts(
+            needs.table, needs.column, safe_ok=1, odd_naive=0, odd_aware=0, capped=capped, non_empty=5, odd_ignored=2
+        ),
+    )
+
+
+def test_a_cap_refusal_where_the_engine_raised_is_believed_only_when_the_tools_own_count_is_over_the_cap(monkeypatch, tmp_path):
+    store, headers, rows = _store(tmp_path, JUNK_THEN_AWARE)
+    _facts_that_saw_only_junk(monkeypatch)
+    step = _flt("date_before", "2026-01-05")
+    status, detail, _ = pq_plan_diff.check_step(headers, rows, store, "t", step, "o1", facts_run_cap=2)
+    assert status == RAISED and "4 distinct unusual cells" in detail and "cap 2" in detail, (status, detail)
+    # exactly at the cap is not over it
+    status, detail, _ = pq_plan_diff.check_step(headers, rows, store, "t", step, "o2", facts_run_cap=4)
+    assert status == "differs" and "not more than the cap 4" in detail, (status, detail)
+    # the default cap in force is one million
+    status, detail, _ = pq_plan_diff.check_step(headers, rows, store, "t", step, "o3")
+    assert status == "differs" and "not more than the cap 1000000" in detail, (status, detail)
+
+
+def test_the_tools_own_count_is_distinct_cells_and_not_the_plans(monkeypatch, tmp_path):
+    # 40 cells but only 4 distinct unusual ones, a wrong plan that refuses at cap 2: the engine raised, the count says 4 > 2
+    cells = ["junk-1", "junk-2", "junk-3"] * 10 + ["2026-01-05T10:00:00Z", "2026-01-04"]
+    store, headers, rows = _store(tmp_path, cells)
+    _facts_that_saw_only_junk(monkeypatch)
+    status, _, _ = pq_plan_diff.check_step(headers, rows, store, "t", _flt("date_before"), "o1", facts_run_cap=3)
+    assert status == RAISED  # 4 distinct (3 junk + the aware cell) is over 3
+    status, detail, _ = pq_plan_diff.check_step(headers, rows, store, "t", _flt("date_before"), "o2", facts_run_cap=4)
+    assert status == "differs", (status, detail)  # 32 cells but 4 distinct: not over 4
+
+
+def test_a_cap_refusal_where_the_engine_raised_another_error_still_differs(monkeypatch, tmp_path):
+    store, headers, rows = _store(tmp_path, JUNK_THEN_AWARE)
+    _wrap(monkeypatch, lambda res, *a: pq_plan.PlanRefusal(CAP_TEXT) if isinstance(res, pq_plan.PlanSql) else res)
+    # the engine raises the value error (not the TypeError) for a value that is no date: the plan would say so first,
+    # so the wrapper above is applied to a plan that gives the cap refusal instead
+    monkeypatch.setattr(
+        pq_plan, "plan_step",
+        lambda table, hdrs, step, **kw: pq_plan.PlanNeedsFacts("x", None, table=table, column="v", kind="date_column")
+        if "facts" not in kw else pq_plan.PlanRefusal(CAP_TEXT),
+    )
+    for value in ("abc", ""):
+        status, detail, _ = pq_plan_diff.check_step(
+            headers, rows, store, "t", _flt("date_before", value), "o1", facts_run_cap=1
+        )
+        assert status == "differs" and "the engine raised" in detail, (value, status, detail)
+
+
+def test_a_cap_refusal_where_the_engine_succeeded_stays_an_allowed_named_refusal(monkeypatch, tmp_path):
+    store, headers, rows = _store(tmp_path, ["junk-1", "junk-2", "junk-3", "2026-01-04"])
+    step = _flt("date_before", "2026-01-05")
+    status, detail, _ = pq_plan_diff.check_step(headers, rows, store, "t", step, "o1", facts_run_cap=2)
+    assert status == "refused" and detail == CAP_TEXT
+    assert pq_plan_diff._unproven_date_refusal(rows, step, detail, 2) is None
+    assert pq_plan_diff._unproven_date_refusal(rows, step, detail, 3) is not None  # 3 distinct are not over 3
+
+
+def test_a_proved_type_error_at_the_cap_is_the_engines_error_and_not_the_new_status(tmp_path):
+    cells = ["2026-01-05T10:00:00Z", "2026-01-06T10:00:00Z", "2026-01-07T10:00:00Z", "2026-01-04"]
+    store, headers, rows = _store(tmp_path, cells)
+    status, detail, _ = pq_plan_diff.check_step(headers, rows, store, "t", _flt("date_before"), "o1", facts_run_cap=2)
+    assert status == "engine-error-same" and TYPE_ERROR in detail
+
+
+def test_the_new_status_is_not_a_column_of_the_tables_and_is_never_same():
+    assert RAISED not in pq_plan_diff.STATUSES and RAISED != "same"
+
+
+def test_the_capped_sweep_exits_zero_and_meets_each_of_the_three_floors(capsys):
+    for cap in (2, 5):
+        assert run_sweeps([30], {30: [1]}, iters=ITERS, ops=OPS, date_run_cap=cap) == 0
+        out = capsys.readouterr().out
+        assert f"capped sweep mode (date run cap {cap})" in out
+        counts = [int(m) for m in re.findall(r"(?:engine raised the TypeError \(believed by the tool's own count\)|"
+                                             r"engine succeeded \(allowed named refusal\)|"
+                                             r"proved by the scanned cells\)) = (\d+)", out)]
+        assert len(counts) == 3 and all(c >= 3 for c in counts), (cap, counts)
+
+
+def test_the_normal_sweep_prints_the_new_status_count_and_has_no_capped_line(capsys):
+    assert sweep() == 0
+    out = capsys.readouterr().out
+    assert re.search(r"cap-refused-engine-raised \(cap refusal where the engine raised.*\) = 0\n", out)
+    assert "capped sweep mode" not in out
+
+
+@pytest.mark.parametrize("case", [
+    pq_plan_diff.CAP_CASE_RAISED, pq_plan_diff.CAP_CASE_SUCCESS, pq_plan_diff.CAP_CASE_PROVED,
+])
+def test_the_capped_sweep_fails_when_a_case_is_never_met(monkeypatch, capsys, case):
+    real = pq_plan_diff._note_cap_cases
+
+    def skip(tally, status, detail, beyond_cap):
+        real(tally, status, detail, beyond_cap)
+        tally.date_cap_cases[case] = 0
+
+    monkeypatch.setattr(pq_plan_diff, "_note_cap_cases", skip)
+    code = run_sweeps([30], {30: [1]}, iters=ITERS, ops=OPS, date_run_cap=2)
+    out = capsys.readouterr().out
+    assert code != 0 and f"FLOOR: capped sweep case {case!r} met 0 times" in out, out[-600:]
+
+
+def test_the_capped_sweep_fails_when_the_generator_puts_no_cells_beyond_the_cap(monkeypatch, capsys):
+    monkeypatch.setattr(pq_plan_diff, "DATE_CAP_KINDS", [])
+    code = run_sweeps([30], {30: [1]}, iters=ITERS, ops=OPS, date_run_cap=2)
+    assert code != 0 and "FLOOR: capped sweep case" in capsys.readouterr().out
+
+
+def test_the_capped_sweep_fails_when_the_cap_is_not_passed_to_the_facts_reader(monkeypatch, capsys):
+    real = pq_plan_diff.read_date_facts
+    monkeypatch.setattr(pq_plan_diff, "read_date_facts", lambda store, needs, run_cap=None, cancel=None: real(store, needs, None, cancel))
+    code = run_sweeps([30], {30: [1]}, iters=ITERS, ops=OPS, date_run_cap=2)
+    out = capsys.readouterr().out
+    assert code != 0 and "FLOOR: capped sweep case" in out, out[-600:]
+
+
+def test_the_capped_sweep_fails_when_a_cap_refusal_is_made_where_the_engine_raised_without_enough_cells(monkeypatch, capsys):
+    # a plan that refuses with the cap text for every date step the engine raised the TypeError on: with the cap raised
+    # to 1000 the tool's own count (a few cells) is never over it, so the tool must report `differs`
+    def rewrite(res, table_name, headers, step, kwargs):
+        if _is_date(step) and isinstance(res, pq_plan.PlanRefusal) and res.expected_error == TYPE_ERROR:
+            return pq_plan.PlanRefusal(CAP_TEXT)
+        return res
+
+    _wrap(monkeypatch, rewrite)
+    code = run_sweeps([30], {30: [1]}, iters=ITERS, min_floor=0, ops=OPS, date_run_cap=1000)
+    out = capsys.readouterr().out
+    assert code != 0 and re.search(r"^FAILED date .*run-cap refusal where the engine raised the TypeError, but the tool counts", out, re.M), out[-800:]
+
+
+def test_the_capped_sweep_option_needs_the_date_ops_mode(monkeypatch):
+    for argv in (["--rows", "30", "--date-run-cap", "2"], ["--rows", "30", "--ops", "sort", "--date-run-cap", "2"],
+                 ["--rows", "30", "--ops", "date", "--date-run-cap", "-1"]):
+        monkeypatch.setattr("sys.argv", ["pq_plan_diff.py", *argv])
+        with pytest.raises(SystemExit) as caught:
+            pq_plan_diff.main()
+        assert caught.value.code == 2
+
+
+def test_the_capped_generator_puts_more_distinct_unusual_cells_than_the_cap_before_the_aware_or_naive_cell():
+    rnd = random.Random(3)
+    for cap in (0, 2, 5):
+        for kind in pq_plan_diff.DATE_CAP_KINDS:
+            cells = pq_plan_diff._date_column(rnd, kind, 40, cap)
+            assert len(cells) == 40
+            classes = [pq_plan_diff._tool_date_class(c) for c in cells]
+            unusual = [c for c, k in zip(cells, classes) if k in ("naive", "aware", "ignored")]
+            assert len(set(unusual)) > cap, (kind, cap)
+            if kind in ("cap_junk_aware", "cap_all_aware") or kind.startswith("cap_many_junk"):
+                assert "aware" in classes
+            if kind == "cap_junk_naive":
+                assert "naive" in classes and "aware" not in classes
+            if kind == "cap_junk_only":
+                assert not {"naive", "aware"} & set(classes)
+            if kind == "cap_all_aware":
+                assert set(c for c in classes if c in ("naive", "aware", "ignored")) == {"aware"}
+            first_usual = classes.index("safe")
+            assert all(k in ("naive", "aware", "ignored") for k in classes[:first_usual])  # unusual cells come first
+
+
+def test_a_column_shorter_than_the_cap_just_holds_what_fits():
+    rnd = random.Random(1)
+    for n in (0, 1, 2, 5):
+        for kind in pq_plan_diff.DATE_CAP_KINDS:
+            assert len(pq_plan_diff._date_column(rnd, kind, n, 5)) == n
+
+
+# ---------------------------------------------------------------------------------------------
+# slice S5a fix pass 2: the new generator pools
+# ---------------------------------------------------------------------------------------------
+
+NEW_POOL_CELLS = (
+    [" 2026-01-05", "2026-01-05 ", " 2026-01-05 10:00", "　2026-01-05", "2026-01-05 ",
+     "\x1f2026-01-05", "\x852026-01-05", "2026-01-05T10:00:00,5", "2026-01-05T10:00:00+0400",
+     "2026-01-05T10:00:00+04", "2026-01-05T10:00:00-00:00", "2026-01-05T10:00:00z", "2026-01-05T10:00:00.9999995",
+     "2026-01-05 10:00:00.99999949", "2026-01-05 10:00:00.999999500"]
+)
+NEW_POOL_VALUES = ["2026-01-05 ", "2026-01-05 10:00:00.9999995", "2026-01-05T10:00:00,5", "2026-01-05T10:00:00+0400",
+                   "2026-01-05T10:00:00+04", "2026-01-05T10:00:00-00:00", "2026-01-05T10:00:00z", "　2026-01-05 "]
+
+
+def test_the_new_pool_cells_and_values_are_in_the_generator_pools():
+    cells = set(pq_plan_diff.DATE_ODD) | set(pq_plan_diff.DATE_AWARE) | set(pq_plan_diff.DATE_FRACTIONS)
+    assert set(NEW_POOL_CELLS) <= cells
+    values = set(pq_plan_diff.DATE_NORMAL_VALUES) | set(pq_plan_diff.DATE_ODD_VALUES) | set(pq_plan_diff.DATE_AWARE_VALUES)
+    assert set(NEW_POOL_VALUES) <= values
+
+
+@pytest.mark.parametrize("operator", pq_plan.DATE_FILTER_OPERATORS)
+def test_every_new_pool_cell_and_value_agrees_with_the_engine_through_the_whole_flow(tmp_path, operator):
+    store, headers, rows = _store(tmp_path, ["2026-01-04", "2026-01-06", *NEW_POOL_CELLS])
+    values = [""] if operator.startswith("is_") else ["2026-01-05", *NEW_POOL_VALUES]
+    for i, value in enumerate(values):
+        status, detail, _ = pq_plan_diff.check_step(headers, rows, store, "t", _flt(operator, value), f"o{i}")
+        assert status in ("same", "refused", "engine-error-same"), (operator, value, status, detail)
+        if status == "refused":
+            assert pq_plan_diff.date_refusal_kind(detail) is not None and pq_plan_diff._unproven_date_refusal(
+                rows, _flt(operator, value), detail, None) is None, (operator, value, detail)
+    # and each cell alone with a naive safe cell, so that each class meets each operator
+    for k, cell in enumerate(NEW_POOL_CELLS):
+        s2, h2, r2 = _store(tmp_path / f"single{k}", ["2026-01-05", cell])
+        for value in values:
+            status, detail, _ = pq_plan_diff.check_step(h2, r2, s2, "t", _flt(operator, value), "o9")
+            assert status in ("same", "refused", "engine-error-same"), (cell, operator, value, status, detail)
