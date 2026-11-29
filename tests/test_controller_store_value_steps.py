@@ -88,7 +88,7 @@ def test_command_save_close_reopen(tmp_path: Path, command: str) -> None:
         assert controller._save_to(project_path) is True
         assert tables(controller) == sorted([raw_name(controller, sid), derived_name(controller, sid, 1)])
         saved = json.loads(project_path.read_text(encoding="utf-8"))
-        assert saved["format_version"] == 88
+        assert saved["format_version"] == 89
         assert saved["data_sources"][0]["store"]["derived"]["steps"] == [spec["step"]]
         loaded, recovered = load_project(project_path)
         assert recovered is False and validate_project(loaded)
@@ -362,10 +362,10 @@ def test_trim_and_replace_on_a_column_that_is_not_text_are_refused_by_name(tmp_p
     controller, sid = make_controller(tmp_path, TYPE_HEADERS, TYPE_ROWS)
     try:
         if kind == "trim":
-            text = BY_NAME_TEXT.format(command="Trim Text", column=column)
+            text = BY_NAME_TEXT.format(command="Trim text", column=column)
             refuse(controller, lambda: controller.trimStoreColumn(sid, column), text)
         else:
-            text = BY_NAME_TEXT.format(command="Replace Values", column=column)
+            text = BY_NAME_TEXT.format(command="Replace values", column=column)
             refuse(controller, lambda: controller.replaceStoreValue(sid, column, "1", "2"), text)
         assert record(controller).get("derived") is None
     finally:
@@ -437,8 +437,6 @@ def test_remove_duplicates_names_a_key_column_that_does_not_exist(tmp_path: Path
 
 
 PLAN_REFUSALS = [
-    ("filter_numeric", lambda c, s: c.filterStoreRows(s, "name", "greater_than", "1"),
-     {"op": "filter_rows", "column": "name", "operator": "greater_than", "value": "1"}),
     ("filter_date", lambda c, s: c.filterStoreRows(s, "name", "date_before", "2026-01-01"),
      {"op": "filter_rows", "column": "name", "operator": "date_before", "value": "2026-01-01"}),
     ("filter_unknown", lambda c, s: c.filterStoreRows(s, "name", "sounds_like", "x"),
@@ -476,14 +474,14 @@ def test_the_refusal_texts_are_the_expected_words(tmp_path: Path) -> None:
     controller, sid = make_controller(tmp_path, HEADERS_V, ROWS_V)
     try:
         texts = {
-            "numeric": _status_after(controller, lambda: controller.filterStoreRows(sid, "name", "greater_than", "1")),
+            "date": _status_after(controller, lambda: controller.filterStoreRows(sid, "name", "date_before", "2026-01-01")),
             "unknown": _status_after(controller, lambda: controller.filterStoreRows(sid, "name", "sounds_like", "x")),
             "no_value": _status_after(controller, lambda: controller.filterStoreRows(sid, "name", "is_blank", "x")),
             "nul": _status_after(controller, lambda: controller.filterStoreRows(sid, "name", "equals", "a\x00b")),
             "twice": _status_after(controller, lambda: controller.removeStoreDuplicates(sid, ["name", "name"])),
         }
         assert texts == {
-            "numeric": "Filter operator 'greater_than' needs a typed column; coming later",
+            "date": "Filter operator 'date_before' needs a typed column; coming later",
             "unknown": "Transformation step 1 has an unsupported filter operator.",
             "no_value": "Transformation step 1 does not use a comparison value for this filter.",
             "nul": "A text value with a NUL character or a lone surrogate cannot be written into a large-table plan.",

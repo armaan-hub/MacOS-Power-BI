@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any, Sequence
 
 MAX_COLUMNS = 512
@@ -95,6 +96,17 @@ NULL_REPLACEMENT_TEXT = (
 TYPED_REPLACEMENT_TEXT = (
     "A number, boolean or decimal replacement keeps its type in the engine; large-table cells are text."
 )
+EXOTIC_NUMBER_TEXT = "The column holds numbers in a form the store cannot compare exactly yet."
+VALUE_DIGITS_TEXT = "The filter value has more digits than the store compares exactly yet."
+RUN_CAP_TEXT = "The column holds too many numbers in unusual forms for the store to check yet."
+FACTS_MISMATCH_TEXT = "The column facts given to the plan are for a different table or column, or do not fit the cells."
+# The exact comparison of the store: a number written with at most 18 fraction digits and 20 integer digits.
+NUMERIC_COMPARE_SYMBOL = {
+    "greater_than": ">",
+    "greater_than_or_equal": ">=",
+    "less_than": "<",
+    "less_than_or_equal": "<=",
+}
 PARAMETER_FILTER_TEXT = "A filter that uses a query parameter is not available for large tables yet."
 UNSAFE_TEXT_VALUE_TEXT = (
     "A text value with a NUL character or a lone surrogate cannot be written into a large-table plan."
@@ -123,12 +135,27 @@ _STEP_FIELDS: dict[str, set[str]] = {
 class PlanSql:
     select_sql: str
     out_headers: list[str]
+    facts: Any = None  # the column facts the plan was built from (numeric filters), else None
 
 
 @dataclass(frozen=True)
 class PlanRefusal:
     reason: str
     expected_error: str | None = None
+
+
+@dataclass(frozen=True)
+class PlanNeedsFacts(PlanRefusal):
+    """The step is fine so far but needs facts about one column of ``table``: run
+    ``pq_facts.numeric_facts_query(table, column)`` on that table and plan again with ``facts=``.
+
+    It is a PlanRefusal (with the older "needs a typed column" reason and no engine text) so that a caller which
+    does not know about facts yet keeps refusing the step; a caller that does checks for this class first.
+    """
+
+    table: str = ""
+    column: str = ""
+    kind: str = "numeric_column"
 
 
 def quote_identifier(name: str) -> str:
@@ -239,8 +266,80 @@ def _filter_condition(column_q: str, operator: str, literal: str | None) -> str:
     raise ValueError(f"not a text filter operator: {operator!r}")
 
 
+def _decimal_literal(number: Decimal) -> str | None:
+    """The digits-only text of a filter value that the store compares exactly, or None when it has more than 18
+    fraction digits (after trailing zeros are dropped) or more than 20 integer digits. The size is decided from the
+    digits and the exponent BEFORE anything is formatted, so a value such as 1e999999999 never builds a long string."""
+    if number == 0:
+        return "0"  # also -0, and zero with any exponent
+    sign, digit_tuple, exponent = number.as_tuple()
+    digits = list(digit_tuple)
+    while exponent < 0 and len(digits) > 1 and digits[-1] == 0:
+        digits.pop()
+        exponent += 1
+    if exponent < -18 or len(digits) + exponent - 1 > 19:
+        return None
+    return format(Decimal((sign, tuple(digits), exponent)), "f")
+
+
+def _plan_numeric_filter(
+    table_name: str, hdrs: list[str], column: str, operator: str, value: Any, facts: Any
+) -> PlanSql | PlanRefusal:
+    """A numeric filter (greater than and so on) on a text cell. Order of rules, as the engine evaluates them:
+    (a) the value must be a number (engine text, even on an empty table); header refusals; no facts yet: ask for
+    them; (b) the first non-empty cell, in row order, that is no number: the engine's text with its row;
+    (c) a column with numbers in an unusual form, or a run of them over the cap: named refusal; a filter value
+    with more digits than the store compares exactly: named refusal; (d) SQL that casts every non-empty cell
+    (a stale fact makes the cast fail loudly, never a silent NULL)."""
+    from analytics_studio import transformations as engine
+
+    try:
+        number = engine._parse_number(value)
+    except Exception as exc:  # the engine's own text is the reference
+        text = str(exc)
+        return PlanRefusal(text, expected_error=text)
+    header_refusal = _check_out_headers(hdrs)
+    if header_refusal is not None:
+        return header_refusal
+    if facts is None:
+        return PlanNeedsFacts(
+            f"Filter operator {operator!r} {NEEDS_TYPED_COLUMN_TEXT}", None, table=table_name, column=column
+        )
+    if getattr(facts, "table", None) != table_name or getattr(facts, "column", None) != column:
+        return PlanRefusal(FACTS_MISMATCH_TEXT)
+    if facts.first_bad_cell is not None:
+        if facts.first_bad_rn is None:
+            return PlanRefusal(FACTS_MISMATCH_TEXT)  # a bad cell without its row: the facts are wrong, never a TypeError
+        try:
+            engine._parse_row_number(facts.first_bad_cell, int(facts.first_bad_rn) + 1, column)
+        except Exception as exc:
+            text = str(exc)
+            return PlanRefusal(text, expected_error=text)
+        return PlanRefusal(FACTS_MISMATCH_TEXT)  # the cell the facts call bad parses: the facts are wrong
+    if facts.run_capped:
+        return PlanRefusal(RUN_CAP_TEXT)
+    if facts.non_empty - facts.safe != facts.exotic:
+        # No bad cell and no cap: every non-empty cell that is not safe must be one of the counted unusual forms,
+        # else the SQL below would silently drop a row (a cell the cast does not read as the engine does).
+        return PlanRefusal(FACTS_MISMATCH_TEXT)
+    if facts.exotic > 0:
+        return PlanRefusal(EXOTIC_NUMBER_TEXT)
+    literal = _decimal_literal(number)
+    if literal is None:
+        return PlanRefusal(VALUE_DIGITS_TEXT)
+    column_q = quote_identifier(column)
+    condition = (
+        f"CASE WHEN {column_q} IS NULL OR {column_q} = '' THEN false "
+        f"ELSE CAST(trim({column_q}) AS DECIMAL(38,18)) {NUMERIC_COMPARE_SYMBOL[operator]} "
+        f"CAST('{literal}' AS DECIMAL(38,18)) END"
+    )
+    all_items = [quote_identifier(h) for h in hdrs]
+    source = f'(SELECT {", ".join(all_items)}, "__rn" FROM {quote_identifier(table_name)} WHERE {condition})'
+    return PlanSql(select_sql=_row_select(all_items, source), out_headers=hdrs, facts=facts)
+
+
 def _plan_value_op(
-    table_name: str, headers: Sequence[str], step: dict[str, Any], op: str
+    table_name: str, headers: Sequence[str], step: dict[str, Any], op: str, facts: Any = None
 ) -> PlanSql | PlanRefusal:
     """Plan filter_rows (text operators), remove_duplicates, remove_blank_rows, trim_text, clean_text and
     replace_value. Order of checks follows the engine: step validator, the column limit of the table, the column,
@@ -300,13 +399,7 @@ def _plan_value_op(
             return PlanRefusal(PARAMETER_FILTER_TEXT)
         operator = vstep["operator"]
         if operator in NUMERIC_FILTER_OPERATORS:
-            from analytics_studio import transformations as engine
-
-            try:
-                engine._parse_number(vstep["value"])
-            except Exception as exc:
-                text = str(exc)
-                return PlanRefusal(text, expected_error=text)
+            return _plan_numeric_filter(table_name, hdrs, column, operator, vstep["value"], facts)
         if operator not in TEXT_FILTER_OPERATORS:
             return PlanRefusal(f"Filter operator {operator!r} {NEEDS_TYPED_COLUMN_TEXT}")
         literal = None
@@ -363,6 +456,7 @@ def plan_step(
     *,
     max_count: int | None = None,
     row_count: int | None = None,
+    facts: Any = None,
 ) -> PlanSql | PlanRefusal:
     """Plan a single Power Query transformation step against a store table.
 
@@ -371,6 +465,10 @@ def plan_step(
     ``max_count`` raises the largest count that Keep top rows and Remove top rows accept (default: the engine's
     100,000). A count above it is refused by name, with the limit and ``row_count`` (the table's rows, when known)
     in the text; a negative or non-integer count keeps the engine's text, which names the limit in force.
+
+    ``facts`` (a ``pq_facts.NumericFacts``) is needed only by the four numeric filter operators. Without it such a
+    step returns ``PlanNeedsFacts`` (after every check that needs no facts); with it the plan is final. The
+    function never reads the store.
     """
     if not isinstance(step, dict) or any(not isinstance(k, str) for k in step):
         return PlanRefusal("Transformation step 1 must be an object with string keys.",
@@ -382,7 +480,7 @@ def plan_step(
                            expected_error="Transformation step 1 has an unsupported operation.")
 
     if op in _VALUE_OPS:
-        return _plan_value_op(table_name, headers, step, op)
+        return _plan_value_op(table_name, headers, step, op, facts)
 
     expected_fields = _STEP_FIELDS[op]
     if set(step.keys()) != expected_fields:

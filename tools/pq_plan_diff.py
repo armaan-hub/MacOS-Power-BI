@@ -30,6 +30,7 @@ import collections
 import copy
 import csv
 import random
+import re
 import shutil
 import sys
 import tempfile
@@ -42,7 +43,7 @@ from unittest.mock import patch
 from analytics_studio import file_import, query_engine, transformations
 from analytics_studio.file_import import ImportCandidate, parse_file
 from analytics_studio.store import DuckStore, import_csv_to_store
-from analytics_studio.store import pq_plan
+from analytics_studio.store import pq_facts, pq_plan
 from analytics_studio.transformations import apply_transformations
 
 OPS = [
@@ -68,6 +69,14 @@ FILTER_OPERATOR_NAMES = (
     list(pq_plan.TEXT_FILTER_OPERATORS) + list(pq_plan.NUMERIC_FILTER_OPERATORS) + list(pq_plan.DATE_FILTER_OPERATORS)
 )
 TYPED_FILTER_OPERATORS = set(pq_plan.NUMERIC_FILTER_OPERATORS) | set(pq_plan.DATE_FILTER_OPERATORS)
+NUMERIC_OPERATORS = list(pq_plan.NUMERIC_FILTER_OPERATORS)
+# Slice E2a-2 S1: the only named refusals a numeric filter may give where the engine succeeded, each counted apart.
+REFUSAL_KINDS = {
+    "exotic-number": pq_plan.EXOTIC_NUMBER_TEXT,
+    "value-digits": pq_plan.VALUE_DIGITS_TEXT,
+    "run-cap": pq_plan.RUN_CAP_TEXT,
+}
+POSITION_ERROR = re.compile(r"^Value .* in row \d+ of column .* is not a valid number\.$", re.S)
 
 STATUSES = ["same", "refused", "engine-error-same", "differs", "crash"]
 BIG_STATUSES = ["same", "refused-by-name", "engine-error-same", "differs", "crash"]
@@ -372,6 +381,36 @@ def gen_step(
     return s
 
 
+def _stream_rows(store: DuckStore, sql: str):
+    """The rows of one query, a chunk at a time; closing this generator closes the store's cursor at once."""
+    chunks = store.iter_rows(sql, chunk_size=1000)
+    try:
+        for chunk in chunks:
+            yield from chunk
+    finally:
+        chunks.close()
+
+
+def read_numeric_facts(store: DuckStore, needs: Any, run_cap: int | None = None) -> Any:
+    """Run the facts queries of a "needs facts" answer on the stored table it names, as the controller will:
+    the two counts, then the odd cells streamed in row order (the reader stops at the first one that is no number)."""
+    query = pq_facts.numeric_facts_query(needs.table, needs.column)
+    counts = store.execute(query.counts_sql)
+    return query.read(
+        counts,
+        lambda: _stream_rows(store, query.odd_sql),
+        run_cap=pq_facts.RUN_CAP if run_cap is None else run_cap,
+    )
+
+
+def refusal_kind(reason: str) -> str | None:
+    """The kind of named refusal of a numeric filter that ``reason`` is, or None."""
+    for kind, text in REFUSAL_KINDS.items():
+        if reason == text:
+            return kind
+    return None
+
+
 def _rows_text(headers: list[str], rows: list[dict[str, Any]]) -> list[list[str]]:
     return [[("" if row.get(h) is None else str(row.get(h))) for h in headers] for row in rows]
 
@@ -386,6 +425,7 @@ def check_step(
     keep: bool = False,
     *,
     big: bool = False,
+    facts_run_cap: int | None = None,
 ) -> tuple[str, str, Any]:
     """Run one step on the engine and on the store. Returns (status, detail, derived) where derived is
     (headers, rows) of the engine result when status is 'same' and keep is True (the derived table then
@@ -407,26 +447,38 @@ def check_step(
     eng_text = _rows_text(eng_headers, eng_rows)
 
     store_headers = [c for c, _ in store.columns(source_table)]
-    try:
+
+    def run_plan(facts: Any = None) -> Any:
+        kwargs: dict[str, Any] = {}
         if big:
-            plan_res = pq_plan.plan_step(
-                source_table, store_headers, copy.deepcopy(step),
-                max_count=pq_plan.STORE_MAX_ROWS, row_count=len(cand_rows),
-            )
-        else:
-            plan_res = pq_plan.plan_step(source_table, store_headers, copy.deepcopy(step))
+            kwargs.update(max_count=pq_plan.STORE_MAX_ROWS, row_count=len(cand_rows))
+        if facts is not None:
+            kwargs["facts"] = facts
+        return pq_plan.plan_step(source_table, store_headers, copy.deepcopy(step), **kwargs)
+
+    # Exactly as the controller will: the pre-check without facts; a numeric filter answers "needs facts"; the facts
+    # queries run on the stored table the new table is built from; then the plan again, now with the facts.
+    try:
+        plan_res = run_plan()
+        if isinstance(plan_res, pq_plan.PlanNeedsFacts):
+            facts = read_numeric_facts(store, plan_res, facts_run_cap)
+            plan_res = run_plan(facts)
     except Exception as exc:
         return "crash", f"plan_step raised {exc!r} for step {step!r}", None
 
+    if isinstance(plan_res, pq_plan.PlanNeedsFacts):
+        return "differs", f"the plan asked for facts again after it was given them: {plan_res.reason}", None
     if isinstance(plan_res, pq_plan.PlanRefusal):
         if plan_res.expected_error is None and plan_res.reason.endswith(pq_plan.NEEDS_TYPED_COLUMN_TEXT):
-            # The one named refusal that may meet an engine error: numeric and date filters need the whole column
-            # (the engine decides from the cells, so it may raise on a cell). Only for those operators, and only
-            # after the plan has carried every engine error that does not depend on the cells.
+            # The one named refusal that may meet an engine error: the date filters (not planned yet). The numeric
+            # filters are planned from the column facts and never end here.
             operator = step.get("operator") if isinstance(step, dict) else None
-            if isinstance(step, dict) and step.get("op") == "filter_rows" and operator in TYPED_FILTER_OPERATORS:
+            if (
+                isinstance(step, dict) and step.get("op") == "filter_rows"
+                and operator in pq_plan.DATE_FILTER_OPERATORS
+            ):
                 return "refused", plan_res.reason, None
-            return "differs", f"typed-column refusal for a step that is not a typed filter: {plan_res.reason}", None
+            return "differs", f"typed-column refusal for a step that is not a date filter: {plan_res.reason}", None
         if big and engine_err is not None and plan_res.expected_error is None:
             # The one named refusal of big mode: a count above the store's own limit. The engine raised too (its
             # text names the raised limit); the store text must name the store limit and this table's rows.
@@ -451,11 +503,17 @@ def check_step(
                 return "differs", (
                     f"text differs: plan={plan_res.expected_error!r} engine={engine_err!r}"
                 ), None
-            return "engine-error-same", "engine text matched", None
+            return "engine-error-same", "engine text matched: " + engine_err, None
         if plan_res.expected_error is not None:
             return "differs", (
                 f"plan claims engine error {plan_res.expected_error!r} but the engine succeeded"
             ), None
+        if (
+            isinstance(step, dict) and step.get("op") == "filter_rows"
+            and step.get("operator") in pq_plan.NUMERIC_FILTER_OPERATORS
+            and plan_res.reason not in REFUSAL_KINDS.values()
+        ):
+            return "differs", f"a numeric filter was refused with an unnamed reason: {plan_res.reason[:120]!r}", None
         return "refused", plan_res.reason, None
 
     if engine_err is not None:
@@ -504,6 +562,11 @@ class Tally:
         self.filter_cycle = 0  # next text filter operator to try (round robin)
         self.typed_cycle = 0  # next numeric or date filter operator to try (round robin)
         self.blank_removed = 0  # blank-row chains whose input really held an all-blank row
+        self.numeric_cycle = 0  # next numeric operator to try (round robin)
+        self.refusal_kinds: collections.Counter = collections.Counter()  # named refusals of numeric filters, by kind
+        self.positioned = 0  # engine-error-same answers that carry a row position
+        self.numeric_chains: collections.Counter = collections.Counter()  # numeric filters run after an earlier step
+        self.numeric_kinds: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
         self.plan_only: collections.Counter = collections.Counter()
         self.failed = False
 
@@ -565,6 +628,7 @@ def _plan_only(cand: Any, name: str, rnd: random.Random, tally: Tally) -> None:
             if (
                 eng_err is not None and res.expected_error != eng_err
                 and not (res.expected_error is None and res.reason.endswith(pq_plan.NEEDS_TYPED_COLUMN_TEXT))
+                and not isinstance(res, pq_plan.PlanNeedsFacts)
             ):
                 tally.fail(f"plan-only text differs plan={res.expected_error!r} engine={eng_err!r}")
             elif eng_err is None and res.expected_error is not None:
@@ -617,6 +681,10 @@ def _run_seed(
                     step = gen_step(rnd, headers, nrows, op, cand_rows, operator)
                     target = f"tgt_{rnd.randrange(10**9)}"
                     chain = rnd.random() < 0.5
+                    if isinstance(step, dict) and step.get("op") == "filter_rows" and step.get("operator") in NUMERIC_OPERATORS:
+                        # The numeric filters run in `_run_numeric_seed`, on columns built for them. The step is still
+                        # drawn (and the chain flag) so that the variants of every other op stay what they were.
+                        continue
                     try:
                         status, detail, derived = check_step(headers, cand_rows, store, src, step, target, keep=chain)
                     except Exception as exc:
@@ -694,6 +762,343 @@ def _run_chain(store: DuckStore, rnd: random.Random, d1: str, derived: Any, tall
         tally.fail(f"chain {op2} rows={rows} seed={seed} step={step2!r}: {detail}")
 
 
+# ----------------------------------------------------------------------------------------------------------------
+# Slice E2a-2 S1: the numeric filters on generated number columns
+# ----------------------------------------------------------------------------------------------------------------
+
+# Plain forms (the store compares them exactly): signs, leading and trailing zeros, a bare point, plain spaces.
+NUM_SAFE = [
+    "0", "1", "-1", "5", "5.0", "05", "+5", "-0", "0.0", ".5", "5.", "+.5", "-.5", "  7  ", "10", "-3", "1.5",
+    "3.14159", "007", "100", "99", "-99.99", "4.5", "5.5", "6", "4",
+]
+# Equal numbers in different forms, and numbers that differ only far behind the point (digits 11 to 18).
+NUM_TIES = [
+    "5", "5.0", "05", "+5", "5.00", "-0", "0", "0.0", "+0", ".5", "5.", "+.5", "4.9999999999999999",
+    "5.000000000000000001", "4.999999999999999999", "4.9999999999", "5.0000000001", "4.99999999999",
+    "5.00000000001", "1.0000000000123456", "1.0000000000123457", "1.0000000000123455",
+]
+# 18 integer digits and 18 fraction digits (the widest plain form), and the neighbours of the widest.
+NUM_LONG = [
+    "123456789012345678", "123456789012345679", "123456789012345677", "-123456789012345678",
+    "999999999999999999", "999999999999999999.999999999999999999", "-999999999999999999.999999999999999999",
+    "123456789012345678.123456789012345678", "123456789012345678.123456789012345679",
+    "0.000000000000000001", "-0.000000000000000001", "0.999999999999999999", "100000000000000000",
+]
+# Not plain, but the engine reads them as numbers: the store refuses a column that holds one.
+NUM_EXOTIC = [
+    "1e5", "1E+2", "1_000", "\t5", " 5\t", " 5", "5 ", "５", "٣", "١٢٣", "5\n",
+    "\n5", "12345678901234567890", "0.0000000000000000001", "1234567890123456789", "0.1234567890123456789",
+    "+0005_0", "1e-3", "1e5 ", " 5",
+]
+# The engine rejects them: the first one in row order is reported with its row and its text in Python's quoting.
+NUM_BAD = [
+    "abc", "0x10", "NaN", "Infinity", "-Infinity", "nan", "inf", "1,5", "  ", "   ", "N/A", "5 5", "--5", "1e", "'",
+    "\"", "it's", "say \"hi\"", "a\\b", "a\tb", " x", "a\x01b", "é", "日本", "\U0001f600", "NULL",
+    "-", "+", ".", "1.2.3", "٣x", "5%", "$5", "1 000", "zzz", "Abc", "a\nb", "x y", "\x7f",
+]
+NUM_VALUES = [
+    "0", "5", "-3", "10", "1.5", "3.14159", "+5", "5.0", "05", "-0", "0.0", ".5", "5.", "+.5", " 7 ", "\t5\n",
+    "1e-18", "1e19", "1.00000000000000000000", "4.999999999999999999", "5.000000000000000001",
+    "123456789012345678", "123456789012345678.123456789012345678", "1.0000000000123456", "1.0000000000123457",
+    "-123456789012345678", "0.1234567890123456789", "1e-19", "1e20", "1e30", "1e999999999", "1e-999999999",
+    "abc", "", "NaN", "Infinity", "-Infinity", " ", "0x10", "1_0", "1e2", "-1e1", "100000000000000000",
+]
+NUM_NORMAL_VALUES = ["5", "0", "-3", "1.5", "10", "4.999999999999999999", "123456789012345678", "1.0000000000123456"]
+NUM_KINDS = [
+    "safe", "ties", "long", "empties", "spaces", "exotic", "exotic_then_bad", "bad_first", "bad_mid", "bad_last",
+    "two_bads", "bad_only", "text", "all_empty",
+]
+NUM_SAME_KINDS = ["safe", "ties", "long", "empties"]  # columns on which a normal value must give `same`
+
+
+def _numeric_column(rnd: random.Random, kind: str, n: int) -> list[str]:
+    def pool(cells: list[str]) -> list[str]:
+        return [rnd.choice(cells) for _ in range(n)]
+
+    def with_at(cells: list[str], position: int, value: str) -> list[str]:
+        if cells:
+            cells[max(0, min(position, n - 1))] = value
+        return cells
+
+    if kind == "safe":
+        return pool(NUM_SAFE)
+    if kind == "ties":
+        return pool(NUM_TIES)
+    if kind == "long":
+        return pool(NUM_LONG)
+    if kind == "empties":
+        return [rnd.choice(["", "", rnd.choice(NUM_SAFE), rnd.choice(NUM_TIES)]) for _ in range(n)]
+    if kind == "all_empty":
+        return [""] * n
+    if kind == "spaces":
+        cells = pool(NUM_SAFE)
+        for _ in range(rnd.randint(1, 2)):
+            with_at(cells, rnd.randrange(max(1, n)), rnd.choice(["  ", "   ", " "]))
+        return cells
+    if kind == "exotic":
+        cells = pool(NUM_SAFE)
+        for _ in range(rnd.randint(1, 3)):
+            with_at(cells, rnd.randrange(max(1, n)), rnd.choice(NUM_EXOTIC))
+        return cells
+    if kind == "exotic_then_bad":  # unusual numbers first: the engine still raises at the bad cell behind them
+        cells = pool(NUM_SAFE)
+        with_at(cells, n // 4, rnd.choice(NUM_EXOTIC))
+        with_at(cells, n // 2, rnd.choice(NUM_EXOTIC))
+        with_at(cells, (3 * n) // 4, rnd.choice(NUM_BAD))
+        return cells
+    if kind == "bad_first":
+        return with_at(pool(NUM_SAFE), 0, rnd.choice(NUM_BAD))
+    if kind == "bad_mid":
+        return with_at(pool(NUM_SAFE), n // 2, rnd.choice(NUM_BAD))
+    if kind == "bad_last":
+        return with_at(pool(NUM_SAFE), n - 1, rnd.choice(NUM_BAD))
+    if kind == "two_bads":  # the first bad cell in row order sorts AFTER the second one in text order
+        low, high = sorted(rnd.sample(["abc", "Abc", "zzz", "N/A", "0x10", "x"], 2))
+        cells = pool(NUM_SAFE)
+        with_at(cells, n // 3, high)
+        with_at(cells, (2 * n) // 3 + 1 if n > 2 else n - 1, low)
+        return cells
+    if kind == "bad_only":
+        return pool(NUM_BAD)
+    return pool(["abc", "Total", "x y", "N/A", "", "text"])  # "text"
+
+
+def _make_numeric_table(
+    store: DuckStore, tmp: Path, name: str, nrows: int, rnd: random.Random, tally: Tally,
+) -> tuple[list[str], list[dict[str, Any]]] | None:
+    """A table whose first column is a row id and whose other columns are one of each kind of number column,
+    imported through the real import path. Returns the engine's headers and rows."""
+    columns = {"id": [f"r{i}" for i in range(nrows)]}
+    for kind in NUM_KINDS:
+        columns["c_" + kind] = _numeric_column(rnd, kind, nrows)
+    path = tmp / f"{name}.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(list(columns))
+        for i in range(nrows):
+            w.writerow([columns[h][i] for h in columns])
+    try:
+        try:
+            cand = parse_file(path)
+            import_csv_to_store(store, name, path, {})
+        except Exception as exc:
+            tally.fail(f"numeric table {name} could not be imported: {exc!r}")
+            return None
+    finally:
+        path.unlink(missing_ok=True)
+    stored = [c for c, _ in store.columns(name)]
+    if stored != list(cand.headers):
+        tally.fail(f"numeric table import headers differ: engine={list(cand.headers)} stored={stored}")
+        return None
+    return list(cand.headers), [dict(r) for r in cand.rows]
+
+
+def _numeric_value(rnd: random.Random, rows: list[dict[str, Any]], column: str) -> Any:
+    c = rnd.random()
+    if c < 0.55:
+        return rnd.choice(NUM_VALUES)
+    cells = [r.get(column) for r in rows if isinstance(r.get(column), str)]
+    if c < 0.85 and cells:
+        return rnd.choice(cells)
+    return pick_value(rnd, rows, column)
+
+
+def _note_numeric(tally: Tally, kind: str, operator: Any, status: str, detail: str) -> None:
+    tally.by_op["filter_rows"][status] += 1
+    if isinstance(operator, str) and operator in tally.by_operator:
+        tally.by_operator[operator][status] += 1
+    tally.numeric_kinds[kind][status] += 1
+    if status == "refused":
+        tally.refusal_kinds[refusal_kind(detail) or "unnamed"] += 1
+    elif status == "engine-error-same" and POSITION_ERROR.match(detail.split(": ", 1)[-1]):
+        tally.positioned += 1
+
+
+_TARGETS = iter(range(10**12))
+
+# The tool's own reading of "written in the plain form the store compares exactly" (not the plan's pattern object):
+# plain spaces, a sign, at most 18 digits on each side of a point.
+_TOOL_SAFE_CELL = re.compile(r"[ ]*[+-]?(?:[0-9]{1,18}(?:\.[0-9]{0,18})?|\.[0-9]{1,18})[ ]*")
+
+
+def _holds_unusual_number(rows: list[dict[str, Any]], column: str) -> bool:
+    """True when some non-empty cell of ``column`` is not in the plain form but is a finite number for Python."""
+    from decimal import Decimal, InvalidOperation
+
+    for row in rows:
+        cell = row.get(column)
+        if not isinstance(cell, str) or cell == "" or _TOOL_SAFE_CELL.fullmatch(cell) is not None:
+            continue
+        try:
+            if Decimal(cell.strip()).is_finite():
+                return True
+        except (InvalidOperation, ValueError):
+            continue
+    return False
+
+
+def _value_is_not_exact(value: Any) -> bool:
+    """True when a filter value is not an exact DECIMAL(38,18): it needs a digit beyond the 18th after the point or is
+    20 or more digits wide on the left. Worked out here from the value itself with fractions, not by the plan's rule."""
+    from decimal import Decimal, InvalidOperation
+    from fractions import Fraction
+
+    try:
+        number = Decimal(value.strip()) if isinstance(value, str) else Decimal(value)
+    except (InvalidOperation, ValueError, TypeError):
+        return False
+    if not number.is_finite() or number == 0:
+        return False
+    if number.adjusted() > 19 or number.adjusted() < -18:
+        return True  # 20 or more integer digits, or a non-zero digit beyond the 18th after the point
+    scaled = Fraction(number) * 10**18
+    return scaled.denominator != 1
+
+
+def _unproven_refusal(
+    kind: str, rows: list[dict[str, Any]], step: Any, detail: str, facts_run_cap: int | None
+) -> str | None:
+    """Why a named refusal of a numeric filter is NOT justified by the table and the step, or None when it is.
+
+    The refusal text is only believed when its own condition is true in the data: a plan that refuses where nothing
+    stops it would otherwise count as a harmless "refused" and hide a missing filter."""
+    column = step.get("column") if isinstance(step, dict) else None
+    value = step.get("value") if isinstance(step, dict) else None
+    named = refusal_kind(detail)
+    if kind in NUM_SAME_KINDS and value in NUM_NORMAL_VALUES:
+        return f"refusal {detail[:80]!r} on a {kind} column with the normal value {value!r}"
+    if named == "exotic-number":
+        if not isinstance(column, str) or not _holds_unusual_number(rows, column):
+            return f"exotic-number refusal but column {column!r} holds no unusual number"
+    elif named == "value-digits":
+        if not _value_is_not_exact(value):
+            return f"value-digits refusal but the value {value!r} is exact"
+    elif named == "run-cap":
+        if facts_run_cap is None:
+            return "run-cap refusal but no run cap was passed in"
+    return None
+
+
+def _numeric_case(
+    store: DuckStore, tally: Tally, headers: list[str], rows: list[dict[str, Any]], src: str, step: Any,
+    kind: str, label: str, *, keep: bool = False, facts_run_cap: int | None = None,
+) -> Any:
+    target = f"numt_{next(_TARGETS)}"
+    try:
+        status, detail, derived = check_step(
+            headers, rows, store, src, step, target, keep=keep, facts_run_cap=facts_run_cap
+        )
+    except Exception as exc:
+        status, detail, derived = "crash", f"unexpected {exc!r}", None
+    if status == "refused":
+        unproven = _unproven_refusal(kind, rows, step, detail, facts_run_cap)
+        if unproven is not None:
+            status, detail = "differs", unproven
+    _note_numeric(tally, kind, step.get("operator") if isinstance(step, dict) else None, status, detail)
+    if status in ("differs", "crash"):
+        tally.fail(f"numeric {label} kind={kind} step={step!r}: {detail}")
+    return (target, derived) if derived is not None else None
+
+
+def _numeric_prestep(rnd: random.Random, nrows: int, column: str) -> dict[str, Any]:
+    """A step run before the numeric filter, so the filter sees other rows in another order and its error
+    position is no longer the position in the file."""
+    c = rnd.random()
+    if c < 0.25:
+        return {"op": "keep_top_rows", "count": rnd.choice([0, 1, nrows, max(0, nrows - 1), nrows // 2, rnd.randint(0, nrows)])}
+    if c < 0.5:
+        return {"op": "remove_top_rows", "count": rnd.choice([0, 1, min(nrows, 2), nrows // 3, rnd.randint(0, nrows)])}
+    if c < 0.7:
+        return {"op": "remove_duplicates", "columns": [column]}
+    if c < 0.85:
+        return {"op": "filter_rows", "column": "id", "operator": rnd.choice(["does_not_end_with", "ends_with"]),
+                "value": rnd.choice(["1", "2", "3", "0"])}
+    return {"op": "filter_rows", "column": column, "operator": "is_not_blank", "value": ""}
+
+
+def _run_numeric_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int, tally: Tally) -> None:
+    rnd = random.Random(seed * 2_000_033 + rows)
+    for si, nrows in enumerate([0, 1, 2, 5, 12, rows]):
+        src = f"num_{rows}_{seed}_{si}"
+        made = _make_numeric_table(store, tmp, src, nrows, rnd, tally)
+        if made is None:
+            continue
+        headers, cand_rows = made
+        # 1. every operator on the four kinds of column that always compare exactly, with a normal value
+        for kind in NUM_SAME_KINDS:
+            for operator in NUMERIC_OPERATORS:
+                step = {"op": "filter_rows", "column": "c_" + kind, "operator": operator,
+                        "value": rnd.choice(NUM_NORMAL_VALUES)}
+                _numeric_case(store, tally, headers, cand_rows, src, step, kind, f"rows={nrows} seed={seed}")
+        # 2. random column kinds, values and operators; a share of them after an earlier step
+        for _ in range(max(10, _iters_for(si, iters) // 6)):
+            operator = NUMERIC_OPERATORS[tally.numeric_cycle % len(NUMERIC_OPERATORS)]
+            tally.numeric_cycle += 1
+            kind = rnd.choice(NUM_KINDS)
+            column = "c_" + kind if rnd.random() > 0.06 else rnd.choice(["zz", " c_safe ", "", "C_SAFE"])
+            step = {"op": "filter_rows", "column": column, "operator": operator,
+                    "value": _numeric_value(rnd, cand_rows, column)}
+            if rnd.random() < 0.5 and nrows > 0:
+                pre = _numeric_prestep(rnd, nrows, "c_" + kind)
+                d1 = f"numpre_{rnd.randrange(10**9)}"
+                try:
+                    status, detail, derived = check_step(headers, cand_rows, store, src, pre, d1, keep=True)
+                except Exception as exc:
+                    status, detail, derived = "crash", f"unexpected {exc!r}", None
+                tally.by_op[pre["op"]][status] += 1
+                if status in ("differs", "crash"):
+                    tally.fail(f"numeric prestep rows={nrows} seed={seed} step={pre!r}: {detail}")
+                if derived is not None:
+                    h1, r1 = derived
+                    try:
+                        _numeric_case(store, tally, h1, r1, d1, step, kind, f"after {pre!r} rows={nrows} seed={seed}")
+                        tally.numeric_chains["run"] += 1
+                    finally:
+                        try:
+                            store.drop_table(d1)
+                        except Exception:
+                            pass
+                continue
+            _numeric_case(store, tally, headers, cand_rows, src, step, kind, f"rows={nrows} seed={seed}")
+        store.drop_table(src)
+    _numeric_deliberate(store, tmp, seed, tally, rows)
+
+
+def _numeric_deliberate(store: DuckStore, tmp: Path, seed: int, tally: Tally, rows: int) -> None:
+    """Cases that must meet each named refusal of a numeric filter (the engine succeeds on all of them), so the
+    floor of one example per refusal kind never depends on chance."""
+    name = f"numdel_{rows}_{seed}"
+    cells = {
+        "id": [f"r{i}" for i in range(6)],
+        "ok": ["1", "2", "3", "4", "5", ""],
+        "ex": ["1", "2", "1e5", "3", "4", ""],
+        "five": ["1e5", "1e6", "1e7", "1e8", "1e9", "2"],
+    }
+    path = tmp / f"{name}.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(list(cells))
+        for i in range(6):
+            w.writerow([cells[h][i] for h in cells])
+    try:
+        cand = parse_file(path)
+        import_csv_to_store(store, name, path, {})
+    finally:
+        path.unlink(missing_ok=True)
+    headers, cand_rows = list(cand.headers), [dict(r) for r in cand.rows]
+    for operator in NUMERIC_OPERATORS:
+        step = {"op": "filter_rows", "column": "ex", "operator": operator, "value": "2"}
+        _numeric_case(store, tally, headers, cand_rows, name, step, "deliberate-exotic", f"seed={seed}")
+        step = {"op": "filter_rows", "column": "five", "operator": operator, "value": "5"}
+        _numeric_case(store, tally, headers, cand_rows, name, step, "deliberate-cap", f"seed={seed}", facts_run_cap=2)
+    for value in ("0.1234567890123456789", "1e30", "1e999999999", "1e20", "1e-19", "-1e30"):
+        for operator in NUMERIC_OPERATORS:
+            step = {"op": "filter_rows", "column": "ok", "operator": operator, "value": value}
+            _numeric_case(store, tally, headers, cand_rows, name, step, "deliberate-digits", f"seed={seed}")
+    store.drop_table(name)
+
+
+
 def _wide_tables(store: DuckStore, tally: Tally, ops: list[str] | None = None) -> None:
     """512 columns and 513 columns (store table made directly, because the import refuses 513): every
     op on the real engine and the real create_table_as_select."""
@@ -720,6 +1125,8 @@ def _wide_tables(store: DuckStore, tally: Tally, ops: list[str] | None = None) -
             {"op": "trim_text", "column": "c0"},
             {"op": "clean_text", "column": "c1"},
             {"op": "replace_value", "column": "c1", "value": "b", "replacement": "B"},
+            {"op": "filter_rows", "column": "c0", "operator": "greater_than", "value": "0"},
+            {"op": "filter_rows", "column": "c1", "operator": "less_than_or_equal", "value": "5"},
         ]
         for step in steps:
             if ops is not None and step["op"] not in ops:
@@ -751,6 +1158,8 @@ def run_sweeps(
             for seed in seeds:
                 store = DuckStore(str(tmp_root / f"s_{rows}_{seed}.db"))
                 _run_seed(store, tmp_root, rows, seed, iters, tally, ops)
+                if ops is None or "filter_rows" in ops:
+                    _run_numeric_seed(store, tmp_root, rows, seed, iters, tally)
             print(f"\nrun size rows={rows} seeds={seeds} iters={iters} per op per small table size "
                   f"({time.time() - t0:.1f} s)")
             print(f"{'op':20s} " + " ".join(f"{s:>17s}" for s in STATUSES))
@@ -766,8 +1175,26 @@ def run_sweeps(
                 print(f"  {name:24s} " + " ".join(f"{c[s]:17d}" for s in STATUSES))
                 if name in pq_plan.TEXT_FILTER_OPERATORS and c["same"] < min_floor:
                     tally.fail(f"FLOOR: filter_rows operator {name} has {c['same']} 'same' < floor {min_floor} at rows={rows}")
-                if name in TYPED_FILTER_OPERATORS and c["same"] > 0:
-                    tally.fail(f"filter_rows operator {name} is typed but {c['same']} variants came out 'same'")
+                if name in pq_plan.DATE_FILTER_OPERATORS and c["same"] > 0:
+                    tally.fail(f"filter_rows operator {name} is a date operator but {c['same']} variants came out 'same'")
+                if name in NUMERIC_OPERATORS and c["same"] < min_floor:
+                    tally.fail(f"FLOOR: filter_rows numeric operator {name} has {c['same']} 'same' < floor {min_floor} at rows={rows}")
+            if ops is None or "filter_rows" in ops:
+                print("numeric filters (facts flow) per kind of column:")
+                for kind in sorted(tally.numeric_kinds):
+                    c = tally.numeric_kinds[kind]
+                    print(f"  {kind:24s} " + " ".join(f"{c[st]:17d}" for st in STATUSES))
+                print(f"numeric filters: named refusals by kind {dict(tally.refusal_kinds)}; "
+                      f"engine errors with a row position {tally.positioned}; "
+                      f"run after an earlier step {tally.numeric_chains['run']}")
+                if min_floor > 0:
+                    for kind in REFUSAL_KINDS:
+                        if tally.refusal_kinds[kind] < 1:
+                            tally.fail(f"FLOOR: numeric filter refusal kind {kind} met 0 times at rows={rows}")
+                    if tally.positioned < 3:
+                        tally.fail(f"FLOOR: only {tally.positioned} engine errors with a row position < 3 at rows={rows}")
+                    if tally.numeric_chains["run"] < 1:
+                        tally.fail(f"FLOOR: no numeric filter ran after an earlier step at rows={rows}")
             print("chains (second op on a derived table): " + ", ".join(f"{s}={tally.chains[s]}" for s in STATUSES))
             if tally.chains["same"] < min_floor:
                 tally.fail(f"FLOOR: chains have {tally.chains['same']} 'same' < floor {min_floor} at rows={rows}")

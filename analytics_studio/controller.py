@@ -10529,39 +10529,45 @@ class StudioController(QObject):
             "blocking": False,
         },
         "trim_text": {
-            "command": "Trim Text",
+            "command": "Trim text",
             "verb": "trim",
             "disk": "Not enough free disk space to trim the column.",
             "title": "Trimming column...",
             "progress": "Trimming the column...",
-            "canceled": "Trim Text canceled.",
+            "canceled": "Trim text canceled.",
             "failed": "Could not trim the column. The table was not changed.",
             "failed_prefix": "Could not trim the column",
             "blocking": False,
         },
         "clean_text": {
-            "command": "Clean Text",
+            "command": "Clean text",
             "verb": "clean",
             "disk": "Not enough free disk space to clean the column.",
             "title": "Cleaning column...",
             "progress": "Cleaning the column...",
-            "canceled": "Clean Text canceled.",
+            "canceled": "Clean text canceled.",
             "failed": "Could not clean the column. The table was not changed.",
             "failed_prefix": "Could not clean the column",
             "blocking": False,
         },
         "replace_value": {
-            "command": "Replace Values",
+            "command": "Replace values",
             "verb": "replace",
             "disk": "Not enough free disk space to replace the values.",
             "title": "Replacing values...",
             "progress": "Replacing the values...",
-            "canceled": "Replace Values canceled.",
+            "canceled": "Replace values canceled.",
             "failed": "Could not replace the values. The table was not changed.",
             "failed_prefix": "Could not replace the values",
             "blocking": False,
         },
     }
+
+    # Steps that change which rows the table holds (the grid's quick filter can then hide every row).
+    _ROW_CHANGING_STORE_KINDS = (
+        "filter_rows", "remove_duplicates", "remove_blank_rows", "keep_top_rows", "remove_top_rows",
+    )
+    _GRID_FILTER_STILL_ON_TEXT = "A grid filter is still on; use Clear filter on the filtered column to see all rows."
 
     # What a filter_rows step says in the status text, by operator.
     _FILTER_PHRASES = {
@@ -10570,6 +10576,8 @@ class StudioController(QObject):
         "does_not_begin_with": "does not begin with", "ends_with": "ends with",
         "does_not_end_with": "does not end with", "is_blank": "is blank", "is_not_blank": "is not blank",
         "is_null": "is null", "is_not_null": "is not null",
+        "greater_than": "is greater than", "greater_than_or_equal": "is greater than or equal to",
+        "less_than": "is less than", "less_than_or_equal": "is less than or equal to",
     }
 
     @Property(bool, notify=stateChanged)
@@ -10630,7 +10638,7 @@ class StudioController(QObject):
         """Return (source record, step, "") when the command may start, else (None, None, the refusal text)."""
         from analytics_studio.project import STORE_DERIVED_MAX_STEPS
         from analytics_studio.store.derived_state import blocking_references
-        from analytics_studio.store.pq_plan import PlanRefusal, plan_step
+        from analytics_studio.store.pq_plan import PlanNeedsFacts, PlanRefusal, plan_step
 
         texts = self._STORE_STEP_KINDS[kind]
         command = texts["command"]
@@ -10715,7 +10723,9 @@ class StudioController(QObject):
             else:
                 step = {"op": kind, "column": column}
             refused = plan_step(str(store_record["table"]), headers, step)
-            if isinstance(refused, PlanRefusal):
+            # A numeric filter answers "needs facts" (a PlanRefusal subclass): that is no refusal, the job reads the
+            # facts and plans again. The subclass test must come BEFORE the refusal test.
+            if not isinstance(refused, PlanNeedsFacts) and isinstance(refused, PlanRefusal):
                 return None, None, refused.reason
             removed_columns = []
         elif kind == "remove_column":
@@ -10799,9 +10809,16 @@ class StudioController(QObject):
         plan does not run because it knows no types). Trim Text and Replace Values on a column that is not text: refused
         by name for now, because the result can change the type the column would be read as. Filter rows keeps every type;
         its value-comparing text operators are refused by name on a column that is not text (is_blank, is_not_blank,
-        is_null and is_not_null do not depend on the type and stay allowed).
+        is_null and is_not_null do not depend on the type and stay allowed); the four numeric operators are allowed
+        on every type.
         """
         if kind == "filter_rows":
+            from analytics_studio.store.pq_plan import NUMERIC_FILTER_OPERATORS
+
+            if operator in NUMERIC_FILTER_OPERATORS:
+                # The four numeric comparisons are allowed on every model type, text included: the engine decides
+                # from the CONTENT of the column (facts read in the job), not from the model type.
+                return ""
             if operator not in self._VALUE_COMPARING_FILTER_OPERATORS:
                 return ""
             if str(candidate.model_types.get(column, "text")) == "text":
@@ -10929,14 +10946,23 @@ class StudioController(QObject):
 
     @Slot(result="QVariantList")
     def storeFilterOperators(self) -> list[dict[str, Any]]:  # noqa: N802
-        """The twelve text operators of Filter rows in menu order: engine name, plain label, whether a value is typed."""
+        """The operators of Filter rows in menu order: the twelve text operators, then the four numeric ones as a second
+        group. Each entry: engine name, plain label, whether a value is typed, its group and whether it starts a group
+        after the first (the dialog draws a divider there)."""
         from analytics_studio.project import STORE_FILTER_OPERATORS_WITHOUT_VALUE
-        from analytics_studio.store.pq_plan import TEXT_FILTER_OPERATORS
+        from analytics_studio.store.pq_plan import NUMERIC_FILTER_OPERATORS, TEXT_FILTER_OPERATORS
 
-        return [
-            {"name": name, "label": self._FILTER_PHRASES[name], "takesValue": name not in STORE_FILTER_OPERATORS_WITHOUT_VALUE}
-            for name in TEXT_FILTER_OPERATORS
-        ]
+        entries: list[dict[str, Any]] = []
+        for group, names in (("text", TEXT_FILTER_OPERATORS), ("number", NUMERIC_FILTER_OPERATORS)):
+            for position, name in enumerate(names):
+                entries.append({
+                    "name": name,
+                    "label": self._FILTER_PHRASES[name],
+                    "takesValue": name not in STORE_FILTER_OPERATORS_WITHOUT_VALUE,
+                    "group": group,
+                    "startsGroup": position == 0 and group != "text",
+                })
+        return entries
 
     @Slot(str, str, str, result=bool)
     def filterActiveStoreRows(self, column: str, operator: str, value: str) -> bool:  # noqa: N802
@@ -11048,7 +11074,7 @@ class StudioController(QObject):
         from analytics_studio.store.base import StoreError
         from analytics_studio.store.derived_state import next_derived_table_name
         from analytics_studio.store.jobs import ProgressDialogBinder, StoreJob
-        from analytics_studio.store.pq_plan import PlanRefusal, plan_step
+        from analytics_studio.store.pq_plan import PlanNeedsFacts, PlanRefusal, plan_step
 
         texts = self._STORE_STEP_KINDS[kind]
         source, step, refusal = self._store_step_refusal(
@@ -11080,7 +11106,14 @@ class StudioController(QObject):
             plan = self._plan_store_step(
                 plan_step, previous_table, headers, step, row_count=store.row_count(previous_table)
             )
+            if isinstance(plan, PlanNeedsFacts):
+                # A numeric filter: read the facts of the PREVIOUS table (immutable, the table the new one is built
+                # from, under this job's lease), then plan again. Facts are never stored in the step.
+                report(texts["progress"])
+                facts = self._read_numeric_facts(store, cancel, plan)
+                plan = plan_step(previous_table, headers, step, facts=facts)
             if isinstance(plan, PlanRefusal):
+                # Reaches the user through the failed signal (the status line); no table exists yet.
                 raise StoreError(plan.reason)
             new_table = next_derived_table_name(source_id, store.table_names(), generation=generation)
             try:
@@ -11172,6 +11205,50 @@ class StudioController(QObject):
             self._refresh_after_failed_store_start()
             raise
         return True
+
+    @staticmethod
+    def _read_numeric_facts(store: Any, cancel: Any, needs: Any) -> Any:
+        """Run the facts queries of a numeric filter on the table ``needs`` names (worker thread, under the job's lease).
+
+        ``store.execute`` has no cancel of its own, so a watcher thread interrupts the store's connection as soon as
+        ``cancel`` is set (the same watcher the CREATE TABLE AS SELECT has). A query that stops because of the
+        interrupt, or any error once cancel is set, is a cancel.
+        """
+        from analytics_studio.file_import import ImportCancelledError
+        from analytics_studio.store import pq_facts
+
+        if cancel.is_set():
+            raise ImportCancelledError("Operation canceled.")
+        query = pq_facts.numeric_facts_query(needs.table, needs.column)
+        stop = threading.Event()
+
+        def watch() -> None:
+            while not stop.is_set():
+                if cancel.is_set():
+                    store.interrupt()
+                    break
+                stop.wait(0.01)
+
+        def odd_cells() -> Any:
+            # The reader never looks past RUN_CAP + 1 of these cells (it stops at the first cell that is no number, or
+            # when the run of unusual forms goes over the cap), so the query asks for no more. It runs on the store's
+            # own connection, which the watcher can interrupt (a streaming cursor is a connection of its own).
+            return store.execute(f"{query.odd_sql} LIMIT {pq_facts.RUN_CAP + 1}")
+
+        watcher = threading.Thread(target=watch, name="facts-cancel-watch", daemon=True)
+        watcher.start()
+        try:
+            counts = store.execute(query.counts_sql)
+            return query.read(counts, odd_cells)
+        except ImportCancelledError:
+            raise
+        except Exception as exc:
+            if cancel.is_set():
+                raise ImportCancelledError("Operation canceled.") from exc
+            raise
+        finally:
+            stop.set()
+            watcher.join(5)
 
     def _on_store_column_finished(self, result: Any) -> None:
         store = self._large_import_project_store
@@ -11433,6 +11510,10 @@ class StudioController(QObject):
             ) + f"{self._counted(result['row_count'], 'row')} left."
         else:
             message = f"{step_text}: {shape}"
+        if kind in self._ROW_CHANGING_STORE_KINDS and grid is not None and list(grid.activeFilterColumns):
+            # The grid's own quick filter stays on after a step that changes the rows (it is a view setting, not a
+            # step), so the grid can show fewer rows than the status says are left: say so.
+            message = f"{message} {self._GRID_FILTER_STILL_ON_TEXT}"
         undo_note = self._remember_store_undo(
             result,
             step_text=step_text,

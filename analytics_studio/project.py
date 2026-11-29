@@ -15,7 +15,7 @@ from uuid import uuid4
 
 
 FORMAT_ID = "com.analytics-studio.project"
-FORMAT_VERSION = 88
+FORMAT_VERSION = 89
 MAX_M_SCRIPT_LENGTH = 32_000
 # Large-data store settings on a csv/parquet source (format v85). Local copies:
 # importing analytics_studio.store here would create an import cycle.
@@ -75,6 +75,10 @@ STORE_TEXT_FILTER_OPERATORS = (
     "is_not_null",
 )
 STORE_FILTER_OPERATORS_WITHOUT_VALUE = frozenset(("is_blank", "is_not_blank", "is_null", "is_not_null"))
+# The four numeric comparisons of a saved filter_rows step (v89), a SEPARATE set from the twelve text operators: a local
+# copy of pq_plan.NUMERIC_FILTER_OPERATORS (same import-cycle reason; a test compares them). They always carry a value
+# that the engine's number reader accepts.
+STORE_NUMERIC_FILTER_OPERATORS = ("greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal")
 # The largest count of a Keep top rows or Remove top rows step: the store's row limit (a local copy for the same
 # import-cycle reason; a test compares it with pq_plan.STORE_MAX_ROWS).
 STORE_DERIVED_MAX_STEP_COUNT = 1_000_000
@@ -535,15 +539,30 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
                 f"need derived step {position} count to be a whole number from 0 to {STORE_DERIVED_MAX_STEP_COUNT:,}."
             )
         if op == "filter_rows":
-            if step["operator"] not in STORE_TEXT_FILTER_OPERATORS:
+            if step["operator"] not in STORE_TEXT_FILTER_OPERATORS + STORE_NUMERIC_FILTER_OPERATORS:
                 raise fail(
-                    f"need derived step {position} operator to be one of the text filter operators: "
-                    f"{', '.join(STORE_TEXT_FILTER_OPERATORS)}."
+                    f"need derived step {position} operator to be one of the text filter operators "
+                    f"({', '.join(STORE_TEXT_FILTER_OPERATORS)}) or the numeric ones "
+                    f"({', '.join(STORE_NUMERIC_FILTER_OPERATORS)})."
                 )
             if step["operator"] in STORE_FILTER_OPERATORS_WITHOUT_VALUE and step["value"] != "":
                 raise fail(
                     f"need derived step {position} value to be empty for the operator {step['operator']}."
                 )
+            if step["operator"] in STORE_NUMERIC_FILTER_OPERATORS and isinstance(step["value"], str):
+                # (a value that is not text is refused by the text rule below)
+                if step["value"] == "":
+                    raise fail(
+                        f"need derived step {position} to have a comparison value for the operator {step['operator']}."
+                    )
+                from analytics_studio.transformations import TransformationError, _parse_number
+
+                try:
+                    _parse_number(step["value"])
+                except TransformationError:
+                    raise fail(
+                        f"need derived step {position} value to be a number for the operator {step['operator']}."
+                    ) from None
         for field in ("value", "replacement"):
             if field in step:
                 if not isinstance(step[field], str):
@@ -745,6 +764,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v86_to_v87(value)
         elif version == 87:
             value = _migrate_v87_to_v88(value)
+        elif version == 88:
+            value = _migrate_v88_to_v89(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -2546,6 +2567,19 @@ def _migrate_v86_to_v87(value: dict[str, Any]) -> dict[str, Any]:
     """
     migrated = deepcopy(value)
     migrated["format_version"] = 87
+    return migrated
+
+
+def _migrate_v88_to_v89(value: dict[str, Any]) -> dict[str, Any]:
+    """Format v89 lets a derived record list filter_rows steps with the four numeric operators (greater_than,
+    greater_than_or_equal, less_than, less_than_or_equal).
+
+    Nothing existing changes: every v88 record is still valid, so only the version moves. The bump exists so that an
+    older build, which refuses these operators, refuses a newer file with UnsupportedProjectVersion instead of falling
+    back to the previous backup copy.
+    """
+    migrated = deepcopy(value)
+    migrated["format_version"] = 89
     return migrated
 
 

@@ -50,7 +50,7 @@ LABELS = ["equals", "does not equal", "contains", "does not contain", "begins wi
 NO_VALUE = ["is_blank", "is_not_blank", "is_null", "is_not_null"]
 FILTER_REFUSAL_EQUALS_QTY = ("Filter rows with the operator 'equals' on a number or date column is coming later. "
                              "Column 'qty' is not a text column.")
-REPLACE_REFUSAL_QTY = "Replace Values on a number or date column is coming later. Column 'qty' is not a text column."
+REPLACE_REFUSAL_QTY = "Replace values on a number or date column is coming later. Column 'qty' is not a text column."
 
 
 def _open_filter(window: Window, index: int) -> None:
@@ -82,16 +82,18 @@ def test_the_operator_list_is_the_plans_twelve_operators_in_order_with_plain_lab
     controller, _sid = make_controller(tmp_path, HEADERS_V, ROWS_V)
     window = Window(controller)
     try:
+        # The list is the plan's text operators, then its numeric operators as a second group (E2a-2 S2).
+        operators = list(pq_plan.TEXT_FILTER_OPERATORS) + list(pq_plan.NUMERIC_FILTER_OPERATORS)
+        labels = LABELS + ["is greater than", "is greater than or equal to", "is less than", "is less than or equal to"]
         choices = [dict(c) for c in controller.storeFilterOperators()]
-        assert [c["name"] for c in choices] == list(pq_plan.TEXT_FILTER_OPERATORS)
-        assert [c["label"] for c in choices] == LABELS
+        assert [c["name"] for c in choices] == operators
+        assert [c["label"] for c in choices] == labels
         assert [c["name"] for c in choices if not c["takesValue"]] == NO_VALUE
         _open_filter(window, 0)
         shown = in_item(window, "dataViewFilterRowsOperator",
                         "(function() { const r = []; for (let i = 0; i < count; i++) r.push(textAt(i)); return r })()")
-        assert list(shown) == LABELS
-        assert [dict(c)["name"] for c in child(window, "dataViewFilterRowsDialog").property("operatorChoices")] == list(
-            pq_plan.TEXT_FILTER_OPERATORS)
+        assert list(shown) == labels
+        assert [dict(c)["name"] for c in child(window, "dataViewFilterRowsDialog").property("operatorChoices")] == operators
         assert text_of(window, "dataViewFilterRowsColumn") == "Keep rows where column 'name'"
     finally:
         finish(window, controller)

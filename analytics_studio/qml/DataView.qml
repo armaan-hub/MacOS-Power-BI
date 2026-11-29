@@ -340,6 +340,23 @@ Item {
                             textRole: "label"
                             Accessible.name: "Filter operator"
                             onActivated: dataFilterRowsDialog.refusalText = ""
+                            // The first operator of the second group (the number comparisons) has a divider above it.
+                            delegate: ItemDelegate {
+                                required property var modelData
+                                required property int index
+                                objectName: "dataViewFilterRowsOperatorItem_" + index
+                                width: filterRowsOperatorBox.width
+                                text: modelData.label
+                                highlighted: filterRowsOperatorBox.highlightedIndex === index
+                                Rectangle {
+                                    objectName: "dataViewFilterRowsOperatorDivider_" + index
+                                    visible: modelData.startsGroup === true
+                                    anchors.top: parent.top
+                                    width: parent.width
+                                    height: 1
+                                    color: "#aab4ba"
+                                }
+                            }
                         }
                         TextField {
                             id: filterRowsValueField

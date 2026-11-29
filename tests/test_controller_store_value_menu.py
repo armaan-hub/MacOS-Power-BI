@@ -48,7 +48,7 @@ OLD_ITEMS = ["Remove column", "Rename column…", "Duplicate column…", "Move l
              "Keep only this column", "Keep top rows…", "Remove top rows…"]
 NEW_ITEMS = [TEXTS[k] for k in ("filter", "duplicates", "duplicates_by_column", "blank", "trim", "clean", "replace")]
 CLEAN_REFUSAL = "Clean Text requires a text-typed column. Place it before a type conversion."
-TRIM_REFUSAL = "Trim Text on a number or date column is coming later. Column 'qty' is not a text column."
+TRIM_REFUSAL = "Trim text on a number or date column is coming later. Column 'qty' is not a text column."
 
 
 def _measures(controller: StudioController) -> None:
@@ -102,8 +102,8 @@ def test_the_entries_are_hidden_for_an_in_memory_table_and_refuse_by_name(tmp_pa
         expected = {
             "duplicates": "Remove duplicates is available only for large-data tables imported from CSV.",
             "blank": "Remove blank rows is available only for large-data tables imported from CSV.",
-            "trim": "Trim Text is available only for large-data tables imported from CSV.",
-            "clean": "Clean Text is available only for large-data tables imported from CSV.",
+            "trim": "Trim text is available only for large-data tables imported from CSV.",
+            "clean": "Clean text is available only for large-data tables imported from CSV.",
         }
         for key, text in expected.items():
             trigger(window, 0, key, open_first=False)
@@ -223,7 +223,7 @@ def test_remove_blank_rows_through_the_menu_after_trimming_two_columns_through_t
     ("clean", 1, CLEAN_REFUSAL),
     ("clean", 2, CLEAN_REFUSAL),
     ("trim", 1, TRIM_REFUSAL),
-    ("trim", 2, "Trim Text on a number or date column is coming later. Column 'day' is not a text column."),
+    ("trim", 2, "Trim text on a number or date column is coming later. Column 'day' is not a text column."),
 ])
 def test_a_refusal_of_a_dialog_less_entry_shows_in_the_status_line_of_the_window(
         tmp_path: Path, key: str, column: int, text: str) -> None:
@@ -316,7 +316,7 @@ def test_the_entries_act_on_the_table_the_grid_shows_not_on_a_store_table_beside
         window.in_header(0, "(function() { headerColumnMenu.popup(); return true })()")
         window.process()
         assert item(window, 0, POSITIONS["duplicates"], "visible") is False
-        for key, text in (("duplicates", "Remove duplicates"), ("trim", "Trim Text"), ("blank", "Remove blank rows")):
+        for key, text in (("duplicates", "Remove duplicates"), ("trim", "Trim text"), ("blank", "Remove blank rows")):
             trigger(window, 0, key, open_first=False)
             assert controller.statusMessage == f"{text} is available only for large-data tables imported from CSV."
         sources = {s["id"]: s for s in controller._project["data_sources"]}
