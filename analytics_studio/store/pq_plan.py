@@ -47,6 +47,9 @@ _SUPPORTED_OPS = {
     "clean_text",
     "replace_value",
 }
+# Ops the plan and the proof tool know but the project file does not yet (a test keeps _SUPPORTED_OPS equal to the
+# project validator's list; the sort joins both in the slice that adds its controller command and project format).
+_PLAN_ONLY_OPS = {"sort_rows"}
 
 # Ops of slice E2a-1 part A: planned from the engine's own step validator, no column facts.
 _VALUE_OPS = {
@@ -56,6 +59,7 @@ _VALUE_OPS = {
     "trim_text",
     "clean_text",
     "replace_value",
+    "sort_rows",
 }
 
 # Filter operators the plan can write as SQL on text cells (no column facts needed).
@@ -97,6 +101,7 @@ TYPED_REPLACEMENT_TEXT = (
     "A number, boolean or decimal replacement keeps its type in the engine; large-table cells are text."
 )
 EXOTIC_NUMBER_TEXT = "The column holds numbers in a form the store cannot compare exactly yet."
+SORT_EXOTIC_NUMBER_TEXT = "The column holds numbers in a form the store cannot order exactly yet."
 VALUE_DIGITS_TEXT = "The filter value has more digits than the store compares exactly yet."
 RUN_CAP_TEXT = "The column holds too many numbers in unusual forms for the store to check yet."
 FACTS_MISMATCH_TEXT = "The column facts given to the plan are for a different table or column, or do not fit the cells."
@@ -338,6 +343,73 @@ def _plan_numeric_filter(
     return PlanSql(select_sql=_row_select(all_items, source), out_headers=hdrs, facts=facts)
 
 
+def _sort_select(hdrs: list[str], table_name: str, column: str, numeric: bool, direction: str) -> str:
+    """The SQL of a sort step. Its own template: the new ``__rn`` is the position in the SORTED order, so the window
+    orders by (empty flag, key, source ``__rn``), never by the source order alone.
+
+    * the empty flag is ASC for both directions: empty cells (NULL or the empty text; a cell of spaces is not empty)
+      go last in both, and keep their original order (the key of an empty cell is NULL, so NULL and '' tie);
+    * the key is the number on the numeric path (CASE on non-empty plus CAST, so a stale fact fails loudly; never
+      TRY_CAST, which would turn a cell it cannot read into a silent NULL) and the cell text on the text path (the
+      store's default ordering is plain code-point order, the engine's order for ``case_sensitive=True``);
+    * the source ``__rn`` ascending is the tie break for BOTH directions: Python's stable sort with reverse=True keeps
+      equal keys in their original order.
+    """
+    column_q = quote_identifier(column)
+    empty = f"{column_q} IS NULL OR {column_q} = ''"
+    if numeric:
+        key = f"CASE WHEN {empty} THEN NULL ELSE CAST(trim({column_q}) AS DECIMAL(38,18)) END"
+    else:
+        key = f"CASE WHEN {empty} THEN NULL ELSE {column_q} END"
+    word = "DESC" if direction == "desc" else "ASC"
+    items = ", ".join(quote_identifier(h) for h in hdrs)
+    return (
+        f"SELECT {items}, CAST(row_number() OVER (ORDER BY (CASE WHEN {empty} THEN 1 ELSE 0 END), "
+        f'{key} {word}, "__rn") - 1 AS BIGINT) AS "__rn" '
+        f'FROM {quote_identifier(table_name)} ORDER BY "__rn"'
+    )
+
+
+def _plan_sort(
+    table_name: str, hdrs: list[str], column: str, direction: str, facts: Any
+) -> PlanSql | PlanRefusal:
+    """sort_rows. The engine sorts numerically when EVERY non-empty cell of the column is a number for its own
+    ``_parse_number``, else as plain text. Whether that holds is a fact about the whole column: no facts yet: ask for
+    them; a cell that is no number: the column is TEXT; else any unusual number form (or a run of them over the cap):
+    named refusal; else the NUMERIC path (a column with no non-empty cell is numeric vacuously: the order is the
+    original order)."""
+    from analytics_studio import transformations as engine
+
+    header_refusal = _check_out_headers(hdrs)
+    if header_refusal is not None:
+        return header_refusal
+    if facts is None:
+        return PlanNeedsFacts(
+            f"Sort rows {NEEDS_TYPED_COLUMN_TEXT}", None, table=table_name, column=column
+        )
+    if getattr(facts, "table", None) != table_name or getattr(facts, "column", None) != column:
+        return PlanRefusal(FACTS_MISMATCH_TEXT)
+    if facts.first_bad_cell is not None:
+        if facts.first_bad_rn is None or facts.first_bad_cell == "":
+            return PlanRefusal(FACTS_MISMATCH_TEXT)  # a bad cell without its row, or an empty one: the facts are wrong
+        try:
+            engine._parse_number(facts.first_bad_cell)
+        except Exception:  # the engine rejects the cell: the column is text
+            return PlanSql(
+                select_sql=_sort_select(hdrs, table_name, column, False, direction), out_headers=hdrs, facts=facts
+            )
+        return PlanRefusal(FACTS_MISMATCH_TEXT)  # the cell the facts call bad parses: the facts are wrong
+    if facts.run_capped:
+        return PlanRefusal(RUN_CAP_TEXT)
+    if facts.non_empty - facts.safe != facts.exotic:
+        return PlanRefusal(FACTS_MISMATCH_TEXT)
+    if facts.exotic > 0:
+        return PlanRefusal(SORT_EXOTIC_NUMBER_TEXT)
+    return PlanSql(
+        select_sql=_sort_select(hdrs, table_name, column, True, direction), out_headers=hdrs, facts=facts
+    )
+
+
 def _plan_value_op(
     table_name: str, headers: Sequence[str], step: dict[str, Any], op: str, facts: Any = None
 ) -> PlanSql | PlanRefusal:
@@ -393,6 +465,9 @@ def _plan_value_op(
     if column not in hdrs:
         return missing(column)
     column_q = quote_identifier(column)
+
+    if op == "sort_rows":
+        return _plan_sort(table_name, hdrs, column, vstep["direction"], facts)
 
     if op == "filter_rows":
         if "parameter" in vstep:
@@ -475,7 +550,7 @@ def plan_step(
                            expected_error="Transformation step 1 must be an object with string keys.")
 
     op = step.get("op")
-    if not isinstance(op, str) or op not in _SUPPORTED_OPS:
+    if not isinstance(op, str) or (op not in _SUPPORTED_OPS and op not in _PLAN_ONLY_OPS):
         return PlanRefusal("Transformation step 1 has an unsupported operation.",
                            expected_error="Transformation step 1 has an unsupported operation.")
 
