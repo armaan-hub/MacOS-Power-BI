@@ -149,16 +149,19 @@ def test_text_operators_ignore_the_facts_argument_and_stay_as_they_were(tmp_path
     assert not set(pq_plan.NUMERIC_FILTER_OPERATORS) & set(pq_plan.TEXT_FILTER_OPERATORS)
 
 
-def test_date_operators_are_still_refused_by_name_with_or_without_facts(tmp_path):
+def test_date_operators_need_date_facts_and_numeric_facts_given_to_them_are_refused_by_the_mismatch_sentence(tmp_path):
     store, headers, rows = make_store(tmp_path, cells=["2024-01-01", "2024-02-01"])
     facts = read_facts(store, "t", "v")
+    mismatch = "The column facts given to the plan are for a different table or column, or do not fit the cells."
     for operator, value in [("date_before", "2024-01-31"), ("date_after", "2024-01-31"),
                             ("date_on_or_after", "2024-01-31"), ("date_on_or_before", "2024-01-31"),
                             ("is_earliest", ""), ("is_latest", "")]:
-        for given in (None, facts):
-            res = plan_step("t", headers, num(operator, value), facts=given)
-            assert type(res) is PlanRefusal, f"{operator}: {res!r}"
-            assert res.reason == f"Filter operator {operator!r} needs a typed column; coming later"
+        res = plan_step("t", headers, num(operator, value))
+        assert type(res) is PlanNeedsFacts and res.kind == "date_column", f"{operator}: {res!r}"
+        assert res.reason == f"Filter operator {operator!r} needs a typed column; coming later"
+        res = plan_step("t", headers, num(operator, value), facts=facts)
+        assert type(res) is PlanRefusal, f"{operator}: {res!r}"
+        assert res.reason == mismatch
 
 
 def test_plan_step_is_pure_and_needs_no_store():
