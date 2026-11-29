@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 from typing import Any, Sequence
 
@@ -38,7 +39,74 @@ _SUPPORTED_OPS = {
     "duplicate_column",
     "keep_top_rows",
     "remove_top_rows",
+    "filter_rows",
+    "remove_duplicates",
+    "remove_blank_rows",
+    "trim_text",
+    "clean_text",
+    "replace_value",
 }
+
+# Ops of slice E2a-1 part A: planned from the engine's own step validator, no column facts.
+_VALUE_OPS = {
+    "filter_rows",
+    "remove_duplicates",
+    "remove_blank_rows",
+    "trim_text",
+    "clean_text",
+    "replace_value",
+}
+
+# Filter operators the plan can write as SQL on text cells (no column facts needed).
+TEXT_FILTER_OPERATORS = (
+    "equals",
+    "not_equals",
+    "contains",
+    "does_not_contain",
+    "begins_with",
+    "does_not_begin_with",
+    "ends_with",
+    "does_not_end_with",
+    "is_blank",
+    "is_not_blank",
+    "is_null",
+    "is_not_null",
+)
+# Filter operators that need a typed column (the engine decides numeric or date from the whole column).
+NUMERIC_FILTER_OPERATORS = (
+    "greater_than",
+    "greater_than_or_equal",
+    "less_than",
+    "less_than_or_equal",
+)
+DATE_FILTER_OPERATORS = (
+    "date_before",
+    "date_after",
+    "date_on_or_after",
+    "date_on_or_before",
+    "is_earliest",
+    "is_latest",
+)
+NEEDS_TYPED_COLUMN_TEXT = "needs a typed column; coming later"
+NULL_REPLACEMENT_TEXT = (
+    "A null search value or replacement is not available for large tables yet "
+    "(NULL versus the empty string is not checked)."
+)
+TYPED_REPLACEMENT_TEXT = (
+    "A number, boolean or decimal replacement keeps its type in the engine; large-table cells are text."
+)
+PARAMETER_FILTER_TEXT = "A filter that uses a query parameter is not available for large tables yet."
+UNSAFE_TEXT_VALUE_TEXT = (
+    "A text value with a NUL character or a lone surrogate cannot be written into a large-table plan."
+)
+
+# Every character str.strip() removes (str.isspace()), written out; a test compares it with Python for all code points.
+PY_WHITESPACE = (
+    "\t\n\x0b\x0c\r\x1c\x1d\x1e\x1f \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
+    "\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+)
+# Unicode category Cc (the engine's Clean text set): U+0000-001F and U+007F-009F, as an RE2 character class.
+CLEAN_CC_REGEX = "[\\x00-\\x1f\\x7f-\\x{9f}]"
 
 _STEP_FIELDS: dict[str, set[str]] = {
     "rename_column": {"op", "column", "new_name"},
@@ -85,6 +153,209 @@ def _check_store_header_refusal(h: str) -> str | None:
     return None
 
 
+def _check_out_headers(out_headers: list[str]) -> PlanRefusal | None:
+    """Store-only named refusals on the headers a step would leave (no engine text)."""
+    # - More than 512 headers after the step
+    if len(out_headers) > MAX_COLUMNS:
+        return PlanRefusal(f"The table exceeds the {MAX_COLUMNS}-column import limit.")
+
+    # - Header name checks on all output headers: control characters, empty or space-only, starts with '__'
+    for h in out_headers:
+        store_err = _check_store_header_refusal(h)
+        if store_err is not None:
+            return PlanRefusal(store_err)
+
+    # - Headers equal under ASCII case folding after the step
+    seen_ci: set[str] = set()
+    for h in out_headers:
+        folded = _ascii_lower(h)
+        if folded in seen_ci:
+            return PlanRefusal(f"duplicate column names under ASCII case folding: '{h}'")
+        seen_ci.add(folded)
+    return None
+
+
+def _engine_validate(step: dict[str, Any]) -> tuple[dict[str, Any] | None, PlanRefusal | None]:
+    """Run the engine's own step validator on one step (no rows involved). An engine error becomes a refusal that
+    carries the engine's exact text; otherwise the validated, normalised copy of the step is returned."""
+    from analytics_studio import transformations as engine
+
+    try:
+        validated = engine.validate_steps([copy.deepcopy(step)])
+    except Exception as exc:  # the engine's own text is the reference, whatever the exception class
+        text = str(exc)
+        return None, PlanRefusal(text, expected_error=text)
+    return validated[0], None
+
+
+def _text_literal(value: str) -> str | None:
+    """A SQL string literal for ``value``, or None when it cannot be written (NUL, lone surrogate)."""
+    if "\x00" in value:
+        return None
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return None
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _row_select(select_items: list[str], source_sql: str) -> str:
+    """Select ``select_items`` from ``source_sql`` (a table or a filtered sub-select of the columns and "__rn"),
+    with "__rn" renumbered dense from 0 in the original row order."""
+    return (
+        f'SELECT {", ".join(select_items)}, CAST(row_number() OVER (ORDER BY "__rn") - 1 AS BIGINT) AS "__rn" '
+        f'FROM {source_sql} ORDER BY "__rn"'
+    )
+
+
+def _filter_condition(column_q: str, operator: str, literal: str | None) -> str:
+    """The WHERE condition of a text filter operator (engine ``_filter_value_matches`` on a text cell:
+    case-sensitive, no trimming; a NULL cell reads as the empty text for contains, begins and ends)."""
+    if operator == "equals":
+        return f"{column_q} = {literal}"
+    if operator == "not_equals":
+        return f"({column_q} IS NULL OR {column_q} != {literal})"
+    if operator == "is_null":
+        return f"{column_q} IS NULL"
+    if operator == "is_not_null":
+        return f"{column_q} IS NOT NULL"
+    if operator == "is_blank":
+        return f"({column_q} IS NULL OR {column_q} = '')"
+    if operator == "is_not_blank":
+        return f"({column_q} IS NOT NULL AND {column_q} != '')"
+    cell = f"COALESCE({column_q}, '')"
+    if operator == "contains":
+        return f"contains({cell}, {literal})"
+    if operator == "does_not_contain":
+        return f"NOT contains({cell}, {literal})"
+    if operator == "begins_with":
+        return f"starts_with({cell}, {literal})"
+    if operator == "does_not_begin_with":
+        return f"NOT starts_with({cell}, {literal})"
+    if operator == "ends_with":
+        return f"ends_with({cell}, {literal})"
+    if operator == "does_not_end_with":
+        return f"NOT ends_with({cell}, {literal})"
+    raise ValueError(f"not a text filter operator: {operator!r}")
+
+
+def _plan_value_op(
+    table_name: str, headers: Sequence[str], step: dict[str, Any], op: str
+) -> PlanSql | PlanRefusal:
+    """Plan filter_rows (text operators), remove_duplicates, remove_blank_rows, trim_text, clean_text and
+    replace_value. Order of checks follows the engine: step validator, the column limit of the table, the column,
+    the operator's own value; then the store-only named refusals; then the SQL. No facts about the data are used."""
+    vstep, refusal = _engine_validate(step)
+    if refusal is not None:
+        return refusal
+    assert vstep is not None
+
+    hdrs = list(headers)
+    if len(hdrs) > MAX_COLUMNS:
+        return PlanRefusal(
+            f"The table exceeds the {MAX_COLUMNS}-column import limit.",
+            expected_error=f"The table exceeds the {MAX_COLUMNS}-column import limit.",
+        )
+
+    def missing(column: str) -> PlanRefusal:
+        text = f"Column {column!r} does not exist."
+        return PlanRefusal(text, expected_error=text)
+
+    q_table = quote_identifier(table_name)
+    all_items = [quote_identifier(h) for h in hdrs]
+    sql: str
+
+    if op == "remove_blank_rows":
+        header_refusal = _check_out_headers(hdrs)
+        if header_refusal is not None:
+            return header_refusal
+        keep = " OR ".join(f"({c} IS NOT NULL AND {c} != '')" for c in all_items)
+        source = f'(SELECT {", ".join(all_items)}, "__rn" FROM {q_table} WHERE {keep})'
+        sql = _row_select(all_items, source)
+        return PlanSql(select_sql=sql, out_headers=hdrs)
+
+    if op == "remove_duplicates":
+        key_columns = vstep.get("columns")
+        if key_columns is None:
+            key_columns = hdrs
+        for column in key_columns:
+            if column not in hdrs:
+                return missing(column)
+        header_refusal = _check_out_headers(hdrs)
+        if header_refusal is not None:
+            return header_refusal
+        keys = ", ".join(quote_identifier(c) for c in key_columns)
+        first_rows = f'SELECT min("__rn") FROM {q_table} GROUP BY {keys}'
+        source = f'(SELECT {", ".join(all_items)}, "__rn" FROM {q_table} WHERE "__rn" IN ({first_rows}))'
+        sql = _row_select(all_items, source)
+        return PlanSql(select_sql=sql, out_headers=hdrs)
+
+    column = vstep["column"]
+    if column not in hdrs:
+        return missing(column)
+    column_q = quote_identifier(column)
+
+    if op == "filter_rows":
+        if "parameter" in vstep:
+            return PlanRefusal(PARAMETER_FILTER_TEXT)
+        operator = vstep["operator"]
+        if operator in NUMERIC_FILTER_OPERATORS:
+            from analytics_studio import transformations as engine
+
+            try:
+                engine._parse_number(vstep["value"])
+            except Exception as exc:
+                text = str(exc)
+                return PlanRefusal(text, expected_error=text)
+        if operator not in TEXT_FILTER_OPERATORS:
+            return PlanRefusal(f"Filter operator {operator!r} {NEEDS_TYPED_COLUMN_TEXT}")
+        literal = None
+        if operator not in ("is_blank", "is_not_blank", "is_null", "is_not_null"):
+            literal = _text_literal(vstep["value"])
+            if literal is None:
+                return PlanRefusal(UNSAFE_TEXT_VALUE_TEXT)
+        header_refusal = _check_out_headers(hdrs)
+        if header_refusal is not None:
+            return header_refusal
+        where = _filter_condition(column_q, operator, literal)
+        source = f'(SELECT {", ".join(all_items)}, "__rn" FROM {q_table} WHERE {where})'
+        sql = _row_select(all_items, source)
+        return PlanSql(select_sql=sql, out_headers=hdrs)
+
+    header_refusal = _check_out_headers(hdrs)
+    if op in ("trim_text", "clean_text"):
+        if header_refusal is not None:
+            return header_refusal
+        if op == "trim_text":
+            literal = _text_literal(PY_WHITESPACE)
+            expr = f"trim({column_q}, {literal})"
+        else:
+            expr = f"regexp_replace({column_q}, '{CLEAN_CC_REGEX}', '', 'g')"
+    else:  # replace_value
+        old, new = vstep["value"], vstep["replacement"]
+        if new is None or old is None:
+            return PlanRefusal(NULL_REPLACEMENT_TEXT)
+        if vstep.get("replacer") == "text":
+            old_literal, new_literal = _text_literal(old), _text_literal(new)
+            if old_literal is None or new_literal is None:
+                return PlanRefusal(UNSAFE_TEXT_VALUE_TEXT)
+            expr = f"replace({column_q}, {old_literal}, {new_literal})"
+        elif isinstance(old, str):
+            if not isinstance(new, str):
+                return PlanRefusal(TYPED_REPLACEMENT_TEXT)
+            old_literal, new_literal = _text_literal(old), _text_literal(new)
+            if old_literal is None or new_literal is None:
+                return PlanRefusal(UNSAFE_TEXT_VALUE_TEXT)
+            expr = f"CASE WHEN {column_q} = {old_literal} THEN {new_literal} ELSE {column_q} END"
+        else:
+            expr = column_q  # a number or boolean search value never equals a text cell
+        if header_refusal is not None:
+            return header_refusal
+    select_items = [f"{expr} AS {quote_identifier(h)}" if h == column else quote_identifier(h) for h in hdrs]
+    sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
+    return PlanSql(select_sql=sql, out_headers=hdrs)
+
+
 def plan_step(
     table_name: str,
     headers: Sequence[str],
@@ -109,6 +380,9 @@ def plan_step(
     if not isinstance(op, str) or op not in _SUPPORTED_OPS:
         return PlanRefusal("Transformation step 1 has an unsupported operation.",
                            expected_error="Transformation step 1 has an unsupported operation.")
+
+    if op in _VALUE_OPS:
+        return _plan_value_op(table_name, headers, step, op)
 
     expected_fields = _STEP_FIELDS[op]
     if set(step.keys()) != expected_fields:
@@ -258,25 +532,10 @@ def plan_step(
         return PlanRefusal("Transformation step 1 has an unsupported operation.",
                            expected_error="Transformation step 1 has an unsupported operation.")
 
-    # 2. Store-only named refusals (no expected_error):
-    # - More than 512 headers after step
-    if len(out_headers) > MAX_COLUMNS:
-        return PlanRefusal(f"The table exceeds the {MAX_COLUMNS}-column import limit.")
-
-    # - Header name checks on all output headers:
-    #   control characters, empty or space-only, starts with '__'
-    for h in out_headers:
-        store_err = _check_store_header_refusal(h)
-        if store_err is not None:
-            return PlanRefusal(store_err)
-
-    # - Headers equal under ASCII case folding after the step
-    seen_ci: set[str] = set()
-    for h in out_headers:
-        folded = _ascii_lower(h)
-        if folded in seen_ci:
-            return PlanRefusal(f"duplicate column names under ASCII case folding: '{h}'")
-        seen_ci.add(folded)
+    # 2. Store-only named refusals (no expected_error) on the output headers
+    header_refusal = _check_out_headers(out_headers)
+    if header_refusal is not None:
+        return header_refusal
 
     # 3. SQL generation
     q_table = quote_identifier(table_name)
