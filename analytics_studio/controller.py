@@ -9625,6 +9625,7 @@ class StudioController(QObject):
         try:
             job.start(QThreadPool.globalInstance())
         except StoreError as exc:
+            self._discard_progress_dialog(self._large_import_dialog)
             self._large_import_job = None
             self._large_import_binder = None
             self._large_import_dialog = None
@@ -9675,6 +9676,14 @@ class StudioController(QObject):
         if created_store and not self._store_tables_loaded():
             self._close_project_store()
         self._refresh_store_after_job()
+
+    @staticmethod
+    def _discard_progress_dialog(dialog: Any | None) -> None:
+        """Close a store-job progress dialog whose job never started; it is application-modal and would block every click."""
+        if dialog is None:
+            return
+        dialog.close()
+        dialog.deleteLater()
 
     def _refresh_store_after_job(self) -> None:
         """A store job ended (or never started): cards and visuals that were refused as busy, or forgotten, ask again."""
@@ -10062,6 +10071,7 @@ class StudioController(QObject):
         try:
             job.start(QThreadPool.globalInstance())
         except StoreError as exc:
+            self._discard_progress_dialog(self._large_import_dialog)
             self._large_import_job = None
             self._large_import_binder = None
             self._large_import_dialog = None
@@ -10815,6 +10825,7 @@ class StudioController(QObject):
         job.signals.done.connect(self._on_store_column_done)
 
         def release() -> None:
+            self._discard_progress_dialog(self._large_import_dialog)
             self._large_import_job = None
             self._large_import_binder = None
             self._large_import_dialog = None
