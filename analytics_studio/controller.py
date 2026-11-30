@@ -11441,8 +11441,8 @@ class StudioController(QObject):
     def _remap_after_convert(project: dict[str, Any], source_id: str, column: str, new_type: str) -> dict[str, Any]:
         """Return a copy of the project where ``column`` has the model type ``new_type`` in BOTH places that keep it for
         this table: the store record's ``column_types`` and the ``column_types`` of the model table(s) that read the
-        source (names compare without case, as the rename remap does). A table that lists no type for the column gets
-        the entry. Dependent queries keep their own types: a query types its own result."""
+        source (the name is matched exactly: the store tells headers apart by ASCII case only). A table that lists no
+        type for the column gets the entry. Dependent queries keep their own types: a query types its own result."""
         result = deepcopy(project)
         holders: list[dict[str, Any]] = []
         for source in result.get("data_sources", []):
@@ -11452,13 +11452,12 @@ class StudioController(QObject):
         for table in (model.get("tables", []) if isinstance(model, dict) else []):
             if isinstance(table, dict) and source_id in (table.get("id"), table.get("source_id")):
                 holders.append(table)
-        key = str(column).casefold()
         for holder in holders:
             mapping = holder.get("column_types")
             if not isinstance(mapping, dict):
                 holder["column_types"] = {column: new_type}
                 continue
-            matched = [name for name in mapping if str(name).casefold() == key]
+            matched = [name for name in mapping if name == column]
             for name in matched:
                 mapping[name] = new_type
             if not matched:

@@ -555,3 +555,67 @@ def test_cancel_of_a_really_running_ctas_leaves_nothing_and_a_retry_works(tmp_pa
         assert controller._active_store_candidate.model_types["amount"] == "text"
     finally:
         controller._close_project_store()
+
+
+# ------------------------------------------------------------------ headers that differ only under full case folding
+
+
+def _fold_make(tmp_path: Path, headers: list[str], rows: list[list[str]]) -> tuple[StudioController, str]:
+    controller, sid = make_controller(tmp_path, headers, rows)
+    return controller, sid
+
+
+def test_a_convert_does_not_retype_a_sibling_header_that_only_full_case_folding_would_match(tmp_path: Path) -> None:
+    headers = ["id", "É", "é"]
+    rows = [["a", "1", "10"], ["b", "2", "20"], ["c", "3", "30"]]
+    controller, sid = _fold_make(tmp_path, headers, rows)
+    try:
+        before = {"id": "text", "É": "whole_number", "é": "whole_number"}
+        assert controller._active_store_candidate.model_types == before, "the premise: both headers are numeric"
+        for types in _types_everywhere(controller):
+            assert types == before
+        # undo puts both columns back in all three places
+        assert convert(controller, sid, "É") is True, controller.statusMessage
+        after = {"id": "text", "É": "text", "é": "whole_number"}
+        for types in _types_everywhere(controller):
+            assert types == after
+        assert undo(controller, sid) is True, controller.statusMessage
+        for types in _types_everywhere(controller):
+            assert types == before
+        # convert again, save, close, reopen: the sibling is still a number column
+        assert convert(controller, sid, "É") is True, controller.statusMessage
+        for types in _types_everywhere(controller):
+            assert types == after
+        project_path = tmp_path / "p.npa"
+        assert controller._save_to(project_path) is True
+        assert saved_types(project_path) == (after, after)
+        controller._close_project_store()
+        reopened = reopen(project_path)
+        try:
+            assert reopened._active_store_candidate.model_types == after
+            assert _types_everywhere(reopened) == [after, after, after]
+            snapshot_before = snapshot(reopened)
+            assert run(reopened, "trimStoreColumn", sid, "é") is False
+            assert "number or date column" in reopened.statusMessage
+            assert_unchanged(reopened, snapshot_before)
+            # the column that was converted still takes the text step
+            assert run(reopened, "trimStoreColumn", sid, "É") is True, reopened.statusMessage
+        finally:
+            reopened._close_project_store()
+    finally:
+        controller._close_project_store()
+
+
+def test_a_convert_of_a_sharp_s_header_does_not_retype_the_header_ss(tmp_path: Path) -> None:
+    headers = ["ß", "SS", "id"]
+    rows = [["1", "10", "a"], ["2", "20", "b"], ["3", "30", "c"]]
+    controller, sid = _fold_make(tmp_path, headers, rows)
+    try:
+        before = {"ß": "whole_number", "SS": "whole_number", "id": "text"}
+        assert controller._active_store_candidate.model_types == before, "the premise: both headers are numeric"
+        assert convert(controller, sid, "ß") is True, controller.statusMessage
+        after = {"ß": "text", "SS": "whole_number", "id": "text"}
+        for types in _types_everywhere(controller):
+            assert types == after
+    finally:
+        controller._close_project_store()
