@@ -3240,3 +3240,6 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 
 
 2026-11-30 (night). Store date filters merged into main (slices S5a and S5b): is before, is after, is on or after, is on or before, is earliest and is latest now work on store tables from the Filter dialog's Dates group, with project format 91. Unusual date forms and columns mixing time-zone and plain datetimes are refused by name or give the engine's own error; a date filter on a text-typed column is refused with the engine's text, as for small tables. Team-Thinker passed TASK 54 (after a fix to the run cap) and TASK 55; the full gate passed with 48,745 tests and 575 of 575 measures equal to Power BI.
+
+
+2026-11-30 (late night). Store convert to text merged into main (slice E2b-1): a column of a store table can be converted to text from the header menu; the cells do not change, only the column type, which is now saved in both places that keep it and restored by undo. Project format 92. The proof tool now compares text exactly as the engine does. Team-Thinker passed TASK 57 (after a fix so that two headers differing only by non-ASCII case, such as a capital and a small accented letter, are not mixed up) and TASK 58; the full gate passed with 48,902 tests and 575 of 575 measures equal to Power BI. Next: the other conversions (E2b-2).
