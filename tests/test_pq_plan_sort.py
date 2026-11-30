@@ -138,11 +138,12 @@ def _engine_error(step: dict[str, Any]) -> str:
     raise AssertionError(f"the engine accepted {step!r}")
 
 
-def test_other_sort_steps_and_the_date_filters_stay_refused_by_name():
+def test_other_sort_steps_stay_refused_by_name_and_a_date_filter_without_facts_needs_them():
     res = plan_step("t", HEADERS, {"op": "sort_rows_by_columns", "sorts": [{"column": "v", "direction": "asc"}]})
     assert type(res) is PlanRefusal and "unsupported operation" in res.reason
     res = plan_step("t", HEADERS, {"op": "filter_rows", "column": "v", "operator": "date_before", "value": "2026-01-01"})
-    assert type(res) is PlanRefusal and res.reason.endswith(pq_plan.NEEDS_TYPED_COLUMN_TEXT)
+    assert type(res) is PlanNeedsFacts and res.kind == "date_column"
+    assert res.reason == "Filter operator 'date_before' needs a typed column; coming later"
 
 
 def test_plan_step_is_pure_and_does_not_change_the_step_or_the_headers():

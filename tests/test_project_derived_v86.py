@@ -103,12 +103,12 @@ def _edit(change: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
 # ------------------------------------------------------------------ accept cases
 
 def test_format_version_is_87() -> None:
-    assert FORMAT_VERSION == 90
+    assert FORMAT_VERSION == 91
 
 
 def test_valid_derived_record_is_accepted_and_kept_verbatim() -> None:
     validated = _accepted(_valid_document())
-    assert validated["format_version"] == 90
+    assert validated["format_version"] == 91
     assert validated["data_sources"][0]["store"]["derived"] == _derived()
 
 
@@ -322,7 +322,7 @@ def test_v85_project_migrates_to_v87_with_only_the_version_changed() -> None:
     before = copy.deepcopy(document)
     migrated = _accepted(document)
     assert document == before, "the input document was changed"
-    assert migrated["format_version"] == 90
+    assert migrated["format_version"] == 91
     expected = copy.deepcopy(before)
     expected["format_version"] = 87
     assert migrated == _accepted(expected)
@@ -339,16 +339,16 @@ def test_rule_a_file_marked_v85_or_older_cannot_carry_derived() -> None:
 
 def test_v84_project_walks_the_whole_chain_to_v87() -> None:
     document = _document(_store(), version=84)
-    assert _accepted(document)["format_version"] == 90
+    assert _accepted(document)["format_version"] == 91
 
 
 def test_version_88_is_refused_with_the_supports_up_to_87_text() -> None:
     document = _valid_document()
-    document["format_version"] = 91
+    document["format_version"] = 92
     try:
         validate_project(document)
     except UnsupportedProjectVersion as exc:
-        assert "supports up to 90" in str(exc), str(exc)
+        assert "supports up to 91" in str(exc), str(exc)
         return
     raise AssertionError("format version 88 was accepted")
 
@@ -362,7 +362,7 @@ def test_round_trip_through_json_keeps_derived() -> None:
 
 
 def test_new_project_is_written_as_v87() -> None:
-    assert new_project()["format_version"] == 90
+    assert new_project()["format_version"] == 91
 
 
 # ------------------------------------------------------------------ v87: the raised count limit needs a newer build
@@ -385,7 +385,7 @@ def test_a_v86_file_on_disk_loads_and_migrates_to_v87_keeping_its_derived_steps(
     path.write_text(json.dumps(document), encoding="utf-8")
     loaded, recovered = load_project(path)
     assert recovered is False
-    assert loaded["format_version"] == 90
+    assert loaded["format_version"] == 91
     assert loaded["data_sources"][0]["store"]["derived"] == _derived_with_steps()
     expected = copy.deepcopy(document)
     expected["format_version"] = 87
@@ -400,7 +400,7 @@ def test_a_project_saved_by_this_build_reports_v87_with_a_large_count(tmp_path) 
     path = tmp_path / "new.aproj"
     save_project(path, _document(_store(derived), version=86))
     on_disk = json.loads(path.read_text(encoding="utf-8"))
-    assert on_disk["format_version"] == 90
+    assert on_disk["format_version"] == 91
     assert on_disk["data_sources"][0]["store"]["derived"]["steps"][-1] == {"op": "keep_top_rows", "count": 1_000_000}
 
 
@@ -412,12 +412,12 @@ def test_a_file_with_format_88_raises_unsupported_and_never_falls_back_to_the_ba
     save_project(path, _document(_store(_derived())))  # the second save leaves a good .bak copy
     assert (tmp_path / "newer.aproj.bak").is_file()
     newer = json.loads(path.read_text(encoding="utf-8"))
-    newer["format_version"] = 91
+    newer["format_version"] = 92
     path.write_text(json.dumps(newer), encoding="utf-8")
     try:
         load_project(path)
     except UnsupportedProjectVersion as exc:
-        assert "supports up to 90" in str(exc), str(exc)
+        assert "supports up to 91" in str(exc), str(exc)
         return
     raise AssertionError("a format 88 file was opened (or fell back to the backup copy)")
 

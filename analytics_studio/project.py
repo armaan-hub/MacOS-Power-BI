@@ -15,7 +15,7 @@ from uuid import uuid4
 
 
 FORMAT_ID = "com.analytics-studio.project"
-FORMAT_VERSION = 90
+FORMAT_VERSION = 91
 MAX_M_SCRIPT_LENGTH = 32_000
 # Large-data store settings on a csv/parquet source (format v85). Local copies:
 # importing analytics_studio.store here would create an import cycle.
@@ -76,11 +76,22 @@ STORE_TEXT_FILTER_OPERATORS = (
     "is_null",
     "is_not_null",
 )
-STORE_FILTER_OPERATORS_WITHOUT_VALUE = frozenset(("is_blank", "is_not_blank", "is_null", "is_not_null"))
+# The two date operators that take no value are in the same set (v91): the dialog hides the value field for them and the
+# validator needs the empty text.
+STORE_FILTER_OPERATORS_WITHOUT_VALUE = frozenset(
+    ("is_blank", "is_not_blank", "is_null", "is_not_null", "is_earliest", "is_latest")
+)
 # The four numeric comparisons of a saved filter_rows step (v89), a SEPARATE set from the twelve text operators: a local
 # copy of pq_plan.NUMERIC_FILTER_OPERATORS (same import-cycle reason; a test compares them). They always carry a value
 # that the engine's number reader accepts.
 STORE_NUMERIC_FILTER_OPERATORS = ("greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal")
+# The six date operators of a saved filter_rows step (v91): a local copy of pq_plan.DATE_FILTER_OPERATORS (same import-cycle
+# reason; a test compares them). The first four carry a value that the engine's own date reader accepts; the last two
+# (is_earliest, is_latest) carry none.
+STORE_DATE_FILTER_OPERATORS = (
+    "date_before", "date_after", "date_on_or_after", "date_on_or_before", "is_earliest", "is_latest",
+)
+STORE_DATE_VALUE_OPERATORS = STORE_DATE_FILTER_OPERATORS[:4]
 # The two directions of a saved sort_rows step (v90): the exact spellings the engine's step validator accepts.
 STORE_SORT_DIRECTIONS = ("asc", "desc")
 # The largest count of a Keep top rows or Remove top rows step: the store's row limit (a local copy for the same
@@ -543,11 +554,14 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
                 f"need derived step {position} count to be a whole number from 0 to {STORE_DERIVED_MAX_STEP_COUNT:,}."
             )
         if op == "filter_rows":
-            if step["operator"] not in STORE_TEXT_FILTER_OPERATORS + STORE_NUMERIC_FILTER_OPERATORS:
+            if step["operator"] not in (
+                STORE_TEXT_FILTER_OPERATORS + STORE_NUMERIC_FILTER_OPERATORS + STORE_DATE_FILTER_OPERATORS
+            ):
                 raise fail(
                     f"need derived step {position} operator to be one of the text filter operators "
-                    f"({', '.join(STORE_TEXT_FILTER_OPERATORS)}) or the numeric ones "
-                    f"({', '.join(STORE_NUMERIC_FILTER_OPERATORS)})."
+                    f"({', '.join(STORE_TEXT_FILTER_OPERATORS)}), the numeric ones "
+                    f"({', '.join(STORE_NUMERIC_FILTER_OPERATORS)}) or the date ones "
+                    f"({', '.join(STORE_DATE_FILTER_OPERATORS)})."
                 )
             if step["operator"] in STORE_FILTER_OPERATORS_WITHOUT_VALUE and step["value"] != "":
                 raise fail(
@@ -567,6 +581,19 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
                     raise fail(
                         f"need derived step {position} value to be a number for the operator {step['operator']}."
                     ) from None
+        if op == "filter_rows" and step["operator"] in STORE_DATE_VALUE_OPERATORS and isinstance(step["value"], str):
+            # (a value that is not text is refused by the text rule below)
+            if step["value"] == "":
+                raise fail(
+                    f"need derived step {position} to have a comparison value for the operator {step['operator']}."
+                )
+            from analytics_studio.transformations import _parse_row_date_or_datetime
+
+            if _parse_row_date_or_datetime(step["value"]) is None:
+                raise fail(
+                    f"need derived step {position} value to be a date (yyyy-mm-dd) or datetime "
+                    f"for the operator {step['operator']}."
+                )
         if op == "sort_rows" and step["direction"] not in STORE_SORT_DIRECTIONS:
             raise fail(
                 f"need derived step {position} direction to be one of {' or '.join(STORE_SORT_DIRECTIONS)}."
@@ -776,6 +803,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v88_to_v89(value)
         elif version == 89:
             value = _migrate_v89_to_v90(value)
+        elif version == 90:
+            value = _migrate_v90_to_v91(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -2602,6 +2631,19 @@ def _migrate_v89_to_v90(value: dict[str, Any]) -> dict[str, Any]:
     """
     migrated = deepcopy(value)
     migrated["format_version"] = 90
+    return migrated
+
+
+def _migrate_v90_to_v91(value: dict[str, Any]) -> dict[str, Any]:
+    """Format v91 lets a derived record list filter_rows steps with the six date operators (date_before, date_after,
+    date_on_or_after, date_on_or_before with a date or datetime value; is_earliest and is_latest with none).
+
+    Nothing existing changes: every v90 record is still valid, so only the version moves. The bump exists so that an
+    older build, which refuses these operators, refuses a newer file with UnsupportedProjectVersion instead of falling
+    back to the previous backup copy.
+    """
+    migrated = deepcopy(value)
+    migrated["format_version"] = 91
     return migrated
 
 

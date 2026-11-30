@@ -21,7 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Sequence
 
-from analytics_studio.store.pq_plan import quote_identifier
+from analytics_studio.store.pq_plan import SAFE_DATE_PATTERN, date_cell_ok_sql, quote_identifier  # noqa: F401
 
 # The safe grammar. Used with regexp_full_match (the whole cell must match; Python's "$" also matches before a
 # trailing newline, so no "$"-style test is used for the decision).
@@ -137,3 +137,155 @@ def numeric_facts_query(table_name: str, column: str) -> NumericFactsQuery:
         f'SELECT "__rn", {q_col} FROM {q_table} WHERE {non_empty} AND NOT {safe} ORDER BY "__rn"'
     )
     return NumericFactsQuery(table=table_name, column=column, counts_sql=counts_sql, odd_sql=odd_sql)
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Date facts (slice E2a-2 S5a): the six date filter operators
+# ----------------------------------------------------------------------------------------------------------------
+#
+# The engine reads a cell with ``_parse_row_date_or_datetime`` (Python's ``date.fromisoformat``, then
+# ``datetime.fromisoformat``): a cell that does not parse is never an error and never matches. The store compares
+# only cells written in the SAFE form below, after a per-row calendar test with the store's own TIMESTAMP cast; every
+# other non-empty cell is read here with the engine's own functions and classed as ignored (does not parse), naive
+# or aware (it carries an offset). The two kinds of unusual-but-parseable cell decide the plan's answer:
+# aware against naive is an ENGINE error, and an unusual naive form is refused by name.
+
+# The most DISTINCT unusual-form cells (non-empty, not safe) that the date reader looks at; the scan has no natural
+# stop (a cell that does not parse is ignored), so a column with more distinct unusual cells than this is refused by
+# name, never silently. The same placeholder written a million times ("-", "N/A") counts once.
+DATE_RUN_CAP = 1_000_000
+
+
+@dataclass(frozen=True)
+class DateFacts:
+    """What the reader found for one column of one table.
+
+    ``safe_ok`` counts the cells that are safe AND pass the calendar test. ``odd_naive`` and ``odd_aware`` count the
+    DISTINCT non-empty cells that are not safe but that the engine parses (a datetime without, or with, a time zone);
+    the plan only asks whether each is zero. Unusual cells that do not parse are ignored (``odd_ignored``, also
+    distinct cells). ``capped`` is True when more than the cap of distinct unusual cells exist (the scan stopped
+    there: the two odd counts are lower bounds). ``non_empty`` is the count of non-empty cells when known (it lets
+    the plan check that the counts fit).
+    """
+
+    table: str
+    column: str
+    safe_ok: int
+    odd_naive: int
+    odd_aware: int
+    capped: bool
+    non_empty: int | None = None
+    odd_ignored: int = 0
+
+
+@dataclass(frozen=True)
+class DateFactsQuery:
+    """The SQL of the date facts for one column and the reader that turns the answers into ``DateFacts``.
+
+    ``counts_sql`` returns one row of three numbers: non-empty cells, cells that match the safe form, and cells that
+    are safe_ok. ``odd_sql`` returns one row per DISTINCT non-empty cell that is not safe, each row holding that one
+    cell value (no row position, no order promise: the engine's answer depends only on which kinds of cell exist);
+    run it only when the first two counts differ, with ``LIMIT cap + 1``.
+    """
+
+    table: str
+    column: str
+    counts_sql: str
+    odd_sql: str
+
+    def read(
+        self,
+        counts_rows: Sequence[Sequence[Any]],
+        odd_rows: Callable[[], Iterable[Sequence[Any]]],
+        *,
+        run_cap: int = DATE_RUN_CAP,
+        cancel: Any = None,
+    ) -> DateFacts:
+        """Build the facts from the answer of ``counts_sql`` and a function that returns the rows of ``odd_sql``.
+
+        Every distinct odd cell is read (up to ``run_cap`` of them; one more sets ``capped``): a cell that comes
+        again does not count again, whatever the order. Each row holds exactly one cell value. ``cancel`` is a
+        callable that returns True, or an object with ``is_set()``; it is checked first (before the counts are used)
+        and then before every cell: when set the reader stops with ``ImportCancelledError``. Anything else (a plain
+        bool for example) raises ``TypeError``. Each distinct cell is parsed once.
+        """
+        from analytics_studio import transformations as engine
+        from analytics_studio.file_import import ImportCancelledError
+
+        check = getattr(cancel, "is_set", None)
+        if cancel is not None and not callable(check) and not callable(cancel):
+            raise TypeError(
+                f"cancel must be a callable that returns True when the work is cancelled or an object with an "
+                f"is_set() method, not {type(cancel).__name__}."
+            )
+
+        def cancelled() -> bool:
+            if cancel is None:
+                return False
+            return bool(check()) if callable(check) else bool(cancel())
+
+        if cancelled():
+            raise ImportCancelledError("Operation canceled.")
+        if len(counts_rows) != 1 or len(counts_rows[0]) != 3:
+            raise ValueError("The counts query must return exactly one row of three numbers.")
+        non_empty, safe, safe_ok = (int(v) for v in counts_rows[0])
+        odd_naive = odd_aware = odd_ignored = 0
+        capped = False
+        if non_empty > safe:
+            rows = iter(odd_rows())
+            seen: set[str] = set()
+            try:
+                for row in rows:
+                    if cancelled():
+                        raise ImportCancelledError("Operation canceled.")
+                    if isinstance(row, str):
+                        cell = row
+                    elif len(row) == 1:
+                        cell = row[0]
+                    else:
+                        raise ValueError("Each row of the odd cells query must hold exactly one cell value.")
+                    if cell in seen:
+                        continue
+                    if len(seen) >= run_cap:
+                        capped = True
+                        break
+                    seen.add(cell)
+                    parsed = engine._parse_row_date_or_datetime(cell)
+                    if parsed is None:
+                        odd_ignored += 1
+                    elif engine._to_comparable_datetime(parsed).tzinfo is not None:
+                        odd_aware += 1
+                    else:
+                        odd_naive += 1
+            finally:
+                close = getattr(rows, "close", None)
+                if callable(close):
+                    close()
+        return DateFacts(
+            table=self.table,
+            column=self.column,
+            safe_ok=safe_ok,
+            odd_naive=odd_naive,
+            odd_aware=odd_aware,
+            capped=capped,
+            non_empty=non_empty,
+            odd_ignored=odd_ignored,
+        )
+
+
+def date_facts_query(table_name: str, column: str) -> DateFactsQuery:
+    """The date facts queries for ``column`` of ``table_name`` (a store table with the hidden dense ``__rn`` column)."""
+    q_table = quote_identifier(table_name)
+    q_col = quote_identifier(column)
+    pattern = "'" + SAFE_DATE_PATTERN.replace("'", "''") + "'"
+    non_empty = f"{q_col} IS NOT NULL AND {q_col} <> ''"
+    safe = f"regexp_full_match({q_col}, {pattern})"
+    counts_sql = (
+        f"SELECT count(*) FILTER (WHERE {non_empty}), "
+        f"count(*) FILTER (WHERE {non_empty} AND {safe}), "
+        f"count(*) FILTER (WHERE {date_cell_ok_sql(q_col)}) FROM {q_table}"
+    )
+    # DISTINCT cells, compared as plain bytes whatever the connection's collation (two cells that differ only in case,
+    # such as "...T10:00" and "...t10:00", are different cells for the engine). No order is promised.
+    odd_sql = f'SELECT DISTINCT {q_col} COLLATE "BINARY" FROM {q_table} WHERE {non_empty} AND NOT {safe}'
+    return DateFactsQuery(table=table_name, column=column, counts_sql=counts_sql, odd_sql=odd_sql)

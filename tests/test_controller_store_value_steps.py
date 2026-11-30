@@ -88,7 +88,7 @@ def test_command_save_close_reopen(tmp_path: Path, command: str) -> None:
         assert controller._save_to(project_path) is True
         assert tables(controller) == sorted([raw_name(controller, sid), derived_name(controller, sid, 1)])
         saved = json.loads(project_path.read_text(encoding="utf-8"))
-        assert saved["format_version"] == 90
+        assert saved["format_version"] == 91
         assert saved["data_sources"][0]["store"]["derived"]["steps"] == [spec["step"]]
         loaded, recovered = load_project(project_path)
         assert recovered is False and validate_project(loaded)
@@ -437,8 +437,6 @@ def test_remove_duplicates_names_a_key_column_that_does_not_exist(tmp_path: Path
 
 
 PLAN_REFUSALS = [
-    ("filter_date", lambda c, s: c.filterStoreRows(s, "name", "date_before", "2026-01-01"),
-     {"op": "filter_rows", "column": "name", "operator": "date_before", "value": "2026-01-01"}),
     ("filter_unknown", lambda c, s: c.filterStoreRows(s, "name", "sounds_like", "x"),
      {"op": "filter_rows", "column": "name", "operator": "sounds_like", "value": "x"}),
     ("filter_value_on_no_value_operator", lambda c, s: c.filterStoreRows(s, "name", "is_blank", "x"),
@@ -474,14 +472,12 @@ def test_the_refusal_texts_are_the_expected_words(tmp_path: Path) -> None:
     controller, sid = make_controller(tmp_path, HEADERS_V, ROWS_V)
     try:
         texts = {
-            "date": _status_after(controller, lambda: controller.filterStoreRows(sid, "name", "date_before", "2026-01-01")),
             "unknown": _status_after(controller, lambda: controller.filterStoreRows(sid, "name", "sounds_like", "x")),
             "no_value": _status_after(controller, lambda: controller.filterStoreRows(sid, "name", "is_blank", "x")),
             "nul": _status_after(controller, lambda: controller.filterStoreRows(sid, "name", "equals", "a\x00b")),
             "twice": _status_after(controller, lambda: controller.removeStoreDuplicates(sid, ["name", "name"])),
         }
         assert texts == {
-            "date": "Filter operator 'date_before' needs a typed column; coming later",
             "unknown": "Transformation step 1 has an unsupported filter operator.",
             "no_value": "Transformation step 1 does not use a comparison value for this filter.",
             "nul": "A text value with a NUL character or a lone surrogate cannot be written into a large-table plan.",

@@ -266,11 +266,17 @@ def test_tool_exits_nonzero_when_the_numeric_sweep_leaks_an_engine_limit(monkeyp
     assert code != 0 and "leaked" in out, out[-400:]
 
 
-def test_a_date_operator_may_still_be_refused_where_the_engine_succeeds(tmp_path):
+def test_a_date_operator_on_a_plain_date_column_is_same_and_a_wrong_date_plan_differs(monkeypatch, tmp_path):
     check = pq_plan_diff.check_step
-    store, headers, rows = _store(tmp_path, ["2024-01-01", "2024-02-01"])
+    store, headers, rows = _store(tmp_path / "a", ["2024-01-01", "2024-02-01"])
     date = {"op": "filter_rows", "column": "v", "operator": "date_before", "value": "2024-01-31"}
-    assert check(headers, rows, store, "t", date, "o1")[0] == "refused"
+    status, detail, _ = check(headers, rows, store, "t", date, "o1")
+    assert status == "same", (status, detail)
+    _wrap(monkeypatch, lambda res, *a: dataclasses.replace(res, select_sql=res.select_sql.replace("<", ">"))
+          if isinstance(res, pq_plan.PlanSql) else res)
+    store2, headers2, rows2 = _store(tmp_path / "b", ["2024-01-01", "2024-02-01"])
+    status, detail, _ = check(headers2, rows2, store2, "t", date, "o2")
+    assert status == "differs", (status, detail)
 
 
 def test_a_numeric_operator_may_not_be_refused_by_the_old_typed_column_text(monkeypatch, tmp_path):

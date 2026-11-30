@@ -113,6 +113,18 @@ NUMERIC_COMPARE_SYMBOL = {
     "less_than": "<",
     "less_than_or_equal": "<=",
 }
+# Slice E2a-2 S5a: the date filters.
+DATE_EXOTIC_TEXT = "The column holds dates in a form the store cannot compare exactly yet."
+DATE_EXTREME_TEXT = "The column holds dates in a form the store cannot pick the earliest or latest of exactly yet."
+DATE_RUN_CAP_TEXT = "The column holds too many dates in unusual forms for the store to check yet."
+# The text of the TypeError the engine raises (not wrapped) when it compares a time-zone-aware datetime with a naive one.
+DATE_TYPE_ERROR_TEXT = "can't compare offset-naive and offset-aware datetimes"
+DATE_COMPARE_SYMBOL = {
+    "date_before": "<",
+    "date_after": ">",
+    "date_on_or_after": ">=",
+    "date_on_or_before": "<=",
+}
 PARAMETER_FILTER_TEXT = "A filter that uses a query parameter is not available for large tables yet."
 UNSAFE_TEXT_VALUE_TEXT = (
     "A text value with a NUL character or a lone surrogate cannot be written into a large-table plan."
@@ -153,7 +165,8 @@ class PlanRefusal:
 @dataclass(frozen=True)
 class PlanNeedsFacts(PlanRefusal):
     """The step is fine so far but needs facts about one column of ``table``: run
-    ``pq_facts.numeric_facts_query(table, column)`` on that table and plan again with ``facts=``.
+    ``pq_facts.numeric_facts_query(table, column)`` on that table and plan again with ``facts=``. When ``kind`` is
+    ``"date_column"`` (the six date filter operators) the facts are ``pq_facts.date_facts_query(table, column)``.
 
     It is a PlanRefusal (with the older "needs a typed column" reason and no engine text) so that a caller which
     does not know about facts yet keeps refusing the step; a caller that does checks for this class first.
@@ -344,6 +357,125 @@ def _plan_numeric_filter(
     return PlanSql(select_sql=_row_select(all_items, source), out_headers=hdrs, facts=facts)
 
 
+# The safe grammar of the date filters (see pq_facts.py for the reasoning).
+_YEAR = r"(000[1-9]|00[1-9][0-9]|0[1-9][0-9]{2}|[1-9][0-9]{3})"
+_HOUR = r"([01][0-9]|2[0-3])"
+# Year 0001 to 9999, hour 00 to 23, a fraction of exactly 3 or 6 digits, the separator one space or an uppercase T,
+# plain spaces around. Used with regexp_full_match (never a "$"-style test). Measured equal to Python 3.9, 3.11, 3.14
+# and 3.15 for every cell it accepts (the calendar test is separate: see ``date_cell_ok_sql``).
+SAFE_DATE_PATTERN = (
+    rf"^[ ]*{_YEAR}-[0-9]{{2}}-[0-9]{{2}}([ T]{_HOUR}:[0-9]{{2}}(:[0-9]{{2}}(\.([0-9]{{3}}|[0-9]{{6}}))?)?)?[ ]*$"
+)
+
+
+def date_cell_ok_sql(column_q: str) -> str:
+    """The SQL test "this cell is a safe date": the safe form AND the store's own calendar test (an invalid date such
+    as 2026-02-30 or a minute of 60 does not cast, exactly as the engine does not parse it). NULL for an empty cell."""
+    pattern = "'" + SAFE_DATE_PATTERN.replace("'", "''") + "'"
+    return f"(regexp_full_match({column_q}, {pattern}) AND TRY_CAST(trim({column_q}) AS TIMESTAMP) IS NOT NULL)"
+
+
+def _date_facts_ok(facts: Any, table_name: str, column: str) -> bool:
+    """True when ``facts`` is date facts for this table and column whose numbers fit together."""
+    if getattr(facts, "table", None) != table_name or getattr(facts, "column", None) != column:
+        return False
+    counts = []
+    for name in ("safe_ok", "odd_naive", "odd_aware"):
+        value = getattr(facts, name, None)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            return False
+        counts.append(value)
+    if not isinstance(getattr(facts, "capped", None), bool):
+        return False
+    non_empty = getattr(facts, "non_empty", None)
+    if non_empty is not None and (
+        not isinstance(non_empty, int) or isinstance(non_empty, bool) or sum(counts) > non_empty
+    ):
+        return False
+    return True
+
+
+def _plan_date_filter(
+    table_name: str, hdrs: list[str], column: str, operator: str, vstep: dict[str, Any], facts: Any
+) -> PlanSql | PlanRefusal:
+    """A date filter (before, after, on or after, on or before a value; earliest; latest) on a text cell.
+
+    The engine's step validator has already run (bad value, a value on earliest/latest, a parameter: its own text) and
+    the column exists. Order of rules: header refusals; no facts yet: ask for them; facts for another table or column,
+    or numbers that do not fit: named mismatch. Then, from the facts of the whole column (the engine compares EVERY
+    parsed cell, so the answer depends on all of them):
+
+    * naive and aware datetimes cannot be compared: that is an ENGINE ERROR (a raw TypeError). A naive value (or
+      earliest/latest) meets any aware cell; an aware value meets any naive cell. The plan carries the engine's text.
+      It is known from the cells scanned so far, so it is given even when the scan hit the cap;
+    * otherwise a scan that hit the cap, or a column with an unusual naive form (week dates, "20260105", "T10", hour 24,
+      ...), or with aware cells only: named refusal, because the store compares only the safe forms;
+    * otherwise SQL: CASE on the safe test (the safe form plus the store's calendar test) and a CAST, never TRY_CAST in
+      the comparison. The literal is the engine's own parsed value, never the text of the filter.
+    """
+    from analytics_studio import transformations as engine
+
+    value_operator = operator in DATE_COMPARE_SYMBOL
+    literal = None
+    value_aware = False
+    if value_operator:
+        parsed = engine._parse_row_date_or_datetime(vstep["value"])
+        if parsed is None:  # the validator accepted it, so it parses; never reached unless the engine changes
+            text = f"Transformation step 1 {engine._DATE_VALUE_REQUIRED_MESSAGE}"
+            return PlanRefusal(text, expected_error=text)
+        comparable = engine._to_comparable_datetime(parsed)
+        value_aware = comparable.tzinfo is not None
+        literal = comparable.isoformat(sep=" ", timespec="microseconds")
+    header_refusal = _check_out_headers(hdrs)
+    if header_refusal is not None:
+        return header_refusal
+    if facts is None:
+        return PlanNeedsFacts(
+            f"Filter operator {operator!r} {NEEDS_TYPED_COLUMN_TEXT}", None,
+            table=table_name, column=column, kind="date_column",
+        )
+    if not _date_facts_ok(facts, table_name, column):
+        return PlanRefusal(FACTS_MISMATCH_TEXT)
+    naive_total = facts.safe_ok + facts.odd_naive
+    aware_total = facts.odd_aware
+    type_error = PlanRefusal(DATE_TYPE_ERROR_TEXT, expected_error=DATE_TYPE_ERROR_TEXT)
+    column_q = quote_identifier(column)
+    ok = date_cell_ok_sql(column_q)
+    if value_operator:
+        if value_aware:
+            if naive_total > 0:
+                return type_error
+        elif aware_total > 0:
+            return type_error
+        if facts.capped:
+            return PlanRefusal(DATE_RUN_CAP_TEXT)
+        if value_aware:
+            if aware_total > 0:
+                return PlanRefusal(DATE_EXOTIC_TEXT)
+            condition = "false"  # nothing in the column parses: the engine drops every row and raises nothing
+        else:
+            if facts.odd_naive > 0:
+                return PlanRefusal(DATE_EXOTIC_TEXT)
+            condition = (
+                f"CASE WHEN {ok} THEN CAST(trim({column_q}) AS TIMESTAMP) {DATE_COMPARE_SYMBOL[operator]} "
+                f"CAST('{literal}' AS TIMESTAMP) ELSE false END"
+            )
+    else:
+        if naive_total > 0 and aware_total > 0:
+            return type_error
+        if facts.capped:
+            return PlanRefusal(DATE_RUN_CAP_TEXT)
+        if facts.odd_naive > 0 or aware_total > 0:
+            return PlanRefusal(DATE_EXTREME_TEXT)
+        aggregate = "min" if operator == "is_earliest" else "max"
+        table_q = quote_identifier(table_name)
+        extreme = f"(SELECT {aggregate}(CASE WHEN {ok} THEN CAST(trim({column_q}) AS TIMESTAMP) END) FROM {table_q})"
+        condition = f"CASE WHEN {ok} THEN CAST(trim({column_q}) AS TIMESTAMP) = {extreme} ELSE false END"
+    all_items = [quote_identifier(h) for h in hdrs]
+    source = f'(SELECT {", ".join(all_items)}, "__rn" FROM {quote_identifier(table_name)} WHERE {condition})'
+    return PlanSql(select_sql=_row_select(all_items, source), out_headers=hdrs, facts=facts)
+
+
 def _sort_select(hdrs: list[str], table_name: str, column: str, numeric: bool, direction: str) -> str:
     """The SQL of a sort step. Its own template: the new ``__rn`` is the position in the SORTED order, so the window
     orders by (empty flag, key, source ``__rn``), never by the source order alone.
@@ -480,6 +612,8 @@ def _plan_value_op(
         operator = vstep["operator"]
         if operator in NUMERIC_FILTER_OPERATORS:
             return _plan_numeric_filter(table_name, hdrs, column, operator, vstep["value"], facts)
+        if operator in DATE_FILTER_OPERATORS:
+            return _plan_date_filter(table_name, hdrs, column, operator, vstep, facts)
         if operator not in TEXT_FILTER_OPERATORS:
             return PlanRefusal(f"Filter operator {operator!r} {NEEDS_TYPED_COLUMN_TEXT}")
         literal = None
@@ -546,7 +680,8 @@ def plan_step(
     100,000). A count above it is refused by name, with the limit and ``row_count`` (the table's rows, when known)
     in the text; a negative or non-integer count keeps the engine's text, which names the limit in force.
 
-    ``facts`` (a ``pq_facts.NumericFacts``) is needed only by the four numeric filter operators. Without it such a
+    ``facts`` (a ``pq_facts.NumericFacts``; ``pq_facts.DateFacts`` for the six date filter operators) is needed only by
+    the numeric and date filter operators and by sort_rows. Without it such a
     step returns ``PlanNeedsFacts`` (after every check that needs no facts); with it the plan is final. The
     function never reads the store.
     """
