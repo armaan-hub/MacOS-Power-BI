@@ -91,10 +91,11 @@ def test_the_old_convert_section_still_runs_and_only_time_any_and_number_are_ref
     assert re.search(r"convert_type named refusals by type \{'number': \d+, 'time': \d+, 'any': \d+\}", out)
 
 
-def test_the_tool_lists_the_types_the_plan_rewrites_and_the_four_refusal_kinds():
+def test_the_tool_lists_the_types_the_plan_rewrites_and_the_three_refusal_kinds():
+    # B1-2 (option B): the error-cell refusal is retired; the three named refusals stay.
     assert pq_plan_diff.CONVERT_NEW_TYPES == TYPES
     assert pq_plan_diff.CONVERT_NEW_REFUSAL_KINDS == {
-        "unusual-form": pq_plan.CONVERT_UNUSUAL_TEXT, "error-cell": pq_plan.CONVERT_ERROR_CELL_TEXT,
+        "unusual-form": pq_plan.CONVERT_UNUSUAL_TEXT,
         "run-cap": pq_plan.CONVERT_RUN_CAP_TEXT, "converted-again": pq_plan.CONVERT_AGAIN_TEXT,
     }
     assert set(pq_plan_diff.CONV_POOLS) == set(TYPES)
@@ -175,9 +176,11 @@ def test_the_tool_decides_whether_a_cell_is_tiny_with_its_own_code_not_the_plans
 @pytest.mark.parametrize("reason,rows,column,type_name,cap,believed", [
     (pq_plan.CONVERT_UNUSUAL_TEXT, ["true", "x"], "v", "boolean", 10, False),
     (pq_plan.CONVERT_UNUSUAL_TEXT, ["true", "\ttrue"], "v", "boolean", 10, True),
+    # B1-2 (option B): the error-cell refusal is retired, so its text is never a believed named refusal (it is a
+    # differs in the tool); the four rows used to expect True where the error cells were present.
     (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", "x"], "v", "boolean", 10, False),
-    (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", "é"], "v", "boolean", 10, True),
-    (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", "\t"], "it's", "boolean", 10, True),  # F2-3: a blank is null now
+    (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", "é"], "v", "boolean", 10, False),
+    (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", "\t"], "it's", "boolean", 10, False),
     (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", "false"], "it's", "boolean", 10, False),
     (pq_plan.CONVERT_RUN_CAP_TEXT, ["a", "b", "c"], "v", "boolean", 3, False),
     (pq_plan.CONVERT_RUN_CAP_TEXT, ["a", "b", "c", "a"], "v", "boolean", 2, True),
@@ -196,8 +199,10 @@ def test_a_named_refusal_is_believed_only_when_its_condition_is_true_in_the_data
 # --- check_step on hand-built tables ----------------------------------------------------------------------------------
 
 def test_check_step_says_same_for_a_clean_column_and_for_a_column_with_error_cells(tmp_path):
+    # B1-2 (plan 13.11, option B): the unconvertible "x" is an engine error cell and a NULL in the store, so the
+    # comparison is none-aware; before B1-2 the store was expected to write the engine's error text here.
     store, headers, rows = _store(tmp_path, ["true", "x", "FALSE", ""])
-    status, detail, _ = pq_plan_diff.check_step(headers, rows, store, "t", _step("boolean"), "out")
+    status, detail, _ = pq_plan_diff.check_step(headers, rows, store, "t", _step("boolean"), "out", none_aware=True)
     assert (status, detail) == ("same", "match")
 
 
@@ -283,18 +288,30 @@ def test_the_aware_date_mutant_without_the_shift_is_caught_because_the_engine_ma
     assert status == "differs" and "Cannot convert value '2026-01-05T23:00:00-05:00'" in detail, (status, detail)
 
 
+def _old_error_text_plan(res, step, row_expr):
+    """B1-2 retarget (plan 13.11 retired the error text): the plan of the old option A, which wrote the engine's error
+    text for an unconvertible cell. ``row_expr`` is the row number's SQL, or None for no row number. Written here, apart
+    from the production code, so the mutant is the same SQL whatever the plan now writes."""
+    if not (_is_new_convert(step) and isinstance(res, pq_plan.PlanSql)):
+        return res
+    column = step["column"]
+    head = f"'Error: Cannot convert value ''' || \"{column}\" || ''' in row '"
+    tail = f"|| ' of column ''{column}'' to {step['type']}.'"
+    text = f"{head} || CAST({row_expr} AS VARCHAR) {tail}" if row_expr is not None else f"{head} {tail}"
+    return dataclasses.replace(res, select_sql=res.select_sql.replace(
+        f'ELSE NULL END AS "{column}"', f'ELSE {text} END AS "{column}"'))
+
+
 def test_the_tool_catches_an_error_text_written_without_the_row_number(monkeypatch, capsys):
-    _wrap(monkeypatch, lambda res, t, h, step, kw: dataclasses.replace(
-        res, select_sql=res.select_sql.replace("' in row ' || CAST(\"__rn\" + 1 AS VARCHAR)", "' in row '"))
-        if _is_new_convert(step) and isinstance(res, pq_plan.PlanSql) else res)
+    # B1-2: retargeted from "the row number is dropped from the store's error text" (no such text is written now).
+    _wrap(monkeypatch, lambda res, t, h, step, kw: _old_error_text_plan(res, step, None))
     mutant_is_caught(capsys)
 
 
 @pytest.mark.parametrize("wrong", ["\"__rn\" + 0", "\"__rn\" + 2", "\"__rn\" - 1"])
 def test_the_tool_catches_a_row_number_that_is_off(monkeypatch, capsys, wrong):
-    _wrap(monkeypatch, lambda res, t, h, step, kw: dataclasses.replace(
-        res, select_sql=res.select_sql.replace("CAST(\"__rn\" + 1 AS VARCHAR)", f"CAST({wrong} AS VARCHAR)"))
-        if _is_new_convert(step) and isinstance(res, pq_plan.PlanSql) else res)
+    # B1-2: retargeted to the retired error text with a row number that is off by the parametrised amount.
+    _wrap(monkeypatch, lambda res, t, h, step, kw: _old_error_text_plan(res, step, wrong))
     mutant_is_caught(capsys)
 
 
@@ -324,9 +341,12 @@ def test_the_tool_catches_odd_cells_ignored_by_the_facts(monkeypatch, capsys):
     mutant_is_caught(capsys)
 
 
-def test_the_tool_catches_inexact_error_cells_ignored_by_the_facts(monkeypatch, capsys):
+def test_inexact_error_cells_ignored_by_the_facts_change_nothing_any_more(monkeypatch, capsys):
+    # B1-2 retarget (plan 13.11, option B): the store no longer refuses an inexact error cell, so `inexact` only feeds
+    # the facts' own validity check (a count at most `fails`, which an inexact=0 mutant still satisfies). The mutant is
+    # inert, and the sweep must say so by exiting 0; before B1-2 this mutant had to be caught.
     _facts_mutant(monkeypatch, lambda f: dataclasses.replace(f, inexact=0))
-    mutant_is_caught(capsys)
+    assert sweep(min_floor=0) == 0, capsys.readouterr().out[-1500:]
 
 
 def test_the_tool_catches_a_cap_that_silently_passes(monkeypatch, tmp_path):
@@ -415,7 +435,7 @@ def test_the_tool_exits_nonzero_when_the_convert_sweep_leaks_an_engine_limit(mon
 
 def test_the_tool_catches_a_plan_that_gets_a_row_number_wrong_only_after_a_sort(monkeypatch, capsys):
     """A plan that numbers the rows from the file order (the position in the source) instead of the step input."""
-    _wrap(monkeypatch, lambda res, t, h, step, kw: dataclasses.replace(
-        res, select_sql=res.select_sql.replace("CAST(\"__rn\" + 1 AS VARCHAR)", "CAST(row_number() OVER (ORDER BY \"id\") AS VARCHAR)"))
-        if _is_new_convert(step) and isinstance(res, pq_plan.PlanSql) else res)
+    # B1-2 retarget: the store writes no error text now, so the mutant is the retired error text numbered from the file
+    # order (the premise of the test: the number of an error cell is the position in the step input, not the source).
+    _wrap(monkeypatch, lambda res, t, h, step, kw: _old_error_text_plan(res, step, 'row_number() OVER (ORDER BY "id")'))
     mutant_is_caught(capsys)
