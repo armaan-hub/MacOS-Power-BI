@@ -181,7 +181,7 @@ class TransformationTests(unittest.TestCase):
         self.assertEqual([row["Name"] for row in not_equals.rows], ["beta"])
         self.assertEqual([row["Name"] for row in less_than.rows], ["beta"])
 
-    def test_convert_supported_types_keeps_null_and_turns_empty_text_into_error(self) -> None:
+    def test_convert_supported_types_keeps_null_and_turns_empty_text_into_null(self) -> None:
         source = candidate()
         source.rows[0]["Active"] = " true "
         source.rows[2]["Active"] = "TRUE"
@@ -195,8 +195,8 @@ class TransformationTests(unittest.TestCase):
 
         self.assertEqual([row["Active"] for row in result.rows], [True, False, True])
         self.assertEqual(result.rows[0]["Date"], date(2024, 1, 2))
-        self.assertIsInstance(result.rows[1]["Date"], PowerQueryCellError)
-        self.assertEqual(result.rows[1]["Date"].value, "")
+        # Power BI (TASK 69): blank text in a date column is null, not an error cell.
+        self.assertIsNone(result.rows[1]["Date"])
 
     def test_null_empty_native_values_and_conversion_errors_remain_distinct(self) -> None:
         source = ImportCandidate("inline", ["Value"], [
@@ -214,8 +214,8 @@ class TransformationTests(unittest.TestCase):
         self.assertEqual(result.rows[0]["Value"], Decimal(12))
         self.assertEqual(result.rows[1]["Value"], Decimal(12))
         self.assertIsNone(result.rows[2]["Value"])
-        self.assertIsInstance(result.rows[3]["Value"], PowerQueryCellError)
-        self.assertEqual(result.rows[3]["Value"].value, "")
+        # Power BI (TASK 69): blank text in a number column is null, not an error cell.
+        self.assertIsNone(result.rows[3]["Value"])
         self.assertIsInstance(result.rows[4]["Value"], PowerQueryCellError)
 
     def test_split_column_preserves_null_and_error_in_both_outputs(self) -> None:

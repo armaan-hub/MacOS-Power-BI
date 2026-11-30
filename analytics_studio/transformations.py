@@ -3101,7 +3101,9 @@ def _typed_rows_for_formula(
             if column not in row:
                 continue
             value = row[column]
-            if value is None or value == "":
+            if value is None or value == "" or (
+                isinstance(value, str) and _convert_null_cell(value, target_type)
+            ):
                 typed[column] = None
                 continue
             try:
@@ -3843,11 +3845,45 @@ def _sort_rows_by_columns(
     return ordered
 
 
+# Whitespace-only text that Power BI turns into null for whole and decimal numbers (measured in Power BI, TASK 69):
+# U+0009-U+000D, U+0085, U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 and U+0020.
+# Written out on purpose: str.isspace() also takes U+001C-U+001F, which Power BI does not treat as whitespace.
+_POWER_BI_NULL_WHITESPACE = frozenset(
+    "\t\n\x0b\x0c\r\x85\xa0 "
+    + "".join(chr(code) for code in range(0x2000, 0x200B))
+    + "    　 "
+)
+_POWER_BI_NULL_TEXT_TYPES = frozenset(
+    {"whole_number", "decimal_number", "boolean", "date", "datetime"}
+)
+_POWER_BI_NULL_WHITESPACE_TYPES = frozenset({"whole_number", "decimal_number"})
+
+
+def _convert_null_cell(source: str, target_type: str) -> bool:
+    """Return True when a text cell becomes null (not an error cell) in a typed column.
+
+    Power BI (measured, TASK 69): the empty text, text of only U+0020 spaces, and ``null`` in any letter case with
+    U+0020 spaces around it give null for whole, decimal, boolean, date and datetime. Whole and decimal numbers also
+    take text made only of the whitespace set above. Other padding (tab, no-break space, newline) around ``null`` is an
+    error, and so is whitespace-only text for boolean, date and datetime. Text, any and time never use this rule."""
+    if target_type not in _POWER_BI_NULL_TEXT_TYPES:
+        return False
+    core = source.strip(" ")
+    if core == "" or core.casefold() == "null":
+        return True
+    if target_type in _POWER_BI_NULL_WHITESPACE_TYPES:
+        return all(character in _POWER_BI_NULL_WHITESPACE for character in source)
+    return False
+
+
 def _convert_column(rows: list[dict[str, Any]], column: str, target_type: str) -> None:
     target_type = canonical_column_type(target_type)
     converted_values: list[Any] = []
     for row_index, row in enumerate(rows, 1):
         value = row[column]
+        if isinstance(value, str) and _convert_null_cell(value, target_type):
+            converted_values.append(None)
+            continue
         try:
             converted_values.append(
                 _convert_value(value, target_type, row_index, column)
@@ -4115,16 +4151,10 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
             return lowered == "true"
         if target_type == "date":
             stripped = source.strip()
-            try:
-                return date.fromisoformat(stripped)
-            except ValueError:
-                pass
-            try:
-                return datetime.fromisoformat(
-                    stripped.replace("Z", "+00:00")
-                ).date()
-            except ValueError:
+            # Power BI (TASK 69): a date is YYYY-MM-DD or YYYYMMDD only; text with a time part is an error.
+            if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{8}", stripped):
                 raise ValueError
+            return date.fromisoformat(stripped)
         if target_type == "datetime":
             return datetime.fromisoformat(source.strip().replace("Z", "+00:00"))
         if target_type == "time":

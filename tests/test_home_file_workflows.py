@@ -2941,7 +2941,8 @@ in
         self.assertTrue(controller._commit_transform_steps(
             source_id, steps, cleaned, previewed_source=raw,
         ))
-        expected = [0, None]
+        # Power BI (TASK 69): the blank cell is null after Change type, so Remove errors keeps it.
+        expected = [0, None, None]
         self.assertEqual(
             [row["Value"] for row in controller._loaded_candidates[source_id].rows],
             expected,
@@ -2975,9 +2976,10 @@ in
             encoding="utf-8",
         )
         reopened.refresh_source()
+        # Power BI (TASK 69): the refreshed blank cell is null, so it is kept (no error cell to remove).
         self.assertEqual(
             [row["Value"] for row in reopened._loaded_candidates[reopened_id].rows],
-            [7, None],
+            [7, None, None],
         )
 
     def test_transform_rejects_source_changed_after_preview(self) -> None:
