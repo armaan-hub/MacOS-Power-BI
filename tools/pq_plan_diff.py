@@ -493,6 +493,7 @@ def check_step(
     *,
     big: bool = False,
     facts_run_cap: int | None = None,
+    none_aware: bool = False,
 ) -> tuple[str, str, Any]:
     """Run one step on the engine and on the store. Returns (status, detail, derived) where derived is
     (headers, rows) of the engine result when status is 'same' and keep is True (the derived table then
@@ -516,6 +517,8 @@ def check_step(
         engine_err = str(exc)
         engine_exc_type = type(exc).__name__
     eng_text = _rows_text(eng_headers, eng_rows)
+    # F2-3: a NULL and an empty string both read as "" in text; with none_aware the NULL flags must match too
+    eng_nulls = [[row.get(h) is None for h in eng_headers] for row in eng_rows]
 
     store_headers = [c for c, _ in store.columns(source_table)]
 
@@ -635,6 +638,7 @@ def check_step(
         q_target = pq_plan.quote_identifier(target_table)
         raw = store.execute(f'SELECT {q_cols}, "__rn" FROM {q_target} ORDER BY "__rn"')
         stored_rows = [[("" if v is None else str(v)) for v in r[:-1]] for r in raw]
+        stored_nulls = [[v is None for v in r[:-1]] for r in raw]
         rn = [r[-1] for r in raw]
         if len(stored_rows) != len(eng_text):
             return "differs", f"row count differs: engine={len(eng_text)} stored={len(stored_rows)}", None
@@ -643,6 +647,11 @@ def check_step(
         for i, (er, sr) in enumerate(zip(eng_text, stored_rows)):
             if er != sr:
                 return "differs", f"row {i} differs: engine={er} stored={sr}", None
+            if none_aware and eng_nulls[i] != stored_nulls[i]:
+                return "differs", (
+                    f"row {i} NULL flags differ (None against empty text): engine={eng_nulls[i]} "
+                    f"stored={stored_nulls[i]}"
+                ), None
         keep_table = keep
         return "same", "match", ((eng_headers, eng_rows) if keep else None)
     finally:
@@ -2740,34 +2749,45 @@ CONVERT_NEW_REFUSAL_KINDS = {
     "run-cap": pq_plan.CONVERT_RUN_CAP_TEXT,
     "converted-again": pq_plan.CONVERT_AGAIN_TEXT,
 }
-# F1: the time-of-day refusal is a DATE convert only (kept apart from CONVERT_NEW_REFUSAL_KINDS).
-CONVERT_DATE_TIME_OF_DAY_KIND = {"time-of-day": pq_plan.CONVERT_DATE_TIME_PART_TEXT}
 CONVERT_NEW_CAP = 5  # the facts run cap of the cap cases (the real cap, a million, cannot be met by a generator)
 # The tool's own safe forms (Python's re, written apart from the plan's patterns).
-# F1: the safe form of a convert to date is the date-only text (the time-part text is an odd cell for date).
+# F2-3: the safe form of a convert to date is the date-only text; time-part text is an error cell (see CONV_POOLS).
 _TOOL_CONV_DATE_ONLY = re.compile(r"[ ]*[0-9]{4}-[0-9]{2}-[0-9]{2}[ ]*")
-# F1: the time-of-day text the time-of-day refusal is about (one space or an uppercase T, HH:MM, optional seconds and
-# a fraction of 3 or 6 digits).
+# F2-3: text with a time of day (one space or an uppercase T, HH:MM, optional seconds and a fraction of 3 or 6
+# digits); for a convert to date these are error cells, counted by the same-with-time-part floor.
 _TOOL_CONV_TIME_PART = re.compile(r"[ ]*[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{3}|\.[0-9]{6})?)?[ ]*")
 _TOOL_CONV_WHOLE = re.compile(r"[ ]*[+-]?[0-9]{1,18}[ ]*")
 _TOOL_CONV_DECIMAL = re.compile(r"[ ]*[+-]?[0-9]{1,30}(?:\.[0-9]{1,30})?[ ]*")
 _TOOL_CONV_BOOLEAN = re.compile(r"[ ]*(?:true|false)[ ]*", re.I | re.A)
+# F2-3: the tool's own null-cell rule for the five types, written out here (the engine's helper is not imported):
+# text of only U+0020 spaces (or nothing), and null in any letter case with U+0020 spaces around it.
+_TOOL_NULL_SPACES = re.compile(r" *", re.A)
+_TOOL_NULL_WORD = re.compile(r" *null *", re.I | re.A)
+# Whole and decimal numbers also take text made only of the measured whitespace set (TASK 69): U+0009-U+000D,
+# U+0085, U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029, U+202F, U+205F, U+3000 and U+0020.
+_TOOL_NULL_WHITESPACE = re.compile("[\t\n\x0b\x0c\r\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000 ]*")
+_TOOL_NULL_TYPES = frozenset({"whole_number", "decimal_number", "boolean", "date", "datetime"})
 CONV_POOLS: dict[str, dict[str, list[str]]] = {
     "date": {
         "safe": ["2026-01-05", " 2026-01-05 ", "0001-01-01", "9999-12-31", "2024-02-29", "0099-12-31",
                  "2026-01-05", "2026-01-05"],
-        # F1: text with a time of day converts in the engine but Power BI reports an error for it; the store refuses
-        # the convert by name (the time-of-day sentence), so these are odd cells here.
-        "odd": ["2026-01-05 10:00", "2026-01-05T10:00:00", "2026-01-05 10:00:00.123", "2026-01-05T23:59:59.123456",
-                "2026-12-31 00:00:00.000", "2026-01-05 10:00:30", "2026-01-05T23:59:59", "2026-01-05 10:00:30.500",
-                "2026-01-05T24:00", "2026-01-05 24:00", "2026-01-05T24:00:00", "2026-01-05 24:00:00",
-                "2026-01-05 10:00:30.5",  # hour 24 (the engine reads it as the next day); a fraction of one digit
-                "2026-01-05T23:00:00-05:00", "2026-01-05T10:00:00+04:00", "2026-01-05T10:00:00Z",
-                "2026-01-05t10:00:00", "2026-01-05 10:00:00.1234567", "\t2026-01-05", "2026-01-05 ",
-                "2026-01-05 10:00:00.5"],
+        # F2-3: text with a time of day is an error cell for a convert to date (the engine and the store agree, and
+        # Power BI reports an error), so those cells are in "fail" below. The odd cells are date-only forms the engine
+        # reads after trimming, or as 8 digits.
+        "odd": ["\t2026-01-05", "20260105", "\n2026-01-05", "2026-01-05\t", "2026-01-05\xa0"],
+        # F2-3: blank, spaces-only and null text give null for a convert to date (the same in the engine and the store)
+        "null": ["", " ", "  ", "null", "NULL", " Null ", " NULL  "],
         "fail": ["x", "N/A", "-", "2026-02-30", "0000-01-01", "2026-13-01", "12/31/2026", "2026-1-5",
-                 "2026-01-05 25:00", "not a date", "2026-01-05 10:00:00.", "TRUE", "5", "2026-01-05 10:60", " ", "  ",
-                 "2026-01-05 23:59:60", "2026-01-05T23:59:60"],
+                 "2026-01-05 25:00", "not a date", "2026-01-05 10:00:00.", "TRUE", "5", "2026-01-05 10:60",
+                 "2026-01-05 23:59:60", "2026-01-05T23:59:60",
+                 # F2-3: text with a time of day (error cells)
+                 "2026-01-05 10:00", "2026-01-05T10:00:00", "2026-01-05 10:00:00.123", "2026-01-05T23:59:59.123456",
+                 "2026-12-31 00:00:00.000", "2026-01-05 10:00:30", "2026-01-05T23:59:59", "2026-01-05 10:00:30.500",
+                 "2026-01-05T24:00", "2026-01-05 24:00", "2026-01-05T24:00:00", "2026-01-05 24:00:00",
+                 "2026-01-05 10:00:30.5", "2026-01-05T23:00:00-05:00", "2026-01-05T10:00:00+04:00",
+                 "2026-01-05T10:00:00Z", "2026-01-05t10:00:00", "2026-01-05 10:00:00.1234567", "2026-01-05 10:00:00.5",
+                 # F2-3: a tab, a no-break space or a padded null is an error cell (not null)
+                 "\t", " null\t", " "],
         "complex": ["naïve", "it's", "a\\b", "x" * 121, "日本", "2026-02-30é", "tab\there", "line\nbreak"],
     },
     "datetime": {
@@ -2782,8 +2802,11 @@ CONV_POOLS: dict[str, dict[str, list[str]]] = {
                 "2026-01-05T10:00:00+04:00", "2026-01-05T06:00:00Z", "2026-01-05 10:00:00.5",
                 "2026-01-05 10:00:00.1234567", "2026-01-05 10:00:00.123456789", "2026-01-05t10:00",
                 "2026-01-05T10:00:00-00:30", "\t2026-01-05"],
+        # F2-3: blank, spaces-only and null text are null (the engine and the store); a tab, a no-break space or a
+        # padded null is an error cell
+        "null": ["", " ", "  ", "null", " NULL ", " Null "],
         "fail": ["x", "N/A", "2026-02-30 10:00", "2026-01-05 25:00", "0000-01-01 00:00:00", "2026-01-05 10:60",
-                 "12/31/2026", "2026-01-05 10:00:00.", "2026-1-5", "TRUE", "5", "-", " ", "  ",
+                 "12/31/2026", "2026-01-05 10:00:00.", "2026-1-5", "TRUE", "5", "-", "\t", " null\t", "\u00a0",
                  "2026-01-05 23:59:60", "2026-01-05T23:59:60"],
         "complex": ["naïve", "it's", "a\\b", "x" * 121, "日本", "2026-01-05 10:00é", "tab\there"],
     },
@@ -2793,8 +2816,10 @@ CONV_POOLS: dict[str, dict[str, list[str]]] = {
         "odd": ["5.0", "1e3", "1.5", "2.5", "0.5", "1_000", "٣", "\t5", "5 ", "+.5", "1E+2",
                 "9223372036854775807.4", "1234567890123456789", "00000000000000000001", "-0.0", "9223372036854775807",
                 "-9223372036854775808"],
+        # F2-3: blank, spaces-only and null text, and the measured whitespace-only text, are null for whole numbers
+        "null": ["", " ", "  ", "null", "NULL", " Null ", "\t", "\u3000", "\u2028", " \t "],
         "fail": ["9223372036854775808", "-9223372036854775809", "x", "1 2", "1,000", "12abc", "NaN", "Infinity",
-                 "--5", "1.2.3", "9999999999999999999999", "-", "+", " ", "  "],
+                 "--5", "1.2.3", "9999999999999999999999", "-", "+", "null\t", "\u200b", "\x1c"],
         "complex": ["5é", "it's", "a\\b", "9" * 121, "日本", "tab\there"],
     },
     "decimal_number": {
@@ -2805,13 +2830,18 @@ CONV_POOLS: dict[str, dict[str, list[str]]] = {
         "odd": ["\t-7", ".5", "5.", "1e3", "1E-5", "1_000", "0.0000001", "-0.00000012", "+.5", "00.0000001", "٣.٥", "\t5",
                 "1234567890123456789012345678901", "1e400", "0.0000010000000000000000000000001", "9" * 300,
                 "0." + "0" * 340 + "1"],
-        "fail": ["x", "1,5", "1.2.3", "NaN", "Infinity", "12abc", "--1", "1e", "$5", "-", "+", ".", " ", "  "],
+        # F2-3: as for whole numbers (the measured whitespace-only text is null)
+        "null": ["", " ", "  ", "null", " NULL ", "\t", "\u3000", "\u2028"],
+        "fail": ["x", "1,5", "1.2.3", "NaN", "Infinity", "12abc", "--1", "1e", "$5", "-", "+", ".", "null\t", "\x1c"],
         "complex": ["5é", "it's", "a\\b", "9" * 120 + "x", "日本", "tab\there", "9" * 310],
     },
     "boolean": {
         "safe": ["true", "TRUE", "True", "false", "FALSE", "fAlSe", " true ", "tRuE", "false", "true"],
         "odd": ["\ttrue", "true ", "falſe", "\nfalse"],
-        "fail": ["yes", "1", "0", "T", "tru", "truee", "no", "y", "TRUE1", "-", " ", "  ", "N/A", "2026-01-05"],
+        # F2-3: blank, spaces-only and null text are null; a tab, a no-break space or a padded null is an error cell
+        "null": ["", " ", "  ", "null", " NULL ", " Null "],
+        "fail": ["yes", "1", "0", "T", "tru", "truee", "no", "y", "TRUE1", "-", "\t", " null\t", "\u00a0",
+                 "N/A", "2026-01-05"],
         "complex": ["trué", "it's", "a\\b", "x" * 121, "日本", "tab\there"],
     },
 }
@@ -2825,24 +2855,25 @@ CONV_COLUMN_KINDS = ["clean", "clean_err", "all_error", "all_empty", "odd_mix", 
 def _conv_new_column(rnd: random.Random, typ: str, kind: str, n: int) -> list[str]:
     pool = CONV_POOLS[typ]
     safe, odd, fail, complex_ = pool["safe"], pool["odd"], pool["fail"], pool["complex"]
+    null = pool["null"]
     if kind == "clean":
         cells = [rnd.choice(safe) for _ in range(n)]
     elif kind == "clean_err":
-        cells = [rnd.choice(safe) if rnd.random() < 0.6 else (rnd.choice(fail) if rnd.random() < 0.7 else "")
+        cells = [rnd.choice(safe) if rnd.random() < 0.6 else (rnd.choice(fail) if rnd.random() < 0.7 else rnd.choice(null))
                  for _ in range(n)]
         if n >= 2:
             cells[rnd.randrange(n)] = rnd.choice(fail)
-            cells[rnd.randrange(n)] = ""
+            cells[rnd.randrange(n)] = rnd.choice(null)
     elif kind == "all_error":
-        cells = [rnd.choice(fail + [""]) for _ in range(n)]
+        cells = [rnd.choice(fail + null) for _ in range(n)]
     elif kind == "all_empty":
         cells = [""] * n
     elif kind == "odd_mix":
-        cells = [rnd.choice(safe) if rnd.random() < 0.7 else rnd.choice(fail + [""]) for _ in range(n)]
+        cells = [rnd.choice(safe) if rnd.random() < 0.7 else rnd.choice(fail + null) for _ in range(n)]
         if n >= 1:
             cells[rnd.randrange(n)] = rnd.choice(odd)
     elif kind == "complex_err":
-        cells = [rnd.choice(safe) if rnd.random() < 0.7 else rnd.choice(fail + [""]) for _ in range(n)]
+        cells = [rnd.choice(safe) if rnd.random() < 0.7 else rnd.choice(fail + null) for _ in range(n)]
         if n >= 1:
             cells[rnd.randrange(n)] = rnd.choice(complex_)
     elif kind == "cap":
@@ -2862,11 +2893,20 @@ def _conv_new_column(rnd: random.Random, typ: str, kind: str, n: int) -> list[st
     return cells
 
 
+def _tool_null_cell(text: str, typ: str) -> bool:
+    """F2-3: True when the text cell becomes null in a convert to ``typ`` (the tool's own rule; see _TOOL_NULL_SPACES)."""
+    if typ not in _TOOL_NULL_TYPES:
+        return False
+    if _TOOL_NULL_SPACES.fullmatch(text) is not None or _TOOL_NULL_WORD.fullmatch(text) is not None:
+        return True
+    return typ in ("whole_number", "decimal_number") and _TOOL_NULL_WHITESPACE.fullmatch(text) is not None
+
+
 def _tool_convert_class(cell: Any, typ: str) -> str:
-    """One of "empty", "safe", "parses", "fails" for a cell converted to ``typ``, worked out here: the tool's own safe
-    form, then the engine's own conversion for every other non-empty cell."""
-    if cell is None or cell == "":
-        return "empty"
+    """One of "null", "safe", "parses", "fails" for a cell converted to ``typ``, worked out here: the tool's own null and
+    safe forms, then the engine's own conversion for every other non-empty cell."""
+    if cell is None or _tool_null_cell(str(cell), typ):
+        return "null"
     cell = str(cell)
     safe = False
     if typ == "date":
@@ -2906,21 +2946,13 @@ def _unproven_convert_refusal(
     cells = [row.get(column) for row in rows]
     classes = collections.Counter(_tool_convert_class(c, typ) for c in cells)
     odd = {str(c) for c in cells if _tool_convert_class(c, typ) in ("parses", "fails")}
-    if reason == pq_plan.CONVERT_DATE_TIME_PART_TEXT:
-        if typ != "date":
-            return "the time-of-day refusal is for a convert to date"
-        time_part = any(
-            c is not None and _TOOL_CONV_TIME_PART.fullmatch(str(c)) is not None and _tool_convert_class(c, typ) == "parses"
-            for c in cells
-        )
-        return None if time_part else "no cell with a time of day that the engine converts to a date"
     if reason == pq_plan.CONVERT_UNUSUAL_TEXT:
         return None if classes["parses"] > 0 else "no cell the engine converts outside the safe form"
     if reason == pq_plan.CONVERT_ERROR_CELL_TEXT:
         inexact = any(
             _tool_convert_class(c, typ) == "fails" and not _tool_error_text_simple(str(c)) for c in cells
         )
-        errors = classes["fails"] + classes["empty"] > 0
+        errors = classes["fails"] > 0
         if inexact or (errors and not _tool_error_text_simple(column)):
             return None
         return "every error cell and the column name are plain text"
@@ -2941,7 +2973,7 @@ def _convert_new_case(
     target = f"cnvn_{next(_TARGETS)}"
     try:
         status, detail, derived = check_step(headers, rows, store, src, step, target, keep=True,
-                                             facts_run_cap=facts_run_cap)
+                                             facts_run_cap=facts_run_cap, none_aware=True)
     except Exception as exc:
         status, detail, derived = "crash", f"unexpected {exc!r}", None
     typ = step.get("type") if isinstance(step, dict) else None
@@ -2952,8 +2984,18 @@ def _convert_new_case(
         engine_cells = [cell_to_text(r.get(column)) for r in derived[1]]
         if any(c.startswith("Error: Cannot convert value") for c in engine_cells):
             tally.conv_new[counted]["same-with-errors"] += 1
+        source_cells = [r.get(column) for r in rows]
+        if typ in CONVERT_NEW_TYPES and any(
+            c is not None and _tool_convert_class(c, typ) == "null" for c in source_cells
+        ):
+            tally.conv_new[counted]["same-with-nulls"] += 1
+        if typ == "date" and any(
+            c is not None and _TOOL_CONV_TIME_PART.fullmatch(str(c)) is not None
+            and _tool_convert_class(c, typ) == "fails" for c in source_cells
+        ):
+            tally.conv_new[counted]["same-with-time-part"] += 1
     if status == "refused":
-        kinds = {**CONVERT_NEW_REFUSAL_KINDS, **CONVERT_DATE_TIME_OF_DAY_KIND}
+        kinds = CONVERT_NEW_REFUSAL_KINDS
         kind = next((k for k, text in kinds.items() if text == detail), None)
         if kind is None or counted == "other" or not isinstance(column, str):
             status, detail = "differs", f"a convert was refused with an unexpected reason: {detail[:120]!r}"
@@ -3302,8 +3344,6 @@ def run_sweeps(
                 for typ in CONVERT_NEW_TYPES:
                     c = tally.conv_new[typ]
                     refusals = {k: c["refusal:" + k] for k in CONVERT_NEW_REFUSAL_KINDS}
-                    if typ == "date":
-                        refusals.update({k: c["refusal:" + k] for k in CONVERT_DATE_TIME_OF_DAY_KIND})
                     print(f"  {typ:16s} " + " ".join(f"{c[st]:17d}" for st in STATUSES)
                           + f"  {c['same-with-errors']:17d}  {refusals}")
                 print(f"convert_type rewriting types, run after an earlier step: {dict(tally.conv_new_chains)}")
@@ -3331,8 +3371,10 @@ def run_sweeps(
                         for kind in CONVERT_NEW_REFUSAL_KINDS:
                             if c["refusal:" + kind] < 1:
                                 tally.fail(f"FLOOR: convert to {typ} met no named refusal of the kind {kind} at rows={rows}")
-                        if typ == "date" and c["refusal:time-of-day"] < 1:
-                            tally.fail(f"FLOOR: convert to {typ} met no named refusal of the kind time-of-day at rows={rows}")
+                        if c["same-with-nulls"] < 1:
+                            tally.fail(f"FLOOR: convert to {typ} has no 'same' case with a null cell at rows={rows}")
+                        if typ == "date" and c["same-with-time-part"] < 1:
+                            tally.fail(f"FLOOR: convert to date has no 'same' case with a time-of-day error cell at rows={rows}")
                     if tally.by_op["convert_type"]["engine-error-same"] < 2:
                         tally.fail(f"FLOOR: fewer than 2 convert_type engine errors matched at rows={rows}")
                     for pre_op in ("sort_rows", "keep_top_rows", "remove_top_rows"):

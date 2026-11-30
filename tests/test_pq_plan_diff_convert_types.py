@@ -130,10 +130,13 @@ def test_every_pool_cell_has_the_class_its_pool_name_says(type_name):
     for cell in pool["complex"]:
         assert pq_plan_diff._tool_convert_class(cell, type_name) == "fails", cell
         assert not pq_plan.convert_error_cell_writable(cell)
+    # F2-3: blank, spaces-only and null text are null cells for every rewriting type
+    for cell in pool["null"]:
+        assert pq_plan_diff._tool_convert_class(cell, type_name) == "null", repr(cell)
     parses = [c for c in pool["odd"] if pq_plan_diff._tool_convert_class(c, type_name) == "parses"]
     assert len(parses) >= 3, parses  # enough unusual forms the engine converts, on any Python
-    assert pq_plan_diff._tool_convert_class("", type_name) == "empty"
-    assert pq_plan_diff._tool_convert_class(None, type_name) == "empty"
+    assert pq_plan_diff._tool_convert_class("", type_name) == "null"  # F2-3: blank is null, not an error cell
+    assert pq_plan_diff._tool_convert_class(None, type_name) == "null"
 
 
 @pytest.mark.parametrize("type_name", TYPES)
@@ -148,9 +151,9 @@ def test_every_column_kind_is_generated_with_the_cells_it_needs(type_name):
         if kind == "clean":
             assert classes == {"safe"}
         if kind == "all_empty":
-            assert classes == {"empty"}
+            assert classes == {"null"}
         if kind == "all_error":
-            assert classes <= {"fails", "empty"}
+            assert classes <= {"fails", "null"}
         if kind == "odd_mix":
             assert "parses" in classes
         if kind == "complex_err":
@@ -174,7 +177,7 @@ def test_the_tool_decides_whether_a_cell_is_tiny_with_its_own_code_not_the_plans
     (pq_plan.CONVERT_UNUSUAL_TEXT, ["true", "\ttrue"], "v", "boolean", 10, True),
     (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", "x"], "v", "boolean", 10, False),
     (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", "é"], "v", "boolean", 10, True),
-    (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", ""], "it's", "boolean", 10, True),
+    (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", "\t"], "it's", "boolean", 10, True),  # F2-3: a blank is null now
     (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", "false"], "it's", "boolean", 10, False),
     (pq_plan.CONVERT_RUN_CAP_TEXT, ["a", "b", "c"], "v", "boolean", 3, False),
     (pq_plan.CONVERT_RUN_CAP_TEXT, ["a", "b", "c", "a"], "v", "boolean", 2, True),
@@ -271,11 +274,13 @@ def test_the_tool_catches_an_aware_date_shifted_to_utc(monkeypatch, tmp_path):
     assert status == "differs" and "2026-01-06" in detail, (status, detail)
 
 
-def test_the_aware_date_mutant_without_the_shift_agrees_with_the_engine_so_the_catch_above_is_the_shift(monkeypatch, tmp_path):
+# F2-3 retarget: the engine now makes an error cell of an aware timestamp for a date, so the mutant without the shift
+# is caught too (it writes a date where the engine writes the error text); the shift is no longer the only catch.
+def test_the_aware_date_mutant_without_the_shift_is_caught_because_the_engine_makes_an_error_cell(monkeypatch, tmp_path):
     store, headers, rows = _store(tmp_path, ["2026-01-05T23:00:00-05:00", "2026-01-05"])
     _aware_date_mutant(monkeypatch, shifted=False)
     status, detail, _ = pq_plan_diff.check_step(headers, rows, store, "t", _step("date"), "out")
-    assert status == "same", (status, detail)
+    assert status == "differs" and "Cannot convert value '2026-01-05T23:00:00-05:00'" in detail, (status, detail)
 
 
 def test_the_tool_catches_an_error_text_written_without_the_row_number(monkeypatch, capsys):
@@ -293,13 +298,12 @@ def test_the_tool_catches_a_row_number_that_is_off(monkeypatch, capsys, wrong):
     mutant_is_caught(capsys)
 
 
+# F2-3 retarget: blank and null cells are real NULLs in the store; the mutant writes an empty string where the NULL
+# belongs (the tool must tell None from "").
 def test_the_tool_catches_an_empty_cell_accepted_as_clean(monkeypatch, capsys):
     def accept_empty(res, t, h, step, kw):
         if _is_new_convert(step) and isinstance(res, pq_plan.PlanSql):
-            q = pq_plan.quote_identifier(step["column"])
-            return dataclasses.replace(
-                res, select_sql=res.select_sql.replace(f"CASE WHEN {q} IS NULL THEN NULL", f"CASE WHEN {q} IS NULL OR {q} = '' THEN {q}")
-            )
+            return dataclasses.replace(res, select_sql=res.select_sql.replace(" THEN NULL WHEN ", " THEN '' WHEN "))
         return res
 
     _wrap(monkeypatch, accept_empty)

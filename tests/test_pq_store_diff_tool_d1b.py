@@ -73,8 +73,9 @@ WHOLE_TEXT = _col(["2.5", "3.5", "-2.5", "-0.5", "0.5", "1.5", "9223372036854775
 WHOLE_TEXT_OUT = _col_out(["2", "4", "-2", "0", "0", "2", "9223372036854775807", "-9223372036854775808"])
 
 ERROR_NUMBERS = _col(["1", "", "NaN", "1,000", "12abc", " 2 ", "3"])
+# F2-3: a blank cell is null for whole and decimal numbers (a real NULL in the store and None in the engine)
 ERROR_NUMBERS_OUT = _col_out([
-    "1", _err("", 2, "n", "decimal_number"), _err("NaN", 3, "n", "decimal_number"),
+    "1", None, _err("NaN", 3, "n", "decimal_number"),
     _err("1,000", 4, "n", "decimal_number"), _err("12abc", 5, "n", "decimal_number"), "2", "3",
 ])
 
@@ -87,19 +88,26 @@ BIG_WHOLE_OUT = _col_out([
 
 BOOLEAN_TEXT = _col(["true", " FALSE ", "TRUE", "yes", "", "1"])
 BOOLEAN_TEXT_OUT = _col_out([
-    "True", "False", "True", _err("yes", 4, "n", "boolean"), _err("", 5, "n", "boolean"), _err("1", 6, "n", "boolean"),
+    "True", "False", "True", _err("yes", 4, "n", "boolean"), None, _err("1", 6, "n", "boolean"),
 ])
 
 DATE_TEXT = _col(["2024-02-29", "2024-02-30", "0001-01-01", "9999-12-31", "", "2023-12-31"])
 DATE_TEXT_OUT = _col_out([
     "2024-02-29", _err("2024-02-30", 2, "n", "date"), "0001-01-01", "9999-12-31",
-    _err("", 5, "n", "date"), "2023-12-31",
+    None, "2023-12-31",
 ])
 
 DATETIME_TEXT = _col(["2024-02-29 10:00:00", "2024-02-29T23:59:59", "2024-02-29", "2024-02-30 10:00:00", "", "0001-01-01 00:00:00"])
 DATETIME_TEXT_OUT = _col_out([
     "2024-02-29 10:00:00", "2024-02-29 23:59:59", "2024-02-29 00:00:00",
-    _err("2024-02-30 10:00:00", 4, "n", "datetime"), _err("", 5, "n", "datetime"), "0001-01-01 00:00:00",
+    _err("2024-02-30 10:00:00", 4, "n", "datetime"), None, "0001-01-01 00:00:00",
+])
+
+# F2-3: date text with a time of day is an error cell (the date-only reading of the engine); blank is null
+DATE_TIME_TEXT = _col(["2024-02-29", "2024-02-29 10:00:00", "2024-02-29T23:59:59", "", "2023-12-31"])
+DATE_TIME_TEXT_OUT = _col_out([
+    "2024-02-29", _err("2024-02-29 10:00:00", 2, "n", "date"), _err("2024-02-29T23:59:59", 3, "n", "date"),
+    None, "2023-12-31",
 ])
 
 TIME_TEXT = _col(["10:30:15", "00:00:00", "23:59:59", "", "12:00:00"])
@@ -115,6 +123,7 @@ TIME_TEXT_OUT = _col_out(["10:30:15", "00:00:00", "23:59:59", _err("", 4, "n", "
     (DATE_TEXT, "date", DATE_TEXT_OUT),
     (DATETIME_TEXT, "datetime", DATETIME_TEXT_OUT),
     (TIME_TEXT, "time", TIME_TEXT_OUT),
+    (DATE_TIME_TEXT, "date", DATE_TIME_TEXT_OUT),
 ])
 def test_convert_hand_checked_rows(dataset: dict, target: str, expected: list) -> None:
     _assert_hand_rows(dataset, _convert("n", target), expected)
@@ -195,8 +204,9 @@ def test_convert_shapes_empty_one_row_and_all_blank() -> None:
     _assert_hand_rows(empty, _convert("n", "decimal_number"), [])
     one = _tab(["n"], [["7 "]])
     _assert_hand_rows(one, _convert("n", "whole_number"), [["7"]])
+    # F2-3: an all-blank column converts to null cells (not error cells)
     blank = _tab(["n", "d"], [["", "x"], ["", "y"], ["", "z"]])
-    _assert_hand_rows(blank, _convert("n", "decimal_number"), [[_err("", i, "n", "decimal_number"), v] for i, v in ((1, "x"), (2, "y"), (3, "z"))])
+    _assert_hand_rows(blank, _convert("n", "decimal_number"), [[None, v] for v in ("x", "y", "z")])
 
 
 # ------------------------------------------------------------------ mutants (one rule each, behaviour on hand tables)
@@ -211,7 +221,8 @@ CONVERT_MUTANTS = [
     ("mutant_convert_whole_no_range", BIG_WHOLE, "whole_number"),
     ("mutant_convert_bool_case_sensitive", BOOLEAN_TEXT, "boolean"),
     ("mutant_convert_date_no_validity", DATE_TEXT, "date"),
-    ("mutant_convert_blank_is_null", ERROR_NUMBERS, "decimal_number"),
+    ("mutant_convert_blank_is_error", ERROR_NUMBERS, "decimal_number"),
+    ("mutant_convert_null_as_empty", ERROR_NUMBERS, "decimal_number"),
     ("mutant_convert_error_row_plus_one", ERROR_NUMBERS, "decimal_number"),
     ("mutant_convert_error_column_unquoted", ERROR_NUMBERS, "decimal_number"),
 ]
@@ -228,7 +239,8 @@ CONVERT_TOOL_MUTANTS = [
     "mutant_convert_no_trim", "mutant_convert_no_underscore", "mutant_convert_keep_leading_zeros",
     "mutant_convert_strip_fraction_zeros", "mutant_convert_zero_unsigned", "mutant_convert_whole_half_up",
     "mutant_convert_whole_no_range", "mutant_convert_bool_case_sensitive", "mutant_convert_date_no_validity",
-    "mutant_convert_blank_is_null", "mutant_convert_error_row_plus_one", "mutant_convert_error_column_unquoted",
+    "mutant_convert_blank_is_error", "mutant_convert_null_as_empty", "mutant_convert_error_row_plus_one",
+    "mutant_convert_error_column_unquoted",
 ]
 CONVERT_TOOL_ITEM_IDS = [
     "d1b_conv_b_num_decimal_number", "d1b_conv_b_num_whole_number", "d1b_conv_b_round_whole_number",

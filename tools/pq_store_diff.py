@@ -3099,7 +3099,10 @@ def _convert_column_facts(store: DuckStore, table_name: str, column: str) -> dic
         "ascii": all(v.isascii() for v in nonblank),
         "exponent": any("e" in v or "E" in v for v in nonblank),
         "error_prefix": any(v.startswith(CONVERT_ERROR_PREFIX) for v in nonblank),
-        "date_strict": all(re.fullmatch(CONVERT_DATE_PY, v.strip()) for v in nonblank),
+        # F2-3: a date-only cell, or a strict time-part cell (an error cell for a date: the engine reads only the date)
+        "date_strict": all(
+            re.fullmatch(CONVERT_DATE_PY, v.strip()) or re.fullmatch(CONVERT_DATETIME_PY, v.strip()) for v in nonblank
+        ),
         "datetime_strict": all(re.fullmatch(CONVERT_DATETIME_PY, v.strip()) for v in nonblank),
         "time_strict": all(re.fullmatch(CONVERT_TIME_PY, v.strip()) for v in nonblank),
         "min_adjusted": min((n.adjusted() for n in nonzero), default=None),
@@ -3129,6 +3132,26 @@ def _convert_decimal_text_sql(n: str, overrides: dict[str, Any]) -> str:
         f"CASE WHEN {zero} THEN {zero_text} ELSE {sign} || {int_text} "
         f"|| CASE WHEN {fraction} <> '' THEN '.' || {fraction} ELSE '' END END"
     )
+
+
+# F2-3: the text cells that become NULL in a convert (the tool's own rule, written here; the engine's helper is not
+# imported, so a drift in the engine shows as a difference). Blank, spaces-only and null in any letter case with spaces
+# around it, for the five types; for whole and decimal numbers also ASCII whitespace (the facts refuse non-ASCII
+# numbers). Other padding (tab, no-break space) around null, and whitespace-only text for boolean, date and datetime,
+# stay error cells. time keeps every blank as an error cell.
+CONVERT_NULL_TYPES = {"boolean", "whole_number", "decimal_number", "date", "datetime"}
+
+
+def _convert_null_sql(target: str, raw: str) -> str:
+    """SQL test "this text cell becomes NULL in a convert to ``target``" (for a non-NULL cell)."""
+    if target not in CONVERT_NULL_TYPES:
+        return "FALSE"
+    core = f"trim({raw}, ' ')"
+    text_null = f"({core} = '' OR lower({core}) = 'null')"
+    if target in {"whole_number", "decimal_number"}:
+        ascii_space = "'[' || chr(9) || chr(10) || chr(11) || chr(12) || chr(13) || ' ]*'"
+        return f"({text_null} OR regexp_full_match({raw}, {ascii_space}))"
+    return text_null
 
 
 def _map_convert_type(
@@ -3253,10 +3276,13 @@ def _map_convert_type(
         ]
     err = " || ".join(f"CAST({p} AS VARCHAR)" if p == raw else p for p in message_parts)
     fail = "NULL" if overrides.get("mutant_convert_error_cell_null") else err
-    if overrides.get("mutant_convert_blank_is_null"):
-        converted = f"CASE WHEN {raw} IS NULL OR {raw} = '' THEN NULL WHEN {ok} THEN {value} ELSE {fail} END"
-    else:
+    null_cell = _convert_null_sql(target, raw)
+    if overrides.get("mutant_convert_blank_is_error"):
         converted = f"CASE WHEN {raw} IS NULL THEN NULL WHEN {ok} THEN {value} ELSE {fail} END"
+    elif overrides.get("mutant_convert_null_as_empty"):
+        converted = f"CASE WHEN {raw} IS NULL THEN NULL WHEN {null_cell} THEN '' WHEN {ok} THEN {value} ELSE {fail} END"
+    else:
+        converted = f"CASE WHEN {raw} IS NULL OR {null_cell} THEN NULL WHEN {ok} THEN {value} ELSE {fail} END"
     out_list = ", ".join(
         f'{converted} AS "{h}"' if h == column else f'"{h}"' for h in headers
     )

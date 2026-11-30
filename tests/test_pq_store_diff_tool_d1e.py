@@ -234,7 +234,8 @@ def test_pivot_shape_refusals_name_the_engine_text() -> None:
 
 
 # ------------------------------------------------------------------ remove and keep rows with errors (6 to 8 rows)
-# convert_type to decimal makes row 2 ('x') and row 4 ('') error cells; the other rows are numbers.
+# convert_type to decimal makes row 2 ('x') an error cell; row 4 ('') is a NULL cell (F2-3: blank is null for
+# decimal numbers, so it is neither an error nor removed by remove_rows_with_errors); the other rows are numbers.
 ERR_TABLE = _tab(["n", "k"], [["1", "a"], ["x", "b"], ["2", "c"], ["", "d"], ["3.5", "e"]])
 
 
@@ -243,26 +244,26 @@ def _decimal_error(text: str, row: int) -> str:
 
 
 CONVERTED = [
-    ["1", "a"], [_decimal_error("x", 2), "b"], ["2", "c"], [_decimal_error("", 4), "d"], ["3.5", "e"],
+    ["1", "a"], [_decimal_error("x", 2), "b"], ["2", "c"], [None, "d"], ["3.5", "e"],
 ]
 
 
 def test_convert_then_remove_rows_with_errors_hand_checked() -> None:
     item = _seq("rm_seq", [{"op": "convert_type", "column": "n", "type": "decimal_number"},
                            {"op": "remove_rows_with_errors"}])
-    _assert_hand_rows(ERR_TABLE, item, ["n", "k"], [["1", "a"], ["2", "c"], ["3.5", "e"]])
+    _assert_hand_rows(ERR_TABLE, item, ["n", "k"], [["1", "a"], ["2", "c"], [None, "d"], ["3.5", "e"]])
 
 
 def test_convert_then_keep_rows_with_errors_hand_checked() -> None:
     item = _seq("keep_seq", [{"op": "convert_type", "column": "n", "type": "decimal_number"},
                              {"op": "keep_rows_with_errors"}])
-    _assert_hand_rows(ERR_TABLE, item, ["n", "k"], [[_decimal_error("x", 2), "b"], [_decimal_error("", 4), "d"]])
+    _assert_hand_rows(ERR_TABLE, item, ["n", "k"], [[_decimal_error("x", 2), "b"]])
 
 
 def test_convert_then_remove_with_columns_checks_only_the_listed_column() -> None:
     item = _seq("rm_cols_seq", [{"op": "convert_type", "column": "n", "type": "decimal_number"},
                                 {"op": "remove_rows_with_errors", "columns": ["n"]}])
-    _assert_hand_rows(ERR_TABLE, item, ["n", "k"], [["1", "a"], ["2", "c"], ["3.5", "e"]])
+    _assert_hand_rows(ERR_TABLE, item, ["n", "k"], [["1", "a"], ["2", "c"], [None, "d"], ["3.5", "e"]])
 
 
 def test_remove_with_empty_column_list_keeps_every_row() -> None:
