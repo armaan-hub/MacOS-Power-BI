@@ -699,6 +699,9 @@ class Tally:
         self.conv_new_chains: collections.Counter = collections.Counter()  # earlier step kind -> converts after it
         # Clean-column chains after a convert to one of the five rewriting types: (type, kind, status) -> count.
         self.convert_clean_chains: collections.Counter = collections.Counter()
+        # G1a: the same for a converted column that holds NULL cells, and (type, kind) -> non-degenerate filter cases.
+        self.convert_null_chains: collections.Counter = collections.Counter()
+        self.convert_null_partial: collections.Counter = collections.Counter()
         self.failed = False
 
     def fail(self, msg: str) -> None:
@@ -2691,6 +2694,232 @@ def _run_convert_clean_chains(
                     pass
 
 
+# --- Slice G1a: chains over a converted column that holds NULL cells ----------------------------------------------------
+# The converted column holds a NULL for every null-class source cell: blank text, spaces-only text, `null` in any letter
+# case with spaces around it and, for whole and decimal numbers only, tab-only and U+00A0-only text. A tab-only or a
+# U+00A0-only cell is an ERROR cell for a convert to boolean, date or datetime, so those three types never get it here:
+# only cells that become NULL are used. The later steps are the clean chains' steps plus the four blank and null filters
+# on the converted column and the no-key-list remove_duplicates. The controller refuses equals and not_equals on a
+# non-text converted column, so those two operators are NOT run in this shape (no case and no floor). The store plan is
+# compared with the engine's one-call answer NONE-AWARE: a NULL and an empty string are different cells here.
+CONVERT_NULL_CHAIN_EXTRA_NULL_CELLS = {"whole_number": ["\t", " "], "decimal_number": ["\t", " "]}
+CONVERT_NULL_CHAIN_BASE_NULL_CELLS = ["", " ", "  ", "null", "NULL", " Null "]
+CONVERT_NULL_CHAIN_FILTER_NULL_KINDS = [
+    "filter_rows:is_null", "filter_rows:is_not_null", "filter_rows:is_blank", "filter_rows:is_not_blank",
+]
+CONVERT_NULL_CHAIN_NO_KEY_KIND = "remove_duplicates:no-key-list"
+CONVERT_NULL_CHAIN_KNOWN_OPERATORS = [
+    op for op in CONVERT_CLEAN_CHAIN_NUMERIC_KNOWN_OPERATORS if op not in ("equals", "not_equals")
+]
+CONVERT_NULL_CHAIN_NUMERIC_OPERATORS = [
+    op for op in CONVERT_CLEAN_CHAIN_NUMERIC_OPERATORS if op not in ("equals", "not_equals")
+]
+# The kinds every type must meet (at least one case): the four null filters, the no-key dedupe, the converted dedupe.
+CONVERT_NULL_CHAIN_REQUIRED_KINDS = CONVERT_NULL_CHAIN_FILTER_NULL_KINDS + [
+    CONVERT_NULL_CHAIN_NO_KEY_KIND, "remove_duplicates:converted",
+]
+# The kinds that must also have a non-degenerate case (0 < rows kept < rows of the converted table) per type.
+CONVERT_NULL_CHAIN_PARTIAL_KINDS = ("filter_rows:is_null", "filter_rows:is_not_null", "filter_rows:is_blank")
+
+
+def _null_class_cells(type_name: str) -> list[str]:
+    """The source cells that become NULL in a convert to ``type_name`` (no tab-only or U+00A0-only cell for the
+    three types where those are error cells)."""
+    cells = list(CONVERT_NULL_CHAIN_BASE_NULL_CELLS) + list(CONVERT_NULL_CHAIN_EXTRA_NULL_CELLS.get(type_name, []))
+    return cells
+
+
+def _null_shape_cells(type_name: str, nrows: int, seed: int, type_index: int) -> list[str]:
+    """Source cells for one null-shape table: at least 30% null-class cells, the first and the last cell null, and the
+    same null spelling in the first and the last cell (a tie among null cells). Seeded and deterministic."""
+    rnd = random.Random(seed * 9_000_017 + nrows * 13 + type_index)
+    safe = list(CONV_POOLS[type_name]["safe"])
+    if type_name == "decimal_number":
+        safe = safe[:14]  # the same exact-domain slice as the clean chains
+    nulls = _null_class_cells(type_name)
+    n_null = max(2, -(-nrows * 3 // 10))  # ceiling of 30 per cent, at least two
+    cells = [rnd.choice(safe) for _ in range(nrows - n_null)] + [rnd.choice(nulls) for _ in range(n_null)]
+    rnd.shuffle(cells)
+    tie = rnd.choice(nulls)
+    cells[0] = tie
+    cells[-1] = tie
+    return cells
+
+
+def _convert_null_chain_kinds_for_type(type_name: str) -> list[str]:
+    """Later-step kinds for a converted column with NULL cells. Same stable names as the clean chains."""
+    kinds = list(CONVERT_CLEAN_CHAIN_COMMON_KINDS)
+    kinds.extend(CONVERT_NULL_CHAIN_FILTER_NULL_KINDS)
+    kinds.append(CONVERT_NULL_CHAIN_NO_KEY_KIND)
+    if type_name in ("date", "datetime"):
+        kinds.extend(f"filter_rows:{op}" for op in CONVERT_CLEAN_CHAIN_DATE_FILTER_OPERATORS)
+    if type_name in ("whole_number", "decimal_number"):
+        numeric_kinds = tuple(CONVERT_CLEAN_CHAIN_NUMERIC_KINDS)
+        if type_name == "decimal_number":
+            numeric_kinds = numeric_kinds + (CONVERT_CLEAN_CHAIN_NUMERIC_ZEROS_KIND,)
+        for operator in CONVERT_NULL_CHAIN_NUMERIC_OPERATORS:
+            for value_kind in numeric_kinds:
+                kinds.append(f"filter_rows:{operator}:{value_kind}")
+    if type_name in ("date", "datetime", "boolean"):
+        kinds.extend(f"filter_rows:{op}" for op in CONVERT_NULL_CHAIN_KNOWN_OPERATORS)
+    kinds.append("remove_duplicates:converted")  # decimal: known-refused-by-controller, equality not asserted
+    return kinds
+
+
+def _convert_null_chain_required_status(type_name: str, kind: str) -> str:
+    operator = kind.split(":")[1] if kind.startswith("filter_rows:") else ""
+    if operator in CONVERT_NULL_CHAIN_KNOWN_OPERATORS and type_name in ("date", "datetime", "boolean"):
+        return ENGINE_ERROR_KNOWN
+    if kind == "remove_duplicates:converted" and type_name == "decimal_number":
+        return KNOWN_REFUSED_BY_CONTROLLER
+    return "same"
+
+
+def _convert_null_later(
+    kind: str, converted_headers: list[str], nrows: int, converted_rows: list[dict[str, Any]], type_name: str,
+) -> dict[str, Any]:
+    """One engine step for a later kind on the converted column ``v`` (the null filters and the no-key dedupe here,
+    every other kind from the clean chains)."""
+    if kind in CONVERT_NULL_CHAIN_FILTER_NULL_KINDS:
+        return {"op": "filter_rows", "column": "v", "operator": kind.split(":")[1], "value": ""}
+    if kind == CONVERT_NULL_CHAIN_NO_KEY_KIND:
+        return {"op": "remove_duplicates"}
+    return _convert_clean_later(kind, converted_headers, nrows, converted_rows, type_name)
+
+
+def _null_flags(headers: list[str], rows: list[dict[str, Any]]) -> list[list[bool]]:
+    return [[row.get(h) is None for h in headers] for row in rows]
+
+
+def _convert_null_chain(
+    store: DuckStore, tally: Tally, headers: list[str], rows: list[dict[str, Any]], converted_table: str,
+    converted_headers: list[str], converted_rows: list[dict[str, Any]], convert: dict[str, Any], later: dict[str, Any],
+    kind: str, label: str, type_name: str,
+) -> None:
+    """Store `later` on the materialised converted table (NONE-AWARE) against the engine's one-call [convert, later]."""
+    target = f"cnvn_{next(_TARGETS)}"
+    one_headers, one_rows, one_err = _convert_clean_one_call(headers, rows, convert, later)
+    status = "crash"
+    detail = ""
+    kept: Any = None
+    try:
+        status, detail, kept = check_step(
+            converted_headers, converted_rows, store, converted_table, later, target, keep=True, none_aware=True,
+        )
+    except Exception as exc:
+        status, detail, kept = "crash", f"unexpected {exc!r}", None
+    count_status = status
+    try:
+        if status in ("differs", "crash"):
+            tally.fail(f"convert null chain {label} {kind} later={later!r}: {detail}")
+        elif one_err is not None and status != "engine-error-same":
+            tally.fail(f"convert null chain {label} {kind} later={later!r}: one-call engine raised {one_err!r} "
+                       f"but store said {status}; differs")
+            count_status = "differs"
+        elif one_err is None and status == "engine-error-same":
+            tally.fail(f"convert null chain {label} {kind} later={later!r}: store raised on the converted table "
+                       f"but the one-call engine succeeded; differs")
+            count_status = "differs"
+        elif status == "same":
+            if kept is None:
+                tally.fail(f"convert null chain {label} {kind} later={later!r}: no kept engine table; differs")
+                count_status = "differs"
+            elif one_err is not None or one_headers != list(kept[0]) or \
+                    _rows_text(one_headers, one_rows) != _rows_text(list(kept[0]), kept[1]) or \
+                    _null_flags(one_headers, one_rows) != _null_flags(list(kept[0]), kept[1]):
+                tally.fail(f"convert null chain {label} {kind} later={later!r}: the one-call engine rows differ "
+                           f"from the engine rows on the converted table (text or NULL flags); differs")
+                count_status = "differs"
+            elif kind in CONVERT_NULL_CHAIN_PARTIAL_KINDS and 0 < len(kept[1]) < len(converted_rows):
+                nulls_kept = sum(1 for row in kept[1] if row.get("v") is None)
+                if kind == "filter_rows:is_not_null" and nulls_kept == 0:
+                    tally.convert_null_partial[(type_name, kind)] += 1
+                elif kind != "filter_rows:is_not_null" and nulls_kept > 0:
+                    tally.convert_null_partial[(type_name, kind)] += 1
+        if count_status in CONVERT_CLEAN_CHAIN_STATUSES:
+            tally.convert_null_chains[(type_name, kind, count_status)] += 1
+    finally:
+        try:
+            store.drop_table(target)
+        except Exception:
+            pass
+
+
+def _convert_null_numeric_known(
+    tally: Tally, headers: list[str], rows: list[dict[str, Any]], convert: dict[str, Any], later: dict[str, Any],
+    kind: str, label: str, type_name: str,
+) -> None:
+    """Known engine error on a non-numeric converted column; counted once per operator per type, texts not compared."""
+    _one_headers, _one_rows, one_err = _convert_clean_one_call(headers, rows, convert, later)
+    if one_err is None:
+        tally.fail(f"convert null chain {label} {kind} later={later!r}: engine did not raise; differs")
+        tally.convert_null_chains[(type_name, kind, "differs")] += 1
+        return
+    tally.convert_null_chains[(type_name, kind, ENGINE_ERROR_KNOWN)] += 1
+
+
+def _run_convert_null_chains(
+    store: DuckStore, tmp: Path, rows: int, seed: int, tally: Tally,
+) -> None:
+    """For each rewriting target type, build a converted column with NULL cells and run every null-shape later step."""
+    require_code_point_order(store)
+    nrows = max(rows, 4)
+    for type_index, type_name in enumerate(CONVERT_NEW_TYPES):
+        cells = _null_shape_cells(type_name, nrows, seed, type_index)
+        nulls = set(_null_class_cells(type_name))
+        null_count = sum(1 for c in cells if c in nulls)
+        label = f"null-class rows={nrows} seed={seed} type={type_name}"
+        if null_count * 100 < 25 * nrows or cells[0] not in nulls or cells[-1] not in nulls:
+            tally.fail(f"convert null chain {label}: the generated table breaks the null-shape rules; differs")
+            continue
+        headers = ["id", "other", "v"]
+        cand_rows = [{"id": f"r{i}", "other": f"t{i % 3}", "v": cells[i]} for i in range(nrows)]
+        src = f"cnvnull_{rows}_{seed}_{type_name}"
+        converted_table = f"cnvnull_conv_{rows}_{seed}_{type_name}"
+        store.create_table(src, [(h, "text") for h in headers])
+        store.append_rows(src, [[r[h] for h in headers] for r in cand_rows])
+        convert = _convert_step("v", type_name)
+        try:
+            status, detail, derived = check_step(
+                headers, cand_rows, store, src, convert, converted_table, keep=True, none_aware=True,
+            )
+        except Exception as exc:
+            status, detail, derived = "crash", f"unexpected {exc!r}", None
+        if status != "same" or derived is None:
+            tally.fail(f"convert null chain {label}: the convert to {type_name} was not same ({status} {detail!r}); differs")
+            try:
+                store.drop_table(src)
+            except Exception:
+                pass
+            continue
+        converted_headers, converted_rows = derived
+        try:
+            for kind in _convert_null_chain_kinds_for_type(type_name):
+                later = _convert_null_later(kind, converted_headers, nrows, converted_rows, type_name)
+                if kind == "remove_duplicates:converted" and type_name == "decimal_number":
+                    # Slice E2b-2b section 13.1/13.2: decimal converted-key dedupe is known wrong in the store.
+                    _one_headers, _one_rows, one_err = _convert_clean_one_call(headers, cand_rows, convert, later)
+                    if one_err is None:
+                        tally.convert_null_chains[(type_name, kind, KNOWN_REFUSED_BY_CONTROLLER)] += 1
+                    else:
+                        tally.fail(f"convert null chain {label} {kind} later={later!r}: engine raised {one_err!r}; differs")
+                    continue
+                if kind.startswith("filter_rows:") and kind.split(":")[1] in CONVERT_NULL_CHAIN_KNOWN_OPERATORS \
+                        and type_name in ("date", "datetime", "boolean"):
+                    _convert_null_numeric_known(tally, headers, cand_rows, convert, later, kind, label, type_name)
+                    continue
+                _convert_null_chain(
+                    store, tally, headers, cand_rows, converted_table, converted_headers, converted_rows,
+                    convert, later, kind, label, type_name,
+                )
+        finally:
+            for name in (converted_table, src):
+                try:
+                    store.drop_table(name)
+                except Exception:
+                    pass
+
+
 def _run_convert_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int, tally: Tally) -> None:
     require_code_point_order(store)
     rnd = random.Random(seed * 5_000_011 + rows)
@@ -3254,6 +3483,7 @@ def run_sweeps(
                     _run_convert_seed(store, tmp_root, rows, seed, iters, tally)
                     _run_convert_new_seed(store, tmp_root, rows, seed, iters, tally)
                     _run_convert_clean_chains(store, tmp_root, rows, seed, tally)
+                    _run_convert_null_chains(store, tmp_root, rows, seed, tally)
             print(f"\nrun size rows={rows} seeds={seeds} iters={iters} per op per small table size "
                   f"({time.time() - t0:.1f} s)")
             print(f"{'op':20s} " + " ".join(f"{s:>17s}" for s in STATUSES))
@@ -3361,6 +3591,24 @@ def run_sweeps(
                         for kind in _convert_clean_kinds_for_type(typ)
                     }
                     print(f"  {typ:16s} {kinds}")
+                print("convert_type null-class chains (NULL cells in the converted column), per type:")
+                for typ in CONVERT_NEW_TYPES:
+                    cc = tally.convert_null_chains
+                    counts = {s: sum(cc[(typ, kind, s)] for kind in _convert_null_chain_kinds_for_type(typ))
+                              for s in CONVERT_CLEAN_CHAIN_STATUSES}
+                    print(f"  {typ:16s} " + " ".join(f"{s}={counts[s]}" for s in CONVERT_CLEAN_CHAIN_STATUSES))
+                print("convert_type null-class chains per type per kind:")
+                for typ in CONVERT_NEW_TYPES:
+                    kinds = {
+                        kind: {s: tally.convert_null_chains[(typ, kind, s)] for s in CONVERT_CLEAN_CHAIN_STATUSES
+                               if tally.convert_null_chains[(typ, kind, s)]}
+                        for kind in _convert_null_chain_kinds_for_type(typ)
+                    }
+                    print(f"  {typ:16s} {kinds}")
+                print("convert_type null-class non-degenerate filter cases (0 < kept < all, NULLs as the kind needs):")
+                for typ in CONVERT_NEW_TYPES:
+                    print(f"  {typ:16s} " + " ".join(
+                        f"{kind}={tally.convert_null_partial[(typ, kind)]}" for kind in CONVERT_NULL_CHAIN_PARTIAL_KINDS))
                 if min_floor > 0:
                     for typ in CONVERT_NEW_TYPES:
                         c = tally.conv_new[typ]
@@ -3450,6 +3698,31 @@ def run_sweeps(
                                       for kind in _convert_clean_kinds_for_type(typ))
                             if got:
                                 tally.fail(f"FLOOR: convert type {typ} clean chains have {got} {status!r} at rows={rows}")
+                    # G1a: the null-class shape. Every type meets every required kind with its own status (at least one
+                    # case), the non-degenerate filter cases, and no differs or crash. The required kinds are a constant
+                    # list, so a kind dropped from the per-type list still fails here.
+                    for typ in CONVERT_NEW_TYPES:
+                        for kind in CONVERT_NULL_CHAIN_REQUIRED_KINDS:
+                            required = _convert_null_chain_required_status(typ, kind)
+                            got = tally.convert_null_chains[(typ, kind, required)]
+                            if got < 1:
+                                tally.fail(f"FLOOR: convert null chain {typ} kind {kind!r} has {got} {required!r} "
+                                           f"< floor 1 at rows={rows}")
+                        for kind in _convert_null_chain_kinds_for_type(typ):
+                            required = _convert_null_chain_required_status(typ, kind)
+                            got = tally.convert_null_chains[(typ, kind, required)]
+                            if got < 1:
+                                tally.fail(f"FLOOR: convert null chain {typ} kind {kind!r} has {got} {required!r} "
+                                           f"< floor 1 at rows={rows}")
+                        for kind in CONVERT_NULL_CHAIN_PARTIAL_KINDS:
+                            if tally.convert_null_partial[(typ, kind)] < 1:
+                                tally.fail(f"FLOOR: convert null chain {typ} filter {kind!r} met no non-degenerate "
+                                           f"case (0 < kept < all) at rows={rows}")
+                        for status in ("differs", "crash"):
+                            got = sum(tally.convert_null_chains[(typ, kind, status)]
+                                      for kind in _convert_null_chain_kinds_for_type(typ))
+                            if got:
+                                tally.fail(f"FLOOR: convert null chain {typ} has {got} {status!r} at rows={rows}")
             if with_sort:
                 print("sort_rows per kind of column:")
                 for kind in sorted(tally.sort_kinds):
