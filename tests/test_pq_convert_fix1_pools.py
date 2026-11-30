@@ -27,13 +27,13 @@ def engine_ok(cell: str, typ: str) -> bool:
 
 
 NEW_SAFE = {
-    "date": ["2026-01-05 10:00:30", "2026-01-05T23:59:59", "2026-01-05 10:00:30.500"],
+    "date": ["2026-01-05", " 2026-01-05 "],
     "datetime": ["2026-01-05 10:00:30", "2026-01-05T23:59:59", "0009-06-01T23:59:30", "2026-01-05 10:00:30.000"],
     "decimal_number": [" -3.14", "  -0.5 ", " +2 ", " -94"],
 }
 HOUR_24 = ["2026-01-05T24:00", "2026-01-05 24:00", "2026-01-05T24:00:00", "2026-01-05 24:00:00"]
 NEW_ODD = {
-    "date": HOUR_24 + ["2026-01-05 10:00:30.5"],
+    "date": HOUR_24 + ["2026-01-05 10:00:30.5", "2026-01-05 10:00:30", "2026-01-05T23:59:59", "2026-01-05 10:00:30.500"],
     "datetime": HOUR_24 + ["1969-06-30T24:00", "2026-01-05 10:00:30.5"],
     "decimal_number": ["\t-7"],
 }
@@ -84,10 +84,31 @@ def test_the_sweep_fails_when_a_whole_second_writes_a_zero_fraction(monkeypatch,
     caught(capsys)
 
 
-def test_the_sweep_fails_when_the_hour_guard_lets_hour_24_in(monkeypatch, capsys):
+def _sql_literal(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
+
+
+def test_the_sweep_fails_when_the_datetime_hour_guard_lets_hour_24_in(monkeypatch, capsys):
+    # DATETIME only (the date convert uses the date-only form). Loosening the hour guard alone changes no store answer:
+    # the calendar test (TRY_CAST) rejects every other hour-24 cell, and the ones it accepts are "24:00" cells that the
+    # engine also reads as the next day's midnight (see test_loosening_the_datetime_hour_guard_alone_changes_nothing).
+    # So the mutant also drops the calendar test; the sweep then fails by a cast error on the hour-24 cells.
+    assert "2[0-3]" in pq_plan.SAFE_DATE_PATTERN
+    loose = pq_plan.SAFE_DATE_PATTERN.replace("2[0-3]", "2[0-4]")
+    monkeypatch.setattr(pq_plan, "SAFE_DATE_PATTERN", loose)
+    monkeypatch.setattr(
+        pq_plan, "date_cell_ok_sql",
+        lambda column_q: f"regexp_full_match({column_q}, {_sql_literal(loose)})",
+    )
+    caught(capsys)
+
+
+def test_loosening_the_datetime_hour_guard_alone_changes_nothing(monkeypatch):
+    # The reason the test above drops the calendar test as well: with the calendar test in place the loosened guard
+    # gives the same store answer as the engine on every odd cell of the pool.
     assert "2[0-3]" in pq_plan.SAFE_DATE_PATTERN
     monkeypatch.setattr(pq_plan, "SAFE_DATE_PATTERN", pq_plan.SAFE_DATE_PATTERN.replace("2[0-3]", "2[0-4]"))
-    caught(capsys)
+    assert sweep(min_floor=0) == 0
 
 
 def test_the_sweep_fails_when_the_decimal_sign_test_runs_on_the_untrimmed_cell(monkeypatch, capsys):

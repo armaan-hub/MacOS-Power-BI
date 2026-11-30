@@ -59,7 +59,7 @@ def test_only_the_five_rewriting_types_have_facts():
 
 
 def test_counts_for_a_date_column_separate_empty_safe_error_and_odd_cells(tmp_path):
-    cells = ["2026-01-05", " 2026-01-05 10:00:00.123 ", "", "", "x", "2026-02-30", "20260105",
+    cells = ["2026-01-05", " 2026-01-05 ", "", "", "x", "2026-02-30", "20260105",
              "Error: Cannot convert value 'x' in row 3 of column 'v' to date."]
     store = make_store(tmp_path, cells)
     query = convert_facts_query("t", "v", "date")
@@ -118,7 +118,7 @@ def test_a_failing_cell_of_exactly_120_plain_characters_is_still_exact(tmp_path)
 
 
 @pytest.mark.parametrize("target,cell", [
-    ("date", "2026-01-05"), ("date", "2026-01-05 10:00"), ("date", "2026-01-05T10:00:00.123456"),
+    ("date", "2026-01-05"), ("date", " 2026-01-05 "),
     ("datetime", "2026-01-05 10:00:00.000"), ("datetime", "0001-01-01"), ("whole_number", "+5"),
     ("whole_number", "-0"), ("whole_number", "000000000000000007"), ("whole_number", " 12 "),
     ("decimal_number", "007"), ("decimal_number", "-0.00"), ("decimal_number", "0.000001"),
