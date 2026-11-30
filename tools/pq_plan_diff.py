@@ -709,6 +709,8 @@ class Tally:
         self.conv_new_chains: collections.Counter = collections.Counter()  # earlier step kind -> converts after it
         # Clean-column chains after a convert to one of the five rewriting types: (type, kind, status) -> count.
         self.convert_clean_chains: collections.Counter = collections.Counter()
+        # TASK 67 W2: (type, kind) -> `same` results whose kept rows are neither none nor all (non-empty partial results).
+        self.convert_clean_partial: collections.Counter = collections.Counter()
         # G1a: the same for a converted column that holds NULL cells, and (type, kind) -> non-degenerate filter cases.
         self.convert_null_chains: collections.Counter = collections.Counter()
         self.convert_null_partial: collections.Counter = collections.Counter()
@@ -2156,7 +2158,19 @@ CONVERT_CLEAN_CHAIN_COMMON_KINDS = [
 ]
 KNOWN_REFUSED_BY_CONTROLLER = "known-refused-by-controller"
 ENGINE_ERROR_KNOWN = "engine-error-known"
-CONVERT_CLEAN_CHAIN_STATUSES = list(STATUSES) + [KNOWN_REFUSED_BY_CONTROLLER, ENGINE_ERROR_KNOWN]
+# TASK 67 W2 (c): a convert after a convert is refused by the controller's step-log tracker, not `same`.
+REFUSED_BY_TRACKER = "refused-by-tracker"
+CONVERT_CLEAN_CHAIN_STATUSES = list(STATUSES) + [KNOWN_REFUSED_BY_CONTROLLER, ENGINE_ERROR_KNOWN, REFUSED_BY_TRACKER]
+# TASK 67 W2 (a): non-canonical spellings in equals / not_equals on a converted column. The controller refuses every
+# value-comparing filter on a converted non-text column; the store plan compares the cell TEXT, so each spelling still
+# differs from the engine (measured: `01` matches nothing in the store and two cells in the engine). The sweep asserts
+# that difference: a plan that matches the engine fails the run, so this list is updated when the plan is fixed.
+CONVERT_SPELLED_VALUES = {"whole_number": ["01", "+1", "1.0", "-0"], "boolean": ["true", "True", "false"]}
+# TASK 67 W2 (b): the named refusals a clean later step may return, as (type, kind). A named refusal on a clean chain
+# step that is not listed here fails the sweep. Empty: the clean chains must be `same` or a known kind above.
+CONVERT_CLEAN_ALLOWED_REFUSALS: frozenset = frozenset()
+# TASK 67 W4 (d): two chained later steps after a convert, run on the clean and on the null-bearing table.
+CONVERT_PAIR_SHAPES = ("clean", "null")
 
 
 
@@ -2382,7 +2396,23 @@ def _convert_clean_kinds_for_type(type_name: str) -> list[str]:
         kinds.append("remove_duplicates:converted")  # known-refused-by-controller; equality is not asserted
     else:
         kinds.append("remove_duplicates:converted")
+    for spelled in CONVERT_SPELLED_VALUES.get(type_name, []):
+        for operator in ("equals", "not_equals"):
+            kinds.append(f"filter_rows:{operator}:spelling:{spelled}")
     return kinds
+
+
+def _is_spelled_kind(kind: str) -> bool:
+    parts = kind.split(":")
+    return len(parts) == 4 and parts[0] == "filter_rows" and parts[2] == "spelling"
+
+
+def _tracker_refuses_second_convert(convert: dict[str, Any], later: dict[str, Any]) -> bool:
+    """True when the controller's step-log tracker holds the column after ``convert`` and a later convert of it."""
+    from analytics_studio.controller import StudioController
+
+    tracked = StudioController._store_converted_columns({"derived": {"steps": [convert, later]}})
+    return later.get("column") in tracked
 
 
 def _controller_refuses_converted_decimal_equals(type_name: str, kind: str) -> bool:
@@ -2409,6 +2439,10 @@ def _controller_refuses_converted_decimal_equals(type_name: str, kind: str) -> b
 
 
 def _convert_clean_required_status(type_name: str, kind: str) -> str:
+    if kind == "convert_type:text":
+        return REFUSED_BY_TRACKER
+    if _is_spelled_kind(kind):
+        return KNOWN_REFUSED_BY_CONTROLLER
     operator = kind.split(":")[1] if kind.startswith("filter_rows:") else ""
     if operator in CONVERT_CLEAN_CHAIN_NUMERIC_KNOWN_OPERATORS and type_name in ("date", "datetime", "boolean"):
         return ENGINE_ERROR_KNOWN
@@ -2555,6 +2589,9 @@ def _convert_clean_later(
         if operator in CONVERT_CLEAN_CHAIN_DATE_FILTER_OPERATORS and not value_kind:
             value = "" if operator in ("is_earliest", "is_latest") else "2026-01-05"
             return {"op": "filter_rows", "column": converted, "operator": operator, "value": value}
+        if operator in CONVERT_CLEAN_CHAIN_NUMERIC_OPERATORS and value_kind.startswith("spelling:"):
+            value = value_kind[len("spelling:"):]
+            return {"op": "filter_rows", "column": converted, "operator": operator, "value": value}
         if operator in CONVERT_CLEAN_CHAIN_NUMERIC_OPERATORS and value_kind:
             cells = _numeric_cells(converted_rows, converted)
             value = _numeric_filter_value(value_kind, cells, type_name)
@@ -2583,6 +2620,10 @@ def _convert_clean_chain(
         status, detail, kept = "crash", f"unexpected {exc!r}", None
     count_status = status
     try:
+        if status == "refused" and one_err is None and (type_name, kind) not in CONVERT_CLEAN_ALLOWED_REFUSALS:
+            # TASK 67 W2 (b): a clean step the engine runs must not be refused by name unless the table allows it.
+            tally.fail(f"convert clean chain {label} {kind} later={later!r}: a named refusal on a clean step "
+                       f"({detail!r}) not in CONVERT_CLEAN_ALLOWED_REFUSALS; differs")
         if status in ("differs", "crash"):
             tally.fail(f"convert clean chain {label} {kind} later={later!r}: {detail}")
         elif one_err is not None and status != "engine-error-same":
@@ -2602,6 +2643,16 @@ def _convert_clean_chain(
                 tally.fail(f"convert clean chain {label} {kind} later={later!r}: the one-call engine rows differ "
                            f"from the engine rows on the converted table; differs")
                 count_status = "differs"
+            elif kept[1] and len(kept[1]) < len(converted_rows):
+                # TASK 67 W2: a matching value keeps some rows and drops others: a non-empty partial result.
+                tally.convert_clean_partial[(type_name, kind)] += 1
+        if kind == "convert_type:text" and count_status == "same":
+            # TASK 67 W2 (c): the controller refuses a convert after a convert (the tracker holds the column).
+            if not _tracker_refuses_second_convert(convert, later):
+                tally.fail(f"convert clean chain {label} {kind}: the step-log tracker does not refuse a second convert; differs")
+                count_status = "differs"
+            else:
+                count_status = REFUSED_BY_TRACKER
         if count_status in CONVERT_CLEAN_CHAIN_STATUSES:
             tally.convert_clean_chains[(type_name, kind, count_status)] += 1
     finally:
@@ -2622,6 +2673,35 @@ def _convert_clean_numeric_known(
         tally.convert_clean_chains[(type_name, kind, "differs")] += 1
         return
     tally.convert_clean_chains[(type_name, kind, ENGINE_ERROR_KNOWN)] += 1
+
+
+def _convert_clean_spelled_known(
+    store: DuckStore, tally: Tally, converted_table: str, converted_headers: list[str],
+    converted_rows: list[dict[str, Any]], later: dict[str, Any], kind: str, label: str, type_name: str,
+) -> None:
+    """TASK 67 W2 (a): a non-canonical spelling in equals / not_equals on a converted whole number or boolean column.
+    The controller refuses it (value comparison on a converted non-text column; asserted here through the tracker).
+    The store plan still differs from the engine on it: counted as known-refused-by-controller, and that difference is
+    asserted. A plan that matches the engine fails the run instead."""
+    if not _controller_refuses_converted_decimal_equals(type_name, kind):
+        tally.fail(f"convert clean chain {label} {kind}: the controller's tracker does not refuse this kind; differs")
+        return
+    target = f"cnvsp_{next(_TARGETS)}"
+    status, detail = "crash", ""
+    try:
+        status, detail, _kept = check_step(converted_headers, converted_rows, store, converted_table, later, target, keep=True)
+    except Exception as exc:
+        status, detail = "crash", f"unexpected {exc!r}"
+    finally:
+        try:
+            store.drop_table(target)
+        except Exception:
+            pass
+    if status != "differs":
+        tally.fail(f"convert clean chain {label} {kind} later={later!r}: the plan is {status} ({detail!r}) against the "
+                   f"engine, but this spelling is a known plan difference; the known list needs an update; differs")
+        return
+    tally.convert_clean_chains[(type_name, kind, KNOWN_REFUSED_BY_CONTROLLER)] += 1
 
 
 def _run_convert_clean_chains(
@@ -2647,6 +2727,11 @@ def _run_convert_clean_chains(
             cells[0] = "1.5"
             if nrows >= 2:
                 cells[1] = cells[0]
+        if type_name == "whole_number" and nrows >= 3:
+            # TASK 67 W2: the spelled values (01, +1, 1.0, -0) need a cell 1 and a cell 0; cells 1 and 2 keep a sort tie.
+            cells[0], cells[1], cells[2] = "0", "1", "1"
+        if type_name == "boolean" and nrows >= 3:
+            cells[0], cells[1], cells[2] = "true", "false", "false"  # TASK 67 W2: the spelled values need both
         headers = ["id", "other", "v"]
         cand_rows = [
             {"id": f"r{i}", "other": f"t{i % 3}", "v": cells[i]}
@@ -2695,6 +2780,10 @@ def _run_convert_clean_chains(
                         and type_name in ("date", "datetime", "boolean"):
                     _convert_clean_numeric_known(tally, headers, cand_rows, convert, later, kind, label, type_name)
                     continue
+                if _is_spelled_kind(kind):
+                    _convert_clean_spelled_known(store, tally, converted_table, converted_headers, converted_rows,
+                                                 later, kind, label, type_name)
+                    continue
                 _convert_clean_chain(
                     store, tally, headers, cand_rows, converted_table, converted_headers, converted_rows,
                     convert, later, kind, label, type_name,
@@ -2705,6 +2794,131 @@ def _run_convert_clean_chains(
                     store.drop_table(name)
                 except Exception:
                     pass
+
+
+# --- TASK 67 W4 (plan 13.12): two chained later steps after a convert, on a clean and on a null-bearing table -------------
+
+def _convert_pair_kinds(type_name: str) -> list[tuple[str, str]]:
+    """(first kind, second kind) pairs after a convert to ``type_name``: sort then keep top, remove top then sort,
+    remove blanks then dedupe, and a filter then a dedupe for the types a filter can run on."""
+    pairs = [
+        ("sort_rows:desc", "keep_top_rows"),
+        ("remove_top_rows", "sort_rows:asc"),
+        ("remove_blank_rows", "remove_duplicates:other"),
+    ]
+    if type_name in ("date", "datetime") and "date_on_or_after" in CONVERT_CLEAN_CHAIN_DATE_FILTER_OPERATORS:
+        # the date pool can be reduced by callers (the required-date floor then reports it); never build a kind outside it
+        pairs.append(("filter_rows:date_on_or_after", "remove_duplicates:other"))
+    if type_name in ("whole_number", "decimal_number"):
+        pairs.append(("filter_rows:less_than_or_equal:between", "remove_duplicates:other"))
+    return pairs
+
+
+def _convert_pair_one_call(
+    headers: list[str], rows: list[dict[str, Any]], convert: dict[str, Any], first: dict[str, Any], second: dict[str, Any],
+) -> tuple[list[str], list[dict[str, Any]], str | None]:
+    """The engine's one-call answer for [convert, first, second]; no store plan is consulted."""
+    try:
+        res = apply_transformations(
+            ImportCandidate("csv", list(headers), [dict(r) for r in rows], {}, []),
+            [copy.deepcopy(convert), copy.deepcopy(first), copy.deepcopy(second)],
+        )
+        return list(res.headers), [dict(r) for r in res.rows], None
+    except Exception as exc:
+        return [], [], str(exc)
+
+
+def _convert_pair_run(
+    store: DuckStore, tally: Tally, headers: list[str], rows: list[dict[str, Any]], base_table: str,
+    base_headers: list[str], base_rows: list[dict[str, Any]], convert: dict[str, Any], first_kind: str, second_kind: str,
+    label: str, type_name: str, nrows: int, shape: str,
+) -> None:
+    """The store runs the first step on the converted table and the second on the first step's table. The second step's
+    store answer must equal the engine's second step on the engine's first-step rows, and the engine's one call of
+    [convert, first, second] must give the same rows as that chain (both are checked, never assumed)."""
+    tag = next(_TARGETS)
+    first_table, second_table = f"cnvpr1_{tag}", f"cnvpr2_{tag}"
+    kind = f"{first_kind}+{second_kind}:{shape}"
+    try:
+        first = _convert_clean_later(first_kind, base_headers, nrows, base_rows, type_name)
+        try:
+            status1, detail1, kept1 = check_step(base_headers, base_rows, store, base_table, first, first_table, keep=True)
+        except Exception as exc:
+            status1, detail1, kept1 = "crash", f"unexpected {exc!r}", None
+        if status1 != "same" or kept1 is None:
+            tally.fail(f"convert pair chain {label} {kind} first={first!r}: the first step is {status1} ({detail1!r}); differs")
+            return
+        second = _convert_clean_later(second_kind, kept1[0], nrows, kept1[1], type_name)
+        try:
+            status2, detail2, kept2 = check_step(kept1[0], kept1[1], store, first_table, second, second_table, keep=True)
+        except Exception as exc:
+            status2, detail2, kept2 = "crash", f"unexpected {exc!r}", None
+        if status2 != "same" or kept2 is None:
+            tally.fail(f"convert pair chain {label} {kind} second={second!r}: the second step is {status2} ({detail2!r}); differs")
+            return
+        one_headers, one_rows, one_err = _convert_pair_one_call(headers, rows, convert, first, second)
+        if one_err is not None or one_headers != list(kept2[0]) or \
+                _rows_text(one_headers, one_rows) != _rows_text(list(kept2[0]), kept2[1]):
+            tally.fail(f"convert pair chain {label} {kind}: the one call of [convert, {first_kind}, {second_kind}] "
+                       f"differs from the chained engine rows (one-call error {one_err!r}); differs")
+            return
+        tally.convert_clean_chains[(type_name, kind, "same")] += 1
+    finally:
+        for name in (first_table, second_table):
+            try:
+                store.drop_table(name)
+            except Exception:
+                pass
+
+
+def _run_convert_pair_chains(store: DuckStore, tmp: Path, rows: int, seed: int, tally: Tally) -> None:
+    """For each rewriting type, a clean and a null-bearing converted table, and each pair of later steps on it."""
+    require_code_point_order(store)
+    nrows = max(rows, 4)
+    for type_index, type_name in enumerate(CONVERT_NEW_TYPES):
+        for shape in CONVERT_PAIR_SHAPES:
+            if shape == "clean":
+                rnd = random.Random(seed * 11_000_009 + nrows + type_index)
+                safe = list(CONV_POOLS[type_name]["safe"])
+                if type_name == "decimal_number":
+                    safe = safe[:14]
+                offset = rnd.randrange(len(safe))
+                cells = [safe[(i + offset) % len(safe)] for i in range(nrows)]
+                rnd.shuffle(cells)
+                if type_name == "whole_number":
+                    cells[0], cells[1], cells[2] = "0", "1", "1"  # a 0 and a 1 for the sort ties and the pairs
+                elif type_name == "boolean":
+                    cells[0], cells[1], cells[2] = "true", "false", "false"
+                else:
+                    cells[1] = cells[0]
+            else:
+                cells = _null_shape_cells(type_name, nrows, seed, type_index)
+            headers = ["id", "other", "v"]
+            cand_rows = [{"id": f"r{i}", "other": f"t{i % 3}", "v": cells[i]} for i in range(nrows)]
+            src = f"cnvpair_src_{rows}_{seed}_{type_name}_{shape}"
+            base = f"cnvpair_base_{rows}_{seed}_{type_name}_{shape}"
+            store.create_table(src, [(h, "text") for h in headers])
+            store.append_rows(src, [[r[h] for h in headers] for r in cand_rows])
+            convert = _convert_step("v", type_name)
+            label = f"rows={nrows} seed={seed} type={type_name} shape={shape}"
+            try:
+                try:
+                    status, detail, derived = check_step(headers, cand_rows, store, src, convert, base, keep=True)
+                except Exception as exc:
+                    status, detail, derived = "crash", f"unexpected {exc!r}", None
+                if status != "same" or derived is None:
+                    tally.fail(f"convert pair chain {label}: the convert to {type_name} was not same ({status} {detail!r}); differs")
+                    continue
+                base_headers, base_rows = derived
+                for first_kind, second_kind in _convert_pair_kinds(type_name):
+                    _convert_pair_run(store, tally, headers, cand_rows, base, base_headers, base_rows, convert,
+                                      first_kind, second_kind, label, type_name, nrows, shape)
+            finally:
+                for name in (base, src):
+                    try:
+                        store.drop_table(name)
+                    except Exception:
+                        pass
 
 
 # --- Slice G1a: chains over a converted column that holds NULL cells ----------------------------------------------------
@@ -3685,6 +3899,7 @@ def run_sweeps(
                     _run_convert_seed(store, tmp_root, rows, seed, iters, tally)
                     _run_convert_new_seed(store, tmp_root, rows, seed, iters, tally)
                     _run_convert_clean_chains(store, tmp_root, rows, seed, tally)
+                    _run_convert_pair_chains(store, tmp_root, rows, seed, tally)
                     _run_convert_null_chains(store, tmp_root, rows, seed, tally)
                     _run_convert_lossy_chains(store, tmp_root, rows, seed, tally)
             print(f"\nrun size rows={rows} seeds={seeds} iters={iters} per op per small table size "
@@ -3891,6 +4106,27 @@ def run_sweeps(
                             if got < 1:
                                 tally.fail(f"FLOOR: numeric filter {kind!r} on {typ} has {got} 'same' with a matching "
                                            f"value < floor 1 at rows={rows}")
+                    # TASK 67 W2: a matching value on a clean converted number keeps some rows and drops others (a non-empty
+                    # partial result), for every numeric kind whose required status is `same`.
+                    for typ in ("whole_number", "decimal_number"):
+                        if typ not in CONVERT_NEW_TYPES:
+                            continue
+                        for operator in CONVERT_CLEAN_CHAIN_NUMERIC_OPERATORS:
+                            kind = f"filter_rows:{operator}:{CONVERT_CLEAN_CHAIN_NUMERIC_CELL_KIND}"
+                            if _convert_clean_required_status(typ, kind) != "same":
+                                continue
+                            got = tally.convert_clean_partial[(typ, kind)]
+                            if got < 1:
+                                tally.fail(f"FLOOR: numeric filter {kind!r} on {typ} has {got} non-empty partial 'same' "
+                                           f"results with a matching value < floor 1 at rows={rows}")
+                    # TASK 67 W4: every pair of later steps after a convert is `same` on the clean and the null-bearing table.
+                    for typ in CONVERT_NEW_TYPES:
+                        for first_kind, second_kind in _convert_pair_kinds(typ):
+                            for shape in CONVERT_PAIR_SHAPES:
+                                kind = f"{first_kind}+{second_kind}:{shape}"
+                                got = tally.convert_clean_chains[(typ, kind, "same")]
+                                if got < 1:
+                                    tally.fail(f"FLOOR: convert pair {kind!r} on {typ} has {got} 'same' < floor 1 at rows={rows}")
                     # Floor: converted decimal + equals / not_equals has at least one known-refused case each.
                     if "decimal_number" in CONVERT_NEW_TYPES:
                         decimal_kinds = _convert_clean_kinds_for_type("decimal_number")

@@ -131,25 +131,12 @@ CONVERT_TYPE_TEXT = "text"
 # Slice E2b-2a: the five types whose conversion rewrites the cells (and writes the engine's error cells).
 CONVERT_PLANNED_TYPES = ("date", "datetime", "whole_number", "decimal_number", "boolean")
 CONVERT_UNUSUAL_TEXT = "The column holds values in a form the store cannot convert exactly yet."
-# Slice 3a option B (plan 13.11): the plan no longer refuses by this text; the store writes NULL for such cells. Kept
-# because the proof tools (tools/pq_plan_diff.py, tools/pq_store_diff.py) and their tests still name it (B1-2).
-CONVERT_ERROR_CELL_TEXT = (
-    "The column holds values that cannot be converted, and the store cannot write the error cell for them exactly yet."
-)
 CONVERT_RUN_CAP_TEXT = "The column holds too many values in unusual forms for the store to check yet."
 CONVERT_AGAIN_TEXT = "The column already holds conversion error cells; the store cannot convert it again exactly yet."
-# Slice F1: a convert to date of text that holds a time of day. Slice F2-2: the plan no longer raises it (the engine
-# fails that cell, so it is a fails cell and gets the engine's error cell); kept because tools/pq_plan_diff.py and
-# the tests still name it. Retire it with the proof tools (F2-3).
-CONVERT_DATE_TIME_PART_TEXT = (
-    "Converting text that holds a time of day to a date is not available for store tables yet; "
-    "Power BI reports an error for it."
-)
 # Slice E2b-2b-2 (controller): refusals that depend on the step log or on the facts, each written once.
 CONVERT_ALREADY_CONVERTED_TEXT = (
     "The column was already converted; converting it again is not available for store tables yet."
 )
-CONVERT_BLANK_OR_BAD_TEXT = "Converting a column that holds values in an unusual form is not available for store tables yet."
 DEDUPE_CONVERTED_DECIMAL_TEXT = (
     "Removing duplicates on a converted decimal column is not available for store tables yet."
 )
@@ -159,8 +146,6 @@ NUMERIC_FILTER_CONVERTED_TEXT = (
 )
 # The start of every error cell text the engine writes ("Error: Cannot convert value 'x' in row 3 of column 'c' to date.").
 CONVERT_ERROR_PREFIX = "Error: Cannot convert value"
-# The engine writes at most this many characters of a cell into the error text (longer cells are cut and get "…").
-CONVERT_ERROR_MAX_CELL = 120
 # The safe grammars, used with regexp_full_match (never a "$"-style test).
 _CONVERT_WHOLE_PATTERN = r"^[ ]*[+-]?[0-9]{1,18}[ ]*$"
 _CONVERT_DECIMAL_PATTERN = r"^[ ]*[+-]?[0-9]{1,30}(\.[0-9]{1,30})?[ ]*$"
@@ -804,16 +789,6 @@ def _convert_value_sql(target: str, column_q: str) -> str:
             f"ELSE {sign} || {whole_text} || CASE WHEN {fraction} = '' THEN '' ELSE '.' || {fraction} END END"
         )
     raise ValueError(f"No conversion for the type {target!r}.")
-
-
-def convert_error_cell_writable(text: str) -> bool:
-    """True when the engine's error cell for a cell (or a column name) of this ``text`` is written with the plain
-    quotes SQL can build: printable ASCII, no single quote, no backslash, at most 120 characters (so ``repr`` is
-    ``'text'`` and nothing is cut)."""
-    return (
-        text.isascii() and text.isprintable() and "'" not in text and "\\" not in text
-        and len(text) <= CONVERT_ERROR_MAX_CELL
-    )
 
 
 def _convert_facts_ok(facts: Any, table_name: str, column: str, target: str) -> bool:

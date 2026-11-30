@@ -129,7 +129,7 @@ def test_the_generic_unusual_text_is_unchanged():
 
 
 @pytest.mark.parametrize("cell", TIME_PART_CELLS)
-def test_a_date_convert_of_a_time_part_cell_is_the_engines_error_cell(tmp_path, cell):
+def test_a_date_convert_of_a_time_part_cell_is_null_as_the_engine_fails_it(tmp_path, cell):
     store, headers = make_store(tmp_path, [cell])
     got = run(store, headers, convert("date"))
     assert got == engine_cells(headers, [cell], convert("date"))
@@ -152,7 +152,7 @@ def test_a_time_part_cell_is_not_a_safe_date_cell_in_the_plan_sql(tmp_path, cell
     assert store.execute(sql, [cell])[0][0] is False
 
 
-def test_the_control_cell_with_a_one_digit_month_is_an_error_cell_too(tmp_path):
+def test_the_control_cell_with_a_one_digit_month_is_null_too(tmp_path):
     store, headers = make_store(tmp_path, [CONTROL_CELL])
     res = run(store, headers, convert("date"))
     assert res == engine_cells(headers, [CONTROL_CELL], convert("date"))
@@ -174,7 +174,7 @@ def test_a_datetime_convert_of_a_time_part_cell_still_plans_and_equals_the_engin
 
 
 @pytest.mark.parametrize("cell", TIME_PART_CELLS)
-def test_a_mixed_column_with_one_time_part_cell_gives_the_error_cell_for_that_cell_only(tmp_path, cell):
+def test_a_mixed_column_with_one_time_part_cell_is_null_for_that_cell_only(tmp_path, cell):
     cells = ["2026-01-05", cell, "2026-01-07"]
     store, headers = make_store(tmp_path, cells)
     got = run(store, headers, convert("date"))
@@ -204,7 +204,7 @@ def test_the_power_bi_table_holds_39_error_rows_for_date_text_with_a_time_of_day
 
 
 @pytest.mark.parametrize("text", [text for text, _ in POWER_BI_DATE_TIME_PART_ROWS])
-def test_each_power_bi_error_row_gets_the_engines_error_cell_or_a_named_refusal(tmp_path, text):
+def test_each_power_bi_error_row_is_null_in_the_store_and_equals_the_engine(tmp_path, text):
     # Power BI errors on this text. Plan 13.11 (option B): the store writes NULL for it, whatever the text is (no
     # refusal by the error-cell sentence any more).
     store, headers = make_store(tmp_path, [text])

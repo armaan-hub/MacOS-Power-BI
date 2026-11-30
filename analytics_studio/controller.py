@@ -10774,7 +10774,9 @@ class StudioController(QObject):
         elif column not in headers:
             return None, None, f"Column {column!r} does not exist."
         elif kind in ("filter_rows", "trim_text", "clean_text", "replace_value", "sort_rows"):
-            type_refusal = self._store_value_step_type_refusal(kind, column, candidate, operator, value)
+            type_refusal = self._store_value_step_type_refusal(
+                kind, column, candidate, operator, value, tracked_type=self._store_converted_columns(store_record).get(column)
+            )
             if type_refusal:
                 return None, None, type_refusal
             if kind == "sort_rows":
@@ -10873,7 +10875,8 @@ class StudioController(QObject):
         return text if len(text) <= cls._LABEL_VALUE_LIMIT else text[: cls._LABEL_VALUE_LIMIT] + "\u2026"
 
     def _store_value_step_type_refusal(
-        self, kind: str, column: str, candidate: Any, operator: str | None = None, value: str | None = None
+        self, kind: str, column: str, candidate: Any, operator: str | None = None, value: str | None = None,
+        tracked_type: str | None = None,
     ) -> str:
         """The refusal text of a value step that is not safe on this column's model type, or "".
 
@@ -10912,7 +10915,9 @@ class StudioController(QObject):
                 return ""
             if operator not in self._VALUE_COMPARING_FILTER_OPERATORS:
                 return ""
-            if str(candidate.model_types.get(column, "text")) == "text":
+            # TASK 67 W1: the model type can say text for a column the step log converted to a non-text type (an edited
+            # or inconsistent saved file), so the tracker decides too; the same sentence is given for either.
+            if str(candidate.model_types.get(column, "text")) == "text" and tracked_type in (None, "text"):
                 return ""
             return (
                 f"Filter rows with the operator {operator!r} on a number or date column is coming later. "
@@ -11246,9 +11251,6 @@ class StudioController(QObject):
                     raise StoreError(f"The store does not know the column facts {plan.kind!r}. The table was not changed.")
                 plan = plan_step(previous_table, headers, step, facts=facts)
                 if not isinstance(plan, PlanRefusal) and step["op"] == "convert_type":
-                    gate = self._convert_clean_only_refusal(facts)
-                    if gate:
-                        raise StoreError(gate)
                     lost_cells = facts.fails > 0
             if isinstance(plan, PlanRefusal):
                 # Reaches the user through the failed signal (the status line); no table exists yet.
@@ -11449,21 +11451,6 @@ class StudioController(QObject):
         finally:
             stop.set()
             watcher.join(5)
-
-    @staticmethod
-    def _convert_clean_only_refusal(facts: Any) -> str:
-        """The refusal text of a convert whose facts show a cell already in error, an unusual form or a run over the
-        cap, or "" when the convert can run. Blank, null and unconvertible cells are not refused: they all become SQL
-        NULL (slice G1b; plan 13.11, option B)."""
-        from analytics_studio.store import pq_plan
-
-        if (
-            facts.already_error > 0
-            or facts.unusual > 0
-            or facts.capped
-        ):
-            return pq_plan.CONVERT_BLANK_OR_BAD_TEXT
-        return ""
 
     @staticmethod
     def _read_convert_facts(store: Any, cancel: Any, needs: Any) -> Any:
@@ -11757,6 +11744,7 @@ class StudioController(QObject):
         self._store_last_move = (source_id, result["table"], column) if kind == "reorder_columns" else None
         self._reset_silent_refusal_notice()
         shape = f"{self._counted(len(result['headers']), 'column')}, {self._counted(result['row_count'], 'row')}."
+        lost_note = ""  # success status only; the undo record keeps the plain step text
         if kind == "remove_column":
             step_text = f"Removed column {column!r}"
         elif kind == "rename_column":
@@ -11786,7 +11774,7 @@ class StudioController(QObject):
         elif kind == "convert_type":
             step_text = f"Changed the type of {column!r} to {result['step']['type']}"
             if result.get("lost_cells"):
-                step_text += "; values that could not be converted are now empty"
+                lost_note = "; values that could not be converted are now empty"
         elif kind == "remove_duplicates":
             step_text = f"Removed {self._counted(old_candidate.row_count - result['row_count'], 'duplicate row')}"
         elif kind == "remove_blank_rows":
@@ -11802,7 +11790,7 @@ class StudioController(QObject):
             )
         if kind in ("filter_rows", "remove_duplicates", "remove_blank_rows", "convert_type"):
             dropped = old_candidate.row_count - result["row_count"]
-            message = f"{step_text}; " + (
+            message = f"{step_text}{lost_note}; " + (
                 f"removed {self._counted(dropped, 'row')}; " if kind == "filter_rows" else ""
             ) + f"{self._counted(result['row_count'], 'row')} left."
         else:

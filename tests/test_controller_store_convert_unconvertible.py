@@ -199,6 +199,23 @@ def test_a_column_with_unconvertible_cells_has_the_status_suffix(tmp_path: Path,
         controller._close_project_store()
 
 
+@pytest.mark.parametrize("type_name", FIVE)
+def test_the_undo_status_has_the_plain_step_text_and_no_empty_cells_suffix(tmp_path: Path, type_name: str) -> None:
+    """The suffix is a success-status note; the undo record keeps the plain step text, so Undo does not repeat it."""
+    values = _values(type_name)
+    controller, sid = _make(tmp_path, "v", values)
+    try:
+        assert convert(controller, sid, "v", type_name) is True, controller.statusMessage
+        assert controller.statusMessage == _suffix(type_name, "v", len(values))
+        assert undo(controller, sid) is True, controller.statusMessage
+        assert controller.statusMessage == f"Undid the last step: Changed the type of 'v' to {type_name}.", (
+            controller.statusMessage
+        )
+        assert "could not be converted" not in controller.statusMessage
+    finally:
+        controller._close_project_store()
+
+
 # ------------------------------------------------------------------ (c) the canonical type is in every place
 
 
