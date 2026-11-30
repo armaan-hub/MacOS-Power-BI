@@ -603,3 +603,47 @@ def remap_after_duplicate(project: dict[str, Any], table_id: str, column: str, n
                     mapping[new_name] = mapping[name]
                     break
     return result
+
+
+# --------------------------------------------------------------------------- converted columns
+
+
+def converted_columns(steps: Sequence[Any]) -> dict[str, str]:
+    """Return the columns that hold converted cells after ``steps``: column name now -> type last converted to.
+
+    The controller will use this to refuse a second convert of a column and later steps on such a column by name.
+    The steps replay in order with exact (case-sensitive) names. A convert to a type other than "text" tracks the
+    column. A convert to "text" keeps a tracked column tracked (the engine keeps the error cells of the earlier
+    convert) and sets its type to "text"; on an untracked column it changes nothing. Rename moves the entry,
+    duplicate copies it, remove drops it, keep_columns keeps only the listed entries; every other step changes
+    nothing. A step that is not a dict, lacks a field or has a field of the wrong type is ignored, so the function
+    never raises (it also reads files written by other builds). It returns a new dict and never changes ``steps``.
+    """
+    tracked: dict[str, str] = {}
+    if not isinstance(steps, Sequence):
+        return tracked
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        op = step.get("op")
+        column = step.get("column")
+        if op == "convert_type":
+            kind = step.get("type")
+            if isinstance(column, str) and isinstance(kind, str) and (kind != "text" or column in tracked):
+                tracked[column] = kind
+        elif op == "rename_column":
+            new_name = step.get("new_name")
+            if isinstance(column, str) and isinstance(new_name, str) and column in tracked:
+                tracked[new_name] = tracked.pop(column)
+        elif op == "duplicate_column":
+            new_name = step.get("new_name")
+            if isinstance(column, str) and isinstance(new_name, str) and column in tracked:
+                tracked[new_name] = tracked[column]
+        elif op == "remove_column":
+            if isinstance(column, str):
+                tracked.pop(column, None)
+        elif op == "keep_columns":
+            listed = step.get("columns")
+            if isinstance(listed, list) and all(isinstance(name, str) for name in listed):
+                tracked = {name: kind for name, kind in tracked.items() if name in listed}
+    return tracked
