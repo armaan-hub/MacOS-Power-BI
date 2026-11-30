@@ -111,17 +111,32 @@ def test_a_column_of_null_text_cells_converts_to_nulls_and_equals_the_engine(
         controller._close_project_store()
 
 
+def _engine_column_with_nulls(type_name: str, column: str) -> list[str | None]:
+    """The engine's converted column of ROWS_G, its error cells as None (plan 13.11: the store writes NULL)."""
+    kind, rows = engine_text(ROWS_G, [_step(column, type_name)], HEADERS_G)
+    assert kind == "ok"
+    index = HEADERS_G.index(column)
+    return [None if row[index].startswith("Error: ") else row[index] for row in rows]
+
+
+def _store_column_with_nulls(controller: StudioController, column: str) -> list[str | None]:
+    index = HEADERS_G.index(column)
+    return [None if row[index] is None else str(row[index]) for row in table_rows(controller)]
+
+
 @pytest.mark.parametrize("type_name", ["whole_number", "decimal_number", "date", "datetime", "boolean"])
-def test_a_column_with_one_unconvertible_cell_is_refused_by_the_gate_and_the_engine_succeeds(
+def test_a_column_with_one_unconvertible_cell_converts_it_to_null_with_the_status_suffix(
     tmp_path: Path, type_name: str
 ) -> None:
     controller, sid = _make(tmp_path)
     try:
         assert controller._active_store_candidate.model_types["junk"] == "text"
-        kind, rows = engine_text(ROWS_G, [_step("junk", type_name)], HEADERS_G)
-        assert kind == "ok"
-        assert any(row[2].startswith("Error: Cannot convert value") for row in rows)
-        _refused_in_the_job(controller, sid, "junk", type_name, FAILED + BAD_VALUES)
+        assert convert(controller, sid, "junk", type_name) is True, controller.statusMessage
+        assert controller.statusMessage == (
+            f"Changed the type of 'junk' to {type_name}; values that could not be converted are now empty; 5 rows left."
+        )
+        assert _store_column_with_nulls(controller, "junk") == _engine_column_with_nulls(type_name, "junk")
+        assert _store_column_with_nulls(controller, "junk")[2] is None
     finally:
         controller._close_project_store()
 
@@ -135,14 +150,17 @@ def test_an_aware_datetime_is_refused_by_the_plans_unusual_form_text_and_the_eng
         kind, rows = engine_text(ROWS_G, [_step("aware", type_name)], HEADERS_G)
         assert kind == "ok", "the engine succeeds on this column, so a named refusal is allowed"
         if type_name == "date":
-            # Slice F2-2: the engine fails every time-part cell of a DATE convert (the column holds only such cells);
-            # the plan writes the error cells and the clean-only gate refuses the column.
-            assert any(row[3].startswith("Error: Cannot convert value") for row in rows)
-            expected = BAD_VALUES
-        else:
-            assert not any(row[3].startswith("Error: ") for row in rows)
-            expected = UNUSUAL
-        _refused_in_the_job(controller, sid, "aware", type_name, FAILED + expected)
+            # Plan 13.11 (option B): the engine fails every time-part cell of a DATE convert (the column holds only such
+            # cells), so every cell becomes NULL; the gate does not refuse an unconvertible cell any more.
+            assert all(row[3].startswith("Error: Cannot convert value") for row in rows)
+            assert convert(controller, sid, "aware", type_name) is True, controller.statusMessage
+            assert controller.statusMessage == (
+                "Changed the type of 'aware' to date; values that could not be converted are now empty; 5 rows left."
+            )
+            assert _store_column_with_nulls(controller, "aware") == [None] * 5
+            return
+        assert not any(row[3].startswith("Error: ") for row in rows)
+        _refused_in_the_job(controller, sid, "aware", type_name, FAILED + UNUSUAL)
     finally:
         controller._close_project_store()
 
@@ -173,7 +191,7 @@ def test_a_table_over_the_facts_cap_is_refused_by_the_plans_cap_text_and_a_clean
 
 
 @pytest.mark.parametrize("refused_column,type_name", [
-    ("junk", "whole_number"), ("aware", "date"), ("frac", "whole_number"),
+    ("aware", "datetime"), ("frac", "whole_number"),
 ])
 def test_after_a_refusal_a_retry_of_a_clean_column_works_and_leaves_no_trace_of_the_refusal(
     tmp_path: Path, refused_column: str, type_name: str
@@ -195,7 +213,7 @@ def test_a_refused_convert_builds_no_table(tmp_path: Path, monkeypatch: pytest.M
     controller, sid = _make(tmp_path)
     try:
         built = count_ctas(monkeypatch)
-        for column, type_name in (("junk", "date"), ("aware", "datetime"), ("frac", "whole_number")):
+        for column, type_name in (("aware", "datetime"), ("frac", "whole_number")):
             assert controller.convertStoreColumnType(sid, column, type_name) is True
             wait_for_job(controller)
         assert built == [], "a table was built for a refused convert"
@@ -228,9 +246,17 @@ def test_the_gate_does_not_refuse_blank_cells(blanks: int) -> None:
 
 
 @pytest.mark.parametrize("change", [
-    {"fails": 1}, {"already_error": 1}, {"unusual": 1}, {"capped": True},
-    {"non_empty": 6, "unusual": 1}, {"non_empty": 6, "fails": 1},
-], ids=["fails", "already_error", "unusual", "capped", "unusual_cell", "failing_cell"])
+    {"fails": 1}, {"non_empty": 6, "fails": 1}, {"fails": 2, "inexact": 2},
+], ids=["failing_cell", "failing_cell_beside_a_clean_one", "inexact_failing_cells"])
+def test_the_gate_lets_through_every_cell_that_becomes_null(change: dict[str, Any]) -> None:
+    # Plan 13.11 (option B): a cell the engine cannot convert is written as NULL, so the gate does not refuse it.
+    assert StudioController._convert_clean_only_refusal(_facts(**change)) == ""
+
+
+@pytest.mark.parametrize("change", [
+    {"already_error": 1}, {"unusual": 1}, {"capped": True},
+    {"non_empty": 6, "unusual": 1}, {"non_empty": 6, "unusual": 1, "fails": 1},
+], ids=["already_error", "unusual", "capped", "unusual_cell", "unusual_cell_beside_a_failing_one"])
 def test_the_gate_refuses_every_kind_of_cell_that_would_not_convert_cleanly(change: dict[str, Any]) -> None:
     assert StudioController._convert_clean_only_refusal(_facts(**change)) == pq_plan.CONVERT_BLANK_OR_BAD_TEXT == BAD_VALUES
 
@@ -379,6 +405,8 @@ def test_a_text_column_asked_to_become_text_is_refused_but_a_text_column_may_bec
         # for the five types the "already text" test must not fire: the column goes to the job, whose facts refuse it
         assert controller.convertStoreColumnType(sid, "id", "date") is True
         wait_for_job(controller)
-        assert controller.statusMessage == FAILED + BAD_VALUES
+        assert controller.statusMessage.startswith(
+            "Changed the type of 'id' to date; values that could not be converted are now empty; "
+        ), controller.statusMessage
     finally:
         controller._close_project_store()

@@ -45,16 +45,20 @@ def run(store: DuckStore, type_name: str):
     return [r[0] for r in rows]
 
 
-def engine_text(cell: str, type_name: str, row: int = 1) -> str:
-    """The engine's own text for one cell: the converted value, or the error cell text the step would carry."""
+def engine_text(cell: str, type_name: str, row: int = 1) -> str | None:
+    """The engine's own text for one cell, or None when the engine fails it (plan 13.11: the store writes NULL)."""
     try:
         return cell_to_text(transformations._convert_value(cell, type_name, row, "v"))
-    except transformations.TransformationError as exc:
-        return f"Error: {exc}"
+    except transformations.TransformationError:
+        return None
 
 
 def engine_converts(cell: str, type_name: str) -> bool:
-    return not engine_text(cell, type_name).startswith("Error: ")
+    try:
+        transformations._convert_value(cell, type_name, 1, "v")
+    except transformations.TransformationError:
+        return False
+    return True
 
 
 # --- safe cells with non-zero seconds, with the hour guard and with a space before a minus sign ----------------------
@@ -122,7 +126,7 @@ def test_an_hour_of_24_is_an_unusual_form_for_datetime_and_an_error_cell_for_dat
 
 
 def test_the_engine_moves_a_24_hour_cell_to_the_next_day_for_datetime_and_fails_it_for_date():
-    assert engine_text("1969-06-30T24:00", "date").startswith("Error: Cannot convert value '1969-06-30T24:00'")
+    assert engine_text("1969-06-30T24:00", "date") is None  # the engine's error cell, NULL in the store
     assert engine_text("2026-12-31T24:00", "datetime") == "2027-01-01T00:00:00"
 
 

@@ -15,7 +15,7 @@ from typing import Any
 import pytest
 
 from analytics_studio.file_import import ImportCandidate
-from analytics_studio.power_query_values import cell_to_text
+from analytics_studio.power_query_values import PowerQueryCellError, cell_to_text
 from analytics_studio.store import DuckStore, pq_facts, pq_plan
 from analytics_studio.transformations import apply_transformations
 from tools.pq_plan_diff import read_convert_facts
@@ -117,10 +117,11 @@ def run(store: DuckStore, headers: list[str], step: dict[str, Any]) -> Any:
     return [r[0] for r in rows]
 
 
-def engine_cells(headers: list[str], cells: list[Any], step: dict[str, Any]) -> list[str]:
+def engine_cells(headers: list[str], cells: list[Any], step: dict[str, Any]) -> list[str | None]:
+    """The engine's cells as text, with its error cell as None (plan 13.11: the store writes NULL for it)."""
     rows = [{"id": f"r{i}", "v": c} for i, c in enumerate(cells)]
     res = apply_transformations(ImportCandidate("csv", list(headers), rows, {}, []), [copy.deepcopy(step)])
-    return [cell_to_text(r["v"]) for r in res.rows]
+    return [None if isinstance(r["v"], PowerQueryCellError) else cell_to_text(r["v"]) for r in res.rows]
 
 
 def test_the_generic_unusual_text_is_unchanged():
@@ -132,7 +133,7 @@ def test_a_date_convert_of_a_time_part_cell_is_the_engines_error_cell(tmp_path, 
     store, headers = make_store(tmp_path, [cell])
     got = run(store, headers, convert("date"))
     assert got == engine_cells(headers, [cell], convert("date"))
-    assert got[0].startswith("Error: Cannot convert value")
+    assert got[0] is None
 
 
 @pytest.mark.parametrize("cell", TIME_PART_CELLS)
@@ -155,7 +156,7 @@ def test_the_control_cell_with_a_one_digit_month_is_an_error_cell_too(tmp_path):
     store, headers = make_store(tmp_path, [CONTROL_CELL])
     res = run(store, headers, convert("date"))
     assert res == engine_cells(headers, [CONTROL_CELL], convert("date"))
-    assert res[0].startswith("Error: Cannot convert value")
+    assert res[0] is None
 
 
 def test_a_date_convert_of_date_only_cells_equals_the_engine(tmp_path):
@@ -178,7 +179,7 @@ def test_a_mixed_column_with_one_time_part_cell_gives_the_error_cell_for_that_ce
     store, headers = make_store(tmp_path, cells)
     got = run(store, headers, convert("date"))
     assert got == engine_cells(headers, cells, convert("date"))
-    assert got[0] == "2026-01-05" and got[2] == "2026-01-07" and got[1].startswith("Error: Cannot convert value")
+    assert got[0] == "2026-01-05" and got[2] == "2026-01-07" and got[1] is None
 
 
 @pytest.mark.parametrize("sample", TIME_PART_CELLS)
@@ -204,13 +205,9 @@ def test_the_power_bi_table_holds_39_error_rows_for_date_text_with_a_time_of_day
 
 @pytest.mark.parametrize("text", [text for text, _ in POWER_BI_DATE_TIME_PART_ROWS])
 def test_each_power_bi_error_row_gets_the_engines_error_cell_or_a_named_refusal(tmp_path, text):
-    # Power BI errors on this text. The store writes the engine's error cell when the text can be written exactly
-    # (plain printable ASCII); otherwise it refuses the column by the error-cell sentence (the six rows with a tab or a
-    # no-break space in them).
+    # Power BI errors on this text. Plan 13.11 (option B): the store writes NULL for it, whatever the text is (no
+    # refusal by the error-cell sentence any more).
     store, headers = make_store(tmp_path, [text])
     res = run(store, headers, convert("date"))
-    if pq_plan.convert_error_cell_writable(text):
-        assert res == engine_cells(headers, [text], convert("date"))
-        assert res[0].startswith("Error: Cannot convert value")
-    else:
-        assert type(res) is pq_plan.PlanRefusal and res.reason == pq_plan.CONVERT_ERROR_CELL_TEXT
+    assert res == engine_cells(headers, [text], convert("date"))
+    assert res[0] is None

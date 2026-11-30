@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from analytics_studio.controller import StudioController
+from tests.store_convert_step_support import table_rows
 from tests.store_convert_types_support import (
     assert_unchanged,
     convert,
@@ -27,7 +28,7 @@ from tests.store_convert_types_support import (
 )
 
 USED_FIXTURES = (qapp, no_blocking_dialogs)
-CLEAN_ONLY = "Converting a column that holds values that cannot be converted is not available for store tables yet."
+CLEAN_ONLY = "Converting a column that holds values in an unusual form is not available for store tables yet."
 TIME_PART_CELLS = [
     "2026-01-05 10:00",
     "2026-01-05 10:00:00",
@@ -66,12 +67,19 @@ def _refused_in_the_job(controller: StudioController, sid: str, column: str, typ
     assert "derived" not in record(controller)
 
 
+STATUS_WITH_NULLS = "Changed the type of 'day' to date; values that could not be converted are now empty; {rows} left."
+
+
 @pytest.mark.parametrize("cell", TIME_PART_CELLS)
-def test_a_date_convert_of_a_time_part_form_is_refused_by_the_gate_and_writes_nothing(tmp_path: Path, cell: str) -> None:
+def test_a_date_convert_of_a_time_part_form_writes_null_with_the_status_suffix(tmp_path: Path, cell: str) -> None:
+    # Plan 13.11 (option B): the engine's error cell is written as NULL; the gate no longer refuses it.
     controller, sid = _make(tmp_path, _rows([cell]))
     try:
-        _refused_in_the_job(controller, sid, "day", "date", CLEAN_ONLY)
-        assert controller._active_store_candidate.model_types["day"] != "date"
+        assert convert(controller, sid, "day", "date") is True, controller.statusMessage
+        assert controller.statusMessage == STATUS_WITH_NULLS.format(rows="1 row")
+        assert table_rows(controller) == [["r0", None, "2026-01-05"]]
+        assert controller._active_store_candidate.model_types["day"] == "date"
+        assert record(controller)["derived"]["steps"] == [_step("day", "date")]
     finally:
         controller._close_project_store()
 
@@ -82,36 +90,42 @@ def test_a_date_only_column_converts_and_equals_the_engine(tmp_path: Path) -> No
     try:
         assert convert(controller, sid, "day", "date") is True, controller.statusMessage
         assert store_cells(controller) == engine_text_rows(rows, [_step("day", "date")], HEADERS)
+        assert controller.statusMessage == "Changed the type of 'day' to date; 4 rows left."
         assert record(controller)["derived"]["steps"] == [_step("day", "date")]
     finally:
         controller._close_project_store()
 
 
 @pytest.mark.parametrize("cell", TIME_PART_CELLS)
-def test_a_mixed_column_with_one_time_part_cell_is_refused_and_writes_nothing(tmp_path: Path, cell: str) -> None:
+def test_a_mixed_column_with_one_time_part_cell_keeps_the_other_cells_and_writes_one_null(tmp_path: Path, cell: str) -> None:
     controller, sid = _make(tmp_path, _rows(["2026-01-05", cell, "2026-01-07"]))
     try:
-        _refused_in_the_job(controller, sid, "day", "date", CLEAN_ONLY)
+        assert convert(controller, sid, "day", "date") is True, controller.statusMessage
+        assert table_rows(controller) == [["r0", "2026-01-05", "2026-01-05"], ["r1", None, "2026-01-05"],
+                                          ["r2", "2026-01-07", "2026-01-05"]]
+        assert controller.statusMessage == STATUS_WITH_NULLS.format(rows="3 rows")
     finally:
         controller._close_project_store()
 
 
-def test_after_the_refusal_a_clean_date_column_converts(tmp_path: Path) -> None:
+def test_after_an_unconvertible_cell_a_clean_date_column_converts_without_the_suffix(tmp_path: Path) -> None:
     rows = _rows(["2026-01-05 10:00:00", "2026-01-06"], ["2026-01-05", "2026-01-06"])
     controller, sid = _make(tmp_path, rows)
     try:
-        _refused_in_the_job(controller, sid, "day", "date", CLEAN_ONLY)
+        assert convert(controller, sid, "day", "date") is True, controller.statusMessage
         assert convert(controller, sid, "clean", "date") is True, controller.statusMessage
-        assert store_cells(controller) == engine_text_rows(rows, [_step("clean", "date")], HEADERS)
-        assert record(controller)["derived"]["steps"] == [_step("clean", "date")]
+        assert controller.statusMessage == "Changed the type of 'clean' to date; 2 rows left."
+        assert record(controller)["derived"]["steps"] == [_step("day", "date"), _step("clean", "date")]
     finally:
         controller._close_project_store()
 
 
-def test_the_one_digit_month_control_is_refused_by_the_clean_only_gate_and_writes_nothing(tmp_path: Path) -> None:
+def test_the_one_digit_month_control_writes_null_with_the_status_suffix(tmp_path: Path) -> None:
     controller, sid = _make(tmp_path, _rows(["2026-1-5 10:00"]))
     try:
-        _refused_in_the_job(controller, sid, "day", "date", CLEAN_ONLY)
+        assert convert(controller, sid, "day", "date") is True, controller.statusMessage
+        assert table_rows(controller) == [["r0", None, "2026-01-05"]]
+        assert controller.statusMessage == STATUS_WITH_NULLS.format(rows="1 row")
     finally:
         controller._close_project_store()
 

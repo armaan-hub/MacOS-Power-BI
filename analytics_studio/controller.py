@@ -11230,6 +11230,8 @@ class StudioController(QObject):
             plan = self._plan_store_step(
                 plan_step, previous_table, headers, step, row_count=store.row_count(previous_table)
             )
+            # Plan 13.11 (option B): True when a convert turned at least one cell that cannot be converted into NULL.
+            lost_cells = False
             if isinstance(plan, PlanNeedsFacts):
                 # A numeric or date filter, or a sort: read the facts of the PREVIOUS table (immutable, the table the
                 # new one is built from, under this job's lease), then plan again. Facts are never stored in the step.
@@ -11247,6 +11249,7 @@ class StudioController(QObject):
                     gate = self._convert_clean_only_refusal(facts)
                     if gate:
                         raise StoreError(gate)
+                    lost_cells = facts.fails > 0
             if isinstance(plan, PlanRefusal):
                 # Reaches the user through the failed signal (the status line); no table exists yet.
                 raise StoreError(plan.reason)
@@ -11288,6 +11291,7 @@ class StudioController(QObject):
                 "model_types": model_types,
                 "row_count": row_count,
                 "stats": stats,
+                "lost_cells": lost_cells,
             }
 
         job = StoreJob(project_store, fn, title=texts["title"])
@@ -11448,15 +11452,13 @@ class StudioController(QObject):
 
     @staticmethod
     def _convert_clean_only_refusal(facts: Any) -> str:
-        """The refusal text of a convert whose facts show any cell that would become an error cell, a cell already in
-        error, an unusual form or a run over the cap, or "" when every cell converts cleanly. Blank and null cells
-        are not refused: they convert to SQL NULL (slice G1b). The later slice that writes error cells removes the
-        rest of this check."""
+        """The refusal text of a convert whose facts show a cell already in error, an unusual form or a run over the
+        cap, or "" when the convert can run. Blank, null and unconvertible cells are not refused: they all become SQL
+        NULL (slice G1b; plan 13.11, option B)."""
         from analytics_studio.store import pq_plan
 
         if (
-            facts.fails > 0
-            or facts.already_error > 0
+            facts.already_error > 0
             or facts.unusual > 0
             or facts.capped
         ):
@@ -11783,6 +11785,8 @@ class StudioController(QObject):
             step_text = f"Sorted rows by {column!r} {way}"
         elif kind == "convert_type":
             step_text = f"Changed the type of {column!r} to {result['step']['type']}"
+            if result.get("lost_cells"):
+                step_text += "; values that could not be converted are now empty"
         elif kind == "remove_duplicates":
             step_text = f"Removed {self._counted(old_candidate.row_count - result['row_count'], 'duplicate row')}"
         elif kind == "remove_blank_rows":

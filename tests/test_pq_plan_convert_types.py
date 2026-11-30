@@ -14,7 +14,7 @@ import pytest
 
 from analytics_studio import transformations
 from analytics_studio.file_import import ImportCandidate
-from analytics_studio.power_query_values import cell_to_text
+from analytics_studio.power_query_values import PowerQueryCellError, cell_to_text
 from analytics_studio.store import DuckStore, pq_facts, pq_plan
 from analytics_studio.transformations import apply_transformations
 from tools.pq_plan_diff import read_convert_facts, read_date_facts, read_numeric_facts
@@ -58,10 +58,14 @@ def run(store: DuckStore, headers: list[str], step: dict[str, Any], cells_table:
 
 
 def engine_cells(headers: list[str], cells: list[Any], step: dict[str, Any], other: str = "id") -> list[str | None]:
-    """The engine's cells as text; a null cell of the engine (slice F2-2) is None, the store's real NULL."""
+    """The engine's cells as text; a null cell of the engine (slice F2-2) is None, the store's real NULL. An engine
+    error cell is None too (plan 13.11, option B: the store writes NULL for it)."""
     rows = [{"id": f"r{i}", headers[1]: c if c is not None else ""} for i, c in enumerate(cells)]
     res = apply_transformations(ImportCandidate("csv", list(headers), rows, {}, []), [copy.deepcopy(step)])
-    return [None if r[step["column"]] is None else cell_to_text(r[step["column"]]) for r in res.rows]
+    return [
+        None if r[step["column"]] is None or isinstance(r[step["column"]], PowerQueryCellError)
+        else cell_to_text(r[step["column"]]) for r in res.rows
+    ]
 
 
 # --- the pre-check and the order of the rules ------------------------------------------------------------------------
@@ -199,7 +203,7 @@ def test_an_aware_datetime_is_an_unusual_form_so_no_zone_shift_can_happen(tmp_pa
     if type_name == "date":
         # Slice F2-2: the engine fails a DATE convert of text with a time part, so the cell is the engine's error cell.
         assert res == engine_cells(headers, ["2026-01-05", cell], convert("v", "date"))
-        assert res[1].startswith("Error: Cannot convert value")
+        assert res[1] is None
         return
     assert type(res) is pq_plan.PlanRefusal and res.reason == pq_plan.CONVERT_UNUSUAL_TEXT
     assert res.expected_error is None
@@ -258,9 +262,9 @@ def test_an_error_cell_has_the_engines_exact_text_with_the_row_number(tmp_path, 
     store, headers = make_store(tmp_path, cells)
     got = run(store, headers, convert("v", type_name))
     assert got == engine_cells(headers, cells, convert("v", type_name))
-    assert got[0] == f"Error: Cannot convert value {bad[0]!r} in row 1 of column 'v' to {type_name}."
+    assert got[0] is None  # plan 13.11: the engine's error cell is a NULL in the store
     assert got[-1] is None
-    assert sum(g is not None and g.startswith("Error: Cannot convert value") for g in got) == len(bad)
+    assert sum(g is None for g in got) == len(bad) + 1  # the bad cells and the one blank cell
 
 
 @pytest.mark.parametrize("type_name", TYPES)
@@ -270,24 +274,23 @@ def test_an_all_error_column_and_an_all_empty_column_and_an_empty_table_convert(
         got = run(store, headers, convert("v", type_name))
         assert got == engine_cells(headers, cells, convert("v", type_name)), name
         assert len(got) == len(cells)
-        # blank and space-only cells are null cells (slice F2-2); the others are the engine's error cells
-        assert all(g is None or g.startswith("Error: Cannot convert value") for g in got)
+        # blank and space-only cells are null cells (slice F2-2); the others are the engine's error cells (NULL here)
+        assert all(g is None for g in got)
         assert all(g is None for g, c in zip(got, cells) if c in ("", " "))
 
 
-def test_the_error_text_names_the_column_as_the_engine_writes_it(tmp_path):
+def test_an_unconvertible_cell_is_null_whatever_the_column_name(tmp_path):
     for column in ("a b", 'q"q', "Zebra", "x" * 120, "9"):
         store, headers = make_store(tmp_path / column[:5], ["oops", "true"], column=column)
         got = run(store, headers, convert(column, "boolean"))
         assert got == engine_cells(headers, ["oops", "true"], convert(column, "boolean")), column
-        assert got[0] == f"Error: Cannot convert value 'oops' in row 1 of column {column!r} to boolean."
+        assert got == [None, "TRUE"], column
 
 
 @pytest.mark.parametrize("column", ["it's", "é", "back\\slash", "x" * 121, "日本"])
-def test_a_column_name_the_error_text_cannot_copy_refuses_only_when_an_error_cell_exists(tmp_path, column):
+def test_a_column_name_the_error_text_cannot_copy_converts_with_null_for_the_bad_cell(tmp_path, column):
     store, headers = make_store(tmp_path / "bad", ["true", "oops"], column=column)
-    res = run(store, headers, convert(column, "boolean"))
-    assert type(res) is pq_plan.PlanRefusal and res.reason == pq_plan.CONVERT_ERROR_CELL_TEXT
+    assert run(store, headers, convert(column, "boolean")) == ["TRUE", None]
     store2, headers2 = make_store(tmp_path / "clean", ["true", "false"], column=column)
     assert run(store2, headers2, convert(column, "boolean")) == ["TRUE", "FALSE"]
     # Slice F2-2: a blank cell is a real NULL, not an error cell, so this column converts with no refusal.
@@ -296,14 +299,10 @@ def test_a_column_name_the_error_text_cannot_copy_refuses_only_when_an_error_cel
 
 
 @pytest.mark.parametrize("cell", ["naïve", "it's", "a\\b", "x" * 121, "日本", "tab\there", "line\nbreak"])
-def test_an_error_cell_the_store_cannot_write_exactly_is_a_named_refusal(tmp_path, cell):
+def test_an_error_cell_the_store_cannot_write_exactly_is_null(tmp_path, cell):
     assert not transformations._convert_value("true", "boolean", 1, "v") is None
     store, headers = make_store(tmp_path, ["true", cell])
-    res = run(store, headers, convert("v", "boolean"))
-    assert type(res) is pq_plan.PlanRefusal and res.expected_error is None
-    assert res.reason == pq_plan.CONVERT_ERROR_CELL_TEXT
-    assert res.reason == ("The column holds values that cannot be converted, and the store cannot write the error cell "
-                          "for them exactly yet.")
+    assert run(store, headers, convert("v", "boolean")) == ["TRUE", None]
 
 
 def test_a_cell_of_120_plain_characters_is_written_exactly_and_121_is_refused(tmp_path):
@@ -311,7 +310,7 @@ def test_a_cell_of_120_plain_characters_is_written_exactly_and_121_is_refused(tm
     got = run(store, headers, convert("v", "boolean"))
     assert got == engine_cells(headers, ["x" * 120, "true"], convert("v", "boolean"))
     store2, headers2 = make_store(tmp_path / "b", ["x" * 121, "true"])
-    assert run(store2, headers2, convert("v", "boolean")).reason == pq_plan.CONVERT_ERROR_CELL_TEXT
+    assert run(store2, headers2, convert("v", "boolean")) == [None, "TRUE"]
 
 
 def test_a_double_quote_and_other_punctuation_in_a_cell_are_written_exactly(tmp_path):
@@ -344,7 +343,10 @@ def test_the_row_number_is_the_position_in_the_step_input_after_a_sort_and_after
                 ImportCandidate("csv", list(headers), [dict(r) for r in source_rows], {}, []),
                 [copy.deepcopy(pre), convert("v", type_name)],
             )
-            assert got == [None if r["v"] is None else cell_to_text(r["v"]) for r in one_call.rows], (pre, type_name)
+            assert got == [
+                None if r["v"] is None or isinstance(r["v"], PowerQueryCellError) else cell_to_text(r["v"])
+                for r in one_call.rows
+            ], (pre, type_name)
         store.drop_table(d1)
 
 
@@ -359,7 +361,7 @@ def test_the_ids_and_every_other_column_pass_through_unchanged_in_the_same_order
     rows = store.execute('SELECT "a", "v", "z", "__rn" FROM "o" ORDER BY "__rn"')
     assert rows == [
         ("1", "TRUE", "p", 0),
-        ("2", "Error: Cannot convert value 'x' in row 2 of column 'v' to boolean.", "q", 1),
+        ("2", None, "q", 1),
         ("3", None, "r", 2),  # Slice F2-2: a blank cell is a real NULL
     ]
 
@@ -373,7 +375,7 @@ def test_a_null_cell_stays_null(tmp_path):
     store.create_table_as_select("o", res.select_sql, expected_headers=res.out_headers)
     got = [r[0] for r in store.execute('SELECT "v" FROM "o" ORDER BY "__rn"')]
     assert got[0] is None and got[1] == "TRUE"
-    assert got[2] == "Error: Cannot convert value 'x' in row 3 of column 'v' to boolean."
+    assert got[2] is None  # plan 13.11: the error cell of 'x' is a NULL
 
 
 # --- the SQL itself --------------------------------------------------------------------------------------------------
@@ -480,7 +482,7 @@ def test_the_order_of_the_refusals_is_error_text_then_cap_then_unusual_then_erro
     everything["capped"] = False
     assert pq_plan.plan_step("t", ["id", "v"], convert("v", "date"), facts=_facts(**everything)).reason == pq_plan.CONVERT_UNUSUAL_TEXT
     everything["unusual"] = 0
-    assert pq_plan.plan_step("t", ["id", "v"], convert("v", "date"), facts=_facts(**everything)).reason == pq_plan.CONVERT_ERROR_CELL_TEXT
+    assert isinstance(pq_plan.plan_step("t", ["id", "v"], convert("v", "date"), facts=_facts(**everything)), pq_plan.PlanSql)
 
 
 def test_a_real_table_with_an_error_text_cell_is_refused_even_beside_clean_cells(tmp_path):
@@ -512,7 +514,10 @@ def test_every_planned_type_is_a_type_the_engine_converts_to_and_not_text_or_tim
 
 def test_the_error_prefix_is_what_the_engine_writes():
     assert transformations.PowerQueryCellError is not None
-    text = engine_cells(["id", "v"], ["x"], convert("v", "date"))[0]
+    engine = apply_transformations(
+        ImportCandidate("csv", ["id", "v"], [{"id": "r0", "v": "x"}], {}, []), [copy.deepcopy(convert("v", "date"))]
+    )
+    text = str(engine.rows[0]["v"])
     assert text.startswith(pq_plan.CONVERT_ERROR_PREFIX)
     assert pq_plan.CONVERT_ERROR_MAX_CELL == transformations.MAX_CONVERSION_DIAGNOSTIC_VALUE_CHARS == 120
 

@@ -17,7 +17,7 @@ import pytest
 
 from analytics_studio import transformations
 from analytics_studio.file_import import ImportCandidate
-from analytics_studio.power_query_values import cell_to_text
+from analytics_studio.power_query_values import PowerQueryCellError, cell_to_text
 from analytics_studio.store import DuckStore, pq_facts, pq_plan
 from analytics_studio.transformations import apply_transformations
 
@@ -83,12 +83,20 @@ def _convert(store: DuckStore, target: str) -> Any:
 
 
 def _engine(cells: list[Any], target: str) -> list[Any]:
-    """The engine's one call on the same cells: its converted values (None for a null cell, error text otherwise).
-    A None input cell is given to the engine as the empty text, as the other convert tests do."""
+    """The engine's one call on the same cells: its converted values (None for a null cell and for an error cell,
+    plan 13.11: the store writes NULL for both). A None input cell is given to the engine as the empty text, as the
+    other convert tests do."""
     rows = [{"id": f"r{i}", "v": "" if c is None else c} for i, c in enumerate(cells)]
     step = {"op": "convert_type", "column": "v", "type": target}
     result = apply_transformations(ImportCandidate("csv", ["id", "v"], rows, {}, []), [step])
-    return [row["v"] for row in result.rows]
+    return [None if isinstance(row["v"], PowerQueryCellError) else row["v"] for row in result.rows]
+
+
+def _engine_is_error(cell: str, target: str) -> bool:
+    rows = [{"id": "r0", "v": cell}]
+    step = {"op": "convert_type", "column": "v", "type": target}
+    result = apply_transformations(ImportCandidate("csv", ["id", "v"], rows, {}, []), [step])
+    return isinstance(result.rows[0]["v"], PowerQueryCellError)
 
 
 def _assert_same_as_engine(store_cells: list[Any], engine_cells: list[Any]) -> None:
@@ -125,24 +133,28 @@ def test_error_cells_of_the_null_look_alikes_match_the_engine_text(tmp_path, tar
     out = _convert(store, target)
     assert not isinstance(out, pq_plan.PlanRefusal), out
     _assert_same_as_engine(out, _engine(cells, target))
-    assert all(c is not None and c.startswith("Error: Cannot convert value") for c in out[:-1])
+    assert all(c is None for c in out[:-1])  # the engine's error cells are real NULLs in the store
 
 
 @pytest.mark.parametrize("target", TYPES)
-def test_error_cells_the_store_cannot_write_exactly_are_refused_by_name(tmp_path, target):
-    store = _store(tmp_path, list(ERROR_NOT_PLAIN) + [SAFE[target]])
-    res = _convert(store, target)
-    assert type(res) is pq_plan.PlanRefusal and res.reason == pq_plan.CONVERT_ERROR_CELL_TEXT
+def test_error_cells_the_store_cannot_write_exactly_are_null(tmp_path, target):
+    cells = list(ERROR_NOT_PLAIN) + [SAFE[target]]
+    store = _store(tmp_path, cells)
+    out = _convert(store, target)
+    assert not isinstance(out, pq_plan.PlanRefusal), out
+    _assert_same_as_engine(out, _engine(cells, target))
+    assert all(c is None for c in out[:-1])
 
 
 @pytest.mark.parametrize("target", [t for t in TYPES if t not in NUMBER_TYPES])
-def test_whitespace_only_text_is_an_error_for_boolean_date_and_datetime(tmp_path, target):
+def test_whitespace_only_text_is_an_error_cell_that_is_null_for_boolean_date_and_datetime(tmp_path, target):
     # The measured whitespace set is null only for whole and decimal numbers. For the other three the engine gives an
     # error cell, and this text (not plain ASCII) is refused by name by the store.
-    assert all(cell_to_text(_engine([c], target)[0]).startswith("Error: ") for c in NULL_FOR_NUMBERS)
+    assert all(_engine_is_error(c, target) for c in NULL_FOR_NUMBERS)
     store = _store(tmp_path, ["　", SAFE[target]])
-    res = _convert(store, target)
-    assert type(res) is pq_plan.PlanRefusal and res.reason == pq_plan.CONVERT_ERROR_CELL_TEXT
+    out = _convert(store, target)
+    assert not isinstance(out, pq_plan.PlanRefusal), out
+    assert out[0] is None and out[1] is not None
 
 
 @pytest.mark.parametrize("target", TYPES)

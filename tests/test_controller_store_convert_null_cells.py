@@ -89,6 +89,11 @@ def _engine_raw(rows: list[list[Any]], steps: list[dict[str, Any]]) -> list[list
     return [[None if row.get(h) is None else cell_to_text(row.get(h)) for h in result.headers] for row in result.rows]
 
 
+def _engine_raw_with_nulls(rows: list[list[Any]], steps: list[dict[str, Any]]) -> list[list[str | None]]:
+    """_engine_raw with the engine's error cells as None (plan 13.11: the store writes NULL for them)."""
+    return [[None if isinstance(c, str) and c.startswith("Error: ") else c for c in row] for row in _engine_raw(rows, steps)]
+
+
 def _store_raw(controller: StudioController) -> list[list[str | None]]:
     """The store table with its SQL NULL kept as None."""
     return [[None if v is None else str(v) for v in row] for row in table_rows(controller)]
@@ -280,29 +285,29 @@ def _bad_cases() -> list[tuple[str, str]]:
 
 
 @pytest.mark.parametrize("type_name,bad_cell", _bad_cases(), ids=lambda v: repr(v))
-def test_a_blank_cell_with_an_error_cell_is_refused_with_the_gate_sentence_and_a_clean_column_still_converts(
+def test_a_blank_cell_with_an_error_cell_converts_the_error_cell_to_null_and_a_clean_column_still_converts(
     tmp_path: Path, type_name: str, bad_cell: str
 ) -> None:
+    # Plan 13.11 (option B): the engine's error cell is written as NULL, so the convert runs and the status says so.
     values = _values(type_name, [bad_cell])
     controller, sid = _make(tmp_path, values)
     try:
         kind, rows = engine_text(_rows(values), [_step("v", type_name)], HEADERS)
-        assert kind == "ok", "the engine writes an error cell, so a named refusal is allowed"
+        assert kind == "ok"
         assert any(row[1].startswith("Error: ") for row in rows)
-        before = snapshot(controller)
-        undo_before = dict(controller._store_undo)
-        assert controller.convertStoreColumnType(sid, "v", type_name) is True
-        wait_for_job(controller)
-        # A tab-only cell in boolean, date or datetime is refused by the plan by name (the sentence of the plan's error
-        # cell rule, locked in tests/test_pq_store_null_cells.py); the other error cells hit the gate sentence.
-        expected = pq_plan.CONVERT_ERROR_CELL_TEXT if bad_cell == TAB else BAD_VALUES
-        assert controller.statusMessage == expected, controller.statusMessage
-        assert_unchanged(controller, before)
-        assert controller._store_undo == undo_before
-        assert "derived" not in record(controller)
+        assert convert(controller, sid, "v", type_name) is True, controller.statusMessage
+        assert controller.statusMessage.startswith(
+            f"Changed the type of 'v' to {type_name}; values that could not be converted are now empty; "
+        ), controller.statusMessage
+        assert _store_raw(controller) == _engine_raw_with_nulls(_rows(values), [_step("v", type_name)])
+        assert record(controller)["derived"]["steps"] == [_step("v", type_name)]
         assert convert(controller, sid, "clean", "date") is True, controller.statusMessage
-        assert _store_raw(controller) == _engine_raw(_rows(values), [_step("clean", "date")])
-        assert record(controller)["derived"]["steps"] == [_step("clean", "date")]
+        assert controller.statusMessage.startswith("Changed the type of 'clean' to date; ")
+        assert "could not be converted" not in controller.statusMessage
+        assert _store_raw(controller) == _engine_raw_with_nulls(
+            _rows(values), [_step("v", type_name), _step("clean", "date")]
+        )
+        assert record(controller)["derived"]["steps"] == [_step("v", type_name), _step("clean", "date")]
     finally:
         controller._close_project_store()
 

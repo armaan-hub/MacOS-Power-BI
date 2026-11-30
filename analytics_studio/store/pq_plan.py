@@ -131,6 +131,8 @@ CONVERT_TYPE_TEXT = "text"
 # Slice E2b-2a: the five types whose conversion rewrites the cells (and writes the engine's error cells).
 CONVERT_PLANNED_TYPES = ("date", "datetime", "whole_number", "decimal_number", "boolean")
 CONVERT_UNUSUAL_TEXT = "The column holds values in a form the store cannot convert exactly yet."
+# Slice 3a option B (plan 13.11): the plan no longer refuses by this text; the store writes NULL for such cells. Kept
+# because the proof tools (tools/pq_plan_diff.py, tools/pq_store_diff.py) and their tests still name it (B1-2).
 CONVERT_ERROR_CELL_TEXT = (
     "The column holds values that cannot be converted, and the store cannot write the error cell for them exactly yet."
 )
@@ -147,9 +149,7 @@ CONVERT_DATE_TIME_PART_TEXT = (
 CONVERT_ALREADY_CONVERTED_TEXT = (
     "The column was already converted; converting it again is not available for store tables yet."
 )
-CONVERT_BLANK_OR_BAD_TEXT = (
-    "Converting a column that holds values that cannot be converted is not available for store tables yet."
-)
+CONVERT_BLANK_OR_BAD_TEXT = "Converting a column that holds values in an unusual form is not available for store tables yet."
 DEDUPE_CONVERTED_DECIMAL_TEXT = (
     "Removing duplicates on a converted decimal column is not available for store tables yet."
 )
@@ -852,11 +852,11 @@ def _plan_convert_type(
     type, an unknown type), the column limit, the column, the store header refusals, then the type.
 
     * text keeps every cell as it is (the engine's text conversion is the identity on a text cell): a plain row select;
-    * date, datetime, whole_number, decimal_number, boolean rewrite the cells and turn every cell that cannot be
-      converted into the engine's error cell (a blank or null cell becomes a real NULL, slice F2-2). They need the facts of the column
+    * date, datetime, whole_number, decimal_number, boolean rewrite the cells: a blank, null or unconvertible cell
+      becomes a real NULL (plan 13.11, option B: no error text is written). They need the facts of the column
       (``PlanNeedsFacts`` of kind "convert_column" first). The plan cannot see the step log, so it does not know
       whether the column was converted before (the controller will check that); it does refuse a column that holds
-      the engine's error cell texts;
+      the engine's error cell texts (``already_error``), a column in unusual forms, and a column over the run cap;
     * every other type (time, any, number) is a named refusal (the engine succeeds on them).
     """
     from analytics_studio import transformations as engine
@@ -899,19 +899,13 @@ def _plan_convert_type(
         return PlanRefusal(CONVERT_RUN_CAP_TEXT)
     if facts.unusual > 0:
         return PlanRefusal(CONVERT_UNUSUAL_TEXT)
-    # Slice F2-2: blank and null cells are real NULLs now, not error cells; only the engine's failing cells are errors.
-    has_error_cells = facts.fails > 0
-    if facts.inexact > 0 or (has_error_cells and not convert_error_cell_writable(column)):
-        return PlanRefusal(CONVERT_ERROR_CELL_TEXT)
+    # Option B (plan 13.11): the store never writes error text. Blank and null cells are NULL, and so is every cell
+    # that cannot be converted (Power BI's model and the small table show those cells as blank).
     column_q = quote_identifier(column)
-    error_text = (
-        f"'{CONVERT_ERROR_PREFIX} ''' || {column_q} || ''' in row ' || CAST(\"__rn\" + 1 AS VARCHAR) "
-        f"|| ' of column ' || {_text_literal(repr(column)) or "''"} || ' to {target}.'"
-    )
     converted = (
         f"CASE WHEN {column_q} IS NULL OR {convert_null_sql(target, column_q)} THEN NULL "
         f"WHEN {convert_safe_sql(target, column_q)} THEN {_convert_value_sql(target, column_q)} "
-        f"ELSE {error_text} END AS {column_q}"
+        f"ELSE NULL END AS {column_q}"
     )
     items = [converted if h == column else quote_identifier(h) for h in hdrs]
     sql = f'SELECT {", ".join(items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
