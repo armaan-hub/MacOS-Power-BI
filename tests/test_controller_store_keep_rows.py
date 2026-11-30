@@ -357,7 +357,7 @@ def test_the_saved_file_with_every_new_op_passes_the_validator(tmp_path: Path) -
         project_path = tmp_path / "p.npa"
         assert controller._save_to(project_path) is True
         saved = json.loads(project_path.read_text(encoding="utf-8"))
-        assert saved["format_version"] == 92
+        assert saved["format_version"] == 93
         steps = saved["data_sources"][0]["store"]["derived"]["steps"]
         assert [s["op"] for s in steps] == ["keep_columns", "keep_top_rows", "remove_top_rows"]
         validate_project(json.loads(json.dumps(saved)))

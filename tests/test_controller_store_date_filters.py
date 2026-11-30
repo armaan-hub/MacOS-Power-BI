@@ -307,7 +307,7 @@ def test_a_date_filter_survives_save_close_reopen_and_is_not_replayed(tmp_path: 
         project_path = tmp_path / "p.npa"
         assert controller._save_to(project_path) is True
         saved = json.loads(project_path.read_text(encoding="utf-8"))
-        assert saved["format_version"] == 92
+        assert saved["format_version"] == 93
         assert saved["data_sources"][0]["store"]["derived"]["steps"] == [filter_step(column, operator, value)]
         loaded, recovered = load_project(project_path)
         assert recovered is False and validate_project(loaded)

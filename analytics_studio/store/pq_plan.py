@@ -136,6 +136,20 @@ CONVERT_ERROR_CELL_TEXT = (
 )
 CONVERT_RUN_CAP_TEXT = "The column holds too many values in unusual forms for the store to check yet."
 CONVERT_AGAIN_TEXT = "The column already holds conversion error cells; the store cannot convert it again exactly yet."
+# Slice E2b-2b-2 (controller): refusals that depend on the step log or on the facts, each written once.
+CONVERT_ALREADY_CONVERTED_TEXT = (
+    "The column was already converted; converting it again is not available for store tables yet."
+)
+CONVERT_BLANK_OR_BAD_TEXT = (
+    "Converting a column that holds blank or unconvertible values is not available for store tables yet."
+)
+DEDUPE_CONVERTED_DECIMAL_TEXT = (
+    "Removing duplicates on a converted decimal column is not available for store tables yet."
+)
+NUMERIC_FILTER_CONVERTED_TEXT = (
+    "A number comparison on a converted date, date and time or true/false column is not available for store "
+    "tables yet; the engine would report an error for it."
+)
 # The start of every error cell text the engine writes ("Error: Cannot convert value 'x' in row 3 of column 'c' to date.").
 CONVERT_ERROR_PREFIX = "Error: Cannot convert value"
 # The engine writes at most this many characters of a cell into the error text (longer cells are cut and get "…").

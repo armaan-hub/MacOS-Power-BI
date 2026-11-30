@@ -43,8 +43,8 @@ def _refused_step(step: dict[str, Any], fragment: str) -> None:
 
 
 def test_the_project_format_is_90() -> None:
-    assert FORMAT_VERSION == 92
-    assert new_project()["format_version"] == 92
+    assert FORMAT_VERSION == 93
+    assert new_project()["format_version"] == 93
 
 
 @pytest.mark.parametrize("direction", ["asc", "desc"])
@@ -131,7 +131,7 @@ def test_a_v89_project_walks_to_v90_with_only_the_version_changed() -> None:
     document = _document(_store(_derived()), version=89)
     before = copy.deepcopy(document)
     migrated = _accepted(document)
-    assert migrated["format_version"] == 92
+    assert migrated["format_version"] == 93
     expected = copy.deepcopy(before)
     expected["format_version"] = 90
     assert migrated == _accepted(expected)
@@ -140,7 +140,7 @@ def test_a_v89_project_walks_to_v90_with_only_the_version_changed() -> None:
 
 def test_a_v88_project_walks_all_the_way_to_v90() -> None:
     migrated = _accepted(_document(_store(_derived()), version=88))
-    assert migrated["format_version"] == 92
+    assert migrated["format_version"] == 93
 
 
 def test_a_project_saved_by_this_build_with_sort_steps_reopens_in_this_build(tmp_path) -> None:
@@ -148,7 +148,7 @@ def test_a_project_saved_by_this_build_with_sort_steps_reopens_in_this_build(tmp
     path = tmp_path / "sorted.aproj"
     save_project(path, _with(steps))
     on_disk = json.loads(path.read_text(encoding="utf-8"))
-    assert on_disk["format_version"] == 92
+    assert on_disk["format_version"] == 93
     loaded, recovered = load_project(path)
     assert recovered is False
     assert loaded["data_sources"][0]["store"]["derived"]["steps"] == steps
@@ -160,7 +160,7 @@ def test_a_build_at_format_89_refuses_the_file_and_never_falls_back_to_the_backu
     save_project(path, _with(steps))
     save_project(path, _with(steps))  # the second save leaves a good .bak copy
     assert (tmp_path / "sorted.aproj.bak").is_file()
-    assert json.loads((tmp_path / "sorted.aproj.bak").read_text(encoding="utf-8"))["format_version"] == 92
+    assert json.loads((tmp_path / "sorted.aproj.bak").read_text(encoding="utf-8"))["format_version"] == 93
     monkeypatch.setattr(project_module, "FORMAT_VERSION", 89)  # the build before this slice
     try:
         load_project(path)

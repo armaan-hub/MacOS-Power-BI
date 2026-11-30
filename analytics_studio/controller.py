@@ -10652,6 +10652,15 @@ class StudioController(QObject):
 
         return shutil.disk_usage(directory).free
 
+    @staticmethod
+    def _store_converted_columns(store_record: dict[str, Any]) -> dict[str, str]:
+        """The columns that hold converted cells, from the step log of ``store_record`` (an absent or malformed log
+        gives an empty answer; a reload clears the log, so a reloaded table has none)."""
+        from analytics_studio.store.derived_state import converted_columns
+
+        derived = store_record.get("derived")
+        return converted_columns(derived.get("steps")) if isinstance(derived, dict) else {}
+
     def _store_step_refusal(
         self,
         kind: str,
@@ -10669,6 +10678,7 @@ class StudioController(QObject):
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str]:
         """Return (source record, step, "") when the command may start, else (None, None, the refusal text)."""
         from analytics_studio.project import STORE_DERIVED_MAX_STEPS
+        from analytics_studio.store import pq_plan
         from analytics_studio.store.derived_state import blocking_references
         from analytics_studio.store.pq_plan import PlanNeedsFacts, PlanRefusal, plan_step
 
@@ -10740,15 +10750,25 @@ class StudioController(QObject):
             refused = plan_step(str(store_record["table"]), headers, step)
             if isinstance(refused, PlanRefusal):
                 return None, None, refused.reason
+            if kind == "remove_duplicates":
+                # Decimal spellings ("1.5" and "1.50") are one value for the engine and two texts for the store, so a
+                # key that holds a converted decimal column is refused by name (the no-list form keys on every column).
+                tracked = self._store_converted_columns(store_record)
+                key = step.get("columns") or headers
+                if any(tracked.get(name) == "decimal_number" for name in key):
+                    return None, None, pq_plan.DEDUPE_CONVERTED_DECIMAL_TEXT
             removed_columns = []
         elif kind == "convert_type":
             # The plan runs first, even for a column that is not there: the engine's own step texts (a missing column,
             # an empty name, a bad type) are the answer, then the named refusal of a type the store cannot convert to.
             step = {"op": "convert_type", "column": column, "type": str(type_name if type_name is not None else "")}
             refused = plan_step(str(store_record["table"]), headers, step)
-            if isinstance(refused, PlanRefusal):
+            # The five types answer "needs facts" (a PlanRefusal subclass): no refusal here, the job reads the facts.
+            if not isinstance(refused, PlanNeedsFacts) and isinstance(refused, PlanRefusal):
                 return None, None, refused.reason
-            if str(candidate.model_types.get(column, "text")) == "text":
+            if column in self._store_converted_columns(store_record):
+                return None, None, pq_plan.CONVERT_ALREADY_CONVERTED_TEXT
+            if step["type"] == "text" and str(candidate.model_types.get(column, "text")) == "text":
                 return None, None, self._ALREADY_TEXT_TEXT.format(column=column)
             removed_columns = []
         elif column not in headers:
@@ -10773,6 +10793,12 @@ class StudioController(QObject):
             # the facts and plans again. The subclass test must come BEFORE the refusal test.
             if not isinstance(refused, PlanNeedsFacts) and isinstance(refused, PlanRefusal):
                 return None, None, refused.reason
+            if kind == "filter_rows" and operator in pq_plan.NUMERIC_FILTER_OPERATORS:
+                # The engine raises for a number comparison on a converted date, datetime or true/false column (its text
+                # names the typed Python value); the store would read the cell text, so the step is refused by name.
+                tracked_type = self._store_converted_columns(store_record).get(column)
+                if tracked_type in ("date", "datetime", "boolean"):
+                    return None, None, pq_plan.NUMERIC_FILTER_CONVERTED_TEXT
             removed_columns = []
         elif kind == "remove_column":
             if len(headers) == 1:
@@ -11212,9 +11238,15 @@ class StudioController(QObject):
                     facts = self._read_date_facts(store, cancel, plan)
                 elif plan.kind == "numeric_column":
                     facts = self._read_numeric_facts(store, cancel, plan)
+                elif plan.kind == "convert_column":
+                    facts = self._read_convert_facts(store, cancel, plan)
                 else:
                     raise StoreError(f"The store does not know the column facts {plan.kind!r}. The table was not changed.")
                 plan = plan_step(previous_table, headers, step, facts=facts)
+                if not isinstance(plan, PlanRefusal) and step["op"] == "convert_type":
+                    gate = self._convert_clean_only_refusal(facts)
+                    if gate:
+                        raise StoreError(gate)
             if isinstance(plan, PlanRefusal):
                 # Reaches the user through the failed signal (the status line); no table exists yet.
                 raise StoreError(plan.reason)
@@ -11404,6 +11436,67 @@ class StudioController(QObject):
         try:
             counts = store.execute(query.counts_sql)
             return query.read(counts, odd_cells, run_cap=pq_facts.DATE_RUN_CAP, cancel=cancel)
+        except ImportCancelledError:
+            raise
+        except Exception as exc:
+            if cancel.is_set():
+                raise ImportCancelledError("Operation canceled.") from exc
+            raise
+        finally:
+            stop.set()
+            watcher.join(5)
+
+    @staticmethod
+    def _convert_clean_only_refusal(facts: Any) -> str:
+        """The refusal text of a convert whose facts show any cell that would become an error cell or has an unusual
+        form, or "" when every cell converts cleanly. The one place of the clean-only rule of slice E2b-2b-2: the
+        later slice that writes error cells removes this check."""
+        from analytics_studio.store import pq_plan
+
+        if (
+            facts.empty > 0
+            or facts.fails > 0
+            or facts.already_error > 0
+            or facts.unusual > 0
+            or facts.capped
+        ):
+            return pq_plan.CONVERT_BLANK_OR_BAD_TEXT
+        return ""
+
+    @staticmethod
+    def _read_convert_facts(store: Any, cancel: Any, needs: Any) -> Any:
+        """Run the convert facts queries of a convert_type on the table ``needs`` names (worker thread, under the job's
+        lease): the counts, then the distinct odd cells with ``LIMIT cap + 1``.
+
+        Same watcher as the date facts (``store.execute`` has no cancel of its own): it interrupts the store's
+        connection as soon as ``cancel`` is set, around both queries. The cancel flag is also given to the reader, which
+        checks it before every cell. A query or loop that stops because of the flag, or any error once it is set, is a
+        cancel.
+        """
+        from analytics_studio.file_import import ImportCancelledError
+        from analytics_studio.store import pq_facts
+
+        if cancel.is_set():
+            raise ImportCancelledError("Operation canceled.")
+        query = pq_facts.convert_facts_query(needs.table, needs.column, needs.target)
+        stop = threading.Event()
+
+        def watch() -> None:
+            while not stop.is_set():
+                if cancel.is_set():
+                    store.interrupt()
+                    break
+                stop.wait(0.01)
+
+        def odd_cells() -> Any:
+            # The reader never looks past CONVERT_RUN_CAP + 1 of these cells, so the query asks for no more.
+            return store.execute(f"{query.odd_sql} LIMIT {pq_facts.CONVERT_RUN_CAP + 1}")
+
+        watcher = threading.Thread(target=watch, name="facts-cancel-watch", daemon=True)
+        watcher.start()
+        try:
+            counts = store.execute(query.counts_sql)
+            return query.read(counts, odd_cells, run_cap=pq_facts.CONVERT_RUN_CAP, cancel=cancel)
         except ImportCancelledError:
             raise
         except Exception as exc:

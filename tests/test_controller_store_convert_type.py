@@ -303,7 +303,7 @@ def test_a_column_that_is_already_text_is_refused_by_name_and_adds_no_step(tmp_p
         controller._close_project_store()
 
 
-@pytest.mark.parametrize("type_name", ["whole_number", "decimal_number", "number", "boolean", "date", "datetime", "time", "any"])
+@pytest.mark.parametrize("type_name", ["number", "time", "any"])
 def test_every_other_type_is_refused_by_name_and_the_engine_succeeds_on_it(tmp_path: Path, type_name: str) -> None:
     controller, sid = _make(tmp_path)
     try:
@@ -462,7 +462,7 @@ def test_a_convert_survives_save_close_reopen_with_the_type_in_every_place(tmp_p
         project_path = tmp_path / "p.npa"
         assert controller._save_to(project_path) is True
         saved = json.loads(project_path.read_text(encoding="utf-8"))
-        assert saved["format_version"] == 92
+        assert saved["format_version"] == 93
         assert saved["data_sources"][0]["store"]["derived"]["steps"] == [step("amount"), step("day")]
         expected = {**TYPED, "amount": "text", "day": "text"}
         assert saved_types(project_path) == (expected, expected)
