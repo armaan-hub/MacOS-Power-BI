@@ -63,6 +63,10 @@ Item {
         return "text"
     }
 
+    // M1: the column holds converted cells of the open large-data table (the controller's list; empty otherwise)
+    readonly property bool columnStoreConverted: studio && studio.storeConvertedColumns
+        ? studio.storeConvertedColumns.indexOf(columnName) >= 0 : false
+
     readonly property bool hasTypeChangeSlot: studio !== null && studio !== undefined && typeof studio.setColumnType === "function"
 
     readonly property bool canEditColumnSummarization: {
@@ -318,7 +322,10 @@ Item {
                 { label: "Date/time", value: "datetime" },
                 { label: "Time", value: "time" }
             ]
-            enabled: root.hasTypeChangeSlot && root.columnName !== ""
+            enabled: root.hasTypeChangeSlot && root.columnName !== "" && !root.columnStoreConverted
+            HoverHandler { id: columnTypeHover }
+            ToolTip.visible: columnTypeHover.hovered && root.columnStoreConverted
+            ToolTip.text: root.studio ? root.studio.storeConvertedHint : ""
             currentIndex: {
                 const types = ["text", "whole_number", "decimal_number", "boolean", "date", "datetime", "time"]
                 const found = types.indexOf(root.columnType)

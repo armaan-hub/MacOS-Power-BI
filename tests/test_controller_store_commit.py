@@ -17,6 +17,7 @@ from analytics_studio.project import validate_project
 from analytics_studio.store.candidate import LargeTableError, StoreCandidate
 from analytics_studio.store.large_import import LargeImportResult, run_large_import
 from analytics_studio.store.table_model import StoreTableModel
+from tests.store_convert_step_support import wait_for_job
 
 
 @pytest.fixture
@@ -235,15 +236,13 @@ def test_user_action_refused_after_commit(qapp: QApplication, tmp_path: Path, mo
 
     assert controller._commit_store_import(csv_file, result, project_store) is True
 
-    # Check setColumnType is refused with exact R1/R2 refusal text
+    # M1: on the open store table setColumnType runs the store convert path (not the old refusal): the job starts
     ret = controller.setColumnType("val_float", "whole_number")
-    assert ret is False
-    expected_refusal = (
-        "Power Query transformations is not available for large-data tables yet. "
-        "Tables up to 100,000 rows work everywhere; large tables support the data grid, "
-        "sort, filter, column statistics and export. Other features arrive in a later release."
-    )
-    assert controller.statusMessage == expected_refusal
+    assert ret is True, controller.statusMessage
+    assert "Power Query" not in controller.statusMessage
+    wait_for_job(controller)
+    # the generated values are in a form the store cannot convert exactly: the job refuses by name, the table is kept
+    assert controller.statusMessage == "The column holds values in a form the store cannot convert exactly yet."
 
     project_store.close()
 

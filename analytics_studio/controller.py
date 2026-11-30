@@ -162,6 +162,7 @@ from analytics_studio.web_import import read_web_source
 from analytics_studio.web_import_dialog import WebImportDialog
 from analytics_studio.transformations import (
     SUPPORTED_COLUMN_TYPES,
+    SUPPORTED_MODEL_COLUMN_TYPES,
     TransformationError,
     apply_transformations,
     canonical_column_type,
@@ -2037,6 +2038,7 @@ class StudioController(QObject):
     reportBusyChanged = Signal(bool)
     storeRequestsIdle = Signal()  # large-table requests: the last pending one was delivered (tests, QML)
     storeUndoChanged = Signal()  # whether "Undo last step" is available for the open large-data table changed
+    storeConvertedChanged = Signal()  # the converted columns of the open large-data table changed (M1)
 
     # Large-table cards, visuals and the preview calculate on a background thread (Stage C3b). False keeps the
     # synchronous reader path (the one lists and validation still use); only tests switch it.
@@ -2163,6 +2165,7 @@ class StudioController(QObject):
         self._store_undo: dict[str, _StoreUndoRecord] = {}  # per store source: the one step "Undo last step" can take back
         self._store_save_count = 0  # counts the saves of this window; an undo record made before a save is dead
         self._store_undo_shown: tuple[bool, str] = (False, "")
+        self._store_converted_shown: list[str] = []  # the last converted-column list sent to QML (M1)
         self.stateChanged.connect(lambda: self._sync_store_undo_signal())  # a lambda: a bound method would become a Qt slot
         self._app_data_dir: str | None = app_data_dir
         no_reap = os.environ.get("ANALYTICS_STUDIO_NO_REAP", "").strip().lower() in ("1", "true", "yes")
@@ -6025,12 +6028,22 @@ class StudioController(QObject):
             )
         ]
 
+    def _set_active_store_column_type(self, column: str, type_name: str) -> bool:
+        """Change-type on the open large-data table (M1): the same store convert as the grid menu, so text and the
+        five new types run it; time and any get their named refusal from the plan; other names are not supported."""
+        if type_name not in SUPPORTED_MODEL_COLUMN_TYPES | {"number"}:
+            self._set_status("That column type is not supported.")
+            return False
+        return self.convertActiveStoreColumnType(column, type_name)
+
     @Slot(str, str, result=bool)
     def setColumnType(self, column: str, type_name: str) -> bool:  # noqa: N802
         """Validate, normalize, and persist a type change for one active column."""
         if self._store_tables_loaded():
-            self._set_status(self._large_data_refusal("Power Query transformations"))
-            return False
+            if self._active_store_candidate is None:
+                self._set_status(self._large_data_refusal("Power Query transformations"))
+                return False
+            return self._set_active_store_column_type(column, type_name)
         if not self.sourceLoaded or self._active_source_id is None:
             self._set_status("Load a table before changing a column type.")
             return False
@@ -11828,6 +11841,9 @@ class StudioController(QObject):
     # ---------------------------------------------------------------- undo of the last store step (same session)
 
     _UNDO_COMMAND = "Undo last step"
+    _STORE_CONVERTED_HINT = (
+        "This column was already converted. Undo the step, or use Reload table to start over."
+    )
 
     def _remember_store_undo(self, result: dict[str, Any], *, step_text: str, before_project: dict[str, Any],
                              before_candidate: Any, before_headers: list[str], before_dirty: bool,
@@ -11915,6 +11931,40 @@ class StudioController(QObject):
         if state != self._store_undo_shown:
             self._store_undo_shown = state
             self.storeUndoChanged.emit()
+        self._sync_store_converted_signal()
+
+    def _store_converted_names(self) -> list[str]:
+        """The converted columns of the open large-data table, from its saved step log (never stored elsewhere).
+        Empty for a small table, a Parquet table and when no project is open."""
+        candidate = self._active_store_candidate
+        if getattr(candidate, "kind", "") != "csv":
+            return []
+        source = next(
+            (s for s in self._project.get("data_sources", [])
+             if isinstance(s, dict) and s.get("id") == str(candidate.source_id)),
+            None,
+        )
+        store_record = source.get("store") if isinstance(source, dict) else None
+        if not isinstance(store_record, dict):
+            return []
+        return list(self._store_converted_columns(store_record))
+
+    def _sync_store_converted_signal(self) -> None:
+        names = self._store_converted_names()
+        if names != self._store_converted_shown:
+            self._store_converted_shown = names
+            self.storeConvertedChanged.emit()
+
+    @Property("QVariantList", notify=storeConvertedChanged)
+    def storeConvertedColumns(self) -> list[str]:  # noqa: N802
+        """The column names of the open large-data table that hold converted cells (the menu hides "Convert to text"
+        for them and the Change-type controls are disabled for them)."""
+        return self._store_converted_names()
+
+    @Property(str, constant=True)
+    def storeConvertedHint(self) -> str:  # noqa: N802
+        """The tooltip of a Change-type control for a converted column (one text, read by QML)."""
+        return self._STORE_CONVERTED_HINT
 
     @Property(bool, notify=storeUndoChanged)
     def canUndoStoreStep(self) -> bool:  # noqa: N802
