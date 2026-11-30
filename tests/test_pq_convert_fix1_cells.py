@@ -111,18 +111,18 @@ SECOND_60 = ["2026-01-05T23:59:60", "2026-01-05 23:59:60", "2026-01-05T10:00:60"
 ONE_DIGIT_FRACTION = ["2026-01-05 10:00:30.5", "2026-01-05T10:00:30.5"]
 
 
-@pytest.mark.parametrize("type_name", ["date", "datetime"])
 @pytest.mark.parametrize("cell", HOUR_24)
-def test_an_hour_of_24_is_an_unusual_form_because_the_engine_reads_it_as_the_next_day(tmp_path, type_name, cell):
-    assert engine_converts(cell, type_name)
-    store = make_store(tmp_path, ["2026-01-05", cell])
-    res = run(store, type_name)
+def test_an_hour_of_24_is_an_unusual_form_for_datetime_and_an_error_cell_for_date(tmp_path, cell):
+    # Slice F2-2: the engine fails a DATE convert of any text with a time part, so for DATE the cell is an error cell.
+    assert engine_converts(cell, "datetime") and not engine_converts(cell, "date")
+    res = run(make_store(tmp_path / "dt", ["2026-01-05", cell]), "datetime")
     assert type(res) is pq_plan.PlanRefusal and res.expected_error is None
     assert res.reason == pq_plan.CONVERT_UNUSUAL_TEXT
+    assert run(make_store(tmp_path / "d", ["2026-01-05", cell]), "date") == ["2026-01-05", engine_text(cell, "date", 2)]
 
 
-def test_the_engine_moves_a_24_hour_cell_to_the_next_day():
-    assert engine_text("1969-06-30T24:00", "date") == "1969-07-01"
+def test_the_engine_moves_a_24_hour_cell_to_the_next_day_for_datetime_and_fails_it_for_date():
+    assert engine_text("1969-06-30T24:00", "date").startswith("Error: Cannot convert value '1969-06-30T24:00'")
     assert engine_text("2026-12-31T24:00", "datetime") == "2027-01-01T00:00:00"
 
 
@@ -134,17 +134,17 @@ def test_a_seconds_field_of_60_is_an_error_cell_in_the_engines_text_or_an_unusua
     if engine_converts(cell, type_name):
         assert type(res) is pq_plan.PlanRefusal and res.reason == pq_plan.CONVERT_UNUSUAL_TEXT
     else:
+        # Slice F2-2: a blank cell is a real NULL (None), not an error cell.
         expected = [engine_text(c, type_name, i + 1) for i, c in enumerate(["2026-01-05", cell, ""])]
-        assert res == expected
+        assert res == expected[:2] + [None]
 
 
-@pytest.mark.parametrize("type_name", ["date", "datetime"])
 @pytest.mark.parametrize("cell", ONE_DIGIT_FRACTION)
-def test_a_fraction_of_one_digit_is_an_unusual_form(tmp_path, type_name, cell):
-    assert engine_converts(cell, type_name)
-    store = make_store(tmp_path, [cell])
-    res = run(store, type_name)
+def test_a_fraction_of_one_digit_is_an_unusual_form_for_datetime_and_an_error_cell_for_date(tmp_path, cell):
+    assert engine_converts(cell, "datetime") and not engine_converts(cell, "date")
+    res = run(make_store(tmp_path / "dt", [cell]), "datetime")
     assert type(res) is pq_plan.PlanRefusal and res.reason == pq_plan.CONVERT_UNUSUAL_TEXT
+    assert run(make_store(tmp_path / "d", [cell]), "date") == [engine_text(cell, "date")]
 
 
 def test_a_tab_before_a_decimal_minus_sign_is_an_unusual_form_the_engine_converts(tmp_path):

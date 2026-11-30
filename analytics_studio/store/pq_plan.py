@@ -136,7 +136,9 @@ CONVERT_ERROR_CELL_TEXT = (
 )
 CONVERT_RUN_CAP_TEXT = "The column holds too many values in unusual forms for the store to check yet."
 CONVERT_AGAIN_TEXT = "The column already holds conversion error cells; the store cannot convert it again exactly yet."
-# Slice F1: a convert to date of text that holds a time of day (the engine converts it; Power BI reports an error).
+# Slice F1: a convert to date of text that holds a time of day. Slice F2-2: the plan no longer raises it (the engine
+# fails that cell, so it is a fails cell and gets the engine's error cell); kept because tools/pq_plan_diff.py and
+# the tests still name it. Retire it with the proof tools (F2-3).
 CONVERT_DATE_TIME_PART_TEXT = (
     "Converting text that holds a time of day to a date is not available for store tables yet; "
     "Power BI reports an error for it."
@@ -436,27 +438,6 @@ def date_only_cell_ok_sql(column_q: str) -> str:
     return f"(regexp_full_match({column_q}, {pattern}) AND TRY_CAST(trim({column_q}) AS TIMESTAMP) IS NOT NULL)"
 
 
-# The measured time-part grammar (slice F1): a date, one space or an uppercase T, HH:MM, optional :SS, optional fraction
-# of 3 or 6 digits, no zone designator. Other parseable forms (zone, lower-case t, one-digit fraction) keep the
-# generic unusual-form sentence.
-_TIME_PART_PATTERN = rf"^[ ]*{_YEAR}-[0-9]{{2}}-[0-9]{{2}}[ T]{_HOUR}:[0-9]{{2}}(:[0-9]{{2}}(\.([0-9]{{3}}|[0-9]{{6}}))?)?[ ]*$"
-
-
-def _time_part_text(text: str) -> bool:
-    """True when ``text`` is a date with a time of day in the measured grammar, and the engine reads it as a datetime
-    (``datetime.fromisoformat``, then ``.date()``): the cells Power BI reports an error for when converted to date."""
-    import re
-    from datetime import datetime as _datetime
-
-    if re.fullmatch(_TIME_PART_PATTERN, text) is None:
-        return False
-    try:
-        _datetime.fromisoformat(text.strip())
-    except ValueError:
-        return False
-    return True
-
-
 def _date_facts_ok(facts: Any, table_name: str, column: str) -> bool:
     """True when ``facts`` is date facts for this table and column whose numbers fit together."""
     if getattr(facts, "table", None) != table_name or getattr(facts, "column", None) != column:
@@ -745,6 +726,30 @@ def _plan_value_op(
     return PlanSql(select_sql=sql, out_headers=hdrs)
 
 
+# Slice F2-2: the whitespace that Power BI turns into null for whole and decimal numbers (the engine's
+# _POWER_BI_NULL_WHITESPACE: U+0009-U+000D, U+0085, U+00A0, U+1680, U+2000-U+200A, U+2028, U+2029, U+202F, U+205F,
+# U+3000 and U+0020). An RE2 class with \x{..} escapes: RE2's \s is ASCII only, so it is not used.
+_CONVERT_NULL_WHITESPACE_PATTERN = (
+    r"[\x{9}-\x{d}\x{20}\x{85}\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}]+"
+)
+
+
+def convert_null_sql(target: str, column_q: str) -> str:
+    """The SQL test "this text cell becomes null in a convert to ``target``" (a boolean for a non-NULL cell; the caller
+    tests SQL NULL cells itself). It is the SQL form of the engine's ``_convert_null_cell``: the empty text, text of only
+    U+0020 spaces and ``null`` in any letter case with U+0020 spaces around it, for every planned type; and for
+    whole_number and decimal_number also text made only of the measured whitespace set. Python's ``strip()`` is not
+    used (it takes more characters than Power BI does)."""
+    if target not in CONVERT_PLANNED_TYPES:
+        raise ValueError(f"No null-cell rule for the type {target!r}.")
+    core = f"trim({column_q}, ' ')"
+    text_null = f"({core} = '' OR lower({core}) = 'null')"
+    if target in ("whole_number", "decimal_number"):
+        pattern = "'" + _CONVERT_NULL_WHITESPACE_PATTERN.replace("'", "''") + "'"
+        return f"({text_null} OR regexp_full_match({column_q}, {pattern}))"
+    return text_null
+
+
 def convert_safe_sql(target: str, column_q: str) -> str:
     """The SQL test "this cell is written in the safe form of ``target``" (a boolean for a non-NULL cell). The date and
     datetime forms are the date filters' safe form plus the store's calendar test; the others are one regular
@@ -848,7 +853,7 @@ def _plan_convert_type(
 
     * text keeps every cell as it is (the engine's text conversion is the identity on a text cell): a plain row select;
     * date, datetime, whole_number, decimal_number, boolean rewrite the cells and turn every cell that cannot be
-      converted (an empty cell included) into the engine's error cell. They need the facts of the column
+      converted into the engine's error cell (a blank or null cell becomes a real NULL, slice F2-2). They need the facts of the column
       (``PlanNeedsFacts`` of kind "convert_column" first). The plan cannot see the step log, so it does not know
       whether the column was converted before (the controller will check that); it does refuse a column that holds
       the engine's error cell texts;
@@ -893,11 +898,9 @@ def _plan_convert_type(
     if facts.capped:
         return PlanRefusal(CONVERT_RUN_CAP_TEXT)
     if facts.unusual > 0:
-        # Slice F1: a DATE convert whose unusual samples hold a time of day is refused by its own sentence.
-        if target == "date" and any(_time_part_text(s) for s in facts.unusual_samples):
-            return PlanRefusal(CONVERT_DATE_TIME_PART_TEXT)
         return PlanRefusal(CONVERT_UNUSUAL_TEXT)
-    has_error_cells = facts.empty > 0 or facts.fails > 0
+    # Slice F2-2: blank and null cells are real NULLs now, not error cells; only the engine's failing cells are errors.
+    has_error_cells = facts.fails > 0
     if facts.inexact > 0 or (has_error_cells and not convert_error_cell_writable(column)):
         return PlanRefusal(CONVERT_ERROR_CELL_TEXT)
     column_q = quote_identifier(column)
@@ -906,7 +909,7 @@ def _plan_convert_type(
         f"|| ' of column ' || {_text_literal(repr(column)) or "''"} || ' to {target}.'"
     )
     converted = (
-        f"CASE WHEN {column_q} IS NULL THEN NULL "
+        f"CASE WHEN {column_q} IS NULL OR {convert_null_sql(target, column_q)} THEN NULL "
         f"WHEN {convert_safe_sql(target, column_q)} THEN {_convert_value_sql(target, column_q)} "
         f"ELSE {error_text} END AS {column_q}"
     )

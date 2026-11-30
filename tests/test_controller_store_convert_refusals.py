@@ -77,9 +77,29 @@ def test_a_column_with_a_blank_cell_is_refused_by_the_gate_and_the_engine_succee
     controller, sid = _make(tmp_path)
     try:
         kind, rows = engine_text(ROWS_G, [_step("blank", type_name)], HEADERS_G)
-        assert kind == "ok", "the engine succeeds (it writes an error cell), so a named refusal is allowed"
-        assert any(row[1].startswith("Error: Cannot convert value") for row in rows)
+        assert kind == "ok", "the engine succeeds, so a named refusal is allowed"
+        # Slice F2-2: a blank cell is the engine's null cell (no error cell); the gate still refuses the column.
+        assert rows[1][1] == ""  # the engine's null cell as cell_to_text writes it (a real NULL is checked elsewhere)
         _refused_in_the_job(controller, sid, "blank", type_name, FAILED + BAD_VALUES)
+    finally:
+        controller._close_project_store()
+
+
+HEADERS_N = ["id", "nul"]
+ROWS_N: list[list[Any]] = [["r1", "null"], ["r2", " Null "], ["r3", ""], ["r4", "nUlL"]]
+
+
+@pytest.mark.parametrize("type_name", ["whole_number", "decimal_number", "date", "datetime", "boolean"])
+def test_a_column_of_null_text_cells_is_refused_by_the_gate_and_the_engine_writes_nulls(
+    tmp_path: Path, type_name: str
+) -> None:
+    controller, sid = make_controller(tmp_path, HEADERS_N, ROWS_N)
+    try:
+        kind, rows = engine_text(ROWS_N, [_step("nul", type_name)], HEADERS_N)
+        assert kind == "ok", "the engine converts every null text cell to null, so a named refusal is allowed"
+        assert [row[1] for row in rows] == ["", "", "", ""]
+        assert not any(row[1].startswith("Error: ") for row in rows)
+        _refused_in_the_job(controller, sid, "nul", type_name, FAILED + BAD_VALUES)
     finally:
         controller._close_project_store()
 
@@ -106,10 +126,15 @@ def test_an_aware_datetime_is_refused_by_the_plans_unusual_form_text_and_the_eng
     controller, sid = _make(tmp_path)
     try:
         kind, rows = engine_text(ROWS_G, [_step("aware", type_name)], HEADERS_G)
-        assert kind == "ok", "the engine converts the aware cell, so the named refusal is allowed"
-        assert not any(row[3].startswith("Error: ") for row in rows)
-        # F1: the column also holds naive time-part cells, so a DATE convert gives the time-of-day sentence.
-        expected = pq_plan.CONVERT_DATE_TIME_PART_TEXT if type_name == "date" else UNUSUAL
+        assert kind == "ok", "the engine succeeds on this column, so a named refusal is allowed"
+        if type_name == "date":
+            # Slice F2-2: the engine fails every time-part cell of a DATE convert (the column holds only such cells);
+            # the plan writes the error cells and the clean-only gate refuses the column.
+            assert any(row[3].startswith("Error: Cannot convert value") for row in rows)
+            expected = BAD_VALUES
+        else:
+            assert not any(row[3].startswith("Error: ") for row in rows)
+            expected = UNUSUAL
         _refused_in_the_job(controller, sid, "aware", type_name, FAILED + expected)
     finally:
         controller._close_project_store()

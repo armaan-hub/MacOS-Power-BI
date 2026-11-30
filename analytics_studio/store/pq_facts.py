@@ -26,6 +26,7 @@ from analytics_studio.store.pq_plan import (  # noqa: F401
     CONVERT_PLANNED_TYPES,
     SAFE_DATE_PATTERN,
     convert_error_cell_writable,
+    convert_null_sql,
     convert_safe_sql,
     date_cell_ok_sql,
     quote_identifier,
@@ -458,12 +459,15 @@ def convert_facts_query(table_name: str, column: str, target: str) -> ConvertFac
         raise ValueError(f"The convert facts are for {', '.join(CONVERT_PLANNED_TYPES)}, not {target!r}.")
     q_table = quote_identifier(table_name)
     q_col = quote_identifier(column)
-    non_empty = f"{q_col} IS NOT NULL AND {q_col} <> ''"
+    # Slice F2-2: a null cell (blank, space-only, or null text; see convert_null_sql) is empty, not an error cell, and
+    # the plan writes a real SQL NULL for it.
+    null_cell = convert_null_sql(target, q_col)
+    non_empty = f"{q_col} IS NOT NULL AND NOT {null_cell}"
     safe = convert_safe_sql(target, q_col)
     prefix = "'" + CONVERT_ERROR_PREFIX.replace("'", "''") + "'"
     counts_sql = (
         f"SELECT count(*) FILTER (WHERE {non_empty}), "
-        f"count(*) FILTER (WHERE {q_col} IS NULL OR {q_col} = ''), "
+        f"count(*) FILTER (WHERE {q_col} IS NULL OR {null_cell}), "
         f"count(*) FILTER (WHERE {non_empty} AND {safe}), "
         f"count(*) FILTER (WHERE starts_with({q_col}, {prefix})) FROM {q_table}"
     )

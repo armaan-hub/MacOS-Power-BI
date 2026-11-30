@@ -1,4 +1,5 @@
-"""Slice F1 (controller): a convert to DATE of a column with a time-part cell is refused by the time-of-day sentence.
+"""Slice F1, updated in slice F2-2 (controller): a convert to DATE of a column with a time-part cell is refused by the
+clean-only gate sentence (the engine fails the cell, so the plan writes an error cell and the gate refuses the column).
 
 The job reads the facts and refuses: nothing is written (no table, no log entry, no type change). Date-only columns
 convert, DATETIME still converts the time-part cells, and a refusal does not block a later clean convert.
@@ -27,7 +28,6 @@ from tests.store_convert_types_support import (
 
 USED_FIXTURES = (qapp, no_blocking_dialogs)
 CLEAN_ONLY = "Converting a column that holds blank or unconvertible values is not available for store tables yet."
-SENTENCE ="Converting text that holds a time of day to a date is not available for store tables yet; Power BI reports an error for it."
 TIME_PART_CELLS = [
     "2026-01-05 10:00",
     "2026-01-05 10:00:00",
@@ -67,10 +67,10 @@ def _refused_in_the_job(controller: StudioController, sid: str, column: str, typ
 
 
 @pytest.mark.parametrize("cell", TIME_PART_CELLS)
-def test_a_date_convert_of_a_time_part_form_is_refused_by_the_sentence_and_writes_nothing(tmp_path: Path, cell: str) -> None:
+def test_a_date_convert_of_a_time_part_form_is_refused_by_the_gate_and_writes_nothing(tmp_path: Path, cell: str) -> None:
     controller, sid = _make(tmp_path, _rows([cell]))
     try:
-        _refused_in_the_job(controller, sid, "day", "date", SENTENCE)
+        _refused_in_the_job(controller, sid, "day", "date", CLEAN_ONLY)
         assert controller._active_store_candidate.model_types["day"] != "date"
     finally:
         controller._close_project_store()
@@ -91,7 +91,7 @@ def test_a_date_only_column_converts_and_equals_the_engine(tmp_path: Path) -> No
 def test_a_mixed_column_with_one_time_part_cell_is_refused_and_writes_nothing(tmp_path: Path, cell: str) -> None:
     controller, sid = _make(tmp_path, _rows(["2026-01-05", cell, "2026-01-07"]))
     try:
-        _refused_in_the_job(controller, sid, "day", "date", SENTENCE)
+        _refused_in_the_job(controller, sid, "day", "date", CLEAN_ONLY)
     finally:
         controller._close_project_store()
 
@@ -100,7 +100,7 @@ def test_after_the_refusal_a_clean_date_column_converts(tmp_path: Path) -> None:
     rows = _rows(["2026-01-05 10:00:00", "2026-01-06"], ["2026-01-05", "2026-01-06"])
     controller, sid = _make(tmp_path, rows)
     try:
-        _refused_in_the_job(controller, sid, "day", "date", SENTENCE)
+        _refused_in_the_job(controller, sid, "day", "date", CLEAN_ONLY)
         assert convert(controller, sid, "clean", "date") is True, controller.statusMessage
         assert store_cells(controller) == engine_text_rows(rows, [_step("clean", "date")], HEADERS)
         assert record(controller)["derived"]["steps"] == [_step("clean", "date")]

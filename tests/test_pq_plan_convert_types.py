@@ -57,10 +57,11 @@ def run(store: DuckStore, headers: list[str], step: dict[str, Any], cells_table:
     return [r[0] for r in rows]
 
 
-def engine_cells(headers: list[str], cells: list[Any], step: dict[str, Any], other: str = "id") -> list[str]:
+def engine_cells(headers: list[str], cells: list[Any], step: dict[str, Any], other: str = "id") -> list[str | None]:
+    """The engine's cells as text; a null cell of the engine (slice F2-2) is None, the store's real NULL."""
     rows = [{"id": f"r{i}", headers[1]: c if c is not None else ""} for i, c in enumerate(cells)]
     res = apply_transformations(ImportCandidate("csv", list(headers), rows, {}, []), [copy.deepcopy(step)])
-    return [cell_to_text(r[step["column"]]) for r in res.rows]
+    return [None if r[step["column"]] is None else cell_to_text(r[step["column"]]) for r in res.rows]
 
 
 # --- the pre-check and the order of the rules ------------------------------------------------------------------------
@@ -188,18 +189,20 @@ def test_every_safe_form_converts_to_the_exact_text_of_the_engine(tmp_path, type
     assert got == engine_cells(headers, cells, convert("v", type_name))
 
 
-@pytest.mark.parametrize("type_name,cell,expected", [
-    ("date", "2026-01-05T23:00:00-05:00", None), ("date", "2026-01-05T10:00:00Z", None),
-    ("datetime", "2026-01-05T10:00:00+04:00", None),
+@pytest.mark.parametrize("type_name,cell", [
+    ("date", "2026-01-05T23:00:00-05:00"), ("date", "2026-01-05T10:00:00Z"),
+    ("datetime", "2026-01-05T10:00:00+04:00"),
 ])
-def test_an_aware_datetime_is_an_unusual_form_so_no_zone_shift_can_happen(tmp_path, type_name, cell, expected):
+def test_an_aware_datetime_is_an_unusual_form_so_no_zone_shift_can_happen(tmp_path, type_name, cell):
     store, headers = make_store(tmp_path, ["2026-01-05", cell])
     res = run(store, headers, convert("v", type_name))
+    if type_name == "date":
+        # Slice F2-2: the engine fails a DATE convert of text with a time part, so the cell is the engine's error cell.
+        assert res == engine_cells(headers, ["2026-01-05", cell], convert("v", "date"))
+        assert res[1].startswith("Error: Cannot convert value")
+        return
     assert type(res) is pq_plan.PlanRefusal and res.reason == pq_plan.CONVERT_UNUSUAL_TEXT
     assert res.expected_error is None
-    # the engine's own date for the aware cell is the local date part, no shift (what an exact conversion must give)
-    if type_name == "date":
-        assert engine_cells(headers, [cell], convert("v", "date")) == ["2026-01-05"]
 
 
 def test_decimal_zero_forms_keep_the_sign_and_all_zero_values_collapse(tmp_path):
@@ -227,7 +230,6 @@ def test_decimal_values_the_engine_writes_in_scientific_form_are_unusual_forms(t
     ("whole_number", "٣"), ("decimal_number", ".5"), ("decimal_number", "5."), ("decimal_number", "1e3"),
     ("decimal_number", "1_000"), ("decimal_number", "1234567890123456789012345678901"), ("boolean", "\ttrue"),
     ("boolean", "falſe"), ("datetime", "2026-01-05 10:00:00.5"), ("datetime", "2026-01-05 10:00:00.1234567"),
-    ("date", "2026-01-05t10:00:00"),
 ])
 def test_a_cell_outside_the_safe_form_that_the_engine_converts_is_an_unusual_form_refusal(tmp_path, type_name, cell):
     assert engine_cells(["id", "v"], [cell], convert("v", type_name))[0].startswith("Error") is False
@@ -240,13 +242,15 @@ def test_a_cell_outside_the_safe_form_that_the_engine_converts_is_an_unusual_for
 # --- error cells ------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("type_name,bad", [
-    ("date", ["x", "2026-02-30", "0000-01-01", "2026-13-01", "12/31/2026", "2026-01-05 25:00", "N/A", "5", " ", "  "]),
-    ("datetime", ["x", "2026-02-30 10:00", "2026-01-05 10:60", "2026-1-5", "TRUE", "-", " "]),
-    ("whole_number", ["9223372036854775808", "-9223372036854775809", "1 2", "1,000", "NaN", "Infinity", "--5", "+", " "]),
-    ("decimal_number", ["1,5", "1.2.3", "NaN", "Infinity", "12abc", "--1", "1e", "$5", ".", "+", " "]),
-    ("boolean", ["yes", "1", "0", "T", "tru", "truee", "no", "TRUE1", " ", "N/A"]),
+    ("date", ["x", "2026-02-30", "0000-01-01", "2026-13-01", "12/31/2026", "2026-01-05 25:00", "N/A", "5",
+              "2026-01-05t10:00:00"]),
+    ("datetime", ["x", "2026-02-30 10:00", "2026-01-05 10:60", "2026-1-5", "TRUE", "-"]),
+    ("whole_number", ["9223372036854775808", "-9223372036854775809", "1 2", "1,000", "NaN", "Infinity", "--5", "+"]),
+    ("decimal_number", ["1,5", "1.2.3", "NaN", "Infinity", "12abc", "--1", "1e", "$5", ".", "+"]),
+    ("boolean", ["yes", "1", "0", "T", "tru", "truee", "no", "TRUE1", "N/A"]),
 ])
 def test_an_error_cell_has_the_engines_exact_text_with_the_row_number(tmp_path, type_name, bad):
+    # Slice F2-2: blank and space-only cells are null cells for all five types, so they are not error cells here.
     cells = []
     for b in bad:
         cells += [b, SAFE_TEXT[type_name][0][0]]
@@ -255,8 +259,8 @@ def test_an_error_cell_has_the_engines_exact_text_with_the_row_number(tmp_path, 
     got = run(store, headers, convert("v", type_name))
     assert got == engine_cells(headers, cells, convert("v", type_name))
     assert got[0] == f"Error: Cannot convert value {bad[0]!r} in row 1 of column 'v' to {type_name}."
-    assert got[-1] == f"Error: Cannot convert value '' in row {len(cells)} of column 'v' to {type_name}."
-    assert sum(g.startswith("Error: Cannot convert value") for g in got) == len(bad) + 1
+    assert got[-1] is None
+    assert sum(g is not None and g.startswith("Error: Cannot convert value") for g in got) == len(bad)
 
 
 @pytest.mark.parametrize("type_name", TYPES)
@@ -266,7 +270,9 @@ def test_an_all_error_column_and_an_all_empty_column_and_an_empty_table_convert(
         got = run(store, headers, convert("v", type_name))
         assert got == engine_cells(headers, cells, convert("v", type_name)), name
         assert len(got) == len(cells)
-        assert all(g.startswith("Error: Cannot convert value") for g in got)
+        # blank and space-only cells are null cells (slice F2-2); the others are the engine's error cells
+        assert all(g is None or g.startswith("Error: Cannot convert value") for g in got)
+        assert all(g is None for g, c in zip(got, cells) if c in ("", " "))
 
 
 def test_the_error_text_names_the_column_as_the_engine_writes_it(tmp_path):
@@ -284,8 +290,9 @@ def test_a_column_name_the_error_text_cannot_copy_refuses_only_when_an_error_cel
     assert type(res) is pq_plan.PlanRefusal and res.reason == pq_plan.CONVERT_ERROR_CELL_TEXT
     store2, headers2 = make_store(tmp_path / "clean", ["true", "false"], column=column)
     assert run(store2, headers2, convert(column, "boolean")) == ["TRUE", "FALSE"]
+    # Slice F2-2: a blank cell is a real NULL, not an error cell, so this column converts with no refusal.
     store3, headers3 = make_store(tmp_path / "empty", ["true", ""], column=column)
-    assert run(store3, headers3, convert(column, "boolean")).__class__ is pq_plan.PlanRefusal
+    assert run(store3, headers3, convert(column, "boolean")) == ["TRUE", None]
 
 
 @pytest.mark.parametrize("cell", ["naïve", "it's", "a\\b", "x" * 121, "日本", "tab\there", "line\nbreak"])
@@ -337,7 +344,7 @@ def test_the_row_number_is_the_position_in_the_step_input_after_a_sort_and_after
                 ImportCandidate("csv", list(headers), [dict(r) for r in source_rows], {}, []),
                 [copy.deepcopy(pre), convert("v", type_name)],
             )
-            assert got == [cell_to_text(r["v"]) for r in one_call.rows], (pre, type_name)
+            assert got == [None if r["v"] is None else cell_to_text(r["v"]) for r in one_call.rows], (pre, type_name)
         store.drop_table(d1)
 
 
@@ -353,7 +360,7 @@ def test_the_ids_and_every_other_column_pass_through_unchanged_in_the_same_order
     assert rows == [
         ("1", "TRUE", "p", 0),
         ("2", "Error: Cannot convert value 'x' in row 2 of column 'v' to boolean.", "q", 1),
-        ("3", "Error: Cannot convert value '' in row 3 of column 'v' to boolean.", "r", 2),
+        ("3", None, "r", 2),  # Slice F2-2: a blank cell is a real NULL
     ]
 
 
@@ -379,7 +386,9 @@ def test_the_sql_decides_inside_one_case_with_the_safe_test_and_never_uses_try_c
     safe = pq_plan.convert_safe_sql(type_name, '"v"')
     value = pq_plan._convert_value_sql(type_name, '"v"')
     assert f"WHEN {safe} THEN {value} ELSE " in sql
-    assert sql.count("CASE WHEN \"v\" IS NULL THEN NULL") == 1
+    # Slice F2-2: a SQL NULL cell and a null text cell both give a real NULL, inside the same CASE.
+    null_cell = pq_plan.convert_null_sql(type_name, '"v"')
+    assert sql.count(f'CASE WHEN "v" IS NULL OR {null_cell} THEN NULL WHEN {safe} THEN ') == 1
     assert "TRY_CAST" not in value
     assert "regexp_full_match" in safe
     assert "trim(" in value
