@@ -36,6 +36,7 @@ import sys
 import tempfile
 import time
 from contextlib import contextmanager
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -424,6 +425,15 @@ def read_numeric_facts(store: DuckStore, needs: Any, run_cap: int | None = None)
     )
 
 
+def read_convert_facts(store: DuckStore, needs: Any, run_cap: int | None = None, cancel: Any = None) -> Any:
+    """Run the convert facts queries of a "needs facts" answer (kind "convert_column") on the stored table it names, as
+    the controller will: the four counts, then the distinct odd cells with ``LIMIT cap + 1``."""
+    cap = pq_facts.CONVERT_RUN_CAP if run_cap is None else run_cap
+    query = pq_facts.convert_facts_query(needs.table, needs.column, needs.target)
+    counts = store.execute(query.counts_sql)
+    return query.read(counts, lambda: store.execute(f"{query.odd_sql} LIMIT {cap + 1}"), run_cap=cap, cancel=cancel)
+
+
 def read_date_facts(store: DuckStore, needs: Any, run_cap: int | None = None, cancel: Any = None) -> Any:
     """Run the date facts queries of a "needs facts" answer on the stored table it names, as the controller will:
     the three counts, then the odd cells in row order with ``LIMIT cap + 1`` (the reader never looks past that)."""
@@ -520,6 +530,8 @@ def check_step(
         if isinstance(plan_res, pq_plan.PlanNeedsFacts):
             if plan_res.kind == "date_column":
                 facts = read_date_facts(store, plan_res, facts_run_cap)
+            elif plan_res.kind == "convert_column":
+                facts = read_convert_facts(store, plan_res, facts_run_cap)
             else:
                 facts = read_numeric_facts(store, plan_res, facts_run_cap)
             plan_res = run_plan(facts)
@@ -669,6 +681,9 @@ class Tally:
         self.convert_refusals: collections.Counter = collections.Counter()  # named refusals of a convert, by type
         self.convert_errors: collections.Counter = collections.Counter()  # engine errors of convert steps, by text
         self.convert_chains: collections.Counter = collections.Counter()  # (later step kind, outcome) after a convert
+        # E2b-2a: per target type, the statuses, "same-with-errors" and "refusal:<kind>" counts of the five rewriting types
+        self.conv_new: dict[str, collections.Counter] = collections.defaultdict(collections.Counter)
+        self.conv_new_chains: collections.Counter = collections.Counter()  # earlier step kind -> converts after it
         self.failed = False
 
     def fail(self, msg: str) -> None:
@@ -2056,7 +2071,8 @@ def _date_deliberate(store: DuckStore, tmp: Path, seed: int, tally: Tally, rows:
 # The engine's text conversion is the identity on a text cell, so the cells never change: the store keeps the cell
 # text and only the column's model type changes (the controller's part). Every other target type is a named refusal;
 # each one is believed only because the engine's own call succeeds on the same table.
-CONVERT_OTHER_TYPES = ["whole_number", "decimal_number", "number", "boolean", "date", "datetime", "time", "any"]
+# The types that stay refused by name (E2b-2a plans date, datetime, whole_number, decimal_number and boolean).
+CONVERT_OTHER_TYPES = ["number", "time", "any"]
 CONVERT_SORT_KINDS = ["safe", "num_empties", "txt_case", "mixed_word"]
 CONVERT_DATE_KINDS = ["safe", "aware"]
 # The texts of the engine's model-type rules a later step meets on a column typed text (the controller applies them
@@ -2305,6 +2321,371 @@ def _run_convert_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: 
         store.drop_table(src)
 
 
+# --- Slice E2b-2a: convert_type to date, datetime, whole_number, decimal_number and boolean -------------------------
+# The engine rewrites the cells and writes an error cell for every cell it cannot convert (an empty cell included). The
+# store converts the cells written in the safe form of the type and writes the error cell itself (the row number is the
+# position in the step input). Where the store cannot do that exactly it refuses by name; each refusal is believed only
+# when its condition is true in the data, worked out here with the tool's own code and the engine's own conversion.
+CONVERT_NEW_TYPES = list(pq_plan.CONVERT_PLANNED_TYPES)
+CONVERT_NEW_REFUSAL_KINDS = {
+    "unusual-form": pq_plan.CONVERT_UNUSUAL_TEXT,
+    "error-cell": pq_plan.CONVERT_ERROR_CELL_TEXT,
+    "run-cap": pq_plan.CONVERT_RUN_CAP_TEXT,
+    "converted-again": pq_plan.CONVERT_AGAIN_TEXT,
+}
+CONVERT_NEW_CAP = 5  # the facts run cap of the cap cases (the real cap, a million, cannot be met by a generator)
+# The tool's own safe forms (Python's re, written apart from the plan's patterns).
+_TOOL_CONV_WHOLE = re.compile(r"[ ]*[+-]?[0-9]{1,18}[ ]*")
+_TOOL_CONV_DECIMAL = re.compile(r"[ ]*[+-]?[0-9]{1,30}(?:\.[0-9]{1,30})?[ ]*")
+_TOOL_CONV_BOOLEAN = re.compile(r"[ ]*(?:true|false)[ ]*", re.I | re.A)
+CONV_POOLS: dict[str, dict[str, list[str]]] = {
+    "date": {
+        "safe": ["2026-01-05", "2026-01-05 10:00", "2026-01-05T10:00:00", "2026-01-05 10:00:00.123",
+                 "2026-01-05T23:59:59.123456", " 2026-01-05 ", "0001-01-01", "9999-12-31", "2024-02-29", "0099-12-31",
+                 "2026-01-05", "2026-01-05", "2026-12-31 00:00:00.000"],
+        "odd": ["2026-01-05T23:00:00-05:00", "2026-01-05T10:00:00+04:00", "2026-01-05T10:00:00Z",
+                "2026-01-05t10:00:00", "2026-01-05 10:00:00.1234567", "\t2026-01-05", "2026-01-05 ",
+                "2026-01-05 10:00:00.5"],
+        "fail": ["x", "N/A", "-", "2026-02-30", "0000-01-01", "2026-13-01", "12/31/2026", "2026-1-5",
+                 "2026-01-05 25:00", "not a date", "2026-01-05 10:00:00.", "TRUE", "5", "2026-01-05 10:60", " ", "  "],
+        "complex": ["naïve", "it's", "a\\b", "x" * 121, "日本", "2026-02-30é", "tab\there", "line\nbreak"],
+    },
+    "datetime": {
+        "safe": ["2026-01-05", "2026-01-05 10:00", "2026-01-05T10:00:00", "2026-01-05 10:00:00.500",
+                 "2026-01-05T10:00:00.000", "2026-01-05 10:00:00.000000", "2026-01-05 10:00:00.000001",
+                 "0001-01-01 00:00:00.123456", "9999-12-31T23:59:59.999999", " 2026-01-05 10:00 ", "0099-12-31",
+                 "2026-01-05 10:00:00", "2026-01-05 10:00:00"],
+        "odd": ["2026-01-05T10:00:00+04:00", "2026-01-05T06:00:00Z", "2026-01-05 10:00:00.5",
+                "2026-01-05 10:00:00.1234567", "2026-01-05 10:00:00.123456789", "2026-01-05t10:00",
+                "2026-01-05T10:00:00-00:30", "\t2026-01-05"],
+        "fail": ["x", "N/A", "2026-02-30 10:00", "2026-01-05 25:00", "0000-01-01 00:00:00", "2026-01-05 10:60",
+                 "12/31/2026", "2026-01-05 10:00:00.", "2026-1-5", "TRUE", "5", "-", " ", "  "],
+        "complex": ["naïve", "it's", "a\\b", "x" * 121, "日本", "2026-01-05 10:00é", "tab\there"],
+    },
+    "whole_number": {
+        "safe": ["5", "-3", "+4", "007", "0", "-0", "+0", "999999999999999999", "-999999999999999999", " 12 ",
+                 "123456789012345678", "000000000000000001", "10", "5", "5"],
+        "odd": ["5.0", "1e3", "1.5", "2.5", "0.5", "1_000", "٣", "\t5", "5 ", "+.5", "1E+2",
+                "9223372036854775807.4", "1234567890123456789", "00000000000000000001", "-0.0", "9223372036854775807",
+                "-9223372036854775808"],
+        "fail": ["9223372036854775808", "-9223372036854775809", "x", "1 2", "1,000", "12abc", "NaN", "Infinity",
+                 "--5", "1.2.3", "9999999999999999999999", "-", "+", " ", "  "],
+        "complex": ["5é", "it's", "a\\b", "9" * 121, "日本", "tab\there"],
+    },
+    "decimal_number": {
+        "safe": ["1.5", "1.50", "2", "2.0", "0.10", "0.1", "-0", "0", "0.00", "-0.0", "000", "007", "+5", "-007.50",
+                 "0.000001", "123456789012345678901234567890", "0.123456789012345678901234567890", " 3.14 ",
+                 "0.0000000000000000000000000000", "-0.000000", "00.5", "1.0000001", "1.5", "2"],
+        "odd": [".5", "5.", "1e3", "1E-5", "1_000", "0.0000001", "-0.00000012", "+.5", "00.0000001", "٣.٥", "\t5",
+                "1234567890123456789012345678901", "1e400", "0.0000010000000000000000000000001", "9" * 300,
+                "0." + "0" * 340 + "1"],
+        "fail": ["x", "1,5", "1.2.3", "NaN", "Infinity", "12abc", "--1", "1e", "$5", "-", "+", ".", " ", "  "],
+        "complex": ["5é", "it's", "a\\b", "9" * 120 + "x", "日本", "tab\there", "9" * 310],
+    },
+    "boolean": {
+        "safe": ["true", "TRUE", "True", "false", "FALSE", "fAlSe", " true ", "tRuE", "false", "true"],
+        "odd": ["\ttrue", "true ", "falſe", "\nfalse"],
+        "fail": ["yes", "1", "0", "T", "tru", "truee", "no", "y", "TRUE1", "-", " ", "  ", "N/A", "2026-01-05"],
+        "complex": ["trué", "it's", "a\\b", "x" * 121, "日本", "tab\there"],
+    },
+}
+CONV_AGAIN_CELLS = [
+    "Error: Cannot convert value 'x' in row 3 of column 'c' to date.",
+    "Error: Cannot convert value '' in row 1 of column 'c' to whole_number.",
+]
+CONV_COLUMN_KINDS = ["clean", "clean_err", "all_error", "all_empty", "odd_mix", "complex_err", "cap", "again"]
+
+
+def _conv_new_column(rnd: random.Random, typ: str, kind: str, n: int) -> list[str]:
+    pool = CONV_POOLS[typ]
+    safe, odd, fail, complex_ = pool["safe"], pool["odd"], pool["fail"], pool["complex"]
+    if kind == "clean":
+        cells = [rnd.choice(safe) for _ in range(n)]
+    elif kind == "clean_err":
+        cells = [rnd.choice(safe) if rnd.random() < 0.6 else (rnd.choice(fail) if rnd.random() < 0.7 else "")
+                 for _ in range(n)]
+        if n >= 2:
+            cells[rnd.randrange(n)] = rnd.choice(fail)
+            cells[rnd.randrange(n)] = ""
+    elif kind == "all_error":
+        cells = [rnd.choice(fail + [""]) for _ in range(n)]
+    elif kind == "all_empty":
+        cells = [""] * n
+    elif kind == "odd_mix":
+        cells = [rnd.choice(safe) if rnd.random() < 0.7 else rnd.choice(fail + [""]) for _ in range(n)]
+        if n >= 1:
+            cells[rnd.randrange(n)] = rnd.choice(odd)
+    elif kind == "complex_err":
+        cells = [rnd.choice(safe) if rnd.random() < 0.7 else rnd.choice(fail + [""]) for _ in range(n)]
+        if n >= 1:
+            cells[rnd.randrange(n)] = rnd.choice(complex_)
+    elif kind == "cap":
+        cells = [rnd.choice(safe) for _ in range(n)]
+        # more distinct failing cells than the cap, and (a scan that stopped at the cap must not hide them) three
+        # unusual forms the engine converts
+        junk = [f"j{i}" for i in range(CONVERT_NEW_CAP + 4)] + rnd.sample(odd, min(3, len(odd)))
+        for i in range(min(n, len(junk))):
+            cells[i] = junk[i]
+        rnd.shuffle(cells)
+    elif kind == "again":
+        cells = [rnd.choice(safe) for _ in range(n)]
+        if n >= 1:
+            cells[rnd.randrange(n)] = rnd.choice(CONV_AGAIN_CELLS)
+    else:
+        raise ValueError(f"unknown convert column kind {kind!r}")
+    return cells
+
+
+def _tool_convert_class(cell: Any, typ: str) -> str:
+    """One of "empty", "safe", "parses", "fails" for a cell converted to ``typ``, worked out here: the tool's own safe
+    form, then the engine's own conversion for every other non-empty cell."""
+    if cell is None or cell == "":
+        return "empty"
+    cell = str(cell)
+    safe = False
+    if typ in ("date", "datetime"):
+        safe = _tool_date_class(cell) == "safe"
+    elif typ == "whole_number":
+        safe = _TOOL_CONV_WHOLE.fullmatch(cell) is not None
+    elif typ == "decimal_number":
+        safe = _TOOL_CONV_DECIMAL.fullmatch(cell) is not None
+        if safe:
+            value = transformations._parse_number(cell)
+            safe = not (value != 0 and abs(value) < Decimal("0.000001"))
+    elif typ == "boolean":
+        safe = _TOOL_CONV_BOOLEAN.fullmatch(cell) is not None
+    if safe:
+        return "safe"
+    try:
+        transformations._convert_value(cell, typ, 1, "c")
+    except transformations.TransformationError:
+        return "fails"
+    except Exception:
+        return "parses"  # the engine would raise it out of the whole step; the plan refuses by name
+    return "parses"
+
+
+def _tool_error_text_simple(text: str) -> bool:
+    return (
+        all(32 <= ord(ch) < 127 for ch in text) and "'" not in text and "\\" not in text and len(text) <= 120
+    )
+
+
+def _unproven_convert_refusal(
+    reason: str, rows: list[dict[str, Any]], column: str, typ: str, cap: int,
+) -> str | None:
+    """None when the named refusal ``reason`` is true of the data (the tool's own count), else the problem."""
+    cells = [row.get(column) for row in rows]
+    classes = collections.Counter(_tool_convert_class(c, typ) for c in cells)
+    odd = {str(c) for c in cells if _tool_convert_class(c, typ) in ("parses", "fails")}
+    if reason == pq_plan.CONVERT_UNUSUAL_TEXT:
+        return None if classes["parses"] > 0 else "no cell the engine converts outside the safe form"
+    if reason == pq_plan.CONVERT_ERROR_CELL_TEXT:
+        inexact = any(
+            _tool_convert_class(c, typ) == "fails" and not _tool_error_text_simple(str(c)) for c in cells
+        )
+        errors = classes["fails"] + classes["empty"] > 0
+        if inexact or (errors and not _tool_error_text_simple(column)):
+            return None
+        return "every error cell and the column name are plain text"
+    if reason == pq_plan.CONVERT_RUN_CAP_TEXT:
+        return None if len(odd) > cap else f"only {len(odd)} distinct odd cells, not more than the cap {cap}"
+    if reason == pq_plan.CONVERT_AGAIN_TEXT:
+        return None if any(str(c).startswith("Error: Cannot convert value") for c in cells if c is not None) else (
+            "no cell starts with the engine's error text"
+        )
+    return "not one of the named convert refusals"
+
+
+def _convert_new_case(
+    store: DuckStore, tally: Tally, headers: list[str], rows: list[dict[str, Any]], src: str, step: Any,
+    label: str, *, facts_run_cap: int | None = None, keep: bool = False,
+) -> Any:
+    """One convert_type step to one of the five rewriting types: the engine and the store compared by check_step."""
+    target = f"cnvn_{next(_TARGETS)}"
+    try:
+        status, detail, derived = check_step(headers, rows, store, src, step, target, keep=True,
+                                             facts_run_cap=facts_run_cap)
+    except Exception as exc:
+        status, detail, derived = "crash", f"unexpected {exc!r}", None
+    typ = step.get("type") if isinstance(step, dict) else None
+    column = step.get("column") if isinstance(step, dict) else None
+    counted = typ if typ in CONVERT_NEW_TYPES else "other"
+    cap = pq_facts.CONVERT_RUN_CAP if facts_run_cap is None else facts_run_cap
+    if status == "same" and derived is not None and isinstance(column, str):
+        engine_cells = [cell_to_text(r.get(column)) for r in derived[1]]
+        if any(c.startswith("Error: Cannot convert value") for c in engine_cells):
+            tally.conv_new[counted]["same-with-errors"] += 1
+    if status == "refused":
+        kind = next((k for k, text in CONVERT_NEW_REFUSAL_KINDS.items() if text == detail), None)
+        if kind is None or counted == "other" or not isinstance(column, str):
+            status, detail = "differs", f"a convert was refused with an unexpected reason: {detail[:120]!r}"
+        else:
+            problem = _unproven_convert_refusal(detail, rows, column, typ, cap)
+            if problem is not None:
+                status, detail = "differs", f"unproven refusal {kind}: {problem}"
+            else:
+                tally.conv_new[counted]["refusal:" + kind] += 1
+    elif status == "engine-error-same":
+        tally.convert_errors[detail[:60]] += 1
+    tally.conv_new[counted][status] += 1
+    tally.by_op["convert_type"][status] += 1
+    if status in ("differs", "crash"):
+        tally.fail(f"convert_type {typ} {label} step={step!r}: {detail}")
+    if not keep and derived is not None:
+        try:
+            store.drop_table(target)
+        except Exception:
+            pass
+        return None
+    return (target, derived) if derived is not None else None
+
+
+def _make_convert_new_table(
+    store: DuckStore, tmp: Path, name: str, nrows: int, rnd: random.Random, tally: Tally,
+    types: list[str] | None = None, kinds: list[str] | None = None,
+) -> tuple[list[str], list[dict[str, Any]]] | None:
+    """An id column plus one column per type and kind of column, imported through the real import path."""
+    columns = {"id": [f"r{i}" for i in range(nrows)]}
+    for typ in types or CONVERT_NEW_TYPES:
+        for kind in kinds or CONV_COLUMN_KINDS:
+            columns[f"{typ}_{kind}"] = _conv_new_column(rnd, typ, kind, nrows)
+    path = tmp / f"{name}.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(list(columns))
+        for i in range(nrows):
+            w.writerow([columns[h][i] for h in columns])
+    try:
+        try:
+            cand = parse_file(path)
+            import_csv_to_store(store, name, path, {})
+        except Exception as exc:
+            tally.fail(f"convert table {name} could not be imported: {exc!r}")
+            return None
+    finally:
+        path.unlink(missing_ok=True)
+    stored = [c for c, _ in store.columns(name)]
+    if stored != list(cand.headers):
+        tally.fail(f"convert table import headers differ: engine={list(cand.headers)} stored={stored}")
+        return None
+    return list(cand.headers), [dict(r) for r in cand.rows]
+
+
+def _convert_new_chain(
+    store: DuckStore, tally: Tally, headers: list[str], rows: list[dict[str, Any]], src: str, pre: dict[str, Any],
+    step: dict[str, Any], label: str,
+) -> None:
+    """``pre`` (a sort, a row dropping step, a filter) on the source, then the convert on the derived table: the error
+    cells carry the row number in the step input, so the store's dense ``__rn`` must give the engine's positions. The
+    engine's one-call answer for [pre, convert] must equal its answer for the convert on the derived rows."""
+    d1 = f"cnvpre_{next(_TARGETS)}"
+    try:
+        status, detail, derived = check_step(headers, rows, store, src, pre, d1, keep=True)
+    except Exception as exc:
+        status, detail, derived = "crash", f"unexpected {exc!r}", None
+    tally.by_op[pre["op"]][status] += 1
+    if status in ("differs", "crash"):
+        tally.fail(f"convert prestep {label} step={pre!r}: {detail}")
+    if derived is None:
+        return
+    h1, r1 = derived
+    try:
+        kept = _convert_new_case(store, tally, h1, r1, d1, step, f"after {pre['op']} {label}", keep=True)
+        tally.conv_new_chains[pre["op"]] += 1
+        if kept is not None:
+            target, (h2, r2) = kept
+            try:
+                one_call = apply_transformations(
+                    ImportCandidate("csv", list(headers), [dict(r) for r in rows], {}, []),
+                    [copy.deepcopy(pre), copy.deepcopy(step)],
+                )
+                if list(one_call.headers) != list(h2) or _rows_text(list(one_call.headers), [dict(r) for r in one_call.rows]) != _rows_text(h2, r2):
+                    tally.fail(f"convert chain {label}: the one-call engine answer for {pre!r} then {step!r} differs "
+                               f"from the engine answer on the derived rows")
+            except Exception as exc:
+                tally.fail(f"convert chain {label}: the one-call engine raised {exc!r} for {pre!r} then {step!r}")
+            finally:
+                try:
+                    store.drop_table(target)
+                except Exception:
+                    pass
+    finally:
+        try:
+            store.drop_table(d1)
+        except Exception:
+            pass
+
+
+def _run_convert_new_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int, tally: Tally) -> None:
+    require_code_point_order(store)
+    rnd = random.Random(seed * 6_000_017 + rows)
+    for si, nrows in enumerate([0, 1, 3, 12, rows]):
+        big = nrows > 400
+        # one table with every type's columns; a big table is split by type (the import has a cell limit)
+        groups = [[t] for t in CONVERT_NEW_TYPES] if big else [list(CONVERT_NEW_TYPES)]
+        for gi, group in enumerate(groups):
+            src = f"cnn_{rows}_{seed}_{si}_{gi}"
+            made = _make_convert_new_table(store, tmp, src, nrows, rnd, tally, types=group)
+            if made is None:
+                continue
+            headers, cand_rows = made
+            for typ in group:
+                for kind in CONV_COLUMN_KINDS:
+                    column = f"{typ}_{kind}"
+                    targets = [typ] if big else [typ, rnd.choice(CONVERT_NEW_TYPES)]
+                    for target in dict.fromkeys(targets):
+                        _convert_new_case(store, tally, headers, cand_rows, src, _convert_step(column, target),
+                                          f"rows={nrows} seed={seed} column={column}")
+                    if kind == "cap":
+                        _convert_new_case(store, tally, headers, cand_rows, src, _convert_step(column, typ),
+                                          f"rows={nrows} seed={seed} column={column} cap", facts_run_cap=CONVERT_NEW_CAP)
+            if nrows >= 3:
+                # chains: a sort, a row dropping step, a filter or a duplicate removal first, then the convert
+                for _ in range(max(10, iters // 10) // len(groups) + 1):
+                    typ = rnd.choice(group)
+                    column = f"{typ}_{rnd.choice(CONV_COLUMN_KINDS)}"
+                    if rnd.random() < 0.35:
+                        pre = {"op": "sort_rows", "column": rnd.choice(["id", column]), "direction": rnd.choice(["asc", "desc"])}
+                    else:
+                        pre = _numeric_prestep(rnd, nrows, column)
+                    _convert_new_chain(store, tally, headers, cand_rows, src, pre, _convert_step(column, typ),
+                                       f"rows={nrows} seed={seed} column={column}")
+            store.drop_table(src)
+    _convert_new_deliberate(store, tmp, seed, tally, rows)
+
+
+def _convert_new_deliberate(store: DuckStore, tmp: Path, seed: int, tally: Tally, rows: int) -> None:
+    """Cases that must meet the engine errors and the column-name rules of a convert, so the floors never depend on
+    chance: a missing column and a bad type spelling for each type, and column names the error text cannot copy."""
+    name = f"cnndel_{rows}_{seed}"
+    names = ["id", "plain", "a b", 'q"q', "it's", "é", "back\\slash", "x" * 125]
+    cells = {"id": ["r0", "r1", "r2", "r3"]}
+    for h in names[1:]:
+        cells[h] = ["5", "true", "", "2026-01-05"]
+    path = tmp / f"{name}.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(list(cells))
+        for i in range(4):
+            w.writerow([cells[h][i] for h in cells])
+    try:
+        cand = parse_file(path)
+        import_csv_to_store(store, name, path, {})
+    finally:
+        path.unlink(missing_ok=True)
+    headers, cand_rows = list(cand.headers), [dict(r) for r in cand.rows]
+    for typ in CONVERT_NEW_TYPES:
+        for column in headers:
+            _convert_new_case(store, tally, headers, cand_rows, name, _convert_step(column, typ), f"deliberate name {column[:12]!r}")
+        _convert_new_case(store, tally, headers, cand_rows, name, _convert_step("missing", typ), "deliberate missing column")
+        _convert_new_case(store, tally, headers, cand_rows, name, _convert_step("", typ), "deliberate empty column")
+        _convert_new_case(store, tally, headers, cand_rows, name, _convert_step("plain", typ.upper()), "deliberate bad spelling")
+        _convert_new_case(store, tally, headers, cand_rows, name,
+                          {"op": "convert_type", "column": "plain", "type": typ, "extra": 1}, "deliberate extra key")
+    store.drop_table(name)
+
+
 def _wide_tables(store: DuckStore, tally: Tally, ops: list[str] | None = None) -> None:
     """512 columns and 513 columns (store table made directly, because the import refuses 513): every
     op on the real engine and the real create_table_as_select."""
@@ -2392,6 +2773,7 @@ def run_sweeps(
                     _run_date_seed(store, tmp_root, rows, seed, iters, tally, date_run_cap)
                 if with_convert:
                     _run_convert_seed(store, tmp_root, rows, seed, iters, tally)
+                    _run_convert_new_seed(store, tmp_root, rows, seed, iters, tally)
             print(f"\nrun size rows={rows} seeds={seeds} iters={iters} per op per small table size "
                   f"({time.time() - t0:.1f} s)")
             print(f"{'op':20s} " + " ".join(f"{s:>17s}" for s in STATUSES))
@@ -2477,6 +2859,29 @@ def run_sweeps(
                 for kind in CONVERT_LATER_KINDS:
                     print(f"  {kind:24s} " + " ".join(
                         f"{o}={tally.convert_chains[(kind, o)]}" for o in ("same", "rule", "engine-error-same", "refused")))
+                print("convert_type to the rewriting types (facts flow), per target:")
+                print(f"  {'type':16s} " + " ".join(f"{st:>17s}" for st in STATUSES) + "  same-with-errors  refusals")
+                for typ in CONVERT_NEW_TYPES:
+                    c = tally.conv_new[typ]
+                    refusals = {k: c["refusal:" + k] for k in CONVERT_NEW_REFUSAL_KINDS}
+                    print(f"  {typ:16s} " + " ".join(f"{c[st]:17d}" for st in STATUSES)
+                          + f"  {c['same-with-errors']:17d}  {refusals}")
+                print(f"convert_type rewriting types, run after an earlier step: {dict(tally.conv_new_chains)}")
+                if min_floor > 0:
+                    for typ in CONVERT_NEW_TYPES:
+                        c = tally.conv_new[typ]
+                        if c["same"] < min_floor:
+                            tally.fail(f"FLOOR: convert to {typ} has {c['same']} 'same' < floor {min_floor} at rows={rows}")
+                        if c["same-with-errors"] < 2:
+                            tally.fail(f"FLOOR: convert to {typ} has {c['same-with-errors']} 'same' with error cells < 2 at rows={rows}")
+                        for kind in CONVERT_NEW_REFUSAL_KINDS:
+                            if c["refusal:" + kind] < 1:
+                                tally.fail(f"FLOOR: convert to {typ} met no named refusal of the kind {kind} at rows={rows}")
+                    if tally.by_op["convert_type"]["engine-error-same"] < 2:
+                        tally.fail(f"FLOOR: fewer than 2 convert_type engine errors matched at rows={rows}")
+                    for pre_op in ("sort_rows", "keep_top_rows", "remove_top_rows"):
+                        if tally.conv_new_chains[pre_op] < 1:
+                            tally.fail(f"FLOOR: no convert to a rewriting type ran after {pre_op} at rows={rows}")
                 if min_floor > 0:
                     if tally.convert_same < min_floor:
                         tally.fail(f"FLOOR: convert_type to text has {tally.convert_same} 'same' < floor {min_floor} at rows={rows}")

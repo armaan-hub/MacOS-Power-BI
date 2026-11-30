@@ -22,7 +22,8 @@ from tools import pq_plan_diff
 from tools.pq_plan_diff import check_step, run_sweeps
 
 HEADERS = ["id", "v", "w"]
-OTHER_TYPES = ["whole_number", "decimal_number", "number", "boolean", "date", "datetime", "time", "any"]
+# date, datetime, whole_number, decimal_number and boolean are planned from column facts (slice E2b-2a).
+OTHER_TYPES = ["number", "time", "any"]
 TRICKY = [" false ", "+5", "007", "", "  ", "1e3", "2026-01-05", "2026-01-05T10:00:00Z", "TRUE", "0.50", "-0", "x y", "é"]
 
 

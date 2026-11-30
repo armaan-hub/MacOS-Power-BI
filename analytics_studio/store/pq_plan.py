@@ -126,8 +126,26 @@ DATE_COMPARE_SYMBOL = {
     "date_on_or_after": ">=",
     "date_on_or_before": "<=",
 }
-# Slice E2b-1: convert_type. Only the conversion to text is planned (the cell text never changes; only the model type).
+# Slice E2b-1: convert_type to text (the cell text never changes; only the model type).
 CONVERT_TYPE_TEXT = "text"
+# Slice E2b-2a: the five types whose conversion rewrites the cells (and writes the engine's error cells).
+CONVERT_PLANNED_TYPES = ("date", "datetime", "whole_number", "decimal_number", "boolean")
+CONVERT_UNUSUAL_TEXT = "The column holds values in a form the store cannot convert exactly yet."
+CONVERT_ERROR_CELL_TEXT = (
+    "The column holds values that cannot be converted, and the store cannot write the error cell for them exactly yet."
+)
+CONVERT_RUN_CAP_TEXT = "The column holds too many values in unusual forms for the store to check yet."
+CONVERT_AGAIN_TEXT = "The column already holds conversion error cells; the store cannot convert it again exactly yet."
+# The start of every error cell text the engine writes ("Error: Cannot convert value 'x' in row 3 of column 'c' to date.").
+CONVERT_ERROR_PREFIX = "Error: Cannot convert value"
+# The engine writes at most this many characters of a cell into the error text (longer cells are cut and get "…").
+CONVERT_ERROR_MAX_CELL = 120
+# The safe grammars, used with regexp_full_match (never a "$"-style test).
+_CONVERT_WHOLE_PATTERN = r"^[ ]*[+-]?[0-9]{1,18}[ ]*$"
+_CONVERT_DECIMAL_PATTERN = r"^[ ]*[+-]?[0-9]{1,30}(\.[0-9]{1,30})?[ ]*$"
+# A non-zero decimal below 0.000001: Python's Decimal writes it in scientific form ("1E-7"), the store would not.
+_CONVERT_DECIMAL_TINY_PATTERN = r"^[ ]*[+-]?0+\.0{6}[0-9]*[1-9][0-9]*[ ]*$"
+_CONVERT_BOOLEAN_PATTERN = r"^[ ]*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee])[ ]*$"
 
 
 def convert_type_refusal_text(type_name: str) -> str:
@@ -177,6 +195,8 @@ class PlanNeedsFacts(PlanRefusal):
     """The step is fine so far but needs facts about one column of ``table``: run
     ``pq_facts.numeric_facts_query(table, column)`` on that table and plan again with ``facts=``. When ``kind`` is
     ``"date_column"`` (the six date filter operators) the facts are ``pq_facts.date_facts_query(table, column)``.
+    When ``kind`` is ``"convert_column"`` (convert_type to date, datetime, whole_number, decimal_number or boolean)
+    the facts are ``pq_facts.convert_facts_query(table, column, target)`` for the ``target`` named here.
 
     It is a PlanRefusal (with the older "needs a typed column" reason and no engine text) so that a caller which
     does not know about facts yet keeps refusing the step; a caller that does checks for this class first.
@@ -185,6 +205,7 @@ class PlanNeedsFacts(PlanRefusal):
     table: str = ""
     column: str = ""
     kind: str = "numeric_column"
+    target: str = ""  # kind "convert_column": the canonical type the column is converted to
 
 
 def quote_identifier(name: str) -> str:
@@ -673,11 +694,109 @@ def _plan_value_op(
     return PlanSql(select_sql=sql, out_headers=hdrs)
 
 
-def _plan_convert_type(table_name: str, headers: Sequence[str], step: dict[str, Any]) -> PlanSql | PlanRefusal:
+def convert_safe_sql(target: str, column_q: str) -> str:
+    """The SQL test "this cell is written in the safe form of ``target``" (a boolean for a non-NULL cell). The date and
+    datetime forms are the date filters' safe form plus the store's calendar test; the others are one regular
+    expression each, matched with regexp_full_match."""
+    if target in ("date", "datetime"):
+        return date_cell_ok_sql(column_q)
+
+    def lit(pattern: str) -> str:
+        return "'" + pattern.replace("'", "''") + "'"
+
+    if target == "whole_number":
+        return f"regexp_full_match({column_q}, {lit(_CONVERT_WHOLE_PATTERN)})"
+    if target == "decimal_number":
+        return (
+            f"(regexp_full_match({column_q}, {lit(_CONVERT_DECIMAL_PATTERN)}) "
+            f"AND NOT regexp_full_match({column_q}, {lit(_CONVERT_DECIMAL_TINY_PATTERN)}))"
+        )
+    if target == "boolean":
+        return f"regexp_full_match({column_q}, {lit(_CONVERT_BOOLEAN_PATTERN)})"
+    raise ValueError(f"No safe form for the type {target!r}.")
+
+
+def _convert_value_sql(target: str, column_q: str) -> str:
+    """The SQL text of a safe cell after the conversion to ``target``: exactly the text the engine's converted value
+    has under ``cell_to_text``. Only evaluated for cells that pass ``convert_safe_sql`` (inside one CASE)."""
+    t = f"trim({column_q})"
+    if target == "date":
+        return f"substr({t}, 1, 10)"
+    if target == "datetime":
+        ts = f"CAST({t} AS TIMESTAMP)"
+        text = (
+            f"CASE WHEN microsecond({ts}) % 1000000 = 0 THEN strftime({ts}, '%Y-%m-%dT%H:%M:%S') "
+            f"ELSE strftime({ts}, '%Y-%m-%dT%H:%M:%S.%f') END"
+        )
+        # strftime does not pad a year below 1000 to four digits; the engine's isoformat does.
+        return f"lpad(split_part({text}, '-', 1), 4, '0') || substr({text}, length(split_part({text}, '-', 1)) + 1)"
+    if target == "whole_number":
+        return f"CAST(CAST({t} AS BIGINT) AS VARCHAR)"
+    if target == "boolean":
+        return f"CASE upper({t}) WHEN 'TRUE' THEN 'TRUE' ELSE 'FALSE' END"
+    if target == "decimal_number":
+        sign = f"CASE WHEN {t} LIKE '-%' THEN '-' ELSE '' END"
+        body = f"regexp_replace({t}, '^[+-]', '')"
+        whole = f"regexp_extract({body}, '^([0-9]+)', 1)"
+        fraction = f"regexp_extract({body}, '\\.([0-9]+)$', 1)"
+        whole_text = f"CASE WHEN ltrim({whole}, '0') = '' THEN '0' ELSE ltrim({whole}, '0') END"
+        all_zero = f"(ltrim({whole}, '0') = '' AND ltrim({fraction}, '0') = '')"
+        return (
+            f"CASE WHEN {all_zero} THEN {sign} || '0' "
+            f"ELSE {sign} || {whole_text} || CASE WHEN {fraction} = '' THEN '' ELSE '.' || {fraction} END END"
+        )
+    raise ValueError(f"No conversion for the type {target!r}.")
+
+
+def convert_error_cell_writable(text: str) -> bool:
+    """True when the engine's error cell for a cell (or a column name) of this ``text`` is written with the plain
+    quotes SQL can build: printable ASCII, no single quote, no backslash, at most 120 characters (so ``repr`` is
+    ``'text'`` and nothing is cut)."""
+    return (
+        text.isascii() and text.isprintable() and "'" not in text and "\\" not in text
+        and len(text) <= CONVERT_ERROR_MAX_CELL
+    )
+
+
+def _convert_facts_ok(facts: Any, table_name: str, column: str, target: str) -> bool:
+    """True when ``facts`` is convert facts for this table, column and target whose numbers fit together."""
+    if (
+        getattr(facts, "table", None) != table_name or getattr(facts, "column", None) != column
+        or getattr(facts, "target", None) != target
+    ):
+        return False
+    values = {}
+    for name in ("non_empty", "empty", "safe_ok", "already_error", "unusual", "fails", "inexact"):
+        value = getattr(facts, name, None)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            return False
+        values[name] = value
+    if not isinstance(getattr(facts, "capped", None), bool):
+        return False
+    if values["safe_ok"] > values["non_empty"] or values["already_error"] > values["non_empty"]:
+        return False
+    if values["inexact"] > values["fails"]:
+        return False
+    # Every distinct odd cell is a cell that is neither empty nor safe, so there are at most that many of them.
+    if values["unusual"] + values["fails"] > values["non_empty"] - values["safe_ok"]:
+        return False
+    return True
+
+
+def _plan_convert_type(
+    table_name: str, headers: Sequence[str], step: dict[str, Any], facts: Any = None
+) -> PlanSql | PlanRefusal:
     """convert_type. Order: the engine's own step validation (missing or extra keys, a missing or non-text column or
-    type, an unknown type), the column limit, the column, the store header refusals, then the type: text keeps every
-    cell as it is (the engine's text conversion is the identity on a text cell) and gives a plain row select; every
-    other type is a named refusal (the engine succeeds on them, with error cells)."""
+    type, an unknown type), the column limit, the column, the store header refusals, then the type.
+
+    * text keeps every cell as it is (the engine's text conversion is the identity on a text cell): a plain row select;
+    * date, datetime, whole_number, decimal_number, boolean rewrite the cells and turn every cell that cannot be
+      converted (an empty cell included) into the engine's error cell. They need the facts of the column
+      (``PlanNeedsFacts`` of kind "convert_column" first). The plan cannot see the step log, so it does not know
+      whether the column was converted before (the controller will check that); it does refuse a column that holds
+      the engine's error cell texts;
+    * every other type (time, any, number) is a named refusal (the engine succeeds on them).
+    """
     from analytics_studio import transformations as engine
 
     vstep, refusal = _engine_validate(step)
@@ -698,11 +817,42 @@ def _plan_convert_type(table_name: str, headers: Sequence[str], step: dict[str, 
     if header_refusal is not None:
         return header_refusal
     target = engine.canonical_column_type(vstep["type"])
-    if vstep["type"] != CONVERT_TYPE_TEXT:
-        return PlanRefusal(convert_type_refusal_text(target))
     select_items = [quote_identifier(h) for h in hdrs]
-    sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {quote_identifier(table_name)} ORDER BY "__rn"'
-    return PlanSql(select_sql=sql, out_headers=hdrs)
+    q_table = quote_identifier(table_name)
+    if vstep["type"] == CONVERT_TYPE_TEXT:
+        sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
+        return PlanSql(select_sql=sql, out_headers=hdrs)
+    if vstep["type"] not in CONVERT_PLANNED_TYPES:
+        return PlanRefusal(convert_type_refusal_text(target))
+    if facts is None:
+        return PlanNeedsFacts(
+            convert_type_refusal_text(target), None,
+            table=table_name, column=column, kind="convert_column", target=target,
+        )
+    if not _convert_facts_ok(facts, table_name, column, target):
+        return PlanRefusal(FACTS_MISMATCH_TEXT)
+    if facts.already_error > 0:
+        return PlanRefusal(CONVERT_AGAIN_TEXT)
+    if facts.capped:
+        return PlanRefusal(CONVERT_RUN_CAP_TEXT)
+    if facts.unusual > 0:
+        return PlanRefusal(CONVERT_UNUSUAL_TEXT)
+    has_error_cells = facts.empty > 0 or facts.fails > 0
+    if facts.inexact > 0 or (has_error_cells and not convert_error_cell_writable(column)):
+        return PlanRefusal(CONVERT_ERROR_CELL_TEXT)
+    column_q = quote_identifier(column)
+    error_text = (
+        f"'{CONVERT_ERROR_PREFIX} ''' || {column_q} || ''' in row ' || CAST(\"__rn\" + 1 AS VARCHAR) "
+        f"|| ' of column ' || {_text_literal(repr(column)) or "''"} || ' to {target}.'"
+    )
+    converted = (
+        f"CASE WHEN {column_q} IS NULL THEN NULL "
+        f"WHEN {convert_safe_sql(target, column_q)} THEN {_convert_value_sql(target, column_q)} "
+        f"ELSE {error_text} END AS {column_q}"
+    )
+    items = [converted if h == column else quote_identifier(h) for h in hdrs]
+    sql = f'SELECT {", ".join(items)}, "__rn" FROM {q_table} ORDER BY "__rn"'
+    return PlanSql(select_sql=sql, out_headers=hdrs, facts=facts)
 
 
 def plan_step(
@@ -739,7 +889,7 @@ def plan_step(
     if op in _VALUE_OPS:
         return _plan_value_op(table_name, headers, step, op, facts)
     if op == "convert_type":
-        return _plan_convert_type(table_name, headers, step)
+        return _plan_convert_type(table_name, headers, step, facts)
 
     expected_fields = _STEP_FIELDS[op]
     if set(step.keys()) != expected_fields:

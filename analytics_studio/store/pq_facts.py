@@ -21,7 +21,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Sequence
 
-from analytics_studio.store.pq_plan import SAFE_DATE_PATTERN, date_cell_ok_sql, quote_identifier  # noqa: F401
+from analytics_studio.store.pq_plan import (  # noqa: F401
+    CONVERT_ERROR_PREFIX,
+    CONVERT_PLANNED_TYPES,
+    SAFE_DATE_PATTERN,
+    convert_error_cell_writable,
+    convert_safe_sql,
+    date_cell_ok_sql,
+    quote_identifier,
+)
 
 # The safe grammar. Used with regexp_full_match (the whole cell must match; Python's "$" also matches before a
 # trailing newline, so no "$"-style test is used for the decision).
@@ -289,3 +297,177 @@ def date_facts_query(table_name: str, column: str) -> DateFactsQuery:
     # such as "...T10:00" and "...t10:00", are different cells for the engine). No order is promised.
     odd_sql = f'SELECT DISTINCT {q_col} COLLATE "BINARY" FROM {q_table} WHERE {non_empty} AND NOT {safe}'
     return DateFactsQuery(table=table_name, column=column, counts_sql=counts_sql, odd_sql=odd_sql)
+
+
+# ----------------------------------------------------------------------------------------------------------------
+# Convert facts (slice E2b-2a): convert_type to date, datetime, whole_number, decimal_number or boolean
+# ----------------------------------------------------------------------------------------------------------------
+#
+# The engine converts a cell with ``_convert_value``; a cell that cannot be converted (an empty cell included) does
+# not stop the step: it becomes an error cell ("Error: Cannot convert value 'x' in row 3 of column 'c' to date.").
+# The store converts only cells written in the SAFE form of the target type and writes the error cell itself for the
+# others. Every non-empty cell that is not safe is read here, once per distinct value, with the engine's own
+# ``_convert_value``: it converts (class "parses": an unusual form the store does not convert exactly yet) or it
+# fails (class "fails": an error cell; "inexact" when the store cannot write that error text exactly).
+
+# The most DISTINCT odd cells (non-empty, not safe) the convert reader looks at; beyond it the reader stops and sets
+# ``capped`` (the plan refuses by name, never silently).
+CONVERT_RUN_CAP = 1_000_000
+# How many unusual cells the facts keep as samples (sorted, for a message).
+CONVERT_SAMPLES = 5
+
+
+@dataclass(frozen=True)
+class ConvertFacts:
+    """What the reader found for one column of one table for one target type.
+
+    ``non_empty``, ``empty`` (NULL or the empty text), ``safe_ok`` (non-empty cells in the safe form of the target)
+    and ``already_error`` (cells that start with the engine's error text) are counts of CELLS. ``unusual`` and
+    ``fails`` count DISTINCT odd cells: ``unusual`` those the engine converts, ``fails`` those it does not;
+    ``inexact`` (at most ``fails``) the failing ones whose error text the store cannot write exactly (not plain
+    printable ASCII without a quote or backslash, or longer than 120 characters). ``capped`` is True when more than
+    the cap of distinct odd cells exist (the scan stopped there: the counts are lower bounds).
+    """
+
+    table: str
+    column: str
+    target: str
+    non_empty: int
+    empty: int
+    safe_ok: int
+    already_error: int
+    unusual: int
+    fails: int
+    inexact: int
+    capped: bool
+    unusual_samples: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ConvertFactsQuery:
+    """The SQL of the convert facts for one column and target, and the reader that builds ``ConvertFacts``.
+
+    ``counts_sql`` returns one row of four numbers: non-empty cells, empty cells, safe_ok cells, cells that start
+    with the error text. ``odd_sql`` returns one row per DISTINCT non-empty cell that is not safe_ok, each row
+    holding that one cell value (no position, no order promise); run it only when non-empty exceeds safe_ok, with
+    ``LIMIT cap + 1``.
+    """
+
+    table: str
+    column: str
+    target: str
+    counts_sql: str
+    odd_sql: str
+
+    def read(
+        self,
+        counts_rows: Sequence[Sequence[Any]],
+        odd_rows: Callable[[], Iterable[Sequence[Any]]],
+        *,
+        run_cap: int = CONVERT_RUN_CAP,
+        cancel: Any = None,
+    ) -> ConvertFacts:
+        """Build the facts from the answer of ``counts_sql`` and a function that returns the rows of ``odd_sql``.
+
+        ``cancel`` is a callable that returns True, or an object with ``is_set()``; it is checked first (before the
+        counts are used) and then before every cell: when set the reader stops with ``ImportCancelledError``.
+        Anything else raises ``TypeError``. Each distinct cell is classified once.
+        """
+        from analytics_studio import transformations as engine
+        from analytics_studio.file_import import ImportCancelledError
+
+        check = getattr(cancel, "is_set", None)
+        if cancel is not None and not callable(check) and not callable(cancel):
+            raise TypeError(
+                f"cancel must be a callable that returns True when the work is cancelled or an object with an "
+                f"is_set() method, not {type(cancel).__name__}."
+            )
+
+        def cancelled() -> bool:
+            if cancel is None:
+                return False
+            return bool(check()) if callable(check) else bool(cancel())
+
+        if cancelled():
+            raise ImportCancelledError("Operation canceled.")
+        if len(counts_rows) != 1 or len(counts_rows[0]) != 4:
+            raise ValueError("The counts query must return exactly one row of four numbers.")
+        non_empty, empty, safe_ok, already_error = (int(v) for v in counts_rows[0])
+        unusual = fails = inexact = 0
+        samples: list[str] = []
+        capped = False
+        if non_empty > safe_ok:
+            rows = iter(odd_rows())
+            seen: set[str] = set()
+            try:
+                for row in rows:
+                    if cancelled():
+                        raise ImportCancelledError("Operation canceled.")
+                    if isinstance(row, str):
+                        cell = row
+                    elif len(row) == 1:
+                        cell = row[0]
+                    else:
+                        raise ValueError("Each row of the odd cells query must hold exactly one cell value.")
+                    if cell in seen:
+                        continue
+                    if len(seen) >= run_cap:
+                        capped = True
+                        break
+                    seen.add(cell)
+                    try:
+                        engine._convert_value(cell, self.target, 1, self.column)
+                    except engine.TransformationError:
+                        fails += 1
+                        if not convert_error_cell_writable(cell):
+                            inexact += 1
+                    except Exception:
+                        # The engine would raise this out of the whole step (not make an error cell): count the cell
+                        # as an unusual form so that the plan refuses by name.
+                        unusual += 1
+                        if len(samples) < CONVERT_SAMPLES:
+                            samples.append(cell)
+                    else:
+                        unusual += 1
+                        if len(samples) < CONVERT_SAMPLES:
+                            samples.append(cell)
+            finally:
+                close = getattr(rows, "close", None)
+                if callable(close):
+                    close()
+        return ConvertFacts(
+            table=self.table,
+            column=self.column,
+            target=self.target,
+            non_empty=non_empty,
+            empty=empty,
+            safe_ok=safe_ok,
+            already_error=already_error,
+            unusual=unusual,
+            fails=fails,
+            inexact=inexact,
+            capped=capped,
+            unusual_samples=tuple(sorted(samples)),
+        )
+
+
+def convert_facts_query(table_name: str, column: str, target: str) -> ConvertFactsQuery:
+    """The convert facts queries for ``column`` of ``table_name`` (a store table with the hidden dense ``__rn``
+    column) and ``target``, one of ``CONVERT_PLANNED_TYPES``."""
+    if target not in CONVERT_PLANNED_TYPES:
+        raise ValueError(f"The convert facts are for {', '.join(CONVERT_PLANNED_TYPES)}, not {target!r}.")
+    q_table = quote_identifier(table_name)
+    q_col = quote_identifier(column)
+    non_empty = f"{q_col} IS NOT NULL AND {q_col} <> ''"
+    safe = convert_safe_sql(target, q_col)
+    prefix = "'" + CONVERT_ERROR_PREFIX.replace("'", "''") + "'"
+    counts_sql = (
+        f"SELECT count(*) FILTER (WHERE {non_empty}), "
+        f"count(*) FILTER (WHERE {q_col} IS NULL OR {q_col} = ''), "
+        f"count(*) FILTER (WHERE {non_empty} AND {safe}), "
+        f"count(*) FILTER (WHERE starts_with({q_col}, {prefix})) FROM {q_table}"
+    )
+    # DISTINCT cells, compared as plain bytes whatever the connection's collation. No order is promised.
+    odd_sql = f'SELECT DISTINCT {q_col} COLLATE "BINARY" FROM {q_table} WHERE {non_empty} AND NOT {safe}'
+    return ConvertFactsQuery(table=table_name, column=column, target=target, counts_sql=counts_sql, odd_sql=odd_sql)
+
