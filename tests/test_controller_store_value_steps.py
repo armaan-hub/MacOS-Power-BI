@@ -705,7 +705,7 @@ def _typed_controller(tmp_path: Path) -> tuple[StudioController, str]:
 
 
 def _operator_text(operator: str, column: str) -> str:
-    return (f"Filter rows with the operator '{operator}' on a number or date column is coming later. "
+    return (f"Filter rows with the operator '{operator}' on a column that is not text is coming later. "
             f"Column '{column}' is not a text column.")
 
 

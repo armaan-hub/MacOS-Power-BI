@@ -298,7 +298,8 @@ def test_a_blank_cell_with_an_error_cell_converts_the_error_cell_to_null_and_a_c
         assert any(row[1].startswith("Error: ") for row in rows)
         assert convert(controller, sid, "v", type_name) is True, controller.statusMessage
         assert controller.statusMessage.startswith(
-            f"Changed the type of 'v' to {convert_type_label(type_name)}; values that could not be converted are now empty; "
+            f"Changed the type of 'v' to {convert_type_label(type_name)}; 1 of 5 values could not be converted and are "
+            f"now empty (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet); "
         ), controller.statusMessage
         assert _store_raw(controller) == _engine_raw_with_nulls(_rows(values), [_step("v", type_name)])
         assert record(controller)["derived"]["steps"] == [_step("v", type_name)]

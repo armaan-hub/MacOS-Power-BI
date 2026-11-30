@@ -36,10 +36,10 @@ ROWS: list[list[Any]] = [["1.5", "a"], ["1.50", "b"]]
 
 # Copied from StudioController._store_value_step_type_refusal on a plain decimal-typed column named "v".
 EXPECTED_EQUALS_REFUSAL = (
-    "Filter rows with the operator 'equals' on a number or date column is coming later. Column 'v' is not a text column."
+    "Filter rows with the operator 'equals' on a column that is not text is coming later. Column 'v' is not a text column."
 )
 EXPECTED_NOT_EQUALS_REFUSAL = (
-    "Filter rows with the operator 'not_equals' on a number or date column is coming later. "
+    "Filter rows with the operator 'not_equals' on a column that is not text is coming later. "
     "Column 'v' is not a text column."
 )
 EXPECTED_REFUSAL = {"equals": EXPECTED_EQUALS_REFUSAL, "not_equals": EXPECTED_NOT_EQUALS_REFUSAL}

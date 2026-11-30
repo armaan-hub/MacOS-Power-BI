@@ -6108,7 +6108,9 @@ class StudioController(QObject):
             if session is None:
                 return {}
             if getattr(session, "busy", False):
-                self._set_status("The large-data store is busy. Try again in a moment.")
+                # P1: while a store job runs (a Change type Apply refreshes this profile), the job owns the status line
+                if getattr(self, "_large_import_job", None) is None:
+                    self._set_status("The large-data store is busy. Try again in a moment.")
                 return {}
 
             from analytics_studio.store.duck_store import _quote_identifier
@@ -10237,8 +10239,10 @@ class StudioController(QObject):
                 diff_lines.append(f"Added columns: {', '.join(added)}")
             if not removed and not added and old_headers != new_headers:
                 diff_lines.append("Column order changed.")
+            from analytics_studio.store.pq_plan import convert_type_label  # P1: the words, not the ids
+
             type_diffs = [
-                f"{col} ({old_types.get(col)} -> {new_types.get(col)})"
+                f"{col} ({convert_type_label(str(old_types.get(col)))} -> {convert_type_label(str(new_types.get(col)))})"
                 for col in old_headers
                 if col in new_types and old_types.get(col) != new_types.get(col)
                 and (not has_derived or col in old_types)
@@ -10933,7 +10937,7 @@ class StudioController(QObject):
             if str(candidate.model_types.get(column, "text")) == "text" and tracked_type in (None, "text"):
                 return ""
             return (
-                f"Filter rows with the operator {operator!r} on a number or date column is coming later. "
+                f"Filter rows with the operator {operator!r} on a column that is not text is coming later. "
                 f"Column {column!r} is not a text column."
             )
         if kind not in ("clean_text", "trim_text", "replace_value"):
@@ -11248,8 +11252,10 @@ class StudioController(QObject):
             plan = self._plan_store_step(
                 plan_step, previous_table, headers, step, row_count=store.row_count(previous_table)
             )
-            # Plan 13.11 (option B): True when a convert turned at least one cell that cannot be converted into NULL.
-            lost_cells = False
+            # Plan 13.11 (option B): the cells a convert turns into NULL (P1: a count, not a flag), and the non-empty
+            # cells of the column (the count the note is about).
+            lost_cells = 0
+            values_count = 0
             if isinstance(plan, PlanNeedsFacts):
                 # A numeric or date filter, or a sort: read the facts of the PREVIOUS table (immutable, the table the
                 # new one is built from, under this job's lease), then plan again. Facts are never stored in the step.
@@ -11264,7 +11270,16 @@ class StudioController(QObject):
                     raise StoreError(f"The store does not know the column facts {plan.kind!r}. The table was not changed.")
                 plan = plan_step(previous_table, headers, step, facts=facts)
                 if not isinstance(plan, PlanRefusal) and step["op"] == "convert_type":
-                    lost_cells = facts.fails > 0
+                    from analytics_studio.store.pq_plan import convert_type_label
+
+                    values_count = facts.non_empty
+                    if facts.non_empty > 0 and facts.safe_ok == 0:
+                        # P1 item 2: every non-blank value would become NULL: refused before anything is written
+                        raise StoreError(
+                            f"None of the {facts.non_empty:,} values in this column can be converted to "
+                            f"{convert_type_label(step['type'])}."
+                        )
+                    lost_cells = facts.non_empty - facts.safe_ok
             if isinstance(plan, PlanRefusal):
                 # Reaches the user through the failed signal (the status line); no table exists yet.
                 raise StoreError(plan.reason)
@@ -11307,6 +11322,7 @@ class StudioController(QObject):
                 "row_count": row_count,
                 "stats": stats,
                 "lost_cells": lost_cells,
+                "values_count": values_count,
             }
 
         job = StoreJob(project_store, fn, title=texts["title"])
@@ -11789,7 +11805,11 @@ class StudioController(QObject):
 
             step_text = f"Changed the type of {column!r} to {convert_type_label(result['step']['type'])}"
             if result.get("lost_cells"):
-                lost_note = "; values that could not be converted are now empty"
+                lost_note = (
+                    f"; {result['lost_cells']:,} of {result['values_count']:,} values could not be converted and are "
+                    "now empty (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not "
+                    "converted yet)"
+                )
         elif kind == "remove_duplicates":
             step_text = f"Removed {self._counted(old_candidate.row_count - result['row_count'], 'duplicate row')}"
         elif kind == "remove_blank_rows":

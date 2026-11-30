@@ -137,8 +137,9 @@ def _refused_in_the_job(controller: StudioController, sid: str, column: str, typ
 
 def _suffix(type_name: str, column: str, rows: int) -> str:
     return (
-        f"Changed the type of {column!r} to {convert_type_label(type_name)}; values that could not be converted are now empty; "
-        f"{rows} rows left."
+        f"Changed the type of {column!r} to {convert_type_label(type_name)}; "
+        f"{len(BAD[type_name])} of {len(SAFE[type_name]) + len(BAD[type_name])} values could not be converted and are "
+        f"now empty (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet); {rows} rows left."
     )
 
 
@@ -168,7 +169,9 @@ def test_a_convert_writes_null_for_every_unconvertible_cell_and_the_rest_equal_t
         assert sum(1 for v in column_values if v == "") == 0
         assert not any(v is not None and v.startswith("Error: ") for v in column_values)
         assert controller.statusMessage.startswith(
-            f"Changed the type of {column!r} to {convert_type_label(type_name)}; values that could not be converted are now empty; "
+            f"Changed the type of {column!r} to {convert_type_label(type_name)}; "
+            f"{len(BAD[type_name])} of {len(SAFE[type_name]) + len(BAD[type_name])} values could not be converted and are "
+            f"now empty (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet); "
         ), controller.statusMessage
     finally:
         controller._close_project_store()

@@ -60,6 +60,14 @@ def _make(tmp_path: Path) -> tuple[StudioController, str]:
     return make_controller(tmp_path, HEADERS_G, ROWS_G)
 
 
+def _with_cell(rows: list[list[Any]], column: str, row: int, value: str) -> list[list[Any]]:
+    """P1: a copy of ``rows`` with one cell changed, so a column that held only unconvertible cells holds one convertible
+    cell too (a column where nothing converts is refused by the job since P1)."""
+    changed = [list(r) for r in rows]
+    changed[row][HEADERS_G.index(column)] = value
+    return changed
+
+
 def _refused_in_the_job(controller: StudioController, sid: str, column: str, type_name: str, text: str) -> None:
     """The command starts, the job reads the facts and refuses: nothing is written."""
     before = snapshot(controller)
@@ -127,14 +135,23 @@ def _store_column_with_nulls(controller: StudioController, column: str) -> list[
 def test_a_column_with_one_unconvertible_cell_converts_it_to_null_with_the_status_suffix(
     tmp_path: Path, type_name: str
 ) -> None:
-    controller, sid = _make(tmp_path)
+    # P1: the junk column holds one convertible cell for date, datetime and boolean (it held none: a refusal now)
+    safe_cell = {"date": "2026-01-05", "datetime": "2026-01-05 10:00:00", "boolean": "true"}.get(type_name)
+    rows = _with_cell(ROWS_G, "junk", 0, safe_cell) if safe_cell else ROWS_G
+    controller, sid = make_controller(tmp_path, HEADERS_G, rows)
     try:
         assert controller._active_store_candidate.model_types["junk"] == "text"
         assert convert(controller, sid, "junk", type_name) is True, controller.statusMessage
+        lost = 1 if type_name in ("whole_number", "decimal_number") else 4
         assert controller.statusMessage == (
-            f"Changed the type of 'junk' to {pq_plan.convert_type_label(type_name)}; values that could not be converted are now empty; 5 rows left."
+            f"Changed the type of 'junk' to {pq_plan.convert_type_label(type_name)}; "
+            f"{lost} of 5 values could not be converted "
+            f"and are now empty (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet); 5 rows left."
         )
-        assert _store_column_with_nulls(controller, "junk") == _engine_column_with_nulls(type_name, "junk")
+        kind, out = engine_text(rows, [_step("junk", type_name)], HEADERS_G)
+        assert kind == "ok"
+        engine_nulls = [None if row[HEADERS_G.index("junk")].startswith("Error: ") else row[HEADERS_G.index("junk")] for row in out]
+        assert _store_column_with_nulls(controller, "junk") == engine_nulls
         assert _store_column_with_nulls(controller, "junk")[2] is None
     finally:
         controller._close_project_store()
@@ -144,21 +161,24 @@ def test_a_column_with_one_unconvertible_cell_converts_it_to_null_with_the_statu
 def test_an_aware_datetime_is_refused_by_the_plans_unusual_form_text_and_the_engine_succeeds(
     tmp_path: Path, type_name: str
 ) -> None:
-    controller, sid = _make(tmp_path)
+    # P1: for date the last row holds a date (the column is not all-unconvertible any more); datetime is unchanged
+    rows = _with_cell(ROWS_G, "aware", 4, "2026-01-06") if type_name == "date" else ROWS_G
+    controller, sid = make_controller(tmp_path, HEADERS_G, rows)
     try:
-        kind, rows = engine_text(ROWS_G, [_step("aware", type_name)], HEADERS_G)
+        kind, out = engine_text(rows, [_step("aware", type_name)], HEADERS_G)
         assert kind == "ok", "the engine succeeds on this column, so a named refusal is allowed"
         if type_name == "date":
-            # Plan 13.11 (option B): the engine fails every time-part cell of a DATE convert (the column holds only such
-            # cells), so every cell becomes NULL; the gate does not refuse an unconvertible cell any more.
-            assert all(row[3].startswith("Error: Cannot convert value") for row in rows)
+            # Plan 13.11 (option B): the engine fails every time-part cell of a DATE convert; they become NULL.
+            assert all(row[3].startswith("Error: Cannot convert value") for row in out[:4])
+            assert out[4][3] == "2026-01-06"
             assert convert(controller, sid, "aware", type_name) is True, controller.statusMessage
             assert controller.statusMessage == (
-                "Changed the type of 'aware' to Date; values that could not be converted are now empty; 5 rows left."
+                "Changed the type of 'aware' to Date; 4 of 5 values could not be converted and are now empty (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet); "
+                "5 rows left."
             )
-            assert _store_column_with_nulls(controller, "aware") == [None] * 5
+            assert _store_column_with_nulls(controller, "aware") == [None, None, None, None, "2026-01-06"]
             return
-        assert not any(row[3].startswith("Error: ") for row in rows)
+        assert not any(row[3].startswith("Error: ") for row in out)
         _refused_in_the_job(controller, sid, "aware", type_name, FAILED + UNUSUAL)
     finally:
         controller._close_project_store()
@@ -392,7 +412,8 @@ def test_the_types_the_store_still_cannot_convert_to_stay_refused_by_name(tmp_pa
 
 
 def test_a_text_column_asked_to_become_text_is_refused_but_a_text_column_may_become_a_date(tmp_path: Path) -> None:
-    controller, sid = _make(tmp_path)
+    # P1: the first id is a date, so the column is not all-unconvertible (four of the five ids are not dates)
+    controller, sid = make_controller(tmp_path, HEADERS_G, _with_cell(ROWS_G, "id", 0, "2026-01-05"))
     try:
         assert controller._active_store_candidate.model_types["id"] == "text"
         before = snapshot(controller)
@@ -404,7 +425,8 @@ def test_a_text_column_asked_to_become_text_is_refused_but_a_text_column_may_bec
         assert controller.convertStoreColumnType(sid, "id", "date") is True
         wait_for_job(controller)
         assert controller.statusMessage == (
-            f"Changed the type of 'id' to Date; values that could not be converted are now empty; {rows} rows left."
+            f"Changed the type of 'id' to Date; {rows - 1} of {rows} values could not be converted and are now empty "
+            f"(forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet); {rows} rows left."
         ), controller.statusMessage
     finally:
         controller._close_project_store()

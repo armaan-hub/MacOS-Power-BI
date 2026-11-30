@@ -268,7 +268,7 @@ def test_the_value_comparing_text_operators_keep_their_type_refusal_on_a_number_
     try:
         assert controller.filterStoreRows(sid, "amount", "equals", "5") is False
         assert controller.statusMessage == (
-            "Filter rows with the operator 'equals' on a number or date column is coming later. "
+            "Filter rows with the operator 'equals' on a column that is not text is coming later. "
             "Column 'amount' is not a text column.")
     finally:
         controller._close_project_store()

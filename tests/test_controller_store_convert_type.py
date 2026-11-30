@@ -213,7 +213,11 @@ def test_the_value_steps_are_refused_on_a_number_column_and_work_after_the_conve
     try:
         before = snapshot(controller)
         assert _run_value_step(controller, sid, wanted) is False, f"{label} must be refused on a number column"
-        assert "number or date column" in controller.statusMessage or "text-typed column" in controller.statusMessage
+        assert (
+            "number or date column" in controller.statusMessage
+            or "column that is not text" in controller.statusMessage
+            or "text-typed column" in controller.statusMessage
+        )
         assert_unchanged(controller, before)
         assert convert(controller, sid, "amount") is True
         assert _run_value_step(controller, sid, wanted) is True, controller.statusMessage
@@ -445,7 +449,7 @@ def test_reload_clears_the_convert_step_and_the_app_types_the_column_again(tmp_p
         wait_for_job(controller)
         assert "The saved Power Query steps for this table will be cleared" in asked[0]
         # the reload also says what differs from the saved table: the app types the column again
-        assert len(asked) == 2 and "Changed column types: amount (text -> whole_number)" in asked[1]
+        assert len(asked) == 2 and "Changed column types: amount (Text -> Whole number)" in asked[1]
         assert "derived" not in record(controller)
         for types in _types_everywhere(controller):
             assert types == TYPED

@@ -48,7 +48,7 @@ USED_FIXTURES = (FIXTURES, qapp, no_blocking_dialogs)
 LABELS = ["equals", "does not equal", "contains", "does not contain", "begins with", "does not begin with",
           "ends with", "does not end with", "is blank", "is not blank", "is null", "is not null"]
 NO_VALUE = ["is_blank", "is_not_blank", "is_null", "is_not_null"]
-FILTER_REFUSAL_EQUALS_QTY = ("Filter rows with the operator 'equals' on a number or date column is coming later. "
+FILTER_REFUSAL_EQUALS_QTY = ("Filter rows with the operator 'equals' on a column that is not text is coming later. "
                              "Column 'qty' is not a text column.")
 REPLACE_REFUSAL_QTY = "Replace values on a number or date column is coming later. Column 'qty' is not a text column."
 
