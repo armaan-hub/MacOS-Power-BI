@@ -15,7 +15,7 @@ from uuid import uuid4
 
 
 FORMAT_ID = "com.analytics-studio.project"
-FORMAT_VERSION = 92
+FORMAT_VERSION = 93
 MAX_M_SCRIPT_LENGTH = 32_000
 # Large-data store settings on a csv/parquet source (format v85). Local copies:
 # importing analytics_studio.store here would create an import cycle.
@@ -96,10 +96,11 @@ STORE_DATE_FILTER_OPERATORS = (
 STORE_DATE_VALUE_OPERATORS = STORE_DATE_FILTER_OPERATORS[:4]
 # The two directions of a saved sort_rows step (v90): the exact spellings the engine's step validator accepts.
 STORE_SORT_DIRECTIONS = ("asc", "desc")
-# The one column type a saved convert_type step may name (v92): the exact spelling the engine accepts for text. The other
-# types the engine knows are refused by name in the validator until the store can convert to them.
-STORE_CONVERT_TYPE = "text"
-STORE_CONVERT_TYPES_NOT_STORED = ("whole_number", "decimal_number", "boolean", "date", "datetime", "time")
+# The column types a saved convert_type step may name (v92: text; v93: the four more the store converts exactly): the
+# exact spellings the engine accepts. "number" (an alias the controller never records: it stores the type the user
+# picked), "any" and "time" are refused by name in the validator until the store can convert to them.
+STORE_CONVERT_TYPES = ("text", "date", "datetime", "whole_number", "decimal_number", "boolean")
+STORE_CONVERT_TYPES_NOT_STORED = ("time",)
 # The largest count of a Keep top rows or Remove top rows step: the store's row limit (a local copy for the same
 # import-cycle reason; a test compares it with pq_plan.STORE_MAX_ROWS).
 STORE_DERIVED_MAX_STEP_COUNT = 1_000_000
@@ -608,21 +609,22 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
             convert_type = step["type"]
             if not isinstance(convert_type, str):
                 raise fail(f"need derived step {position} type to be text.")
+            accepted = ", ".join(STORE_CONVERT_TYPES)
             if convert_type == "number":
                 raise fail(
-                    f"need derived step {position} type to be {STORE_CONVERT_TYPE}: the type 'number' is not stored."
+                    f"need derived step {position} type to be one of {accepted}: the type 'number' is not stored."
                 )
             if convert_type == "any":
                 raise fail(
-                    f"need derived step {position} type to be {STORE_CONVERT_TYPE}: the type 'any' is not stored."
+                    f"need derived step {position} type to be one of {accepted}: the type 'any' is not stored."
                 )
             if convert_type in STORE_CONVERT_TYPES_NOT_STORED:
                 raise fail(
-                    f"need derived step {position} type to be {STORE_CONVERT_TYPE}: converting to "
+                    f"need derived step {position} type to be one of {accepted}: converting to "
                     f"'{convert_type}' is not available for store tables yet."
                 )
-            if convert_type != STORE_CONVERT_TYPE:
-                raise fail(f"need derived step {position} type to be {STORE_CONVERT_TYPE}.")
+            if convert_type not in STORE_CONVERT_TYPES:
+                raise fail(f"need derived step {position} type to be one of {accepted}.")
         for field in ("value", "replacement"):
             if field in step:
                 if not isinstance(step[field], str):
@@ -832,6 +834,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v90_to_v91(value)
         elif version == 91:
             value = _migrate_v91_to_v92(value)
+        elif version == 92:
+            value = _migrate_v92_to_v93(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -2683,6 +2687,19 @@ def _migrate_v91_to_v92(value: dict[str, Any]) -> dict[str, Any]:
     """
     migrated = deepcopy(value)
     migrated["format_version"] = 92
+    return migrated
+
+
+def _migrate_v92_to_v93(value: dict[str, Any]) -> dict[str, Any]:
+    """Format v93 lets a convert_type step in a derived record name date, datetime, whole_number, decimal_number or
+    boolean as well as text.
+
+    Nothing existing changes: every v92 record is still valid, so only the version moves. The bump exists so that an
+    older build, which refuses these types, refuses a newer file with UnsupportedProjectVersion instead of falling
+    back to the previous backup copy.
+    """
+    migrated = deepcopy(value)
+    migrated["format_version"] = 93
     return migrated
 
 

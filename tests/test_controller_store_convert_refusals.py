@@ -1,0 +1,345 @@
+"""E2b-2b-2: what the convert to date, datetime, whole number, decimal number and true/false refuses by name.
+
+Every refusal leaves no new table, no log entry and no type change. A refusal is allowed only where the engine itself
+succeeds (its answer is then the reference) or where the engine raises and the exception is written down: the
+engine's own answer is measured in every test, never assumed.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from analytics_studio.controller import StudioController
+from analytics_studio.store import pq_facts, pq_plan
+from tests.store_convert_types_support import (
+    BAD_VALUES,
+    DEDUPE_TEXT,
+    FIXTURES,
+    assert_unchanged,
+    convert,
+    count_ctas,
+    engine_text,
+    engine_text_rows,
+    make_controller,
+    no_blocking_dialogs,
+    qapp,
+    record,
+    run,
+    snapshot,
+    store_cells,
+    types_everywhere,
+    wait_for_job,
+)
+
+USED_FIXTURES = (FIXTURES, qapp, no_blocking_dialogs)
+FAILED = ""  # the job refuses with the sentence itself; the status line shows it as the other named refusals do
+UNUSUAL = "The column holds values in a form the store cannot convert exactly yet."
+CAP = "The column holds too many values in unusual forms for the store to check yet."
+
+
+def _step(column: str, type_name: str) -> dict[str, str]:
+    return {"op": "convert_type", "column": column, "type": type_name}
+
+
+# ------------------------------------------------------------------ the clean-only gate
+
+HEADERS_G = ["id", "blank", "junk", "aware", "frac", "many", "clean"]
+ROWS_G: list[list[Any]] = [
+    ["r1", "1", "5", "2026-01-05 10:00:00", "5", "a", "2026-01-05"],
+    ["r2", "", "6", "2026-01-06T10:00:00+02:00", "6.1234", "b", "2026-01-06"],
+    ["r3", "3", "x7", "2026-01-07 10:00:00", "7", "c", "2026-01-07"],
+    ["r4", "4", "8", "2026-01-08 10:00:00", "8", "d", "2026-01-08"],
+    ["r5", "5", "9", "2026-01-09 10:00:00", "9", "e", "2026-01-09"],
+]
+
+
+def _make(tmp_path: Path) -> tuple[StudioController, str]:
+    return make_controller(tmp_path, HEADERS_G, ROWS_G)
+
+
+def _refused_in_the_job(controller: StudioController, sid: str, column: str, type_name: str, text: str) -> None:
+    """The command starts, the job reads the facts and refuses: nothing is written."""
+    before = snapshot(controller)
+    undo_before = dict(controller._store_undo)
+    assert controller.convertStoreColumnType(sid, column, type_name) is True
+    wait_for_job(controller)
+    assert controller.statusMessage == text, controller.statusMessage
+    assert_unchanged(controller, before)
+    assert controller._store_undo == undo_before
+    assert "derived" not in record(controller)
+
+
+@pytest.mark.parametrize("type_name", ["whole_number", "decimal_number", "date", "datetime", "boolean"])
+def test_a_column_with_a_blank_cell_is_refused_by_the_gate_and_the_engine_succeeds(tmp_path: Path, type_name: str) -> None:
+    controller, sid = _make(tmp_path)
+    try:
+        kind, rows = engine_text(ROWS_G, [_step("blank", type_name)], HEADERS_G)
+        assert kind == "ok", "the engine succeeds (it writes an error cell), so a named refusal is allowed"
+        assert any(row[1].startswith("Error: Cannot convert value") for row in rows)
+        _refused_in_the_job(controller, sid, "blank", type_name, FAILED + BAD_VALUES)
+    finally:
+        controller._close_project_store()
+
+
+@pytest.mark.parametrize("type_name", ["whole_number", "decimal_number", "date", "datetime", "boolean"])
+def test_a_column_with_one_unconvertible_cell_is_refused_by_the_gate_and_the_engine_succeeds(
+    tmp_path: Path, type_name: str
+) -> None:
+    controller, sid = _make(tmp_path)
+    try:
+        assert controller._active_store_candidate.model_types["junk"] == "text"
+        kind, rows = engine_text(ROWS_G, [_step("junk", type_name)], HEADERS_G)
+        assert kind == "ok"
+        assert any(row[2].startswith("Error: Cannot convert value") for row in rows)
+        _refused_in_the_job(controller, sid, "junk", type_name, FAILED + BAD_VALUES)
+    finally:
+        controller._close_project_store()
+
+
+@pytest.mark.parametrize("type_name", ["date", "datetime"])
+def test_an_aware_datetime_is_refused_by_the_plans_unusual_form_text_and_the_engine_succeeds(
+    tmp_path: Path, type_name: str
+) -> None:
+    controller, sid = _make(tmp_path)
+    try:
+        kind, rows = engine_text(ROWS_G, [_step("aware", type_name)], HEADERS_G)
+        assert kind == "ok", "the engine converts the aware cell, so the named refusal is allowed"
+        assert not any(row[3].startswith("Error: ") for row in rows)
+        _refused_in_the_job(controller, sid, "aware", type_name, FAILED + UNUSUAL)
+    finally:
+        controller._close_project_store()
+
+
+def test_a_fraction_of_four_digits_in_a_whole_number_column_is_refused_as_an_unusual_form(tmp_path: Path) -> None:
+    controller, sid = _make(tmp_path)
+    try:
+        kind, rows = engine_text(ROWS_G, [_step("frac", "whole_number")], HEADERS_G)
+        assert kind == "ok" and rows[1][4] == "6", "the engine rounds 6.1234 to 6"
+        _refused_in_the_job(controller, sid, "frac", "whole_number", FAILED + UNUSUAL)
+    finally:
+        controller._close_project_store()
+
+
+def test_a_table_over_the_facts_cap_is_refused_by_the_plans_cap_text_and_a_clean_column_still_works(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    controller, sid = _make(tmp_path)
+    try:
+        monkeypatch.setattr(pq_facts, "CONVERT_RUN_CAP", 2)
+        kind, _ = engine_text(ROWS_G, [_step("many", "whole_number")], HEADERS_G)
+        assert kind == "ok"
+        _refused_in_the_job(controller, sid, "many", "whole_number", FAILED + CAP)
+        assert convert(controller, sid, "clean", "date") is True, controller.statusMessage
+        assert store_cells(controller) == engine_text_rows(ROWS_G, [_step("clean", "date")], HEADERS_G)
+    finally:
+        controller._close_project_store()
+
+
+@pytest.mark.parametrize("refused_column,type_name", [
+    ("blank", "whole_number"), ("junk", "whole_number"), ("aware", "date"), ("frac", "whole_number"),
+])
+def test_after_a_refusal_a_retry_of_a_clean_column_works_and_leaves_no_trace_of_the_refusal(
+    tmp_path: Path, refused_column: str, type_name: str
+) -> None:
+    controller, sid = _make(tmp_path)
+    try:
+        assert controller.convertStoreColumnType(sid, refused_column, type_name) is True
+        wait_for_job(controller)
+        assert convert(controller, sid, "clean", "date") is True, controller.statusMessage
+        assert record(controller)["derived"]["steps"] == [_step("clean", "date")]
+        assert store_cells(controller) == engine_text_rows(ROWS_G, [_step("clean", "date")], HEADERS_G)
+        for types in types_everywhere(controller):
+            assert types["clean"] == "date" and types[refused_column] == controller._active_store_candidate.model_types[refused_column]
+    finally:
+        controller._close_project_store()
+
+
+def test_a_refused_convert_builds_no_table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    controller, sid = _make(tmp_path)
+    try:
+        built = count_ctas(monkeypatch)
+        for column, type_name in (("blank", "whole_number"), ("junk", "date"), ("aware", "datetime"),
+                                  ("frac", "whole_number")):
+            assert controller.convertStoreColumnType(sid, column, type_name) is True
+            wait_for_job(controller)
+        assert built == [], "a table was built for a refused convert"
+        assert convert(controller, sid, "clean", "date") is True
+        assert len(built) == 1
+    finally:
+        controller._close_project_store()
+
+
+# ------------------------------------------------------------------ the gate rule itself (every field of the facts)
+
+
+def _facts(**changes: Any) -> pq_facts.ConvertFacts:
+    values: dict[str, Any] = dict(
+        table="t", column="c", target="date", non_empty=5, empty=0, safe_ok=5, already_error=0, unusual=0, fails=0,
+        inexact=0, capped=False,
+    )
+    values.update(changes)
+    return pq_facts.ConvertFacts(**values)
+
+
+def test_the_gate_lets_clean_facts_through() -> None:
+    assert StudioController._convert_clean_only_refusal(_facts()) == ""
+
+
+@pytest.mark.parametrize("change", [
+    {"empty": 1}, {"fails": 1}, {"already_error": 1}, {"unusual": 1}, {"capped": True},
+    {"non_empty": 6, "unusual": 1}, {"non_empty": 6, "fails": 1},
+], ids=["empty", "fails", "already_error", "unusual", "capped", "unusual_cell", "failing_cell"])
+def test_the_gate_refuses_every_kind_of_cell_that_would_not_convert_cleanly(change: dict[str, Any]) -> None:
+    assert StudioController._convert_clean_only_refusal(_facts(**change)) == pq_plan.CONVERT_BLANK_OR_BAD_TEXT == BAD_VALUES
+
+
+# ------------------------------------------------------------------ remove duplicates after a convert
+
+HEADERS_D = ["k_date", "k_dt", "k_whole", "k_dec", "k_bool", "tag"]
+ROWS_D: list[list[Any]] = [
+    ["2026-01-05", "2026-01-05", "5", "1.5", "true", "a"],
+    ["2026-01-05 10:00:00", "2026-01-05T00:00:00", " 5", "1.50", "TRUE", "a"],
+    ["2026-01-05T23:59:59", "2026-01-05 00:00:00", "+5", "01.5", " True", "a"],
+    ["2026-01-06", "2026-01-06", "6", "0", "false", "a"],
+    ["2026-01-06", "2026-01-06 00:00:00", "-0", "-0", "False", "a"],
+    ["2026-01-07", "2026-01-07", "0", "0.0", "FALSE", "a"],
+]
+COLUMN_D = {"date": "k_date", "datetime": "k_dt", "whole_number": "k_whole", "decimal_number": "k_dec",
+            "boolean": "k_bool"}
+
+
+def _make_d(tmp_path: Path) -> tuple[StudioController, str]:
+    return make_controller(tmp_path, HEADERS_D, ROWS_D)
+
+
+@pytest.mark.parametrize("type_name", ["date", "datetime", "whole_number", "boolean"])
+def test_remove_duplicates_after_a_convert_equals_the_engine_for_the_four_exact_types(
+    tmp_path: Path, type_name: str
+) -> None:
+    column = COLUMN_D[type_name]
+    for label, columns in (("key", [column]), ("key_and_tag", [column, "tag"]), ("no_list", None)):
+        folder = tmp_path / label
+        folder.mkdir()
+        controller, sid = _make_d(folder)
+        try:
+            assert convert(controller, sid, column, type_name) is True, controller.statusMessage
+            later: dict[str, Any] = {"op": "remove_duplicates"}
+            if columns is not None:
+                later["columns"] = columns
+            if columns is None:
+                # the no-list form keys on every column: make the other columns equal so the converted one decides
+                for other in HEADERS_D:
+                    if other not in (column, "tag"):
+                        assert run(controller, "removeStoreColumn", sid, other) is True, controller.statusMessage
+                steps = [_step(column, type_name)] + [
+                    {"op": "remove_column", "column": o} for o in HEADERS_D if o not in (column, "tag")
+                ] + [later]
+            else:
+                steps = [_step(column, type_name), later]
+            assert run(controller, "removeStoreDuplicates", sid, columns), controller.statusMessage
+            kind, expected = engine_text(ROWS_D, steps, HEADERS_D)
+            assert kind == "ok", expected
+            assert store_cells(controller) == expected, f"{type_name} {label}"
+            assert len(expected) < len(ROWS_D), "the convert must make duplicates for the test to mean anything"
+        finally:
+            controller._close_project_store()
+
+
+@pytest.mark.parametrize("columns", [["k_dec"], ["k_dec", "tag"], ["tag", "k_dec"], ["  k_dec "], None, []],
+                         ids=["key", "key_tag", "tag_key", "stripped_name", "no_list", "empty_list"])
+def test_remove_duplicates_on_a_converted_decimal_key_is_refused_and_the_engine_succeeds(
+    tmp_path: Path, columns: Any
+) -> None:
+    controller, sid = _make_d(tmp_path)
+    try:
+        assert convert(controller, sid, "k_dec", "decimal_number") is True, controller.statusMessage
+        before = snapshot(controller)
+        later: dict[str, Any] = {"op": "remove_duplicates"}
+        if columns:
+            later["columns"] = columns
+        kind, expected = engine_text(ROWS_D, [_step("k_dec", "decimal_number"), later], HEADERS_D)
+        assert kind == "ok", "the engine succeeds, so the named refusal is allowed"
+        if columns:  # the engine's rows collapse 1.5, 1.50 and 01.5 (one value), so a text key would differ
+            assert len(expected) < len({row[3] for row in store_cells(controller)})
+        assert controller.removeStoreDuplicates(sid, columns) is False
+        assert controller.statusMessage == DEDUPE_TEXT
+        assert_unchanged(controller, before)
+    finally:
+        controller._close_project_store()
+
+
+def test_remove_duplicates_without_the_decimal_column_in_the_key_is_allowed_and_equals_the_engine(tmp_path: Path) -> None:
+    controller, sid = _make_d(tmp_path)
+    try:
+        assert convert(controller, sid, "k_dec", "decimal_number") is True
+        later = {"op": "remove_duplicates", "columns": ["k_bool", "tag"]}
+        assert controller.removeStoreDuplicates(sid, ["k_bool", "tag"]) is True, controller.statusMessage
+        wait_for_job(controller)
+        assert store_cells(controller) == engine_text_rows(ROWS_D, [_step("k_dec", "decimal_number"), later], HEADERS_D)
+    finally:
+        controller._close_project_store()
+
+
+def test_a_renamed_or_duplicated_decimal_column_keeps_the_dedupe_refusal(tmp_path: Path) -> None:
+    controller, sid = _make_d(tmp_path)
+    try:
+        assert convert(controller, sid, "k_dec", "decimal_number") is True
+        assert run(controller, "duplicateStoreColumn", sid, "k_dec", "copy") is True
+        assert run(controller, "renameStoreColumn", sid, "k_dec", "moved") is True
+        before = snapshot(controller)
+        for columns in (["moved"], ["copy"], ["tag", "copy"]):
+            assert controller.removeStoreDuplicates(sid, columns) is False
+            assert controller.statusMessage == DEDUPE_TEXT
+        assert controller.removeStoreDuplicates(sid, None) is False
+        assert controller.statusMessage == DEDUPE_TEXT
+        assert_unchanged(controller, before)
+        assert run(controller, "removeStoreColumn", sid, "moved") is True
+        assert run(controller, "removeStoreColumn", sid, "copy") is True
+        assert run(controller, "removeStoreDuplicates", sid, None) is True, controller.statusMessage
+    finally:
+        controller._close_project_store()
+
+
+def test_a_decimal_column_that_was_never_converted_keeps_the_text_dedupe(tmp_path: Path) -> None:
+    controller, sid = _make_d(tmp_path)
+    try:
+        assert run(controller, "removeStoreDuplicates", sid, ["k_dec"]) is True, controller.statusMessage
+        assert len(store_cells(controller)) == len({r[3] for r in ROWS_D})
+    finally:
+        controller._close_project_store()
+
+
+# ------------------------------------------------------------------ the type spellings that stay refused
+
+
+@pytest.mark.parametrize("type_name", ["number", "time", "any"])
+def test_the_types_the_store_still_cannot_convert_to_stay_refused_by_name(tmp_path: Path, type_name: str) -> None:
+    controller, sid = _make(tmp_path)
+    try:
+        before = snapshot(controller)
+        assert controller.convertStoreColumnType(sid, "clean", type_name) is False
+        assert controller.statusMessage == pq_plan.convert_type_refusal_text(
+            {"number": "decimal_number"}.get(type_name, type_name))
+        assert_unchanged(controller, before)
+        assert engine_text(ROWS_G, [_step("clean", type_name)], HEADERS_G)[0] == "ok"
+    finally:
+        controller._close_project_store()
+
+
+def test_a_text_column_asked_to_become_text_is_refused_but_a_text_column_may_become_a_date(tmp_path: Path) -> None:
+    controller, sid = _make(tmp_path)
+    try:
+        assert controller._active_store_candidate.model_types["id"] == "text"
+        before = snapshot(controller)
+        assert controller.convertStoreColumnType(sid, "id", "text") is False
+        assert controller.statusMessage == "Column 'id' is already text."
+        assert_unchanged(controller, before)
+        # for the five types the "already text" test must not fire: the column goes to the job, whose facts refuse it
+        assert controller.convertStoreColumnType(sid, "id", "date") is True
+        wait_for_job(controller)
+        assert controller.statusMessage == FAILED + BAD_VALUES
+    finally:
+        controller._close_project_store()
