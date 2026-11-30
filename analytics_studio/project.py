@@ -15,7 +15,7 @@ from uuid import uuid4
 
 
 FORMAT_ID = "com.analytics-studio.project"
-FORMAT_VERSION = 91
+FORMAT_VERSION = 92
 MAX_M_SCRIPT_LENGTH = 32_000
 # Large-data store settings on a csv/parquet source (format v85). Local copies:
 # importing analytics_studio.store here would create an import cycle.
@@ -54,6 +54,8 @@ STORE_DERIVED_STEP_FIELDS: dict[str, frozenset[str]] = {
     "replace_value": frozenset(("op", "column", "value", "replacement")),
     # Sort step (format v90): the engine's own step shape; direction is "asc" or "desc".
     "sort_rows": frozenset(("op", "column", "direction")),
+    # Convert step (format v92): the engine's own step shape; only the type "text" is stored for now.
+    "convert_type": frozenset(("op", "column", "type")),
 }
 # Fields a step may add to its required fields (the engine omits "columns" when remove_duplicates uses every column).
 STORE_DERIVED_OPTIONAL_STEP_FIELDS: dict[str, frozenset[str]] = {
@@ -94,6 +96,10 @@ STORE_DATE_FILTER_OPERATORS = (
 STORE_DATE_VALUE_OPERATORS = STORE_DATE_FILTER_OPERATORS[:4]
 # The two directions of a saved sort_rows step (v90): the exact spellings the engine's step validator accepts.
 STORE_SORT_DIRECTIONS = ("asc", "desc")
+# The one column type a saved convert_type step may name (v92): the exact spelling the engine accepts for text. The other
+# types the engine knows are refused by name in the validator until the store can convert to them.
+STORE_CONVERT_TYPE = "text"
+STORE_CONVERT_TYPES_NOT_STORED = ("whole_number", "decimal_number", "boolean", "date", "datetime", "time")
 # The largest count of a Keep top rows or Remove top rows step: the store's row limit (a local copy for the same
 # import-cycle reason; a test compares it with pq_plan.STORE_MAX_ROWS).
 STORE_DERIVED_MAX_STEP_COUNT = 1_000_000
@@ -598,6 +604,25 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
             raise fail(
                 f"need derived step {position} direction to be one of {' or '.join(STORE_SORT_DIRECTIONS)}."
             )
+        if op == "convert_type":
+            convert_type = step["type"]
+            if not isinstance(convert_type, str):
+                raise fail(f"need derived step {position} type to be text.")
+            if convert_type == "number":
+                raise fail(
+                    f"need derived step {position} type to be {STORE_CONVERT_TYPE}: the type 'number' is not stored."
+                )
+            if convert_type == "any":
+                raise fail(
+                    f"need derived step {position} type to be {STORE_CONVERT_TYPE}: the type 'any' is not stored."
+                )
+            if convert_type in STORE_CONVERT_TYPES_NOT_STORED:
+                raise fail(
+                    f"need derived step {position} type to be {STORE_CONVERT_TYPE}: converting to "
+                    f"'{convert_type}' is not available for store tables yet."
+                )
+            if convert_type != STORE_CONVERT_TYPE:
+                raise fail(f"need derived step {position} type to be {STORE_CONVERT_TYPE}.")
         for field in ("value", "replacement"):
             if field in step:
                 if not isinstance(step[field], str):
@@ -805,6 +830,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v89_to_v90(value)
         elif version == 90:
             value = _migrate_v90_to_v91(value)
+        elif version == 91:
+            value = _migrate_v91_to_v92(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -2644,6 +2671,18 @@ def _migrate_v90_to_v91(value: dict[str, Any]) -> dict[str, Any]:
     """
     migrated = deepcopy(value)
     migrated["format_version"] = 91
+    return migrated
+
+
+def _migrate_v91_to_v92(value: dict[str, Any]) -> dict[str, Any]:
+    """Format v92 lets a derived record list convert_type steps (a column and the type "text").
+
+    Nothing existing changes: every v91 record is still valid, so only the version moves. The bump exists so that an
+    older build, which refuses this step, refuses a newer file with UnsupportedProjectVersion instead of falling
+    back to the previous backup copy.
+    """
+    migrated = deepcopy(value)
+    migrated["format_version"] = 92
     return migrated
 
 

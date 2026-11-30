@@ -42,6 +42,7 @@ from unittest.mock import patch
 
 from analytics_studio import file_import, query_engine, transformations
 from analytics_studio.file_import import ImportCandidate, parse_file
+from analytics_studio.power_query_values import cell_to_text
 from analytics_studio.store import DuckStore, import_csv_to_store
 from analytics_studio.store import pq_facts, pq_plan
 from analytics_studio.transformations import apply_transformations
@@ -463,7 +464,8 @@ def refusal_kind(reason: str) -> str | None:
 
 
 def _rows_text(headers: list[str], rows: list[dict[str, Any]]) -> list[list[str]]:
-    return [[("" if row.get(h) is None else str(row.get(h))) for h in headers] for row in rows]
+    # The engine's own text boundary (TRUE/FALSE for booleans, isoformat with a T for datetimes), not str().
+    return [[cell_to_text(row.get(h)) for h in headers] for row in rows]
 
 
 def check_step(
@@ -637,7 +639,7 @@ def check_step(
 
 class Tally:
     def __init__(self) -> None:
-        self.by_op: dict[str, collections.Counter] = {op: collections.Counter() for op in [*OPS, "sort_rows"]}
+        self.by_op: dict[str, collections.Counter] = {op: collections.Counter() for op in [*OPS, "sort_rows", "convert_type"]}
         self.chains: collections.Counter = collections.Counter()
         self.by_operator: dict[str, collections.Counter] = {
             name: collections.Counter() for name in FILTER_OPERATOR_NAMES
@@ -663,6 +665,10 @@ class Tally:
         self.date_chains: collections.Counter = collections.Counter()  # date filters run after an earlier step, by op
         self.date_cycle = 0  # next date operator to try (round robin)
         self.date_cap_cases: collections.Counter = collections.Counter()  # the three cases of the capped sweep mode
+        self.convert_same = 0  # convert_type to text steps proven 'same'
+        self.convert_refusals: collections.Counter = collections.Counter()  # named refusals of a convert, by type
+        self.convert_errors: collections.Counter = collections.Counter()  # engine errors of convert steps, by text
+        self.convert_chains: collections.Counter = collections.Counter()  # (later step kind, outcome) after a convert
         self.failed = False
 
     def fail(self, msg: str) -> None:
@@ -2046,6 +2052,259 @@ def _date_deliberate(store: DuckStore, tmp: Path, seed: int, tally: Tally, rows:
 
 
 
+# --- Slice E2b-1: convert_type to text -------------------------------------------------------------------------------
+# The engine's text conversion is the identity on a text cell, so the cells never change: the store keeps the cell
+# text and only the column's model type changes (the controller's part). Every other target type is a named refusal;
+# each one is believed only because the engine's own call succeeds on the same table.
+CONVERT_OTHER_TYPES = ["whole_number", "decimal_number", "number", "boolean", "date", "datetime", "time", "any"]
+CONVERT_SORT_KINDS = ["safe", "num_empties", "txt_case", "mixed_word"]
+CONVERT_DATE_KINDS = ["safe", "aware"]
+# The texts of the engine's model-type rules a later step meets on a column typed text (the controller applies them
+# through column_types_after_steps; the plan itself never sees a model type).
+CONVERT_RULE_PREFIXES = ("Date filter on column ", )
+CONVERT_LATER_KINDS = [
+    "sort asc", "sort desc", "numeric filter", "text filter equals", "text filter contains", "blank filter",
+    "date filter", "remove_blank_rows", "remove_duplicates", "keep_top_rows", "remove_top_rows", "trim_text",
+    "clean_text", "replace_value", "rename_column", "duplicate_column", "remove_column",
+]
+
+
+def _make_convert_table(
+    store: DuckStore, tmp: Path, name: str, nrows: int, rnd: random.Random, tally: Tally,
+) -> tuple[list[str], list[dict[str, Any]]] | None:
+    """A row id column plus numeric, text and date columns, imported through the real import path."""
+    columns = {"id": [f"r{i}" for i in range(nrows)]}
+    for kind in CONVERT_SORT_KINDS:
+        columns["s_" + kind] = _sort_column(rnd, kind, nrows)
+    for kind in CONVERT_DATE_KINDS:
+        columns["c_" + kind] = _date_column(rnd, kind, nrows)
+    path = tmp / f"{name}.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(list(columns))
+        for i in range(nrows):
+            w.writerow([columns[h][i] for h in columns])
+    try:
+        try:
+            cand = parse_file(path)
+            import_csv_to_store(store, name, path, {})
+        except Exception as exc:
+            tally.fail(f"convert table {name} could not be imported: {exc!r}")
+            return None
+    finally:
+        path.unlink(missing_ok=True)
+    stored = [c for c, _ in store.columns(name)]
+    if stored != list(cand.headers):
+        tally.fail(f"convert table import headers differ: engine={list(cand.headers)} stored={stored}")
+        return None
+    return list(cand.headers), [dict(r) for r in cand.rows]
+
+
+def _convert_step(column: Any, type_name: Any = "text") -> dict[str, Any]:
+    return {"op": "convert_type", "column": column, "type": type_name}
+
+
+def _convert_case(
+    store: DuckStore, tally: Tally, headers: list[str], rows: list[dict[str, Any]], src: str, step: Any,
+    label: str, *, keep: bool = False,
+) -> Any:
+    """One convert_type step: the engine and the store compared by check_step. A convert to text must also leave every
+    cell as it was (engine side); a convert to another type must be a named refusal with the one sentence, and only
+    where the engine succeeded."""
+    target = f"cnvt_{next(_TARGETS)}"
+    try:
+        status, detail, derived = check_step(headers, rows, store, src, step, target, keep=keep or True)
+    except Exception as exc:
+        status, detail, derived = "crash", f"unexpected {exc!r}", None
+    type_name = step.get("type") if isinstance(step, dict) else None
+    if status == "same" and derived is not None:
+        if _rows_text(derived[0], derived[1]) != _rows_text(headers, rows) or list(derived[0]) != list(headers):
+            status, detail = "differs", "a convert to text changed a cell or a header on the engine side"
+    if status == "refused":
+        expected = pq_plan.convert_type_refusal_text(transformations.canonical_column_type(type_name)) \
+            if isinstance(type_name, str) else None
+        if type_name == "text" or detail != expected:
+            status, detail = "differs", f"a convert was refused with an unexpected reason: {detail[:120]!r}"
+        else:
+            tally.convert_refusals[type_name] += 1
+    elif status == "engine-error-same":
+        tally.convert_errors[detail[:60]] += 1
+    tally.by_op["convert_type"][status] += 1
+    if status in ("differs", "crash"):
+        tally.fail(f"convert_type {label} step={step!r}: {detail}")
+    if status == "same":
+        tally.convert_same += 1
+    if not keep and derived is not None:
+        try:
+            store.drop_table(target)
+        except Exception:
+            pass
+        return None
+    return (target, derived) if derived is not None else None
+
+
+def _convert_model_type_rule(headers: list[str], rows: list[dict[str, Any]], steps: list[dict[str, Any]]) -> str | None:
+    """The engine's own model-type error for ``steps`` run in one call on a table whose columns the app would type
+    (infer_column_types), or None. Only the column types are asked for: no rows are converted."""
+    try:
+        transformations.column_types_after_steps(
+            headers, steps, initial_types=transformations.infer_column_types(headers, rows)
+        )
+    except Exception as exc:
+        return str(exc)
+    return None
+
+
+def _later_step(rnd: random.Random, kind: str, column: str, cells: list[Any], headers: list[str]) -> dict[str, Any]:
+    texts = [c for c in cells if isinstance(c, str) and c != ""]
+    pick = rnd.choice(texts) if texts else "a"
+    if kind == "sort asc":
+        return {"op": "sort_rows", "column": column, "direction": "asc"}
+    if kind == "sort desc":
+        return {"op": "sort_rows", "column": column, "direction": "desc"}
+    if kind == "numeric filter":
+        return {"op": "filter_rows", "column": column,
+                "operator": rnd.choice(list(pq_plan.NUMERIC_FILTER_OPERATORS)), "value": rnd.choice(["1", "2.5", "0", "-1"])}
+    if kind == "text filter equals":
+        return {"op": "filter_rows", "column": column, "operator": "equals", "value": pick}
+    if kind == "text filter contains":
+        return {"op": "filter_rows", "column": column, "operator": "contains", "value": pick[:2]}
+    if kind == "blank filter":
+        return {"op": "filter_rows", "column": column, "operator": rnd.choice(["is_blank", "is_not_blank"]), "value": ""}
+    if kind == "date filter":
+        return {"op": "filter_rows", "column": column, "operator": rnd.choice(["date_before", "date_after"]),
+                "value": rnd.choice(["2026-01-05", "2020-06-30"])}
+    if kind == "remove_blank_rows":
+        return {"op": "remove_blank_rows"}
+    if kind == "remove_duplicates":
+        return {"op": "remove_duplicates", "columns": [column]}
+    if kind == "keep_top_rows":
+        return {"op": "keep_top_rows", "count": rnd.randint(0, 5)}
+    if kind == "remove_top_rows":
+        return {"op": "remove_top_rows", "count": rnd.randint(0, 3)}
+    if kind == "trim_text":
+        return {"op": "trim_text", "column": column}
+    if kind == "clean_text":
+        return {"op": "clean_text", "column": column}
+    if kind == "replace_value":
+        return {"op": "replace_value", "column": column, "value": pick, "replacement": "q"}
+    if kind == "rename_column":
+        return {"op": "rename_column", "column": column, "new_name": column + "_new"}
+    if kind == "duplicate_column":
+        return {"op": "duplicate_column", "column": column, "new_name": column + "_copy"}
+    if kind == "remove_column":
+        return {"op": "remove_column", "column": column}
+    raise ValueError(f"unknown later step kind {kind!r}")
+
+
+def _convert_chain(
+    store: DuckStore, tally: Tally, headers: list[str], rows: list[dict[str, Any]], src: str, derived: Any,
+    derived_table: str, convert: dict[str, Any], later: dict[str, Any], kind: str, label: str,
+) -> None:
+    """``later`` after the convert: the engine's one-call answer for [convert, later] against the store's answer for
+    ``later`` on the derived table. The store plan never sees a model type: where the engine's one-call answer is the
+    model-type rule (a date filter on a column typed text), that rule is the answer (counted, and the engine's text is
+    checked); otherwise the rows (compared under cell_to_text) or the error must be the same."""
+    d_headers, d_rows = derived
+    target = f"cnvl_{next(_TARGETS)}"
+    engine_rows_text: list[list[str]] | None = None
+    engine_err: str | None = None
+    try:
+        cand = ImportCandidate("csv", list(headers), [dict(r) for r in rows], {}, [])
+        res = apply_transformations(cand, [copy.deepcopy(convert), copy.deepcopy(later)])
+        engine_rows_text = _rows_text(list(res.headers), [dict(r) for r in res.rows])
+        engine_headers = list(res.headers)
+    except Exception as exc:
+        engine_err = str(exc)
+    try:
+        status, detail, kept = check_step(d_headers, d_rows, store, derived_table, later, target, keep=True)
+    except Exception as exc:
+        status, detail, kept = "crash", f"unexpected {exc!r}", None
+    outcome = status
+    if status in ("differs", "crash"):
+        tally.fail(f"convert chain {label} {kind} later={later!r}: {detail}")
+    elif (
+        engine_err is None and later.get("operator") in pq_plan.DATE_FILTER_OPERATORS
+    ):
+        tally.fail(f"convert chain {label} {kind} later={later!r}: a date filter after a convert to text did not "
+                   f"meet the engine's text-column rule")
+    elif engine_err is not None and engine_err.startswith(CONVERT_RULE_PREFIXES):
+        # The model-type rule: the engine's one-call answer is the error. The same rule must come from the
+        # controller's pre-check call (column_types_after_steps with the app's inferred types) as well.
+        rule = _convert_model_type_rule(headers, rows, [convert, later])
+        if later.get("operator") not in pq_plan.DATE_FILTER_OPERATORS or rule != engine_err:
+            tally.fail(f"convert chain {label} {kind}: unexpected model-type rule {engine_err!r} (pre-check {rule!r})")
+        outcome = "rule"
+    elif engine_err is not None:
+        if status != "engine-error-same" or detail != "engine text matched: " + engine_err.replace("step 2", "step 1"):
+            tally.fail(
+                f"convert chain {label} {kind} later={later!r}: the one-call engine raised {engine_err!r} but the "
+                f"store side said {status} ({detail[:100]!r})"
+            )
+    elif status == "same" and kept is not None:
+        if engine_headers != list(kept[0]) or engine_rows_text != _rows_text(kept[0], kept[1]):
+            tally.fail(f"convert chain {label} {kind} later={later!r}: the one-call engine rows differ from the "
+                       f"engine rows on the derived table")
+    elif status == "engine-error-same":
+        tally.fail(f"convert chain {label} {kind} later={later!r}: the step raised on the derived table "
+                   f"({detail[:100]!r}) but the one-call engine answer succeeded")
+    elif status == "refused":
+        pass  # a named refusal where the engine succeeded is allowed
+    if outcome in ("same", "rule", "engine-error-same", "refused"):
+        tally.convert_chains[(kind, outcome)] += 1
+    if status == "same":
+        try:
+            store.drop_table(target)
+        except Exception:
+            pass
+
+
+def _run_convert_seed(store: DuckStore, tmp: Path, rows: int, seed: int, iters: int, tally: Tally) -> None:
+    require_code_point_order(store)
+    rnd = random.Random(seed * 5_000_011 + rows)
+    for si, nrows in enumerate([0, 1, 3, 12, rows]):
+        src = f"cnv_{rows}_{seed}_{si}"
+        made = _make_convert_table(store, tmp, src, nrows, rnd, tally)
+        if made is None:
+            continue
+        headers, cand_rows = made
+        # 1. a convert to text of every column: the engine's cells never change; the store gives the same rows
+        for column in headers:
+            _convert_case(store, tally, headers, cand_rows, src, _convert_step(column), f"rows={nrows} seed={seed}")
+        # 2. every other target type: a named refusal, believed only because the engine's call succeeds
+        for type_name in CONVERT_OTHER_TYPES:
+            _convert_case(store, tally, headers, cand_rows, src, _convert_step(rnd.choice(headers), type_name),
+                          f"rows={nrows} seed={seed}")
+        # 3. invalid steps: the engine's own text, in the engine's order of checks
+        bad = [
+            _convert_step("nope"), _convert_step(""), _convert_step("  "), _convert_step(headers[0], "Text"),
+            _convert_step(headers[0], " text"), _convert_step(headers[0], "string"), _convert_step(headers[0], ""),
+            _convert_step(5), _convert_step(headers[0], 5), _convert_step(headers[0], None),
+            {"op": "convert_type", "column": headers[0]}, {"op": "convert_type", "type": "text"},
+            {"op": "convert_type", "column": headers[0], "type": "text", "extra": 1},
+            _convert_step(" " + headers[0]),
+        ]
+        for step in bad:
+            _convert_case(store, tally, headers, cand_rows, src, step, f"rows={nrows} seed={seed} invalid")
+        if nrows >= 3:
+            # 4. convert to text, then every later step kind (only the sizes that hold real data)
+            for column in ["s_safe", "s_num_empties", "s_txt_case", "s_mixed_word", "c_safe", "c_aware"]:
+                step = _convert_step(column)
+                kept = _convert_case(store, tally, headers, cand_rows, src, step, f"rows={nrows} seed={seed}", keep=True)
+                if kept is None:
+                    continue
+                derived_table, derived = kept
+                cells = [r.get(column) for r in cand_rows]
+                for kind in CONVERT_LATER_KINDS:
+                    if nrows > 400 and rnd.random() < 0.6:
+                        continue  # the big tables run a share of the later steps per column; the floors still hold
+                    later = _later_step(rnd, kind, column, cells, headers)
+                    _convert_chain(store, tally, headers, cand_rows, src, derived, derived_table, step, later, kind,
+                                   f"rows={nrows} seed={seed} column={column}")
+                store.drop_table(derived_table)
+        store.drop_table(src)
+
+
 def _wide_tables(store: DuckStore, tally: Tally, ops: list[str] | None = None) -> None:
     """512 columns and 513 columns (store table made directly, because the import refuses 513): every
     op on the real engine and the real create_table_as_select."""
@@ -2076,6 +2335,7 @@ def _wide_tables(store: DuckStore, tally: Tally, ops: list[str] | None = None) -
             {"op": "filter_rows", "column": "c1", "operator": "less_than_or_equal", "value": "5"},
             {"op": "sort_rows", "column": "c0", "direction": "asc"},
             {"op": "sort_rows", "column": "c1", "direction": "desc"},
+            {"op": "convert_type", "column": "c0", "type": "text"},
         ]
         for step in steps:
             if ops is not None and step["op"] not in ops:
@@ -2111,6 +2371,7 @@ def run_sweeps(
     failed = False
     with_sort = ops is None or "sort_rows" in ops
     with_date = ops is None or "date_filters" in ops
+    with_convert = ops is None or "convert_type" in ops
     seed_ops = None if ops is None else [op for op in ops if op in OPS]  # the earlier ops; [] when only sorts run
     tmp_root = Path(tempfile.mkdtemp())
     limits_before = engine_limit_snapshot()
@@ -2129,6 +2390,8 @@ def run_sweeps(
                     _run_sort_seed(store, tmp_root, rows, seed, iters, tally)
                 if with_date:
                     _run_date_seed(store, tmp_root, rows, seed, iters, tally, date_run_cap)
+                if with_convert:
+                    _run_convert_seed(store, tmp_root, rows, seed, iters, tally)
             print(f"\nrun size rows={rows} seeds={seeds} iters={iters} per op per small table size "
                   f"({time.time() - t0:.1f} s)")
             print(f"{'op':20s} " + " ".join(f"{s:>17s}" for s in STATUSES))
@@ -2204,6 +2467,29 @@ def run_sweeps(
                         tally.fail(f"FLOOR: no date filter ran after an earlier step at rows={rows}")
                     if tally.date_chains["sort_rows"] < 1:
                         tally.fail(f"FLOOR: no date filter ran after a sort at rows={rows}")
+            if with_convert:
+                c = tally.by_op["convert_type"]
+                print(f"convert_type to text: same {tally.convert_same}; all outcomes "
+                      + " ".join(f"{st}={c[st]}" for st in STATUSES))
+                print(f"convert_type named refusals by type {dict(tally.convert_refusals)}; engine errors "
+                      f"{len(tally.convert_errors)} kinds, {sum(tally.convert_errors.values())} in all")
+                print("convert_type then a later step (outcome counts; 'rule' is the engine's model-type rule):")
+                for kind in CONVERT_LATER_KINDS:
+                    print(f"  {kind:24s} " + " ".join(
+                        f"{o}={tally.convert_chains[(kind, o)]}" for o in ("same", "rule", "engine-error-same", "refused")))
+                if min_floor > 0:
+                    if tally.convert_same < min_floor:
+                        tally.fail(f"FLOOR: convert_type to text has {tally.convert_same} 'same' < floor {min_floor} at rows={rows}")
+                    for type_name in CONVERT_OTHER_TYPES:
+                        if tally.convert_refusals[type_name] < 1:
+                            tally.fail(f"FLOOR: convert_type to {type_name} met no named refusal at rows={rows}")
+                    if sum(tally.convert_errors.values()) < 1:
+                        tally.fail(f"FLOOR: no convert_type engine error was matched at rows={rows}")
+                    for kind in CONVERT_LATER_KINDS:
+                        proven = tally.convert_chains[(kind, "same")] + tally.convert_chains[(kind, "rule")]
+                        if proven < min_floor:
+                            tally.fail(f"FLOOR: later step {kind!r} after a convert has {proven} proven chains < floor "
+                                       f"{min_floor} at rows={rows}")
             if with_sort:
                 print("sort_rows per kind of column:")
                 for kind in sorted(tally.sort_kinds):
@@ -2380,9 +2666,9 @@ def main() -> None:
     parser.add_argument("--seeds", default=None, help="seed range such as 1-10 (overrides --seed)")
     parser.add_argument("--iters", type=int, default=300, help="iterations per op per table size (default 300)")
     parser.add_argument("--floor", type=int, default=3, help="minimum 'same' per op per run size (default 3)")
-    parser.add_argument("--ops", choices=["all", "value", "sort", "date"], default="all",
+    parser.add_argument("--ops", choices=["all", "value", "sort", "date", "convert"], default="all",
                         help="all ops (default), only the six value ops of slice E2a-1, only sort_rows, "
-                             "or only the six date filter operators")
+                             "only the six date filter operators, or only convert_type")
     parser.add_argument("--date-run-cap", type=int, default=None, metavar="N",
                         help="capped sweep mode (needs --ops date): the date facts reader and the plan use a run cap "
                              "of N distinct unusual cells instead of 1,000,000, and the generator adds columns with "
@@ -2412,7 +2698,7 @@ def main() -> None:
             seeds = [args.seed if args.seed is not None else 1]
         seeds_by_rows = {rows: seeds}
     sys.exit(run_sweeps(rows_list, seeds_by_rows, iters=args.iters, min_floor=args.floor,
-                        ops={"value": VALUE_OPS, "sort": ["sort_rows"], "date": ["date_filters"]}.get(args.ops),
+                        ops={"value": VALUE_OPS, "sort": ["sort_rows"], "date": ["date_filters"], "convert": ["convert_type"]}.get(args.ops),
                         date_run_cap=args.date_run_cap))
 
 

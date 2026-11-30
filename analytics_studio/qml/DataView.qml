@@ -1465,6 +1465,14 @@ Item {
                                     onTriggered: dataSortRowsDialog.openFor(root.columnNameAt(index))
                                 }
                                 MenuItem {
+                                    objectName: "dataColumnConvertToText_" + index
+                                    text: "Convert to text (permanent step)"
+                                    visible: root.appController.canRemoveStoreColumn
+                                             && root.typeForColumn(root.columnNameAt(index)) !== "text"
+                                    height: visible ? implicitHeight : 0
+                                    onTriggered: root.appController.convertActiveStoreColumnType(root.columnNameAt(index), "text")
+                                }
+                                MenuItem {
                                     objectName: "dataColumnUndoLastStep_" + index
                                     text: root.appController.undoStoreStepLabel
                                     visible: root.appController.canRemoveStoreColumn && root.appController.canUndoStoreStep

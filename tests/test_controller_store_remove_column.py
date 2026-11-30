@@ -190,7 +190,7 @@ def test_remove_save_close_reopen(tmp_path: Path) -> None:
         # The save reclaims the middle table only: the raw table and the current derived table stay.
         assert tables(controller) == sorted([g1, d2])
         saved = json.loads(project_path.read_text(encoding="utf-8"))
-        assert saved["format_version"] == 91
+        assert saved["format_version"] == 92
         assert saved["data_sources"][0]["store"]["derived"]["steps"][1] == {"op": "remove_column", "column": "id"}
         loaded, recovered = load_project(project_path)
         assert recovered is False and loaded["data_sources"][0]["store"]["table"] == d2

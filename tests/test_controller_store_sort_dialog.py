@@ -65,7 +65,7 @@ def test_the_entry_sits_after_replace_values_and_before_undo_last_step_and_shows
     window = Window(controller)
     try:
         open_menu(window, WORD)
-        assert POSITIONS["sort"] == POSITIONS["replace"] + 1 and POSITIONS["undo"] == POSITIONS["sort"] + 1
+        assert POSITIONS["sort"] == POSITIONS["replace"] + 1 and POSITIONS["undo"] == POSITIONS["sort"] + 2
         assert item(window, WORD, POSITIONS["replace"], "text") == "Replace values…"
         assert item(window, WORD, POSITIONS["sort"], "text") == TEXTS["sort"] == "Sort rows (permanent step)…"
         assert item(window, WORD, POSITIONS["sort"], "objectName") == f"dataColumn{NAMES['sort']}_{WORD}" == f"dataColumnSortRows_{WORD}"

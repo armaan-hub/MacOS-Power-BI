@@ -37,7 +37,7 @@ from tests.test_controller_store_remove_column_menu import Window
 # Menu positions after the eight column and row entries (Remove column ... Remove top rows).
 POSITIONS = {
     "filter": 8, "duplicates": 9, "duplicates_by_column": 10, "blank": 11, "trim": 12, "clean": 13, "replace": 14,
-    "sort": 15, "undo": 16,
+    "sort": 15, "convert": 16, "undo": 17,
 }
 NAMES = {
     "filter": "FilterRows", "duplicates": "RemoveDuplicates", "duplicates_by_column": "RemoveDuplicatesByColumn",

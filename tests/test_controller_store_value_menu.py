@@ -78,7 +78,7 @@ def test_the_entries_show_after_remove_top_rows_with_undo_last_in_the_menu_of_a_
         # Undo stays last; with no step made it is hidden.
         assert item(window, 1, POSITIONS["undo"], "text") == "Undo last step"
         assert item(window, 1, POSITIONS["undo"], "visible") is False
-        assert window.in_header(1, "headerColumnMenu.count") == len(OLD_ITEMS) + len(NEW_ITEMS) + 1
+        assert window.in_header(1, "headerColumnMenu.count") == len(OLD_ITEMS) + len(NEW_ITEMS) + 2
     finally:
         finish(window, controller)
 

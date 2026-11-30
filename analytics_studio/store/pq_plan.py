@@ -47,9 +47,10 @@ _SUPPORTED_OPS = {
     "clean_text",
     "replace_value",
     "sort_rows",
+    "convert_type",
 }
 # Ops the plan and the proof tool know but the project file does not yet (a test keeps _SUPPORTED_OPS equal to the
-# project validator's list). Empty since the sort joined both (project format 90).
+# project validator's list). Empty since convert_type joined both (project format 92).
 _PLAN_ONLY_OPS: set[str] = set()
 
 # Ops of slice E2a-1 part A: planned from the engine's own step validator, no column facts.
@@ -125,6 +126,15 @@ DATE_COMPARE_SYMBOL = {
     "date_on_or_after": ">=",
     "date_on_or_before": "<=",
 }
+# Slice E2b-1: convert_type. Only the conversion to text is planned (the cell text never changes; only the model type).
+CONVERT_TYPE_TEXT = "text"
+
+
+def convert_type_refusal_text(type_name: str) -> str:
+    """The named refusal of a convert_type to a type other than text (the one place the sentence is written)."""
+    return f"Convert to {type_name} is not available for store tables yet."
+
+
 PARAMETER_FILTER_TEXT = "A filter that uses a query parameter is not available for large tables yet."
 UNSAFE_TEXT_VALUE_TEXT = (
     "A text value with a NUL character or a lone surrogate cannot be written into a large-table plan."
@@ -663,6 +673,38 @@ def _plan_value_op(
     return PlanSql(select_sql=sql, out_headers=hdrs)
 
 
+def _plan_convert_type(table_name: str, headers: Sequence[str], step: dict[str, Any]) -> PlanSql | PlanRefusal:
+    """convert_type. Order: the engine's own step validation (missing or extra keys, a missing or non-text column or
+    type, an unknown type), the column limit, the column, the store header refusals, then the type: text keeps every
+    cell as it is (the engine's text conversion is the identity on a text cell) and gives a plain row select; every
+    other type is a named refusal (the engine succeeds on them, with error cells)."""
+    from analytics_studio import transformations as engine
+
+    vstep, refusal = _engine_validate(step)
+    if refusal is not None:
+        return refusal
+    assert vstep is not None
+    hdrs = list(headers)
+    if len(hdrs) > MAX_COLUMNS:
+        return PlanRefusal(
+            f"The table exceeds the {MAX_COLUMNS}-column import limit.",
+            expected_error=f"The table exceeds the {MAX_COLUMNS}-column import limit.",
+        )
+    column = vstep["column"]
+    if column not in hdrs:
+        text = f"Column {column!r} does not exist."
+        return PlanRefusal(text, expected_error=text)
+    header_refusal = _check_out_headers(hdrs)
+    if header_refusal is not None:
+        return header_refusal
+    target = engine.canonical_column_type(vstep["type"])
+    if vstep["type"] != CONVERT_TYPE_TEXT:
+        return PlanRefusal(convert_type_refusal_text(target))
+    select_items = [quote_identifier(h) for h in hdrs]
+    sql = f'SELECT {", ".join(select_items)}, "__rn" FROM {quote_identifier(table_name)} ORDER BY "__rn"'
+    return PlanSql(select_sql=sql, out_headers=hdrs)
+
+
 def plan_step(
     table_name: str,
     headers: Sequence[str],
@@ -696,6 +738,8 @@ def plan_step(
 
     if op in _VALUE_OPS:
         return _plan_value_op(table_name, headers, step, op, facts)
+    if op == "convert_type":
+        return _plan_convert_type(table_name, headers, step)
 
     expected_fields = _STEP_FIELDS[op]
     if set(step.keys()) != expected_fields:

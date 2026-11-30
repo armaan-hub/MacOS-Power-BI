@@ -51,8 +51,8 @@ def _step_refused(step: dict[str, Any], fragment: str) -> None:
 
 
 def test_the_project_format_is_88() -> None:
-    assert FORMAT_VERSION == 91
-    assert new_project()["format_version"] == 91
+    assert FORMAT_VERSION == 92
+    assert new_project()["format_version"] == 92
 
 
 @pytest.mark.parametrize("op", VALUE_OPS)
@@ -235,7 +235,7 @@ def test_a_v87_project_walks_to_v88_with_only_the_version_changed() -> None:
     document = _document(_store(_derived()), version=87)
     before = copy.deepcopy(document)
     migrated = _accepted(document)
-    assert migrated["format_version"] == 91
+    assert migrated["format_version"] == 92
     expected = copy.deepcopy(before)
     expected["format_version"] = 88
     assert migrated == _accepted(expected)
@@ -247,7 +247,7 @@ def test_a_project_saved_by_this_build_with_value_steps_reopens_in_this_build(tm
     path = tmp_path / "values.aproj"
     save_project(path, _with(steps))
     on_disk = json.loads(path.read_text(encoding="utf-8"))
-    assert on_disk["format_version"] == 91
+    assert on_disk["format_version"] == 92
     loaded, recovered = load_project(path)
     assert recovered is False
     assert loaded["data_sources"][0]["store"]["derived"]["steps"] == steps

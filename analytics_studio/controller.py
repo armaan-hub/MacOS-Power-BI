@@ -10506,6 +10506,17 @@ class StudioController(QObject):
             "failed_prefix": "Could not filter the rows",
             "blocking": False,
         },
+        "convert_type": {
+            "command": "Convert type",
+            "verb": "convert",
+            "disk": "Not enough free disk space to change the column type.",
+            "title": "Changing column type...",
+            "progress": "Changing the column type...",
+            "canceled": "Convert type canceled.",
+            "failed": "Could not change the column type. The table was not changed.",
+            "failed_prefix": "Could not change the column type",
+            "blocking": False,
+        },
         "sort_rows": {
             "command": "Sort rows",
             "verb": "sort",
@@ -10578,6 +10589,7 @@ class StudioController(QObject):
     _ROW_CHANGING_STORE_KINDS = (
         "filter_rows", "remove_duplicates", "remove_blank_rows", "keep_top_rows", "remove_top_rows",
     )
+    _ALREADY_TEXT_TEXT = "Column {column!r} is already text."
     _GRID_FILTER_STILL_ON_TEXT = "A grid filter is still on; use Clear filter on the filtered column to see all rows."
 
     # What a filter_rows step says in the status text, by operator.
@@ -10610,6 +10622,12 @@ class StudioController(QObject):
         """The grid header menu entry: Remove column on the table the grid shows."""
         source_ref = self._active_store_source_ref("remove_column")
         return False if source_ref is None else self.removeStoreColumn(source_ref, column)
+
+    @Slot(str, str, result=bool)
+    def convertActiveStoreColumnType(self, column: str, type: str) -> bool:  # noqa: N802, A002
+        """The grid header menu entry: Convert to text on the table the grid shows."""
+        source_ref = self._active_store_source_ref("convert_type")
+        return False if source_ref is None else self.convertStoreColumnType(source_ref, column, type)
 
     @Slot(str, str, result=bool)
     def renameActiveStoreColumn(self, column: str, new_name: str) -> bool:  # noqa: N802
@@ -10647,6 +10665,7 @@ class StudioController(QObject):
         operator: str | None = None,
         value: str | None = None,
         replacement: str | None = None,
+        type_name: str | None = None,
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str]:
         """Return (source record, step, "") when the command may start, else (None, None, the refusal text)."""
         from analytics_studio.project import STORE_DERIVED_MAX_STEPS
@@ -10721,6 +10740,16 @@ class StudioController(QObject):
             refused = plan_step(str(store_record["table"]), headers, step)
             if isinstance(refused, PlanRefusal):
                 return None, None, refused.reason
+            removed_columns = []
+        elif kind == "convert_type":
+            # The plan runs first, even for a column that is not there: the engine's own step texts (a missing column,
+            # an empty name, a bad type) are the answer, then the named refusal of a type the store cannot convert to.
+            step = {"op": "convert_type", "column": column, "type": str(type_name if type_name is not None else "")}
+            refused = plan_step(str(store_record["table"]), headers, step)
+            if isinstance(refused, PlanRefusal):
+                return None, None, refused.reason
+            if str(candidate.model_types.get(column, "text")) == "text":
+                return None, None, self._ALREADY_TEXT_TEXT.format(column=column)
             removed_columns = []
         elif column not in headers:
             return None, None, f"Column {column!r} does not exist."
@@ -10892,6 +10921,12 @@ class StudioController(QObject):
     def sortStoreRows(self, source_ref: str, column: str, direction: str) -> bool:  # noqa: N802
         """Sort the rows of a store-backed CSV table by ``column`` for good (a step): ``direction`` is "asc" or "desc"."""
         return self._run_store_step("sort_rows", str(source_ref), str(column), direction=str(direction))
+
+    @Slot(str, str, str, result=bool)
+    def convertStoreColumnType(self, source_ref: str, column: str, type: str) -> bool:  # noqa: N802, A002
+        """Change the model type of one column of a store-backed CSV table for good (a step). Only ``"text"`` is
+        available: the cells keep their text, only the column's type changes."""
+        return self._run_store_step("convert_type", str(source_ref), str(column), type_name=str(type))
 
     @Slot(str, "QVariantList", result=bool)
     def removeStoreDuplicates(self, source_ref: str, columns: Any) -> bool:  # noqa: N802
@@ -11106,7 +11141,12 @@ class StudioController(QObject):
         origin = {h: h for h in out_headers}
         if step["op"] in ("rename_column", "duplicate_column"):
             origin[step["new_name"]] = step["column"]
-        return {h: previous.get(origin[h], "text") for h in out_headers}
+        types = {h: previous.get(origin[h], "text") for h in out_headers}
+        if step["op"] == "convert_type":
+            from analytics_studio.transformations import canonical_column_type
+
+            types[step["column"]] = canonical_column_type(step["type"])
+        return types
 
     def _run_store_step(
         self,
@@ -11121,6 +11161,7 @@ class StudioController(QObject):
         operator: str | None = None,
         value: str | None = None,
         replacement: str | None = None,
+        type_name: str | None = None,
     ) -> bool:
         from PySide6.QtCore import QThreadPool, Qt
         from PySide6.QtWidgets import QProgressDialog
@@ -11132,7 +11173,7 @@ class StudioController(QObject):
         texts = self._STORE_STEP_KINDS[kind]
         source, step, refusal = self._store_step_refusal(
             kind, source_ref, column, new_name=new_name, direction=direction, columns=columns, count=count,
-            operator=operator, value=value, replacement=replacement,
+            operator=operator, value=value, replacement=replacement, type_name=type_name,
         )
         if source is None or step is None:
             self._set_status(refusal)
@@ -11396,6 +11437,34 @@ class StudioController(QObject):
         self._store_column_ctx = None
         self._on_large_import_done()
 
+    @staticmethod
+    def _remap_after_convert(project: dict[str, Any], source_id: str, column: str, new_type: str) -> dict[str, Any]:
+        """Return a copy of the project where ``column`` has the model type ``new_type`` in BOTH places that keep it for
+        this table: the store record's ``column_types`` and the ``column_types`` of the model table(s) that read the
+        source (names compare without case, as the rename remap does). A table that lists no type for the column gets
+        the entry. Dependent queries keep their own types: a query types its own result."""
+        result = deepcopy(project)
+        holders: list[dict[str, Any]] = []
+        for source in result.get("data_sources", []):
+            if isinstance(source, dict) and source.get("id") == source_id and isinstance(source.get("store"), dict):
+                holders.append(source["store"])
+        model = result.get("model")
+        for table in (model.get("tables", []) if isinstance(model, dict) else []):
+            if isinstance(table, dict) and source_id in (table.get("id"), table.get("source_id")):
+                holders.append(table)
+        key = str(column).casefold()
+        for holder in holders:
+            mapping = holder.get("column_types")
+            if not isinstance(mapping, dict):
+                holder["column_types"] = {column: new_type}
+                continue
+            matched = [name for name in mapping if str(name).casefold() == key]
+            for name in matched:
+                mapping[name] = new_type
+            if not matched:
+                mapping[column] = new_type
+        return result
+
     def _commit_store_step(self, result: dict[str, Any], project_store: "ProjectStore") -> bool:
         from analytics_studio.store.base import StoreError
         from analytics_studio.store.candidate import StoreCandidate
@@ -11467,6 +11536,8 @@ class StudioController(QObject):
                 next_project = remap_after_rename(next_project, source_id, column, result["new_name"])
             elif kind == "duplicate_column":
                 next_project = remap_after_duplicate(next_project, source_id, column, result["new_name"])
+            elif kind == "convert_type":
+                next_project = self._remap_after_convert(next_project, source_id, column, result["model_types"][column])
             next_project = validate_project(next_project)
         except DerivedStateError as exc:
             self._set_status(str(exc))
@@ -11618,6 +11689,8 @@ class StudioController(QObject):
         elif kind == "sort_rows":
             way = "ascending" if result["step"]["direction"] == "asc" else "descending"
             step_text = f"Sorted rows by {column!r} {way}"
+        elif kind == "convert_type":
+            step_text = f"Changed the type of {column!r} to {result['step']['type']}"
         elif kind == "remove_duplicates":
             step_text = f"Removed {self._counted(old_candidate.row_count - result['row_count'], 'duplicate row')}"
         elif kind == "remove_blank_rows":
@@ -11631,7 +11704,7 @@ class StudioController(QObject):
                 f"Replaced {self._label_text(result['step']['value'])!r} with "
                 f"{self._label_text(result['step']['replacement'])!r} in column {column!r}"
             )
-        if kind in ("filter_rows", "remove_duplicates", "remove_blank_rows"):
+        if kind in ("filter_rows", "remove_duplicates", "remove_blank_rows", "convert_type"):
             dropped = old_candidate.row_count - result["row_count"]
             message = f"{step_text}; " + (
                 f"removed {self._counted(dropped, 'row')}; " if kind == "filter_rows" else ""
