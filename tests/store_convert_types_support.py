@@ -70,7 +70,7 @@ ROWS_K: list[list[Any]] = [
 CHANGED = "Changed the type of {column!r} to {type}; {rows} rows left."
 CANCELED = "Convert type canceled."
 ALREADY_CONVERTED = "The column was already converted; converting it again is not available for store tables yet."
-BAD_VALUES = "Converting a column that holds blank or unconvertible values is not available for store tables yet."
+BAD_VALUES = "Converting a column that holds values that cannot be converted is not available for store tables yet."
 DEDUPE_TEXT = "Removing duplicates on a converted decimal column is not available for store tables yet."
 NUMERIC_TEXT = (
     "A number comparison on a converted date, date and time or true/false column is not available for store "

@@ -27,7 +27,7 @@ from tests.store_convert_types_support import (
 )
 
 USED_FIXTURES = (qapp, no_blocking_dialogs)
-CLEAN_ONLY = "Converting a column that holds blank or unconvertible values is not available for store tables yet."
+CLEAN_ONLY = "Converting a column that holds values that cannot be converted is not available for store tables yet."
 TIME_PART_CELLS = [
     "2026-01-05 10:00",
     "2026-01-05 10:00:00",

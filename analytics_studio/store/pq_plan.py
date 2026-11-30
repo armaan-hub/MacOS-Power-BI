@@ -148,7 +148,7 @@ CONVERT_ALREADY_CONVERTED_TEXT = (
     "The column was already converted; converting it again is not available for store tables yet."
 )
 CONVERT_BLANK_OR_BAD_TEXT = (
-    "Converting a column that holds blank or unconvertible values is not available for store tables yet."
+    "Converting a column that holds values that cannot be converted is not available for store tables yet."
 )
 DEDUPE_CONVERTED_DECIMAL_TEXT = (
     "Removing duplicates on a converted decimal column is not available for store tables yet."

@@ -14,6 +14,7 @@ import pytest
 
 from analytics_studio.controller import StudioController
 from analytics_studio.store import pq_facts, pq_plan
+from tests.store_convert_step_support import table_rows
 from tests.store_convert_types_support import (
     BAD_VALUES,
     DEDUPE_TEXT,
@@ -72,15 +73,18 @@ def _refused_in_the_job(controller: StudioController, sid: str, column: str, typ
     assert "derived" not in record(controller)
 
 
-@pytest.mark.parametrize("type_name", ["whole_number", "decimal_number", "date", "datetime", "boolean"])
-def test_a_column_with_a_blank_cell_is_refused_by_the_gate_and_the_engine_succeeds(tmp_path: Path, type_name: str) -> None:
+@pytest.mark.parametrize("type_name", ["whole_number", "decimal_number"])
+def test_a_column_with_a_blank_cell_converts_to_null_and_equals_the_engine(tmp_path: Path, type_name: str) -> None:
+    # Slice G1b: the gate no longer refuses a blank cell; it becomes a real SQL NULL (checked against the engine).
     controller, sid = _make(tmp_path)
     try:
-        kind, rows = engine_text(ROWS_G, [_step("blank", type_name)], HEADERS_G)
-        assert kind == "ok", "the engine succeeds, so a named refusal is allowed"
-        # Slice F2-2: a blank cell is the engine's null cell (no error cell); the gate still refuses the column.
-        assert rows[1][1] == ""  # the engine's null cell as cell_to_text writes it (a real NULL is checked elsewhere)
-        _refused_in_the_job(controller, sid, "blank", type_name, FAILED + BAD_VALUES)
+        kind, _rows = engine_text(ROWS_G, [_step("blank", type_name)], HEADERS_G)
+        assert kind == "ok"
+        assert controller.convertStoreColumnType(sid, "blank", type_name) is True
+        wait_for_job(controller)
+        assert store_cells(controller) == engine_text_rows(ROWS_G, [_step("blank", type_name)], HEADERS_G)
+        assert [row[1] is None for row in table_rows(controller)] == [False, True, False, False, False]
+        assert record(controller)["derived"]["steps"] == [_step("blank", type_name)]
     finally:
         controller._close_project_store()
 
@@ -90,16 +94,19 @@ ROWS_N: list[list[Any]] = [["r1", "null"], ["r2", " Null "], ["r3", ""], ["r4", 
 
 
 @pytest.mark.parametrize("type_name", ["whole_number", "decimal_number", "date", "datetime", "boolean"])
-def test_a_column_of_null_text_cells_is_refused_by_the_gate_and_the_engine_writes_nulls(
+def test_a_column_of_null_text_cells_converts_to_nulls_and_equals_the_engine(
     tmp_path: Path, type_name: str
 ) -> None:
+    # Slice G1b: every null-class text cell converts to a real SQL NULL (checked against the engine).
     controller, sid = make_controller(tmp_path, HEADERS_N, ROWS_N)
     try:
         kind, rows = engine_text(ROWS_N, [_step("nul", type_name)], HEADERS_N)
-        assert kind == "ok", "the engine converts every null text cell to null, so a named refusal is allowed"
+        assert kind == "ok"
         assert [row[1] for row in rows] == ["", "", "", ""]
-        assert not any(row[1].startswith("Error: ") for row in rows)
-        _refused_in_the_job(controller, sid, "nul", type_name, FAILED + BAD_VALUES)
+        assert controller.convertStoreColumnType(sid, "nul", type_name) is True
+        wait_for_job(controller)
+        assert store_cells(controller) == engine_text_rows(ROWS_N, [_step("nul", type_name)], HEADERS_N)
+        assert [row[1] is None for row in table_rows(controller)] == [True, True, True, True]
     finally:
         controller._close_project_store()
 
@@ -166,7 +173,7 @@ def test_a_table_over_the_facts_cap_is_refused_by_the_plans_cap_text_and_a_clean
 
 
 @pytest.mark.parametrize("refused_column,type_name", [
-    ("blank", "whole_number"), ("junk", "whole_number"), ("aware", "date"), ("frac", "whole_number"),
+    ("junk", "whole_number"), ("aware", "date"), ("frac", "whole_number"),
 ])
 def test_after_a_refusal_a_retry_of_a_clean_column_works_and_leaves_no_trace_of_the_refusal(
     tmp_path: Path, refused_column: str, type_name: str
@@ -188,8 +195,7 @@ def test_a_refused_convert_builds_no_table(tmp_path: Path, monkeypatch: pytest.M
     controller, sid = _make(tmp_path)
     try:
         built = count_ctas(monkeypatch)
-        for column, type_name in (("blank", "whole_number"), ("junk", "date"), ("aware", "datetime"),
-                                  ("frac", "whole_number")):
+        for column, type_name in (("junk", "date"), ("aware", "datetime"), ("frac", "whole_number")):
             assert controller.convertStoreColumnType(sid, column, type_name) is True
             wait_for_job(controller)
         assert built == [], "a table was built for a refused convert"
@@ -215,10 +221,16 @@ def test_the_gate_lets_clean_facts_through() -> None:
     assert StudioController._convert_clean_only_refusal(_facts()) == ""
 
 
+@pytest.mark.parametrize("blanks", [1, 3], ids=["one_blank", "three_blanks"])
+def test_the_gate_does_not_refuse_blank_cells(blanks: int) -> None:
+    # Slice G1b: blank and null cells convert to SQL NULL, so the gate lets them through.
+    assert StudioController._convert_clean_only_refusal(_facts(empty=blanks)) == ""
+
+
 @pytest.mark.parametrize("change", [
-    {"empty": 1}, {"fails": 1}, {"already_error": 1}, {"unusual": 1}, {"capped": True},
+    {"fails": 1}, {"already_error": 1}, {"unusual": 1}, {"capped": True},
     {"non_empty": 6, "unusual": 1}, {"non_empty": 6, "fails": 1},
-], ids=["empty", "fails", "already_error", "unusual", "capped", "unusual_cell", "failing_cell"])
+], ids=["fails", "already_error", "unusual", "capped", "unusual_cell", "failing_cell"])
 def test_the_gate_refuses_every_kind_of_cell_that_would_not_convert_cleanly(change: dict[str, Any]) -> None:
     assert StudioController._convert_clean_only_refusal(_facts(**change)) == pq_plan.CONVERT_BLANK_OR_BAD_TEXT == BAD_VALUES
 

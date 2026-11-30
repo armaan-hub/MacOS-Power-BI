@@ -11448,14 +11448,14 @@ class StudioController(QObject):
 
     @staticmethod
     def _convert_clean_only_refusal(facts: Any) -> str:
-        """The refusal text of a convert whose facts show any cell that would become an error cell or has an unusual
-        form, or "" when every cell converts cleanly. The one place of the clean-only rule of slice E2b-2b-2: the
-        later slice that writes error cells removes this check."""
+        """The refusal text of a convert whose facts show any cell that would become an error cell, a cell already in
+        error, an unusual form or a run over the cap, or "" when every cell converts cleanly. Blank and null cells
+        are not refused: they convert to SQL NULL (slice G1b). The later slice that writes error cells removes the
+        rest of this check."""
         from analytics_studio.store import pq_plan
 
         if (
-            facts.empty > 0
-            or facts.fails > 0
+            facts.fails > 0
             or facts.already_error > 0
             or facts.unusual > 0
             or facts.capped
