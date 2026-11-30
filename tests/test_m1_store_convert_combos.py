@@ -18,6 +18,7 @@ from PySide6.QtTest import QTest
 import pytest
 
 from analytics_studio.controller import StudioController
+from analytics_studio.store.pq_plan import convert_type_label
 from tests.store_convert_types_support import (
     CHANGED,
     FIVE,
@@ -42,7 +43,10 @@ USED_FIXTURES = (qapp, no_blocking_dialogs)
 COLUMN_OF = {"date": "day", "datetime": "stamp", "whole_number": "whole", "decimal_number": "price", "boolean": "flag"}
 TYPE_ORDER = ["text", "any", "whole_number", "decimal_number", "boolean", "date", "datetime", "time"]
 RIBBON_ORDER = ["text", "whole_number", "decimal_number", "boolean", "date", "datetime", "time"]
-HINT = "This column was already converted. Undo the step, or use Reload table to start over."
+HINT = (
+    "This column was already converted. Undo the last step if it is still available, or use Reload table to "
+    "start over (this clears all steps)."
+)
 BAD_VALUES = "The column holds values in a form the store cannot convert exactly yet."
 CONVERT_POSITION = 16
 INDEX_OF = {name: index for index, name in enumerate(HEADERS_K)}
@@ -110,7 +114,7 @@ def test_the_combo_and_apply_convert_a_store_column_to_each_new_type(tmp_path: P
         _pick_and_apply(window, column, type_name)
         wait_for_job(controller)
         window.process()
-        assert controller.statusMessage == CHANGED.format(column=column, type=type_name, rows=len(ROWS_K))
+        assert controller.statusMessage == CHANGED.format(column=column, type=convert_type_label(type_name), rows=len(ROWS_K))
         assert controller.columnTypes[INDEX_OF[column]] == {"column": column, "type": type_name}
         assert all(types[column] == type_name for types in types_everywhere(controller))
         steps = record(controller)["derived"]["steps"]
@@ -136,7 +140,7 @@ def test_the_ribbon_combo_converts_a_store_column_to_each_new_type(tmp_path: Pat
         _on(window, "columnToolsDataType", f"activated({ribbon})")
         wait_for_job(controller)
         window.process()
-        assert controller.statusMessage == CHANGED.format(column=column, type=type_name, rows=len(ROWS_K))
+        assert controller.statusMessage == CHANGED.format(column=column, type=convert_type_label(type_name), rows=len(ROWS_K))
         assert all(types[column] == type_name for types in types_everywhere(controller))
     finally:
         window.close()
@@ -218,7 +222,7 @@ def test_a_time_or_any_pick_gets_the_plans_named_refusal(tmp_path: Path) -> None
     try:
         _text_first(controller, sid, "day")
         _pick_and_apply(window, "day", "time")
-        assert controller.statusMessage == "Convert to time is not available for store tables yet."
+        assert controller.statusMessage == "Convert to Time is not available for store tables yet."
         assert record(controller)["derived"]["steps"] == [
             {"op": "convert_type", "column": "day", "type": "text"}
         ]
@@ -233,10 +237,10 @@ def test_set_column_type_on_a_store_table_runs_the_store_convert_or_names_the_re
         assert controller.setColumnType("whole", "bogus") is False
         assert controller.statusMessage == "That column type is not supported."
         assert controller.setColumnType("day", "time") is False
-        assert controller.statusMessage == "Convert to time is not available for store tables yet."
+        assert controller.statusMessage == "Convert to Time is not available for store tables yet."
         assert controller.setColumnType("whole", "whole_number") is True
         wait_for_job(controller)
-        assert controller.statusMessage == CHANGED.format(column="whole", type="whole_number", rows=len(ROWS_K))
+        assert controller.statusMessage == CHANGED.format(column="whole", type="Whole number", rows=len(ROWS_K))
     finally:
         controller._close_project_store()
 

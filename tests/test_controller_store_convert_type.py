@@ -152,7 +152,7 @@ def test_the_undo_label_names_the_step(tmp_path: Path) -> None:
     controller, sid = _make(tmp_path)
     try:
         assert convert(controller, sid, "amount") is True
-        assert controller.undoStoreStepLabel == "Undo last step: Changed the type of 'amount' to text"
+        assert controller.undoStoreStepLabel == "Undo last step: Changed the type of 'amount' to Text"
     finally:
         controller._close_project_store()
 
@@ -163,7 +163,7 @@ def test_a_long_column_name_is_named_in_full_like_the_other_steps(tmp_path: Path
     try:
         assert controller._active_store_candidate.model_types[name] != "text"
         assert convert(controller, sid, name) is True
-        assert controller.statusMessage == f"Changed the type of {name!r} to text; 2 rows left."
+        assert controller.statusMessage == f"Changed the type of {name!r} to Text; 2 rows left."
     finally:
         controller._close_project_store()
 
@@ -310,7 +310,7 @@ def test_every_other_type_is_refused_by_name_and_the_engine_succeeds_on_it(tmp_p
         before = snapshot(controller)
         assert controller.convertStoreColumnType(sid, "word", type_name) is False
         target = transformations.canonical_column_type(type_name)
-        assert controller.statusMessage == f"Convert to {target} is not available for store tables yet."
+        assert controller.statusMessage == f"Convert to {pq_plan.convert_type_label(target)} is not available for store tables yet."
         assert controller.statusMessage == pq_plan.convert_type_refusal_text(target)
         assert_unchanged(controller, before)
         kind, _ = engine_outcome(ROWS_C, [step("word", type_name)], HEADERS_C)

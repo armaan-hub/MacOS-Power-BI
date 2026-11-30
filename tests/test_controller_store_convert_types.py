@@ -16,6 +16,7 @@ import pytest
 from PySide6.QtWidgets import QMessageBox
 
 from analytics_studio.controller import StudioController
+from analytics_studio.store.pq_plan import convert_type_label
 from tests.store_convert_types_support import (
     ALREADY_CONVERTED,
     CHANGED,
@@ -78,7 +79,7 @@ def test_the_converted_cells_equal_the_engines_and_the_type_is_in_every_place(tm
     try:
         before_types = dict(controller._active_store_candidate.model_types)
         assert convert(controller, sid, column, type_name) is True, controller.statusMessage
-        assert controller.statusMessage == CHANGED.format(column=column, type=type_name, rows=len(ROWS_K))
+        assert controller.statusMessage == CHANGED.format(column=column, type=convert_type_label(type_name), rows=len(ROWS_K))
         assert record(controller)["derived"]["steps"] == [_step(column, type_name)]
         cells = store_cells(controller)
         assert cells == _rows([_step(column, type_name)]), "the converted cells differ from the engine's"
@@ -119,7 +120,7 @@ def test_the_statistics_and_the_undo_label_name_the_step(tmp_path: Path, type_na
         assert convert(controller, sid, column, type_name) is True
         assert controller._active_store_candidate.stats is not before
         assert controller._active_store_candidate.stats.rows == len(ROWS_K)
-        assert controller.undoStoreStepLabel == f"Undo last step: Changed the type of '{column}' to {type_name}"
+        assert controller.undoStoreStepLabel == f"Undo last step: Changed the type of '{column}' to {convert_type_label(type_name)}"
     finally:
         controller._close_project_store()
 

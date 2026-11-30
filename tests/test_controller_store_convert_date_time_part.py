@@ -66,7 +66,7 @@ def _refused_in_the_job(controller: StudioController, sid: str, column: str, typ
     assert "derived" not in record(controller)
 
 
-STATUS_WITH_NULLS = "Changed the type of 'day' to date; values that could not be converted are now empty; {rows} left."
+STATUS_WITH_NULLS = "Changed the type of 'day' to Date; values that could not be converted are now empty; {rows} left."
 
 
 @pytest.mark.parametrize("cell", TIME_PART_CELLS)
@@ -89,7 +89,7 @@ def test_a_date_only_column_converts_and_equals_the_engine(tmp_path: Path) -> No
     try:
         assert convert(controller, sid, "day", "date") is True, controller.statusMessage
         assert store_cells(controller) == engine_text_rows(rows, [_step("day", "date")], HEADERS)
-        assert controller.statusMessage == "Changed the type of 'day' to date; 4 rows left."
+        assert controller.statusMessage == "Changed the type of 'day' to Date; 4 rows left."
         assert record(controller)["derived"]["steps"] == [_step("day", "date")]
     finally:
         controller._close_project_store()
@@ -113,7 +113,7 @@ def test_after_an_unconvertible_cell_a_clean_date_column_converts_without_the_su
     try:
         assert convert(controller, sid, "day", "date") is True, controller.statusMessage
         assert convert(controller, sid, "clean", "date") is True, controller.statusMessage
-        assert controller.statusMessage == "Changed the type of 'clean' to date; 2 rows left."
+        assert controller.statusMessage == "Changed the type of 'clean' to Date; 2 rows left."
         assert record(controller)["derived"]["steps"] == [_step("day", "date"), _step("clean", "date")]
         # the unconvertible day cell is NULL (kept apart from text), and the clean column equals its cells
         assert table_rows(controller) == [["r0", None, "2026-01-05"], ["r1", "2026-01-06", "2026-01-06"]]

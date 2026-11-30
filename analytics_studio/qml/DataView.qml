@@ -1179,6 +1179,8 @@ Item {
                     HoverHandler { id: applyTypeHover }
                     Accessible.name: "Apply type to selected column"
                     onClicked: {
+                        // M2: carry the picked column by name, so the list keeps it when the header model resets
+                        root.selectedColumnRequested(typeColumnCombo.currentText)
                         root.appController.setColumnType(typeColumnCombo.currentText, typeValueCombo.currentValue)
                         // The user's pick broke the binding: bind it again so the list shows the real type
                         // after a refused or finished change (the same restore as the ribbon combo)

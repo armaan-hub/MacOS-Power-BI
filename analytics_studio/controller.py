@@ -6031,7 +6031,7 @@ class StudioController(QObject):
     def _set_active_store_column_type(self, column: str, type_name: str) -> bool:
         """Change-type on the open large-data table (M1): the same store convert as the grid menu, so text and the
         five new types run it; time and any get their named refusal from the plan; other names are not supported."""
-        if type_name not in SUPPORTED_MODEL_COLUMN_TYPES | {"number"}:
+        if type_name not in SUPPORTED_MODEL_COLUMN_TYPES:
             self._set_status("That column type is not supported.")
             return False
         return self.convertActiveStoreColumnType(column, type_name)
@@ -11785,7 +11785,9 @@ class StudioController(QObject):
             way = "ascending" if result["step"]["direction"] == "asc" else "descending"
             step_text = f"Sorted rows by {column!r} {way}"
         elif kind == "convert_type":
-            step_text = f"Changed the type of {column!r} to {result['step']['type']}"
+            from analytics_studio.store.pq_plan import convert_type_label
+
+            step_text = f"Changed the type of {column!r} to {convert_type_label(result['step']['type'])}"
             if result.get("lost_cells"):
                 lost_note = "; values that could not be converted are now empty"
         elif kind == "remove_duplicates":
@@ -11842,7 +11844,8 @@ class StudioController(QObject):
 
     _UNDO_COMMAND = "Undo last step"
     _STORE_CONVERTED_HINT = (
-        "This column was already converted. Undo the step, or use Reload table to start over."
+        "This column was already converted. Undo the last step if it is still available, or use Reload table to "
+        "start over (this clears all steps)."
     )
 
     def _remember_store_undo(self, result: dict[str, Any], *, step_text: str, before_project: dict[str, Any],

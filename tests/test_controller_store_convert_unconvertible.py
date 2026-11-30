@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from analytics_studio.controller import StudioController
+from analytics_studio.store.pq_plan import convert_type_label
 from analytics_studio.file_import import ImportCandidate, parse_file
 from analytics_studio.power_query_values import PowerQueryCellError, cell_to_text
 from analytics_studio.store import pq_facts, pq_plan
@@ -136,7 +137,7 @@ def _refused_in_the_job(controller: StudioController, sid: str, column: str, typ
 
 def _suffix(type_name: str, column: str, rows: int) -> str:
     return (
-        f"Changed the type of {column!r} to {type_name}; values that could not be converted are now empty; "
+        f"Changed the type of {column!r} to {convert_type_label(type_name)}; values that could not be converted are now empty; "
         f"{rows} rows left."
     )
 
@@ -167,7 +168,7 @@ def test_a_convert_writes_null_for_every_unconvertible_cell_and_the_rest_equal_t
         assert sum(1 for v in column_values if v == "") == 0
         assert not any(v is not None and v.startswith("Error: ") for v in column_values)
         assert controller.statusMessage.startswith(
-            f"Changed the type of {column!r} to {type_name}; values that could not be converted are now empty; "
+            f"Changed the type of {column!r} to {convert_type_label(type_name)}; values that could not be converted are now empty; "
         ), controller.statusMessage
     finally:
         controller._close_project_store()
@@ -182,7 +183,7 @@ def test_a_column_without_unconvertible_cells_has_no_status_suffix(tmp_path: Pat
     controller, sid = _make(tmp_path, "v", values)
     try:
         assert convert(controller, sid, "v", type_name) is True, controller.statusMessage
-        assert controller.statusMessage == f"Changed the type of 'v' to {type_name}; {len(values)} rows left."
+        assert controller.statusMessage == f"Changed the type of 'v' to {convert_type_label(type_name)}; {len(values)} rows left."
         assert "could not be converted" not in controller.statusMessage
     finally:
         controller._close_project_store()
@@ -208,7 +209,7 @@ def test_the_undo_status_has_the_plain_step_text_and_no_empty_cells_suffix(tmp_p
         assert convert(controller, sid, "v", type_name) is True, controller.statusMessage
         assert controller.statusMessage == _suffix(type_name, "v", len(values))
         assert undo(controller, sid) is True, controller.statusMessage
-        assert controller.statusMessage == f"Undid the last step: Changed the type of 'v' to {type_name}.", (
+        assert controller.statusMessage == f"Undid the last step: Changed the type of 'v' to {convert_type_label(type_name)}.", (
             controller.statusMessage
         )
         assert "could not be converted" not in controller.statusMessage
