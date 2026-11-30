@@ -2740,19 +2740,27 @@ CONVERT_NEW_REFUSAL_KINDS = {
     "run-cap": pq_plan.CONVERT_RUN_CAP_TEXT,
     "converted-again": pq_plan.CONVERT_AGAIN_TEXT,
 }
+# F1: the time-of-day refusal is a DATE convert only (kept apart from CONVERT_NEW_REFUSAL_KINDS).
+CONVERT_DATE_TIME_OF_DAY_KIND = {"time-of-day": pq_plan.CONVERT_DATE_TIME_PART_TEXT}
 CONVERT_NEW_CAP = 5  # the facts run cap of the cap cases (the real cap, a million, cannot be met by a generator)
 # The tool's own safe forms (Python's re, written apart from the plan's patterns).
+# F1: the safe form of a convert to date is the date-only text (the time-part text is an odd cell for date).
+_TOOL_CONV_DATE_ONLY = re.compile(r"[ ]*[0-9]{4}-[0-9]{2}-[0-9]{2}[ ]*")
+# F1: the time-of-day text the time-of-day refusal is about (one space or an uppercase T, HH:MM, optional seconds and
+# a fraction of 3 or 6 digits).
+_TOOL_CONV_TIME_PART = re.compile(r"[ ]*[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{3}|\.[0-9]{6})?)?[ ]*")
 _TOOL_CONV_WHOLE = re.compile(r"[ ]*[+-]?[0-9]{1,18}[ ]*")
 _TOOL_CONV_DECIMAL = re.compile(r"[ ]*[+-]?[0-9]{1,30}(?:\.[0-9]{1,30})?[ ]*")
 _TOOL_CONV_BOOLEAN = re.compile(r"[ ]*(?:true|false)[ ]*", re.I | re.A)
 CONV_POOLS: dict[str, dict[str, list[str]]] = {
     "date": {
-        "safe": ["2026-01-05", "2026-01-05 10:00", "2026-01-05T10:00:00", "2026-01-05 10:00:00.123",
-                 "2026-01-05T23:59:59.123456", " 2026-01-05 ", "0001-01-01", "9999-12-31", "2024-02-29", "0099-12-31",
-                 "2026-01-05", "2026-01-05", "2026-12-31 00:00:00.000",
-                 # seconds that are not zero, with no fraction and with a fraction of three digits
-                 "2026-01-05 10:00:30", "2026-01-05T23:59:59", "2026-01-05 10:00:30.500"],
-        "odd": ["2026-01-05T24:00", "2026-01-05 24:00", "2026-01-05T24:00:00", "2026-01-05 24:00:00",
+        "safe": ["2026-01-05", " 2026-01-05 ", "0001-01-01", "9999-12-31", "2024-02-29", "0099-12-31",
+                 "2026-01-05", "2026-01-05"],
+        # F1: text with a time of day converts in the engine but Power BI reports an error for it; the store refuses
+        # the convert by name (the time-of-day sentence), so these are odd cells here.
+        "odd": ["2026-01-05 10:00", "2026-01-05T10:00:00", "2026-01-05 10:00:00.123", "2026-01-05T23:59:59.123456",
+                "2026-12-31 00:00:00.000", "2026-01-05 10:00:30", "2026-01-05T23:59:59", "2026-01-05 10:00:30.500",
+                "2026-01-05T24:00", "2026-01-05 24:00", "2026-01-05T24:00:00", "2026-01-05 24:00:00",
                 "2026-01-05 10:00:30.5",  # hour 24 (the engine reads it as the next day); a fraction of one digit
                 "2026-01-05T23:00:00-05:00", "2026-01-05T10:00:00+04:00", "2026-01-05T10:00:00Z",
                 "2026-01-05t10:00:00", "2026-01-05 10:00:00.1234567", "\t2026-01-05", "2026-01-05 ",
@@ -2861,7 +2869,9 @@ def _tool_convert_class(cell: Any, typ: str) -> str:
         return "empty"
     cell = str(cell)
     safe = False
-    if typ in ("date", "datetime"):
+    if typ == "date":
+        safe = _tool_date_class(cell) == "safe" and _TOOL_CONV_DATE_ONLY.fullmatch(cell) is not None
+    elif typ == "datetime":
         safe = _tool_date_class(cell) == "safe"
     elif typ == "whole_number":
         safe = _TOOL_CONV_WHOLE.fullmatch(cell) is not None
@@ -2896,6 +2906,14 @@ def _unproven_convert_refusal(
     cells = [row.get(column) for row in rows]
     classes = collections.Counter(_tool_convert_class(c, typ) for c in cells)
     odd = {str(c) for c in cells if _tool_convert_class(c, typ) in ("parses", "fails")}
+    if reason == pq_plan.CONVERT_DATE_TIME_PART_TEXT:
+        if typ != "date":
+            return "the time-of-day refusal is for a convert to date"
+        time_part = any(
+            c is not None and _TOOL_CONV_TIME_PART.fullmatch(str(c)) is not None and _tool_convert_class(c, typ) == "parses"
+            for c in cells
+        )
+        return None if time_part else "no cell with a time of day that the engine converts to a date"
     if reason == pq_plan.CONVERT_UNUSUAL_TEXT:
         return None if classes["parses"] > 0 else "no cell the engine converts outside the safe form"
     if reason == pq_plan.CONVERT_ERROR_CELL_TEXT:
@@ -2935,7 +2953,8 @@ def _convert_new_case(
         if any(c.startswith("Error: Cannot convert value") for c in engine_cells):
             tally.conv_new[counted]["same-with-errors"] += 1
     if status == "refused":
-        kind = next((k for k, text in CONVERT_NEW_REFUSAL_KINDS.items() if text == detail), None)
+        kinds = {**CONVERT_NEW_REFUSAL_KINDS, **CONVERT_DATE_TIME_OF_DAY_KIND}
+        kind = next((k for k, text in kinds.items() if text == detail), None)
         if kind is None or counted == "other" or not isinstance(column, str):
             status, detail = "differs", f"a convert was refused with an unexpected reason: {detail[:120]!r}"
         else:
@@ -3283,6 +3302,8 @@ def run_sweeps(
                 for typ in CONVERT_NEW_TYPES:
                     c = tally.conv_new[typ]
                     refusals = {k: c["refusal:" + k] for k in CONVERT_NEW_REFUSAL_KINDS}
+                    if typ == "date":
+                        refusals.update({k: c["refusal:" + k] for k in CONVERT_DATE_TIME_OF_DAY_KIND})
                     print(f"  {typ:16s} " + " ".join(f"{c[st]:17d}" for st in STATUSES)
                           + f"  {c['same-with-errors']:17d}  {refusals}")
                 print(f"convert_type rewriting types, run after an earlier step: {dict(tally.conv_new_chains)}")
@@ -3310,6 +3331,8 @@ def run_sweeps(
                         for kind in CONVERT_NEW_REFUSAL_KINDS:
                             if c["refusal:" + kind] < 1:
                                 tally.fail(f"FLOOR: convert to {typ} met no named refusal of the kind {kind} at rows={rows}")
+                        if typ == "date" and c["refusal:time-of-day"] < 1:
+                            tally.fail(f"FLOOR: convert to {typ} met no named refusal of the kind time-of-day at rows={rows}")
                     if tally.by_op["convert_type"]["engine-error-same"] < 2:
                         tally.fail(f"FLOOR: fewer than 2 convert_type engine errors matched at rows={rows}")
                     for pre_op in ("sort_rows", "keep_top_rows", "remove_top_rows"):

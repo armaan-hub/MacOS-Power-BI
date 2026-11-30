@@ -77,8 +77,8 @@ def test_a_column_with_only_safe_cells_needs_no_odd_cell(target):
 
 REAL = {
     "date": {
-        "clean": ["2026-01-05", "2026-01-05 10:00:30"], "errors": ["x", "2026-02-30", "2026-01-05 23:59:60", " "],
-        "unusual": ["2026-01-05T24:00", "2026-01-05T10:00:00Z"], "again": ["Error: Cannot convert value 'x' in row 1 of column 'v' to date."],
+        "clean": ["2026-01-05", "2026-01-06"], "errors": ["x", "2026-02-30", "2026-01-05 23:59:60", " "],
+        "unusual": ["2026-01-05T24:00", "2026-01-05T10:00:00Z", "2026-01-05 10:00:30"], "again": ["Error: Cannot convert value 'x' in row 1 of column 'v' to date."],
     },
     "datetime": {
         "clean": ["2026-01-05 10:00:30", "0009-06-01T23:59:30"], "errors": ["x", "2026-01-05 10:60", "2026-01-05T23:59:60"],

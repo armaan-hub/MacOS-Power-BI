@@ -108,7 +108,9 @@ def test_an_aware_datetime_is_refused_by_the_plans_unusual_form_text_and_the_eng
         kind, rows = engine_text(ROWS_G, [_step("aware", type_name)], HEADERS_G)
         assert kind == "ok", "the engine converts the aware cell, so the named refusal is allowed"
         assert not any(row[3].startswith("Error: ") for row in rows)
-        _refused_in_the_job(controller, sid, "aware", type_name, FAILED + UNUSUAL)
+        # F1: the column also holds naive time-part cells, so a DATE convert gives the time-of-day sentence.
+        expected = pq_plan.CONVERT_DATE_TIME_PART_TEXT if type_name == "date" else UNUSUAL
+        _refused_in_the_job(controller, sid, "aware", type_name, FAILED + expected)
     finally:
         controller._close_project_store()
 
@@ -201,8 +203,8 @@ def test_the_gate_refuses_every_kind_of_cell_that_would_not_convert_cleanly(chan
 HEADERS_D = ["k_date", "k_dt", "k_whole", "k_dec", "k_bool", "tag"]
 ROWS_D: list[list[Any]] = [
     ["2026-01-05", "2026-01-05", "5", "1.5", "true", "a"],
-    ["2026-01-05 10:00:00", "2026-01-05T00:00:00", " 5", "1.50", "TRUE", "a"],
-    ["2026-01-05T23:59:59", "2026-01-05 00:00:00", "+5", "01.5", " True", "a"],
+    ["2026-01-05", "2026-01-05T00:00:00", " 5", "1.50", "TRUE", "a"],
+    ["2026-01-05", "2026-01-05 00:00:00", "+5", "01.5", " True", "a"],
     ["2026-01-06", "2026-01-06", "6", "0", "false", "a"],
     ["2026-01-06", "2026-01-06 00:00:00", "-0", "-0", "False", "a"],
     ["2026-01-07", "2026-01-07", "0", "0.0", "FALSE", "a"],

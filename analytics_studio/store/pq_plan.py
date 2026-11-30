@@ -136,6 +136,11 @@ CONVERT_ERROR_CELL_TEXT = (
 )
 CONVERT_RUN_CAP_TEXT = "The column holds too many values in unusual forms for the store to check yet."
 CONVERT_AGAIN_TEXT = "The column already holds conversion error cells; the store cannot convert it again exactly yet."
+# Slice F1: a convert to date of text that holds a time of day (the engine converts it; Power BI reports an error).
+CONVERT_DATE_TIME_PART_TEXT = (
+    "Converting text that holds a time of day to a date is not available for store tables yet; "
+    "Power BI reports an error for it."
+)
 # Slice E2b-2b-2 (controller): refusals that depend on the step log or on the facts, each written once.
 CONVERT_ALREADY_CONVERTED_TEXT = (
     "The column was already converted; converting it again is not available for store tables yet."
@@ -418,6 +423,38 @@ def date_cell_ok_sql(column_q: str) -> str:
     as 2026-02-30 or a minute of 60 does not cast, exactly as the engine does not parse it). NULL for an empty cell."""
     pattern = "'" + SAFE_DATE_PATTERN.replace("'", "''") + "'"
     return f"(regexp_full_match({column_q}, {pattern}) AND TRY_CAST(trim({column_q}) AS TIMESTAMP) IS NOT NULL)"
+
+
+# Slice F1: the safe form of a convert to DATE is the date-only part of the safe form (no time of day): text with a
+# time part is converted by the engine but Power BI reports an error for it, so the store refuses it by name.
+SAFE_DATE_ONLY_PATTERN = rf"^[ ]*{_YEAR}-[0-9]{{2}}-[0-9]{{2}}[ ]*$"
+
+
+def date_only_cell_ok_sql(column_q: str) -> str:
+    """The SQL test "this cell is a safe date with no time part": the date-only form AND the store's calendar test."""
+    pattern = "'" + SAFE_DATE_ONLY_PATTERN.replace("'", "''") + "'"
+    return f"(regexp_full_match({column_q}, {pattern}) AND TRY_CAST(trim({column_q}) AS TIMESTAMP) IS NOT NULL)"
+
+
+# The measured time-part grammar (slice F1): a date, one space or an uppercase T, HH:MM, optional :SS, optional fraction
+# of 3 or 6 digits, no zone designator. Other parseable forms (zone, lower-case t, one-digit fraction) keep the
+# generic unusual-form sentence.
+_TIME_PART_PATTERN = rf"^[ ]*{_YEAR}-[0-9]{{2}}-[0-9]{{2}}[ T]{_HOUR}:[0-9]{{2}}(:[0-9]{{2}}(\.([0-9]{{3}}|[0-9]{{6}}))?)?[ ]*$"
+
+
+def _time_part_text(text: str) -> bool:
+    """True when ``text`` is a date with a time of day in the measured grammar, and the engine reads it as a datetime
+    (``datetime.fromisoformat``, then ``.date()``): the cells Power BI reports an error for when converted to date."""
+    import re
+    from datetime import datetime as _datetime
+
+    if re.fullmatch(_TIME_PART_PATTERN, text) is None:
+        return False
+    try:
+        _datetime.fromisoformat(text.strip())
+    except ValueError:
+        return False
+    return True
 
 
 def _date_facts_ok(facts: Any, table_name: str, column: str) -> bool:
@@ -712,7 +749,9 @@ def convert_safe_sql(target: str, column_q: str) -> str:
     """The SQL test "this cell is written in the safe form of ``target``" (a boolean for a non-NULL cell). The date and
     datetime forms are the date filters' safe form plus the store's calendar test; the others are one regular
     expression each, matched with regexp_full_match."""
-    if target in ("date", "datetime"):
+    if target == "date":
+        return date_only_cell_ok_sql(column_q)
+    if target == "datetime":
         return date_cell_ok_sql(column_q)
 
     def lit(pattern: str) -> str:
@@ -854,6 +893,9 @@ def _plan_convert_type(
     if facts.capped:
         return PlanRefusal(CONVERT_RUN_CAP_TEXT)
     if facts.unusual > 0:
+        # Slice F1: a DATE convert whose unusual samples hold a time of day is refused by its own sentence.
+        if target == "date" and any(_time_part_text(s) for s in facts.unusual_samples):
+            return PlanRefusal(CONVERT_DATE_TIME_PART_TEXT)
         return PlanRefusal(CONVERT_UNUSUAL_TEXT)
     has_error_cells = facts.empty > 0 or facts.fails > 0
     if facts.inexact > 0 or (has_error_cells and not convert_error_cell_writable(column)):
