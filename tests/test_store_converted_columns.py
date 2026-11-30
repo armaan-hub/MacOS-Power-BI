@@ -335,3 +335,57 @@ def test_a_realistic_log_of_ten_mixed_steps() -> None:
     assert converted_columns(steps) == {"Net": "decimal_number", "Net copy": "text"}
     assert converted_columns(steps[:5]) == {"Net": "decimal_number", "Date": "date", "Net copy": "decimal_number"}
     assert converted_columns(steps + [keep("Net copy")]) == {"Net copy": "text"}
+
+
+# ----------------------------------------------------------------------------- fix pass 1 (Team-Thinker TASK 62)
+
+def test_keep_matches_the_listed_names_exactly_not_after_stripping_or_collapsing_spaces() -> None:
+    tracked = [conv("a", "date"), conv("a ", "boolean"), conv("x y", "whole_number"), conv("x  y", "decimal_number")]
+    assert converted_columns(tracked + [keep("a ", "x  y")]) == {"a ": "boolean", "x  y": "decimal_number"}
+    assert converted_columns(tracked + [keep("a", "x y")]) == {"a": "date", "x y": "whole_number"}
+    assert converted_columns(tracked + [keep("a")]) == {"a": "date"}
+    assert converted_columns(tracked + [keep(" a", "x   y")]) == {}
+
+
+def test_a_partial_reorder_that_omits_tracked_columns_changes_nothing() -> None:
+    tracked = [conv("a", "date"), conv("b", "boolean"), conv("c", "decimal_number")]
+    expected = {"a": "date", "b": "boolean", "c": "decimal_number"}
+    assert converted_columns(tracked + [{"op": "reorder_columns", "columns": ["c", "a"]}]) == expected
+    assert converted_columns(tracked + [{"op": "reorder_columns", "columns": []}]) == expected
+    assert converted_columns(tracked + [{"op": "reorder_columns", "columns": ["z"]}]) == expected
+
+
+def test_a_full_reorder_changes_nothing() -> None:
+    tracked = [conv("a", "date"), conv("b", "boolean"), conv("c", "decimal_number")]
+    expected = {"a": "date", "b": "boolean", "c": "decimal_number"}
+    assert converted_columns(tracked + [{"op": "reorder_columns", "columns": ["c", "b", "a"]}]) == expected
+
+
+def test_rename_strips_the_new_name() -> None:
+    assert converted_columns([conv("x", "date"), ren("x", " y ")]) == {"y": "date"}
+    assert converted_columns([conv("x", "date"), ren("x", "\ty\n")]) == {"y": "date"}
+
+
+def test_duplicate_strips_the_new_name() -> None:
+    assert converted_columns([conv("x", "date"), dup("x", "z ")]) == {"x": "date", "z": "date"}
+    assert converted_columns([conv("x", "date"), dup("x", " z")]) == {"x": "date", "z": "date"}
+
+
+def test_a_stripped_new_name_is_used_by_later_steps() -> None:
+    steps = [conv("x", "date"), ren("x", " y "), dup("y", " z "), rem("y")]
+    assert converted_columns(steps) == {"z": "date"}
+
+
+@pytest.mark.parametrize("blank", ["", " ", "   ", "\t\n"])
+def test_a_rename_or_duplicate_with_a_blank_new_name_is_ignored(blank: str) -> None:
+    assert converted_columns([conv("x", "date"), ren("x", blank)]) == {"x": "date"}
+    assert converted_columns([conv("x", "date"), dup("x", blank)]) == {"x": "date"}
+
+
+def test_keep_with_a_long_list_gives_the_right_result() -> None:
+    count = 5000
+    steps = [conv(f"col{i}", "date" if i % 2 else "boolean") for i in range(count)]
+    listed = [f"col{i}" for i in range(0, count, 2)] + [f"other{i}" for i in range(count)]
+    result = converted_columns(steps + [keep(*listed)])
+    assert result == {f"col{i}": "boolean" for i in range(0, count, 2)}
+    assert len(result) == 2500

@@ -616,8 +616,10 @@ def converted_columns(steps: Sequence[Any]) -> dict[str, str]:
     column. A convert to "text" keeps a tracked column tracked (the engine keeps the error cells of the earlier
     convert) and sets its type to "text"; on an untracked column it changes nothing. Rename moves the entry,
     duplicate copies it, remove drops it, keep_columns keeps only the listed entries; every other step changes
-    nothing. A step that is not a dict, lacks a field or has a field of the wrong type is ignored, so the function
-    never raises (it also reads files written by other builds). It returns a new dict and never changes ``steps``.
+    nothing. The new name of a rename or duplicate is stripped of surrounding spaces, as the engine does, and a new
+    name that is empty after that ignores the step. A step that is not a dict, lacks a field or has a field of the
+    wrong type is ignored, so the function never raises for any input that can come from a project file (JSON; it
+    also reads files written by other builds). It returns a new dict and never changes ``steps``.
     """
     tracked: dict[str, str] = {}
     if not isinstance(steps, Sequence):
@@ -633,11 +635,13 @@ def converted_columns(steps: Sequence[Any]) -> dict[str, str]:
                 tracked[column] = kind
         elif op == "rename_column":
             new_name = step.get("new_name")
-            if isinstance(column, str) and isinstance(new_name, str) and column in tracked:
+            new_name = new_name.strip() if isinstance(new_name, str) else ""
+            if isinstance(column, str) and new_name and column in tracked:
                 tracked[new_name] = tracked.pop(column)
         elif op == "duplicate_column":
             new_name = step.get("new_name")
-            if isinstance(column, str) and isinstance(new_name, str) and column in tracked:
+            new_name = new_name.strip() if isinstance(new_name, str) else ""
+            if isinstance(column, str) and new_name and column in tracked:
                 tracked[new_name] = tracked[column]
         elif op == "remove_column":
             if isinstance(column, str):
@@ -645,5 +649,6 @@ def converted_columns(steps: Sequence[Any]) -> dict[str, str]:
         elif op == "keep_columns":
             listed = step.get("columns")
             if isinstance(listed, list) and all(isinstance(name, str) for name in listed):
-                tracked = {name: kind for name, kind in tracked.items() if name in listed}
+                wanted = set(listed)
+                tracked = {name: kind for name, kind in tracked.items() if name in wanted}
     return tracked
