@@ -16,7 +16,6 @@ from analytics_studio.controller import StudioController
 from analytics_studio.store import pq_facts, pq_plan
 from tests.store_convert_step_support import table_rows
 from tests.store_convert_types_support import (
-    BAD_VALUES,
     DEDUPE_TEXT,
     FIXTURES,
     assert_unchanged,
@@ -223,7 +222,7 @@ def test_a_refused_convert_builds_no_table(tmp_path: Path, monkeypatch: pytest.M
         controller._close_project_store()
 
 
-# ------------------------------------------------------------------ the gate rule itself (every field of the facts)
+# ------------------------------------------------------------------ the plan alone refuses the odd columns (no gate after it)
 
 
 def _facts(**changes: Any) -> pq_facts.ConvertFacts:
@@ -235,30 +234,28 @@ def _facts(**changes: Any) -> pq_facts.ConvertFacts:
     return pq_facts.ConvertFacts(**values)
 
 
-def test_the_gate_lets_clean_facts_through() -> None:
-    assert StudioController._convert_clean_only_refusal(_facts()) == ""
+CONVERT_STEP = {"op": "convert_type", "column": "c", "type": "date"}
 
 
-@pytest.mark.parametrize("blanks", [1, 3], ids=["one_blank", "three_blanks"])
-def test_the_gate_does_not_refuse_blank_cells(blanks: int) -> None:
-    # Slice G1b: blank and null cells convert to SQL NULL, so the gate lets them through.
-    assert StudioController._convert_clean_only_refusal(_facts(empty=blanks)) == ""
+@pytest.mark.parametrize("change", [{}, {"empty": 3}, {"non_empty": 6, "fails": 1}, {"non_empty": 7, "fails": 2}],
+                         ids=["clean", "blanks", "failing_cell", "failing_cells_beside_clean_ones"])
+def test_the_plan_lets_clean_blank_and_null_becoming_cells_through(change: dict[str, Any]) -> None:
+    # Option B (plan 13.11): blank, null and unconvertible cells become NULL, so the plan writes SQL for them.
+    plan = pq_plan.plan_step("t", ["id", "c"], CONVERT_STEP, facts=_facts(**change))
+    assert isinstance(plan, pq_plan.PlanSql), plan
 
 
-@pytest.mark.parametrize("change", [
-    {"fails": 1}, {"non_empty": 6, "fails": 1}, {"fails": 2, "inexact": 2},
-], ids=["failing_cell", "failing_cell_beside_a_clean_one", "inexact_failing_cells"])
-def test_the_gate_lets_through_every_cell_that_becomes_null(change: dict[str, Any]) -> None:
-    # Plan 13.11 (option B): a cell the engine cannot convert is written as NULL, so the gate does not refuse it.
-    assert StudioController._convert_clean_only_refusal(_facts(**change)) == ""
-
-
-@pytest.mark.parametrize("change", [
-    {"already_error": 1}, {"unusual": 1}, {"capped": True},
-    {"non_empty": 6, "unusual": 1}, {"non_empty": 6, "unusual": 1, "fails": 1},
-], ids=["already_error", "unusual", "capped", "unusual_cell", "unusual_cell_beside_a_failing_one"])
-def test_the_gate_refuses_every_kind_of_cell_that_would_not_convert_cleanly(change: dict[str, Any]) -> None:
-    assert StudioController._convert_clean_only_refusal(_facts(**change)) == pq_plan.CONVERT_BLANK_OR_BAD_TEXT == BAD_VALUES
+@pytest.mark.parametrize("change,text", [
+    ({"already_error": 1}, pq_plan.CONVERT_AGAIN_TEXT),
+    ({"capped": True}, pq_plan.CONVERT_RUN_CAP_TEXT),
+    ({"non_empty": 6, "unusual": 1}, pq_plan.CONVERT_UNUSUAL_TEXT),
+    ({"non_empty": 7, "unusual": 1, "fails": 1}, pq_plan.CONVERT_UNUSUAL_TEXT),
+], ids=["already_error", "capped", "unusual", "unusual_cell_beside_a_failing_one"])
+def test_the_plan_alone_refuses_every_odd_column_so_no_gate_is_needed(change: dict[str, Any], text: str) -> None:
+    # The controller's gate after the plan was removed (dead: the plan refuses these three first). The plan alone
+    # gives the refusal; the controller tests above prove that nothing is written.
+    plan = pq_plan.plan_step("t", ["id", "c"], CONVERT_STEP, facts=_facts(**change))
+    assert isinstance(plan, pq_plan.PlanRefusal) and plan.reason == text, plan
 
 
 # ------------------------------------------------------------------ remove duplicates after a convert
@@ -403,10 +400,11 @@ def test_a_text_column_asked_to_become_text_is_refused_but_a_text_column_may_bec
         assert controller.statusMessage == "Column 'id' is already text."
         assert_unchanged(controller, before)
         # for the five types the "already text" test must not fire: the column goes to the job, whose facts refuse it
+        rows = len(table_rows(controller))
         assert controller.convertStoreColumnType(sid, "id", "date") is True
         wait_for_job(controller)
-        assert controller.statusMessage.startswith(
-            "Changed the type of 'id' to date; values that could not be converted are now empty; "
+        assert controller.statusMessage == (
+            f"Changed the type of 'id' to date; values that could not be converted are now empty; {rows} rows left."
         ), controller.statusMessage
     finally:
         controller._close_project_store()

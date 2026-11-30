@@ -96,7 +96,7 @@ def test_a_cell_the_engine_converts_outside_the_safe_form_is_an_unusual_form(tmp
     ("whole_number", "NaN"), ("decimal_number", "1,5"), ("decimal_number", "Infinity"), ("decimal_number", "1e"),
     ("boolean", "yes"), ("boolean", "1"), ("boolean", "tru"),
 ])
-def test_a_cell_the_engine_cannot_convert_is_a_failing_cell_with_a_writable_error(tmp_path, target, cell):
+def test_a_cell_the_engine_cannot_convert_is_a_failing_cell_and_not_unusual(tmp_path, target, cell):
     assert not engine_converts(cell, target)
     store = make_store(tmp_path, [cell, "zz"])
     facts = read(store, target)
@@ -105,17 +105,18 @@ def test_a_cell_the_engine_cannot_convert_is_a_failing_cell_with_a_writable_erro
 
 
 @pytest.mark.parametrize("cell", ["naïve", "it's", "a\\b", "x" * 121, "日本", "tab\there", "line\nbreak", "é"])
-def test_a_failing_cell_whose_error_text_cannot_be_written_exactly_is_inexact(tmp_path, cell):
+def test_a_failing_cell_is_a_fail_and_not_inexact_whatever_its_text(tmp_path, cell):
+    # Option B (plan 13.11): the reader no longer asks whether the error text is writable; `inexact` stays 0.
     assert not engine_converts(cell, "boolean")
     store = make_store(tmp_path, [cell, "true"])
     facts = read(store, "boolean")
-    assert (facts.fails, facts.inexact, facts.unusual, facts.safe_ok) == (1, 1, 0, 1)
+    assert (facts.fails, facts.inexact, facts.unusual, facts.safe_ok) == (1, 0, 0, 1)
 
 
-def test_a_failing_cell_of_exactly_120_plain_characters_is_still_exact(tmp_path):
+def test_two_failing_cells_of_120_and_121_characters_are_two_fails_with_no_inexact_count(tmp_path):
     store = make_store(tmp_path, ["x" * 120, "x" * 121])
     facts = read(store, "boolean")
-    assert (facts.fails, facts.inexact) == (2, 1)
+    assert (facts.fails, facts.inexact) == (2, 0)
 
 
 @pytest.mark.parametrize("target,cell", [

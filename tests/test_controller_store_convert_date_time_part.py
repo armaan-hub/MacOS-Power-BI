@@ -28,7 +28,6 @@ from tests.store_convert_types_support import (
 )
 
 USED_FIXTURES = (qapp, no_blocking_dialogs)
-CLEAN_ONLY = "Converting a column that holds values in an unusual form is not available for store tables yet."
 TIME_PART_CELLS = [
     "2026-01-05 10:00",
     "2026-01-05 10:00:00",
@@ -116,6 +115,8 @@ def test_after_an_unconvertible_cell_a_clean_date_column_converts_without_the_su
         assert convert(controller, sid, "clean", "date") is True, controller.statusMessage
         assert controller.statusMessage == "Changed the type of 'clean' to date; 2 rows left."
         assert record(controller)["derived"]["steps"] == [_step("day", "date"), _step("clean", "date")]
+        # the unconvertible day cell is NULL (kept apart from text), and the clean column equals its cells
+        assert table_rows(controller) == [["r0", None, "2026-01-05"], ["r1", "2026-01-06", "2026-01-06"]]
     finally:
         controller._close_project_store()
 

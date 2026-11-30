@@ -253,7 +253,7 @@ def test_a_cell_outside_the_safe_form_that_the_engine_converts_is_an_unusual_for
     ("decimal_number", ["1,5", "1.2.3", "NaN", "Infinity", "12abc", "--1", "1e", "$5", ".", "+"]),
     ("boolean", ["yes", "1", "0", "T", "tru", "truee", "no", "TRUE1", "N/A"]),
 ])
-def test_an_error_cell_has_the_engines_exact_text_with_the_row_number(tmp_path, type_name, bad):
+def test_every_engine_error_cell_is_null_in_the_store_and_the_rest_equal_the_engine(tmp_path, type_name, bad):
     # Slice F2-2: blank and space-only cells are null cells for all five types, so they are not error cells here.
     cells = []
     for b in bad:
@@ -305,7 +305,7 @@ def test_an_error_cell_the_store_cannot_write_exactly_is_null(tmp_path, cell):
     assert run(store, headers, convert("v", "boolean")) == ["TRUE", None]
 
 
-def test_a_cell_of_120_plain_characters_is_written_exactly_and_121_is_refused(tmp_path):
+def test_a_bad_cell_of_120_or_121_characters_is_null_and_the_rest_equal_the_engine(tmp_path):
     store, headers = make_store(tmp_path / "a", ["x" * 120, "true"])
     got = run(store, headers, convert("v", "boolean"))
     assert got == engine_cells(headers, ["x" * 120, "true"], convert("v", "boolean"))
@@ -320,7 +320,7 @@ def test_a_double_quote_and_other_punctuation_in_a_cell_are_written_exactly(tmp_
     assert got == engine_cells(headers, cells + ["true"], convert("v", "boolean"))
 
 
-def test_the_row_number_is_the_position_in_the_step_input_after_a_sort_and_after_dropped_rows(tmp_path):
+def test_convert_after_sorts_and_dropped_rows_equals_the_engine_with_nulls(tmp_path):
     cells = ["x", "5", "", "y", "7", "z", "9", "w"]
     store, headers = make_store(tmp_path, cells)
     steps = [
@@ -474,7 +474,7 @@ def test_a_column_that_holds_error_cell_text_is_refused_as_converted_already():
     assert res.reason == "The column already holds conversion error cells; the store cannot convert it again exactly yet."
 
 
-def test_the_order_of_the_refusals_is_error_text_then_cap_then_unusual_then_error_cell():
+def test_the_order_of_the_refusals_is_already_converted_then_cap_then_unusual():
     everything = dict(already_error=1, capped=True, unusual=1, fails=1, inexact=1, non_empty=5, safe_ok=1)
     assert pq_plan.plan_step("t", ["id", "v"], convert("v", "date"), facts=_facts(**everything)).reason == pq_plan.CONVERT_AGAIN_TEXT
     everything["already_error"] = 0
@@ -519,12 +519,5 @@ def test_the_error_prefix_is_what_the_engine_writes():
     )
     text = str(engine.rows[0]["v"])
     assert text.startswith(pq_plan.CONVERT_ERROR_PREFIX)
-    assert pq_plan.CONVERT_ERROR_MAX_CELL == transformations.MAX_CONVERSION_DIAGNOSTIC_VALUE_CHARS == 120
+    assert transformations.MAX_CONVERSION_DIAGNOSTIC_VALUE_CHARS == 120
 
-
-def test_the_error_cell_writable_rule_matches_what_the_engine_does_to_the_text():
-    for text in ("plain text", "x" * 120, 'with "double"', "a b", ""):
-        assert pq_plan.convert_error_cell_writable(text)
-        assert transformations._conversion_diagnostic_value(text) == repr(text) == "'" + text + "'"
-    for text in ("x" * 121, "it's", "back\\slash", "é", "tab\t", "new\nline", "\x7f", "日本"):
-        assert not pq_plan.convert_error_cell_writable(text)

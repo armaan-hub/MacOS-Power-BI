@@ -130,7 +130,6 @@ def test_every_pool_cell_has_the_class_its_pool_name_says(type_name):
         assert pq_plan_diff._tool_convert_class(cell, type_name) == "fails", cell
     for cell in pool["complex"]:
         assert pq_plan_diff._tool_convert_class(cell, type_name) == "fails", cell
-        assert not pq_plan.convert_error_cell_writable(cell)
     # F2-3: blank, spaces-only and null text are null cells for every rewriting type
     for cell in pool["null"]:
         assert pq_plan_diff._tool_convert_class(cell, type_name) == "null", repr(cell)
@@ -158,7 +157,7 @@ def test_every_column_kind_is_generated_with_the_cells_it_needs(type_name):
         if kind == "odd_mix":
             assert "parses" in classes
         if kind == "complex_err":
-            assert any(not pq_plan.convert_error_cell_writable(c) and c for c in cells)
+            assert any(pq_plan_diff._tool_convert_class(c, type_name) == "fails" and c for c in cells)
         if kind == "cap":
             assert len({c for c in cells if pq_plan_diff._tool_convert_class(c, type_name) == "fails"}) > pq_plan_diff.CONVERT_NEW_CAP
         if kind == "again":
@@ -173,15 +172,21 @@ def test_the_tool_decides_whether_a_cell_is_tiny_with_its_own_code_not_the_plans
     assert pq_plan_diff._tool_convert_class("0.0000000", "decimal_number") == "safe"
 
 
+RETIRED_ERROR_CELL_SENTENCE = (
+    "The column holds values that cannot be converted, and the store cannot write the error cell for them exactly yet."
+)
+
+
 @pytest.mark.parametrize("reason,rows,column,type_name,cap,believed", [
     (pq_plan.CONVERT_UNUSUAL_TEXT, ["true", "x"], "v", "boolean", 10, False),
     (pq_plan.CONVERT_UNUSUAL_TEXT, ["true", "\ttrue"], "v", "boolean", 10, True),
-    # B1-2 (option B): the error-cell refusal is retired, so its text is never a believed named refusal (it is a
-    # differs in the tool); the four rows used to expect True where the error cells were present.
-    (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", "x"], "v", "boolean", 10, False),
-    (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", "é"], "v", "boolean", 10, False),
-    (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", "\t"], "it's", "boolean", 10, False),
-    (pq_plan.CONVERT_ERROR_CELL_TEXT, ["true", "false"], "it's", "boolean", 10, False),
+    # B1-2 (option B): the error-cell refusal is retired, so its sentence is never a believed named refusal (it is a
+    # differs in the tool); the four rows used to expect True where the error cells were present. The sentence is
+    # written here as text: the constant was removed with the error-cell refusal.
+    (RETIRED_ERROR_CELL_SENTENCE, ["true", "x"], "v", "boolean", 10, False),
+    (RETIRED_ERROR_CELL_SENTENCE, ["true", "é"], "v", "boolean", 10, False),
+    (RETIRED_ERROR_CELL_SENTENCE, ["true", "\t"], "it's", "boolean", 10, False),
+    (RETIRED_ERROR_CELL_SENTENCE, ["true", "false"], "it's", "boolean", 10, False),
     (pq_plan.CONVERT_RUN_CAP_TEXT, ["a", "b", "c"], "v", "boolean", 3, False),
     (pq_plan.CONVERT_RUN_CAP_TEXT, ["a", "b", "c", "a"], "v", "boolean", 2, True),
     (pq_plan.CONVERT_AGAIN_TEXT, ["true", "Error: Cannot convert value 'x' in row 1 of column 'v' to boolean."], "v", "boolean", 9, True),
@@ -302,14 +307,14 @@ def _old_error_text_plan(res, step, row_expr):
         f'ELSE NULL END AS "{column}"', f'ELSE {text} END AS "{column}"'))
 
 
-def test_the_tool_catches_an_error_text_written_without_the_row_number(monkeypatch, capsys):
+def test_the_tool_catches_retired_error_text_written_without_a_row_number(monkeypatch, capsys):
     # B1-2: retargeted from "the row number is dropped from the store's error text" (no such text is written now).
     _wrap(monkeypatch, lambda res, t, h, step, kw: _old_error_text_plan(res, step, None))
     mutant_is_caught(capsys)
 
 
 @pytest.mark.parametrize("wrong", ["\"__rn\" + 0", "\"__rn\" + 2", "\"__rn\" - 1"])
-def test_the_tool_catches_a_row_number_that_is_off(monkeypatch, capsys, wrong):
+def test_the_tool_catches_retired_error_text_with_a_row_number_that_is_off(monkeypatch, capsys, wrong):
     # B1-2: retargeted to the retired error text with a row number that is off by the parametrised amount.
     _wrap(monkeypatch, lambda res, t, h, step, kw: _old_error_text_plan(res, step, wrong))
     mutant_is_caught(capsys)
@@ -433,7 +438,7 @@ def test_the_tool_exits_nonzero_when_the_convert_sweep_leaks_an_engine_limit(mon
     assert code != 0 and "leaked" in out, out[-400:]
 
 
-def test_the_tool_catches_a_plan_that_gets_a_row_number_wrong_only_after_a_sort(monkeypatch, capsys):
+def test_the_tool_catches_retired_error_text_numbered_from_the_file_order_after_a_sort(monkeypatch, capsys):
     """A plan that numbers the rows from the file order (the position in the source) instead of the step input."""
     # B1-2 retarget: the store writes no error text now, so the mutant is the retired error text numbered from the file
     # order (the premise of the test: the number of an error cell is the position in the step input, not the source).

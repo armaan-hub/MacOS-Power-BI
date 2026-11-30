@@ -25,7 +25,6 @@ from analytics_studio.store.pq_plan import (  # noqa: F401
     CONVERT_ERROR_PREFIX,
     CONVERT_PLANNED_TYPES,
     SAFE_DATE_PATTERN,
-    convert_error_cell_writable,
     convert_null_sql,
     convert_safe_sql,
     date_cell_ok_sql,
@@ -309,7 +308,7 @@ def date_facts_query(table_name: str, column: str) -> DateFactsQuery:
 # The store converts only cells written in the SAFE form of the target type and writes the error cell itself for the
 # others. Every non-empty cell that is not safe is read here, once per distinct value, with the engine's own
 # ``_convert_value``: it converts (class "parses": an unusual form the store does not convert exactly yet) or it
-# fails (class "fails": an error cell; "inexact" when the store cannot write that error text exactly).
+# fails (class "fails": an error cell; option B, plan 13.11: the store writes NULL for it, not the error text).
 
 # The most DISTINCT odd cells (non-empty, not safe) the convert reader looks at; beyond it the reader stops and sets
 # ``capped`` (the plan refuses by name, never silently).
@@ -325,8 +324,7 @@ class ConvertFacts:
     ``non_empty``, ``empty`` (NULL or the empty text), ``safe_ok`` (non-empty cells in the safe form of the target)
     and ``already_error`` (cells that start with the engine's error text) are counts of CELLS. ``unusual`` and
     ``fails`` count DISTINCT odd cells: ``unusual`` those the engine converts, ``fails`` those it does not;
-    ``inexact`` (at most ``fails``) the failing ones whose error text the store cannot write exactly (not plain
-    printable ASCII without a quote or backslash, or longer than 120 characters). ``capped`` is True when more than
+    ``inexact`` is always 0 since option B (kept so the shape and its tests stay). ``capped`` is True when more than
     the cap of distinct odd cells exist (the scan stopped there: the counts are lower bounds).
     """
 
@@ -394,7 +392,7 @@ class ConvertFactsQuery:
         if len(counts_rows) != 1 or len(counts_rows[0]) != 4:
             raise ValueError("The counts query must return exactly one row of four numbers.")
         non_empty, empty, safe_ok, already_error = (int(v) for v in counts_rows[0])
-        unusual = fails = inexact = 0
+        unusual = fails = 0
         samples: list[str] = []
         capped = False
         if non_empty > safe_ok:
@@ -420,8 +418,6 @@ class ConvertFactsQuery:
                         engine._convert_value(cell, self.target, 1, self.column)
                     except engine.TransformationError:
                         fails += 1
-                        if not convert_error_cell_writable(cell):
-                            inexact += 1
                     except Exception:
                         # The engine would raise this out of the whole step (not make an error cell): count the cell
                         # as an unusual form so that the plan refuses by name.
@@ -446,7 +442,7 @@ class ConvertFactsQuery:
             already_error=already_error,
             unusual=unusual,
             fails=fails,
-            inexact=inexact,
+            inexact=0,  # option B (plan 13.11): no failing cell is refused for its error text any more; kept for the shape
             capped=capped,
             unusual_samples=tuple(sorted(samples)),
         )
