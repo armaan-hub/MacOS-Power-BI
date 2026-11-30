@@ -780,6 +780,10 @@ def _convert_facts_ok(facts: Any, table_name: str, column: str, target: str) -> 
     # Every distinct odd cell is a cell that is neither empty nor safe, so there are at most that many of them.
     if values["unusual"] + values["fails"] > values["non_empty"] - values["safe_ok"]:
         return False
+    # ... and when the scan was not cut short, every non-empty cell that is not safe is an odd cell, so there is at
+    # least one of them (a cell the engine converts or one it fails on).
+    if not facts.capped and values["non_empty"] > values["safe_ok"] and values["unusual"] + values["fails"] < 1:
+        return False
     return True
 
 
