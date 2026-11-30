@@ -513,7 +513,15 @@ def test_open_recent_source_refusal_when_store_loaded(
 def test_set_column_type_refusal_when_store_loaded(
     qapp: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Item 2: setColumnType refuses Power Query transformations when store tables are loaded."""
+    """Which refusal each assertion covers (M2 text):
+
+    * the open table here is the store table, so setColumnType takes the store convert path (M1), not the old Power
+      Query refusal; this setup has no data source record for the store table, so the answer is "The table was not
+      found.";
+    * the old "Power Query transformations ..." refusal for a store project with a SMALL table active is covered by
+      tests/test_m2_store_convert_wording.py::test_a_store_table_with_a_small_table_active_keeps_the_old_power_query_refusal;
+    * the column types must not change (the convert did not start).
+    """
     _assert_no_dialogs(monkeypatch)
     ps, ctrl = _setup_store_controller(tmp_path)
     try:
@@ -525,7 +533,8 @@ def test_set_column_type_refusal_when_store_loaded(
         ctrl._set_status("")
         ret = ctrl.setColumnType("val", "whole_number")
         assert ret is False
-        assert ctrl._status_message == ctrl._large_data_refusal("Power Query transformations")
+        # M1: the open store table takes the store convert path; this setup has no data source record for it
+        assert ctrl._status_message == "The table was not found."
         # Ensure column types were not mutated
         col_type = ctrl._active_column_type_map().get("val")
         assert col_type != "whole_number"

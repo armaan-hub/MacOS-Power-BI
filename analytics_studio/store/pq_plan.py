@@ -154,9 +154,22 @@ _CONVERT_DECIMAL_TINY_PATTERN = r"^[ ]*[+-]?0+\.0{6}[0-9]*[1-9][0-9]*[ ]*$"
 _CONVERT_BOOLEAN_PATTERN = r"^[ ]*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee])[ ]*$"
 
 
+# M2: the words the user reads for a model type (the Change-type list in DataView.qml uses the same words). The step
+# log keeps the id; every sentence that shows a type uses this one mapping.
+CONVERT_TYPE_LABELS = {
+    "text": "Text", "whole_number": "Whole number", "decimal_number": "Decimal number", "boolean": "True/False",
+    "date": "Date", "datetime": "Date/time", "time": "Time", "any": "Any",
+}
+
+
+def convert_type_label(type_name: str) -> str:
+    """The human name of a model type id (an unknown id is shown as it is)."""
+    return CONVERT_TYPE_LABELS.get(type_name, type_name)
+
+
 def convert_type_refusal_text(type_name: str) -> str:
     """The named refusal of a convert_type to a type other than text (the one place the sentence is written)."""
-    return f"Convert to {type_name} is not available for store tables yet."
+    return f"Convert to {convert_type_label(type_name)} is not available for store tables yet."
 
 
 PARAMETER_FILTER_TEXT = "A filter that uses a query parameter is not available for large tables yet."

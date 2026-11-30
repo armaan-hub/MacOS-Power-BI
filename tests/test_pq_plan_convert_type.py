@@ -66,7 +66,7 @@ def test_every_other_type_is_a_named_refusal_with_one_sentence_and_no_engine_tex
     assert isinstance(res, pq_plan.PlanRefusal) and not isinstance(res, pq_plan.PlanNeedsFacts)
     target = transformations.canonical_column_type(type_name)
     assert res.reason == pq_plan.convert_type_refusal_text(target)
-    assert res.reason == f"Convert to {target} is not available for store tables yet."
+    assert res.reason == f"Convert to {pq_plan.convert_type_label(target)} is not available for store tables yet."
     assert res.expected_error is None
     assert engine_error(HEADERS, convert("v", type_name)) is None, "the engine succeeds, so a named refusal is allowed"
 

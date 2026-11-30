@@ -103,7 +103,7 @@ def test_one_click_converts_the_column_with_no_dialog_and_the_entry_then_hides_f
         window.in_header(index, f"(function() {{ headerColumnMenu.itemAt({CONVERT_POSITION}).triggered(); return true }})()")
         wait_for_job(controller)
         window.process()
-        assert controller.statusMessage == f"Changed the type of 'amount' to text; {len(ROWS_C)} rows left."
+        assert controller.statusMessage == f"Changed the type of 'amount' to Text; {len(ROWS_C)} rows left."
         assert record(controller)["derived"]["steps"] == [step("amount")]
         assert controller._active_store_candidate.model_types["amount"] == "text"
         assert store_cells(controller) == cells_of(ROWS_C)
@@ -112,7 +112,7 @@ def test_one_click_converts_the_column_with_no_dialog_and_the_entry_then_hides_f
         assert _item(window, index, CONVERT_POSITION, "height") == 0
         # the undo entry now names the step and the other typed columns still show the entry
         assert window.wait_until(
-            lambda: _item(window, index, UNDO_POSITION, "text") == "Undo last step: Changed the type of 'amount' to text"
+            lambda: _item(window, index, UNDO_POSITION, "text") == "Undo last step: Changed the type of 'amount' to Text"
         )
         _close_menu(window, index)
         _open_menu(window, COLUMNS["day"])

@@ -84,7 +84,7 @@ def test_time_any_and_number_stay_named_refusals_without_asking_for_facts(type_n
     target = transformations.canonical_column_type(type_name)
     assert type(res) is pq_plan.PlanRefusal and res.expected_error is None
     assert res.reason == pq_plan.convert_type_refusal_text(target)
-    assert res.reason == f"Convert to {target} is not available for store tables yet."
+    assert res.reason == f"Convert to {pq_plan.convert_type_label(target)} is not available for store tables yet."
 
 
 def test_text_is_still_a_plain_row_select_and_needs_no_facts():
@@ -500,10 +500,10 @@ def test_the_real_cap_refusal_comes_from_the_scan(tmp_path):
 
 
 def test_convert_type_refusal_text_keeps_working_for_every_type():
-    assert pq_plan.convert_type_refusal_text("time") == "Convert to time is not available for store tables yet."
-    assert pq_plan.convert_type_refusal_text("any") == "Convert to any is not available for store tables yet."
+    assert pq_plan.convert_type_refusal_text("time") == "Convert to Time is not available for store tables yet."
+    assert pq_plan.convert_type_refusal_text("any") == "Convert to Any is not available for store tables yet."
     assert pq_plan.convert_type_refusal_text("decimal_number") == (
-        "Convert to decimal_number is not available for store tables yet."
+        "Convert to Decimal number is not available for store tables yet."
     )
 
 

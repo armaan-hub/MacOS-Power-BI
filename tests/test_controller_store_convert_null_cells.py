@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from analytics_studio.controller import StudioController
+from analytics_studio.store.pq_plan import convert_type_label
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.power_query_values import cell_to_text
 from analytics_studio.store import pq_facts, pq_plan
@@ -297,12 +298,12 @@ def test_a_blank_cell_with_an_error_cell_converts_the_error_cell_to_null_and_a_c
         assert any(row[1].startswith("Error: ") for row in rows)
         assert convert(controller, sid, "v", type_name) is True, controller.statusMessage
         assert controller.statusMessage.startswith(
-            f"Changed the type of 'v' to {type_name}; values that could not be converted are now empty; "
+            f"Changed the type of 'v' to {convert_type_label(type_name)}; values that could not be converted are now empty; "
         ), controller.statusMessage
         assert _store_raw(controller) == _engine_raw_with_nulls(_rows(values), [_step("v", type_name)])
         assert record(controller)["derived"]["steps"] == [_step("v", type_name)]
         assert convert(controller, sid, "clean", "date") is True, controller.statusMessage
-        assert controller.statusMessage.startswith("Changed the type of 'clean' to date; ")
+        assert controller.statusMessage.startswith("Changed the type of 'clean' to Date; ")
         assert "could not be converted" not in controller.statusMessage
         assert _store_raw(controller) == _engine_raw_with_nulls(
             _rows(values), [_step("v", type_name), _step("clean", "date")]

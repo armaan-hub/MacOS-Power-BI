@@ -60,7 +60,7 @@ ROWS_C: list[list[Any]] = [
 TYPED = {"id": "text", "amount": "whole_number", "day": "date", "price": "decimal_number", "word": "text",
          "flag": "boolean"}
 ALREADY_TEXT = "Column {column!r} is already text."
-CHANGED_TEXT = "Changed the type of {column!r} to text; {rows} rows left."
+CHANGED_TEXT = "Changed the type of {column!r} to Text; {rows} rows left."
 CAP_TEXT = ("This table already has 256 Power Query steps, the most a table can keep. "
             "Import the table again to start over.")
 

@@ -132,7 +132,7 @@ def test_a_column_with_one_unconvertible_cell_converts_it_to_null_with_the_statu
         assert controller._active_store_candidate.model_types["junk"] == "text"
         assert convert(controller, sid, "junk", type_name) is True, controller.statusMessage
         assert controller.statusMessage == (
-            f"Changed the type of 'junk' to {type_name}; values that could not be converted are now empty; 5 rows left."
+            f"Changed the type of 'junk' to {pq_plan.convert_type_label(type_name)}; values that could not be converted are now empty; 5 rows left."
         )
         assert _store_column_with_nulls(controller, "junk") == _engine_column_with_nulls(type_name, "junk")
         assert _store_column_with_nulls(controller, "junk")[2] is None
@@ -154,7 +154,7 @@ def test_an_aware_datetime_is_refused_by_the_plans_unusual_form_text_and_the_eng
             assert all(row[3].startswith("Error: Cannot convert value") for row in rows)
             assert convert(controller, sid, "aware", type_name) is True, controller.statusMessage
             assert controller.statusMessage == (
-                "Changed the type of 'aware' to date; values that could not be converted are now empty; 5 rows left."
+                "Changed the type of 'aware' to Date; values that could not be converted are now empty; 5 rows left."
             )
             assert _store_column_with_nulls(controller, "aware") == [None] * 5
             return
@@ -404,7 +404,7 @@ def test_a_text_column_asked_to_become_text_is_refused_but_a_text_column_may_bec
         assert controller.convertStoreColumnType(sid, "id", "date") is True
         wait_for_job(controller)
         assert controller.statusMessage == (
-            f"Changed the type of 'id' to date; values that could not be converted are now empty; {rows} rows left."
+            f"Changed the type of 'id' to Date; values that could not be converted are now empty; {rows} rows left."
         ), controller.statusMessage
     finally:
         controller._close_project_store()

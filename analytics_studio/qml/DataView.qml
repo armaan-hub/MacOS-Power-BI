@@ -17,6 +17,19 @@ Item {
         return "text"
     }
 
+    // The row of the Change-type list that shows the column's real type (M1: also after a refused change)
+    function typeIndexFor(column) {
+        const typeNames = ["text", "any", "whole_number", "decimal_number", "boolean", "date", "datetime", "time"]
+        const found = typeNames.indexOf(root.typeForColumn(column))
+        return found < 0 ? 0 : found
+    }
+
+    // M1: a column of a large-data table that holds converted cells (the controller's list, empty otherwise)
+    function isStoreConverted(column) {
+        const names = root.appController ? (root.appController.storeConvertedColumns || []) : []
+        return names.indexOf(String(column)) >= 0
+    }
+
     function columnNameAt(index) {
         const headers = root.appController ? (root.appController.headers || []) : []
         return index >= 0 && index < headers.length ? String(headers[index]) : ""
@@ -1133,7 +1146,12 @@ Item {
                 }
                 ComboBox {
                     id: typeValueCombo
+                    objectName: "typeValueCombo"
                     Layout.preferredWidth: 180
+                    enabled: !root.isStoreConverted(typeColumnCombo.currentText)
+                    ToolTip.visible: typeValueHover.hovered && !enabled
+                    ToolTip.text: root.appController.storeConvertedHint
+                    HoverHandler { id: typeValueHover }
                     textRole: "label"
                     valueRole: "value"
                     model: [
@@ -1146,23 +1164,30 @@ Item {
                         { label: "Date/time", value: "datetime" },
                         { label: "Time", value: "time" }
                     ]
-                    currentIndex: {
-                        const selectedType = root.typeForColumn(typeColumnCombo.currentText)
-                        const typeNames = ["text", "any", "whole_number", "decimal_number", "boolean", "date", "datetime", "time"]
-                        const found = typeNames.indexOf(selectedType)
-                        return found < 0 ? 0 : found
-                    }
+                    currentIndex: root.typeIndexFor(typeColumnCombo.currentText)
                     Accessible.name: "Selected Power BI column type"
                 }
                 Button {
+                    objectName: "typeApplyButton"
                     text: "Apply type"
                     enabled: typeColumnCombo.currentText !== ""
                              && typeValueCombo.currentValue !== "any"
+                             && !root.isStoreConverted(typeColumnCombo.currentText)
+                    ToolTip.visible: applyTypeHover.hovered && !enabled
+                             && root.isStoreConverted(typeColumnCombo.currentText)
+                    ToolTip.text: root.appController.storeConvertedHint
+                    HoverHandler { id: applyTypeHover }
                     Accessible.name: "Apply type to selected column"
-                    onClicked: root.appController.setColumnType(
-                        typeColumnCombo.currentText,
-                        typeValueCombo.currentValue
-                    )
+                    onClicked: {
+                        // M2: carry the picked column by name, so the list keeps it when the header model resets
+                        root.selectedColumnRequested(typeColumnCombo.currentText)
+                        root.appController.setColumnType(typeColumnCombo.currentText, typeValueCombo.currentValue)
+                        // The user's pick broke the binding: bind it again so the list shows the real type
+                        // after a refused or finished change (the same restore as the ribbon combo)
+                        typeValueCombo.currentIndex = Qt.binding(function() {
+                            return root.typeIndexFor(typeColumnCombo.currentText)
+                        })
+                    }
                 }
                 Item { Layout.fillWidth: true }
             }
@@ -1469,6 +1494,7 @@ Item {
                                     text: "Convert to text (permanent step)"
                                     visible: root.appController.canRemoveStoreColumn
                                              && root.typeForColumn(root.columnNameAt(index)) !== "text"
+                                             && !root.isStoreConverted(root.columnNameAt(index))
                                     height: visible ? implicitHeight : 0
                                     onTriggered: root.appController.convertActiveStoreColumnType(root.columnNameAt(index), "text")
                                 }
