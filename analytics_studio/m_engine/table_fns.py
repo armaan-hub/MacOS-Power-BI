@@ -2840,19 +2840,28 @@ def table_item(table: V.Table, index: MValue, optional: bool) -> MValue:
 def _table_key_row(table: V.Table, key: V.Record, optional: bool) -> MValue:
     """``table{[a=1,b="x"]}``: every field value is evaluated first, in order. A row matches when every field's
     column equals the field value (M equality, column names case-sensitive). A field that names no column matches
-    no row. Every compared cell is evaluated for every row (no short-circuit). Exactly one match gives the row as a
-    record; no match is an error (null with ``?``); two or more matches are an error, also with ``?``."""
+    no row. Short-circuit (Power BI, measured): the fields are compared left to right within a row and the row is
+    abandoned at the first field that differs, so a later compared cell that is an error is not evaluated; the scan
+    stops at the second match. Exactly one match gives the row as a record; no match is an error (null with ``?``);
+    two or more matches are an error, also with ``?``."""
     names = _names_of(table)
     fields = [(name, V.force(item)) for name, item in key.fields]
     columns = [names.index(name) if name in names else None for name, _ in fields]
-    matches = []
+    found, count = None, 0
     for row in table.rows:
-        hits = [col is not None and _equals(V.force(row[col]), value) for col, (_, value) in zip(columns, fields)]
-        if all(hits):
-            matches.append(row)
-    if len(matches) == 1:
-        return _record(names, matches[0])
-    if len(matches) > 1:
+        matched = True
+        for col, (_, value) in zip(columns, fields):
+            if col is None or not _equals(V.force(row[col]), value):
+                matched = False
+                break
+        if matched:
+            count += 1
+            if count > 1:
+                break
+            found = row
+    if count == 1:
+        return _record(names, found)
+    if count > 1:
         message = "The key matched more than one row in the table."
         raise MError("Expression.Error", message, detail=key, fmt=message)
     if optional:

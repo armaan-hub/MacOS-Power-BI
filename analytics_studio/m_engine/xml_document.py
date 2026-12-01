@@ -35,7 +35,19 @@ def _esc_text(t: str) -> str:
 
 
 def _esc_attr(t: str) -> str:
-    return t.replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;")
+    return (t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+            .replace("\n", "&#xA;").replace("\r", "&#xD;"))
+
+
+def _space(e: Node, inherited: bool) -> bool:
+    """Effective xml:space="preserve" on e (own or inherited); "default" cancels it, other values inherit (D)."""
+    for a in e.attributes:
+        if a.namespace == XML_NS and a.local == "space":
+            if a.value == "preserve":
+                return True
+            if a.value == "default":
+                return False
+    return inherited
 
 
 def _decls(node: Node) -> dict:
@@ -61,11 +73,12 @@ def _attributes_table(node: Node) -> V.Table:
     return V.Table(ATTR_COLS, rows)
 
 
-def _outer(e: Node, text: str, outside: dict, shown: dict, with_tag: bool) -> str:
+def _outer(e: Node, text: str, outside: dict, shown: dict, with_tag: bool, pres: bool = False) -> str:
     """Inner XML of a container, or (with_tag) the serialised element e. outside: prefix -> URI in scope at e's start tag
     (for a container: including its own declarations). shown: prefixes declared in the output by the ancestors inside
     the inner XML. One frame per level, so deep documents do not exhaust the stack."""
     own = _decls(e) if with_tag else {}
+    pres = _space(e, pres)
     if with_tag:
         here = {**outside, **own}
         shown_here = {**shown, **own}
@@ -87,35 +100,43 @@ def _outer(e: Node, text: str, outside: dict, shown: dict, with_tag: bool) -> st
     pieces = []
     for c in e.children:
         if isinstance(c, Text):
-            if c.value.strip(_WS):
+            if c.value.strip(_WS) or (pres and c.value):
                 pieces.append(_esc_text(c.value))
         elif isinstance(c, CData):
             pieces.append("<![CDATA[" + c.value + "]]>")
         elif isinstance(c, Node):
-            pieces.append(_outer(c, text, here, shown_here, True))
+            pieces.append(_outer(c, text, here, shown_here, True, pres))
     if not with_tag:
         return "".join(pieces)
-    decl_text = "".join(f' xmlns:{p}="{_esc_attr(u)}"' if p else f' xmlns="{_esc_attr(u)}"' for p, u in extra)
+    # A: source-order attributes (own xmlns included), then the added declarations in reverse first-use order
+    decl_text = "".join(f' xmlns:{p}="{_esc_attr(u)}"' if p else f' xmlns="{_esc_attr(u)}"' for p, u in reversed(extra))
     attr_text = "".join(f' {a.raw_name}="{_esc_attr(a.value)}"' for a in e.attributes)
-    start = "<" + e.raw_name + decl_text + attr_text
+    start = "<" + e.raw_name + attr_text + decl_text
     if not e.children and _selfclosing(e, text):
         return start + " />"
     return start + ">" + "".join(pieces) + "</" + e.raw_name + ">"
 
 
-def _row(e: Node, text: str, scope: dict) -> tuple:
+def _row(e: Node, text: str, scope: dict, pres: bool = False) -> tuple:
     """One row (Name, Namespace, Value, Attributes) for element e; scope: prefix -> URI at e's parent."""
     here = {**scope, **_decls(e)}
+    pres = _space(e, pres)
+    # C (D7): a CDATA node before any non-blank text node: Value is the first CDATA node's content, nothing else
+    for c in e.children:
+        if isinstance(c, CData):
+            return (V.Text(e.name), V.Text(e.namespace), V.Text(c.value), _attributes_table(e))
+        if isinstance(c, Text) and c.value.strip(_WS):
+            break
     elems = [c for c in e.children if isinstance(c, Node)]
     has_text = any(isinstance(c, CData) or (isinstance(c, Text) and c.value.strip(_WS)) for c in e.children)
     if elems and not has_text:
-        value = V.Table(DOC_COLS, tuple(_row(c, text, here) for c in elems))
+        value = V.Table(DOC_COLS, tuple(_row(c, text, here, pres) for c in elems))
     elif elems:
-        value = V.Text(_outer(e, text, here, {}, False))
+        value = V.Text(_outer(e, text, here, {}, False, pres))
     elif has_text and any(isinstance(c, CData) for c in e.children) and any(
             isinstance(c, Text) and c.value.strip(_WS) for c in e.children):
         # text and CDATA together (no child elements): the inner XML keeps the CDATA wrapper (answer d04)
-        value = V.Text(_outer(e, text, here, {}, False))
+        value = V.Text(_outer(e, text, here, {}, False, pres))
     elif has_text and any(isinstance(c, CData) for c in e.children):
         value = V.Text("".join(c.value for c in e.children if isinstance(c, CData)))  # CDATA only: raw (D7)
     elif has_text:
@@ -130,7 +151,7 @@ def xml_document(contents: V.MValue, encoding: V.MValue = V.Null()) -> V.MValue:
     text = decode_xml_input(contents, encoding)
     doc = parse_xml(text)
     roots = [c for c in doc.children if isinstance(c, Node)]
-    return V.Table(DOC_COLS, (_row(roots[0], text, {}),))
+    return V.Table(DOC_COLS, (_row(roots[0], text, {}, False),))
 
 
 def _native(params: tuple, fn):

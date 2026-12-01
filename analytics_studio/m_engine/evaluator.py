@@ -495,6 +495,12 @@ def _field_access(target: MValue, name: str, optional: bool) -> MValue:
 def _item_access(node: A.ItemAccess, env: Env) -> MValue:
     target = evaluate(node.target, env)
     index = evaluate(node.index, env)
+    if not isinstance(target, (V.Table, V.List)) and not isinstance(index, (V.Record, V.Number)):
+        # the index type is checked before the receiver conversion (measured: null{true} is an index error)
+        shown = V.type_display(index)
+        raise MError("Expression.Error", f"We cannot apply an index of type {shown}.",
+                     detail=V.Record((("Value", target), ("Index", index))),
+                     fmt="We cannot apply an index of type #{0}.", params=(V.Text(shown),), code="10058")
     if isinstance(target, V.Null):
         if node.optional:
             return V.Null()
