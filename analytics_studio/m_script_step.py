@@ -96,6 +96,11 @@ def _typed_cell(value: Any) -> V.MValue:
     return cell_to_m(value)
 
 
+def _gap_text() -> str:
+    """The refusal text for a gap that was hidden: the most recent gap's own text, or the generic one."""
+    return V.last_engine_gap_message() or "The M script uses a function that is not supported by this engine yet."
+
+
 def _run(script: str, source_binding: str, headers: list[str], kinds: list[str], rows: list[tuple]) -> V.MValue:
     """Evaluate the script with the source bound to a table of ``rows`` (cells already M values)."""
     node, rest = _script_bindings(script, source_binding)
@@ -106,14 +111,14 @@ def _run(script: str, source_binding: str, headers: list[str], kinds: list[str],
         value = evaluate(rest, scope)
     except V.MError as err:
         if V.engine_gap_count() != gaps_before or "is not supported by this engine yet" in (err.message or ""):
-            raise _refuse(err.message or "The M script uses a function that is not supported by this engine yet.")
+            raise _refuse(err.message or _gap_text())
         raise _refuse(f"The M script failed: {err.message or err.reason}") from err
     except RecursionError as exc:
         raise _refuse("The M script is nested too deeply for this engine.") from exc
     except Exception as exc:  # noqa: BLE001 - an engine bug is a refusal, never a stored value
         raise _refuse(f"Internal evaluation error ({type(exc).__name__}).") from exc
     if V.engine_gap_count() != gaps_before:
-        raise _refuse("The M script uses a function that is not supported by this engine yet.")
+        raise _refuse(_gap_text())
     if not isinstance(value, V.Table):
         raise _refuse("The M script must return a table.")
     return value
@@ -148,14 +153,14 @@ def run_m_script(candidate: Any, script: str, source_binding: str, column_types:
         ]
     except TransformationError as exc:
         if V.engine_gap_count() != gaps_before_rows and "is not supported by this engine yet" not in str(exc):
-            raise _refuse("The M script uses a function that is not supported by this engine yet.") from exc
+            raise _refuse(_gap_text()) from exc
         raise
     except RecursionError as exc:
         raise _refuse("The M script is nested too deeply for this engine.") from exc
     except Exception as exc:  # noqa: BLE001 - an engine bug is a refusal, never a stored value
         raise _refuse(f"Internal evaluation error ({type(exc).__name__}).") from exc
     if V.engine_gap_count() != gaps_before_rows:
-        raise _refuse("The M script uses a function that is not supported by this engine yet.")
+        raise _refuse(_gap_text())
     return ImportCandidate(
         kind=candidate.kind,
         headers=out_headers,

@@ -25,6 +25,7 @@ from .value_fns import VALUE_GLOBALS
 from .values import MError, MValue, ParamSpec
 from .xml_tables import XML_TABLES_GLOBALS
 from .xml_document import XML_DOCUMENT_GLOBALS
+from .pbi_library_names import PBI_LIBRARY_NAMES
 
 
 def _native(params: tuple, fn: Callable[..., MValue]) -> V.Function:
@@ -385,5 +386,19 @@ GLOBALS: dict = {
     **XML_TABLES_GLOBALS,
     **XML_DOCUMENT_GLOBALS,
 }
-GLOBALS["#shared"] = V.Record(tuple(GLOBALS.items()))
+
+
+class _SharedRecord(V.Record):
+    """#shared. A library name that Power BI binds but this engine does not is an engine gap when it is asked for
+    (Record.HasFields, Record.Field, field access), so a guard refuses instead of storing the missing-field answer."""
+
+    def has(self, name: str) -> bool:
+        if super().has(name):
+            return True
+        if name in PBI_LIBRARY_NAMES:
+            V.note_engine_gap(f"The function {name} is not supported by this engine yet.")
+        return False
+
+
+GLOBALS["#shared"] = _SharedRecord(tuple(GLOBALS.items()))
 

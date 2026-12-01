@@ -41,15 +41,22 @@ TICKS_PER_DAY = 24 * TICKS_PER_HOUR
 _GAPS = threading.local()
 
 
-def note_engine_gap() -> None:
+def note_engine_gap(message: Optional[str] = None) -> None:
     """Count one "not supported by this engine yet" error created on this thread (an engine gap, not a Power BI
     answer). A caller that must never store a guessed value compares ``engine_gap_count`` before and after an
-    evaluation: ``try ... otherwise`` and similar catch sites cannot hide a gap from it."""
+    evaluation: ``try ... otherwise`` and similar catch sites cannot hide a gap from it. ``message`` (the gap's
+    text, or None) becomes the last gap message: every note replaces it, so it never names an older gap."""
     _GAPS.count = getattr(_GAPS, "count", 0) + 1
+    _GAPS.message = message
 
 
 def engine_gap_count() -> int:
     return getattr(_GAPS, "count", 0)
+
+
+def last_engine_gap_message() -> Optional[str]:
+    """The text of the most recent engine gap noted on this thread, or None when it had none."""
+    return getattr(_GAPS, "message", None)
 
 
 class MError(Exception):
@@ -59,7 +66,7 @@ class MError(Exception):
                  fmt: Optional[str] = None, params: Optional[tuple] = None, code: Optional[str] = None):
         super().__init__(message or "")
         if message and "is not supported by this engine yet" in message:
-            note_engine_gap()
+            note_engine_gap(message)
         self.reason = reason
         self.message = message
         self.detail = detail

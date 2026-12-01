@@ -47,7 +47,7 @@ class Env:
         if name in PBI_LIBRARY_NAMES:
             # a real Power BI library function this engine does not implement: an engine gap, so a guard that counts
             # gaps refuses even when try ... otherwise hides this error (a typo or unbound user name is not a gap)
-            note_engine_gap()
+            note_engine_gap(f"The function {name} is not supported by this engine yet.")
         raise MError("Expression.Error", f"The import {name} matches no exports. Did you miss a module reference?")
 
 

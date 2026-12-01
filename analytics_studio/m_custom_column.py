@@ -130,15 +130,20 @@ def evaluate_m_formula(compiled: CompiledMFormula, row: dict[str, Any]) -> Any:
         raise MFormulaRefused(f"Internal evaluation error ({type(exc).__name__}).") from exc
     if V.engine_gap_count() != gaps_before:
         # An engine gap was hit and hidden by try ... otherwise (or a similar catch): the value is a guess.
-        raise MFormulaRefused("The formula uses a function that is not supported by this engine yet.")
+        raise MFormulaRefused(_gap_text())
     return cell
+
+
+def _gap_text() -> str:
+    """The text of the most recent hidden engine gap (it names the function when the gap does), else the generic one."""
+    return V.last_engine_gap_message() or "The formula uses a function that is not supported by this engine yet."
 
 
 def _gap_message(err: MError) -> str:
     message = err.message or ""
     if "is not supported by this engine yet" in message:
         return message
-    return "The formula uses a function that is not supported by this engine yet."
+    return _gap_text()
 
 
 def usable_m_formula(expression: str, app_names: Iterable[str] = ()) -> CompiledMFormula | None:

@@ -97,7 +97,10 @@ def _native(params: tuple, fn: Callable[..., MValue], return_type: Optional[V.Ty
     specs = tuple(V.ParamSpec(name, None, optional) for name, optional in params)
 
     def invoke(bound: list) -> MValue:
-        args = [V.force(item) for item in bound]
+        if fn is _table_literal:
+            args = [V.force(bound[0]), _literal_rows(bound[1])]
+        else:
+            args = [V.force(item) for item in bound]
         result = fn(*args)
         # Central key propagation check
         # If any Table argument carries keys (or keys_unmeasured) directly or nested,
@@ -415,6 +418,19 @@ def _literal_columns(columns: MValue) -> list:
             out.append((name, _type_spec(field_type)))
         return out
     return [(name, "any") for name in _names(columns)]
+
+
+def _literal_rows(item: object) -> MValue:
+    """The rows argument of #table. The evaluator builds the row lists and their cells eagerly, so an error cell is
+    raised here, while Power BI keeps the cell lazy. A try ... otherwise would hide it, so the error is re-raised
+    unchanged and noted as an engine gap (a row that is itself an error is noted the same way: refusing is the safe side)."""
+    before = V.engine_gap_count()
+    try:
+        return V.force(item)
+    except MError:
+        if V.engine_gap_count() == before:
+            V.note_engine_gap()
+        raise
 
 
 def _table_literal(columns: MValue, rows: MValue) -> V.Table:
