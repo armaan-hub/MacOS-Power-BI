@@ -42,6 +42,14 @@ def _record(value: MValue) -> V.Record:
     raise V.convert_error(value, V.TypeValue("record"))
 
 
+def _whole(value: MValue, what: str) -> V.Record:
+    """A record read as a whole (every field). #shared lacks the Power BI library names, so a Record function that reads
+    all of it notes an engine gap here (the whole-record answer would differ); a plain record notes nothing."""
+    rec = _record(value)
+    rec.read_all(what)
+    return rec
+
+
 def _text(value: MValue) -> str:
     if isinstance(value, V.Text):
         return value.value
@@ -136,21 +144,21 @@ def _field_or_default(record: MValue, name: MValue, default: MValue) -> MValue:
 
 
 def _field_names(record: MValue) -> MValue:
-    rec = _record(record)
+    rec = _whole(record, "Record.FieldNames")
     return V.List(tuple(V.Text(name) for name in rec.names()))
 
 
-def _field_values(record: MValue) -> MValue:
-    rec = _record(record)
+def _field_values(record: MValue, what: str = "Record.FieldValues") -> MValue:
+    rec = _whole(record, what)
     return V.List(_forced_values(rec))
 
 
 def _field_count(record: MValue) -> MValue:
-    return V.Number(float(len(_record(record).fields)))
+    return V.Number(float(len(_whole(record, "Record.FieldCount").fields)))
 
 
 def _to_table(record: MValue) -> MValue:
-    rec = _record(record)
+    rec = _whole(record, "Record.ToTable")
     values = _forced_values(rec)
     rows = tuple((V.Text(name), value) for name, value in zip(rec.names(), values))
     return V.Table((("Name", "text"), ("Value", "any")), rows)
@@ -159,7 +167,7 @@ def _to_table(record: MValue) -> MValue:
 # ---- construction -----------------------------------------------------------
 
 def _add_field(record: MValue, name: MValue, value: MValue, delayed: MValue) -> MValue:
-    rec = _record(record)
+    rec = _whole(record, "Record.AddField")
     key = _text(name)
     if rec.has(key):
         raise _exists(key)
@@ -180,7 +188,7 @@ def _combine(records: MValue) -> MValue:
     order: list = []
     items: dict = {}
     for item in _list(records):
-        rec = _record(item)
+        rec = _whole(item, "Record.Combine")
         for name, field_item in rec.fields:
             if name not in items:
                 order.append(name)
@@ -264,7 +272,7 @@ def _remove_fields(record: MValue, selector: MValue, missing: MValue) -> MValue:
 def _reorder_fields(record: MValue, selector: MValue, missing: MValue) -> MValue:
     """Listed fields take the positions the listed fields already hold, in the listed order; the other fields keep
     their places. A listed field that is missing is ignored, an error, or (UseNull) appended with null."""
-    rec = _record(record)
+    rec = _whole(record, "Record.ReorderFields")
     names = _names(selector)
     mode = _missing_option(missing)
     _no_repeats(names, "ReorderFields")
@@ -303,7 +311,7 @@ def _rename_pairs(renames: MValue) -> list:
 
 
 def _rename_fields(record: MValue, renames: MValue, missing: MValue) -> MValue:
-    rec = _record(record)
+    rec = _whole(record, "Record.RenameFields")
     pairs = _rename_pairs(renames)
     mode = _missing_option(missing)
     if mode == MISSING_USE_NULL:
@@ -344,7 +352,7 @@ def _transform_fields(record: MValue, transforms: MValue, missing: MValue) -> MV
     """The transforms run lazily: a field whose transform fails shows only when it is read."""
     from .evaluator import apply_function  # local import: the evaluator imports this module
 
-    rec = _record(record)
+    rec = _whole(record, "Record.TransformFields")
     pairs = _transform_pairs(transforms)
     mode = _missing_option(missing)
     if mode == MISSING_USE_NULL:
@@ -402,7 +410,7 @@ RECORD_GLOBALS: dict = {
     "Record.ReorderFields": _native((("record", False), ("fieldOrder", False), ("missingField", True)),
                                     _reorder_fields),
     "Record.SelectFields": _native((("record", False), ("fields", False), ("missingField", True)), _select_fields),
-    "Record.ToList": _native((("record", False),), _field_values),
+    "Record.ToList": _native((("record", False),), lambda record: _field_values(record, "Record.ToList")),
     "Record.ToTable": _native((("record", False),), _to_table),
     "Record.TransformFields": _native((("record", False), ("transformOperations", False), ("missingField", True)),
                                       _transform_fields),

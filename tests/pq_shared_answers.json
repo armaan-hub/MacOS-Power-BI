@@ -1,0 +1,335 @@
+{
+ "description": "Power BI answers for #shared probes (record functions, field access, Expression.Evaluate). Each answer is the Power BI answer text. Consumed by tests/test_m_shared_power_bi.py.",
+ "probes": [
+  {
+   "id": "s01",
+   "expression": "Record.HasFields(#shared,\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s02",
+   "expression": "Record.HasFields(#shared,\"Table.RowCount\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s03",
+   "expression": "Record.HasFields(#shared,\"Salesforce.Dta\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "s04",
+   "expression": "Record.HasFields(#shared,{\"Table.RowCount\",\"Salesforce.Data\"})",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s05",
+   "expression": "Record.HasFields(#shared,{\"Salesforce.Data\",\"Table.RowCount\"})",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s06",
+   "expression": "Record.HasFields(#shared,{})",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s07",
+   "expression": "Record.Field(#shared,\"Salesforce.Data\")",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "s08",
+   "expression": "try Record.Field(#shared,\"Salesforce.Data\") otherwise \"ERR\"",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "s09",
+   "expression": "Value.Is(Record.Field(#shared,\"Salesforce.Data\"),type function)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s10",
+   "expression": "Record.Field(#shared,\"Salesforce.Dta\")",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Salesforce.Dta' of the record wasn't found."
+  },
+  {
+   "id": "s11",
+   "expression": "Record.FieldOrDefault(#shared,\"Salesforce.Data\",\"d\")",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "s12",
+   "expression": "Record.FieldOrDefault(#shared,\"Salesforce.Dta\",\"d\")",
+   "power_bi_answer": "V:text:\"d\""
+  },
+  {
+   "id": "s13",
+   "expression": "Value.Is(Record.FieldOrDefault(#shared,\"Salesforce.Data\",0),type function)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s14",
+   "expression": "#shared[Salesforce.Data]",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "s15",
+   "expression": "try #shared[Salesforce.Data] otherwise \"ERR\"",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "s16",
+   "expression": "Value.Is(#shared[Salesforce.Data],type function)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s17",
+   "expression": "#shared[Salesforce.Data]?",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "s18",
+   "expression": "#shared[Salesforce.Dta]?",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "s19",
+   "expression": "#shared[Table.RowCount]?",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "s20",
+   "expression": "List.Contains(Record.FieldNames(#shared),\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s21",
+   "expression": "List.Contains(Record.FieldNames(#shared),\"Table.RowCount\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s22",
+   "expression": "List.Contains(Record.FieldNames(#shared),\"Salesforce.Dta\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "s23",
+   "expression": "Record.FieldCount(#shared) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s24",
+   "expression": "List.Count(Record.FieldValues(#shared)) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s25",
+   "expression": "Table.RowCount(Record.ToTable(#shared)) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s26",
+   "expression": "Table.RowCount(Table.SelectRows(Record.ToTable(#shared),each [Name]=\"Salesforce.Data\"))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "s27",
+   "expression": "Table.RowCount(Table.SelectRows(Record.ToTable(#shared),each [Name]=\"Table.RowCount\"))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "s28",
+   "expression": "Record.FieldNames(Record.SelectFields(#shared,{\"Salesforce.Data\"}))",
+   "power_bi_answer": "V:list:[text:\"Salesforce.Data\"]"
+  },
+  {
+   "id": "s29",
+   "expression": "Record.FieldNames(Record.SelectFields(#shared,{\"Salesforce.Data\"},MissingField.Ignore))",
+   "power_bi_answer": "V:list:[text:\"Salesforce.Data\"]"
+  },
+  {
+   "id": "s30",
+   "expression": "Record.FieldNames(Record.SelectFields(#shared,{\"Salesforce.Data\"},MissingField.UseNull))",
+   "power_bi_answer": "V:list:[text:\"Salesforce.Data\"]"
+  },
+  {
+   "id": "s31",
+   "expression": "Record.FieldNames(Record.SelectFields(#shared,{\"Salesforce.Dta\"},MissingField.Ignore))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "s32",
+   "expression": "Record.FieldNames(Record.SelectFields(#shared,{\"Salesforce.Dta\"},MissingField.UseNull))",
+   "power_bi_answer": "V:list:[text:\"Salesforce.Dta\"]"
+  },
+  {
+   "id": "s33",
+   "expression": "Record.FieldNames(Record.SelectFields(#shared,{\"Table.RowCount\"},MissingField.Ignore))",
+   "power_bi_answer": "V:list:[text:\"Table.RowCount\"]"
+  },
+  {
+   "id": "s34",
+   "expression": "Record.FieldCount(Record.RemoveFields(#shared,{\"Salesforce.Data\"},MissingField.Ignore)) = Record.FieldCount(#shared)",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "s35",
+   "expression": "Record.FieldCount(Record.RemoveFields(#shared,{\"Salesforce.Data\"})) = Record.FieldCount(#shared) - 1",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s36",
+   "expression": "Record.FieldCount(Record.RemoveFields(#shared,{\"Salesforce.Dta\"},MissingField.Ignore)) = Record.FieldCount(#shared)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s37",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Table.RowCount\"}),\"Table.RowCount\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "s38",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Salesforce.Data\"},MissingField.Ignore),\"Salesforce.Data\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "s39",
+   "expression": "Record.HasFields(Record.Combine({#shared,[a=1]}),\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s40",
+   "expression": "Record.HasFields(Record.Combine({[a=1],#shared}),\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s41",
+   "expression": "Record.HasFields(Record.TransformFields(#shared,{}),\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s42",
+   "expression": "Record.HasFields(Record.AddField(#shared,\"zz\",1),\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s43",
+   "expression": "Record.HasFields(Record.RenameFields(#shared,{\"Table.RowCount\",\"zq\"}),\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s44",
+   "expression": "Record.HasFields(Record.ReorderFields(#shared,{\"Table.RowCount\"}),\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s45",
+   "expression": "Record.HasFields(Record.SelectFields(#shared,{\"Table.RowCount\"}),\"Salesforce.Data\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "s46",
+   "expression": "Record.HasFields([a=#shared][a],\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s47",
+   "expression": "Record.HasFields(let r=#shared in r,\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s48",
+   "expression": "Record.HasFields(Value.Metadata(#shared),\"Salesforce.Data\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "s49",
+   "expression": "Expression.Evaluate(\"Salesforce.Data\",#shared)",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "s50",
+   "expression": "Value.Is(Expression.Evaluate(\"Salesforce.Data\",#shared),type function)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s51",
+   "expression": "Value.Is(Expression.Evaluate(\"Table.RowCount\",#shared),type function)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s52",
+   "expression": "try Expression.Evaluate(\"Salesforce.Data\") otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "s53",
+   "expression": "Value.Is(Expression.Evaluate(\"Salesforce.Data\",#shared),type function)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s54",
+   "expression": "Record.HasFields(#shared,\"Table.RowCount\") and Record.HasFields(#shared,\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s55",
+   "expression": "if Record.HasFields(#shared,\"Salesforce.Data\") then 1 else 2",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "s56",
+   "expression": "let n=\"Salesforce.Data\" in Record.HasFields(#shared,n)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s57",
+   "expression": "List.Count(List.Select({\"Salesforce.Data\",\"Table.RowCount\",\"Salesforce.Dta\"},each Record.HasFields(#shared,_)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "s58",
+   "expression": "Table.RowCount(Table.SelectRows(#table({\"n\"},{{\"Salesforce.Data\"},{\"Table.RowCount\"}}),each Record.HasFields(#shared,[n])))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "s59",
+   "expression": "Record.HasFields(#shared,\"#shared\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "s60",
+   "expression": "Record.HasFields(#shared,\"List.Sum\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s61",
+   "expression": "Record.HasFields(#shared,\"Expression.Evaluate\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s62",
+   "expression": "Record.HasFields(#shared,\"Diagnostics.Trace\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s63",
+   "expression": "Record.HasFields(#shared,\"Geography.FromWellKnownText\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s64",
+   "expression": "Record.HasFields(#shared,\"Variable.Value\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "s65",
+   "expression": "Record.FieldNames(#shared){0}",
+   "power_bi_answer": "V:text:\"MOracle__\""
+  },
+  {
+   "id": "s66",
+   "expression": "List.Count(List.Select(Record.FieldNames(#shared),each Text.StartsWith(_,\"Sales\"))) ",
+   "power_bi_answer": "V:number:2"
+  }
+ ]
+}

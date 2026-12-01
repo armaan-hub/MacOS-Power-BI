@@ -399,6 +399,10 @@ class _SharedRecord(V.Record):
             V.note_engine_gap(f"The function {name} is not supported by this engine yet.")
         return False
 
+    def read_all(self, what: str) -> None:
+        V.note_engine_gap(f"The function {what} on #shared is not supported by this engine yet "
+                          "(#shared lacks the Power BI library names).")
+
 
 GLOBALS["#shared"] = _SharedRecord(tuple(GLOBALS.items()))
 
