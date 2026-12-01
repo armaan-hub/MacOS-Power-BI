@@ -8,8 +8,13 @@ input spec, encoding argument, outcome and exact error text). Row kinds:
 - "per_byte": one row per code page: the 128 single-byte answers for bytes 0x80-0xFF inside <r><a>.
 - "text" (older X1 rows): the saved document text and decoded text.
 
-A row passes when our answer equals Power BI's. Rows listed in KNOWN_DIFFERENT_ERRORS must still differ
-(a guard against silently fixing or breaking them).
+Two assertions per row:
+- OUTCOME (accept or reject; for accepted rows the cells, text or table shape): equal for every row. The only
+  exceptions are KNOWN_DIFFERENT_ERRORS (outcome differences by design, kept as saved) and KNOWN_OUTCOME_DIFFERENT,
+  which must stay empty.
+- TEXT (the error message of a rejected row): equal, except the rows in KNOWN_TEXT_DIFFERENT (outcome equal, generic
+  wrapper text). Each listed row must still differ in text, so a later fix shrinks the list.
+A decoded-text check (the text the parser receives) is a separate test.
 """
 import json
 import os
@@ -32,6 +37,13 @@ KNOWN_DIFFERENT_ERRORS = {
     "n_text_1252_T": "unexplained Power BI behaviour for a single non-ASCII character; text input ignores the encoding",
     "n_text_20127_T": "unexplained Power BI behaviour for a single non-ASCII character; text input ignores the encoding",
 }
+
+# Outcome differences that are not allowed: must stay empty (X1c). A row here is a failure of the outcome test.
+KNOWN_OUTCOME_DIFFERENT: dict = {}
+
+# id -> reason: the outcome equals Power BI's, the error text does not. Must shrink as the text is matched. Empty after
+# X1c: every saved error text is reproduced exactly.
+KNOWN_TEXT_DIFFERENT: dict = {}
 
 # The saved rows above say "é" for these text inputs. Power BI's own cell values (batches k1 and k2 in the Team-Thinker
 # TASK 87 set) are the code points listed here, so the saved text is not a Power BI answer for these rows.
@@ -147,18 +159,75 @@ def _equal_to_power_bi(row):
     return got == ("ok", row["text"])
 
 
+def _outcome_equal(row):
+    """Accept or reject, and for accepted rows the cells, the text or the table shape, as Power BI gives them."""
+    if row["outcome"] == "per_byte":
+        return _per_byte(row) == row["results"]
+    got = _run(row)
+    if row["outcome"] == "error":
+        return got[0] == "error"
+    if got[0] != "ok":
+        return False
+    if "cells" in row:
+        return _cells(got[1]) == row["cells"]
+    if "text" in row:
+        return got[1] == row["text"]
+    return True  # table shape: accepted is the comparison (Xml.Tables shapes are not built yet)
+
+
+def _text_equal(row):
+    """Error text of a rejected row, as Power BI gives it."""
+    return _run(row) == ("error", row["error"])
+
+
 @pytest.mark.parametrize("row", ROWS, ids=[r["id"] for r in ROWS])
-def test_power_bi_answer(row):
+def test_outcome_equal(row):
     if row["id"] in KNOWN_DIFFERENT_ERRORS:
         assert not _equal_to_power_bi(row), f"{row['id']} now matches; remove it from KNOWN_DIFFERENT_ERRORS"
         return
-    assert _equal_to_power_bi(row)
-    if "decoded" in row:
-        try:
-            decoded = decode_xml_input(_source(row["source"]), _encoding(row.get("encoding")))
-        except MError as err:
-            decoded = f"{err.reason}: {err.message}"
-        assert decoded == row["decoded"]
+    if row["id"] in KNOWN_OUTCOME_DIFFERENT:
+        assert not _outcome_equal(row), f"{row['id']} now matches; remove it from KNOWN_OUTCOME_DIFFERENT"
+        return
+    assert _outcome_equal(row)
+
+
+@pytest.mark.parametrize("row", ROWS, ids=[r["id"] for r in ROWS])
+def test_text_equal(row):
+    if row["id"] in KNOWN_DIFFERENT_ERRORS:
+        return
+    if row["id"] in KNOWN_TEXT_DIFFERENT:
+        assert row["outcome"] == "error" and not _text_equal(row), \
+            f"{row['id']} now matches in text; remove it from KNOWN_TEXT_DIFFERENT"
+        return
+    if row["outcome"] == "error":
+        assert _text_equal(row)
+
+
+@pytest.mark.parametrize("row", [r for r in ROWS if "decoded" in r], ids=lambda r: r["id"])
+def test_decoded_text(row):
+    """The text the parser receives (decode_xml_input). Rows with a saved decoded text."""
+    if row["id"] in KNOWN_DIFFERENT_ERRORS:
+        return
+    try:
+        decoded = decode_xml_input(_source(row["source"]), _encoding(row.get("encoding")))
+    except MError as err:
+        decoded = f"{err.reason}: {err.message}"
+    assert decoded == row["decoded"]
+
+
+def test_entity_chain_5000_is_the_limit_error():
+    """A 5,000-declaration entity chain must raise the entity-limit error, never RecursionError (X1c)."""
+    decls = ['<!ENTITY e0 "x">'] + [f'<!ENTITY e{i} "&e{i - 1};">' for i in range(1, 5000)]
+    text = "<!DOCTYPE r [" + "".join(decls) + "]><r>&e4999;</r>"
+    with pytest.raises(MError) as info:
+        parse_xml(text)
+    assert info.value.reason == "DataFormat.Error"
+    assert "exceeded a limit set by MaxCharactersFromEntities" in info.value.message
+
+
+def test_bom_before_refused_page_is_decoded_by_the_bom():
+    """The refusal of a code page happens after the BOM check (X1c): a UTF-8 BOM wins over page 932."""
+    assert decode_xml_input(V.Binary(b"\xef\xbb\xbf<r/>"), V.Number(932.0)) == "<r/>"
 
 
 @pytest.mark.parametrize("code", REFUSED_CODE_PAGES)
@@ -172,8 +241,13 @@ def test_refused_code_page_names_the_page(code):
 def test_known_rows_exist_and_counts_are_reported(capsys):
     ids = {row["id"] for row in ROWS}
     assert set(KNOWN_DIFFERENT_ERRORS) <= ids
-    differ = sorted(row["id"] for row in ROWS if not _equal_to_power_bi(row))
-    assert differ == sorted(KNOWN_DIFFERENT_ERRORS)
+    assert KNOWN_OUTCOME_DIFFERENT == {}, "outcome differences are not allowed; the dict must be empty"
+    assert set(KNOWN_TEXT_DIFFERENT) <= ids
+    outcome_diff = [r["id"] for r in ROWS if not _outcome_equal(r) and r["id"] not in KNOWN_DIFFERENT_ERRORS]
+    assert outcome_diff == []
+    errors = [r for r in ROWS if r["outcome"] == "error"]
+    text_diff = [r["id"] for r in errors if not _text_equal(r) and r["id"] not in KNOWN_DIFFERENT_ERRORS]
+    assert sorted(text_diff) == sorted(KNOWN_TEXT_DIFFERENT)
     kinds = {}
     for row in ROWS:
         if row["outcome"] in ("error", "per_byte"):
@@ -181,7 +255,10 @@ def test_known_rows_exist_and_counts_are_reported(capsys):
         else:
             kind = "cells" if "cells" in row else "shape" if "shape" in row else "text"
         kinds[kind] = kinds.get(kind, 0) + 1
-    print(f"\nXml input Power BI rows: total {len(ROWS)}, equal {len(ROWS) - len(differ)}, "
-          f"known different {len(differ)}, skipped {sum(SKIPPED_BY_REASON.values())}; by kind {kinds}")
+    by_design = sorted(KNOWN_DIFFERENT_ERRORS)
+    print(f"\nXml input Power BI rows: total {len(ROWS)}, outcome equal {len(ROWS) - len(by_design)}, "
+          f"text equal {len(errors) - len(text_diff) - len([i for i in by_design if i in {r['id'] for r in errors}])}, "
+          f"known text different {len(KNOWN_TEXT_DIFFERENT)}, known outcome different {len(KNOWN_OUTCOME_DIFFERENT)}, "
+          f"outcome different by design {len(by_design)}; by kind {kinds}")
     for reason, count in SKIPPED_BY_REASON.items():
         print(f"  skipped {count}: {reason}")

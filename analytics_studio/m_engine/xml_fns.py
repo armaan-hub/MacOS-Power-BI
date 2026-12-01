@@ -102,12 +102,8 @@ def _encoding_code_page(encoding: Optional[V.MValue]) -> Optional[int]:
                 or val >= 2147483648 or val < -2147483648:
             raise V.generic_error("The number is out of range of a 32 bit integer value.")
         code = int(val)
-        if code in REFUSED_CODEPAGES:
-            raise _unsupported(f"text encoding {code}")
-        if code in CODEPAGE_CODEC:
-            return code
-        if code in UNDECODABLE_CODEPAGES:
-            raise _unsupported(f"Xml.Tables encoding {code} ({UNDECODABLE_CODEPAGES[code]})")
+        if code in CODEPAGE_CODEC or code in REFUSED_CODEPAGES or code in UNDECODABLE_CODEPAGES:
+            return code  # refused codes are refused by _refuse_code, after the BOM check (Power BI answers)
         raise V.generic_error("The text encoding is invalid.")
     raise _unsupported("Xml.Tables encoding argument of this type")
 
@@ -163,8 +159,8 @@ def decode_utf8_net(data: bytes) -> str:
 
 
 def _decode_utf16(data: bytes, big_endian: bool, bom: bool) -> str:
-    """UTF-16 units; a lone surrogate is one U+FFFD. An odd trailing byte is dropped after a BOM (measured, w04);
-    without a BOM it becomes one U+FFFD (kept from X1: not measured)."""
+    """UTF-16 units; a lone surrogate is one U+FFFD. An odd trailing byte is dropped (w04, d01, d03), and a lone high
+    surrogate as the last unit is dropped (d09), with or without a BOM."""
     units = []
     for k in range(0, len(data) - 1, 2):
         units.append((data[k] << 8 | data[k + 1]) if big_endian else (data[k + 1] << 8 | data[k]))
@@ -176,10 +172,10 @@ def _decode_utf16(data: bytes, big_endian: bool, bom: bool) -> str:
             out.append(chr(0x10000 + ((u - 0xD800) << 10) + (units[k + 1] - 0xDC00)))
             k += 2
             continue
+        if 0xD800 <= u <= 0xDBFF and k + 1 == len(units):
+            break  # a lone high surrogate as the last unit is dropped (Power BI answer d09)
         out.append("\ufffd" if 0xD800 <= u <= 0xDFFF else chr(u))
         k += 1
-    if len(data) % 2 and not bom:
-        out.append("\ufffd")
     return "".join(out)
 
 
@@ -213,6 +209,15 @@ def _decode_single_byte(data: bytes, code: int) -> str:
     return "".join(out)
 
 
+def _refuse_code(code: Optional[int]) -> None:
+    if code is None:
+        return
+    if code in REFUSED_CODEPAGES:
+        raise _unsupported(f"text encoding {code}")
+    if code in UNDECODABLE_CODEPAGES:
+        raise _unsupported(f"Xml.Tables encoding {code} ({UNDECODABLE_CODEPAGES[code]})")
+
+
 def decode_xml_input(value: V.MValue, encoding: Optional[V.MValue] = None) -> str:
     """Xml.Tables / Xml.Document input: Text or Binary in, text out (brief P1-P3)."""
     if isinstance(value, V.Text):
@@ -231,6 +236,7 @@ def decode_xml_input(value: V.MValue, encoding: Optional[V.MValue] = None) -> st
         return _decode_utf16(data[2:], big_endian=False, bom=True)
     if data.startswith(codecs.BOM_UTF16_BE):
         return _decode_utf16(data[2:], big_endian=True, bom=True)
+    _refuse_code(code)
     if code is None or code == 65001:
         return decode_utf8_net(data)
     if code == 12000:
@@ -329,15 +335,29 @@ class Node(_Positioned):
 
 _INVALID_CHAR = re.compile("[^\t\n\r\x20-퟿-�\U00010000-\U0010ffff]")
 _NAME_START = re.compile(
-    "[:A-Z_a-zÀ-ÖØ-öø-˿Ͱ-ͽͿ-῿‌-‍"
-    "⁰-↏Ⰰ-⿯、-퟿豈-﷏ﷰ-＀｠-￼\U00010000-\U000effff]")
+    "[:A-Z_a-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u02ff\u0370-\u037d\u037f-\u1fff"
+    "\u2070-\u215f\u2189-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\uff00\uff60-\ufffc]")
 _NAME_CHAR = re.compile(
-    "[:A-Z_a-zÀ-ÖØ-öø-˿Ͱ-ͽͿ-῿‌-‍"
-    "⁰-↏Ⰰ-⿯、-퟿豈-﷏ﷰ-＀｠-￼\U00010000-\U000effff"
-    "\\-.0-9·̀-ͯ‿-⁀]")
+    "[:A-Z_a-z\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u02ff\u0370-\u037d\u037f-\u1fff"
+    "\u2070-\u215f\u2189-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\uff00\uff60-\ufffc"
+    "\\-.0-9\u00b7\u0300-\u036f\u203f-\u2040]")
 _WS = " \t\r\n"
 _LINE_BREAK = re.compile(r"\r\n|\r|\n")
 _ASTRAL = re.compile("[\U00010000-\U0010ffff]")
+
+
+def _utf16_len(text: str) -> int:
+    """Length in UTF-16 units (.NET string length)."""
+    return len(text) + len(_ASTRAL.findall(text))
+
+
+def _char_ref_text(ref: str) -> str:
+    """Text of a character reference name such as '#60' or '#x3C' (an invalid value counts as one unit)."""
+    try:
+        code = int(ref[2:], 16) if ref[1:2] == "x" else int(ref[1:])
+        return chr(code)
+    except (ValueError, OverflowError):
+        return "?"
 _NON_ASCII = re.compile("[^\x00-\x7f]")
 
 
@@ -376,10 +396,17 @@ class _Locator:
         self.n = len(text)
         self._starts: Optional[List[int]] = None
         self._astral: Optional[List[int]] = None
+        self.spans: List[List[int]] = []  # [start, end) ranges whose line breaks do not count (the DOCTYPE tag)
+
+    def ignore_breaks(self, start: int, end: int):
+        self.spans.append([start, end])
+        self._starts = None
 
     def _build(self):
         starts = [0]
         for m in _LINE_BREAK.finditer(self.text):
+            if any(a <= m.start() < b for a, b in self.spans):
+                continue
             starts.append(m.end())
         self._starts = starts
         self._astral = [m.start() for m in _ASTRAL.finditer(self.text)]
@@ -429,6 +456,7 @@ class _Lexer:
         self.entity_total = 0  # characters charged to general-entity references so far
         self._expansions: dict = {}  # name -> (produced, charged), memoized
         self.dtd_seen = False
+        self.pe_decls: dict = {}  # internal parameter entities: name -> replacement text
         self.token_start = 0  # start of the token being lexed; expat only sees the text before it
 
     # -- error helpers ---------------------------------------------------------------------------
@@ -445,6 +473,8 @@ class _Lexer:
         return None
 
     def _invalid_char(self, index: int, context: str) -> _Fail:
+        if index >= self.n:
+            return self._generic(self.n)
         c = self.text[index]
         if context == "name_start":
             return _Fail(f"Name cannot begin with the '{_shown(c)}' character, hexadecimal value {_hex_code(c)}.",
@@ -513,51 +543,84 @@ class _Lexer:
                 raise _Fail(f"'{_shown(chr(value))}', hexadecimal value {'0x%02X' % value if value < 0x100 else '0x%04X' % value}, is an invalid character.",
                             dstart)
             return j + 1
-        m = re.compile(r"&([^;&<\s]*)(;?)").match(text, i)
-        name = m.group(1) if m else ""
-        if not name or not _is_name_start(name[0]) or not all(_is_name_char(x) for x in name):
+        if i + 1 >= n:
+            raise _Fail("Unexpected end of file has occurred.", n - 1)
+        k = i + 1
+        while k < n and _is_name_char(text[k]):
+            k += 1
+        name = text[i + 1:k]
+        if not name or not _is_name_start(name[0]):
             raise _Fail("An error occurred while parsing EntityName.", i + 1)
-        k = i + 1 + len(name)
-        if m.group(2) != ";":
-            if k >= n:
-                raise self._generic(n)
+        if k >= n:
+            raise self._generic(n)
+        if text[k] != ";":
             raise _Fail(f"'{text[k]}' is an unexpected token. The expected token is ';'.", k)
         if name not in self.entities:
             raise _Fail(f"Reference to undeclared entity '{name}'.", i + 1)
         if name in self.entity_decls:
-            self.entity_total += self._expand(name, (name,))[1]
+            if in_attr:
+                value, vstart, _ = self.entity_decls[name]
+                for m in _ENTITY_VALUE_REF.finditer(value):
+                    if m.group(1) in ("#60", "#x3C", "#x3c"):
+                        raise _Fail("'<', hexadecimal value 0x3C, is an invalid attribute character.", vstart + m.start())
+            self.entity_total += self._expand(name)
             if self.entity_total > ENTITY_LIMIT:
                 raise _Fail("The input document has exceeded a limit set by MaxCharactersFromEntities.", i,
                             positional=False)
-        return m.end()
+        return k + 1
 
-    def _expand(self, name: str, chain: tuple) -> Tuple[int, int]:
-        """(characters the entity produces, characters charged for it): the charge adds every nested reference's
-        charge, so each expansion event counts (a 3-level laughs entity charges 3,000; Power BI refuses it).
-        Memoized: each entity is expanded once."""
-        if name in self._expansions:
-            return self._expansions[name]
+    def _frame(self, name: str) -> list:
+        """[name, stored length, internal general references, next reference, charge of the nested references].
+        Stored length: character references resolved (UTF-16 units), predefined and general references kept as written."""
         value, vstart, _ = self.entity_decls[name]
-        produced = 0
-        nested = 0
+        stored = 0
         pos = 0
+        refs: List[str] = []
         for m in _ENTITY_VALUE_REF.finditer(value):
-            produced += m.start() - pos
+            stored += _utf16_len(value[pos:m.start()])
             pos = m.end()
             ref = m.group(1)
-            if ref.startswith("#") or ref in PREDEFINED_ENTITIES:
-                produced += 1
-            elif ref in self.entity_decls:
-                if ref in chain:
-                    raise _Fail(f"General entity '{ref}' references itself.", self.entity_decls[ref][2])
-                p, c = self._expand(ref, chain + (ref,))
-                produced += p
-                nested += c
+            if ref.startswith("#"):
+                stored += _utf16_len(_char_ref_text(ref))
+                continue
+            stored += len(m.group(0))
+            if ref in PREDEFINED_ENTITIES:
+                continue
+            if ref in self.entity_decls:
+                refs.append(ref)
             elif ref not in self.entities:
                 raise _Fail(f"Reference to undeclared entity '{ref}'.", vstart + m.start() + 1)
-        produced += len(value) - pos
-        self._expansions[name] = (produced, produced + nested)
-        return self._expansions[name]
+        stored += _utf16_len(value[pos:])
+        return [name, stored, refs, 0, 0]
+
+    def _expand(self, name: str) -> int:
+        """Entity-limit charge of one reference to an internal entity: its stored length plus the charges of the general
+        references inside it (Power BI answers r3/r4: 1,024 ok, 1,025 fails). Iterative (explicit stack), memoized."""
+        memo = self._expansions
+        if name in memo:
+            return memo[name]
+        chain = [self._frame(name)]
+        on_chain = {name}
+        while True:
+            fr = chain[-1]
+            if fr[3] < len(fr[2]):
+                ref = fr[2][fr[3]]
+                fr[3] += 1
+                if ref in memo:
+                    fr[4] += memo[ref]
+                    continue
+                if ref in on_chain:
+                    raise _Fail(f"General entity '{ref}' references itself.", self.entity_decls[fr[0]][2])
+                chain.append(self._frame(ref))
+                on_chain.add(ref)
+            else:
+                charge = fr[1] + fr[4]
+                memo[fr[0]] = charge
+                chain.pop()
+                on_chain.discard(fr[0])
+                if not chain:
+                    return charge
+                chain[-1][4] += charge
 
     def _markup(self, i: int) -> int:
         text = self.text
@@ -585,6 +648,10 @@ class _Lexer:
         if text.startswith("<?", i):
             return self._pi(i)
         if text.startswith("<!", i):
+            if i + 2 >= self.n:
+                if not self.stack:
+                    raise _Fail("Data at the root level is invalid.", i)
+                raise self._eof_error()
             return self._doctype(i)
         if text.startswith("</", i):
             return self._end_tag(i)
@@ -611,6 +678,13 @@ class _Lexer:
 
     def _pi(self, i: int) -> int:
         text, n = self.text, self.n
+        run_end = self._name_run(i + 2)
+        if run_end < n and run_end > i + 2 and text[run_end] not in _WS + "?>":
+            raise self._invalid_char(run_end, "name")
+        if i + 2 >= n:
+            if not self.stack:
+                raise _Fail("Data at the root level is invalid.", i)
+            raise _Fail("Unexpected end of file while parsing Name has occurred.", n)
         m = re.compile(r"<\?([^\s?>]+)").match(text, i)
         if m and m.group(1) == "xml" and i == 0:
             return self._declaration(i)
@@ -666,6 +740,9 @@ class _Lexer:
             raise _Fail("Syntax for an XML declaration is invalid.", j)
         j = skip_ws(j + 1)
         close = quoted(j)
+        if "&" in text[j + 1:close] or "<" in text[j + 1:close]:
+            # version: a reference or '<' in the value is a syntax error at the value start (Power BI answer m020)
+            raise _Fail("Syntax for an XML declaration is invalid.", j + 1)
         if text[j + 1:close] != "1.0":
             raise _Fail(f"Version number '{text[j + 1:close]}' is invalid.", j + 1)
         j = close + 1
@@ -692,27 +769,34 @@ class _Lexer:
             k = skip_ws(k + 1)
             close = quoted(k)
             value = text[k + 1:close]
+            _decl_value_lexical(value, k + 1)  # encoding, standalone: unmeasured for '&' (open limit)
             if word == "standalone" and value not in ("yes", "no"):
                 raise _Fail("Syntax for an XML declaration is invalid.", k)
+            # encoding: any value is accepted (m097); the lexical rule above refuses '<' (m042)
             j = close + 1
 
     def _doctype(self, i: int) -> int:
+        self.loc.ignore_breaks(i, self.n)  # newlines inside the DOCTYPE tag do not advance the line (answer m062)
+        span = self.loc.spans[-1]
+        end = self._doctype_body(i)
+        span[1] = end
+        return end
+
+    def _doctype_body(self, i: int) -> int:
         text, n = self.text, self.n
         if self.stack:
-            if text.startswith("<!DOCTYPE", i):
+            if text.startswith("<!DOCTYPE", i) and not _is_name_char(text[i + 9:i + 10] or " "):
                 raise _Fail("Unexpected DTD declaration.", i + 2)
-            raise self._generic(i)
+            raise _Fail(f"'{self._token_at(i + 2)}' is an unexpected token. The expected token is '<!--' or '<[CDATA['.",
+                        i + 2)
         if not self.stack and self.root_seen:
             if self.dtd_seen and text.startswith("<!DOCTYPE", i):
                 raise _Fail("Cannot have multiple DTDs.", i)
             raise _Fail("Data at the root level is invalid.", i)
         if self.dtd_seen:
             raise _Fail("Cannot have multiple DTDs.", i)
-        word = re.compile(r"<!([A-Za-z]*)").match(text, i).group(1)
-        if word != "DOCTYPE":
-            if word.upper() == "DOCTYPE":
-                raise _Fail(f"'{word}' is an unexpected token. The expected token is 'DOCTYPE'.", i + 2)
-            raise self._generic(i)
+        if not text.startswith("DOCTYPE", i + 2):  # 'DOCTYPE1' passes this and fails on its white space (answer m088)
+            raise _Fail(f"'{self._token_at(i + 2)}' is an unexpected token. The expected token is 'DOCTYPE'.", i + 2)
         j = i + 9
         if j >= n:
             raise self._generic(n)
@@ -734,6 +818,8 @@ class _Lexer:
                 if j >= n:
                     raise self._generic(n)
                 if text[j] != ">":
+                    if _is_name_start(text[j]):
+                        raise _Fail(f"'{self._token_at(j)}' is an unexpected token. The expected token is '>'.", j)
                     raise self._generic(j)
                 return j + 1
             elif ch == ">":
@@ -760,23 +846,269 @@ class _Lexer:
             if text.startswith("<?", j):
                 end = text.find("?>", j + 2)
                 if end < 0:
-                    raise self._generic(n)
+                    raise _Fail("Unexpected end of file while parsing PI has occurred.", n)
+                if self._name_run(j + 2) - (j + 2) == 3 and text[j + 2:j + 5] == "xml":
+                    raise _Fail("Unexpected XML declaration. The XML declaration must be the first node in the document, "
+                                "and no white space characters are allowed to appear before it.", j + 2)
                 j = end + 2
                 continue
             if text.startswith("<!ENTITY", j):
                 j = self._entity_decl(j)
                 continue
+            if text.startswith("<![", j):
+                raise _Fail("A conditional section is not allowed in an internal subset.", j)
+            if text.startswith("<!ELEMENT", j):
+                j = self._element_decl(j)
+                continue
+            if text.startswith("<!ATTLIST", j):
+                j = self._attlist_decl(j)
+                continue
             if text.startswith("<!", j):
-                for kw in ("<!ELEMENT", "<!ATTLIST", "<!NOTATION"):
-                    if text.startswith(kw, j):
-                        j = self._skip_decl(j)
-                        break
-                else:
-                    raise _Fail("Expected DTD markup was not found.", j + 2)
+                if text.startswith("<!NOTATION", j):
+                    j = self._skip_decl(j)
+                    continue
+                # a name that starts like a DTD keyword is reported at the '<' (answers m054, m075, m077, m112);
+                # any other name at its first character (answer q3_n11)
+                if text[j + 2:j + 4] in ("EL", "AT", "EN", "NO"):
+                    raise _Fail("Expected DTD markup was not found.", j)
+                raise _Fail("Expected DTD markup was not found.", j + 2)
+            if text[j] == "%":
+                m = _PE_REF.match(text, j)
+                if m is None:
+                    raise _Fail("Expected DTD markup was not found.", j)
+                # a parameter-entity reference is accepted even when undefined (Power BI answer a27); a defined one
+                # contributes its <!ENTITY> declarations (answer a26)
+                if m.group(1) in self.pe_decls:
+                    self._declare_from_pe(self.pe_decls[m.group(1)], j)
+                j = m.end()
                 continue
             if text[j] == "\x00":
                 raise self._invalid_char(j, "text")
             raise _Fail("Expected DTD markup was not found.", j)
+
+    def _declare_from_pe(self, value: str, at: int) -> None:
+        for m in _PE_ENTITY_DECL.finditer(value):
+            name = m.group(1)
+            self.entities.add(name)
+            self.entity_decls.setdefault(name, (m.group(3), at, at))
+
+    def _name_run(self, k: int) -> int:
+        while k < self.n and _is_name_char(self.text[k]):
+            k += 1
+        return k
+
+    def _token_at(self, k: int) -> str:
+        """The token an 'unexpected token' message shows: the name characters from k (no ':'), or one character."""
+        end = k
+        while end < self.n and _is_name_char(self.text[end]) and self.text[end] != ":":
+            end += 1
+        return self.text[k:end] if end > k else (self.text[k] if k < self.n else "")
+
+    def _element_decl(self, j: int) -> int:
+        """<!ELEMENT name contentspec>. Content specs: EMPTY, ANY, or a parenthesised group (grammar subset)."""
+        text, n = self.text, self.n
+        k = j + 9
+        if k >= n:
+            raise self._generic(n)
+        if text[k] not in _WS:
+            raise _Fail(f"'{text[k]}' is an unexpected token. Expecting white space.", k)
+        while k < n and text[k] in _WS:
+            k += 1
+        end = self._name_run(k)
+        if end == k or not _is_name_start(text[k]):
+            raise self._generic(k)
+        k = end
+        if k >= n:
+            raise self._generic(n)
+        if text[k] not in _WS:
+            raise _Fail(f"'{text[k]}' is an unexpected token. Expecting white space.", k)
+        while k < n and text[k] in _WS:
+            k += 1
+        if k >= n:
+            raise self._generic(n)
+        if text.startswith("EMPTY", k) or text.startswith("ANY", k):
+            k += 5 if text.startswith("EMPTY", k) else 3
+        elif text[k] == "(":
+            k = self._content_group(k)
+        else:
+            raise _Fail("Invalid content model.", k)
+        while k < n and text[k] in _WS:
+            k += 1
+        if k >= n:
+            raise self._generic(n)
+        if text[k] != ">":
+            raise self._generic(k)
+        return k + 1
+
+    def _content_group(self, k: int) -> int:
+        """Group from its '(' (iterative, nesting-safe). Returns the index after the outer group and its quantifier."""
+        text, n = self.text, self.n
+        depth = 0
+        while True:
+            while k < n and text[k] in _WS:
+                k += 1
+            if k >= n:
+                raise self._generic(n)
+            if text[k] == "(":
+                depth += 1
+                k += 1
+                continue
+            if text.startswith("#PCDATA", k):
+                k += 7
+            else:
+                end = self._name_run(k)
+                if end == k or not _is_name_start(text[k]):
+                    raise _Fail("Invalid content model.", k)
+                k = end
+            while k < n and text[k] in _WS:
+                k += 1
+            if k < n and text[k] in "?*+":
+                k += 1
+                while k < n and text[k] in _WS:
+                    k += 1
+            if k >= n:
+                raise self._generic(n)
+            if text[k] in ",|":
+                k += 1
+                continue
+            if text[k] == ")":
+                depth -= 1
+                k += 1
+                while depth > 0:
+                    while k < n and text[k] in _WS:
+                        k += 1
+                    if k < n and text[k] in "?*+":
+                        k += 1
+                    if k >= n:
+                        raise self._generic(n)
+                    if text[k] == ")":
+                        depth -= 1
+                        k += 1
+                    elif text[k] in ",|":
+                        k += 1
+                        break
+                    else:
+                        raise _Fail("Expecting '?', '*', or '+'.", k)
+                if depth > 0:
+                    continue
+                if k < n and text[k] in "?*+":
+                    k += 1
+                return k
+            raise _Fail("Expecting '?', '*', or '+'.", k)
+
+    _ATTR_TYPES = ("CDATA", "ID", "IDREF", "IDREFS", "ENTITY", "ENTITIES", "NMTOKEN", "NMTOKENS")
+
+    def _attlist_decl(self, j: int) -> int:
+        """<!ATTLIST name (attname type default)*>: types and defaults are checked, the default literal too."""
+        text, n = self.text, self.n
+        k = j + 9
+        if k >= n:
+            raise self._generic(n)
+        if text[k] not in _WS:
+            raise _Fail(f"'{text[k]}' is an unexpected token. Expecting white space.", k)
+        while k < n and text[k] in _WS:
+            k += 1
+        end = self._name_run(k)
+        if end == k or not _is_name_start(text[k]):
+            raise self._generic(k)
+        k = end
+        while True:
+            if k >= n:
+                raise self._generic(n)
+            if text[k] not in _WS:
+                if text[k] == ">":
+                    return k + 1
+                raise self._generic(k)
+            while k < n and text[k] in _WS:
+                k += 1
+            if k >= n:
+                raise self._generic(n)
+            if text[k] == ">":
+                return k + 1
+            end = self._name_run(k)
+            if end == k or not _is_name_start(text[k]):
+                raise self._generic(k)
+            k = end
+            if k >= n or text[k] not in _WS:
+                raise _Fail(f"'{text[k] if k < n else ''}' is an unexpected token. Expecting white space.", min(k, n - 1))
+            while k < n and text[k] in _WS:
+                k += 1
+            if k >= n:
+                raise self._generic(n)
+            if text[k] == "(":
+                close = text.find(")", k)
+                if close < 0:
+                    raise self._generic(n)
+                k = close + 1
+            else:
+                end = self._name_run(k)
+                token = text[k:end]
+                if token == "NOTATION":
+                    k = end
+                    while k < n and text[k] in _WS:
+                        k += 1
+                    if k >= n or text[k] != "(":
+                        raise self._generic(min(k, n))
+                    close = text.find(")", k)
+                    if close < 0:
+                        raise self._generic(n)
+                    k = close + 1
+                elif token in self._ATTR_TYPES:
+                    k = end
+                else:
+                    raise _Fail("Invalid attribute type.", k)
+            if k >= n or text[k] not in _WS:
+                if k < n and text[k] in ">":
+                    raise _Fail(f"'{text[k]}' is an unexpected token. Expecting white space.", k)
+                raise self._generic(min(k, n))
+            while k < n and text[k] in _WS:
+                k += 1
+            if k >= n:
+                raise self._generic(n)
+            if text.startswith("#REQUIRED", k) or text.startswith("#IMPLIED", k):
+                k += 9 if text.startswith("#REQUIRED", k) else 8
+            else:
+                if text.startswith("#FIXED", k):
+                    k += 6
+                    if k >= n or text[k] not in _WS:
+                        raise _Fail(f"'{text[k] if k < n else ''}' is an unexpected token. Expecting white space.",
+                                    min(k, n - 1))
+                    while k < n and text[k] in _WS:
+                        k += 1
+                    if k >= n:
+                        raise self._generic(n)
+                if text[k] not in "\"'":
+                    raise self._generic(k)
+                k = self._attr_default(k)
+            continue
+
+    def _attr_default(self, k: int) -> int:
+        """Quoted default value of an ATTLIST declaration (from its quote): '<' is refused, references must be declared."""
+        text, n = self.text, self.n
+        quote = text[k]
+        k += 1
+        while True:
+            if k >= n:
+                raise self._generic(n)
+            ch = text[k]
+            if ch == quote:
+                return k + 1
+            if ch == "<":
+                raise _Fail("'<', hexadecimal value 0x3C, is an invalid attribute character.", k)
+            if ch == "&":
+                if text[k + 1:k + 2] == "#":
+                    semi = text.find(";", k)
+                    if semi < 0:
+                        raise self._generic(n)
+                    k = semi + 1
+                    continue
+                end = self._name_run(k + 1)
+                ref = text[k + 1:end]
+                if ref and ref not in self.entities:
+                    raise _Fail(f"Reference to undeclared entity '{ref}'.", k + 1)
+                k = end
+                continue
+            k += 1
 
     def _skip_decl(self, j: int) -> int:
         text, n = self.text, self.n
@@ -850,13 +1182,15 @@ class _Lexer:
             if not is_param:
                 self.entities.add(name)
                 self.entity_decls.setdefault(name, (text[k + 1:close], k + 1, close))
+            else:
+                self.pe_decls.setdefault(name, text[k + 1:close])
             k = close + 1
             while k < n and text[k] in _WS:
                 k += 1
             if k >= n:
                 raise self._generic(n)
             if text[k] != ">":
-                raise self._generic(k)
+                raise _Fail(f"'{text[k]}' is an unexpected token. The expected token is '>'.", k)
             return k + 1
         raise self._generic(k)
 
@@ -868,6 +1202,8 @@ class _Lexer:
         if len(colons) > 1:
             raise _Fail("The ':' character, hexadecimal value 0x3A, cannot be included in a name.",
                          start + colons[1])
+        if len(colons) == 1 and not name.endswith(":") and not _is_name_start(name[colons[0] + 1]):
+            raise self._invalid_char(start + colons[0] + 1, "name_start")
         if name.endswith(":"):
             k = start + len(name)  # the local part is empty: the next character must start a name
             if k >= self.n:
@@ -895,6 +1231,11 @@ class _Lexer:
             raise _Fail("Unexpected end tag.", j)
         self._check_qname(name, j)
         start_name, start_lt = self.stack[-1]
+        if name != start_name:
+            line, pos = self.loc.line_pos(start_lt + 1)
+            end_line, end_pos = self.loc.line_pos(j)
+            raise _Fail(f"The '{start_name}' start tag on line {line} position {pos} does not match the end tag of "
+                        f"'{name}'. Line {end_line}, position {end_pos}.", j, positional=False)
         # ws then '>' expected
         while k < self.n and text[k] in _WS:
             k += 1
@@ -902,11 +1243,6 @@ class _Lexer:
             raise self._eof_error()
         if text[k] != ">":
             raise _Fail(f"'{text[k]}' is an unexpected token. The expected token is '>'.", k)
-        if name != start_name:
-            line, pos = self.loc.line_pos(start_lt + 1)
-            end_line, end_pos = self.loc.line_pos(j)
-            raise _Fail(f"The '{start_name}' start tag on line {line} position {pos} does not match the end tag of "
-                        f"'{name}'. Line {end_line}, position {end_pos}.", j, positional=False)
         self.stack.pop()
         if not self.stack:
             self.root_closed = True
@@ -921,7 +1257,7 @@ class _Lexer:
         self._check_qname(name, lt + 1)
         if j < n and text[j] == "&":
             raise self._invalid_char(j, "name")
-        if j < n and text[j] not in _WS + "/>=\"'<":
+        if j < n and text[j] not in _WS + "/>":
             raise self._invalid_char(j, "name")
         attrs: List[_AttrRec] = []
         seen = set()
@@ -944,6 +1280,8 @@ class _Lexer:
                     break
                 if j + 1 >= n:
                     raise self._eof_error() if self.stack else _Fail("Data at the root level is invalid.", lt)
+                if not attrs:  # directly after the element name (answer n_sl_in_name)
+                    raise _Fail("'/' is an unexpected token. The expected token is '>'.", j)
                 raise _Fail(f"'{text[j + 1]}' is an unexpected token. The expected token is '>'.", j + 1)
             if ch in "\"'<=" or ch == ":" or not _is_name_start(ch):
                 raise self._invalid_char(j, "name_start")
@@ -959,7 +1297,7 @@ class _Lexer:
             if j >= n:
                 raise self._eof_error() if self.stack else _Fail("Data at the root level is invalid.", lt)
             if text[j] != "=":
-                raise _Fail(f"'{text[j]}' is an unexpected token. The expected token is '='.", j)
+                raise _Fail(f"'{self._token_at(j)}' is an unexpected token. The expected token is '='.", j)
             j += 1
             while j < n and text[j] in _WS:
                 j += 1
@@ -992,7 +1330,7 @@ class _Lexer:
             j += 1
             if j < n and text[j] not in _WS + "/>":
                 if _is_name_start(text[j]):
-                    raise _Fail(f"'{text[j]}' is an unexpected token. Expecting white space.", j)
+                    raise _Fail(f"'{self._token_at(j)}' is an unexpected token. Expecting white space.", j)
                 raise self._invalid_char(j, "name_start")
         self.records.append(_TagRec(lt, name, lt + 1, attrs))
         if not self.stack and self.root_closed:
@@ -1089,7 +1427,7 @@ class _Builder:
                 local_a = "xmlns" if raw == "xmlns" else raw[6:]
                 node.attributes.append(Attr(local_a, XMLNS_NS, value, raw, xmlns=True))
                 continue
-            if raw == "xml:space" and value not in ("default", "preserve"):
+            if raw == "xml:space" and value.strip(" \t") not in ("default", "preserve"):
                 raise _Fail(f"'{value}' is an invalid xml:space value.", at)
             if ":" in raw:
                 ap, al = raw.split(":", 1)
@@ -1132,6 +1470,7 @@ class _Builder:
 
     def build(self, text: str, final: bool) -> Node:
         p = expat.ParserCreate("utf-8", None)
+        text = _mask_declared_encoding(text)
         self.p = p
         p.ordered_attributes = True
         p.StartElementHandler = self.on_start
@@ -1176,6 +1515,39 @@ def _byte_to_char_map(text: str):
 
     table_starts: List[int] = []
     return convert
+
+
+_DECL_REF = re.compile(r"&(#[0-9]+|#x[0-9A-Fa-f]+|[A-Za-z_:][A-Za-z0-9._:-]*);")
+
+
+def _decl_value_lexical(value: str, start: int) -> None:
+    """Pseudo-attribute values of the XML declaration use the attribute-value rules: '<' is invalid, and a '&' must start
+    a reference. A value that breaks them is a syntax error at the value start (answers m042, m020 position)."""
+    if "<" in value:
+        raise _Fail("Syntax for an XML declaration is invalid.", start)
+    for m in re.finditer("&", value):
+        if _DECL_REF.match(value, m.start()) is None:
+            raise _Fail("Syntax for an XML declaration is invalid.", start)
+
+
+_PE_REF = re.compile(r"%([^\s;%&<>]*);")
+_PE_ENTITY_DECL = re.compile(r"<!ENTITY\s+([^\s%]+)\s+([\"'])([^\"']*)\2\s*>")
+_DECL_ENCODING = re.compile(r"(<\?xml\s[^?]*?encoding\s*=\s*[\"'])([^\"']*)([\"'])")
+
+
+def _mask_declared_encoding(text: str) -> str:
+    """Any encoding= value is accepted (Power BI answer m097: "utf-8]"). expat is run with its own encoding, so the
+    declared name is replaced by 'x' units of the same UTF-8 byte length (byte offsets stay the same)."""
+    if not text.startswith("<?xml"):
+        return text
+    m = _DECL_ENCODING.match(text)
+    if m is None:
+        return text
+    value = m.group(2)
+    if re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*", value):
+        return text
+    masked = "x" * len(value.encode("utf-8", "surrogatepass"))
+    return text[:m.start(2)] + masked + text[m.end(2):]
 
 
 def _to_fail(loc: _Locator, err: _Fail) -> V.MError:
