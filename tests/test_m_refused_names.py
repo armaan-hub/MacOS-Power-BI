@@ -37,8 +37,7 @@ CLOCK_N_NAMES = (
 )
 
 IMPLEMENT_NAMES = (
-    "Geography.FromWellKnownText", "Geography.ToWellKnownText", "GeographyPoint.From", "Geometry.FromWellKnownText",
-    "Geometry.ToWellKnownText", "GeometryPoint.From", "Type.ReplaceTableKeys",
+    "Type.ReplaceTableKeys",
 )
 
 # The 33 clock names refused before this slice: their text must not change.

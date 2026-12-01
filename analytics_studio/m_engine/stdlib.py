@@ -27,6 +27,7 @@ from .xml_tables import XML_TABLES_GLOBALS
 from .xml_document import XML_DOCUMENT_GLOBALS
 from .pbi_library_names import PBI_LIBRARY_NAMES
 from .small_fns import SMALL_GLOBALS
+from .spatial_fns import SPATIAL_GLOBALS
 
 
 def _native(params: tuple, fn: Callable[..., MValue]) -> V.Function:
@@ -387,6 +388,7 @@ GLOBALS: dict = {
     **XML_TABLES_GLOBALS,
     **XML_DOCUMENT_GLOBALS,
     **SMALL_GLOBALS,
+    **SPATIAL_GLOBALS,
 }
 
 
