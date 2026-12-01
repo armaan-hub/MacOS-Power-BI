@@ -26,6 +26,7 @@ from .values import MError, MValue, ParamSpec
 from .xml_tables import XML_TABLES_GLOBALS
 from .xml_document import XML_DOCUMENT_GLOBALS
 from .pbi_library_names import PBI_LIBRARY_NAMES
+from .small_fns import SMALL_GLOBALS
 
 
 def _native(params: tuple, fn: Callable[..., MValue]) -> V.Function:
@@ -385,6 +386,7 @@ GLOBALS: dict = {
     **REFUSED_GLOBALS,
     **XML_TABLES_GLOBALS,
     **XML_DOCUMENT_GLOBALS,
+    **SMALL_GLOBALS,
 }
 
 

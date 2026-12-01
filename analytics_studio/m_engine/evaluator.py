@@ -154,6 +154,30 @@ def _format_message(fmt: str, params: tuple) -> str:
     return out
 
 
+def arity_error(fn: V.Function, items: list) -> MError:
+    """The error of a call with the wrong number of arguments. Power BI first forces every passed argument, in order
+    (an error value in any of them raises first). The error record has Detail [Pattern=null, Arguments={passed
+    values}], Message.Format and Message.Parameters {passed, min} or {passed, min, max}, and ErrorCode 10065 (no
+    optional parameters) or 10067 (optional parameters)."""
+    passed_values = tuple(force(item) for item in items)
+    specs = fn.params
+    required = sum(1 for spec in specs if not spec.optional)
+    total = len(specs)
+    passed = len(passed_values)
+    if required == total:
+        message = f"{passed} arguments were passed to a function which expects {total}."
+        fmt = "#{0} arguments were passed to a function which expects #{1}."
+        params = (V.Number(float(passed)), V.Number(float(total)))
+        code = "10065"
+    else:
+        message = f"{passed} arguments were passed to a function which expects between {required} and {total}."
+        fmt = "#{0} arguments were passed to a function which expects between #{1} and #{2}."
+        params = (V.Number(float(passed)), V.Number(float(required)), V.Number(float(total)))
+        code = "10067"
+    detail = V.Record((("Pattern", V.Null()), ("Arguments", V.List(passed_values))))
+    return MError("Expression.Error", message, detail=detail, fmt=fmt, params=params, code=code)
+
+
 def apply_function(fn: MValue, items: list) -> MValue:
     """Call a function value with lazy argument items (Thunk or MValue)."""
     if not isinstance(fn, V.Function):
@@ -163,9 +187,7 @@ def apply_function(fn: MValue, items: list) -> MValue:
     specs = fn.params
     required = sum(1 for spec in specs if not spec.optional)
     if len(items) < required or len(items) > len(specs):
-        expects = str(len(specs)) if required == len(specs) else f"between {required} and {len(specs)}"
-        raise MError("Expression.Error",
-                     f"{len(items)} arguments were passed to a function which expects {expects}.")
+        raise arity_error(fn, items)
     bound: list = []
     for index, spec in enumerate(specs):
         if index < len(items):
