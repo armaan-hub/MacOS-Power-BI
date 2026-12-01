@@ -16,9 +16,10 @@ from . import values as V
 from .canonical import to_canonical
 from .lexer import MSyntaxError
 from .parser import parse
+from .pbi_library_names import PBI_LIBRARY_NAMES
 from .stdlib import GLOBALS
 from .table_fns import combine_tables, project_table, table_field, table_item
-from .values import MError, MValue, Thunk, force
+from .values import MError, MValue, Thunk, force, note_engine_gap
 
 
 class Env:
@@ -43,6 +44,10 @@ class Env:
         if name == "_":
             raise MError("Expression.Error", "There is an unknown identifier. "
                          "Did you use the [field] shorthand for a _[field] outside of an 'each' expression?")
+        if name in PBI_LIBRARY_NAMES:
+            # a real Power BI library function this engine does not implement: an engine gap, so a guard that counts
+            # gaps refuses even when try ... otherwise hides this error (a typo or unbound user name is not a gap)
+            note_engine_gap()
         raise MError("Expression.Error", f"The import {name} matches no exports. Did you miss a module reference?")
 
 
