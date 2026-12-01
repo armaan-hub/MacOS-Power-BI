@@ -66,3 +66,51 @@ def test_shared_probe_counts_and_no_dangerous_answer() -> None:
     assert counts["dangerous"] == 0
     assert counts["equal"] + counts["refused"] == len(PROBES)
     assert counts["equal"] > 0
+
+
+# MA7b: #shared used as a whole value (or through Record.RemoveFields) notes an engine gap. The four allowed uses
+# (first argument of Record.HasFields, Record.Field, Record.FieldOrDefault, Record.SelectFields, and field access)
+# keep their answers and note no gap unless a name is missing from the engine.
+WHOLE_VALUE_GAPS = [
+    'Record.FieldCount(Record.RemoveFields(#shared,{"Table.RowCount"}))',
+    'List.Count(Record.FieldNames(Record.RemoveFields(#shared,{"Table.RowCount"})))',
+    'List.Count(Record.ToList(Record.RemoveFields(#shared,{"Table.Combine"})))',
+    'Table.RowCount(Record.ToTable(Record.RemoveFields(#shared,{"Date.Year"})))',
+    'Record.HasFields(Record.Combine({Record.RemoveFields(#shared,{"Date.Year"}),[zz=1]}),"Web.Page")',
+    '#shared = #shared',
+    '#shared <> #shared',
+    'Value.Equals(#shared,#shared)',
+    'Value.As(#shared,type record) = #shared',
+    'List.Contains({#shared},#shared)',
+    'List.Count(List.Distinct({#shared,#shared}))',
+    'Value.Type(#shared) = type record',
+    'Record.FieldCount(Type.RecordFields(Value.Type(#shared))) > 1000',
+    'Table.RowCount(Table.FromRecords({#shared}))',
+    'Table.ColumnCount(Table.FromRecords({#shared})) > 1000',
+    'Table.RowCount(Table.FromValue(#shared))',
+    'Expression.Evaluate("#shared",#shared) = #shared',
+]
+
+ALLOWED_NO_GAP = [
+    ('Record.HasFields(#shared,"List.Sum")', "V:true"),
+    ('Record.HasFields(#shared,"Table.RowCount")', "V:true"),
+    ('Record.Field(#shared,"List.Sum")', "V:function"),
+    ('#shared[Text.Upper]', "V:function"),
+]
+
+
+@pytest.mark.parametrize("expression", WHOLE_VALUE_GAPS, ids=WHOLE_VALUE_GAPS)
+def test_whole_value_use_of_shared_notes_engine_gap(expression: str) -> None:
+    before = V.engine_gap_count()
+    evaluate_to_text(expression)
+    assert V.engine_gap_count() > before, f"no engine gap noted for {expression}"
+    assert "#shared is not supported by this engine yet" in (V.last_engine_gap_message() or "")
+    assert _script_outcome(expression)[0] == "refused"
+
+
+@pytest.mark.parametrize(("expression", "answer"), ALLOWED_NO_GAP, ids=[e for e, _ in ALLOWED_NO_GAP])
+def test_allowed_use_of_shared_keeps_answer_without_gap(expression: str, answer: str) -> None:
+    before = V.engine_gap_count()
+    assert evaluate_to_text(expression) == answer
+    assert V.engine_gap_count() == before
+

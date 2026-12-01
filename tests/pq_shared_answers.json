@@ -330,6 +330,1101 @@
    "id": "s66",
    "expression": "List.Count(List.Select(Record.FieldNames(#shared),each Text.StartsWith(_,\"Sales\"))) ",
    "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s001",
+   "expression": "Record.FieldCount(Record.RemoveFields(#shared,{\"Table.RowCount\"})) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s002",
+   "expression": "List.Count(Record.FieldNames(Record.RemoveFields(#shared,{\"Table.RowCount\"}))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s003",
+   "expression": "Table.RowCount(Record.ToTable(Record.RemoveFields(#shared,{\"Table.RowCount\"}))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s004",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Table.RowCount\"}),\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s005",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Table.RowCount\"}),\"Table.Combine\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s006",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Table.RowCount\"}),\"#shared\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s007",
+   "expression": "List.Count(Record.ToList(Record.RemoveFields(#shared,{\"Table.RowCount\"}))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s008",
+   "expression": "Record.HasFields(Record.Combine({Record.RemoveFields(#shared,{\"Table.RowCount\"}),[zz=1]}),\"Access.Database\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s009",
+   "expression": "Record.FieldCount(Record.RemoveFields(#shared,{\"Table.Combine\"})) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s010",
+   "expression": "List.Count(Record.FieldNames(Record.RemoveFields(#shared,{\"Table.Combine\"}))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s011",
+   "expression": "Table.RowCount(Record.ToTable(Record.RemoveFields(#shared,{\"Table.Combine\"}))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s012",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Table.Combine\"}),\"Parquet.Document\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s013",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Table.Combine\"}),\"Table.RowCount\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s014",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Table.Combine\"}),\"\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s015",
+   "expression": "List.Count(Record.ToList(Record.RemoveFields(#shared,{\"Table.Combine\"}))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s016",
+   "expression": "Record.HasFields(Record.Combine({Record.RemoveFields(#shared,{\"Table.Combine\"}),[zz=1]}),\"Web.Contents\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s017",
+   "expression": "Record.FieldCount(Record.RemoveFields(#shared,{\"Record.Field\"})) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s018",
+   "expression": "List.Count(Record.FieldNames(Record.RemoveFields(#shared,{\"Record.Field\"}))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s019",
+   "expression": "Table.RowCount(Record.ToTable(Record.RemoveFields(#shared,{\"Record.Field\"}))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s020",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Record.Field\"}),\"Odbc.Query\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s021",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Record.Field\"}),\"List.Sum\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s022",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Record.Field\"}),\"\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s023",
+   "expression": "List.Count(Record.ToList(Record.RemoveFields(#shared,{\"Record.Field\"}))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s024",
+   "expression": "Record.HasFields(Record.Combine({Record.RemoveFields(#shared,{\"Record.Field\"}),[zz=1]}),\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s025",
+   "expression": "Record.FieldCount(Record.RemoveFields(#shared,{\"Date.Year\"})) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s026",
+   "expression": "List.Count(Record.FieldNames(Record.RemoveFields(#shared,{\"Date.Year\"}))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s027",
+   "expression": "Table.RowCount(Record.ToTable(Record.RemoveFields(#shared,{\"Date.Year\"}))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s028",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Date.Year\"}),\"Web.Page\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s029",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Date.Year\"}),\"Record.Field\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s030",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Date.Year\"}),\"#shared\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s031",
+   "expression": "List.Count(Record.ToList(Record.RemoveFields(#shared,{\"Date.Year\"}))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s032",
+   "expression": "Record.HasFields(Record.Combine({Record.RemoveFields(#shared,{\"Date.Year\"}),[zz=1]}),\"Web.Page\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s033",
+   "expression": "Record.FieldCount(Record.RemoveFields(#shared,{\"Excel.Workbook\"},MissingField.Ignore)) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s034",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Excel.Workbook\"},MissingField.Ignore),\"Excel.Workbook\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s035",
+   "expression": "Record.FieldCount(Record.RemoveFields(#shared,{\"Excel.Workbook\"},MissingField.UseNull)) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s036",
+   "expression": "Record.FieldCount(Record.RemoveFields(#shared,{\"Web.Page\"},MissingField.Ignore)) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s037",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Web.Page\"},MissingField.Ignore),\"Web.Page\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s038",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Web.Page\"},MissingField.Ignore),\"Web.Contents\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s039",
+   "expression": "Record.FieldCount(Record.RemoveFields(#shared,{\"Web.Page\"},MissingField.UseNull)) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s040",
+   "expression": "Record.FieldCount(Record.RemoveFields(#shared,{\"Web.Contents\"},MissingField.Ignore)) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s041",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Web.Contents\"},MissingField.Ignore),\"Web.Contents\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s042",
+   "expression": "Record.HasFields(Record.RemoveFields(#shared,{\"Web.Contents\"},MissingField.Ignore),\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s043",
+   "expression": "Record.FieldCount(Record.RemoveFields(#shared,{\"Web.Contents\"},MissingField.UseNull)) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s044",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Date.Year\",\"Text.Upper\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s045",
+   "expression": "Record.FieldNames(Record.SelectFields(#shared,{\"Date.Year\",\"Text.Upper\"})){0}",
+   "power_bi_answer": "V:text:\"Date.Year\""
+  },
+  {
+   "id": "t105-s046",
+   "expression": "Table.RowCount(Record.ToTable(Record.SelectFields(#shared,{\"Date.Year\",\"Text.Upper\"})))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s047",
+   "expression": "Record.HasFields(Record.SelectFields(#shared,{\"Date.Year\",\"Text.Upper\"}),\"Text.Upper\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s048",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Table.Combine\",\"Number.Abs\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s049",
+   "expression": "Record.FieldNames(Record.SelectFields(#shared,{\"Table.Combine\",\"Number.Abs\"})){0}",
+   "power_bi_answer": "V:text:\"Table.Combine\""
+  },
+  {
+   "id": "t105-s050",
+   "expression": "Table.RowCount(Record.ToTable(Record.SelectFields(#shared,{\"Table.Combine\",\"Number.Abs\"})))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s051",
+   "expression": "Record.HasFields(Record.SelectFields(#shared,{\"Table.Combine\",\"Number.Abs\"}),\"Number.Abs\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s052",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Record.Field\"}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "t105-s053",
+   "expression": "Record.FieldNames(Record.SelectFields(#shared,{\"Record.Field\"})){0}",
+   "power_bi_answer": "V:text:\"Record.Field\""
+  },
+  {
+   "id": "t105-s054",
+   "expression": "Table.RowCount(Record.ToTable(Record.SelectFields(#shared,{\"Record.Field\"})))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "t105-s055",
+   "expression": "Record.HasFields(Record.SelectFields(#shared,{\"Record.Field\"}),\"Record.Field\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s056",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Number.Abs\"}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "t105-s057",
+   "expression": "Record.FieldNames(Record.SelectFields(#shared,{\"Number.Abs\"})){0}",
+   "power_bi_answer": "V:text:\"Number.Abs\""
+  },
+  {
+   "id": "t105-s058",
+   "expression": "Table.RowCount(Record.ToTable(Record.SelectFields(#shared,{\"Number.Abs\"})))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "t105-s059",
+   "expression": "Record.HasFields(Record.SelectFields(#shared,{\"Number.Abs\"}),\"Number.Abs\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s060",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Date.Year\",\"Table.Combine\",\"Number.Abs\"}))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "t105-s061",
+   "expression": "Record.FieldNames(Record.SelectFields(#shared,{\"Date.Year\",\"Table.Combine\",\"Number.Abs\"})){0}",
+   "power_bi_answer": "V:text:\"Date.Year\""
+  },
+  {
+   "id": "t105-s062",
+   "expression": "Table.RowCount(Record.ToTable(Record.SelectFields(#shared,{\"Date.Year\",\"Table.Combine\",\"Number.Abs\"})))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "t105-s063",
+   "expression": "Record.HasFields(Record.SelectFields(#shared,{\"Date.Year\",\"Table.Combine\",\"Number.Abs\"}),\"Number.Abs\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s064",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"List.Sum\",\"Table.RowCount\",\"Table.Combine\",\"Text.Upper\"}))",
+   "power_bi_answer": "V:number:4"
+  },
+  {
+   "id": "t105-s065",
+   "expression": "Record.FieldNames(Record.SelectFields(#shared,{\"List.Sum\",\"Table.RowCount\",\"Table.Combine\",\"Text.Upper\"})){0}",
+   "power_bi_answer": "V:text:\"List.Sum\""
+  },
+  {
+   "id": "t105-s066",
+   "expression": "Table.RowCount(Record.ToTable(Record.SelectFields(#shared,{\"List.Sum\",\"Table.RowCount\",\"Table.Combine\",\"Text.Upper\"})))",
+   "power_bi_answer": "V:number:4"
+  },
+  {
+   "id": "t105-s067",
+   "expression": "Record.HasFields(Record.SelectFields(#shared,{\"List.Sum\",\"Table.RowCount\",\"Table.Combine\",\"Text.Upper\"}),\"Text.Upper\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s068",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Web.Page\",\"List.Sum\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s069",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Web.Page\",\"List.Sum\"},MissingField.Ignore))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s070",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Web.Page\",\"List.Sum\"},MissingField.UseNull))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s071",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Salesforce.Data\",\"Table.RowCount\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s072",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Salesforce.Data\",\"Table.RowCount\"},MissingField.Ignore))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s073",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Salesforce.Data\",\"Table.RowCount\"},MissingField.UseNull))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s074",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Web.Contents\",\"Number.Abs\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s075",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Web.Contents\",\"Number.Abs\"},MissingField.Ignore))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s076",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Web.Contents\",\"Number.Abs\"},MissingField.UseNull))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s077",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{}))",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "t105-s078",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Salesforce.Dta\"},MissingField.UseNull))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "t105-s079",
+   "expression": "Record.FieldCount(Record.SelectFields(#shared,{\"Salesforce.Dta\"},MissingField.Ignore))",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "t105-s080",
+   "expression": "let s=#shared in Record.HasFields(s,\"Web.Contents\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s081",
+   "expression": "let s=#shared,t=s in Record.HasFields(t,\"Web.Contents\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s082",
+   "expression": "if Record.HasFields(#shared,\"Number.Abs\") then Record.HasFields(#shared,\"Web.Contents\") else null",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s083",
+   "expression": "((r)=>Record.HasFields(r,\"Web.Contents\"))(#shared)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s084",
+   "expression": "List.Count(List.Select({\"Web.Contents\",\"Text.Upper\",\"list.sum\"},each Record.HasFields(#shared,_)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s085",
+   "expression": "Table.RowCount(Table.SelectRows(#table({\"n\"},{{\"Web.Contents\"},{\"List.Sum\"}}),each Record.HasFields(#shared,[n])))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s086",
+   "expression": "[a=#shared,b=Record.HasFields(a,\"Web.Contents\")][b]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s087",
+   "expression": "{#shared}{0}[#\"Web.Contents\"]?",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s088",
+   "expression": "let s=#shared in Record.HasFields(s,\"Web.Page\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s089",
+   "expression": "let s=#shared,t=s in Record.HasFields(t,\"Web.Page\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s090",
+   "expression": "if Record.HasFields(#shared,\"Record.Field\") then Record.HasFields(#shared,\"Web.Page\") else null",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s091",
+   "expression": "((r)=>Record.HasFields(r,\"Web.Page\"))(#shared)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s092",
+   "expression": "List.Count(List.Select({\"Web.Page\",\"Number.Abs\",\"\"},each Record.HasFields(#shared,_)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s093",
+   "expression": "Table.RowCount(Table.SelectRows(#table({\"n\"},{{\"Web.Page\"},{\"Text.Upper\"}}),each Record.HasFields(#shared,[n])))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s094",
+   "expression": "[a=#shared,b=Record.HasFields(a,\"Web.Page\")][b]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s095",
+   "expression": "{#shared}{0}[#\"Web.Page\"]?",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s096",
+   "expression": "let s=#shared in Record.HasFields(s,\"Excel.Workbook\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s097",
+   "expression": "let s=#shared,t=s in Record.HasFields(t,\"Excel.Workbook\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s098",
+   "expression": "if Record.HasFields(#shared,\"Date.Year\") then Record.HasFields(#shared,\"Excel.Workbook\") else null",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s099",
+   "expression": "((r)=>Record.HasFields(r,\"Excel.Workbook\"))(#shared)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s100",
+   "expression": "List.Count(List.Select({\"Excel.Workbook\",\"Record.Field\",\"list.sum\"},each Record.HasFields(#shared,_)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s101",
+   "expression": "Table.RowCount(Table.SelectRows(#table({\"n\"},{{\"Excel.Workbook\"},{\"Date.Year\"}}),each Record.HasFields(#shared,[n])))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s102",
+   "expression": "[a=#shared,b=Record.HasFields(a,\"Excel.Workbook\")][b]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s103",
+   "expression": "{#shared}{0}[#\"Excel.Workbook\"]?",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s104",
+   "expression": "let s=#shared in Record.FieldCount(s) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s105",
+   "expression": "if Record.HasFields(#shared,\"List.Sum\") then Record.FieldCount(#shared) else 0",
+   "power_bi_answer": "V:number:1134"
+  },
+  {
+   "id": "t105-s106",
+   "expression": "List.Count(Record.FieldNames([a=#shared][a])) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s107",
+   "expression": "if Record.HasFields(#shared,\"Table.Combine\") then Record.FieldCount(#shared) else 0",
+   "power_bi_answer": "V:number:1134"
+  },
+  {
+   "id": "t105-s108",
+   "expression": "if Record.HasFields(#shared,\"Record.Field\") then Record.FieldCount(#shared) else 0",
+   "power_bi_answer": "V:number:1134"
+  },
+  {
+   "id": "t105-s109",
+   "expression": "#shared = #shared",
+   "power_bi_answer": "ERR:Expression.Error: A cyclic reference was encountered during evaluation."
+  },
+  {
+   "id": "t105-s110",
+   "expression": "#shared <> #shared",
+   "power_bi_answer": "ERR:Expression.Error: A cyclic reference was encountered during evaluation."
+  },
+  {
+   "id": "t105-s111",
+   "expression": "#shared = [a=1]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s112",
+   "expression": "Value.Is(#shared,type record)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s113",
+   "expression": "Value.Is(#shared,type table)",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s114",
+   "expression": "Value.Is(#shared,type [a=any])",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s115",
+   "expression": "Value.Is(#shared,type [a=any,...])",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s116",
+   "expression": "Value.As(#shared,type record) = #shared",
+   "power_bi_answer": "ERR:Expression.Error: A cyclic reference was encountered during evaluation."
+  },
+  {
+   "id": "t105-s117",
+   "expression": "Value.Equals(#shared,#shared)",
+   "power_bi_answer": "ERR:Expression.Error: A cyclic reference was encountered during evaluation."
+  },
+  {
+   "id": "t105-s118",
+   "expression": "List.Count({#shared})",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "t105-s119",
+   "expression": "List.Count(List.Distinct({#shared,#shared}))",
+   "power_bi_answer": "ERR:Expression.Error: A cyclic reference was encountered during evaluation."
+  },
+  {
+   "id": "t105-s120",
+   "expression": "List.Contains({#shared},#shared)",
+   "power_bi_answer": "ERR:Expression.Error: A cyclic reference was encountered during evaluation."
+  },
+  {
+   "id": "t105-s121",
+   "expression": "Value.Type(#shared) = type record",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s122",
+   "expression": "Type.Is(Value.Type(#shared),type record)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s123",
+   "expression": "Record.FieldCount(Type.RecordFields(Value.Type(#shared))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s124",
+   "expression": "Table.RowCount(Record.ToTable(Type.RecordFields(Value.Type(#shared)))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s125",
+   "expression": "List.Count(Record.FieldNames(Type.RecordFields(Value.Type(#shared)))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s126",
+   "expression": "Type.RecordFields(Value.Type(#shared)) = null",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s127",
+   "expression": "Value.Metadata(#shared) = [] ",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s128",
+   "expression": "Table.RowCount(Table.FromRecords({#shared}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "t105-s129",
+   "expression": "List.Count(Table.ColumnNames(Table.FromRecords({#shared}))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s130",
+   "expression": "List.Count(Table.ColumnNames(Table.FromValue(#shared))) > 1000",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s131",
+   "expression": "Table.RowCount(Table.FromValue(#shared))",
+   "power_bi_answer": "V:number:1134"
+  },
+  {
+   "id": "t105-s132",
+   "expression": "Table.RowCount(Table.FromRows({{#shared}}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "t105-s133",
+   "expression": "Table.ColumnCount(Table.FromRecords({#shared})) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s134",
+   "expression": "Record.HasFields(Table.FromRecords({#shared}){0},\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s135",
+   "expression": "Table.HasColumns(Table.FromRecords({#shared}),\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s136",
+   "expression": "Table.HasColumns(Table.FromRecords({#shared}),\"Table.RowCount\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s137",
+   "expression": "Table.HasColumns(Table.FromRecords({#shared}),\"Salesforce.Dta\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s138",
+   "expression": "Text.Length(Text.From(Record.FieldCount(#shared)))",
+   "power_bi_answer": "V:number:4"
+  },
+  {
+   "id": "t105-s139",
+   "expression": "Number.From(Record.FieldCount(#shared)) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s141",
+   "expression": "try Text.From(#shared) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "t105-s142",
+   "expression": "Record.FieldCount(#shared meta [a=1]) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s143",
+   "expression": "Value.Metadata(#shared meta [a=1])[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "t105-s144",
+   "expression": "Record.FieldCount([a=1]) = 1",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s145",
+   "expression": "Record.FieldCount(Record.Combine({[a=1]})) = 1",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s146",
+   "expression": "Record.HasFields(Record.Combine({#shared,[zz=1]}),\"Parquet.Document\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s147",
+   "expression": "Record.FieldCount(Record.Combine({#shared,[zz=1]})) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s148",
+   "expression": "Record.HasFields(Record.Combine({[zz=1],#shared}),\"Parquet.Document\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s149",
+   "expression": "Record.FieldCount(Record.Combine({[zz=1],#shared})) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s150",
+   "expression": "Record.HasFields(Record.AddField(#shared,\"zz\",1),\"Parquet.Document\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s151",
+   "expression": "Record.FieldCount(Record.AddField(#shared,\"zz\",1)) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s152",
+   "expression": "Record.HasFields(Record.TransformFields(#shared,{{\"List.Sum\",each _}}),\"Parquet.Document\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s153",
+   "expression": "Record.FieldCount(Record.TransformFields(#shared,{{\"List.Sum\",each _}})) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s154",
+   "expression": "Record.HasFields(Record.TransformFields(#shared,{}),\"Parquet.Document\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s155",
+   "expression": "Record.FieldCount(Record.TransformFields(#shared,{})) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s156",
+   "expression": "Record.HasFields(Record.RenameFields(#shared,{{\"List.Sum\",\"zq\"}}),\"Parquet.Document\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s157",
+   "expression": "Record.FieldCount(Record.RenameFields(#shared,{{\"List.Sum\",\"zq\"}})) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s158",
+   "expression": "Record.HasFields(Record.ReorderFields(#shared,{\"List.Sum\"}),\"Parquet.Document\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s159",
+   "expression": "Record.FieldCount(Record.ReorderFields(#shared,{\"List.Sum\"})) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s160",
+   "expression": "Record.HasFields(Record.RenameFields(#shared,{}),\"Parquet.Document\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s161",
+   "expression": "Record.FieldCount(Record.RenameFields(#shared,{})) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s162",
+   "expression": "Record.HasFields(Record.Combine({#shared,[zz=1]}),\"Odbc.Query\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s163",
+   "expression": "Record.HasFields(Record.Combine({[zz=1],#shared}),\"Odbc.Query\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s164",
+   "expression": "Record.HasFields(Record.AddField(#shared,\"zz\",1),\"Odbc.Query\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s165",
+   "expression": "Record.HasFields(Record.TransformFields(#shared,{{\"List.Sum\",each _}}),\"Odbc.Query\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s166",
+   "expression": "Record.HasFields(Record.TransformFields(#shared,{}),\"Odbc.Query\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s167",
+   "expression": "Record.HasFields(Record.RenameFields(#shared,{{\"List.Sum\",\"zq\"}}),\"Odbc.Query\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s168",
+   "expression": "Record.HasFields(Record.ReorderFields(#shared,{\"List.Sum\"}),\"Odbc.Query\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s169",
+   "expression": "Record.HasFields(Record.RenameFields(#shared,{}),\"Odbc.Query\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s170",
+   "expression": "Record.FieldCount(Record.Combine({[a=1],[b=2],#shared})) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s171",
+   "expression": "Record.FieldCount(Record.Combine({}))",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "t105-s172",
+   "expression": "Record.FieldCount(Record.Combine({[a=1]}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "t105-s173",
+   "expression": "Record.FieldCount(Record.Combine(List.Transform({1,2},each #shared))) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s174",
+   "expression": "Record.HasFields(Record.Combine({[a=1]}&{#shared}),\"Salesforce.Data\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s175",
+   "expression": "Record.Field(#shared,\"Access.Database\")",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s176",
+   "expression": "try Record.Field(#shared,\"Access.Database\") otherwise \"ERR\"",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s177",
+   "expression": "Value.Is(Record.Field(#shared,\"Access.Database\"),type function)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s178",
+   "expression": "Record.FieldOrDefault(#shared,\"Access.Database\",\"d\")",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s179",
+   "expression": "#shared[Access.Database]?",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s180",
+   "expression": "Value.Is(#shared[#\"Access.Database\"],type function)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s181",
+   "expression": "Record.Field(#shared,\"Web.Contents\")",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s182",
+   "expression": "try Record.Field(#shared,\"Web.Contents\") otherwise \"ERR\"",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s183",
+   "expression": "Value.Is(Record.Field(#shared,\"Web.Contents\"),type function)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s184",
+   "expression": "Record.FieldOrDefault(#shared,\"Web.Contents\",\"d\")",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s185",
+   "expression": "#shared[Web.Contents]?",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s186",
+   "expression": "Value.Is(#shared[#\"Web.Contents\"],type function)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s187",
+   "expression": "Record.Field(#shared,\"Salesforce.Data\")",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s188",
+   "expression": "try Record.Field(#shared,\"Salesforce.Data\") otherwise \"ERR\"",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s189",
+   "expression": "Value.Is(Record.Field(#shared,\"Salesforce.Data\"),type function)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s190",
+   "expression": "Record.FieldOrDefault(#shared,\"Salesforce.Data\",\"d\")",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s191",
+   "expression": "#shared[Salesforce.Data]?",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s192",
+   "expression": "Value.Is(#shared[#\"Salesforce.Data\"],type function)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s193",
+   "expression": "Value.Is(Record.Field(#shared,\"Number.Abs\"),type function)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s194",
+   "expression": "Record.FieldOrDefault(#shared,\"Number.Abs\",\"d\") = Record.Field(#shared,\"Number.Abs\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s195",
+   "expression": "#shared[Number.Abs] = Number.Abs",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s196",
+   "expression": "Value.Is(Record.Field(#shared,\"Table.Combine\"),type function)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s197",
+   "expression": "Record.FieldOrDefault(#shared,\"Table.Combine\",\"d\") = Record.Field(#shared,\"Table.Combine\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s198",
+   "expression": "#shared[Table.Combine] = Table.Combine",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s199",
+   "expression": "Record.Field(#shared,\"Salesforce.Dta\")",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Salesforce.Dta' of the record wasn't found."
+  },
+  {
+   "id": "t105-s200",
+   "expression": "Record.FieldOrDefault(#shared,\"Salesforce.Dta\",\"d\")",
+   "power_bi_answer": "V:text:\"d\""
+  },
+  {
+   "id": "t105-s201",
+   "expression": "Record.HasFields(#shared,\"Salesforce.Dta\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s202",
+   "expression": "Record.Field(#shared,\"list.sum\")",
+   "power_bi_answer": "ERR:Expression.Error: The field 'list.sum' of the record wasn't found."
+  },
+  {
+   "id": "t105-s203",
+   "expression": "Record.FieldOrDefault(#shared,\"list.sum\",\"d\")",
+   "power_bi_answer": "V:text:\"d\""
+  },
+  {
+   "id": "t105-s204",
+   "expression": "Record.HasFields(#shared,\"list.sum\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s205",
+   "expression": "Record.Field(#shared,\"Table.Rowcount\")",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Table.Rowcount' of the record wasn't found."
+  },
+  {
+   "id": "t105-s206",
+   "expression": "Record.FieldOrDefault(#shared,\"Table.Rowcount\",\"d\")",
+   "power_bi_answer": "V:text:\"d\""
+  },
+  {
+   "id": "t105-s207",
+   "expression": "Record.HasFields(#shared,\"Table.Rowcount\")",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "t105-s208",
+   "expression": "Expression.Evaluate(\"Record.FieldCount(#shared)\",#shared) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s210",
+   "expression": "Expression.Evaluate(\"List.Count(Record.FieldNames(#shared)) > 1000\",#shared)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s211",
+   "expression": "Expression.Evaluate(\"1+1\",#shared)",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "t105-s212",
+   "expression": "Expression.Evaluate(\"Salesforce.Data\",#shared)",
+   "power_bi_answer": "V:function"
+  },
+  {
+   "id": "t105-s213",
+   "expression": "Expression.Evaluate(\"Value.Is(Salesforce.Data,type function)\",#shared)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s214",
+   "expression": "Expression.Evaluate(\"Table.RowCount\",#shared) = Table.RowCount",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s215",
+   "expression": "Expression.Evaluate(\"#shared\",#shared) = #shared",
+   "power_bi_answer": "ERR:Expression.Error: A cyclic reference was encountered during evaluation."
+  },
+  {
+   "id": "t105-s216",
+   "expression": "Record.FieldCount(Expression.Evaluate(\"#shared\",#shared)) > 1000",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "t105-s217",
+   "expression": "Expression.Evaluate(\"Web.Contents\",[a=1])",
+   "power_bi_answer": "ERR:Expression.Error: [1,1-1,13] The name 'Web.Contents' doesn't exist in the current context."
+  },
+  {
+   "id": "t105-s218",
+   "expression": "try Expression.Evaluate(\"Web.Contents\",[a=1]) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "t105-s219",
+   "expression": "Expression.Evaluate(\"a\",[a=1])",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "t105-s220",
+   "expression": "Expression.Evaluate(\"Record.FieldCount(#shared)\",[a=1]) > 1000",
+   "power_bi_answer": "ERR:Expression.Error: [1,1-1,18] The name 'Record.FieldCount' doesn't exist in the current context."
+  },
+  {
+   "id": "t105-s223",
+   "expression": "Expression.Evaluate(\"Record.FieldCount(#shared) > 1000\")",
+   "power_bi_answer": "ERR:Expression.Error: [1,1-1,18] The name 'Record.FieldCount' doesn't exist in the current context."
   }
  ]
 }

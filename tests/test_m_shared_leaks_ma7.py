@@ -1,9 +1,9 @@
 """#shared leaks (MA7) and the three MA6 checks that were missing.
 
 #shared lacks the Power BI library names, so a Record function that reads every field of #shared (FieldNames,
-FieldCount, FieldValues, ToList, ToTable, Combine, AddField, RenameFields, ReorderFields, TransformFields) would store
-an answer that differs from Power BI. Each such read notes an engine gap. HasFields, Field, FieldOrDefault,
-SelectFields and RemoveFields keep their own behaviour (a bound name answers, a typo answers false, no gap).
+FieldCount, FieldValues, ToList, ToTable, Combine, AddField, RenameFields, ReorderFields, TransformFields, RemoveFields)
+would store an answer that differs from Power BI. Each such read notes an engine gap. HasFields, Field, FieldOrDefault
+and SelectFields keep their own behaviour (a bound name answers, a typo answers false, no gap).
 
 The literal-table and thread checks cover the gap bookkeeping that the refusal depends on: the text of a direct
 literal error, the named refusal of a try ... otherwise, and per-thread gap count and message.
@@ -34,6 +34,7 @@ WHOLE_RECORD_READS = {
     "RenameFields": 'Record.FieldCount(Record.RenameFields(#shared,{"Table.RowCount","zq"}))',
     "ReorderFields": 'Record.FieldCount(Record.ReorderFields(#shared,{"Table.RowCount"}))',
     "TransformFields": 'Record.FieldCount(Record.TransformFields(#shared,{}))',
+    "RemoveFields": 'Record.FieldCount(Record.RemoveFields(#shared,{"Table.RowCount"}))',
 }
 
 KEEP_LIST_READS = {
@@ -42,7 +43,6 @@ KEEP_LIST_READS = {
     "Field": 'Record.Field(#shared,"Table.RowCount")',
     "FieldOrDefault": 'Record.FieldOrDefault(#shared,"Table.RowCount",0)',
     "SelectFields": 'Record.FieldNames(Record.SelectFields(#shared,{"Table.RowCount"}))',
-    "RemoveFields": 'Record.FieldCount(Record.RemoveFields(#shared,{"Table.RowCount"}))',
 }
 
 

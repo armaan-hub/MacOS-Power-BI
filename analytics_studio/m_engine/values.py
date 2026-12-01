@@ -204,6 +204,11 @@ class Record(MValue):
         #shared (which lacks library names) notes an engine gap."""
         return None
 
+    def escape(self, use: str) -> None:
+        """Hook: the evaluator calls this when the record is named as a whole value (the identifier used anywhere
+        except the allowed positions). A plain record does nothing; #shared notes an engine gap."""
+        return None
+
 
 @dataclass(frozen=True, eq=False)
 class Table(MValue):

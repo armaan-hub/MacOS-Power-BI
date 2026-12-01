@@ -256,7 +256,7 @@ def _select_fields(record: MValue, selector: MValue, missing: MValue) -> MValue:
 
 
 def _remove_fields(record: MValue, selector: MValue, missing: MValue) -> MValue:
-    rec = _record(record)
+    rec = _whole(record, "Record.RemoveFields")
     names = _names(selector)
     mode = _missing_option(missing)
     _no_repeats(names, "RemoveFields")

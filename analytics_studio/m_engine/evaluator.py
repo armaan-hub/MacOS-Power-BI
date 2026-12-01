@@ -582,6 +582,22 @@ def _range_items(start: MValue, end: MValue) -> list:
 
 # ---- the evaluator ----------------------------------------------------------
 
+# #shared may be used without an engine gap only as the first argument of these library functions and as the
+# target of field access; every other use of the whole record notes a gap (see _SharedRecord.escape)
+_SHARED_ALLOWED_FIRST = frozenset({"Record.HasFields", "Record.Field", "Record.FieldOrDefault", "Record.SelectFields"})
+
+
+def _is_shared_name(node: A.Node) -> bool:
+    return isinstance(node, A.Identifier) and node.name == "#shared" and not node.inclusive
+
+
+def _shared_or_value(node: A.Node, env: Env) -> MValue:
+    """Evaluate ``node`` in an allowed position: a bare #shared is read without the whole-value gap."""
+    if _is_shared_name(node):
+        return env.lookup(node.name)
+    return evaluate(node, env)
+
+
 def evaluate(node: A.Node, env: Env) -> MValue:
     if isinstance(node, A.NumberLiteral):
         return V.number_from_literal(node.text)
@@ -594,7 +610,10 @@ def evaluate(node: A.Node, env: Env) -> MValue:
     if isinstance(node, A.SpecialLiteral):
         return V.Number(math.inf if node.name == "infinity" else math.nan)
     if isinstance(node, A.Identifier):
-        return env.lookup(node.name, node.inclusive)
+        value = env.lookup(node.name, node.inclusive)
+        if isinstance(value, V.Record):
+            value.escape("A whole-value use")  # #shared as a whole value: a gap unless the caller allows it
+        return value
     if isinstance(node, A.FieldSelector):
         return _field_access(env.lookup("_"), node.name, False)
     if isinstance(node, A.RecordExpr):
@@ -626,14 +645,18 @@ def evaluate(node: A.Node, env: Env) -> MValue:
     if isinstance(node, A.TypeLiteral):
         return type_of_node(node.type_, env)
     if isinstance(node, A.FieldAccess):
-        return _field_access(evaluate(node.target, env), node.name, node.optional)
+        return _field_access(_shared_or_value(node.target, env), node.name, node.optional)
     if isinstance(node, A.ItemAccess):
         return _item_access(node, env)
     if isinstance(node, A.Projection):
         return _projection(node, env)
     if isinstance(node, A.Invocation):
         fn = evaluate(node.target, env)
-        items = [Thunk(lambda arg=arg: evaluate(arg, env)) for arg in node.args]
+        quiet_first = (bool(node.args) and _is_shared_name(node.args[0]) and isinstance(node.target, A.Identifier)
+                       and node.target.name in _SHARED_ALLOWED_FIRST and fn is GLOBALS.get(node.target.name))
+        items = [Thunk(lambda arg=arg, i=i: (_shared_or_value(arg, env) if quiet_first and i == 0
+                                             else evaluate(arg, env)))
+                 for i, arg in enumerate(node.args)]
         return apply_function(fn, items)
     if isinstance(node, A.EachExpr):
         origin = ("identity" if isinstance(node.body, A.Identifier) and node.body.name == "_"
