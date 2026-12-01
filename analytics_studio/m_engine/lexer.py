@@ -87,6 +87,28 @@ def _decode_escape_list(body: str) -> Optional[str]:
     return "".join(pieces)
 
 
+_HIGH_SURROGATE = range(0xD800, 0xDC00)
+_LOW_SURROGATE = range(0xDC00, 0xE000)
+
+
+def _join_surrogate_pairs(text: str) -> str:
+    """Join each valid high+low surrogate pair (from two #(xxxx) escapes) into one code point. Lone surrogates stay
+    lone (SF3c item 2)."""
+    if not any(ord(c) in _HIGH_SURROGATE for c in text):
+        return text
+    out: list[str] = []
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if ord(c) in _HIGH_SURROGATE and i + 1 < len(text) and ord(text[i + 1]) in _LOW_SURROGATE:
+            out.append(chr(0x10000 + ((ord(c) - 0xD800) << 10) + (ord(text[i + 1]) - 0xDC00)))
+            i += 2
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def _read_string(source: str, quote: int, terminator_msg: str) -> tuple[str, int]:
     """Decode a ``"..."`` body starting at the opening quote index.
 
@@ -103,7 +125,7 @@ def _read_string(source: str, quote: int, terminator_msg: str) -> tuple[str, int
                 out.append('"')
                 j += 2
                 continue
-            return "".join(out), j + 1
+            return _join_surrogate_pairs("".join(out)), j + 1
         if ch == "#" and j + 1 < n and source[j + 1] == "(":
             close = source.find(")", j + 2)
             if close < 0:

@@ -24,6 +24,7 @@ import math
 import string
 
 from . import values as V
+from .spatial_upper_table import pbi_upper
 from .values import MError, MValue, ParamSpec
 
 DEFAULT_SRID = {"geography": 4326, "geometry": 0}
@@ -389,7 +390,7 @@ class _Parser:
             return []
 
         def one() -> dict:
-            tok = self.take()
+            tok = _top(self.take())  # a whitespace run at the end of the text is reported as "" (Power BI answers)
             if tok is None or tok.kind != WORD:
                 # a collection member is read as tagged text: any other token is reported by its own text
                 raise _WktError(f'Unknown Tagged Text "{"" if tok is None else tok.text}".')
@@ -525,29 +526,49 @@ class _Writer:
     def srid_ok(self, rec: V.Record) -> None:
         self.number(rec, "SRID", True)
 
-    def empty_structure(self, rec: V.Record) -> bool:
-        """True when the record has a Points, Rings or Components list and that list is empty."""
-        for name in ("Points", "Rings", "Components"):
-            if rec.has(name) and isinstance(rec.get(name), V.List) and not rec.get(name).items:
-                return True
-        return False
+    def empty_structure(self, rec: V.Record, kind: str) -> bool:
+        """True when the structure field named by the Kind (SF3c item 3) is an empty list. Other fields are not read."""
+        name = _FIELD_OF.get(kind)
+        if name is None:
+            return False
+        field = next(iter(name))
+        return rec.has(field) and isinstance(rec.get(field), V.List) and not rec.get(field).items
+
+    def validate_kinds(self, rec: V.Record, depth: int, named: bool) -> None:
+        """Every record's Kind is checked over the whole tree before any SRID is converted (SF3c item 4). The error
+        is the one geometry() gives for that record. Only the structure field named by the Kind is followed."""
+        if depth > MAX_WRITE_LEVELS:
+            return  # collect_srids reports the depth error
+        kind = self.kind(rec, named)
+        name = _FIELD_OF.get(kind)
+        if name is None:
+            return
+        field = next(iter(name))
+        if not (rec.has(field) and isinstance(rec.get(field), V.List)):
+            return
+        for item in rec.get(field).items:
+            item = V.force(item)
+            if isinstance(item, V.Record):
+                self.validate_kinds(item, depth + 1, kind == "GEOMETRYCOLLECTION")
 
     def collect_srids(self, rec: V.Record, depth: int, out: list) -> None:
-        """Every record's SRID in pre-order (the record, then its Points/Rings/Components), each converted to Int32
-        (Power BI answers). The top record gives its own conversion error; a nested non-number is BADREC."""
+        """Every record's SRID in pre-order (the record, then the structure field named by its Kind), each converted
+        to Int32 (Power BI answers). The top record gives its own conversion error; a nested non-number is BADREC."""
         if depth > MAX_WRITE_LEVELS:
             raise MError("Expression.Error", TOO_DEEP_TEXT)
+        kind = self.kind(rec)  # validate_kinds has checked every Kind already
         if rec.has("SRID"):
             value = rec.get("SRID")
             if isinstance(value, V.Number):
                 out.append(V.to_int32(value))
-            elif depth == 1 and self.empty_structure(rec):
+            elif depth == 1 and self.empty_structure(rec, kind):
                 out.append(V.to_int32(value))  # raises the Number conversion error (Power BI answers)
             else:
                 raise self.bad()
-        for name in ("Points", "Rings", "Components"):
-            if rec.has(name) and isinstance(rec.get(name), V.List):
-                for item in rec.get(name).items:
+        name = _FIELD_OF.get(kind)
+        for field in ((next(iter(name)),) if name else ()):
+            if rec.has(field) and isinstance(rec.get(field), V.List):
+                for item in rec.get(field).items:
                     item = V.force(item)
                     if isinstance(item, V.Record):
                         self.collect_srids(item, depth + 1, out)
@@ -676,22 +697,16 @@ _FIELD_OF = {
 }
 
 
-_NO_SIMPLE_UPPER = frozenset("ſı")  # long s and dotless i: no ASCII S / I in the message token
-
-
 def _invariant_upper(text: str) -> str:
-    """Per-character simple upper-casing (Power BI answers): a character whose upper case is more than one
-    character (sharp s) stays, and so do long s and dotless i."""
-    out = []
-    for ch in text:
-        up = ch.upper()
-        out.append(up if len(up) == 1 and ch not in _NO_SIMPLE_UPPER else ch)
-    return "".join(out)
+    """Per-character upper-casing with Power BI's own table (spatial_upper_table): sharp s, long s, dotless i and
+    the titlecase letters keep their Power BI results (Power BI answers, SF3c item 2)."""
+    return "".join(pbi_upper(ch) for ch in text)
 
 
 def to_wkt(top: V.Record, geog: bool, omit_srid: bool) -> str:
     """Geography.ToWellKnownText / Geometry.ToWellKnownText (brief R6-R8, SF3b items 11-14)."""
     writer = _Writer(top, geog)
+    writer.validate_kinds(top, 1, True)  # every Kind first (SF3c item 4), then the SRIDs
     seen: list = []
     writer.collect_srids(top, 1, seen)  # every SRID is converted, also with omitSRID true
     distinct = list(dict.fromkeys(seen))
