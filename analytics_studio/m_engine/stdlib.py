@@ -19,6 +19,7 @@ from .number import NUMBER_GLOBALS
 from .list_fns import LIST_GLOBALS
 from .record_fns import RECORD_GLOBALS
 from .date_fns import DATE_TIME_GLOBALS
+from .refused_fns import REFUSED_GLOBALS
 from .table_fns import TABLE_GLOBALS
 from .value_fns import VALUE_GLOBALS
 from .values import MError, MValue, ParamSpec
@@ -378,6 +379,7 @@ GLOBALS: dict = {
     **DATE_TIME_GLOBALS,
     **TABLE_GLOBALS,
     **VALUE_GLOBALS,
+    **REFUSED_GLOBALS,
 }
 GLOBALS["#shared"] = V.Record(tuple(GLOBALS.items()))
 

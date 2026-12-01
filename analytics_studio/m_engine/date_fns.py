@@ -1325,8 +1325,13 @@ _CLOCK_NAMES = (
     *(f"Date.{prefix}{span}" for prefix in ("IsInCurrent", "IsInNext", "IsInPrevious")
       for span in ("Day", "Week", "Month", "Quarter", "Year")),
     "Date.IsInYearToDate",
+    "Date.IsInNextNDays", "Date.IsInNextNWeeks", "Date.IsInNextNMonths", "Date.IsInNextNQuarters", "Date.IsInNextNYears",
+    "Date.IsInPreviousNDays", "Date.IsInPreviousNWeeks", "Date.IsInPreviousNMonths", "Date.IsInPreviousNQuarters",
+    "Date.IsInPreviousNYears",
     *(f"DateTime.{prefix}{span}" for prefix in ("IsInCurrent", "IsInNext", "IsInPrevious")
       for span in ("Day", "Week", "Month", "Quarter", "Year", "Hour", "Minute", "Second")),
+    "DateTime.IsInNextNHours", "DateTime.IsInNextNMinutes", "DateTime.IsInNextNSeconds",
+    "DateTime.IsInPreviousNHours", "DateTime.IsInPreviousNMinutes", "DateTime.IsInPreviousNSeconds",
     "DateTime.IsInYearToDate", "DateTime.LocalNow", "DateTime.FixedLocalNow", "DateTime.FromFileTime",
     *(f"DateTimeZone.{prefix}{span}" for prefix in ("IsInCurrent", "IsInNext", "IsInPrevious")
       for span in ("Day", "Week", "Month", "Quarter", "Year", "Hour", "Minute", "Second")),
