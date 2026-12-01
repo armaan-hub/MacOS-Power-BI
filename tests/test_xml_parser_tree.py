@@ -127,3 +127,40 @@ def test_five_thousand_sibling_elements():
     root = _root(parse_xml("<r>" + "<a/>" * 5000 + "</r>"))
     assert len(root.children) == 5000
     assert all(isinstance(c, Node) and c.name == "a" for c in root.children)
+
+
+def test_text_cdata_comment_and_pi_have_line_and_position():
+    doc = parse_xml("<!--c--><?pi d?>\n<r>a<![CDATA[x]]><!--k--><?p q?>b</r>")
+    comment, pi = doc.children[0], doc.children[1]
+    assert (comment.line, comment.position) == (1, 1)
+    assert (pi.line, pi.position) == (1, 9)
+    root = _root(doc)
+    text_a, cdata, k, p2, text_b = root.children
+    assert (root.line, root.position) == (2, 1)
+    assert (text_a.line, text_a.position) == (2, 4)
+    assert (cdata.line, cdata.position) == (2, 5)
+    assert (k.line, k.position) == (2, 18)
+    assert (p2.line, p2.position) == (2, 26)
+    assert (text_b.line, text_b.position) == (2, 33)
+
+
+def test_element_carries_position_of_lt_and_name_position_one_past():
+    root = _root(parse_xml("<r>\n  <a/>\n</r>"))
+    a = root.children[1]
+    assert (a.position, a.name_position) == (3, 4)
+    assert (a.line, a.name_position) == (2, 4)
+
+
+def test_multibyte_characters_are_counted_in_characters_not_bytes():
+    # "é" and "€" are 2 and 3 UTF-8 bytes, one UTF-16 unit each: the '<' of <a is character 5 (1-based position 6)
+    root = _root(parse_xml("<r>é€<a/></r>"))
+    a = root.children[1]
+    assert (a.line, a.position) == (1, 6)
+
+
+def test_line_and_position_are_computed_only_when_read():
+    doc = parse_xml("<r>\n<a/></r>")
+    root = _root(doc)
+    assert root.loc._starts is None  # the locator is built on the first position request
+    assert root.position == 1
+    assert root.loc._starts is not None
