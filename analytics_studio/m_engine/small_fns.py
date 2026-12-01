@@ -52,16 +52,10 @@ def _variable_not_found(name: str) -> MError:
 
 
 def _call_no_args(function: V.MValue) -> V.MValue:
-    """Calls a function with no arguments. A function that needs arguments gives the arity error (code 10065)."""
+    """Calls a function with no arguments. A function that needs arguments gives the arity error (code 10065, or
+    10067 when it has optional parameters); the error record is built by evaluator.arity_error."""
     from .evaluator import apply_function
 
-    if isinstance(function, V.Function) and not function.variadic:
-        required = sum(1 for spec in function.params if not spec.optional)
-        if required > 0:
-            expects = str(len(function.params)) if required == len(function.params) \
-                else f"between {required} and {len(function.params)}"
-            raise MError("Expression.Error",
-                         f"0 arguments were passed to a function which expects {expects}.", code="10065")
     return apply_function(function, [])
 
 
@@ -109,7 +103,7 @@ def _trace(bound: list) -> V.MValue:
         raise V.convert_error(level, TypeValue("number"))
     # Measured: a null message fails before the delayed type check (saved answers v127, v128, v137).
     if isinstance(message, V.Null):
-        raise V.generic_error("We cannot convert the value null to type Any.")
+        raise V.convert_error(message, TypeValue("any"))  # Detail [Value=null, Type=type any], code 10277
     if not isinstance(flag, (V.Null, V.Logical)):
         raise V.convert_error(flag, TypeValue("logical"))
     if isinstance(message, V.Record):
