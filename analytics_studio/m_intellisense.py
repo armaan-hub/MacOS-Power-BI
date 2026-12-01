@@ -9,6 +9,7 @@ from typing import Any
 
 from .m_engine.stdlib import GLOBALS
 from .m_engine.pbi_library_names import PBI_LIBRARY_NAMES
+from .m_engine.refused_fns import is_refused
 
 M_KEYWORDS: tuple[str, ...] = (
     "if",
@@ -203,6 +204,8 @@ def complete_m(text: str, caret: int, columns: list[str]) -> list[dict[str, Any]
     # Functions: supported (in GLOBALS)
     fn_supported: list[tuple[int, str, dict[str, Any]]] = []
     for fn in GLOBALS.keys():
+        if is_refused(fn):
+            continue  # refused or clock-dependent: always raises, so listed as unsupported below
         ff = fn.casefold()
         if ff.startswith(p_fold):
             fn_supported.append(
@@ -239,9 +242,9 @@ def complete_m(text: str, caret: int, columns: list[str]) -> list[dict[str, Any]
 
     # Functions: unsupported (in PBI_LIBRARY_NAMES and not in GLOBALS)
     fn_unsupported: list[tuple[int, str, dict[str, Any]]] = []
-    for fn in PBI_LIBRARY_NAMES:
-        if fn in GLOBALS:
-            continue
+    # Not in GLOBALS, or in GLOBALS but refused (refused_fns / date_fns clock names): both raise when called.
+    unsupported_names = {fn for fn in PBI_LIBRARY_NAMES if fn not in GLOBALS} | {fn for fn in GLOBALS if is_refused(fn)}
+    for fn in unsupported_names:
         ff = fn.casefold()
         if ff.startswith(p_fold):
             fn_unsupported.append(

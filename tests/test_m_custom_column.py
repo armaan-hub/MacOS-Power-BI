@@ -225,7 +225,7 @@ class MCustomColumnTests(unittest.TestCase):
         # An engine gap is not turned into a value by try/otherwise (it is refused before evaluation).
         with self.assertRaises(TransformationError):
             apply_transformations(candidate(), [
-                {"op": "add_custom_column", "name": "C", "expression": "Xml.Tables([Amount])"},
+                {"op": "add_custom_column", "name": "C", "expression": "Salesforce.Data([Amount])"},
             ])
 
     def test_app_parameter_inside_m_formula_is_refused(self) -> None:

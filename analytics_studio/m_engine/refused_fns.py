@@ -10,6 +10,7 @@ The clock-dependent names are not here: they are refused in ``date_fns`` (``_CLO
 from __future__ import annotations
 
 from . import values as V
+from .date_fns import _CLOCK_NAMES
 
 REFUSAL_REASONS: dict[str, str] = {
     "identity": "identity expressions are not supported at runtime",
@@ -104,6 +105,13 @@ _BY_CATEGORY: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 REFUSED_NAMES: dict[str, str] = {name: category for category, names in _BY_CATEGORY for name in names}
+
+_CLOCK_SET: frozenset[str] = frozenset(_CLOCK_NAMES)
+
+
+def is_refused(name: str) -> bool:
+    """True when this engine refuses ``name`` on purpose (REFUSED_NAMES) or because it reads the clock (date_fns)."""
+    return name in REFUSED_NAMES or name in _CLOCK_SET
 
 
 def _refusal(name: str, reason: str):
