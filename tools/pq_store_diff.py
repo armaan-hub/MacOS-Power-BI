@@ -4025,7 +4025,12 @@ def _mapped_sql(
 
         dir_sql = direction.upper()
 
-        if overrides.get("mutant_sort_nulls_first"):
+        # Power BI Table.Sort (TASK 80): empty cells (NULL or '') FIRST when ascending, LAST when descending.
+        # Same rule as pq_plan._sort_select. The mutant keeps the OLD rule (empties last when ascending).
+        # Its name is historical: it no longer means "nulls first".
+        if direction.lower() == "asc" and overrides.get("mutant_sort_nulls_first"):
+            null_clause = f'CASE WHEN "{col}" IS NULL OR "{col}" = \'\' THEN 1 ELSE 0 END ASC'
+        elif direction.lower() == "asc":
             null_clause = f'CASE WHEN "{col}" IS NULL OR "{col}" = \'\' THEN 0 ELSE 1 END ASC'
         else:
             null_clause = f'CASE WHEN "{col}" IS NULL OR "{col}" = \'\' THEN 1 ELSE 0 END ASC'
