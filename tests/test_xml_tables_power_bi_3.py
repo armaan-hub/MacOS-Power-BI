@@ -30,7 +30,6 @@ EXCLUDED_MALFORMED_SOURCE: dict = {
 # decision 2026-12-01): a text literal is an error when measured fresh; a later literal that differs only by the
 # invisible U+FEFF reuses an earlier cached answer. These rows are not compared; the reason is listed per id.
 EXCLUDED_CACHE_CONFOUND: dict = {
-    'x4x_b2_36': 'error, but a binary form of the same document was evaluated earlier in the run: not fresh',
     'x4x_b2_56': 'accepted text literal with leading U+FEFF: Power BI session cache confound (Planner decision 2026-12-01)',
     'x4x_b3_0': 'accepted text literal with leading U+FEFF: Power BI session cache confound (Planner decision 2026-12-01)',
     'x4x_b3_1': 'accepted text literal with leading U+FEFF: Power BI session cache confound (Planner decision 2026-12-01)',
@@ -40,17 +39,6 @@ EXCLUDED_CACHE_CONFOUND: dict = {
     'x4x_b3_4': 'accepted text literal with leading U+FEFF: Power BI session cache confound (Planner decision 2026-12-01)',
     'x4x_b4_27': 'accepted text literal with leading U+FEFF: Power BI session cache confound (Planner decision 2026-12-01)',
     'x4x_b4_52': 'accepted text literal with leading U+FEFF: Power BI session cache confound (Planner decision 2026-12-01)',
-    'x4x_b4_53': 'error, but a binary form of the same document was evaluated earlier in the run: not fresh',
-    'x4x_b4_54': 'error, but a binary form of the same document was evaluated earlier in the run: not fresh',
-    'x4x_b4_55': 'error, but a binary form of the same document was evaluated earlier in the run: not fresh',
-    'x4x_b4_56': 'error, but a binary form of the same document was evaluated earlier in the run: not fresh',
-    'x4x_b4_57': 'error, but a binary form of the same document was evaluated earlier in the run: not fresh',
-    'x4x_b4_58': 'error, but a binary form of the same document was evaluated earlier in the run: not fresh',
-    'x4x_b4_59': 'error, but a binary form of the same document was evaluated earlier in the run: not fresh',
-    'x4x_b4_60': 'error, but a binary form of the same document was evaluated earlier in the run: not fresh',
-    'x4x_b4_61': 'error, but a binary form of the same document was evaluated earlier in the run: not fresh',
-    'x4x_b4_62': 'error, but a binary form of the same document was evaluated earlier in the run: not fresh',
-    'x4x_b4_63': 'error, but a binary form of the same document was evaluated earlier in the run: not fresh',
     'x4x_b5_7': 'accepted text literal with leading U+FEFF: Power BI session cache confound (Planner decision 2026-12-01)',
     'x4x_b6_5': 'accepted text literal with leading U+FEFF: Power BI session cache confound (Planner decision 2026-12-01)',
     'x4x_b6_7': 'accepted text literal with leading U+FEFF: Power BI session cache confound (Planner decision 2026-12-01)',
