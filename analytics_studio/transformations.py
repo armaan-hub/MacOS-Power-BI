@@ -1665,7 +1665,11 @@ def apply_transformations(
             result.rows = _filter_rows(result.rows, column, step["operator"], step["value"])
         elif op == "sort_rows":
             result.rows = _sort_rows(
-                result.rows, column, step["direction"], case_sensitive=True
+                result.rows,
+                column,
+                step["direction"],
+                case_sensitive=True,
+                empties_first_ascending=True,
             )
         elif op == "convert_type":
             _convert_column(result.rows, column, step["type"])
@@ -3795,7 +3799,15 @@ def _sort_rows(
     direction: str,
     *,
     case_sensitive: bool = False,
+    empties_first_ascending: bool = False,
 ) -> list[dict[str, Any]]:
+    """Sort rows by one column; error cells always go last.
+
+    Empty cells (None or "") keep their original order. Power BI's Sort Rows step puts
+    them FIRST when ascending and LAST when descending (measured, TASK 80). The pivot keeps
+    the default (empties last in both directions) and is not changed by that rule.
+    Power BI fails the whole step on error cells; that is not handled here.
+    """
     non_empty = [
         row for row in rows
         if row[column] is not None and row[column] != "" and not is_cell_error(row[column])
@@ -3826,6 +3838,8 @@ def _sort_rows(
                 key=lambda row: cell_to_text(row[column]).casefold(),
                 reverse=direction == "desc",
             )
+    if empties_first_ascending and direction == "asc":
+        return empty + ordered + errors
     return ordered + empty + errors
 
 
@@ -3840,7 +3854,11 @@ def _sort_rows_by_columns(
         column = sort["column"]
         _column_index(headers, column)
         ordered = _sort_rows(
-            ordered, column, sort["direction"], case_sensitive=True
+            ordered,
+            column,
+            sort["direction"],
+            case_sensitive=True,
+            empties_first_ascending=True,
         )
     return ordered
 

@@ -58,7 +58,9 @@ def test_the_text_key_is_compared_with_the_binary_collation_and_every_direction_
     for direction, word in (("asc", "ASC"), ("desc", "DESC")):
         sql = _plan_sql(store, headers, sort(direction)).select_sql
         assert 'ELSE "v" COLLATE "BINARY" END ' + word in sql, sql
-        assert 'THEN 1 ELSE 0 END) ASC, ' in sql, "the empty flag is ASC"
+        # the empty flag is ASC; empties go first when ascending (flag 0) and last when descending (flag 1)
+        flag = "THEN 0 ELSE 1 END) ASC, " if direction == "asc" else "THEN 1 ELSE 0 END) ASC, "
+        assert flag in sql, "the empty flag is ASC and set by direction"
         assert f'COLLATE "BINARY" END {word}, "__rn" ASC) - 1 AS BIGINT) AS "__rn"' in sql, "the tie break is ASC"
         assert sql.endswith('ORDER BY "__rn" ASC'), "the outer order is ASC"
     # the numeric path has no text key to collate

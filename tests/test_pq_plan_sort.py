@@ -185,12 +185,13 @@ def test_many_equal_numbers_keep_their_original_order_in_both_directions(tmp_pat
     assert_order(tmp_path / "d", cells, sort("desc"), sixes + fives + fours)
 
 
-def test_empty_cells_go_last_in_both_directions_in_their_original_order(tmp_path):
+def test_empty_cells_go_first_ascending_and_last_descending_in_their_original_order(tmp_path):
+    # Power BI's Sort Rows step (TASK 80): empties first when ascending, last when descending
     cells = ["3", "", None, "1", "", "2", None]
-    assert_order(tmp_path / "a", cells, sort("asc"), [3, 5, 0, 1, 2, 4, 6])
+    assert_order(tmp_path / "a", cells, sort("asc"), [1, 2, 4, 6, 3, 5, 0])
     assert_order(tmp_path / "d", cells, sort("desc"), [0, 5, 3, 1, 2, 4, 6])
     text = ["b", "", None, "a", None, "", "c"]
-    assert_order(tmp_path / "ta", text, sort("asc"), [3, 0, 6, 1, 2, 4, 5])
+    assert_order(tmp_path / "ta", text, sort("asc"), [1, 2, 4, 5, 3, 0, 6])
     assert_order(tmp_path / "td", text, sort("desc"), [6, 0, 3, 1, 2, 4, 5])
 
 
@@ -261,7 +262,7 @@ def test_text_ties_keep_their_original_order_in_both_directions(tmp_path):
 def test_a_prefix_sorts_before_the_longer_text_and_long_texts_are_compared_to_the_end(tmp_path):
     long_a, long_b = "x" * 5000 + "a", "x" * 5000 + "b"
     cells = [long_b, "x", long_a, "x" * 5000, ""]
-    assert_order(tmp_path / "a", cells, sort("asc"), [1, 3, 2, 0, 4])
+    assert_order(tmp_path / "a", cells, sort("asc"), [4, 1, 3, 2, 0])
     assert_order(tmp_path / "d", cells, sort("desc"), [0, 2, 3, 1, 4])
 
 

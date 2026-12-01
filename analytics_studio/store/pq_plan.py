@@ -541,8 +541,9 @@ def _sort_select(hdrs: list[str], table_name: str, column: str, numeric: bool, d
     """The SQL of a sort step. Its own template: the new ``__rn`` is the position in the SORTED order, so the window
     orders by (empty flag, key, source ``__rn``), never by the source order alone.
 
-    * the empty flag is ASC for both directions: empty cells (NULL or the empty text; a cell of spaces is not empty)
-      go last in both, and keep their original order (the key of an empty cell is NULL, so NULL and '' tie);
+    * the empty flag is ASC for both directions and is set by direction: empty cells (NULL or the empty text; a cell
+      of spaces is not empty) go FIRST when ascending and LAST when descending, as Power BI's Sort Rows step does
+      (measured, TASK 80), and keep their original order (the key of an empty cell is NULL, so NULL and '' tie);
     * the key is the number on the numeric path (CASE on non-empty plus CAST, so a stale fact fails loudly; never
       TRY_CAST, which would turn a cell it cannot read into a silent NULL) and the cell text on the text path (the
       store's default ordering is plain code-point order, the engine's order for ``case_sensitive=True``);
@@ -560,9 +561,11 @@ def _sort_select(hdrs: list[str], table_name: str, column: str, numeric: bool, d
     else:
         key = f'CASE WHEN {empty} THEN NULL ELSE {column_q} COLLATE "BINARY" END'
     word = "DESC" if direction == "desc" else "ASC"
+    empty_flag = "1" if direction == "desc" else "0"  # ascending: empties first (0); descending: last (1)
+    other_flag = "0" if direction == "desc" else "1"
     items = ", ".join(quote_identifier(h) for h in hdrs)
     return (
-        f"SELECT {items}, CAST(row_number() OVER (ORDER BY (CASE WHEN {empty} THEN 1 ELSE 0 END) ASC, "
+        f"SELECT {items}, CAST(row_number() OVER (ORDER BY (CASE WHEN {empty} THEN {empty_flag} ELSE {other_flag} END) ASC, "
         f'{key} {word}, "__rn" ASC) - 1 AS BIGINT) AS "__rn" '
         f'FROM {quote_identifier(table_name)} ORDER BY "__rn" ASC'
     )

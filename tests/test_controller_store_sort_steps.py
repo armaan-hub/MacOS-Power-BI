@@ -101,11 +101,16 @@ def test_a_number_column_sorts_numerically_with_ties_and_empties_in_the_document
     controller, sid = _make(tmp_path)
     try:
         assert _sorted(controller, sid, "amount", direction) is True, controller.statusMessage
-        assert store_cells(controller) == cells_of(py_numeric_order(ROWS_S, "amount", direction))
-        # the ties 5, 5.0, 05, +5, 5. keep their file order in BOTH directions, the empty cell is last in both
+        amount = HEADERS_S.index("amount")
+        empty_rows = [r for r in ROWS_S if str(r[amount]) == ""]
+        numbers = [r for r in py_numeric_order(ROWS_S, "amount", direction) if str(r[amount]) != ""]
+        # Power BI (TASK 80): empty cells first when ascending, last when descending
+        expected = empty_rows + numbers if direction == "asc" else numbers + empty_rows
+        assert store_cells(controller) == cells_of(expected)
+        # the ties 5, 5.0, 05, +5, 5. keep their file order in BOTH directions
         ids = [r[0] for r in store_cells(controller)]
         assert [i for i in ids if i in ("r02", "r03", "r04", "r05", "r11")] == ["r02", "r03", "r04", "r05", "r11"]
-        assert ids[-1] == "r08"
+        assert ids[0 if direction == "asc" else -1] == "r08"
     finally:
         controller._close_project_store()
 
@@ -119,7 +124,10 @@ def test_a_text_column_sorts_in_code_point_order_with_empties_last_and_a_spaces_
         assert _sorted(controller, sid, "word", direction) is True, controller.statusMessage
         words = [r[2] for r in store_cells(controller)]
         full = [w for w in (r[2] for r in ROWS_S) if w != ""]
-        assert words[:-1] == sorted(full, reverse=direction == "desc") and words[-1] == ""
+        if direction == "asc":  # Power BI (TASK 80): the empty cell first when ascending
+            assert words[0] == "" and words[1:] == sorted(full)
+        else:
+            assert words[:-1] == sorted(full, reverse=True) and words[-1] == ""
         assert "   " in words[:-1], "a cell of spaces is a text cell, not an empty one"
         # equal texts ("apple" twice) keep their file order in both directions
         ids = [r[0] for r in store_cells(controller) if r[2] == "apple"]
@@ -133,7 +141,8 @@ def test_a_column_with_numbers_and_one_word_sorts_as_text(tmp_path: Path) -> Non
     try:
         assert _sorted(controller, sid, "code", "asc") is True, controller.statusMessage
         codes = [r[3] for r in store_cells(controller)]
-        assert codes[:-1] == sorted(c for c in (r[3] for r in ROWS_S) if c != "")  # "10" comes before "2"
+        present = [c for c in (r[3] for r in ROWS_S) if c != ""]
+        assert codes[0] == "" and codes[1:] == sorted(present)  # the empty cell first; "10" comes before "2"
         assert codes.index("10") < codes.index("2")
     finally:
         controller._close_project_store()
