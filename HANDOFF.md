@@ -1,5 +1,7 @@
 # HANDOFF: message board between Claude and Antigravity
 
+**Status 2026-12-01 (late night): P1 polish merged, gate PASS (50,011 passed); real-app acceptance (M4) PASS.** Change type on large tables now says how many values could not be converted, refuses a convert where nothing converts, and uses consistent wording. Team-Thinker TASK 78 and 79. Next: P2 wording nits, then S1 (sort NULL order like Power BI), then the user decisions in plan 13.15/13.16.
+
 **Status 2026-12-01 (night): Change type on large tables is reachable from the UI (M1 + M2 merged), gate PASS (49,997 passed).** The Column type combo + Apply type and the ribbon combo convert large-table columns to Text, Whole number, Decimal number, True/False, Date, Date/time; converted columns are disabled with a tooltip; messages use human type names. Team-Thinker TASK 76 and 77 PASS. User decisions still open (defaults in plan 13.15): culture forms, one-time notice on load for saved small-table projects, NULL for unconvertible cells, OpenCode API key. Next: M4 (acceptance on the real window), M3 (count of failed cells, optional).
 
 **Status 2026-12-01 (evening): H1 cleanup merged, gate PASS (49,962 passed).** Undo status without the empties suffix; dead convert code and the controller's clean-only gate removed (no refusal lost); value-comparing filter refusal also keyed on the converted-column tracker; proof tool hardened. M1 (menu: notify property, Convert to text hidden for converted columns, Change-type combos work for five types on large tables) is running. Plan 13.13 and 13.14.
