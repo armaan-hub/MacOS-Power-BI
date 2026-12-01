@@ -24,16 +24,16 @@ from analytics_studio.m_engine.stdlib import GLOBALS
 from analytics_studio.m_intellisense import complete_m
 
 # Six real Power BI library names this engine does not bind yet (checked by test_unbound_now_names_are_unbound).
-# Families: connector (Salesforce, Web, Parquet), Geography, Type. No Value.* name is unbound today.
+# Families: connector (Salesforce, Web, Parquet) and Type. No Value.* name is unbound today.
 # When a later slice binds one of these names, remove it from this tuple on purpose (its refusal test then has to go).
-# Brief SF1 bound Diagnostics.Trace, Function.InvokeWithErrorContext and Table.WithErrorContext; the three names
-# that replaced them here are the Geography and Type names that are still unbound.
+# Brief SF1 bound Diagnostics.Trace, Function.InvokeWithErrorContext and Table.WithErrorContext; Geography.FromWellKnownText
+# and Geography.ToWellKnownText were bound by the spatial functions (SF3) and replaced here by connector names.
 UNBOUND_NOW = (
     "Salesforce.Data",
     "Web.Contents",
-    "Geography.FromWellKnownText",
+    "Salesforce.Reports",
     "Parquet.Document",
-    "Geography.ToWellKnownText",
+    "Parquet.Metadata",
     "Type.ReplaceTableKeys",
 )
 
