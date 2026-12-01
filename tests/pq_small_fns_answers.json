@@ -1,0 +1,1612 @@
+[
+ {
+  "id": "t001",
+  "expr": "Diagnostics.Trace(0,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t002",
+  "expr": "Diagnostics.Trace(1,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t003",
+  "expr": "Diagnostics.Trace(2,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t004",
+  "expr": "Diagnostics.Trace(3,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t005",
+  "expr": "Diagnostics.Trace(4,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t006",
+  "expr": "Diagnostics.Trace(8,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t007",
+  "expr": "Diagnostics.Trace(16,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t008",
+  "expr": "Diagnostics.Trace(17,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t009",
+  "expr": "Diagnostics.Trace(32,\"m\",1)",
+  "answer": "ERR:Expression.Error: Invalid trace level 32."
+ },
+ {
+  "id": "t010",
+  "expr": "Diagnostics.Trace(64,\"m\",1)",
+  "answer": "ERR:Expression.Error: Invalid trace level 64."
+ },
+ {
+  "id": "t011",
+  "expr": "Diagnostics.Trace(-1,\"m\",1)",
+  "answer": "ERR:Expression.Error: Invalid trace level -1."
+ },
+ {
+  "id": "t012",
+  "expr": "Diagnostics.Trace(1.5,\"m\",1)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "t013",
+  "expr": "Diagnostics.Trace(2147483648,\"m\",1)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "t014",
+  "expr": "Diagnostics.Trace(\"1\",\"m\",1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"1\" to type Number."
+ },
+ {
+  "id": "t015",
+  "expr": "Diagnostics.Trace(null,\"m\",1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Number."
+ },
+ {
+  "id": "t016",
+  "expr": "Diagnostics.Trace(true,\"m\",1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value true to type Number."
+ },
+ {
+  "id": "t017",
+  "expr": "Diagnostics.Trace({1},\"m\",1)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Number."
+ },
+ {
+  "id": "t018",
+  "expr": "Diagnostics.Trace([a=1],\"m\",1)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Number."
+ },
+ {
+  "id": "t019",
+  "expr": "Diagnostics.Trace(TraceLevel.Critical,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t020",
+  "expr": "Diagnostics.Trace(TraceLevel.Error,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t021",
+  "expr": "Diagnostics.Trace(TraceLevel.Warning,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t022",
+  "expr": "Diagnostics.Trace(TraceLevel.Verbose,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t023",
+  "expr": "Diagnostics.Trace(1+1,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t024",
+  "expr": "Diagnostics.Trace(Number.From(\"8\"),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t025",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t026",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"long \"&Text.Repeat(\"x\",300),1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t027",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,null,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Any."
+ },
+ {
+  "id": "t028",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,5,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "t029",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,true,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value true to type Text."
+ },
+ {
+  "id": "t030",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,{1},1)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Text."
+ },
+ {
+  "id": "t031",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,[a=1],1)",
+  "answer": "ERR:Expression.Error: The field 'Data' of the record wasn't found."
+ },
+ {
+  "id": "t032",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,#date(2020,1,1),1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value #date(2020, 1, 1) to type Text."
+ },
+ {
+  "id": "t033",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"a#(lf)b\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t034",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,error \"msg\",1)",
+  "answer": "ERR:Expression.Error: msg"
+ },
+ {
+  "id": "t035",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",null)",
+  "answer": "V:null"
+ },
+ {
+  "id": "t036",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",5)",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "t037",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",\"s\")",
+  "answer": "V:text:\"s\""
+ },
+ {
+  "id": "t038",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",{1,2})",
+  "answer": "V:list:[number:1,number:2]"
+ },
+ {
+  "id": "t039",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",[a=1])",
+  "answer": "V:record:[\"a\"=number:1]"
+ },
+ {
+  "id": "t040",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",#table({\"a\"},{{1}}))",
+  "answer": "V:table:cols=[\"a\":\"any\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "t041",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",#date(2020,1,1))",
+  "answer": "V:date:2020-01-01"
+ },
+ {
+  "id": "t042",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",true)",
+  "answer": "V:true"
+ },
+ {
+  "id": "t043",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",#binary({1}))",
+  "answer": "V:binary:AQ=="
+ },
+ {
+  "id": "t044",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",(x)=>x+1)",
+  "answer": "V:function"
+ },
+ {
+  "id": "t045",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",type number)",
+  "answer": "V:type"
+ },
+ {
+  "id": "t046",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",1/0)",
+  "answer": "V:number:+Infinity"
+ },
+ {
+  "id": "t047",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",#duration(1,0,0,0))",
+  "answer": "V:duration:1.00:00:00"
+ },
+ {
+  "id": "t048",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",Number.NaN)",
+  "answer": "V:number:NaN"
+ },
+ {
+  "id": "t049",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",error \"e\")",
+  "answer": "ERR:Expression.Error: e"
+ },
+ {
+  "id": "t051",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",()=>7,true)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "t052",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",()=>7,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "t053",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",()=>7,null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "t054",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",()=>7,\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Logical."
+ },
+ {
+  "id": "t055",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",()=>7,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Logical."
+ },
+ {
+  "id": "t056",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",()=>7,{})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Logical."
+ },
+ {
+  "id": "t057",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",7,true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 7 to type Function."
+ },
+ {
+  "id": "t058",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",(x)=>7,true)",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "t059",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",()=>error \"e\",true)",
+  "answer": "ERR:Expression.Error: e"
+ },
+ {
+  "id": "t060",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",error \"e\",true)",
+  "answer": "ERR:Expression.Error: e"
+ },
+ {
+  "id": "t061",
+  "expr": "try Diagnostics.Trace(TraceLevel.Information,\"m\",()=>error \"e\",true) otherwise \"caught\"",
+  "answer": "V:text:\"caught\""
+ },
+ {
+  "id": "t062",
+  "expr": "let x = Diagnostics.Trace(TraceLevel.Information,\"m\",error \"e\") in 1",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t063",
+  "expr": "let x = Diagnostics.Trace(TraceLevel.Information,error \"m\",1) in 1",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t064",
+  "expr": "List.Count({Diagnostics.Trace(TraceLevel.Information,\"m\",error \"e\"), 2})",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "t065",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",()=>{1,2},true){1}",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "t066",
+  "expr": "Diagnostics.Trace()",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 3 and 4."
+ },
+ {
+  "id": "t067",
+  "expr": "Diagnostics.Trace(8)",
+  "answer": "ERR:Expression.Error: 1 arguments were passed to a function which expects between 3 and 4."
+ },
+ {
+  "id": "t068",
+  "expr": "Diagnostics.Trace(8,\"m\")",
+  "answer": "ERR:Expression.Error: 2 arguments were passed to a function which expects between 3 and 4."
+ },
+ {
+  "id": "t069",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",1,true,5)",
+  "answer": "ERR:Expression.Error: 5 arguments were passed to a function which expects between 3 and 4."
+ },
+ {
+  "id": "t070",
+  "expr": "Value.Type(Diagnostics.Trace(TraceLevel.Information,\"m\",5))",
+  "answer": "V:type"
+ },
+ {
+  "id": "t071",
+  "expr": "Value.Is(Diagnostics.Trace(TraceLevel.Information,\"m\",5), type number)",
+  "answer": "V:true"
+ },
+ {
+  "id": "t072",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",{1,2}) = {1,2}",
+  "answer": "V:true"
+ },
+ {
+  "id": "t073",
+  "expr": "Text.From(Diagnostics.Trace(TraceLevel.Information,\"m\",5))",
+  "answer": "V:text:\"5\""
+ },
+ {
+  "id": "t074",
+  "expr": "Table.RowCount(Diagnostics.Trace(TraceLevel.Information,\"m\",#table(type table [a=number],{{1},{2}})))",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "t075",
+  "expr": "Table.Schema(Diagnostics.Trace(TraceLevel.Information,\"m\",#table(type table [a=number],{{1}})))[TypeName]{0}",
+  "answer": "V:text:\"Number.Type\""
+ },
+ {
+  "id": "t076",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",(x)=>x+1)(4)",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "t077",
+  "expr": "Table.AddColumn(#table({\"a\"},{{1},{2}}),\"b\",each Diagnostics.Trace(TraceLevel.Information,\"row\",[a]*2))",
+  "answer": "V:table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,number:2],list:[number:2,number:4]]"
+ },
+ {
+  "id": "t078",
+  "expr": "List.Transform({1,2,3}, each Diagnostics.Trace(TraceLevel.Information,\"it\",_+1))",
+  "answer": "V:list:[number:2,number:3,number:4]"
+ },
+ {
+  "id": "t079",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",Diagnostics.Trace(TraceLevel.Information,\"n\",3))",
+  "answer": "V:number:3"
+ },
+ {
+  "id": "t080",
+  "expr": "Value.Metadata(Diagnostics.Trace(TraceLevel.Information,\"m\",5 meta [k=1]))",
+  "answer": "V:record:[\"k\"=number:1]"
+ },
+ {
+  "id": "t081",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,\"m\",5 meta [k=1]) meta [j=2]",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "t082",
+  "expr": "Value.Is(Diagnostics.Trace(TraceLevel.Information,\"m\",()=>5,true),type number)",
+  "answer": "V:true"
+ },
+ {
+  "id": "t083",
+  "expr": "Value.Type(Diagnostics.Trace(TraceLevel.Information,\"m\",()=>5,false))",
+  "answer": "V:type"
+ },
+ {
+  "id": "t084",
+  "expr": "TraceLevel.Critical",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t085",
+  "expr": "TraceLevel.Error",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "t086",
+  "expr": "TraceLevel.Warning",
+  "answer": "V:number:4"
+ },
+ {
+  "id": "t087",
+  "expr": "TraceLevel.Information",
+  "answer": "V:number:8"
+ },
+ {
+  "id": "t088",
+  "expr": "TraceLevel.Verbose",
+  "answer": "V:number:16"
+ },
+ {
+  "id": "t089",
+  "expr": "TraceLevel.Debug",
+  "answer": "ERR:Expression.Error: The import TraceLevel.Debug matches no exports. Did you miss a module reference?"
+ },
+ {
+  "id": "t090",
+  "expr": "TraceLevel.Trace",
+  "answer": "ERR:Expression.Error: The import TraceLevel.Trace matches no exports. Did you miss a module reference?"
+ },
+ {
+  "id": "t091",
+  "expr": "TraceLevel",
+  "answer": "ERR:Expression.Error: The import TraceLevel matches no exports. Did you miss a module reference?"
+ },
+ {
+  "id": "t092",
+  "expr": "Value.Type(TraceLevel.Error)",
+  "answer": "V:type"
+ },
+ {
+  "id": "t093",
+  "expr": "Value.Is(TraceLevel.Error,type number)",
+  "answer": "V:true"
+ },
+ {
+  "id": "t094",
+  "expr": "Value.Is(TraceLevel.Error,Int64.Type)",
+  "answer": "V:true"
+ },
+ {
+  "id": "t095",
+  "expr": "TraceLevel.Error = 2",
+  "answer": "V:true"
+ },
+ {
+  "id": "t096",
+  "expr": "TraceLevel.Critical + TraceLevel.Error",
+  "answer": "V:number:3"
+ },
+ {
+  "id": "t097",
+  "expr": "Value.Type(TraceLevel.Verbose) = type number",
+  "answer": "V:true"
+ },
+ {
+  "id": "t098",
+  "expr": "Number.IsNaN(TraceLevel.Verbose)",
+  "answer": "V:false"
+ },
+ {
+  "id": "t099",
+  "expr": "Value.Type(TraceLevel.Verbose) = Int64.Type",
+  "answer": "V:false"
+ },
+ {
+  "id": "t100",
+  "expr": "Table.Schema(#table(type table [a=number],{})) = null",
+  "answer": "V:false"
+ },
+ {
+  "id": "t101",
+  "expr": "Value.Is(TraceLevel.Verbose,type text)",
+  "answer": "V:false"
+ },
+ {
+  "id": "t102",
+  "expr": "List.Contains(Record.FieldNames(#shared), \"TraceLevel.Error\")",
+  "answer": "V:true"
+ },
+ {
+  "id": "t103",
+  "expr": "Record.HasFields(#shared, \"TraceLevel.Verbose\")",
+  "answer": "V:true"
+ },
+ {
+  "id": "t104",
+  "expr": "Record.HasFields(#shared, \"TraceLevel\")",
+  "answer": "V:false"
+ },
+ {
+  "id": "t105",
+  "expr": "Value.Type(#shared[TraceLevel.Error])",
+  "answer": "V:type"
+ },
+ {
+  "id": "w001",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,[Message=\"m\",Data=1],5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Record."
+ },
+ {
+  "id": "w002",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,[Data=1],5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Record."
+ },
+ {
+  "id": "w003",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,[Message=\"m\"],5)",
+  "answer": "ERR:Expression.Error: The field 'Data' of the record wasn't found."
+ },
+ {
+  "id": "w004",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,[Message=1,Data=2],5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 2 to type Record."
+ },
+ {
+  "id": "w005",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,[Data=error \"d\"],5)",
+  "answer": "ERR:Expression.Error: d"
+ },
+ {
+  "id": "w006",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,[Message=\"m\",Data=null,Extra=1],5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Record."
+ },
+ {
+  "id": "w007",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,[message=\"m\",data=1],5)",
+  "answer": "ERR:Expression.Error: The field 'Data' of the record wasn't found."
+ },
+ {
+  "id": "w008",
+  "expr": "Diagnostics.Trace(TraceLevel.Information,[Message=\"m\",Data=[a=1]],5)",
+  "answer": "ERR:Expression.Error: The field 'Message' of the record wasn't expected."
+ },
+ {
+  "id": "w009",
+  "expr": "try Diagnostics.Trace(TraceLevel.Information,[a=1],5)",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The field 'Data' of the record wasn't found.\",\"Detail\"=record:[\"a\"=number:1],\"Message.Format\"=text:\"The field '#{0}' of the record wasn't found.\",\"Message.Parameters\"=list:[text:\"Data\"],\"ErrorCode\"=text:\"10071\"]]"
+ },
+ {
+  "id": "w010",
+  "expr": "Diagnostics.Trace(31,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "w011",
+  "expr": "Diagnostics.Trace(30,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "w012",
+  "expr": "Diagnostics.Trace(0.0,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "w013",
+  "expr": "Diagnostics.Trace(8.0,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "w014",
+  "expr": "Diagnostics.Trace(-0,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "w015",
+  "expr": "Function.InvokeWithErrorContext(()=>1,\"ctx\")",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "w016",
+  "expr": "Function.InvokeWithErrorContext(()=>1,null)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "w017",
+  "expr": "Function.InvokeWithErrorContext(()=>1,5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "w018",
+  "expr": "Function.InvokeWithErrorContext(()=>1,\"\")",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "w019",
+  "expr": "Function.InvokeWithErrorContext(()=>1,\"a#(lf)b\")",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "w020",
+  "expr": "Function.InvokeWithErrorContext(()=>1,{1})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Text."
+ },
+ {
+  "id": "w021",
+  "expr": "Function.InvokeWithErrorContext(()=>1,[a=1])",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Text."
+ },
+ {
+  "id": "w022",
+  "expr": "Function.InvokeWithErrorContext(()=>1,true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value true to type Text."
+ },
+ {
+  "id": "w023",
+  "expr": "Function.InvokeWithErrorContext(()=>1,\"x\"&Text.Repeat(\"y\",300))",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "w024",
+  "expr": "Function.InvokeWithErrorContext(()=>1,error \"ec\")",
+  "answer": "ERR:Expression.Error: ec"
+ },
+ {
+  "id": "w025",
+  "expr": "Function.InvokeWithErrorContext(()=>1,\"ctx\")",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "w026",
+  "expr": "Function.InvokeWithErrorContext(()=>null,\"ctx\")",
+  "answer": "V:null"
+ },
+ {
+  "id": "w027",
+  "expr": "Function.InvokeWithErrorContext(()=>{1,2},\"ctx\")",
+  "answer": "V:list:[number:1,number:2]"
+ },
+ {
+  "id": "w028",
+  "expr": "Function.InvokeWithErrorContext(()=>[a=1],\"ctx\")",
+  "answer": "V:record:[\"a\"=number:1]"
+ },
+ {
+  "id": "w029",
+  "expr": "Function.InvokeWithErrorContext((x)=>x,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "w030",
+  "expr": "Function.InvokeWithErrorContext((x,y)=>1,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "w031",
+  "expr": "Function.InvokeWithErrorContext((optional x)=>1,\"ctx\")",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "w032",
+  "expr": "Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\")",
+  "answer": "ERR:Expression.Error: boom"
+ },
+ {
+  "id": "w033",
+  "expr": "Function.InvokeWithErrorContext(()=>error [Reason=\"R\",Message=\"M\",Detail=\"D\"],\"ctx\")",
+  "answer": "ERR:R: M"
+ },
+ {
+  "id": "w034",
+  "expr": "Function.InvokeWithErrorContext(5,\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Function."
+ },
+ {
+  "id": "w035",
+  "expr": "Function.InvokeWithErrorContext(null,\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Function."
+ },
+ {
+  "id": "w036",
+  "expr": "Function.InvokeWithErrorContext(\"f\",\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"f\" to type Function."
+ },
+ {
+  "id": "w037",
+  "expr": "Function.InvokeWithErrorContext({},\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Function."
+ },
+ {
+  "id": "w038",
+  "expr": "Function.InvokeWithErrorContext(List.Sum,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "w039",
+  "expr": "Function.InvokeWithErrorContext(Text.Upper,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "w040",
+  "expr": "Function.InvokeWithErrorContext(#table({\"a\"},{}),\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Table to type Function."
+ },
+ {
+  "id": "w041",
+  "expr": "Function.InvokeWithErrorContext(type function () as number,\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert Type to Function type."
+ },
+ {
+  "id": "w042",
+  "expr": "Function.InvokeWithErrorContext(()=>1)",
+  "answer": "ERR:Expression.Error: 1 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "w043",
+  "expr": "Function.InvokeWithErrorContext()",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "w044",
+  "expr": "Function.InvokeWithErrorContext(()=>1,\"c\",{})",
+  "answer": "ERR:Expression.Error: 3 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "w045",
+  "expr": "Function.InvokeWithErrorContext(()=>1,\"c\",1,2)",
+  "answer": "ERR:Expression.Error: 4 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "w046",
+  "expr": "Function.InvokeWithErrorContext((x)=>x+1,\"c\",{2})",
+  "answer": "ERR:Expression.Error: 3 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "w047",
+  "expr": "Function.InvokeWithErrorContext((x,y)=>x+y,\"c\",{2,3})",
+  "answer": "ERR:Expression.Error: 3 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "w048",
+  "expr": "Function.InvokeWithErrorContext(List.Sum,\"c\",{{1,2}})",
+  "answer": "ERR:Expression.Error: 3 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "w049",
+  "expr": "Function.InvokeWithErrorContext(()=>1,\"c\",null)",
+  "answer": "ERR:Expression.Error: 3 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "w050",
+  "expr": "try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\")",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"boom\",\"Detail\"=null,\"Message.Format\"=text:\"boom\",\"Message.Parameters\"=null,\"ErrorCode\"=null]]"
+ },
+ {
+  "id": "w051",
+  "expr": "try Function.InvokeWithErrorContext(()=>error [Reason=\"R\",Message=\"M\",Detail=\"D\"],\"ctx\")",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"R\",\"Message\"=text:\"M\",\"Detail\"=text:\"D\",\"Message.Format\"=null,\"Message.Parameters\"=null,\"ErrorCode\"=null]]"
+ },
+ {
+  "id": "w052",
+  "expr": "try Function.InvokeWithErrorContext(()=>error [Reason=\"R\",Message=\"M\",Detail=\"D\"],null)",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"We cannot convert the value null to type Text.\",\"Detail\"=record:[\"Value\"=null,\"Type\"=type],\"Message.Format\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"Message.Parameters\"=list:[text:\"null\",text:\"Text\"],\"ErrorCode\"=text:\"10277\"]]"
+ },
+ {
+  "id": "w053",
+  "expr": "try Function.InvokeWithErrorContext(()=>1/0,\"ctx\")",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=number:+Infinity]"
+ },
+ {
+  "id": "w054",
+  "expr": "try Function.InvokeWithErrorContext(()=>Number.From(\"x\"),\"ctx\")",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"DataFormat.Error\",\"Message\"=text:\"We couldn't convert to Number.\",\"Detail\"=text:\"x\",\"Message.Format\"=text:\"We couldn't convert to Number.\",\"Message.Parameters\"=null,\"ErrorCode\"=text:\"10041\"]]"
+ },
+ {
+  "id": "w055",
+  "expr": "try Function.InvokeWithErrorContext(()=>{1}{5},\"ctx\")",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"There weren't enough elements in the enumeration to complete the operation.\",\"Detail\"=list:[number:1],\"Message.Format\"=text:\"There weren't enough elements in the enumeration to complete the operation.\",\"Message.Parameters\"=null,\"ErrorCode\"=text:\"10063\"]]"
+ },
+ {
+  "id": "w056",
+  "expr": "try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\") otherwise \"fallback\"",
+  "answer": "V:text:\"fallback\""
+ },
+ {
+  "id": "w057",
+  "expr": "let r = try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\") in r[Error][Message]",
+  "answer": "V:text:\"boom\""
+ },
+ {
+  "id": "w058",
+  "expr": "let r = try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\") in r[Error][Reason]",
+  "answer": "V:text:\"Expression.Error\""
+ },
+ {
+  "id": "w059",
+  "expr": "let r = try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\") in r[Error][Detail]",
+  "answer": "V:null"
+ },
+ {
+  "id": "w060",
+  "expr": "let r = try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\") in Record.FieldNames(r[Error])",
+  "answer": "V:list:[text:\"Reason\",text:\"Message\",text:\"Detail\",text:\"Message.Format\",text:\"Message.Parameters\",text:\"ErrorCode\"]"
+ },
+ {
+  "id": "w061",
+  "expr": "let r = try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\") in Value.Metadata(r[Error])",
+  "answer": "V:record:[\"Microsoft.Data.Mashup.Error.Context\"=text:\"ctx\",\"Expression.Stack\"=list:[record:[\"Function\"=null,\"Location\"=record:[\"Section\"=text:\"Section1\",\"Start\"=record:[\"Row\"=number:582,\"Column\"=number:48],\"End\"=record:[\"Row\"=number:582,\"Column\"=number:60]]],record:[\"Function\"=null,\"Location\"=record:[\"Section\"=text:\"Section1\",\"Start\"=record:[\"Row\"=number:582,\"Column\"=number:12],\"End\"=record:[\"Row\"=number:582,\"Column\"=number:67]]]]]"
+ },
+ {
+  "id": "w062",
+  "expr": "let r = try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\") in Value.Type(r[Error])",
+  "answer": "V:type"
+ },
+ {
+  "id": "w063",
+  "expr": "let r = try (()=>error \"boom\")() in r[Error][Message]",
+  "answer": "V:text:\"boom\""
+ },
+ {
+  "id": "w064",
+  "expr": "let r = try (()=>error \"boom\")() in Record.FieldNames(r[Error])",
+  "answer": "V:list:[text:\"Reason\",text:\"Message\",text:\"Detail\",text:\"Message.Format\",text:\"Message.Parameters\",text:\"ErrorCode\"]"
+ },
+ {
+  "id": "w065",
+  "expr": "Function.InvokeWithErrorContext(()=>Function.InvokeWithErrorContext(()=>error \"in\",\"inner\"),\"outer\")",
+  "answer": "ERR:Expression.Error: in"
+ },
+ {
+  "id": "w066",
+  "expr": "try Function.InvokeWithErrorContext(()=>Function.InvokeWithErrorContext(()=>error \"in\",\"inner\"),\"outer\")",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"in\",\"Detail\"=null,\"Message.Format\"=text:\"in\",\"Message.Parameters\"=null,\"ErrorCode\"=null]]"
+ },
+ {
+  "id": "w067",
+  "expr": "Function.InvokeWithErrorContext(()=>#table({\"a\"},{{1}}),\"c\")",
+  "answer": "V:table:cols=[\"a\":\"any\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "w068",
+  "expr": "Value.Type(Function.InvokeWithErrorContext(()=>5,\"c\"))",
+  "answer": "V:type"
+ },
+ {
+  "id": "w069",
+  "expr": "Function.InvokeWithErrorContext(()=>5,\"c\") + 1",
+  "answer": "V:number:6"
+ },
+ {
+  "id": "w070",
+  "expr": "Function.InvokeWithErrorContext((x)=>x,\"c\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "w071",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"ctx\")",
+  "answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "w072",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),null)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "w073",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "w074",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"\")",
+  "answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "w075",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),{1})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Text."
+ },
+ {
+  "id": "w076",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),[a=1])",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Text."
+ },
+ {
+  "id": "w077",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value true to type Text."
+ },
+ {
+  "id": "w078",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),error \"ec\")",
+  "answer": "ERR:Expression.Error: ec"
+ },
+ {
+  "id": "w079",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"ctx\")",
+  "answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "w080",
+  "expr": "Table.WithErrorContext(#table({\"a\"},{}),\"ctx\")",
+  "answer": "V:table:cols=[\"a\":\"any\"];rows=[]"
+ },
+ {
+  "id": "w081",
+  "expr": "Table.WithErrorContext(#table({},{}),\"ctx\")",
+  "answer": "V:table:cols=[];rows=[]"
+ },
+ {
+  "id": "w082",
+  "expr": "Table.WithErrorContext(null,\"ctx\")",
+  "answer": "V:null"
+ },
+ {
+  "id": "w083",
+  "expr": "Table.WithErrorContext(5,\"ctx\")",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "w084",
+  "expr": "Table.WithErrorContext(\"s\",\"ctx\")",
+  "answer": "V:text:\"s\""
+ },
+ {
+  "id": "w085",
+  "expr": "Table.WithErrorContext({1,2},\"ctx\")",
+  "answer": "V:list:[number:1,number:2]"
+ },
+ {
+  "id": "w086",
+  "expr": "Table.WithErrorContext([a=1],\"ctx\")",
+  "answer": "V:record:[\"a\"=number:1]"
+ },
+ {
+  "id": "w087",
+  "expr": "Table.WithErrorContext((x)=>x,\"ctx\")",
+  "answer": "V:function"
+ },
+ {
+  "id": "w088",
+  "expr": "Table.WithErrorContext(error \"te\",\"ctx\")",
+  "answer": "ERR:Expression.Error: te"
+ },
+ {
+  "id": "w090",
+  "expr": "Table.WithErrorContext(Table.FromRecords({[a=1]}),\"ctx\")",
+  "answer": "V:table:cols=[\"a\":\"any\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "w091",
+  "expr": "Table.WithErrorContext(#table(type table [a=number], {}),\"ctx\")",
+  "answer": "V:table:cols=[\"a\":\"number\"];rows=[]"
+ },
+ {
+  "id": "w092",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}))",
+  "answer": "ERR:Expression.Error: 1 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "w093",
+  "expr": "Table.WithErrorContext()",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "w094",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"c\",\"d\")",
+  "answer": "ERR:Expression.Error: 3 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "w095",
+  "expr": "Value.Type(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"ctx\")) = Value.Type(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}))",
+  "answer": "V:false"
+ },
+ {
+  "id": "w096",
+  "expr": "Table.Schema(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"ctx\"))[Kind]",
+  "answer": "V:list:[text:\"number\",text:\"text\"]"
+ },
+ {
+  "id": "w097",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"ctx\") = #table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}})",
+  "answer": "V:true"
+ },
+ {
+  "id": "w098",
+  "expr": "Table.ToRows(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"ctx\"))",
+  "answer": "V:list:[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "w099",
+  "expr": "Table.Keys(Table.WithErrorContext(Table.AddKey(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),{\"a\"},true),\"ctx\"))",
+  "answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+ },
+ {
+  "id": "w101",
+  "expr": "let r = try Table.ToRows(Table.WithErrorContext(Table.AddColumn(#table({\"a\"},{{1}}),\"c\",each error \"ce\"),\"ctx\")) in r[Error][Message]",
+  "answer": "ERR:Expression.Error: The field 'Error' of the record wasn't found."
+ },
+ {
+  "id": "w102",
+  "expr": "let r = try Table.ToRows(Table.WithErrorContext(Table.AddColumn(#table({\"a\"},{{1}}),\"c\",each error \"ce\"),\"ctx\")) in Record.FieldNames(r[Error])",
+  "answer": "ERR:Expression.Error: The field 'Error' of the record wasn't found."
+ },
+ {
+  "id": "w103",
+  "expr": "let r = try Table.ToRows(Table.WithErrorContext(Table.AddColumn(#table({\"a\"},{{1}}),\"c\",each error \"ce\"),\"ctx\")) in r[Error][Detail]",
+  "answer": "ERR:Expression.Error: The field 'Error' of the record wasn't found."
+ },
+ {
+  "id": "w104",
+  "expr": "let r = try Table.ToRows(Table.AddColumn(#table({\"a\"},{{1}}),\"c\",each error \"ce\")) in r[Error][Detail]",
+  "answer": "ERR:Expression.Error: The field 'Error' of the record wasn't found."
+ },
+ {
+  "id": "w105",
+  "expr": "Table.ToRows(Table.WithErrorContext(Table.AddColumn(#table({\"a\"},{{1}}),\"c\",each [a]+1),\"ctx\"))",
+  "answer": "V:list:[list:[number:1,number:2]]"
+ },
+ {
+  "id": "w106",
+  "expr": "Table.Column(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"ctx\"),\"a\")",
+  "answer": "V:list:[number:1,number:2]"
+ },
+ {
+  "id": "w107",
+  "expr": "Table.SelectRows(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"ctx\"),each [a]>1)",
+  "answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "v001",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"kk\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'kk' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"kk\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v002",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"KK\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'KK' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"KK\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v003",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"Kk\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'Kk' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"Kk\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v005",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"kk \") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'kk ' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"kk \"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v007",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"x y\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'x y' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"x y\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v009",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable '' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v010",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"_\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable '_' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"_\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v011",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"#shared\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable '#shared' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"#shared\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v012",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"Table.RowCount\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'Table.RowCount' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"Table.RowCount\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v013",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"List.Sum\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'List.Sum' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"List.Sum\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v014",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"Text.From\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'Text.From' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"Text.From\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v015",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"Number.PI\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'Number.PI' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"Number.PI\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v016",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"Value.Type\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'Value.Type' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"Value.Type\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v017",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"Record\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'Record' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"Record\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v018",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"Source\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'Source' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"Source\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v019",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"Query1\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'Query1' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"Query1\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v020",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"Sheet1\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'Sheet1' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"Sheet1\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v022",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"Table1\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'Table1' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"Table1\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v023",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"section\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'section' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"section\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v024",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"1\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable '1' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"1\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v025",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"kk.x\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'kk.x' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"kk.x\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v026",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"Diagnostics.Trace\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'Diagnostics.Trace' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"Diagnostics.Trace\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v027",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"TraceLevel.Error\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'TraceLevel.Error' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"TraceLevel.Error\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v028",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"#date\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable '#date' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"#date\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v029",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"#table\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable '#table' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"#table\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v030",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"null\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'null' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"null\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v031",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"true\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'true' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"true\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v032",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"type\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'type' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"type\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v033",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"a\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'a' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"a\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v034",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"b\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'b' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"b\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v035",
+  "expr": "let kk = 5, #\"x y\" = 7, r = try Variable.Value(\"x\") in r",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'x' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"x\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v036",
+  "expr": "let kk = 5, #\"x y\" = 7, r = Variable.ValueOrDefault(\"kk\", \"dflt\") in r",
+  "answer": "V:text:\"dflt\""
+ },
+ {
+  "id": "v037",
+  "expr": "let kk = 5, #\"x y\" = 7, r = Variable.ValueOrDefault(\"KK\", \"dflt\") in r",
+  "answer": "V:text:\"dflt\""
+ },
+ {
+  "id": "v038",
+  "expr": "let kk = 5, #\"x y\" = 7, r = Variable.ValueOrDefault(\"Kk\", \"dflt\") in r",
+  "answer": "V:text:\"dflt\""
+ },
+ {
+  "id": "v040",
+  "expr": "let kk = 5, #\"x y\" = 7, r = Variable.ValueOrDefault(\"kk \", \"dflt\") in r",
+  "answer": "V:text:\"dflt\""
+ },
+ {
+  "id": "v042",
+  "expr": "let kk = 5, #\"x y\" = 7, r = Variable.ValueOrDefault(\"x y\", \"dflt\") in r",
+  "answer": "V:text:\"dflt\""
+ },
+ {
+  "id": "v044",
+  "expr": "let kk = 5, #\"x y\" = 7, r = Variable.ValueOrDefault(\"\", \"dflt\") in r",
+  "answer": "V:text:\"dflt\""
+ },
+ {
+  "id": "v045",
+  "expr": "let kk = 5, #\"x y\" = 7, r = Variable.ValueOrDefault(\"_\", \"dflt\") in r",
+  "answer": "V:text:\"dflt\""
+ },
+ {
+  "id": "v046",
+  "expr": "let kk = 5, #\"x y\" = 7, r = Variable.ValueOrDefault(\"#shared\", \"dflt\") in r",
+  "answer": "V:text:\"dflt\""
+ },
+ {
+  "id": "v047",
+  "expr": "let kk = 5, #\"x y\" = 7, r = Variable.ValueOrDefault(\"Table.RowCount\", \"dflt\") in r",
+  "answer": "V:text:\"dflt\""
+ },
+ {
+  "id": "v048",
+  "expr": "Variable.Value(\"kk\",1)",
+  "answer": "ERR:Expression.Error: 2 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "v049",
+  "expr": "Variable.Value()",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "v050",
+  "expr": "Variable.ValueOrDefault()",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "v051",
+  "expr": "Variable.ValueOrDefault(\"kk\",1,2)",
+  "answer": "ERR:Expression.Error: 3 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "v052",
+  "expr": "Variable.ValueOrDefault(\"kk\")",
+  "answer": "V:null"
+ },
+ {
+  "id": "v053",
+  "expr": "Variable.ValueOrDefault(null)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "v054",
+  "expr": "Variable.ValueOrDefault(null,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "v055",
+  "expr": "Variable.ValueOrDefault(1,2)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+ },
+ {
+  "id": "v056",
+  "expr": "Variable.ValueOrDefault(\"kk\",error \"d\")",
+  "answer": "ERR:Expression.Error: d"
+ },
+ {
+  "id": "v057",
+  "expr": "Variable.ValueOrDefault(\"kk\",null)",
+  "answer": "V:null"
+ },
+ {
+  "id": "v058",
+  "expr": "Variable.Value(error \"n\")",
+  "answer": "ERR:Expression.Error: n"
+ },
+ {
+  "id": "v059",
+  "expr": "Variable.ValueOrDefault(error \"n\",\"d\")",
+  "answer": "ERR:Expression.Error: n"
+ },
+ {
+  "id": "v060",
+  "expr": "let kk=5, r = Variable.ValueOrDefault(\"kk\",9) in r",
+  "answer": "V:number:9"
+ },
+ {
+  "id": "v061",
+  "expr": "let kk=5, f=()=>Variable.ValueOrDefault(\"kk\",9) in f()",
+  "answer": "V:number:9"
+ },
+ {
+  "id": "v062",
+  "expr": "let r = Variable.ValueOrDefault(\"zz\", {1,2}) in r",
+  "answer": "V:list:[number:1,number:2]"
+ },
+ {
+  "id": "v063",
+  "expr": "let r = Variable.ValueOrDefault(\"zz\", [a=1]) in r",
+  "answer": "V:record:[\"a\"=number:1]"
+ },
+ {
+  "id": "v064",
+  "expr": "let r = Variable.ValueOrDefault(\"zz\", () => 3) in r(1)",
+  "answer": "ERR:Expression.Error: 1 arguments were passed to a function which expects 0."
+ },
+ {
+  "id": "v065",
+  "expr": "let r = Variable.ValueOrDefault(\"zz\", #table({\"a\"},{{1}})) in r",
+  "answer": "V:table:cols=[\"a\":\"any\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "v066",
+  "expr": "Variable.ValueOrDefault(\"zz\", error \"dd\")",
+  "answer": "ERR:Expression.Error: dd"
+ },
+ {
+  "id": "v067",
+  "expr": "try Variable.ValueOrDefault(\"zz\", error \"dd\")",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"dd\",\"Detail\"=null,\"Message.Format\"=text:\"dd\",\"Message.Parameters\"=null,\"ErrorCode\"=null]]"
+ },
+ {
+  "id": "v068",
+  "expr": "let x = Variable.Value(\"zz\") in 1",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "v069",
+  "expr": "let x = Variable.ValueOrDefault(\"zz\",error \"q\") in 1",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "v071",
+  "expr": "List.Transform({1}, each try Variable.Value(\"_\"))",
+  "answer": "V:list:[record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable '_' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"_\"],\"ErrorCode\"=text:\"10418\"]]]"
+ },
+ {
+  "id": "v072",
+  "expr": "List.Transform({1}, each Variable.ValueOrDefault(\"_\", \"d\"))",
+  "answer": "V:list:[text:\"d\"]"
+ },
+ {
+  "id": "v073",
+  "expr": "(x)=>Variable.ValueOrDefault(\"x\",\"d\")",
+  "answer": "V:function"
+ },
+ {
+  "id": "v074",
+  "expr": "((x)=>Variable.ValueOrDefault(\"x\",\"d\"))(5)",
+  "answer": "V:text:\"d\""
+ },
+ {
+  "id": "v075",
+  "expr": "((x)=>try Variable.Value(\"x\"))(5)",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'x' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"x\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v077",
+  "expr": "try [a=1,b=Variable.Value(\"a\")][b]",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'a' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"a\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v078",
+  "expr": "[a=1,b=Variable.ValueOrDefault(\"a\",2)][b]",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "v079",
+  "expr": "try Variable.Value(\"kk\")",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'kk' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"kk\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v080",
+  "expr": "try Variable.Value(\"kk\") otherwise \"no\"",
+  "answer": "V:text:\"no\""
+ },
+ {
+  "id": "v081",
+  "expr": "try Variable.Value(\"kk\") otherwise 1",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "v082",
+  "expr": "Value.Type(Variable.ValueOrDefault(\"zz\", 5))",
+  "answer": "V:type"
+ },
+ {
+  "id": "v083",
+  "expr": "Variable.ValueOrDefault(\"zz\", 5) + 1",
+  "answer": "V:number:6"
+ },
+ {
+  "id": "v084",
+  "expr": "Variable.ValueOrDefault(\"zz\") = null",
+  "answer": "V:true"
+ },
+ {
+  "id": "v085",
+  "expr": "let r = try Variable.Value(\"kk\") in r[Error][Reason]",
+  "answer": "V:text:\"Expression.Error\""
+ },
+ {
+  "id": "v086",
+  "expr": "let r = try Variable.Value(\"kk\") in r[Error][Message]",
+  "answer": "V:text:\"The variable 'kk' could not be found.\""
+ },
+ {
+  "id": "v087",
+  "expr": "let r = try Variable.Value(\"kk\") in r[Error][Detail]",
+  "answer": "V:null"
+ },
+ {
+  "id": "v088",
+  "expr": "let r = try Variable.Value(\"kk\") in Record.FieldNames(r[Error])",
+  "answer": "V:list:[text:\"Reason\",text:\"Message\",text:\"Detail\",text:\"Message.Format\",text:\"Message.Parameters\",text:\"ErrorCode\"]"
+ },
+ {
+  "id": "v089",
+  "expr": "let r = try Variable.Value(\"zz\") in Value.Metadata(r[Error])",
+  "answer": "V:record:[\"Expression.Stack\"=list:[record:[\"Function\"=null,\"Location\"=record:[\"Section\"=text:\"Section1\",\"Start\"=record:[\"Row\"=number:42,\"Column\"=number:12],\"End\"=record:[\"Row\"=number:42,\"Column\"=number:32]]]]]"
+ },
+ {
+  "id": "v090",
+  "expr": "Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"kk\")",
+  "answer": "ERR:Expression.Error: The variable 'kk' could not be found."
+ },
+ {
+  "id": "v091",
+  "expr": "let kk = #table(type table [a=text],{{\"x\"}}) in Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"kk\")",
+  "answer": "ERR:Expression.Error: The variable 'kk' could not be found."
+ },
+ {
+  "id": "v092",
+  "expr": "Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"\")",
+  "answer": "ERR:Expression.Error: The variable '' could not be found."
+ },
+ {
+  "id": "v093",
+  "expr": "Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),null)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "v094",
+  "expr": "Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "v095",
+  "expr": "Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),{1})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Text."
+ },
+ {
+  "id": "v096",
+  "expr": "Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}))",
+  "answer": "ERR:Expression.Error: 1 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "v097",
+  "expr": "Table.FilterWithDataTable()",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "v098",
+  "expr": "Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"a\",\"b\")",
+  "answer": "ERR:Expression.Error: 3 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "v099",
+  "expr": "Table.FilterWithDataTable(null,\"kk\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Table."
+ },
+ {
+  "id": "v100",
+  "expr": "Table.FilterWithDataTable(5,\"kk\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Table."
+ },
+ {
+  "id": "v101",
+  "expr": "Table.FilterWithDataTable(\"s\",\"kk\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"s\" to type Table."
+ },
+ {
+  "id": "v102",
+  "expr": "Table.FilterWithDataTable({1},\"kk\")",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Table."
+ },
+ {
+  "id": "v103",
+  "expr": "Table.FilterWithDataTable([a=1],\"kk\")",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Table."
+ },
+ {
+  "id": "v104",
+  "expr": "Table.FilterWithDataTable(error \"te\",\"kk\")",
+  "answer": "ERR:Expression.Error: te"
+ },
+ {
+  "id": "v105",
+  "expr": "Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),error \"ne\")",
+  "answer": "ERR:Expression.Error: ne"
+ },
+ {
+  "id": "v106",
+  "expr": "Table.FilterWithDataTable(#table({\"a\"},{}),\"kk\")",
+  "answer": "ERR:Expression.Error: The variable 'kk' could not be found."
+ },
+ {
+  "id": "v107",
+  "expr": "Table.FilterWithDataTable(#table({},{}),\"kk\")",
+  "answer": "ERR:Expression.Error: The variable 'kk' could not be found."
+ },
+ {
+  "id": "v108",
+  "expr": "let kk = 5 in Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"kk\")",
+  "answer": "ERR:Expression.Error: The variable 'kk' could not be found."
+ },
+ {
+  "id": "v109",
+  "expr": "let kk = null in Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"kk\")",
+  "answer": "ERR:Expression.Error: The variable 'kk' could not be found."
+ },
+ {
+  "id": "v110",
+  "expr": "let kk = #table({\"a\"},{}) in Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"kk\")",
+  "answer": "ERR:Expression.Error: The variable 'kk' could not be found."
+ },
+ {
+  "id": "v111",
+  "expr": "try Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"kk\")",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The variable 'kk' could not be found.\",\"Detail\"=null,\"Message.Format\"=text:\"The variable '#{0}' could not be found.\",\"Message.Parameters\"=list:[text:\"kk\"],\"ErrorCode\"=text:\"10418\"]]"
+ },
+ {
+  "id": "v112",
+  "expr": "let r = try Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"kk\") in r[Error][Message]",
+  "answer": "V:text:\"The variable 'kk' could not be found.\""
+ },
+ {
+  "id": "v113",
+  "expr": "let r = try Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"kk\") in Record.FieldNames(r[Error])",
+  "answer": "V:list:[text:\"Reason\",text:\"Message\",text:\"Detail\",text:\"Message.Format\",text:\"Message.Parameters\",text:\"ErrorCode\"]"
+ },
+ {
+  "id": "v114",
+  "expr": "let r = try Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"kk\") in r[Error][Detail]",
+  "answer": "V:null"
+ },
+ {
+  "id": "v115",
+  "expr": "Table.RowCount(Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"kk\"))",
+  "answer": "ERR:Expression.Error: The variable 'kk' could not be found."
+ },
+ {
+  "id": "v116",
+  "expr": "let t = Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"kk\") in 1",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "v117",
+  "expr": "let t = Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"Table.RowCount\") in 1",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "v118",
+  "expr": "let t = Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"x y\") in 1",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "v119",
+  "expr": "let t = Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"#shared\") in 1",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "v120",
+  "expr": "Table.FilterWithDataTable(Table.AddColumn(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"c\",each error \"q\"),\"kk\")",
+  "answer": "ERR:Expression.Error: The variable 'kk' could not be found."
+ },
+ {
+  "id": "v121",
+  "expr": "Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"zzz\")",
+  "answer": "ERR:Expression.Error: The variable 'zzz' could not be found."
+ },
+ {
+  "id": "v122",
+  "expr": "Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"ZZZ\")",
+  "answer": "ERR:Expression.Error: The variable 'ZZZ' could not be found."
+ }
+]
