@@ -117,10 +117,11 @@ def is_refused(name: str) -> bool:
 def _refusal(name: str, reason: str):
     """A function that refuses every argument with an explicit ERR naming the reason (same wording as the clock refusals)."""
 
-    def invoke(*_args) -> V.MValue:
+    def invoke(_items: list) -> V.MValue:
         raise V.generic_error(f"The {name} ({reason}) is not supported by this engine yet.")
 
-    return V.Function((V.ParamSpec("value", None, True),), lambda bound: invoke(*bound))
+    # variadic: any number of arguments reaches the refusal (a 2+ argument call used to fail the arity check first)
+    return V.Function((V.ParamSpec("value", None, True),), invoke, variadic=True)
 
 
 REFUSED_GLOBALS: dict = {name: _refusal(name, REFUSAL_REASONS[category])

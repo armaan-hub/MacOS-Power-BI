@@ -1315,10 +1315,11 @@ def _clock_refusal(name: str):
 
         return _native((("fileTime", False),), invoke_fft)
 
-    def invoke(*_args: MValue) -> MValue:
+    def invoke(_items: list) -> MValue:
         raise _unsupported(f"{name} (depends on the clock or the machine's time zone)")
 
-    return V.Function((V.ParamSpec("value", None, True),), lambda bound: invoke(*bound))
+    # variadic: any number of arguments reaches the refusal (a 2+ argument call used to fail the arity check first)
+    return V.Function((V.ParamSpec("value", None, True),), invoke, variadic=True)
 
 
 _CLOCK_NAMES = (

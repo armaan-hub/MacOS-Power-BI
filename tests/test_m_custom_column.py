@@ -223,10 +223,35 @@ class MCustomColumnTests(unittest.TestCase):
                 {"op": "add_custom_column", "name": "C", "expression": "try [Amount] / 0 otherwise -1"},
             ])
         # An engine gap is not turned into a value by try/otherwise (it is refused before evaluation).
+        # Case 1 (the one that leaked): a name that IS bound but refused, with 2 arguments. Before the variadic fix the
+        # arity error was stored in every row; now it must be refused, not stored.
+        with self.assertRaises(TransformationError):
+            apply_transformations(candidate(), [
+                {"op": "add_custom_column", "name": "C", "expression": "Date.IsInNextNDays([Day], 5)"},
+            ])
+        # Case 2: an unbound name (no export in the engine at all): refused before evaluation.
         with self.assertRaises(TransformationError):
             apply_transformations(candidate(), [
                 {"op": "add_custom_column", "name": "C", "expression": "Salesforce.Data([Amount])"},
             ])
+        # Case 3: a refused bound name inside try/otherwise: must be refused, not stored as the otherwise value
+        # (false). Power BI gives real booleans here, so a stored false would be a guessed value.
+        with self.assertRaises(TransformationError):
+            apply_transformations(candidate(), [
+                {"op": "add_custom_column", "name": "C", "expression": "try Date.IsInNextNDays([Day], 5) otherwise false"},
+            ])
+        # Case 4: the refusal holds for 1, 2 and 5 arguments (the arity of the refused name is not the guard).
+        for formula in (
+            "Date.IsInNextNDays([Day])",
+            "Date.IsInNextNDays([Day], 5)",
+            "Date.IsInNextNDays([Day], 5, 6, 7, 8)",
+            "try Date.IsInNextNDays([Day]) otherwise false",
+            "try Date.IsInNextNDays([Day], 5, 6, 7, 8) otherwise false",
+        ):
+            with self.assertRaises(TransformationError, msg=formula):
+                apply_transformations(candidate(), [
+                    {"op": "add_custom_column", "name": "C", "expression": formula},
+                ])
 
     def test_app_parameter_inside_m_formula_is_refused(self) -> None:
         with self.assertRaises(TransformationError):

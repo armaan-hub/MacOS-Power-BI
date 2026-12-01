@@ -58,10 +58,52 @@ def test_sets_have_the_expected_size() -> None:
     assert len(REFUSED_OR_CLOCK) == 154
 
 
-@pytest.mark.parametrize("name", REFUSED_OR_CLOCK)
-def test_refused_or_clock_name_is_listed_unsupported(name: str) -> None:
+REFUSED_OR_CLOCK_LIBRARY = sorted(name for name in REFUSED_OR_CLOCK if name in PBI_LIBRARY_NAMES)
+# Refused or clock names that are NOT Power Query library names (MA3): they must not be offered at all.
+NOT_LIBRARY = sorted(name for name in REFUSED_OR_CLOCK if name not in PBI_LIBRARY_NAMES)
+
+
+def _entries(name: str) -> list:
+    return [e for e in complete_m(name, len(name), []) if e.get("label") == name]
+
+
+def test_non_library_refused_or_clock_count() -> None:
+    # Team-Thinker measured 44 such names in Power BI (DateTime/DateTimeZone/Time IsIn* and friends).
+    assert len(NOT_LIBRARY) == 44
+
+
+@pytest.mark.parametrize("name", NOT_LIBRARY)
+def test_non_library_refused_or_clock_name_is_not_offered(name: str) -> None:
+    # Not a Power Query function, so listing it would suggest that it exists: no entry at all.
+    assert _entries(name) == [], name
+
+
+@pytest.mark.parametrize("name", REFUSED_OR_CLOCK_LIBRARY)
+def test_refused_or_clock_library_name_is_listed_unsupported(name: str) -> None:
     assert name in GLOBALS  # bound, so the old code listed it as supported
     assert _entry(name)["supported"] is False
+
+
+@pytest.mark.parametrize("name", REFUSED_OR_CLOCK_LIBRARY)
+def test_unsupported_insert_text_ends_with_open_paren(name: str) -> None:
+    assert _entry(name)["insertText"].endswith("("), name
+
+
+def test_unsupported_prefix_matches_come_first_then_alphabetical() -> None:
+    # "Date.IsInNext": 3+ prefix hits among unsupported names, sorted alphabetically within the prefix group.
+    results = complete_m("Date.IsInNext", len("Date.IsInNext"), [])
+    unsupported = [e["label"] for e in results if e.get("supported") is False]
+    assert len(unsupported) >= 3
+    assert unsupported == sorted(unsupported)
+    assert "Date.IsInNextNDays" in unsupported
+    assert "Date.IsInNextDay" in unsupported
+
+
+def test_unsupported_contains_only_match_is_listed() -> None:
+    # "InCurrentDay" is inside "Date.IsInCurrentDay" but is not a prefix of it: the contains branch must list it.
+    results = complete_m("InCurrentDay", len("InCurrentDay"), [])
+    unsupported = [e["label"] for e in results if e.get("supported") is False]
+    assert unsupported == ["Date.IsInCurrentDay"]
 
 
 @pytest.mark.parametrize("name", OLD_CLOCK_LIBRARY_NAMES)

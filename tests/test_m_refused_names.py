@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import pytest
 
+from analytics_studio.file_import import ImportCandidate
 from analytics_studio.m_engine import evaluate_to_text
+from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.date_fns import _CLOCK_NAMES, CLOCK_GLOBALS
 from analytics_studio.m_engine.evaluator import root_env
 from analytics_studio.m_engine.refused_fns import REFUSAL_REASONS, REFUSED_GLOBALS, REFUSED_NAMES
@@ -112,3 +114,113 @@ def test_implement_names_stay_unbound(name: str) -> None:
     assert name not in REFUSED_NAMES
     assert name not in root_env().vars
     assert "matches no exports" in _text(name), name
+
+
+# ---- MA3: a refused name refuses for ANY number of arguments (the refusal is variadic) ----
+
+ARG_SHAPES = ("", "1", "1, 2", "1, 2, 3, 4, 5", "1, 2, 3, 4, 5, 6")
+# One sample per category, taken from the real sets (not a literal list of names).
+CATEGORY_SAMPLES = {
+    category: sorted(name for name, cat in REFUSED_NAMES.items() if cat == category)[0]
+    for category in EXPECTED_REASONS
+}
+CLOCK_SAMPLE = sorted(n for n in _CLOCK_NAMES if not n.endswith(".FromFileTime"))[0]
+ALL_SAMPLES = {**CATEGORY_SAMPLES, "clock": CLOCK_SAMPLE}
+# Two of the 33 old clock names (refused before MA1) with two arguments: their text must not change.
+OLD_CLOCK_TWO_ARG_SAMPLES = ("Date.IsInCurrentDay", "Time.IsInNextHour")
+
+
+def _refusal_text(name: str, reason: str) -> str:
+    return f"ERR:Expression.Error: The {name} ({reason}) is not supported by this engine yet."
+
+
+def _reason_of(category: str) -> str:
+    return CLOCK_PHRASE if category == "clock" else EXPECTED_REASONS[category]
+
+
+@pytest.mark.parametrize("category", sorted(ALL_SAMPLES))
+@pytest.mark.parametrize("args", ARG_SHAPES)
+def test_refused_sample_refuses_for_any_argument_count(category: str, args: str) -> None:
+    name = ALL_SAMPLES[category]
+    assert _text_with(name, args) == _refusal_text(name, _reason_of(category)), (name, args)
+
+
+@pytest.mark.parametrize("category", sorted(ALL_SAMPLES))
+@pytest.mark.parametrize("args", ARG_SHAPES)
+def test_refused_sample_through_let_bound_alias(category: str, args: str) -> None:
+    name = ALL_SAMPLES[category]
+    text = evaluate_to_text(f"let f = {name} in f({args})")
+    assert text == _refusal_text(name, _reason_of(category)), (name, args, text)
+
+
+@pytest.mark.parametrize("category", sorted(ALL_SAMPLES))
+def test_refused_sample_inside_try_is_counted_as_an_engine_gap(category: str) -> None:
+    # try ... otherwise catches the refusal (Power Query semantics), so the value is the otherwise value. The engine
+    # gap counter must still move, because the custom column path refuses on that count (see test_m_custom_column).
+    name = ALL_SAMPLES[category]
+    before = V.engine_gap_count()
+    assert evaluate_to_text(f"try {name}(1, 2, 3, 4, 5) otherwise 7") == "V:number:7"
+    assert V.engine_gap_count() > before
+
+
+@pytest.mark.parametrize("name", OLD_CLOCK_TWO_ARG_SAMPLES)
+def test_old_clock_name_two_argument_call_gives_the_clock_reason(name: str) -> None:
+    assert name in _CLOCK_NAMES and name not in CLOCK_N_NAMES
+    assert _text_with(name, "1, 2") == _refusal_text(name, CLOCK_PHRASE)
+
+
+@pytest.mark.parametrize("args, count", (("", 0), ("1, 2", 2), ("1, 2, 3, 4, 5", 5)))
+def test_from_file_time_keeps_its_fixed_arity_error(args: str, count: int) -> None:
+    # FromFileTime has ONE declared parameter (not variadic). Power BI's measured answer for 0 arguments is the arity
+    # error (tests/test_m_engine_binary_lines_225.py, batch36_12), so a count other than one keeps that error.
+    expected = f"ERR:Expression.Error: {count} arguments were passed to a function which expects 1."
+    assert _text_with("DateTime.FromFileTime", args) == expected
+    assert _text_with("DateTimeZone.FromFileTime", args) == expected
+    assert evaluate_to_text("DateTime.FromFileTime(null)") == "V:null"
+
+
+SCRIPT_HEADERS = ["Name", "Amount"]
+SCRIPT_ROWS = [{"Name": "Alpha", "Amount": 1}, {"Name": "beta", "Amount": 2}]
+SCRIPT_TYPES = {"Name": "text", "Amount": "whole_number"}
+
+
+def test_advanced_editor_script_with_five_argument_fuzzy_join_shows_the_refusal() -> None:
+    # The user's path: parse the Advanced Editor script, then apply the m_script step to the table.
+    from analytics_studio.power_query_m import parse_m_script
+    from analytics_studio.transformations import TransformationError, apply_transformations
+
+    script = "\n".join([
+        "let",
+        '    Source = #"Sales",',
+        '    Fuzzy = Table.FuzzyJoin(Source, Source, {"Name"}, {"Name"}, JoinKind.Inner, [Threshold = 0.5], 1)',
+        "in",
+        "    Fuzzy",
+    ])
+    steps = parse_m_script(script, "Sales", initial_column_types=SCRIPT_TYPES)
+    candidate = ImportCandidate("inline", list(SCRIPT_HEADERS), [dict(r) for r in SCRIPT_ROWS],
+                                {"source_id": "ma3-script"}, [])
+    with pytest.raises(TransformationError) as raised:
+        apply_transformations(candidate, steps)
+    assert str(raised.value) == (
+        "The Table.FuzzyJoin (Power BI's similarity score is not a published formula) is not supported by this engine yet.")
+
+
+def test_refused_functions_declare_variadic_optional_parameter() -> None:
+    # The declared signature (what Function metadata reads): one optional parameter, variadic so that any count reaches
+    # the refusal. A required parameter would make a zero-argument call an arity error again.
+    # DateTime.FromFileTime keeps its declared required fileTime parameter (Power BI's signature); its count rule is
+    # covered by test_datetime_from_file_time_refuses_for_any_count_but_null_stays_null.
+    for name in list(REFUSED_NAMES) + [n for n in _CLOCK_NAMES if not n.endswith(".FromFileTime")]:
+        fn = root_env().vars[name]
+        assert fn.variadic is True, name
+        assert len(fn.params) == 1 and fn.params[0].optional is True, name
+
+
+def test_fuzzy_join_five_argument_call_gives_the_refusal_text() -> None:
+    text = evaluate_to_text('Table.FuzzyJoin(1, 2, {"a"}, {"a"}, JoinKind.Inner)')
+    assert text == ("ERR:Expression.Error: The Table.FuzzyJoin (Power BI's similarity score is not a published formula) "
+                    "is not supported by this engine yet.")
+
+
+def _text_with(name: str, args: str) -> str:
+    return evaluate_to_text(f"{name}({args})")

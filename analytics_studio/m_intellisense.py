@@ -242,8 +242,9 @@ def complete_m(text: str, caret: int, columns: list[str]) -> list[dict[str, Any]
 
     # Functions: unsupported (in PBI_LIBRARY_NAMES and not in GLOBALS)
     fn_unsupported: list[tuple[int, str, dict[str, Any]]] = []
-    # Not in GLOBALS, or in GLOBALS but refused (refused_fns / date_fns clock names): both raise when called.
-    unsupported_names = {fn for fn in PBI_LIBRARY_NAMES if fn not in GLOBALS} | {fn for fn in GLOBALS if is_refused(fn)}
+    # Only real Power BI names: a refused or clock name that is not in PBI_LIBRARY_NAMES (44 such names) is not
+    # listed, because it is not a Power Query function and listing it would suggest that it exists.
+    unsupported_names = {fn for fn in PBI_LIBRARY_NAMES if fn not in GLOBALS or is_refused(fn)}
     for fn in unsupported_names:
         ff = fn.casefold()
         if ff.startswith(p_fold):
