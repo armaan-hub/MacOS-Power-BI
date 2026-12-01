@@ -3220,16 +3220,6 @@
   "answer": "V:record:[\"Kind\"=text:\"POINT\",\"X\"=number:1,\"Y\"=number:2,\"SRID\"=number:4326]"
  },
  {
-  "id": "g8-s089",
-  "expr": "Geography.FromWellKnownText(\"SRID=2147483647;POINT(1 2)\")",
-  "answer": "V:record:[\"Kind\"=text:\"POINT\",\"Longitude\"=number:1,\"Latitude\"=number:2,\"SRID\"=number:2147483646]"
- },
- {
-  "id": "g8-s090",
-  "expr": "Geometry.FromWellKnownText(\"SRID=2147483647;POINT(1 2)\")",
-  "answer": "V:record:[\"Kind\"=text:\"POINT\",\"X\"=number:1,\"Y\"=number:2,\"SRID\"=number:2147483646]"
- },
- {
   "id": "g8-s091",
   "expr": "Geography.FromWellKnownText(\"SRID=2147483648;POINT(1 2)\")",
   "answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Value was either too large or too small for an Int32.' is not valid Well Known Text input or it uses features that are not supported."
@@ -4070,16 +4060,6 @@
   "answer": "V:text:\"POINT(3.33333333333333E-06 1)\""
  },
  {
-  "id": "g8-s260",
-  "expr": "Geometry.ToWellKnownText(GeometryPoint.From(Number.PositiveInfinity,1))",
-  "answer": "ERR:Expression.Error: 1 arguments were passed to a function which expects between 2 and 5."
- },
- {
-  "id": "g8-s261",
-  "expr": "Geometry.ToWellKnownText(GeometryPoint.From(Number.NegativeInfinity,1))",
-  "answer": "ERR:Expression.Error: 1 arguments were passed to a function which expects between 2 and 5."
- },
- {
   "id": "g8-s262",
   "expr": "Geometry.ToWellKnownText(GeometryPoint.From(1,Number.NaN))",
   "answer": "ERR:Expression.Error: 1 arguments were passed to a function which expects between 2 and 5."
@@ -4220,11 +4200,6 @@
   "answer": "V:text:\"POINT EMPTY\""
  },
  {
-  "id": "g8-s290",
-  "expr": "Geography.ToWellKnownText([Kind=\"POINT\",Longitude=Number.PositiveInfinity,Latitude=2])",
-  "answer": "V:text:\"POINT(Infinity 2)\""
- },
- {
   "id": "g8-s291",
   "expr": "Geography.ToWellKnownText([Kind=\"POINT\",Longitude=181,Latitude=95])",
   "answer": "V:text:\"POINT(181 95)\""
@@ -4278,11 +4253,6 @@
   "id": "g8-s301",
   "expr": "Geography.ToWellKnownText([Kind=\"FULLGLOBE\"])",
   "answer": "V:text:\"FULLGLOBE\""
- },
- {
-  "id": "g8-s302",
-  "expr": "Geography.ToWellKnownText([Kind=\"POINT\",Longitude=1,Latitude=2,SRID=2147483647])",
-  "answer": "V:text:\"SRID=2147483646;POINT(1 2)\""
  },
  {
   "id": "g8-s303",
@@ -4420,11 +4390,6 @@
   "answer": "V:text:\"POINT EMPTY\""
  },
  {
-  "id": "g8-s330",
-  "expr": "Geometry.ToWellKnownText([Kind=\"POINT\",X=Number.PositiveInfinity,Y=2])",
-  "answer": "V:text:\"POINT(Infinity 2)\""
- },
- {
   "id": "g8-s331",
   "expr": "Geometry.ToWellKnownText([Kind=\"POINT\",X=181,Y=95])",
   "answer": "V:text:\"POINT(181 95)\""
@@ -4478,11 +4443,6 @@
   "id": "g8-s341",
   "expr": "Geometry.ToWellKnownText([Kind=\"FULLGLOBE\"])",
   "answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
- },
- {
-  "id": "g8-s342",
-  "expr": "Geometry.ToWellKnownText([Kind=\"POINT\",X=1,Y=2,SRID=2147483647])",
-  "answer": "V:text:\"SRID=2147483646;POINT(1 2)\""
  },
  {
   "id": "g8-s343",

@@ -19,6 +19,7 @@ Numbers: .NET "G15" text (15 significant digits, uppercase E, at least two expon
 """
 from __future__ import annotations
 
+import decimal
 import math
 import string
 
@@ -27,9 +28,15 @@ from .values import MError, MValue, ParamSpec
 
 DEFAULT_SRID = {"geography": 4326, "geometry": 0}
 
-WORD, EQUAL, NUMBER, SEMI, LPAREN, RPAREN, DOT, COMMA = 0, 1, 2, 3, 4, 5, 6, 7
-_TYPE_NAMES = {WORD: "Word", EQUAL: "Equal", NUMBER: "Number", SEMI: "Semicolon", LPAREN: "LeftParen",
-               RPAREN: "RightParen", DOT: "Dot", COMMA: "Comma"}
+WORD, EQUAL, NUMBER, SEMI, LPAREN, RPAREN, DOT, COMMA, WS = 0, 1, 2, 3, 4, 5, 6, 7, 8
+_TYPE_NAMES = {WORD: "Word", EQUAL: "Equals", NUMBER: "Number", SEMI: "Semicolon", LPAREN: "LeftParen",
+               RPAREN: "RightParen", DOT: "Dot", COMMA: "Comma", WS: "WHITESPACE"}
+NESTING_TEXT = "Invalid spatial data: only 28 levels of nesting are supported in collection types."
+MAX_NESTING = 28
+MAX_WRITE_LEVELS = 500  # writer guard: an engine limit, not a Power BI rule
+TOO_DEEP_TEXT = "Spatial values nested more than 500 levels are not supported by this engine yet."
+SRID_SEEN_TEXT = ("Cannot serialize a spatial object if different components of it reference different spatial "
+                  "reference identifiers. Seen: '{}'")
 _SINGLE = {"(": LPAREN, ")": RPAREN, ",": COMMA, ";": SEMI, "=": EQUAL, ".": DOT}
 _WS = " \t\r\n"
 _LETTERS = frozenset(string.ascii_letters)
@@ -65,7 +72,25 @@ def _g15(x: float) -> str:
         return "Infinity" if x > 0 else "-Infinity"
     if x == 0:
         return "0"
-    return ("%.15g" % x).replace("e", "E")
+    # the exact binary value rounded to 15 significant digits; an exact tie rounds away from zero (.NET), where
+    # Python's %.15g would round half to even (Power BI answers: 774907725243646.5 gives ...647)
+    with decimal.localcontext() as ctx:
+        ctx.prec = 15
+        ctx.rounding = decimal.ROUND_HALF_UP
+        rounded = +decimal.Decimal(x)
+    sign, digits, exp = rounded.as_tuple()
+    text = "".join(str(d) for d in digits).rstrip("0") or "0"
+    exponent = len(digits) - 1 + exp  # decimal exponent of the leading digit
+    prefix = "-" if sign else ""
+    if exponent < -4 or exponent >= 15:
+        frac = text[1:]
+        body = text[0] + ("." + frac if frac else "")
+        return f"{prefix}{body}E{'-' if exponent < 0 else '+'}{abs(exponent):02d}"
+    if exponent >= 0:
+        whole = text[:exponent + 1].ljust(exponent + 1, "0")
+        frac = text[exponent + 1:]
+        return prefix + whole + ("." + frac if frac else "")
+    return prefix + "0." + "0" * (-exponent - 1) + text
 
 
 # ---- reading ----------------------------------------------------------------
@@ -89,12 +114,14 @@ class _Lexer:
         self.pos = 0
         self.buf: list = []
 
-    def scan(self, int_only: bool = False):
+    def scan(self):
         text, n = self.text, len(self.text)
+        start = self.pos
         while self.pos < n and text[self.pos] in _WS:
             self.pos += 1
         if self.pos >= n:
-            return None
+            # end of text after whitespace: the whitespace run is the token that was found (Power BI answers)
+            return _Tok(WS, text[start:self.pos]) if self.pos > start else None
         c = text[self.pos]
         if c in _SINGLE:
             self.pos += 1
@@ -105,35 +132,30 @@ class _Lexer:
                 self.pos += 1
             return _Tok(WORD, text[start:self.pos])
         if c in _DIGITS or c in "+-":
-            return self._number(int_only)
+            return self._number()
         raise _WktError(f"Unexpected character '{c}' found in text.")
 
-    def _number(self, int_only: bool) -> _Tok:
+    def _number(self) -> _Tok:
+        """A greedy run of digits, e, E, + and - (no dot: a dot is a separate token, see _Parser.joined).
+        Power BI answers: "1e", "1-2" and "1e5e5" are one number token that fails as a number."""
         text, n = self.text, len(self.text)
         start = self.pos
         if text[self.pos] in "+-":
             self.pos += 1
-        while self.pos < n and text[self.pos] in _DIGITS:
+        while self.pos < n and (text[self.pos] in _DIGITS or text[self.pos] in "eE+-"):
             self.pos += 1
-        if not int_only:
-            dot_seen = False
-            while self.pos < n:
-                c = text[self.pos]
-                if c in _DIGITS or c in "eE+-":
-                    self.pos += 1
-                elif c == "." and not dot_seen and self.pos + 1 < n and text[self.pos + 1] in _DIGITS:
-                    dot_seen = True
-                    self.pos += 1
-                else:
-                    break
         return _Tok(NUMBER, text[start:self.pos])
 
 
-def _float(tok: _Tok) -> float:
+def _float(text: str) -> float:
+    """Double.Parse of a number token; a finite text that overflows is an error (not Infinity)."""
     try:
-        return float(tok.text)
+        value = float(text)
     except ValueError:
         raise _WktError("Input string was not in a correct format.")
+    if math.isinf(value):
+        raise _WktError("Value was either too large or too small for a Double.")
+    return value
 
 
 class _Parser:
@@ -143,8 +165,8 @@ class _Parser:
         self.last = None
         self.xname, self.yname = ("Longitude", "Latitude") if geog else ("X", "Y")
 
-    def take(self, int_only: bool = False):
-        tok = self.lx.buf.pop() if self.lx.buf else self.lx.scan(int_only)
+    def take(self):
+        tok = self.lx.buf.pop() if self.lx.buf else self.lx.scan()
         if tok is not None:
             self.last = tok
         return tok
@@ -169,14 +191,24 @@ class _Parser:
             self.fail(kind, tok)
         return tok
 
+    def joined(self, tok) -> str:
+        """A coordinate: Number ["." Number], the dot may have whitespace on either side (Power BI answers).
+        The text is the two tokens joined, so ``1e5 .5`` reads as ``1e5.5`` and fails as a number."""
+        text = tok.text
+        nxt = self.peek()
+        if nxt is not None and nxt.kind == DOT:
+            self.take()
+            text += "." + self.expect(NUMBER).text
+        return text
+
     def num(self) -> float:
-        return _float(self.expect(NUMBER))
+        return _float(self.joined(self.expect(NUMBER)))
 
     def coord(self):
         tok = self.take()
         if tok is not None and tok.kind == WORD and tok.text.upper() == "NULL":
             return None
-        return _float(self.want(NUMBER, tok))
+        return _float(self.joined(self.want(NUMBER, tok)))
 
     def coords(self) -> list:
         vals = [self.num(), self.num()]
@@ -210,6 +242,7 @@ class _Parser:
         tok = self.peek()
         if tok is not None and tok.kind == WORD and tok.text.upper() == "EMPTY":
             self.take()
+            self.lookahead()  # eager read of the next token, as after a tagged-text word
             return True
         return False
 
@@ -252,7 +285,23 @@ class _Parser:
             raise _WktError(LINE_TEXT)
         return pts
 
-    def geometry(self, word: _Tok, in_collection: bool) -> dict:
+    def check_depth(self, depth: int) -> None:
+        """Nesting limit (Power BI answers): a geometry node deeper than 28 levels is an error. Polygon rings and
+        line points do not count; the members of a MULTI* count as one more level."""
+        if depth > MAX_NESTING:
+            raise _WktError(NESTING_TEXT)
+
+    def lookahead(self) -> None:
+        """The eager read after a tagged-text word or EMPTY: one token, but not across whitespace (Power BI answers:
+        "POINT EMPTY #(00e9)" is the empty point, "POINT EMPTY#(0001)" is an error)."""
+        lx = self.lx
+        if not lx.buf and lx.pos < len(lx.text) and lx.text[lx.pos] in _WS:
+            return
+        self.peek()
+
+    def geometry(self, word: _Tok, in_collection: bool, depth: int = 1) -> dict:
+        self.check_depth(depth)
+        self.lookahead()  # a tagged-text word is followed by an eager read of the next token
         w = word.text.upper()
         if w == "POINT":
             if self.is_empty():
@@ -271,13 +320,13 @@ class _Parser:
             self.expect(LPAREN)
             return {"Kind": "POLYGON", "Rings": self.rings_after_lparen()}
         if w == "MULTIPOINT":
-            return {"Kind": "MULTIPOINT", "Components": self.multipoint_members()}
+            return {"Kind": "MULTIPOINT", "Components": self.multipoint_members(depth)}
         if w == "MULTILINESTRING":
-            return {"Kind": "MULTILINESTRING", "Components": self.multiline_members()}
+            return {"Kind": "MULTILINESTRING", "Components": self.multiline_members(depth)}
         if w == "MULTIPOLYGON":
-            return {"Kind": "MULTIPOLYGON", "Components": self.multipolygon_members()}
+            return {"Kind": "MULTIPOLYGON", "Components": self.multipolygon_members(depth)}
         if w == "GEOMETRYCOLLECTION":
-            return {"Kind": "GEOMETRYCOLLECTION", "Components": self.collection_members()}
+            return {"Kind": "GEOMETRYCOLLECTION", "Components": self.collection_members(depth)}
         if w == "FULLGLOBE" and self.geog:
             if in_collection:
                 raise _WktError(FULLGLOBE_COLLECTION_TEXT)
@@ -298,11 +347,12 @@ class _Parser:
             self.want(RPAREN, tok)
             return items
 
-    def multipoint_members(self) -> list:
+    def multipoint_members(self, depth: int) -> list:
         if self.is_empty():
             return []
 
         def one() -> dict:
+            self.check_depth(depth + 1)
             if self.is_empty():
                 return self.nan_point()
             self.expect(LPAREN)
@@ -311,42 +361,40 @@ class _Parser:
             return rec
         return self.members(one)
 
-    def multiline_members(self) -> list:
+    def multiline_members(self, depth: int) -> list:
         if self.is_empty():
             return []
 
         def one() -> dict:
+            self.check_depth(depth + 1)
             if self.is_empty():
                 return {"Kind": "LINESTRING", "Points": []}
             return {"Kind": "LINESTRING", "Points": self.linestring_points()}
         return self.members(one)
 
-    def multipolygon_members(self) -> list:
+    def multipolygon_members(self, depth: int) -> list:
         if self.is_empty():
             return []
 
         def one() -> dict:
+            self.check_depth(depth + 1)
             if self.is_empty():
                 return {"Kind": "POLYGON", "Rings": []}
             self.expect(LPAREN)
             return {"Kind": "POLYGON", "Rings": self.rings_after_lparen()}
         return self.members(one)
 
-    def collection_members(self) -> list:
+    def collection_members(self, depth: int) -> list:
         if self.is_empty():
             return []
 
         def one() -> dict:
             tok = self.take()
             if tok is None or tok.kind != WORD:
-                self.fail(WORD, tok)
-            return self.geometry(tok, True)
+                # a collection member is read as tagged text: any other token is reported by its own text
+                raise _WktError(f'Unknown Tagged Text "{"" if tok is None else tok.text}".')
+            return self.geometry(tok, True, depth + 1)
         return self.members(one)
-
-
-def _srid_quirk(srid: int) -> int:
-    """Measured in the saved answers: SRID 2147483647 reads and writes as 2147483646 (cause not known)."""
-    return srid - 1 if srid == INT32_MAX else srid
 
 
 def _propagate_srid(node, srid: float) -> None:
@@ -368,17 +416,22 @@ def _to_value(node):
     return V.Number(float(node))
 
 
+def _top(tok):
+    """A whitespace run where the top-level word belongs is reported as empty text (Power BI answers)."""
+    return None if tok is None or tok.kind == WS else tok
+
+
 def parse_wkt(text: str, geog: bool) -> MValue:
     """Geography.FromWellKnownText / Geometry.FromWellKnownText (brief R2, R11-R13)."""
     parser = _Parser(text, geog)
     try:
         srid = None
-        tok = parser.take()
+        tok = _top(parser.take())
         if tok is None:
             raise _WktError('Unknown Tagged Text "".')
         if tok.kind == WORD and tok.text.upper() == "SRID":
             parser.expect(EQUAL)
-            number = parser.take(int_only=True)
+            number = parser.take()
             if number is None or number.kind != NUMBER:
                 parser.fail(NUMBER, number)
             try:
@@ -387,13 +440,14 @@ def parse_wkt(text: str, geog: bool) -> MValue:
                 raise _WktError("Input string was not in a correct format.")
             if not INT32_MIN <= srid <= INT32_MAX:
                 raise _WktError("Value was either too large or too small for an Int32.")
-            srid = _srid_quirk(srid)
             parser.expect(SEMI)
-            tok = parser.take()
+            tok = _top(parser.take())
             if tok is None:
                 raise _WktError('Unknown Tagged Text "".')
             if tok.kind != WORD:
                 raise _WktError(f'Unknown Tagged Text "{tok.text}".')
+        if tok.kind != WORD:
+            raise _WktError(f'Unknown Tagged Text "{tok.text}".')
         rec = parser.geometry(tok, False)
     except _WktError as exc:
         inner = str(exc)
@@ -440,18 +494,21 @@ class _Writer:
             raise self.bad()
         return value.value
 
-    def kind(self, rec: V.Record) -> str:
+    def kind(self, rec: V.Record, named: bool = False) -> str:
+        """The Kind of a record. Only the top record and collection members name an unknown kind (named=True);
+        elsewhere an unknown kind is the generic BADREC (Power BI answers)."""
         raw = rec.get("Kind")
         if not isinstance(raw, V.Text):
             raise self.bad()
-        key = raw.value.upper()
+        key = _invariant_upper(raw.value)
         valid = {"POINT", "LINESTRING", "POLYGON", "MULTIPOINT", "MULTILINESTRING", "MULTIPOLYGON",
                  "GEOMETRYCOLLECTION"} | ({"FULLGLOBE"} if self.geog else set())
         if key in valid:
             return key
-        if key == "FULLGLOBE":
+        if key == "FULLGLOBE" or not named:
             raise self.bad()
-        raise MError("DataFormat.Error", KIND_TEXT.format(raw.value), detail=self.top, fmt=KIND_TEXT.format(raw.value))
+        message = KIND_TEXT.format(key)
+        raise MError("DataFormat.Error", message, detail=self.top, fmt=message)
 
     def structure(self, rec: V.Record, name: str) -> V.List:
         """The structure field (Points, Rings, Components): missing or not a list is an error before any shape check."""
@@ -468,19 +525,32 @@ class _Writer:
     def srid_ok(self, rec: V.Record) -> None:
         self.number(rec, "SRID", True)
 
-    def first_srid(self, rec: V.Record):
-        """The SRID the writer prints: the first record in pre-order (top, then Points/Rings/Components) that has one."""
+    def empty_structure(self, rec: V.Record) -> bool:
+        """True when the record has a Points, Rings or Components list and that list is empty."""
+        for name in ("Points", "Rings", "Components"):
+            if rec.has(name) and isinstance(rec.get(name), V.List) and not rec.get(name).items:
+                return True
+        return False
+
+    def collect_srids(self, rec: V.Record, depth: int, out: list) -> None:
+        """Every record's SRID in pre-order (the record, then its Points/Rings/Components), each converted to Int32
+        (Power BI answers). The top record gives its own conversion error; a nested non-number is BADREC."""
+        if depth > MAX_WRITE_LEVELS:
+            raise MError("Expression.Error", TOO_DEEP_TEXT)
         if rec.has("SRID"):
-            return rec.get("SRID")
+            value = rec.get("SRID")
+            if isinstance(value, V.Number):
+                out.append(V.to_int32(value))
+            elif depth == 1 and self.empty_structure(rec):
+                out.append(V.to_int32(value))  # raises the Number conversion error (Power BI answers)
+            else:
+                raise self.bad()
         for name in ("Points", "Rings", "Components"):
             if rec.has(name) and isinstance(rec.get(name), V.List):
                 for item in rec.get(name).items:
                     item = V.force(item)
                     if isinstance(item, V.Record):
-                        found = self.first_srid(item)
-                        if found is not None:
-                            return found
-        return None
+                        self.collect_srids(item, depth + 1, out)
 
     def point(self, rec: V.Record) -> tuple:
         """(x, y, z, m) of a POINT record; z and m are None when absent."""
@@ -509,9 +579,12 @@ class _Writer:
                 raise self.bad()
         return pts
 
-    def geometry(self, rec: V.Record) -> str:
-        """Full text of a geometry record, including its type word (POINT EMPTY, LINESTRING(...), ...)."""
-        kind = self.kind(rec)
+    def geometry(self, rec: V.Record, depth: int = 1, named: bool = False) -> str:
+        """Full text of a geometry record, including its type word (POINT EMPTY, LINESTRING(...), ...).
+        An empty Points/Rings/Components list writes "<KIND> EMPTY" whatever the other fields (Power BI answers)."""
+        if depth > MAX_WRITE_LEVELS:
+            raise MError("Expression.Error", TOO_DEEP_TEXT)
+        kind = self.kind(rec, named)
         if kind == "POINT":
             x, y, _, _ = self.point(rec)
             if math.isnan(x) and math.isnan(y):
@@ -521,7 +594,8 @@ class _Writer:
             self.check_fields(rec, {"Kind", "SRID"})
             self.srid_ok(rec)
             return "FULLGLOBE"
-        self.structure(rec, next(iter(_FIELD_OF[kind])))
+        if not self.structure(rec, next(iter(_FIELD_OF[kind]))).items:
+            return kind + " EMPTY"
         self.check_fields(rec, {"Kind", "SRID"} | _FIELD_OF[kind])
         self.srid_ok(rec)
         if kind == "LINESTRING":
@@ -571,9 +645,7 @@ class _Writer:
         # GEOMETRYCOLLECTION
         texts = []
         for c in comps:
-            if self.kind(c) == "FULLGLOBE":
-                raise self.bad()
-            texts.append(self.geometry(c))
+            texts.append(self.geometry(c, depth + 1, True))
         if not comps:
             return "GEOMETRYCOLLECTION EMPTY"
         return "GEOMETRYCOLLECTION(" + ", ".join(texts) + ")"
@@ -589,8 +661,10 @@ class _Writer:
             if len(pts) < 4:
                 raise self.bad()
             first, last = pts[0], pts[-1]
-            if (self.number(first, self.xname, False), self.number(first, self.yname, False)) != \
-                    (self.number(last, self.xname, False), self.number(last, self.yname, False)):
+            corners = [self.number(p, name, False) for p in (first, last) for name in (self.xname, self.yname)]
+            if any(math.isnan(v) for v in corners):
+                raise self.bad()  # a NaN endpoint is BADREC (Power BI answers); z, m and nested SRID are ignored
+            if (corners[0], corners[1]) != (corners[2], corners[3]):
                 raise self.bad()
             out.append(pts)
         return out
@@ -602,27 +676,58 @@ _FIELD_OF = {
 }
 
 
+_NO_SIMPLE_UPPER = frozenset("ſı")  # long s and dotless i: no ASCII S / I in the message token
+
+
+def _invariant_upper(text: str) -> str:
+    """Per-character simple upper-casing (Power BI answers): a character whose upper case is more than one
+    character (sharp s) stays, and so do long s and dotless i."""
+    out = []
+    for ch in text:
+        up = ch.upper()
+        out.append(up if len(up) == 1 and ch not in _NO_SIMPLE_UPPER else ch)
+    return "".join(out)
+
+
 def to_wkt(top: V.Record, geog: bool, omit_srid: bool) -> str:
-    """Geography.ToWellKnownText / Geometry.ToWellKnownText (brief R6-R8)."""
+    """Geography.ToWellKnownText / Geometry.ToWellKnownText (brief R6-R8, SF3b items 11-14)."""
     writer = _Writer(top, geog)
-    body = writer.geometry(top)
-    srid = writer.first_srid(top)
-    if srid is not None and not omit_srid:
-        if not isinstance(srid, V.Number):
-            raise writer.bad()
-        return f"SRID={_srid_quirk(V.to_int32(srid))};" + body
+    seen: list = []
+    writer.collect_srids(top, 1, seen)  # every SRID is converted, also with omitSRID true
+    distinct = list(dict.fromkeys(seen))
+    if len(distinct) > 1:
+        message = SRID_SEEN_TEXT.format(", ".join(str(value) for value in distinct))
+        raise MError("DataFormat.Error", message, detail=top, fmt=message)
+    body = writer.geometry(top, 1, True)
+    if distinct and not omit_srid:
+        return f"SRID={distinct[0]};" + body
     return body
 
 
 # ---- library functions ------------------------------------------------------
 
 def _native(params: tuple, fn, return_type=None):
+    """A library function. Variadic, so that every argument is forced before the arity and type checks: an error
+    value in any argument (even beyond the allowed count) raises first (Power BI answers)."""
     specs = tuple(ParamSpec(name, type_, optional) for name, type_, optional in params)
+    required = sum(1 for spec in specs if not spec.optional)
 
-    def invoke(bound: list) -> MValue:
-        return fn(*[V.force(item) for item in bound])
+    def invoke(items: list) -> MValue:
+        forced = [V.force(item) for item in items]
+        if len(forced) < required or len(forced) > len(specs):
+            expects = str(len(specs)) if required == len(specs) else f"between {required} and {len(specs)}"
+            raise MError("Expression.Error",
+                         f"{len(forced)} arguments were passed to a function which expects {expects}.")
+        bound: list = []
+        for index, spec in enumerate(specs):
+            if index < len(forced):
+                bound.append(V.check_type(forced[index], spec.type_) if spec.type_ is not None else forced[index])
+            else:
+                bound.append(V.Null())
+        result = fn(*bound)
+        return V.check_type(result, return_type) if return_type is not None else result
 
-    return V.Function(specs, invoke, return_type=return_type)
+    return V.Function(specs, invoke, return_type=return_type, variadic=True)
 
 
 def _num_nullable() -> V.TypeValue:

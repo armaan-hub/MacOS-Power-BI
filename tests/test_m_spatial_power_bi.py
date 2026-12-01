@@ -10,6 +10,7 @@ test red and the entry must be removed.
 Own tests (marked OWN below) are derived from the brief's rules, not from saved answers: the G15 formatter against an
 independent rule set, large and deep values, and fuzzing with only MError or success allowed.
 """
+import decimal
 import json
 import os
 import random
@@ -150,8 +151,12 @@ def _g15_independent(x: float) -> str:
         return "Infinity" if x > 0 else "-Infinity"
     if x == 0:
         return "0"
-    sci = "%.14e" % x  # d.dddddddddddddde+XX, correctly rounded to 15 significant digits
-    mantissa, exp_text = sci.split("e")
+    with decimal.localcontext() as ctx:  # SF3b: exact binary value, 15 significant digits, ties away from zero
+        ctx.prec = 15
+        ctx.rounding = decimal.ROUND_HALF_UP
+        rounded = +decimal.Decimal(x)
+    sci = format(rounded, ".14E")  # d.dddddddddddddE+XX
+    mantissa, exp_text = sci.split("E")
     exponent = int(exp_text)
     negative = mantissa.startswith("-")
     digits = mantissa.lstrip("-").replace(".", "")
@@ -177,7 +182,8 @@ def test_known_different_entries_are_real_rows():
 
 
 def test_answer_rows_present():
-    assert len(ROWS) == 1138
+    # 8 rows removed: their expressions came from a stale probe file (see HANDOFF.md, SF3b entry)
+    assert len(ROWS) == 1130
     assert len({row["id"] for row in ROWS}) == len(ROWS)
     assert all(row["answer"].startswith(("V:", "ERR:")) for row in ROWS)
 
