@@ -1,0 +1,772 @@
+[
+ {
+  "id": "a01",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=\"y\"]}",
+  "answer": "V:record:[\"a\"=number:2,\"b\"=text:\"y\"]"
+ },
+ {
+  "id": "a02",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=\"x\"]}",
+  "answer": "ERR:Expression.Error: The key matched more than one row in the table."
+ },
+ {
+  "id": "a03",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=\"z\"]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a04",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=\"z\"]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a05",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=\"x\"]}?",
+  "answer": "ERR:Expression.Error: The key matched more than one row in the table."
+ },
+ {
+  "id": "a06",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=\"y\"]}?",
+  "answer": "V:record:[\"a\"=number:2,\"b\"=text:\"y\"]"
+ },
+ {
+  "id": "a07",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=1,b=\"x\"]}",
+  "answer": "V:record:[\"a\"=number:1,\"b\"=text:\"x\"]"
+ },
+ {
+  "id": "a08",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=1,b=\"y\"]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a09",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=1,b=\"y\"]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a10",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=\"x\",a=3]}",
+  "answer": "V:record:[\"a\"=number:3,\"b\"=text:\"x\"]"
+ },
+ {
+  "id": "a11",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=3]}[b]",
+  "answer": "V:text:\"x\""
+ },
+ {
+  "id": "a12",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=1.0]}",
+  "answer": "V:record:[\"a\"=number:1,\"b\"=text:\"x\"]"
+ },
+ {
+  "id": "a13",
+  "expr": "let T=#table({\"a\"},{{1.5},{2},{2.0}}) in T{[a=1.5]}",
+  "answer": "V:record:[\"a\"=number:1.5]"
+ },
+ {
+  "id": "a14",
+  "expr": "let T=#table({\"a\"},{{1.5},{2}}) in T{[a=2]}",
+  "answer": "V:record:[\"a\"=number:2]"
+ },
+ {
+  "id": "a15",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=\"1\"]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a16",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=1]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a17",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=\"1\"]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a18",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=\"X\"]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a19",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=\"x \"]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a20",
+  "expr": "let T=#table({\"b\"},{{\"x\"},{\" x\"},{\"x \"}}) in T{[b=\"x\"]}",
+  "answer": "V:record:[\"b\"=text:\"x\"]"
+ },
+ {
+  "id": "a21",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[zz=1]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a22",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[zz=1]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a23",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=1,zz=1]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a24",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=1,zz=1]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a25",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[]}",
+  "answer": "ERR:Expression.Error: The key matched more than one row in the table."
+ },
+ {
+  "id": "a26",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[]}?",
+  "answer": "ERR:Expression.Error: The key matched more than one row in the table."
+ },
+ {
+  "id": "a27",
+  "expr": "let T=#table({\"a\"},{{1}}) in T{[]}",
+  "answer": "V:record:[\"a\"=number:1]"
+ },
+ {
+  "id": "a28",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in Table.FirstN(T,0){[a=1]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a29",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in Table.FirstN(T,0){[a=1]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a30",
+  "expr": "let T=#table({\"a\"},{}) in T{[]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a31",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{1,\"x\"},{2,\"y\"}}) in T{[a=1]}",
+  "answer": "ERR:Expression.Error: The key matched more than one row in the table."
+ },
+ {
+  "id": "a32",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{1,\"x\"},{2,\"y\"}}) in T{[a=1]}?",
+  "answer": "ERR:Expression.Error: The key matched more than one row in the table."
+ },
+ {
+  "id": "a33",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{1,\"y\"},{2,\"y\"}}) in T{[a=2]}",
+  "answer": "V:record:[\"a\"=number:2,\"b\"=text:\"y\"]"
+ },
+ {
+  "id": "a34",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{null,\"y\"},{null,\"z\"}}) in T{[a=null]}",
+  "answer": "ERR:Expression.Error: The key matched more than one row in the table."
+ },
+ {
+  "id": "a35",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{null,\"y\"}}) in T{[a=null]}",
+  "answer": "V:record:[\"a\"=null,\"b\"=text:\"y\"]"
+ },
+ {
+  "id": "a36",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{null,\"y\"}}) in T{[a=null]}[b]",
+  "answer": "V:text:\"y\""
+ },
+ {
+  "id": "a37",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=null]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a38",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=null]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a39",
+  "expr": "let T=#table({\"c\"},{{true},{false}}) in T{[c=true]}",
+  "answer": "V:record:[\"c\"=true]"
+ },
+ {
+  "id": "a40",
+  "expr": "let T=#table({\"c\"},{{true},{false}}) in T{[c=1]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a41",
+  "expr": "let T=#table({\"d\"},{{#date(2020,1,1)},{#date(2021,2,2)}}) in T{[d=#date(2021,2,2)]}",
+  "answer": "V:record:[\"d\"=date:2021-02-02]"
+ },
+ {
+  "id": "a42",
+  "expr": "let T=#table({\"d\"},{{#date(2020,1,1)},{#date(2021,2,2)}}) in T{[d=#datetime(2021,2,2,0,0,0)]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a43",
+  "expr": "let T=#table({\"d\"},{{#datetime(2020,1,1,0,0,0)},{#datetime(2021,2,2,3,4,5)}}) in T{[d=#datetime(2021,2,2,3,4,5)]}",
+  "answer": "V:record:[\"d\"=datetime:2021-02-02T03:04:05.0000000]"
+ },
+ {
+  "id": "a44",
+  "expr": "let T=#table({\"d\"},{{#datetime(2020,1,1,0,0,0)}}) in T{[d=#date(2020,1,1)]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a45",
+  "expr": "let T=#table({\"d\"},{{#duration(1,0,0,0)},{#time(1,2,3)}}) in T{[d=#duration(1,0,0,0)]}",
+  "answer": "V:record:[\"d\"=duration:1.00:00:00]"
+ },
+ {
+  "id": "a46",
+  "expr": "let T=#table(type table [a=number, b=text], {{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=2]}",
+  "answer": "V:record:[\"a\"=number:2,\"b\"=text:\"y\"]"
+ },
+ {
+  "id": "a47",
+  "expr": "let T=#table(type table [a=number, b=text], {{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in Table.TransformColumnTypes(T,{{\"a\",type text}}){[a=\"2\"]}",
+  "answer": "V:record:[\"a\"=text:\"2\",\"b\"=text:\"y\"]"
+ },
+ {
+  "id": "a48",
+  "expr": "let T=#table(type table [a=number, b=text], {{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in Table.TransformColumnTypes(T,{{\"a\",type text}}){[a=2]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a49",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in Table.TransformColumnTypes(T,{{\"a\",Int64.Type}}){[a=2]}",
+  "answer": "V:record:[\"a\"=number:2,\"b\"=text:\"y\"]"
+ },
+ {
+  "id": "a50",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in Table.AddKey(T,{\"a\"},true){[a=2]}",
+  "answer": "V:record:[\"a\"=number:2,\"b\"=text:\"y\"]"
+ },
+ {
+  "id": "a51",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in Table.AddKey(T,{\"a\"},true){[a=9]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a52",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in Table.AddKey(T,{\"b\"},true){[b=\"x\"]}",
+  "answer": "ERR:Expression.Error: The key matched more than one row in the table."
+ },
+ {
+  "id": "a53",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in Record.FieldNames(T{[b=\"y\"]})",
+  "answer": "V:list:[text:\"a\",text:\"b\"]"
+ },
+ {
+  "id": "a54",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=\"y\"]}[a]",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "a55",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in Table.SelectRows(T, each [b]=\"y\")",
+  "answer": "V:table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "a56",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in Table.SelectRows(T, each [b]=\"x\")",
+  "answer": "V:table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,text:\"x\"],list:[number:3,text:\"x\"]]"
+ },
+ {
+  "id": "a57",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in {[a=1],[a=2]}{[a=1]}",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Number."
+ },
+ {
+  "id": "a58",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in [a=1]{[a=1]}",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type List."
+ },
+ {
+  "id": "a59",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in {1,2,3}{[a=1]}",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Number."
+ },
+ {
+  "id": "a60",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in \"abc\"{[a=1]}",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"abc\" to type List."
+ },
+ {
+  "id": "b01",
+  "expr": "let T=Table.AddColumn(#table({\"a\"},{{1},{2}}),\"b\", each if [a]=1 then error \"boom\" else \"ok\") in T{[a=2]}",
+  "answer": "V:record:[\"a\"=number:2,\"b\"=text:\"ok\"]"
+ },
+ {
+  "id": "b03",
+  "expr": "let T=Table.AddColumn(#table({\"a\"},{{1},{2}}),\"b\", each if [a]=1 then error \"boom\" else \"ok\") in T{[a=2]}[b]",
+  "answer": "V:text:\"ok\""
+ },
+ {
+  "id": "b04",
+  "expr": "let T=Table.AddColumn(#table({\"a\"},{{1},{2}}),\"b\", each if [a]=1 then error \"boom\" else \"ok\") in T{[b=\"ok\"]}",
+  "answer": "ERR:Expression.Error: boom"
+ },
+ {
+  "id": "b05",
+  "expr": "let T=Table.AddColumn(#table({\"a\"},{{1},{2}}),\"b\", each if [a]=1 then error \"boom\" else \"ok\") in T{[b=\"boom\"]}",
+  "answer": "ERR:Expression.Error: boom"
+ },
+ {
+  "id": "b06",
+  "expr": "let T=Table.AddColumn(#table({\"a\"},{{1},{2}}),\"b\", each if [a]=1 then error \"boom\" else \"ok\") in T{[b=\"boom\"]}?",
+  "answer": "ERR:Expression.Error: boom"
+ },
+ {
+  "id": "b07",
+  "expr": "let T=Table.AddColumn(#table({\"a\"},{{1},{2}}),\"b\", each if [a]=1 then error \"boom\" else \"ok\") in T{[a=1]}[a]",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "b08",
+  "expr": "let T=Table.AddColumn(#table({\"a\"},{{1},{2}}),\"b\", each if [a]=1 then error \"boom\" else \"ok\") in Record.FieldNames(T{[a=1]})",
+  "answer": "V:list:[text:\"a\",text:\"b\"]"
+ },
+ {
+  "id": "b09",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=error \"x\"]}",
+  "answer": "ERR:Expression.Error: x"
+ },
+ {
+  "id": "b10",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=error \"x\"]}?",
+  "answer": "ERR:Expression.Error: x"
+ },
+ {
+  "id": "b11",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=2,b=error \"x\"]}",
+  "answer": "ERR:Expression.Error: x"
+ },
+ {
+  "id": "b12",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=1,b=\"x\"]}{0}",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type List."
+ },
+ {
+  "id": "b13",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{\"a\"}",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Text."
+ },
+ {
+  "id": "b14",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{{1}}",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type List."
+ },
+ {
+  "id": "b15",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{null}",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Null."
+ },
+ {
+  "id": "b16",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{true}",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Logical."
+ },
+ {
+  "id": "b17",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{1.5}",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "b18",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{1}",
+  "answer": "V:record:[\"a\"=number:2,\"b\"=text:\"y\"]"
+ },
+ {
+  "id": "b19",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{-1}",
+  "answer": "ERR:Expression.Error: The index cannot be negative."
+ },
+ {
+  "id": "b20",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{3}",
+  "answer": "ERR:Expression.Error: There weren't enough elements in the enumeration to complete the operation."
+ },
+ {
+  "id": "b21",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{3}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b22",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{\"a\"}?",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Text."
+ },
+ {
+  "id": "b23",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=1]}?[b]",
+  "answer": "V:text:\"x\""
+ },
+ {
+  "id": "b24",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=9]}?[b]",
+  "answer": "ERR:Expression.Error: We cannot apply field access to the type Null."
+ },
+ {
+  "id": "b25",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=9]}?[b]?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b26",
+  "expr": "let T=#table({\"a\"},{{0.1+0.2}}) in T{[a=0.3]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b27",
+  "expr": "let T=#table({\"a\"},{{0.1+0.2}}) in T{[a=0.1+0.2]}?",
+  "answer": "V:record:[\"a\"=number:0.30000000000000004]"
+ },
+ {
+  "id": "b28",
+  "expr": "let T=#table({\"a\"},{{Number.NaN}}) in T{[a=Number.NaN]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b29",
+  "expr": "let T=#table({\"a\"},{{1/0}}) in T{[a=1/0]}?",
+  "answer": "V:record:[\"a\"=number:+Infinity]"
+ },
+ {
+  "id": "b30",
+  "expr": "let T=#table({\"a\"},{{0}}) in T{[a=-0]}?",
+  "answer": "V:record:[\"a\"=number:0]"
+ },
+ {
+  "id": "b31",
+  "expr": "let T=#table({\"b\"},{{\"é\"}}) in T{[b=\"e#(0301)\"]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b32",
+  "expr": "let T=#table({\"b\"},{{\"e#(0301)\"}}) in T{[b=\"#(00e9)\"]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b33",
+  "expr": "let T=#table({\"b\"},{{\"a#(00a0)\"}}) in T{[b=\"a \"]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b34",
+  "expr": "let T=#table({\"b\"},{{\"stra#(00df)e\"}}) in T{[b=\"strasse\"]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b35",
+  "expr": "let T=#table({\"b\"},{{\"I\"}}) in T{[b=\"#(0131)\"]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b36",
+  "expr": "let T=#table({\"b\"},{{\"a\"}}) in T{[b=\"A\"]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b37",
+  "expr": "let T=#table({\"b\"},{{\"\"},{null}}) in T{[b=\"\"]}",
+  "answer": "V:record:[\"b\"=text:\"\"]"
+ },
+ {
+  "id": "b38",
+  "expr": "let T=#table({\"b\"},{{\"\"},{null}}) in T{[b=null]}",
+  "answer": "V:record:[\"b\"=null]"
+ },
+ {
+  "id": "b39",
+  "expr": "let T=#table({\"t\"},{{#table({\"x\"},{{1}})}}) in T{[t=#table({\"x\"},{{1}})]}?",
+  "answer": "V:record:[\"t\"=table:cols=[\"x\":\"any\"];rows=[list:[number:1]]]"
+ },
+ {
+  "id": "b40",
+  "expr": "let T=#table({\"l\"},{{{1,2}}}) in T{[l={1,2}]}?",
+  "answer": "V:record:[\"l\"=list:[number:1,number:2]]"
+ },
+ {
+  "id": "b41",
+  "expr": "let T=#table({\"l\"},{{{1,2}}}) in T{[l={2,1}]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b42",
+  "expr": "let T=#table({\"r\"},{{[x=1]}}) in T{[r=[x=1]]}?",
+  "answer": "V:record:[\"r\"=record:[\"x\"=number:1]]"
+ },
+ {
+  "id": "b43",
+  "expr": "let T=#table({\"r\"},{{[x=1]}}) in T{[r=[x=2]]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b44",
+  "expr": "let T=#table({\"r\"},{{[x=1,y=2]}}) in T{[r=[y=2,x=1]]}?",
+  "answer": "V:record:[\"r\"=record:[\"x\"=number:1,\"y\"=number:2]]"
+ },
+ {
+  "id": "b45",
+  "expr": "let T=#table({\"d\"},{{#date(2020,1,1)}}) in T{[d=#date(2020,1,1)]}?",
+  "answer": "V:record:[\"d\"=date:2020-01-01]"
+ },
+ {
+  "id": "b46",
+  "expr": "let T=#table({\"d\"},{{#datetimezone(2020,1,1,0,0,0,1,0)}}) in T{[d=#datetimezone(2020,1,1,1,0,0,2,0)]}?",
+  "answer": "V:record:[\"d\"=datetimezone:2020-01-01T00:00:00.0000000+01:00]"
+ },
+ {
+  "id": "b47",
+  "expr": "let T=#table({\"d\"},{{#time(1,2,3)}}) in T{[d=#time(1,2,3)]}?",
+  "answer": "V:record:[\"d\"=time:01:02:03.0000000]"
+ },
+ {
+  "id": "b48",
+  "expr": "let T=#table({\"d\"},{{1}}) in T{[d=#duration(0,0,0,1)]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b49",
+  "expr": "let T=#table({\"n\"},{{1},{2}}) in T{[n=1]}?",
+  "answer": "V:record:[\"n\"=number:1]"
+ },
+ {
+  "id": "b50",
+  "expr": "let T=#table({\"n\"},{{1},{2}}) in T{[N=1]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b51",
+  "expr": "let T=#table({\"n\"},{{1},{2}}) in T{[#\"n\"=1]}?",
+  "answer": "V:record:[\"n\"=number:1]"
+ },
+ {
+  "id": "b52",
+  "expr": "let T=#table({\"a b\"},{{1},{2}}) in T{[#\"a b\"=1]}?",
+  "answer": "V:record:[\"a b\"=number:1]"
+ },
+ {
+  "id": "b53",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in let k=\"b\" in T{[b=\"y\"]}",
+  "answer": "V:record:[\"a\"=number:2,\"b\"=text:\"y\"]"
+ },
+ {
+  "id": "b54",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=Text.From(2)]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "b55",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[a=Number.From(\"2\")]}[b]",
+  "answer": "V:text:\"y\""
+ },
+ {
+  "id": "b56",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in T{[b=\"y\"]}[a] + 1",
+  "answer": "V:number:3"
+ },
+ {
+  "id": "b57",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in Table.AddColumn(T,\"z\", each T{[a=[a]]}[b])",
+  "answer": "V:table:cols=[\"a\":\"any\",\"b\":\"any\",\"z\":\"any\"];rows=[list:[number:1,text:\"x\",text:\"x\"],list:[number:2,text:\"y\",text:\"y\"],list:[number:3,text:\"x\",text:\"x\"]]"
+ },
+ {
+  "id": "b58",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in Table.AddColumn(T,\"z\", each Table.SelectRows(T, (r)=> r[a]=[a]){0}[b])",
+  "answer": "V:table:cols=[\"a\":\"any\",\"b\":\"any\",\"z\":\"any\"];rows=[list:[number:1,text:\"x\",text:\"x\"],list:[number:2,text:\"y\",text:\"y\"],list:[number:3,text:\"x\",text:\"x\"]]"
+ },
+ {
+  "id": "b60",
+  "expr": "let T=#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"},{3,\"x\"}}) in Value.Type(T{[b=\"y\"]})",
+  "answer": "V:type"
+ },
+ {
+  "id": "h00l",
+  "expr": "{1,2,3}{\"a\"}",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Text."
+ },
+ {
+  "id": "h00q",
+  "expr": "{1,2,3}{\"a\"}?",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Text."
+ },
+ {
+  "id": "h00t",
+  "expr": "#table({\"a\"},{{1},{2}}){\"a\"}",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Text."
+ },
+ {
+  "id": "h00u",
+  "expr": "#table({\"a\"},{{1},{2}}){\"a\"}?",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Text."
+ },
+ {
+  "id": "h01l",
+  "expr": "{1,2,3}{null}",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Null."
+ },
+ {
+  "id": "h01q",
+  "expr": "{1,2,3}{null}?",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Null."
+ },
+ {
+  "id": "h01t",
+  "expr": "#table({\"a\"},{{1},{2}}){null}",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Null."
+ },
+ {
+  "id": "h01u",
+  "expr": "#table({\"a\"},{{1},{2}}){null}?",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Null."
+ },
+ {
+  "id": "h02l",
+  "expr": "{1,2,3}{true}",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Logical."
+ },
+ {
+  "id": "h02q",
+  "expr": "{1,2,3}{true}?",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Logical."
+ },
+ {
+  "id": "h02t",
+  "expr": "#table({\"a\"},{{1},{2}}){true}",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Logical."
+ },
+ {
+  "id": "h02u",
+  "expr": "#table({\"a\"},{{1},{2}}){true}?",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Logical."
+ },
+ {
+  "id": "h03l",
+  "expr": "{1,2,3}{{1}}",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type List."
+ },
+ {
+  "id": "h03q",
+  "expr": "{1,2,3}{{1}}?",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type List."
+ },
+ {
+  "id": "h03t",
+  "expr": "#table({\"a\"},{{1},{2}}){{1}}",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type List."
+ },
+ {
+  "id": "h03u",
+  "expr": "#table({\"a\"},{{1},{2}}){{1}}?",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type List."
+ },
+ {
+  "id": "h04l",
+  "expr": "{1,2,3}{[a=1]}",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Number."
+ },
+ {
+  "id": "h04q",
+  "expr": "{1,2,3}{[a=1]}?",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Number."
+ },
+ {
+  "id": "h04t",
+  "expr": "#table({\"a\"},{{1},{2}}){[a=1]}",
+  "answer": "V:record:[\"a\"=number:1]"
+ },
+ {
+  "id": "h04u",
+  "expr": "#table({\"a\"},{{1},{2}}){[a=1]}?",
+  "answer": "V:record:[\"a\"=number:1]"
+ },
+ {
+  "id": "h05l",
+  "expr": "{1,2,3}{1.5}",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "h05q",
+  "expr": "{1,2,3}{1.5}?",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "h05t",
+  "expr": "#table({\"a\"},{{1},{2}}){1.5}",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "h05u",
+  "expr": "#table({\"a\"},{{1},{2}}){1.5}?",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "h06l",
+  "expr": "{1,2,3}{-1}",
+  "answer": "ERR:Expression.Error: The index cannot be negative."
+ },
+ {
+  "id": "h06q",
+  "expr": "{1,2,3}{-1}?",
+  "answer": "ERR:Expression.Error: The index cannot be negative."
+ },
+ {
+  "id": "h06t",
+  "expr": "#table({\"a\"},{{1},{2}}){-1}",
+  "answer": "ERR:Expression.Error: The index cannot be negative."
+ },
+ {
+  "id": "h06u",
+  "expr": "#table({\"a\"},{{1},{2}}){-1}?",
+  "answer": "ERR:Expression.Error: The index cannot be negative."
+ },
+ {
+  "id": "h07l",
+  "expr": "{1,2,3}{5}",
+  "answer": "ERR:Expression.Error: There weren't enough elements in the enumeration to complete the operation."
+ },
+ {
+  "id": "h07q",
+  "expr": "{1,2,3}{5}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "h07t",
+  "expr": "#table({\"a\"},{{1},{2}}){5}",
+  "answer": "ERR:Expression.Error: There weren't enough elements in the enumeration to complete the operation."
+ },
+ {
+  "id": "h07u",
+  "expr": "#table({\"a\"},{{1},{2}}){5}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "h08l",
+  "expr": "{1,2,3}{#date(2020,1,1)}",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Date."
+ },
+ {
+  "id": "h08q",
+  "expr": "{1,2,3}{#date(2020,1,1)}?",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Date."
+ },
+ {
+  "id": "h08t",
+  "expr": "#table({\"a\"},{{1},{2}}){#date(2020,1,1)}",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Date."
+ },
+ {
+  "id": "h08u",
+  "expr": "#table({\"a\"},{{1},{2}}){#date(2020,1,1)}?",
+  "answer": "ERR:Expression.Error: We cannot apply an index of type Date."
+ }
+]

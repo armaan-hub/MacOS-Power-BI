@@ -503,6 +503,8 @@ def _item_access(node: A.ItemAccess, env: Env) -> MValue:
         return table_item(target, index, node.optional)
     if not isinstance(target, V.List):
         raise V.convert_error(target, V.TypeValue("list"))
+    if isinstance(index, V.Record):
+        raise V.convert_error(index, V.TypeValue("number"))
     if not isinstance(index, V.Number):
         shown = V.type_display(index)
         raise MError("Expression.Error", f"We cannot apply an index of type {shown}.",

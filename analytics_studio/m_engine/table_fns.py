@@ -2797,17 +2797,50 @@ def table_field(table: V.Table, name: str, optional: bool) -> MValue:
 
 
 def table_item(table: V.Table, index: MValue, optional: bool) -> MValue:
-    """``table{n}``: the row as a record; ``table{n}?`` is null past the last row."""
+    """``table{n}``: the row as a record; ``table{n}?`` is null past the last row.
+    ``table{[name=value]}``: the one row whose cells equal every field; see ``_table_key_row``."""
+    if isinstance(index, V.Record):
+        return _table_key_row(table, index, optional)
     if not isinstance(index, V.Number):
-        raise _unsupported("table index that is not a number")
-    k = index.value
-    if not (math.isfinite(k) and k == math.floor(k) and k >= 0):
-        raise _unsupported("table index that is not a whole number")
+        shown = V.type_display(index)
+        raise MError("Expression.Error", f"We cannot apply an index of type {shown}.",
+                     detail=V.Record((("Value", table), ("Index", index))),
+                     fmt="We cannot apply an index of type #{0}.", params=(V.Text(shown),), code="10058")
+    k = V.to_int32(index)
+    if k < 0:
+        raise MError("Expression.Error", "The index cannot be negative.",
+                     detail=V.Record((("Value", table), ("Index", index))),
+                     fmt="The index cannot be negative.", code="10038")
     if k < len(table.rows):
-        return _record(_names_of(table), table.rows[int(k)])
+        return _record(_names_of(table), table.rows[k])
     if optional:
         return V.Null()
-    raise _unsupported("table index past the last row")
+    message = "There weren't enough elements in the enumeration to complete the operation."
+    raise MError("Expression.Error", message, detail=table, fmt=message, code="10063")
+
+
+def _table_key_row(table: V.Table, key: V.Record, optional: bool) -> MValue:
+    """``table{[a=1,b="x"]}``: every field value is evaluated first, in order. A row matches when every field's
+    column equals the field value (M equality, column names case-sensitive). A field that names no column matches
+    no row. Every compared cell is evaluated for every row (no short-circuit). Exactly one match gives the row as a
+    record; no match is an error (null with ``?``); two or more matches are an error, also with ``?``."""
+    names = _names_of(table)
+    fields = [(name, V.force(item)) for name, item in key.fields]
+    columns = [names.index(name) if name in names else None for name, _ in fields]
+    matches = []
+    for row in table.rows:
+        hits = [col is not None and _equals(V.force(row[col]), value) for col, (_, value) in zip(columns, fields)]
+        if all(hits):
+            matches.append(row)
+    if len(matches) == 1:
+        return _record(names, matches[0])
+    if len(matches) > 1:
+        message = "The key matched more than one row in the table."
+        raise MError("Expression.Error", message, detail=key, fmt=message)
+    if optional:
+        return V.Null()
+    message = "The key didn't match any rows in the table."
+    raise MError("Expression.Error", message, detail=key, fmt=message)
 
 
 # ---- Splitter and Combiner ------------------------------------------------------
