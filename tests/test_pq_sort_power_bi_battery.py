@@ -2,11 +2,16 @@
 
 Each entry is one Power BI Table.Sort on one column of at most 16 cells: the rows are the cells in order with ids r0, r1, ...
 and ``power_bi_ids`` is Power BI's order of those ids. Dates, datetimes and times are stored as ``{"m": "#date(...)"}``
-and decoded here with a regex (no eval of M text). Entries with 17 or more cells are not claimed (Power BI's tie order
-differs there). Decimal sets are not in the file (they hold #nan, #infinity and Number.FromText cells).
+and decoded here with a regex (no eval of M text). Decimal cells are stored as JSON numbers with the type "decimal".
+Entries with 17 or more cells are not claimed (Power BI's tie order differs there). Decimal sets with #nan, #infinity
+or Number.FromText cells are not in the file.
 
 KNOWN_DIFFERENT lists the entries where the engine still differs from Power BI, each with a one-line reason. The test
 asserts that every other entry is equal and that every listed entry still differs, so a later fix is noticed.
+
+Known differences that are NOT in the data (not claimed here, so no entry exists for them): astral characters (U+10000
+and above) in text, ties at 17 or more rows, error cells (Power BI fails the step; the engine does not), and the order
+of the pivot step.
 """
 
 from __future__ import annotations
@@ -24,24 +29,37 @@ from analytics_studio.transformations import apply_transformations
 
 DATA = Path(__file__).with_name("pq_sort_answers.json")
 
-# (name, order) -> reason the engine still differs from Power BI. Only reasons that are not about empty cells, except
-# the null versus empty text order, which is an open limit named in HANDOFF.
+# (name, order) -> reason the engine still differs from Power BI.
 KNOWN_DIFFERENT: dict[tuple[str, str], str] = {
     ("text_numlike", "asc"): (
         "open limit: Power BI ascending puts a null cell before an empty text cell; the engine keeps the file order"
         " of the two (both are empty for the engine)"
     ),
+    ("text_allnumeric", "asc"): (
+        "open limit: the engine sorts an all-numeric text column by its number value; Power BI sorts the text"
+    ),
+    ("text_allnumeric", "desc"): (
+        "open limit: the engine sorts an all-numeric text column by its number value; Power BI sorts the text"
+    ),
+    ("text_null_and_empty", "asc"): (
+        "open limit: Power BI ascending puts null before an empty text cell; the engine keeps the file order of the two"
+    ),
+    ("text_null_and_empty", "desc"): (
+        "open limit: Power BI descending puts an empty text cell before null; the engine keeps the file order of the two"
+    ),
 }
+# text_numlike desc is NOT listed: it equals Power BI only because its null cell comes after its empty text cell in
+# the file. A file with null first would differ in that direction too (see text_null_and_empty desc above).
 
-TYPE_NAMES = {"text": "text", "number": "whole_number", "logical": "boolean", "date": "date",
-              "datetime": "datetime", "time": "time"}
+TYPE_NAMES = {"text": "text", "number": "whole_number", "decimal": "decimal_number", "logical": "boolean",
+              "date": "date", "datetime": "datetime", "time": "time"}
 _DATE = re.compile(r"#date\((\d+),(\d+),(\d+)\)")
 _DATETIME = re.compile(r"#datetime\((\d+),(\d+),(\d+),(\d+),(\d+),(\d+)\)")
 _TIME = re.compile(r"#time\((\d+),(\d+),(\d+)\)")
 
 
 def decode_cell(cell: Any) -> Any:
-    """A stored cell as the engine sees it: None, text, int, bool, date, datetime or time."""
+    """A stored cell as the engine sees it: None, text, int, float, bool, date, datetime or time."""
     if isinstance(cell, dict) and "m" in cell:
         literal = cell["m"]
         if match := _DATE.fullmatch(literal):
@@ -78,7 +96,7 @@ ENTRIES = load_entries()
 
 
 def test_the_battery_has_the_expected_size_and_the_known_list_names_real_entries() -> None:
-    assert len(ENTRIES) == 12
+    assert len(ENTRIES) == 28
     names = {key(e) for e in ENTRIES}
     assert set(KNOWN_DIFFERENT) <= names
 
@@ -99,4 +117,4 @@ def test_the_counts_of_the_battery() -> None:
     total = len(results)
     equal = sum(results.values())
     known = sum(1 for k in KNOWN_DIFFERENT if not results[k])
-    assert (total, equal, known) == (12, 11, 1), (total, equal, known)
+    assert (total, equal, known) == (28, 23, 5), (total, equal, known)

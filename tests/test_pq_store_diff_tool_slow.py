@@ -24,7 +24,7 @@ def _baseline() -> dict[str, Any]:
 
 
 NINE_MUTANTS = [
-    "mutant_sort_ignore_non_ascii", "mutant_sort_numeric_as_text", "mutant_sort_nulls_first",
+    "mutant_sort_ignore_non_ascii", "mutant_sort_numeric_as_text", "mutant_sort_nulls_last_asc",
     "mutant_sort_no_rn_tiebreak", "mutant_sort_reverse_ties", "mutant_filter_op_off_by_one",
     "mutant_filter_trim_trailing_spaces", "mutant_duplicate_casefold", "mutant_fill_across_whitespace",
 ]

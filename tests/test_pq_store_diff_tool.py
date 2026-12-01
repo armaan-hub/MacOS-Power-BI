@@ -1069,11 +1069,11 @@ def test_mutant_sort_reverse_ties() -> None:
     )
 
 
-def test_mutant_sort_nulls_first() -> None:
+def test_mutant_sort_nulls_last_asc() -> None:
     """Mutant keeps the OLD rule: blanks sorted LAST when ascending (the clean rule puts them first, TASK 80)."""
     dataset = _tab(["id", "cat"], [["1", ""], ["2", "A"], ["3", "b"]])
     _assert_mutant_differs_and_exits_1(
-        dataset, _sort_item("cat"), "mutant_sort_nulls_first",
+        dataset, _sort_item("cat"), "mutant_sort_nulls_last_asc",
         [["1", ""], ["2", "A"], ["3", "b"]],
     )
 
@@ -1089,7 +1089,7 @@ def test_sort_blank_cells_first_asc_last_desc_same_and_old_rule_differs() -> Non
     clean = _run_items(dataset, [asc, desc])
     assert _by_id(clean, "sort")["status"] == "same"
     assert _by_id(clean, "sort_desc")["status"] == "same"
-    old = _run_items(dataset, [asc, desc], overrides={"mutant_sort_nulls_first": True})
+    old = _run_items(dataset, [asc, desc], overrides={"mutant_sort_nulls_last_asc": True})
     assert _by_id(old, "sort")["status"] == "differs"
     assert _by_id(old, "sort_desc")["status"] == "same"
 

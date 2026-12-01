@@ -350,5 +350,421 @@
    "r0",
    "r3"
   ]
+ },
+ {
+  "name": "text_basic16",
+  "order": "asc",
+  "type": "text",
+  "cells": [
+   "",
+   "b",
+   "B",
+   "a",
+   "A",
+   "ab",
+   "é",
+   "e",
+   "z",
+   "10",
+   "9",
+   "2",
+   " ",
+   "a ",
+   "",
+   "b"
+  ],
+  "power_bi_ids": [
+   "r0",
+   "r14",
+   "r12",
+   "r9",
+   "r11",
+   "r10",
+   "r4",
+   "r2",
+   "r3",
+   "r13",
+   "r5",
+   "r1",
+   "r15",
+   "r7",
+   "r8",
+   "r6"
+  ]
+ },
+ {
+  "name": "text_basic16",
+  "order": "desc",
+  "type": "text",
+  "cells": [
+   "",
+   "b",
+   "B",
+   "a",
+   "A",
+   "ab",
+   "é",
+   "e",
+   "z",
+   "10",
+   "9",
+   "2",
+   " ",
+   "a ",
+   "",
+   "b"
+  ],
+  "power_bi_ids": [
+   "r6",
+   "r8",
+   "r7",
+   "r1",
+   "r15",
+   "r5",
+   "r13",
+   "r3",
+   "r2",
+   "r4",
+   "r10",
+   "r11",
+   "r9",
+   "r12",
+   "r0",
+   "r14"
+  ]
+ },
+ {
+  "name": "text_unicode16",
+  "order": "asc",
+  "type": "text",
+  "cells": [
+   "Ä",
+   "a",
+   "z",
+   "ß",
+   "ss",
+   "日本",
+   "中",
+   "Ａ",
+   "",
+   "é",
+   "E",
+   "É",
+   "_",
+   "~",
+   "0",
+   "é"
+  ],
+  "power_bi_ids": [
+   "r14",
+   "r10",
+   "r12",
+   "r1",
+   "r15",
+   "r4",
+   "r2",
+   "r13",
+   "r0",
+   "r11",
+   "r3",
+   "r9",
+   "r6",
+   "r5",
+   "r8",
+   "r7"
+  ]
+ },
+ {
+  "name": "text_unicode16",
+  "order": "desc",
+  "type": "text",
+  "cells": [
+   "Ä",
+   "a",
+   "z",
+   "ß",
+   "ss",
+   "日本",
+   "中",
+   "Ａ",
+   "",
+   "é",
+   "E",
+   "É",
+   "_",
+   "~",
+   "0",
+   "é"
+  ],
+  "power_bi_ids": [
+   "r7",
+   "r8",
+   "r5",
+   "r6",
+   "r9",
+   "r3",
+   "r11",
+   "r0",
+   "r13",
+   "r2",
+   "r4",
+   "r15",
+   "r1",
+   "r12",
+   "r10",
+   "r14"
+  ]
+ },
+ {
+  "name": "text_allnumeric",
+  "order": "asc",
+  "type": "text",
+  "cells": [
+   "10",
+   "9",
+   "2",
+   "1",
+   "-1",
+   "0",
+   "1.5",
+   "010",
+   "",
+   "7",
+   "7"
+  ],
+  "power_bi_ids": [
+   "r8",
+   "r4",
+   "r5",
+   "r7",
+   "r3",
+   "r6",
+   "r0",
+   "r2",
+   "r9",
+   "r10",
+   "r1"
+  ]
+ },
+ {
+  "name": "text_allnumeric",
+  "order": "desc",
+  "type": "text",
+  "cells": [
+   "10",
+   "9",
+   "2",
+   "1",
+   "-1",
+   "0",
+   "1.5",
+   "010",
+   "",
+   "7",
+   "7"
+  ],
+  "power_bi_ids": [
+   "r1",
+   "r9",
+   "r10",
+   "r2",
+   "r0",
+   "r6",
+   "r3",
+   "r7",
+   "r5",
+   "r4",
+   "r8"
+  ]
+ },
+ {
+  "name": "decimal_clean",
+  "order": "asc",
+  "type": "decimal",
+  "cells": [
+   null,
+   1.5,
+   0.0,
+   -1.5,
+   1.5,
+   null,
+   1e-06,
+   -1e-06,
+   100.25,
+   -0.0
+  ],
+  "power_bi_ids": [
+   "r0",
+   "r5",
+   "r3",
+   "r7",
+   "r2",
+   "r9",
+   "r6",
+   "r1",
+   "r4",
+   "r8"
+  ]
+ },
+ {
+  "name": "decimal_clean",
+  "order": "desc",
+  "type": "decimal",
+  "cells": [
+   null,
+   1.5,
+   0.0,
+   -1.5,
+   1.5,
+   null,
+   1e-06,
+   -1e-06,
+   100.25,
+   -0.0
+  ],
+  "power_bi_ids": [
+   "r8",
+   "r1",
+   "r4",
+   "r6",
+   "r2",
+   "r9",
+   "r7",
+   "r3",
+   "r0",
+   "r5"
+  ]
+ },
+ {
+  "name": "text_only_empty",
+  "order": "asc",
+  "type": "text",
+  "cells": [
+   "",
+   "",
+   ""
+  ],
+  "power_bi_ids": [
+   "r0",
+   "r1",
+   "r2"
+  ]
+ },
+ {
+  "name": "text_only_empty",
+  "order": "desc",
+  "type": "text",
+  "cells": [
+   "",
+   "",
+   ""
+  ],
+  "power_bi_ids": [
+   "r0",
+   "r1",
+   "r2"
+  ]
+ },
+ {
+  "name": "number_only_null",
+  "order": "asc",
+  "type": "number",
+  "cells": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "power_bi_ids": [
+   "r0",
+   "r1",
+   "r2",
+   "r3"
+  ]
+ },
+ {
+  "name": "number_only_null",
+  "order": "desc",
+  "type": "number",
+  "cells": [
+   null,
+   null,
+   null,
+   null
+  ],
+  "power_bi_ids": [
+   "r0",
+   "r1",
+   "r2",
+   "r3"
+  ]
+ },
+ {
+  "name": "text_null_and_empty",
+  "order": "asc",
+  "type": "text",
+  "cells": [
+   "b",
+   null,
+   "",
+   "a",
+   null,
+   "",
+   "c"
+  ],
+  "power_bi_ids": [
+   "r1",
+   "r4",
+   "r2",
+   "r5",
+   "r3",
+   "r0",
+   "r6"
+  ]
+ },
+ {
+  "name": "text_null_and_empty",
+  "order": "desc",
+  "type": "text",
+  "cells": [
+   "b",
+   null,
+   "",
+   "a",
+   null,
+   "",
+   "c"
+  ],
+  "power_bi_ids": [
+   "r6",
+   "r0",
+   "r3",
+   "r2",
+   "r5",
+   "r1",
+   "r4"
+  ]
+ },
+ {
+  "name": "text_one_row_empty",
+  "order": "asc",
+  "type": "text",
+  "cells": [
+   ""
+  ],
+  "power_bi_ids": [
+   "r0"
+  ]
+ },
+ {
+  "name": "text_one_row_empty",
+  "order": "desc",
+  "type": "text",
+  "cells": [
+   ""
+  ],
+  "power_bi_ids": [
+   "r0"
+  ]
  }
 ]
