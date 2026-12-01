@@ -24,6 +24,7 @@ from .table_fns import TABLE_GLOBALS
 from .value_fns import VALUE_GLOBALS
 from .values import MError, MValue, ParamSpec
 from .xml_tables import XML_TABLES_GLOBALS
+from .xml_document import XML_DOCUMENT_GLOBALS
 
 
 def _native(params: tuple, fn: Callable[..., MValue]) -> V.Function:
@@ -382,6 +383,7 @@ GLOBALS: dict = {
     **VALUE_GLOBALS,
     **REFUSED_GLOBALS,
     **XML_TABLES_GLOBALS,
+    **XML_DOCUMENT_GLOBALS,
 }
 GLOBALS["#shared"] = V.Record(tuple(GLOBALS.items()))
 
