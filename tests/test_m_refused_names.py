@@ -40,7 +40,7 @@ IMPLEMENT_NAMES = (
     "Diagnostics.Trace", "Function.InvokeWithErrorContext", "Geography.FromWellKnownText",
     "Geography.ToWellKnownText", "GeographyPoint.From", "Geometry.FromWellKnownText", "Geometry.ToWellKnownText",
     "GeometryPoint.From", "Table.FilterWithDataTable", "Table.WithErrorContext", "Type.ReplaceTableKeys",
-    "Variable.Value", "Variable.ValueOrDefault", "Xml.Document", "Xml.Tables",
+    "Variable.Value", "Variable.ValueOrDefault", "Xml.Document",
 )
 
 # The 33 clock names refused before this slice: their text must not change.

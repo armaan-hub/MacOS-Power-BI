@@ -19,6 +19,9 @@ from analytics_studio.m_engine import evaluate_to_text
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import root_env
 from analytics_studio.m_engine.pbi_library_names import PBI_LIBRARY_NAMES
+from analytics_studio.m_engine.refused_fns import is_refused
+from analytics_studio.m_engine.stdlib import GLOBALS
+from analytics_studio.m_intellisense import complete_m
 
 # Six real Power BI library names this engine does not bind yet (checked by test_unbound_now_names_are_unbound).
 # Families: connector (Salesforce, Web), Table, Xml, Diagnostics, Function. No Value.* name is unbound today.
@@ -27,7 +30,7 @@ UNBOUND_NOW = (
     "Salesforce.Data",
     "Web.Contents",
     "Table.WithErrorContext",
-    "Xml.Tables",
+    "Xml.Document",
     "Diagnostics.Trace",
     "Function.InvokeWithErrorContext",
 )
@@ -132,3 +135,12 @@ def test_guard_bound_names_never_move_the_counter() -> None:
     assert bound_library
     moved = [name for name in bound_library if _gap_count_moved_by(name)]
     assert moved == []
+
+
+def test_xml_tables_is_bound_supported_and_not_refused() -> None:
+    # Xml.Tables was unbound before the X2 slice; now it is built, so it must be bound, listed as supported, not refused.
+    assert "Xml.Tables" in GLOBALS
+    assert is_refused("Xml.Tables") is False
+    entries = [e for e in complete_m("Xml.Tables", len("Xml.Tables"), []) if e.get("label") == "Xml.Tables"]
+    assert len(entries) == 1
+    assert entries[0]["supported"] is True
