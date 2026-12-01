@@ -1,0 +1,1092 @@
+[
+ {
+  "id": "x000",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><a><j id=\"\"x\"\" k=\"\"1\"\"> x </j><row><i id=\"\"x\"\" k=\"\"x\"\"/><b id=\"\"x\"\">t</b></row><row id=\"\"1\"\" k=\"\"x\"\"><c>1</c><c>1</c></row></a></r>\")) in Table.ColumnNames(Table.ExpandTableColumn(T, \"Table\", {\"j\",\"Name\",\"Attribute:k\",\"a\"}))",
+  "answer": "ERR:Expression.Error: The field 'Name' already exists in the record."
+ },
+ {
+  "id": "x001",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><row id=\"\"x\"\"><i k=\"\"x\"\" id=\"\"1\"\"><i>1</i><j> x </j><i> x </i></i><i>1</i><c>2</c><row><a>2</a><row> x </row><j>1</j><c id=\"\"2\"\" k=\"\"2\"\"/><i>t</i></row><a><b id=\"\"x\"\">t</b><row id=\"\"x\"\"></row><c>1</c><j k=\"\"2\"\">t</j></a></row><b><i id=\"\"x\"\"><b id=\"\"1\"\">2</b><i/><row>1</row><b id=\"\"2\"\">t</b><a>2</a></i></b></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"zz\",\"Name\",\"a\",\"Attribute:k\",\"j\"})",
+  "answer": "ERR:Expression.Error: The field 'Name' already exists in the record."
+ },
+ {
+  "id": "x002",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><a k=\"\"1\"\" id=\"\"x\"\"><j><i/><c/></j></a></r>\")) in Table.ColumnNames(Table.ExpandTableColumn(T, \"Table\", {\"i\",\"row\"}, {\"i\",\"i\"}))",
+  "answer": "ERR:Expression.Error: The field 'i' already exists in the record."
+ },
+ {
+  "id": "x003",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><j></j><a><i id=\"\"2\"\"><j k=\"\"2\"\"/><b id=\"\"1\"\"></b><c k=\"\"x\"\"/><i k=\"\"1\"\" id=\"\"x\"\"></i><c id=\"\"2\"\">t</c><b/></i><j k=\"\"1\"\"><j/><b></b><c id=\"\"2\"\"/><row id=\"\"1\"\" k=\"\"x\"\"> x </row><c k=\"\"1\"\" id=\"\"1\"\"></c><c id=\"\"x\"\" k=\"\"x\"\">1</c></j></a></r>\")) in Table.ColumnNames(Table.ExpandTableColumn(T, \"Table\", {\"Attribute:id\",\"c\",\"i\",\"Attribute:k\",\"row\"}))",
+  "answer": "V:list:[text:\"Name\",text:\"Attribute:id\",text:\"c\",text:\"i\",text:\"Attribute:k\",text:\"row\"]"
+ },
+ {
+  "id": "x004",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><a k=\"\"2\"\" id=\"\"1\"\"><c k=\"\"x\"\" id=\"\"1\"\"><b k=\"\"2\"\">1</b></c><j k=\"\"2\"\" id=\"\"1\"\">2</j><row id=\"\"1\"\"><row k=\"\"2\"\" id=\"\"2\"\">t</row><c k=\"\"2\"\">1</c><row>t</row><i id=\"\"2\"\">2</i></row><j k=\"\"x\"\"><a/><c id=\"\"1\"\">t</c><a k=\"\"2\"\" id=\"\"2\"\">t</a><b>1</b><i>1</i></j><c><a id=\"\"x\"\" k=\"\"1\"\">1</a></c></a><b>t</b><a>1</a><row><i>1</i><c id=\"\"1\"\">t</c><i>t</i><c id=\"\"x\"\"><b k=\"\"2\"\" id=\"\"x\"\"/><j>1</j><row k=\"\"x\"\" id=\"\"2\"\">1</row><b id=\"\"2\"\" k=\"\"2\"\">1</b></c><b id=\"\"2\"\"><j id=\"\"1\"\" k=\"\"x\"\">t</j><b>t</b><row>t</row><c id=\"\"2\"\"/><row>t</row></b><a><c></c><j> x </j><a/></a><a><row k=\"\"2\"\">2</row><c>t</c><c>2</c><i></i></a></row></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"Name\"}, {\"n0\"})",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x005",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><i k=\"\"2\"\"><b><row id=\"\"2\"\" k=\"\"1\"\"/><i/><row/><row k=\"\"x\"\" id=\"\"x\"\"> x </row><j/></b><j k=\"\"x\"\" id=\"\"x\"\"><i> x </i></j><j><c id=\"\"x\"\" k=\"\"2\"\">1</c></j></i></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"Attribute:k\",\"c\",\"Attribute:id\",\"zz\",\"Element:Text\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"Attribute:k\":\"any\",\"c\":\"any\",\"Attribute:id\":\"any\",\"zz\":\"any\",\"Element:Text\":\"any\"];rows=[list:[text:\"i\",text:\"2\",null,null,null,null]]"
+ },
+ {
+  "id": "x006",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><a><row id=\"\"1\"\"/><i>t</i><row><a k=\"\"1\"\"> x </a><i>2</i><j id=\"\"x\"\"/><c k=\"\"1\"\"></c></row></a><i><b><c/><b k=\"\"1\"\" id=\"\"x\"\">2</b><a k=\"\"2\"\"></a><b>2</b><row id=\"\"1\"\"/></b></i><j k=\"\"2\"\">1</j></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"a\",\"i\",\"Attribute:k\"}, {\"a\",\"i\",\"a\"})",
+  "answer": "ERR:Expression.Error: The field 'a' already exists in the record."
+ },
+ {
+  "id": "x007",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><row k=\"\"2\"\" id=\"\"2\"\"><c><a k=\"\"x\"\"/><c id=\"\"1\"\">t</c><j></j><b id=\"\"x\"\" k=\"\"x\"\">1</b></c><b><i k=\"\"x\"\">1</i></b><c id=\"\"1\"\" k=\"\"1\"\"> x </c></row><a>1</a></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"Name\"})",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x008",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><b><i>t</i><j><i>2</i></j><b>t</b><j><a id=\"\"2\"\">1</a></j></b><j k=\"\"x\"\"><i><i id=\"\"x\"\" k=\"\"2\"\"/><a id=\"\"x\"\"/></i><b><c k=\"\"2\"\">2</c><a k=\"\"2\"\" id=\"\"x\"\">1</a><a> x </a><b></b></b><a><b> x </b><row></row><b id=\"\"2\"\" k=\"\"x\"\">2</b><j></j><a k=\"\"1\"\">t</a><i>1</i><b id=\"\"x\"\" k=\"\"1\"\"></b></a><b/><a><b id=\"\"x\"\"/><a k=\"\"1\"\" id=\"\"2\"\"> x </a><i/><i></i></a></j></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"j\",\"a\",\"zz\",\"Attribute:id\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"j\":\"any\",\"a\":\"any\",\"zz\":\"any\",\"Attribute:id\":\"any\"];rows=[list:[text:\"b\",table:cols=[\"i\":\"text\",\"a\":\"table\"];rows=[list:[text:\"2\",null],list:[null,table:cols=[\"Element:Text\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[text:\"1\",text:\"2\"]]]],null,null,null],list:[text:\"j\",null,table:cols=[\"b\":\"table\",\"row\":\"table\",\"j\":\"table\",\"a\":\"table\",\"i\":\"any\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:id\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\" x \",null,null],list:[text:\"2\",text:\"2\",text:\"x\"],list:[null,text:\"x\",text:\"1\"]],table:cols=[];rows=[list:[]],table:cols=[];rows=[list:[]],table:cols=[\"Element:Text\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"t\",text:\"1\"]],table:cols=[\"Element:Text\":\"text\"];rows=[list:[text:\"1\"]]],list:[table:cols=[\"Attribute:id\":\"text\"];rows=[list:[text:\"x\"]],null,null,table:cols=[\"Element:Text\":\"text\",\"Attribute:k\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[text:\" x \",text:\"1\",text:\"2\"]],table:cols=[\"Element:Text\":\"text\"];rows=[list:[text:\"\"],list:[text:\"\"]]]],null,null]]"
+ },
+ {
+  "id": "x009",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><c k=\"\"2\"\"><a id=\"\"1\"\"/><c id=\"\"2\"\"></c><i>1</i></c><c id=\"\"x\"\" k=\"\"1\"\"></c></r>\")) in Table.ColumnNames(Table.ExpandTableColumn(T, \"Table\", {\"b\"}, {\"n0\"}))",
+  "answer": "V:list:[text:\"Name\",text:\"n0\"]"
+ },
+ {
+  "id": "x010",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><b><c k=\"\"1\"\" id=\"\"x\"\"><a>t</a></c><b><row k=\"\"2\"\" id=\"\"x\"\">1</row><i k=\"\"2\"\">1</i><a/></b><b><c>2</c><j id=\"\"1\"\" k=\"\"1\"\">1</j><i id=\"\"x\"\" k=\"\"2\"\"></i><a>2</a></b><c></c></b><j k=\"\"1\"\" id=\"\"x\"\"><i>1</i></j><i k=\"\"2\"\" id=\"\"2\"\"><j id=\"\"x\"\">2</j><c></c><i id=\"\"1\"\" k=\"\"1\"\"><i/></i><c k=\"\"1\"\" id=\"\"1\"\"><i>2</i><a>t</a><a/><row k=\"\"2\"\"/><row></row><row k=\"\"x\"\" id=\"\"1\"\"> x </row></c><b id=\"\"1\"\" k=\"\"x\"\"><i>t</i><i k=\"\"2\"\">t</i><row>1</row></b><j id=\"\"2\"\" k=\"\"x\"\"><b k=\"\"2\"\" id=\"\"1\"\">1</b><j>2</j></j><j id=\"\"2\"\" k=\"\"x\"\">2</j></i></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"Name\",\"Element:Text\",\"Attribute:id\",\"b\",\"Attribute:k\"}, {\"n0\",\"n1\",\"n2\",\"n3\",\"n4\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"n0\":\"any\",\"n1\":\"any\",\"n2\":\"any\",\"n3\":\"any\",\"n4\":\"any\"];rows=[list:[text:\"b\",text:\"c\",null,null,null,null],list:[text:\"b\",text:\"b\",null,null,null,null],list:[text:\"j\",null,null,text:\"x\",null,text:\"1\"],list:[text:\"i\",null,null,text:\"2\",table:cols=[\"i\":\"table\",\"row\":\"text\",\"Attribute:id\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"t\",null],list:[text:\"t\",text:\"2\"]],text:\"1\",text:\"1\",text:\"x\"]],text:\"2\"]]"
+ },
+ {
+  "id": "x011",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><i><i id=\"\"1\"\"><b k=\"\"2\"\"/></i><row k=\"\"1\"\"> x </row></i><i><row><row>2</row></row><row k=\"\"2\"\" id=\"\"1\"\"><i>t</i><b/></row><i><row/><row k=\"\"x\"\">t</row></i><j k=\"\"2\"\"> x </j><row id=\"\"1\"\"><i id=\"\"x\"\" k=\"\"2\"\"></i><row id=\"\"x\"\" k=\"\"2\"\"> x </row><j k=\"\"1\"\"> x </j><c/></row><j k=\"\"x\"\">2</j><c k=\"\"x\"\"><row></row><c id=\"\"2\"\" k=\"\"x\"\"/><j>1</j><i>1</i><j> x </j><c id=\"\"1\"\"/></c></i><j id=\"\"x\"\"><i id=\"\"2\"\"><a></a><a>1</a><a> x </a><row>2</row></i></j></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"Name\",\"a\",\"Element:Text\",\"c\",\"row\"}, {\"n0\",\"n1\",\"n2\",\"n3\",\"n4\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"n0\":\"any\",\"n1\":\"any\",\"n2\":\"any\",\"n3\":\"any\",\"n4\":\"any\"];rows=[list:[text:\"i\",null,null,null,null,table:cols=[\"Element:Text\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\" x \",text:\"1\"]]],list:[text:\"i\",null,null,null,table:cols=[\"row\":\"table\",\"c\":\"table\",\"j\":\"table\",\"i\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[table:cols=[];rows=[list:[]],table:cols=[\"Attribute:id\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"2\",text:\"x\"],list:[text:\"1\",null]],table:cols=[\"Element:Text\":\"text\"];rows=[list:[text:\"1\"],list:[text:\" x \"]],text:\"1\",text:\"x\"]],table:cols=[\"row\":\"any\",\"i\":\"any\",\"b\":\"table\",\"Attribute:k\":\"text\",\"Attribute:id\":\"text\",\"j\":\"table\",\"c\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\"];rows=[list:[text:\"2\"]],null,null,null,null,null,null],list:[null,table:cols=[\"Element:Text\":\"text\"];rows=[list:[text:\"t\"]],table:cols=[];rows=[list:[]],text:\"2\",text:\"1\",null,null],list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:id\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\" x \",text:\"x\",text:\"2\"]],table:cols=[\"Attribute:id\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"x\",text:\"2\"]],null,null,text:\"1\",table:cols=[\"Element:Text\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\" x \",text:\"1\"]],table:cols=[];rows=[list:[]]]]],list:[text:\"j\",null,null,null,null,null]]"
+ },
+ {
+  "id": "x012",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><a><i k=\"\"2\"\" id=\"\"x\"\"><row id=\"\"2\"\" k=\"\"1\"\">t</row></i><j k=\"\"2\"\" id=\"\"1\"\"><c k=\"\"2\"\" id=\"\"1\"\"> x </c><j k=\"\"2\"\">t</j><c>1</c><a> x </a><c>t</c><j id=\"\"1\"\" k=\"\"x\"\"></j><b k=\"\"1\"\"> x </b><row/></j><a id=\"\"2\"\" k=\"\"1\"\"> x </a></a><j id=\"\"1\"\"><row k=\"\"2\"\" id=\"\"1\"\"><row id=\"\"x\"\">1</row><c> x </c><c k=\"\"2\"\">1</c><i k=\"\"2\"\" id=\"\"x\"\">t</i><row/></row><c id=\"\"x\"\"><i>t</i></c><a>1</a><a><c>t</c><b k=\"\"x\"\" id=\"\"2\"\">t</b></a><a><i id=\"\"1\"\" k=\"\"x\"\">t</i><a id=\"\"x\"\">2</a><c id=\"\"1\"\" k=\"\"2\"\"> x </c><i> x </i><a></a></a></j><i> x </i><c k=\"\"x\"\" id=\"\"x\"\">1</c></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"j\",\"row\"})",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x013",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><j k=\"\"x\"\">2</j></r>\")) in Table.ExpandTableColumn(T, \"Table\", {})",
+  "answer": "V:table:cols=[\"Name\":\"text\"];rows=[list:[text:\"j\"]]"
+ },
+ {
+  "id": "x014",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><row k=\"\"x\"\" id=\"\"x\"\"><j><i/><row>1</row><j k=\"\"2\"\"> x </j><b id=\"\"2\"\" k=\"\"x\"\">1</b><i id=\"\"1\"\" k=\"\"x\"\"> x </i><c k=\"\"2\"\">t</c></j></row><a id=\"\"2\"\"><b/><c><c k=\"\"2\"\" id=\"\"1\"\">2</c><b>1</b><c id=\"\"1\"\" k=\"\"x\"\"/></c><row id=\"\"x\"\" k=\"\"x\"\"><b k=\"\"x\"\"> x </b><a k=\"\"1\"\" id=\"\"1\"\">1</a><row> x </row><a k=\"\"2\"\">1</a><j/></row></a><j>1</j><a id=\"\"1\"\"><row k=\"\"1\"\" id=\"\"x\"\"><b/></row><row id=\"\"1\"\"/></a></r>\")) in Table.RowCount(Table.ExpandTableColumn(T, \"Table\", {\"i\",\"Attribute:k\",\"a\"}))",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x015",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><j k=\"\"2\"\"/><i>t</i><a><i><c k=\"\"x\"\"> x </c><c>2</c></i><c>t</c><c>2</c><b k=\"\"1\"\"> x </b><a><j/><row>2</row></a></a><i><j><a k=\"\"x\"\"> x </a></j><i><b>2</b><i/><a>2</a></i><row>2</row></i></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"j\",\"Attribute:id\",\"zz\",\"row\"}, {\"n0\",\"n1\",\"n2\",\"n3\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"n0\":\"any\",\"n1\":\"any\",\"n2\":\"any\",\"n3\":\"any\"];rows=[list:[text:\"j\",null,null,null,null],list:[text:\"i\",null,null,null,null],list:[text:\"i\",table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\" x \",text:\"x\"]]]],null,null,text:\"2\"],list:[text:\"a\",null,null,null,null],list:[text:\"a\",null,null,null,null],list:[text:\"a\",null,null,null,null],list:[text:\"a\",null,null,null,null]]"
+ },
+ {
+  "id": "x016",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><c><c><a id=\"\"2\"\"/><a>t</a><j id=\"\"1\"\" k=\"\"1\"\"> x </j><b id=\"\"2\"\" k=\"\"x\"\"> x </b><b k=\"\"1\"\" id=\"\"2\"\"/><row id=\"\"1\"\">1</row></c></c></r>\")) in Table.ColumnNames(Table.ExpandTableColumn(T, \"Table\", {\"a\",\"j\"}, {\"a\",\"a\"}))",
+  "answer": "ERR:Expression.Error: The field 'a' already exists in the record."
+ },
+ {
+  "id": "x017",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><row id=\"\"2\"\" k=\"\"1\"\"><b k=\"\"x\"\" id=\"\"2\"\"><i k=\"\"1\"\" id=\"\"2\"\"> x </i><a id=\"\"1\"\" k=\"\"2\"\">2</a><j> x </j><row id=\"\"x\"\" k=\"\"2\"\"/></b></row><b id=\"\"x\"\"></b><row id=\"\"1\"\" k=\"\"2\"\"></row><b id=\"\"1\"\" k=\"\"x\"\"><b><b k=\"\"2\"\" id=\"\"x\"\"></b><b id=\"\"2\"\" k=\"\"1\"\">1</b><i id=\"\"2\"\" k=\"\"x\"\"/></b><j k=\"\"1\"\"/><j><c>2</c><row> x </row><row/></j><j k=\"\"x\"\"></j></b></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"c\",\"b\",\"Element:Text\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"c\":\"any\",\"b\":\"any\",\"Element:Text\":\"any\"];rows=[list:[text:\"row\",null,table:cols=[\"i\":\"table\",\"a\":\"table\",\"j\":\"text\",\"row\":\"table\",\"Attribute:k\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:k\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[text:\" x \",text:\"1\",text:\"2\"]],table:cols=[\"Element:Text\":\"text\",\"Attribute:id\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"2\",text:\"1\",text:\"2\"]],text:\" x \",table:cols=[\"Attribute:id\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"x\",text:\"2\"]],text:\"x\",text:\"2\"]],null],list:[text:\"row\",null,null,null],list:[text:\"b\",null,null,null],list:[text:\"b\",null,table:cols=[\"b\":\"table\",\"i\":\"table\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\",\"Attribute:id\":\"text\",\"Element:Text\":\"text\"];rows=[list:[text:\"2\",text:\"x\",null],list:[text:\"1\",text:\"2\",text:\"1\"]],table:cols=[\"Attribute:id\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"2\",text:\"x\"]]]],null]]"
+ },
+ {
+  "id": "x018",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><b k=\"\"1\"\" id=\"\"1\"\">1</b><c id=\"\"x\"\"> x </c></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"c\",\"j\",\"b\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"c\":\"any\",\"j\":\"any\",\"b\":\"any\"];rows=[list:[text:\"b\",null,null,null],list:[text:\"c\",null,null,null]]"
+ },
+ {
+  "id": "x019",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><a><i k=\"\"1\"\"><row></row><a></a><row>1</row><b k=\"\"x\"\" id=\"\"x\"\">2</b><c k=\"\"2\"\" id=\"\"x\"\">1</c><b id=\"\"x\"\">t</b><i k=\"\"x\"\"></i></i><a k=\"\"1\"\" id=\"\"1\"\"><c></c><a>2</a></a><a id=\"\"2\"\" k=\"\"x\"\"><i id=\"\"1\"\"> x </i><c>2</c><b id=\"\"2\"\"> x </b><b> x </b><b k=\"\"x\"\" id=\"\"x\"\"/></a><row id=\"\"x\"\"><b>2</b><a id=\"\"1\"\" k=\"\"x\"\"/><c k=\"\"x\"\">t</c><c id=\"\"1\"\"/><c k=\"\"2\"\" id=\"\"2\"\"> x </c></row><a k=\"\"x\"\">2</a><c k=\"\"2\"\"><j></j><b>1</b><j k=\"\"2\"\"> x </j></c></a><b id=\"\"2\"\" k=\"\"2\"\"><i>t</i><a id=\"\"2\"\"><row></row></a><i id=\"\"2\"\"><a>t</a><c>1</c><row id=\"\"x\"\" k=\"\"2\"\"> x </row></i></b><row k=\"\"1\"\"> x </row><a><c><a> x </a></c></a></r>\")) in Table.RowCount(Table.ExpandTableColumn(T, \"Table\", {\"Attribute:k\",\"zz\"}, {\"Attribute:k\",\"Attribute:k\"}))",
+  "answer": "ERR:Expression.Error: The field 'Attribute:k' already exists in the record."
+ },
+ {
+  "id": "x020",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><i><b k=\"\"1\"\"> x </b><j id=\"\"x\"\" k=\"\"2\"\"><j id=\"\"1\"\" k=\"\"2\"\">t</j><row id=\"\"1\"\"/><c id=\"\"2\"\">2</c><b k=\"\"2\"\"></b><b id=\"\"2\"\">t</b></j><a/></i><i id=\"\"1\"\"><i k=\"\"2\"\">2</i><i><i id=\"\"x\"\" k=\"\"2\"\"/></i><c k=\"\"1\"\"><c k=\"\"x\"\" id=\"\"1\"\">1</c><a id=\"\"2\"\">t</a><row id=\"\"x\"\"></row><a k=\"\"1\"\" id=\"\"2\"\">1</a><c id=\"\"1\"\" k=\"\"x\"\">t</c></c></i></r>\")) in Table.ColumnNames(Table.ExpandTableColumn(T, \"Table\", {\"row\",\"Element:Text\"}))",
+  "answer": "V:list:[text:\"Name\",text:\"row\",text:\"Element:Text\"]"
+ },
+ {
+  "id": "x021",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><b k=\"\"2\"\" id=\"\"x\"\"><a><i>t</i><a>t</a><row/></a><a id=\"\"1\"\" k=\"\"1\"\"><b> x </b><i>1</i><j k=\"\"1\"\" id=\"\"2\"\"></j><a></a></a><j><row id=\"\"x\"\" k=\"\"2\"\"/><row k=\"\"2\"\" id=\"\"x\"\">t</row></j><j><j/></j><c k=\"\"2\"\" id=\"\"2\"\"><row id=\"\"x\"\"> x </row></c><c><row id=\"\"x\"\" k=\"\"2\"\"/></c><row k=\"\"x\"\" id=\"\"1\"\"><c k=\"\"1\"\" id=\"\"x\"\"></c><a>1</a><j>1</j><row k=\"\"2\"\" id=\"\"2\"\"> x </row><j>1</j><c id=\"\"x\"\" k=\"\"2\"\"/></row></b></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"zz\",\"Attribute:k\"}, {\"n0\",\"n1\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"n0\":\"any\",\"n1\":\"any\"];rows=[list:[text:\"b\",null,text:\"2\"]]"
+ },
+ {
+  "id": "x022",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><a>1</a><i id=\"\"2\"\" k=\"\"2\"\"><j>1</j><c><j>2</j><i id=\"\"x\"\" k=\"\"2\"\"> x </i></c></i><j id=\"\"x\"\"><j k=\"\"2\"\"><j>1</j><i>1</i><a id=\"\"1\"\" k=\"\"1\"\"> x </a></j><row><c id=\"\"x\"\" k=\"\"x\"\">2</c><i k=\"\"2\"\" id=\"\"2\"\"> x </i><c k=\"\"x\"\" id=\"\"2\"\"> x </c><j id=\"\"2\"\" k=\"\"2\"\">1</j></row><j k=\"\"x\"\"><j></j><i id=\"\"2\"\" k=\"\"1\"\">1</i><j>1</j><a> x </a><a k=\"\"1\"\" id=\"\"1\"\">2</a><b> x </b><j>2</j><i></i></j><row id=\"\"x\"\"><row>1</row><c></c><a k=\"\"x\"\" id=\"\"x\"\">2</a></row><a k=\"\"1\"\" id=\"\"1\"\">2</a></j><a id=\"\"2\"\"><j><row id=\"\"x\"\" k=\"\"2\"\"/><j k=\"\"2\"\" id=\"\"x\"\">2</j><a k=\"\"x\"\"/></j><j> x </j></a></r>\")) in Table.ExpandTableColumn(T, \"Table\", {})",
+  "answer": "V:table:cols=[\"Name\":\"text\"];rows=[list:[text:\"a\"],list:[text:\"a\"],list:[text:\"i\"],list:[text:\"j\"]]"
+ },
+ {
+  "id": "x023",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><row k=\"\"1\"\"><j><b id=\"\"2\"\">t</b></j><a k=\"\"x\"\"><i k=\"\"2\"\" id=\"\"2\"\"></i><b id=\"\"2\"\" k=\"\"x\"\">2</b><j>2</j></a><i k=\"\"x\"\" id=\"\"x\"\"/></row><c><j k=\"\"1\"\" id=\"\"1\"\"><row id=\"\"2\"\" k=\"\"2\"\">1</row><i k=\"\"1\"\"></i><j> x </j><b>1</b></j><b><row k=\"\"1\"\" id=\"\"x\"\"> x </row><c/><c/><i/><j/><row> x </row></b></c></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"c\",\"Attribute:id\"}, {\"c\",\"c\"})",
+  "answer": "ERR:Expression.Error: The field 'c' already exists in the record."
+ },
+ {
+  "id": "x024",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><i>1</i></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"row\",\"Attribute:k\",\"Name\",\"c\"})",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x025",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><i id=\"\"x\"\"> x </i><c> x </c></r>\")) in Table.ColumnNames(Table.ExpandTableColumn(T, \"Table\", {\"c\",\"Name\",\"a\",\"zz\",\"b\"}, {\"n0\",\"n1\",\"n2\",\"n3\",\"n4\"}))",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x026",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><c><a k=\"\"x\"\" id=\"\"1\"\"><row>t</row><b id=\"\"2\"\"/><a id=\"\"x\"\" k=\"\"1\"\">1</a></a><i><j>1</j><row>t</row><a> x </a></i><i k=\"\"2\"\"><row id=\"\"2\"\"/></i><c k=\"\"2\"\" id=\"\"1\"\">1</c></c><a k=\"\"x\"\"><a id=\"\"1\"\"><j> x </j></a><c>t</c><j><j>t</j><a id=\"\"1\"\">2</a><j/><a id=\"\"x\"\"></a><b id=\"\"2\"\" k=\"\"x\"\">1</b><i>t</i><b>2</b><i k=\"\"x\"\" id=\"\"1\"\">t</i></j></a><c><a>t</a><b><a></a><i k=\"\"1\"\" id=\"\"1\"\"> x </i><j>t</j><i> x </i></b><row><row>1</row><j>t</j><b>t</b><b id=\"\"2\"\"> x </b><j></j></row><row k=\"\"x\"\"><c k=\"\"1\"\" id=\"\"x\"\">t</c><j>2</j><i k=\"\"2\"\"></i><b k=\"\"2\"\" id=\"\"2\"\">1</b><c id=\"\"2\"\" k=\"\"2\"\">t</c></row><b id=\"\"2\"\"><b>t</b><a> x </a><j k=\"\"1\"\">2</j><c> x </c><a id=\"\"1\"\"> x </a><a>t</a></b></c><b id=\"\"2\"\">t</b></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"Name\",\"i\",\"Attribute:k\",\"Attribute:id\"})",
+  "answer": "ERR:Expression.Error: The field 'Name' already exists in the record."
+ },
+ {
+  "id": "x027",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><j/><i> x </i></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"i\",\"a\",\"Name\",\"zz\",\"Attribute:id\"})",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x028",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><j><j>t</j><b id=\"\"1\"\">t</b><i><c></c><b></b></i><b><i> x </i><c k=\"\"1\"\">t</c></b></j><b><row><row k=\"\"x\"\">2</row></row><a><a/><c id=\"\"2\"\" k=\"\"1\"\">2</c><i id=\"\"x\"\">t</i><b id=\"\"2\"\"/><row>t</row></a><j id=\"\"x\"\"><c></c><a k=\"\"2\"\" id=\"\"1\"\"> x </a><j>2</j><c id=\"\"2\"\" k=\"\"2\"\">1</c><j k=\"\"2\"\">2</j><a/></j><c id=\"\"x\"\"><a> x </a><row>t</row><a id=\"\"2\"\" k=\"\"2\"\">1</a><i k=\"\"x\"\">t</i><j> x </j></c><i>t</i><b><a id=\"\"2\"\"></a></b><c><a>2</a><a id=\"\"1\"\">t</a><a></a></c></b><j k=\"\"x\"\" id=\"\"x\"\">1</j></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"Element:Text\"}, {\"n0\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"n0\":\"any\"];rows=[list:[text:\"j\",null],list:[text:\"j\",text:\"1\"],list:[text:\"b\",null]]"
+ },
+ {
+  "id": "x029",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><i id=\"\"1\"\" k=\"\"2\"\"/><a id=\"\"x\"\"><row><b/><b></b><c>t</c></row><b>1</b></a></r>\")) in Table.RowCount(Table.ExpandTableColumn(T, \"Table\", {}))",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "x030",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><c><a id=\"\"1\"\" k=\"\"1\"\"><row>2</row><a id=\"\"2\"\" k=\"\"2\"\">2</a><c id=\"\"x\"\" k=\"\"x\"\">1</c><j id=\"\"x\"\"/><b>2</b></a><a k=\"\"1\"\">1</a><row><i id=\"\"x\"\">2</i><c id=\"\"2\"\" k=\"\"1\"\"> x </c><a>t</a><row>1</row></row><c id=\"\"x\"\" k=\"\"2\"\"><c/><j id=\"\"2\"\"/><a/><j>t</j><j id=\"\"2\"\">t</j></c><j k=\"\"x\"\" id=\"\"2\"\"><c id=\"\"2\"\"></c><a>1</a><a id=\"\"2\"\">t</a><a id=\"\"1\"\"/></j><i><row id=\"\"x\"\">t</row></i><c> x </c><row></row></c><row> x </row></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"zz\",\"c\",\"Element:Text\",\"row\"})",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x031",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><c><row>2</row></c></r>\")) in Table.RowCount(Table.ExpandTableColumn(T, \"Table\", {\"Element:Text\",\"b\",\"Attribute:id\",\"Name\",\"zz\"}, {\"n0\",\"n1\",\"n2\",\"n3\",\"n4\"}))",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "x032",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><a> x </a><c><i><c/></i></c><a k=\"\"1\"\" id=\"\"x\"\"><i k=\"\"1\"\"/><c><a k=\"\"1\"\">1</a><i k=\"\"2\"\"></i></c><j><j id=\"\"2\"\" k=\"\"1\"\">2</j></j><i>t</i><a k=\"\"x\"\" id=\"\"2\"\"/></a></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"Name\",\"j\",\"b\"})",
+  "answer": "ERR:Expression.Error: The field 'Name' already exists in the record."
+ },
+ {
+  "id": "x033",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><j><j id=\"\"2\"\"><a>1</a><b/><j> x </j><c></c><a id=\"\"x\"\" k=\"\"x\"\"> x </a></j><j><a k=\"\"2\"\" id=\"\"x\"\"> x </a><b k=\"\"x\"\" id=\"\"2\"\">2</b><i id=\"\"1\"\">t</i></j><a k=\"\"1\"\" id=\"\"1\"\"><row></row><j id=\"\"1\"\">1</j></a></j><j>1</j><a k=\"\"1\"\" id=\"\"x\"\">1</a><c k=\"\"x\"\">t</c></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"zz\",\"Attribute:id\",\"Attribute:k\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"zz\":\"any\",\"Attribute:id\":\"any\",\"Attribute:k\":\"any\"];rows=[list:[text:\"j\",null,null,null],list:[text:\"j\",null,null,null],list:[text:\"a\",null,text:\"x\",text:\"1\"],list:[text:\"c\",null,null,text:\"x\"]]"
+ },
+ {
+  "id": "x034",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><b><b k=\"\"x\"\"><j/></b><i id=\"\"1\"\" k=\"\"1\"\"><a k=\"\"x\"\" id=\"\"2\"\">1</a><i/></i><i id=\"\"2\"\">2</i></b><c k=\"\"2\"\"><j><i></i><row></row><a></a></j></c><c k=\"\"1\"\" id=\"\"x\"\"><b><i k=\"\"x\"\"></i><b>1</b><i k=\"\"x\"\"/><j> x </j></b></c><row k=\"\"1\"\" id=\"\"x\"\"><a k=\"\"2\"\"><row id=\"\"1\"\"></row><a id=\"\"1\"\"> x </a><j>1</j></a><i id=\"\"2\"\" k=\"\"1\"\"><i k=\"\"x\"\">2</i><i k=\"\"x\"\" id=\"\"x\"\"> x </i><row>2</row></i></row></r>\")) in Table.ColumnNames(Table.ExpandTableColumn(T, \"Table\", {\"Attribute:k\",\"b\",\"a\"}))",
+  "answer": "V:list:[text:\"Name\",text:\"Attribute:k\",text:\"b\",text:\"a\"]"
+ },
+ {
+  "id": "x035",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><row k=\"\"x\"\"><j id=\"\"1\"\" k=\"\"1\"\"><i k=\"\"x\"\" id=\"\"2\"\"> x </i><row>t</row><a/><i>1</i><row id=\"\"2\"\" k=\"\"1\"\"/><j id=\"\"x\"\" k=\"\"1\"\">1</j></j><b k=\"\"x\"\" id=\"\"x\"\"><row id=\"\"2\"\">1</row><b>1</b><j>2</j><row>2</row><row id=\"\"x\"\" k=\"\"x\"\">t</row></b><a id=\"\"2\"\"><b k=\"\"x\"\">2</b><b/></a></row><i id=\"\"1\"\">1</i><c><j>2</j><i id=\"\"1\"\"><row/><c k=\"\"1\"\"/><i k=\"\"2\"\"> x </i></i></c><j id=\"\"1\"\"/></r>\")) in Table.RowCount(Table.ExpandTableColumn(T, \"Table\", {\"c\",\"j\"}))",
+  "answer": "V:number:4"
+ },
+ {
+  "id": "x036",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><a k=\"\"x\"\"> x </a><row k=\"\"2\"\">t</row><row id=\"\"1\"\">1</row></r>\")) in Table.RowCount(Table.ExpandTableColumn(T, \"Table\", {\"zz\",\"c\",\"Element:Text\"}, {\"zz\",\"c\",\"zz\"}))",
+  "answer": "ERR:Expression.Error: The field 'zz' already exists in the record."
+ },
+ {
+  "id": "x037",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><i> x </i></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"Attribute:id\",\"zz\",\"Element:Text\",\"i\"})",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x038",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><b k=\"\"x\"\" id=\"\"2\"\"></b><c k=\"\"2\"\" id=\"\"x\"\"><c k=\"\"x\"\" id=\"\"x\"\"> x </c></c></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"Element:Text\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"Element:Text\":\"any\"];rows=[list:[text:\"b\",null],list:[text:\"c\",null]]"
+ },
+ {
+  "id": "x039",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><i><i id=\"\"2\"\" k=\"\"x\"\"><c> x </c><row> x </row><a k=\"\"x\"\" id=\"\"x\"\"></a><i k=\"\"x\"\" id=\"\"x\"\"/><c/></i><i id=\"\"x\"\"><b k=\"\"x\"\">2</b><j id=\"\"2\"\">2</j><row id=\"\"2\"\" k=\"\"1\"\">t</row></i><row><c>2</c><i k=\"\"1\"\">1</i><j>1</j><row id=\"\"x\"\" k=\"\"x\"\"> x </row></row><row id=\"\"1\"\" k=\"\"2\"\">1</row><c><row/><j>2</j><j>t</j></c><row id=\"\"1\"\">t</row><c><b id=\"\"1\"\">2</b></c><c k=\"\"x\"\" id=\"\"x\"\">t</c><b k=\"\"x\"\"><row k=\"\"x\"\" id=\"\"2\"\">2</row><j>1</j><row k=\"\"x\"\" id=\"\"1\"\">2</row><j>2</j></b></i></r>\")) in Table.RowCount(Table.ExpandTableColumn(T, \"Table\", {\"i\"}))",
+  "answer": "V:number:4"
+ },
+ {
+  "id": "x040",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><a id=\"\"x\"\"><row><j id=\"\"1\"\" k=\"\"2\"\"/><row></row><i k=\"\"2\"\"> x </i></row><a id=\"\"1\"\" k=\"\"x\"\">2</a><c k=\"\"x\"\"><i>1</i></c><j k=\"\"x\"\" id=\"\"x\"\"><c id=\"\"2\"\"></c></j><a id=\"\"1\"\" k=\"\"x\"\"><c id=\"\"2\"\">t</c><i id=\"\"x\"\">t</i><row k=\"\"2\"\" id=\"\"2\"\">2</row><a id=\"\"2\"\" k=\"\"x\"\"/></a></a><row k=\"\"2\"\" id=\"\"x\"\"><i id=\"\"2\"\" k=\"\"2\"\"> x </i><c><b id=\"\"1\"\" k=\"\"x\"\">t</b><j id=\"\"1\"\"> x </j><b id=\"\"2\"\" k=\"\"2\"\">1</b></c><i>2</i><c k=\"\"2\"\" id=\"\"2\"\"> x </c><a>2</a></row></r>\")) in Table.ColumnNames(Table.ExpandTableColumn(T, \"Table\", {\"a\",\"c\",\"b\",\"row\",\"zz\"}))",
+  "answer": "V:list:[text:\"Name\",text:\"a\",text:\"c\",text:\"b\",text:\"row\",text:\"zz\"]"
+ },
+ {
+  "id": "x041",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><c id=\"\"1\"\"><c><c/><b> x </b><row>1</row><i>1</i><row k=\"\"x\"\" id=\"\"2\"\"/></c><row><j k=\"\"1\"\"/><row id=\"\"x\"\" k=\"\"1\"\">2</row><i> x </i><a k=\"\"2\"\">1</a></row></c></r>\")) in Table.RowCount(Table.ExpandTableColumn(T, \"Table\", {\"Element:Text\",\"b\",\"c\"}, {\"Element:Text\",\"b\",\"Element:Text\"}))",
+  "answer": "ERR:Expression.Error: The field 'Element:Text' already exists in the record."
+ },
+ {
+  "id": "x042",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><b> x </b></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"zz\"})",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x043",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><row>2</row><a><a><c id=\"\"x\"\" k=\"\"x\"\"/><i/><j></j></a><b k=\"\"x\"\"><i>1</i><a k=\"\"x\"\"> x </a><a id=\"\"2\"\"/><j>2</j><j>t</j></b><c k=\"\"x\"\" id=\"\"1\"\"><row/><a id=\"\"x\"\"> x </a><c id=\"\"2\"\" k=\"\"x\"\"> x </c></c></a><c id=\"\"2\"\" k=\"\"x\"\"><c k=\"\"2\"\"><a id=\"\"1\"\" k=\"\"2\"\">1</a><a> x </a></c></c><j id=\"\"1\"\">t</j></r>\")) in Table.ColumnNames(Table.ExpandTableColumn(T, \"Table\", {\"zz\",\"Attribute:id\",\"row\",\"i\"}))",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x044",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><b></b><a k=\"\"1\"\" id=\"\"1\"\"><i k=\"\"x\"\" id=\"\"1\"\"><i>1</i><j id=\"\"x\"\" k=\"\"1\"\">2</j><j id=\"\"2\"\">t</j><i id=\"\"1\"\"> x </i><j k=\"\"2\"\" id=\"\"1\"\">t</j><b id=\"\"x\"\">1</b></i><i k=\"\"1\"\"><j>2</j><row>2</row><a id=\"\"1\"\" k=\"\"2\"\">1</a></i><c k=\"\"x\"\"><c k=\"\"1\"\" id=\"\"x\"\">1</c><row id=\"\"2\"\" k=\"\"2\"\">1</row><i id=\"\"2\"\"/><i k=\"\"x\"\">1</i><i/></c></a><c k=\"\"2\"\"><b><b id=\"\"2\"\" k=\"\"1\"\"/><i>1</i><c k=\"\"1\"\" id=\"\"1\"\">t</c></b><c><a></a></c><b k=\"\"1\"\" id=\"\"x\"\"><i>1</i></b><c id=\"\"1\"\">2</c><j id=\"\"1\"\" k=\"\"1\"\">1</j><b k=\"\"1\"\"><a>2</a></b><b/><j><i k=\"\"x\"\" id=\"\"2\"\">1</i><j></j><a> x </a><row k=\"\"x\"\"/><b>1</b></j></c><b>t</b></r>\")) in Table.ColumnNames(Table.ExpandTableColumn(T, \"Table\", {}))",
+  "answer": "V:list:[text:\"Name\"]"
+ },
+ {
+  "id": "x045",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><row><a> x </a><a id=\"\"x\"\" k=\"\"1\"\"></a><c/></row><row> x </row><c k=\"\"1\"\" id=\"\"x\"\"><i/><b k=\"\"1\"\"><j>1</j><row k=\"\"1\"\" id=\"\"x\"\"/><j></j><j id=\"\"1\"\">t</j></b><row k=\"\"2\"\" id=\"\"x\"\"/></c></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"Attribute:id\",\"row\",\"i\",\"Attribute:k\",\"c\"}, {\"n0\",\"n1\",\"n2\",\"n3\",\"n4\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"n0\":\"any\",\"n1\":\"any\",\"n2\":\"any\",\"n3\":\"any\",\"n4\":\"any\"];rows=[list:[text:\"row\",null,null,null,null,text:\"\"],list:[text:\"row\",null,null,null,null,null],list:[text:\"c\",text:\"x\",table:cols=[\"Attribute:k\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[text:\"2\",text:\"x\"]],table:cols=[];rows=[list:[]],text:\"1\",null]]"
+ },
+ {
+  "id": "x046",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><j><i><a id=\"\"1\"\" k=\"\"x\"\"/><j k=\"\"2\"\">t</j></i><i><row k=\"\"x\"\">t</row><i/><j k=\"\"2\"\" id=\"\"1\"\">t</j></i><a><i>t</i></a><b><c k=\"\"x\"\">2</c><c>1</c><b/><c>t</c><row>2</row><i id=\"\"2\"\" k=\"\"x\"\">1</i></b><c>2</c><j><j>1</j><b k=\"\"1\"\" id=\"\"2\"\">t</b></j></j></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"Name\",\"zz\",\"c\",\"a\"})",
+  "answer": "ERR:Expression.Error: The field 'Name' already exists in the record."
+ },
+ {
+  "id": "x047",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><i k=\"\"1\"\"><j></j><b><c k=\"\"2\"\" id=\"\"1\"\">1</c><b></b><a>2</a><j id=\"\"x\"\"/></b><i><b>t</b></i><a id=\"\"x\"\" k=\"\"1\"\"><c/><j id=\"\"2\"\" k=\"\"1\"\">1</j><j> x </j><c> x </c></a></i><row k=\"\"2\"\">1</row><i k=\"\"1\"\"><b><a id=\"\"x\"\" k=\"\"x\"\"/><a k=\"\"2\"\" id=\"\"1\"\">t</a></b><j><a/><row id=\"\"2\"\"> x </row><i k=\"\"x\"\">t</i><a>t</a></j><j><c k=\"\"2\"\" id=\"\"2\"\">2</c><j id=\"\"2\"\"/><i k=\"\"x\"\" id=\"\"2\"\">1</i><c>2</c><c id=\"\"2\"\"/></j></i></r>\")) in Table.ColumnNames(Table.ExpandTableColumn(T, \"Table\", {\"Element:Text\",\"a\",\"i\"}, {\"n0\",\"n1\",\"n2\"}))",
+  "answer": "V:list:[text:\"Name\",text:\"n0\",text:\"n1\",text:\"n2\"]"
+ },
+ {
+  "id": "x048",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><c id=\"\"2\"\" k=\"\"1\"\"><b k=\"\"2\"\" id=\"\"2\"\"></b><b/><j><a>t</a><a>2</a><a id=\"\"2\"\"> x </a></j></c><i><row id=\"\"x\"\"><c k=\"\"2\"\">2</c><j k=\"\"1\"\" id=\"\"2\"\">2</j><row>t</row><c/><row/><b k=\"\"2\"\" id=\"\"1\"\">t</b></row><j><a/><c k=\"\"1\"\" id=\"\"1\"\"> x </c><c>2</c><c k=\"\"2\"\">t</c></j><row id=\"\"2\"\" k=\"\"1\"\"> x </row><b id=\"\"1\"\" k=\"\"1\"\"/><row k=\"\"x\"\" id=\"\"x\"\"> x </row><b id=\"\"x\"\" k=\"\"x\"\">t</b></i><a id=\"\"2\"\"><row><row> x </row><i k=\"\"x\"\"> x </i><j>1</j><b k=\"\"x\"\" id=\"\"1\"\"> x </b><b id=\"\"x\"\" k=\"\"2\"\"/><c k=\"\"2\"\">t</c><c/></row><b k=\"\"x\"\" id=\"\"2\"\">1</b><row><j id=\"\"x\"\" k=\"\"1\"\"></j><i>1</i><row>1</row><c>2</c></row></a></r>\")) in Table.RowCount(Table.ExpandTableColumn(T, \"Table\", {}))",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "x049",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><i k=\"\"1\"\" id=\"\"2\"\"/><b k=\"\"x\"\"/><c k=\"\"1\"\"><a id=\"\"1\"\"><a k=\"\"x\"\" id=\"\"1\"\"> x </a><a></a><j>t</j></a><row id=\"\"2\"\" k=\"\"1\"\"><row>1</row><c id=\"\"x\"\"> x </c><b>t</b></row></c></r>\")) in Table.RowCount(Table.ExpandTableColumn(T, \"Table\", {\"Attribute:id\"}))",
+  "answer": "V:number:3"
+ },
+ {
+  "id": "x050",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><c> x </c><b id=\"\"2\"\"><j id=\"\"1\"\" k=\"\"x\"\"><i k=\"\"2\"\">t</i><j>t</j><j k=\"\"x\"\" id=\"\"x\"\">t</j><a k=\"\"1\"\" id=\"\"1\"\">1</a></j></b><row>t</row></r>\")) in Table.ExpandTableColumn(T, \"Table\", {})",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x051",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><i k=\"\"1\"\" id=\"\"2\"\"><a k=\"\"x\"\" id=\"\"x\"\"/><c id=\"\"1\"\" k=\"\"x\"\">2</c><b>1</b><a k=\"\"2\"\" id=\"\"2\"\"><c id=\"\"1\"\">2</c></a></i><b k=\"\"1\"\" id=\"\"1\"\"><i></i><a>t</a><c k=\"\"x\"\"><c id=\"\"2\"\">t</c><c/><a k=\"\"1\"\" id=\"\"x\"\">1</a><c>t</c></c><a k=\"\"1\"\"><c>1</c></a></b><c id=\"\"1\"\" k=\"\"1\"\"><j k=\"\"x\"\"><b k=\"\"1\"\" id=\"\"1\"\"/></j><j k=\"\"x\"\"><j id=\"\"1\"\" k=\"\"x\"\"> x </j><c> x </c><i id=\"\"2\"\" k=\"\"1\"\"/><i k=\"\"1\"\">2</i><c>2</c><j>1</j></j><j>2</j></c><i id=\"\"2\"\"><row id=\"\"2\"\"><j id=\"\"2\"\" k=\"\"2\"\">2</j><i k=\"\"x\"\">2</i></row><j k=\"\"2\"\" id=\"\"1\"\">1</j></i></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"a\",\"Name\",\"row\"})",
+  "answer": "ERR:Expression.Error: The field 'Name' already exists in the record."
+ },
+ {
+  "id": "x052",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><b id=\"\"2\"\"><row><b k=\"\"1\"\" id=\"\"1\"\"></b></row><i><j k=\"\"x\"\">t</j><c>2</c><c id=\"\"x\"\" k=\"\"1\"\"> x </c><c/></i><c> x </c></b><i k=\"\"x\"\"><b id=\"\"2\"\" k=\"\"1\"\"><b id=\"\"2\"\" k=\"\"x\"\"></b><a/><i>1</i><row id=\"\"x\"\"></row></b><i><j id=\"\"x\"\" k=\"\"x\"\"> x </j><j id=\"\"2\"\" k=\"\"2\"\"></j><c id=\"\"x\"\" k=\"\"1\"\">2</c></i><j></j><row></row><a><a> x </a><row k=\"\"2\"\">2</row><b id=\"\"1\"\" k=\"\"1\"\"> x </b><j id=\"\"x\"\" k=\"\"1\"\">t</j></a></i><a><c><row>2</row><i>1</i><a k=\"\"1\"\" id=\"\"2\"\">t</a><i>1</i></c></a></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"b\",\"Element:Text\"}, {\"n0\",\"n1\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"n0\":\"any\",\"n1\":\"any\"];rows=[list:[text:\"b\",null,null],list:[text:\"i\",table:cols=[\"b\":\"table\",\"a\":\"table\",\"i\":\"text\",\"row\":\"table\",\"Attribute:id\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[table:cols=[\"Attribute:id\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"2\",text:\"x\"]],table:cols=[];rows=[list:[]],text:\"1\",table:cols=[\"Attribute:id\":\"text\"];rows=[list:[text:\"x\"]],text:\"2\",text:\"1\"]],null],list:[text:\"a\",null,null]]"
+ },
+ {
+  "id": "x053",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><c/><b id=\"\"2\"\">2</b></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"Element:Text\",\"Attribute:id\"})",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x054",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><a k=\"\"1\"\" id=\"\"2\"\"><b><b id=\"\"2\"\" k=\"\"1\"\">2</b><c k=\"\"1\"\">2</c><b k=\"\"2\"\" id=\"\"2\"\">t</b><i></i><j id=\"\"1\"\">2</j><b>t</b><c k=\"\"2\"\"/></b><row><c k=\"\"2\"\" id=\"\"x\"\"/><c id=\"\"x\"\" k=\"\"1\"\"/><row> x </row></row></a><row k=\"\"2\"\" id=\"\"x\"\"/><row k=\"\"2\"\"><c><c id=\"\"2\"\" k=\"\"2\"\">2</c><row>2</row></c><row id=\"\"1\"\" k=\"\"1\"\"><j k=\"\"x\"\" id=\"\"2\"\"> x </j><c k=\"\"x\"\">1</c><c>t</c><c> x </c></row></row></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"j\",\"b\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"j\":\"any\",\"b\":\"any\"];rows=[list:[text:\"a\",null,table:cols=[\"b\":\"table\",\"c\":\"table\",\"i\":\"table\",\"j\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:id\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"2\",text:\"2\",text:\"1\"],list:[text:\"t\",text:\"2\",text:\"2\"],list:[text:\"t\",null,null]],table:cols=[\"Element:Text\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"2\",text:\"1\"],list:[null,text:\"2\"]],table:cols=[];rows=[list:[]],table:cols=[\"Element:Text\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[text:\"2\",text:\"1\"]]]]],list:[text:\"row\",null,null],list:[text:\"row\",null,null]]"
+ },
+ {
+  "id": "x055",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><i id=\"\"2\"\" k=\"\"1\"\"><a><row k=\"\"1\"\" id=\"\"2\"\">t</row><b>t</b><row id=\"\"2\"\" k=\"\"x\"\"> x </row></a><c><c k=\"\"x\"\"/><b id=\"\"x\"\"> x </b><b/><b id=\"\"2\"\"> x </b><j id=\"\"x\"\">t</j><a k=\"\"x\"\" id=\"\"1\"\">t</a><j/><j id=\"\"x\"\">1</j></c></i></r>\")) in Table.RowCount(Table.ExpandTableColumn(T, \"Table\", {\"b\",\"Attribute:k\",\"j\",\"Name\"}))",
+  "answer": "ERR:Expression.Error: The field 'Name' already exists in the record."
+ },
+ {
+  "id": "x056",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><b/></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"Element:Text\",\"row\",\"a\",\"zz\"})",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x057",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><row id=\"\"x\"\"><row id=\"\"2\"\" k=\"\"x\"\"><c>2</c><j id=\"\"2\"\">1</j><c>t</c><j>t</j><row k=\"\"2\"\" id=\"\"1\"\">1</row><i>2</i><a>t</a></row><c id=\"\"2\"\"><c k=\"\"x\"\"/><c k=\"\"2\"\">t</c><i k=\"\"x\"\"/><c>t</c><i k=\"\"1\"\" id=\"\"x\"\"/><row>2</row></c><row id=\"\"2\"\">2</row><j/><j id=\"\"x\"\" k=\"\"2\"\"><i k=\"\"1\"\" id=\"\"2\"\"> x </i><a id=\"\"2\"\" k=\"\"x\"\"></a><a>1</a><a id=\"\"1\"\">1</a></j><j id=\"\"x\"\">t</j></row><a/></r>\")) in Table.RowCount(Table.ExpandTableColumn(T, \"Table\", {\"Attribute:id\",\"b\"}))",
+  "answer": "ERR:Expression.Error: The column 'Table' of the table wasn't found."
+ },
+ {
+  "id": "x058",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><c><c><i id=\"\"x\"\">2</i><i></i><a k=\"\"x\"\" id=\"\"1\"\"> x </a><a>2</a><a id=\"\"x\"\">1</a><j k=\"\"2\"\"/><i k=\"\"x\"\"/></c><c id=\"\"x\"\"></c><b k=\"\"x\"\"><j id=\"\"x\"\" k=\"\"x\"\">1</j><a k=\"\"x\"\" id=\"\"2\"\"/></b><b id=\"\"2\"\" k=\"\"1\"\">1</b><j id=\"\"2\"\"><j>1</j><b k=\"\"1\"\">t</b><b> x </b></j></c><a><b><i k=\"\"1\"\" id=\"\"x\"\">t</i><a id=\"\"x\"\">1</a></b><i><row>2</row><a k=\"\"1\"\" id=\"\"1\"\">1</a><j k=\"\"2\"\">1</j><c k=\"\"2\"\" id=\"\"x\"\"/><j k=\"\"x\"\" id=\"\"2\"\">2</j><row k=\"\"2\"\">2</row><a>2</a></i><b k=\"\"x\"\"><j k=\"\"x\"\" id=\"\"1\"\">1</j><row></row><c k=\"\"1\"\" id=\"\"1\"\"/></b></a><a k=\"\"2\"\" id=\"\"x\"\">t</a><b><j><row k=\"\"2\"\" id=\"\"x\"\"> x </row></j><c></c><b id=\"\"2\"\"><c id=\"\"x\"\"> x </c><b>1</b><j k=\"\"1\"\" id=\"\"2\"\">2</j><b/></b><a id=\"\"x\"\"><row id=\"\"1\"\"> x </row><row></row></a></b></r>\")) in Table.ExpandTableColumn(T, \"Table\", {\"zz\",\"Attribute:k\",\"i\",\"row\",\"c\"}, {\"n0\",\"n1\",\"n2\",\"n3\",\"n4\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"n0\":\"any\",\"n1\":\"any\",\"n2\":\"any\",\"n3\":\"any\",\"n4\":\"any\"];rows=[list:[text:\"c\",null,null,null,null,null],list:[text:\"c\",null,null,null,null,null],list:[text:\"c\",null,null,null,null,null],list:[text:\"a\",null,null,table:cols=[\"row\":\"table\",\"a\":\"table\",\"j\":\"table\",\"c\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"2\",null],list:[text:\"2\",text:\"2\"]],table:cols=[\"Element:Text\":\"text\",\"Attribute:k\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[text:\"1\",text:\"1\",text:\"1\"],list:[text:\"2\",null,null]],table:cols=[\"Element:Text\":\"text\",\"Attribute:k\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[text:\"1\",text:\"2\",null],list:[text:\"2\",text:\"x\",text:\"2\"]],table:cols=[\"Attribute:k\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[text:\"2\",text:\"x\"]]]],null,null],list:[text:\"a\",null,text:\"2\",null,null,null],list:[text:\"b\",null,null,null,null,null],list:[text:\"b\",null,null,null,null,null],list:[text:\"b\",null,null,null,null,null],list:[text:\"b\",null,null,null,null,null]]"
+ },
+ {
+  "id": "x059",
+  "expr": "let T=Xml.Tables(Text.ToBinary(\"<r><i id=\"\"2\"\" k=\"\"2\"\"><a><c>1</c><a id=\"\"x\"\" k=\"\"x\"\">t</a><i/><i k=\"\"1\"\">1</i><a/><b id=\"\"1\"\" k=\"\"2\"\"></b><a k=\"\"2\"\" id=\"\"x\"\">2</a></a></i><row>2</row><a id=\"\"2\"\"></a><row><c id=\"\"1\"\"> x </c><b><row> x </row><a id=\"\"1\"\">t</a></b></row></r>\")) in Table.ExpandTableColumn(T, \"Table\", {})",
+  "answer": "V:table:cols=[\"Name\":\"text\"];rows=[list:[text:\"i\"],list:[text:\"row\"],list:[text:\"row\"],list:[text:\"a\"]]"
+ },
+ {
+  "id": "h000",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"w\"},{{\"s\"},{2},{\"s\"}})},{1,#table({\"x\"},{{2},{1},{1}})},{2,#table({\"w\",\"z\",\"x\"},{{2,\"s\",2}})},{3,#table({\"y\",\"x\",\"w\"},{{2,\"s\",2},{\"s\",1,\"s\"}})}}) in Table.ExpandTableColumn(T, \"t\", {\"q\",\"w\",\"x\",\"z\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"q\":\"any\",\"w\":\"any\",\"x\":\"any\",\"z\":\"any\"];rows=[list:[number:0,null,text:\"s\",null,null],list:[number:0,null,number:2,null,null],list:[number:0,null,text:\"s\",null,null],list:[number:1,null,null,number:2,null],list:[number:1,null,null,number:1,null],list:[number:1,null,null,number:1,null],list:[number:2,null,number:2,number:2,text:\"s\"],list:[number:3,null,number:2,text:\"s\",null],list:[number:3,null,text:\"s\",number:1,null]]"
+ },
+ {
+  "id": "h001",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"z\",\"w\",\"x\",\"y\"},{{3,3,1,\"s\"},{\"s\",\"s\",null,1},{2,\"s\",null,2}})},{1,#table({},{})}}) in Table.ExpandTableColumn(T, \"t\", {\"w\"}, {\"w\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"w\":\"any\"];rows=[list:[number:0,number:3],list:[number:0,text:\"s\"],list:[number:0,text:\"s\"],list:[number:1,null]]"
+ },
+ {
+  "id": "h002",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"y\",\"z\"},{{null,3},{3,\"s\"}})}}) in Table.ExpandTableColumn(T, \"t\", {\"q\",\"w\",\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"q\":\"any\",\"w\":\"any\",\"x\":\"any\"];rows=[list:[number:0,null,null,null],list:[number:0,null,null,null]]"
+ },
+ {
+  "id": "h003",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"z\",\"y\",\"w\"},{{2,null,1},{3,2,null}})}}) in Table.ExpandTableColumn(T, \"t\", {\"z\",\"w\",\"x\",\"y\"}, {\"Z\",\"W\",\"X\",\"Y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"Z\":\"any\",\"W\":\"any\",\"X\":\"any\",\"Y\":\"any\"];rows=[list:[number:0,number:2,number:1,null,null],list:[number:0,number:3,null,null,number:2]]"
+ },
+ {
+  "id": "h004",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"z\",\"w\",\"y\"},{{null,null,2},{null,null,3},{2,\"s\",null}})},{1,null}}) in Table.ExpandTableColumn(T, \"t\", {\"w\",\"y\",\"q\",\"x\",\"z\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"w\":\"any\",\"y\":\"any\",\"q\":\"any\",\"x\":\"any\",\"z\":\"any\"];rows=[list:[number:0,null,number:2,null,null,null],list:[number:0,null,number:3,null,null,null],list:[number:0,text:\"s\",null,null,null,number:2],list:[number:1,null,null,null,null,null]]"
+ },
+ {
+  "id": "h005",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"z\",\"x\",\"w\",\"y\"},{{\"s\",\"s\",null,null}})}}) in Table.ExpandTableColumn(T, \"t\", {\"q\",\"y\",\"x\",\"w\",\"z\"}, {\"k\",\"y\",\"x\",\"w\",\"z\"})",
+  "answer": "ERR:Expression.Error: The field 'k' already exists in the record."
+ },
+ {
+  "id": "h006",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"y\",\"x\"},{{\"s\",\"s\"},{1,null},{3,1}})},{1,#table({\"y\",\"w\",\"x\"},{{2,\"s\",2},{3,1,\"s\"},{3,null,1}})},{2,#table({\"x\",\"y\",\"w\",\"z\"},{{1,2,2,null},{1,2,3,3}})}}) in Table.ExpandTableColumn(T, \"t\", {\"q\",\"w\",\"z\",\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"q\":\"any\",\"w\":\"any\",\"z\":\"any\",\"x\":\"any\"];rows=[list:[number:0,null,null,null,text:\"s\"],list:[number:0,null,null,null,null],list:[number:0,null,null,null,number:1],list:[number:1,null,text:\"s\",null,number:2],list:[number:1,null,number:1,null,text:\"s\"],list:[number:1,null,null,null,number:1],list:[number:2,null,number:2,null,number:1],list:[number:2,null,number:3,number:3,number:1]]"
+ },
+ {
+  "id": "h007",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"y\",\"x\"},{{1,3},{\"s\",1},{2,1}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"q\"}, {\"X\",\"Q\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"X\":\"any\",\"Q\":\"any\"];rows=[list:[number:0,number:3,null],list:[number:0,number:1,null],list:[number:0,number:1,null]]"
+ },
+ {
+  "id": "h008",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"z\",\"y\",\"x\"},{})}}) in Table.ExpandTableColumn(T, \"t\", {\"z\",\"w\",\"q\",\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"z\":\"any\",\"w\":\"any\",\"q\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:0,null,null,null,null,null]]"
+ },
+ {
+  "id": "h009",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"z\",\"x\",\"y\"},{})}}) in Table.ExpandTableColumn(T, \"t\", {\"y\",\"z\"}, {\"Y\",\"Z\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"Y\":\"any\",\"Z\":\"any\"];rows=[list:[number:0,null,null]]"
+ },
+ {
+  "id": "h010",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"z\",\"w\"},{{\"s\",null},{\"s\",3}})},{1,#table({\"w\",\"x\"},{{3,3},{3,null},{\"s\",null}})}}) in Table.ExpandTableColumn(T, \"t\", {\"y\"}, {\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"y\":\"any\"];rows=[list:[number:0,null],list:[number:0,null],list:[number:1,null],list:[number:1,null],list:[number:1,null]]"
+ },
+ {
+  "id": "h011",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"y\",\"x\"},{{1,null},{3,2},{null,1}})},{1,#table({\"y\",\"z\"},{{\"s\",2},{\"s\",1},{1,2}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"w\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"w\":\"any\",\"y\":\"any\"];rows=[list:[number:0,null,null,number:1],list:[number:0,number:2,null,number:3],list:[number:0,number:1,null,null],list:[number:1,null,null,text:\"s\"],list:[number:1,null,null,text:\"s\"],list:[number:1,null,null,number:1]]"
+ },
+ {
+  "id": "h012",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"y\",\"w\",\"x\"},{{\"s\",1,2},{\"s\",null,null}})},{1,#table({\"y\",\"x\"},{{2,2},{\"s\",\"s\"},{null,1}})},{2,#table({\"y\",\"w\",\"z\",\"x\"},{{\"s\",1,\"s\",1},{null,null,1,1}})}}) in Table.ExpandTableColumn(T, \"t\", {\"y\",\"z\"}, {\"Y\",\"Z\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"Y\":\"any\",\"Z\":\"any\"];rows=[list:[number:0,text:\"s\",null],list:[number:0,text:\"s\",null],list:[number:1,number:2,null],list:[number:1,text:\"s\",null],list:[number:1,null,null],list:[number:2,text:\"s\",text:\"s\"],list:[number:2,null,number:1]]"
+ },
+ {
+  "id": "h013",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"y\",\"w\",\"z\"},{{null,3,\"s\"},{2,2,3}})},{1,#table({\"x\",\"y\",\"z\"},{{1,2,2}})},{2,#table({\"x\",\"y\"},{{null,null},{3,3}})}}) in Table.ExpandTableColumn(T, \"t\", {\"y\"}, {\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"y\":\"any\"];rows=[list:[number:0,null],list:[number:0,number:2],list:[number:1,number:2],list:[number:2,null],list:[number:2,number:3]]"
+ },
+ {
+  "id": "h014",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,null},{1,#table({\"w\",\"z\",\"x\"},{{\"s\",null,1},{\"s\",2,null}})}}) in Table.ExpandTableColumn(T, \"t\", {\"z\",\"y\",\"x\",\"q\"}, {\"Z\",\"Y\",\"X\",\"Q\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"Z\":\"any\",\"Y\":\"any\",\"X\":\"any\",\"Q\":\"any\"];rows=[list:[number:0,null,null,null,null],list:[number:1,null,null,number:1,null],list:[number:1,number:2,null,null,null]]"
+ },
+ {
+  "id": "h015",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,null}}) in Table.ExpandTableColumn(T, \"t\", {\"w\",\"q\"}, {\"k\",\"q\"})",
+  "answer": "ERR:Expression.Error: The field 'k' already exists in the record."
+ },
+ {
+  "id": "h016",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"y\",\"x\",\"w\"},{{\"s\",2,2},{null,3,\"s\"}})},{1,#table({\"w\",\"x\"},{{2,2},{\"s\",null},{1,2}})}}) in Table.ExpandTableColumn(T, \"t\", {})",
+  "answer": "V:table:cols=[\"k\":\"any\"];rows=[list:[number:0],list:[number:0],list:[number:1],list:[number:1],list:[number:1]]"
+ },
+ {
+  "id": "h017",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"w\",\"z\"},{{2,1},{3,2}})},{1,#table({\"x\",\"z\"},{{3,2},{3,\"s\"},{3,2}})},{2,#table({\"w\"},{{3},{2},{1}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}, {\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:0,null],list:[number:0,null],list:[number:1,number:3],list:[number:1,number:3],list:[number:1,number:3],list:[number:2,null],list:[number:2,null],list:[number:2,null]]"
+ },
+ {
+  "id": "h018",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"y\",\"z\",\"x\",\"w\"},{{\"s\",3,1,2}})},{1,#table({\"w\",\"y\",\"z\"},{{null,null,\"s\"},{1,\"s\",2}})},{2,#table({\"w\"},{{null},{\"s\"},{\"s\"}})},{3,#table({\"y\",\"w\",\"z\",\"x\"},{{\"s\",3,null,2},{2,2,1,1}})}}) in Table.ExpandTableColumn(T, \"t\", {\"w\",\"z\"}, {\"W\",\"Z\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"W\":\"any\",\"Z\":\"any\"];rows=[list:[number:0,number:2,number:3],list:[number:1,null,text:\"s\"],list:[number:1,number:1,number:2],list:[number:2,null,null],list:[number:2,text:\"s\",null],list:[number:2,text:\"s\",null],list:[number:3,number:3,null],list:[number:3,number:2,number:1]]"
+ },
+ {
+  "id": "h019",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"x\",\"w\",\"z\",\"y\"},{{2,3,\"s\",2},{3,null,3,null},{null,null,2,2}})},{1,#table({\"w\",\"x\",\"z\",\"y\"},{{2,1,3,1}})},{2,#table({\"y\",\"x\",\"z\"},{{1,null,3},{null,\"s\",null},{1,\"s\",3}})},{3,null}}) in Table.ExpandTableColumn(T, \"t\", {})",
+  "answer": "V:table:cols=[\"k\":\"any\"];rows=[list:[number:0],list:[number:0],list:[number:0],list:[number:1],list:[number:2],list:[number:2],list:[number:2],list:[number:3]]"
+ },
+ {
+  "id": "h020",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,null},{1,#table({\"y\"},{})},{2,#table({\"w\",\"y\",\"z\"},{{1,\"s\",1},{2,null,2}})},{3,#table({\"z\",\"w\"},{{3,1},{2,1}})}}) in Table.ExpandTableColumn(T, \"t\", {\"w\",\"z\",\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"w\":\"any\",\"z\":\"any\",\"x\":\"any\"];rows=[list:[number:0,null,null,null],list:[number:1,null,null,null],list:[number:2,number:1,number:1,null],list:[number:2,number:2,number:2,null],list:[number:3,number:1,number:3,null],list:[number:3,number:1,number:2,null]]"
+ },
+ {
+  "id": "h021",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"x\",\"y\",\"w\"},{{null,2,3},{null,2,null},{\"s\",2,3}})},{1,#table({\"z\",\"y\"},{{3,3},{2,1},{2,2}})},{2,null},{3,#table({\"z\",\"y\",\"w\",\"x\"},{{2,1,null,1}})}}) in Table.ExpandTableColumn(T, \"t\", {})",
+  "answer": "V:table:cols=[\"k\":\"any\"];rows=[list:[number:0],list:[number:0],list:[number:0],list:[number:1],list:[number:1],list:[number:1],list:[number:2],list:[number:3]]"
+ },
+ {
+  "id": "h022",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,null},{1,#table({\"y\"},{{null}})},{2,#table({\"w\",\"y\"},{{1,3},{null,1}})},{3,#table({\"z\",\"y\",\"x\"},{{null,2,3},{2,1,null},{null,2,2}})}}) in Table.ExpandTableColumn(T, \"t\", {\"q\",\"z\",\"x\"}, {\"x\",\"z\",\"q\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"z\":\"any\",\"q\":\"any\"];rows=[list:[number:0,null,null,null],list:[number:1,null,null,null],list:[number:2,null,null,null],list:[number:2,null,null,null],list:[number:3,null,null,number:3],list:[number:3,null,number:2,null],list:[number:3,null,null,number:2]]"
+ },
+ {
+  "id": "h023",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"z\",\"x\"},{{null,1}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\",\"z\",\"w\"}, {\"X\",\"Y\",\"Z\",\"W\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"X\":\"any\",\"Y\":\"any\",\"Z\":\"any\",\"W\":\"any\"];rows=[list:[number:0,number:1,null,null,null]]"
+ },
+ {
+  "id": "h024",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"w\"},{{2}})},{1,#table({\"x\",\"z\",\"w\",\"y\"},{{3,null,3,1},{1,2,3,null}})},{2,#table({\"w\",\"z\",\"x\"},{{1,3,2}})},{3,#table({\"z\",\"x\",\"w\",\"y\"},{{2,2,3,2},{null,null,2,null}})}}) in Table.ExpandTableColumn(T, \"t\", {\"z\",\"w\",\"q\",\"x\"}, {\"Z\",\"W\",\"Q\",\"X\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"Z\":\"any\",\"W\":\"any\",\"Q\":\"any\",\"X\":\"any\"];rows=[list:[number:0,null,number:2,null,null],list:[number:1,null,number:3,null,number:3],list:[number:1,number:2,number:3,null,number:1],list:[number:2,number:3,number:1,null,number:2],list:[number:3,number:2,number:3,null,number:2],list:[number:3,null,number:2,null,null]]"
+ },
+ {
+  "id": "h025",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"y\"},{{3},{null},{null}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\",\"z\"}, {\"k\",\"y\",\"z\"})",
+  "answer": "ERR:Expression.Error: The field 'k' already exists in the record."
+ },
+ {
+  "id": "h026",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"y\",\"x\",\"z\",\"w\"},{{\"s\",3,\"s\",1},{\"s\",3,3,1},{1,1,1,1}})},{1,#table({\"y\",\"z\",\"w\",\"x\"},{{\"s\",2,1,null},{1,null,1,2},{3,null,3,3}})},{2,#table({\"x\",\"y\"},{})},{3,#table({\"z\"},{{\"s\"},{\"s\"}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"z\",\"q\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"z\":\"any\",\"q\":\"any\"];rows=[list:[number:0,number:3,text:\"s\",null],list:[number:0,number:3,number:3,null],list:[number:0,number:1,number:1,null],list:[number:1,null,number:2,null],list:[number:1,number:2,null,null],list:[number:1,number:3,null,null],list:[number:2,null,null,null],list:[number:3,null,text:\"s\",null],list:[number:3,null,text:\"s\",null]]"
+ },
+ {
+  "id": "h027",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"x\"},{{\"s\"},{1}})},{1,#table({\"w\",\"z\",\"y\"},{{\"s\",2,\"s\"}})},{2,#table({\"w\"},{{2},{3},{\"s\"}})},{3,#table({\"z\",\"x\",\"y\"},{})}}) in Table.ExpandTableColumn(T, \"t\", {\"w\",\"q\",\"x\",\"y\",\"z\"}, {\"W\",\"Q\",\"X\",\"Y\",\"Z\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"W\":\"any\",\"Q\":\"any\",\"X\":\"any\",\"Y\":\"any\",\"Z\":\"any\"];rows=[list:[number:0,null,null,text:\"s\",null,null],list:[number:0,null,null,number:1,null,null],list:[number:1,text:\"s\",null,null,text:\"s\",number:2],list:[number:2,number:2,null,null,null,null],list:[number:2,number:3,null,null,null,null],list:[number:2,text:\"s\",null,null,null,null],list:[number:3,null,null,null,null,null]]"
+ },
+ {
+  "id": "h028",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"w\",\"x\",\"z\"},{{2,1,1},{null,3,null}})},{1,#table({\"w\",\"z\",\"x\",\"y\"},{{3,\"s\",1,1},{3,\"s\",1,null}})}}) in Table.ExpandTableColumn(T, \"t\", {})",
+  "answer": "V:table:cols=[\"k\":\"any\"];rows=[list:[number:0],list:[number:0],list:[number:1],list:[number:1]]"
+ },
+ {
+  "id": "h029",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"w\",\"z\"},{{1,1},{2,3}})},{1,#table({\"w\"},{{1},{1}})},{2,#table({\"y\",\"w\",\"z\",\"x\"},{{null,3,\"s\",null}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"z\",\"q\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"z\":\"any\",\"q\":\"any\"];rows=[list:[number:0,null,number:1,null],list:[number:0,null,number:3,null],list:[number:1,null,null,null],list:[number:1,null,null,null],list:[number:2,null,text:\"s\",null]]"
+ },
+ {
+  "id": "h030",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"w\",\"x\"},{{\"s\",3},{2,null},{\"s\",2}})},{1,#table({\"z\",\"w\"},{{\"s\",\"s\"}})}}) in Table.ExpandTableColumn(T, \"t\", {})",
+  "answer": "V:table:cols=[\"k\":\"any\"];rows=[list:[number:0],list:[number:0],list:[number:0],list:[number:1]]"
+ },
+ {
+  "id": "h031",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"w\",\"x\",\"y\"},{{\"s\",null,2}})},{1,#table({\"z\",\"x\"},{{null,null},{null,2}})}}) in Table.ExpandTableColumn(T, \"t\", {\"z\",\"y\",\"w\",\"x\",\"q\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"z\":\"any\",\"y\":\"any\",\"w\":\"any\",\"x\":\"any\",\"q\":\"any\"];rows=[list:[number:0,null,number:2,text:\"s\",null,null],list:[number:1,null,null,null,null,null],list:[number:1,null,null,null,number:2,null]]"
+ },
+ {
+  "id": "h032",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"x\"},{})},{1,#table({\"w\",\"z\",\"y\"},{{2,\"s\",1}})},{2,#table({\"x\"},{{null}})}}) in Table.ExpandTableColumn(T, \"t\", {\"z\"}, {\"Z\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"Z\":\"any\"];rows=[list:[number:0,null],list:[number:1,text:\"s\"],list:[number:2,null]]"
+ },
+ {
+  "id": "h033",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,null},{1,null},{2,#table({\"w\"},{{1}})},{3,#table({\"z\",\"w\"},{{2,\"s\"},{1,2},{null,2}})}}) in Table.ExpandTableColumn(T, \"t\", {\"q\",\"z\",\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"q\":\"any\",\"z\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:0,null,null,null,null],list:[number:1,null,null,null,null],list:[number:2,null,null,null,null],list:[number:3,null,number:2,null,null],list:[number:3,null,number:1,null,null],list:[number:3,null,null,null,null]]"
+ },
+ {
+  "id": "h034",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,null},{1,#table({\"z\",\"x\"},{{3,1}})},{2,#table({\"z\"},{{1},{\"s\"}})},{3,#table({\"w\",\"x\",\"y\"},{{1,3,2}})}}) in Table.ExpandTableColumn(T, \"t\", {\"q\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"q\":\"any\"];rows=[list:[number:0,null],list:[number:1,null],list:[number:2,null],list:[number:2,null],list:[number:3,null]]"
+ },
+ {
+  "id": "h035",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"z\"},{{1},{\"s\"},{null}})}}) in Table.ExpandTableColumn(T, \"t\", {\"q\",\"y\",\"z\"}, {\"z\",\"y\",\"q\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"z\":\"any\",\"y\":\"any\",\"q\":\"any\"];rows=[list:[number:0,null,null,number:1],list:[number:0,null,null,text:\"s\"],list:[number:0,null,null,null]]"
+ },
+ {
+  "id": "h036",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"y\"},{{\"s\"},{null},{3}})},{1,#table({\"z\",\"x\",\"y\",\"w\"},{{\"s\",null,3,null}})}}) in Table.ExpandTableColumn(T, \"t\", {})",
+  "answer": "V:table:cols=[\"k\":\"any\"];rows=[list:[number:0],list:[number:0],list:[number:0],list:[number:1]]"
+ },
+ {
+  "id": "h037",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"z\",\"x\",\"y\"},{})}}) in Table.ExpandTableColumn(T, \"t\", {\"z\"}, {\"z\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"z\":\"any\"];rows=[list:[number:0,null]]"
+ },
+ {
+  "id": "h038",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,null}}) in Table.ExpandTableColumn(T, \"t\", {\"w\",\"z\",\"y\"}, {\"W\",\"Z\",\"Y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"W\":\"any\",\"Z\":\"any\",\"Y\":\"any\"];rows=[list:[number:0,null,null,null]]"
+ },
+ {
+  "id": "h039",
+  "expr": "let T=#table({\"k\",\"t\"},{{0,#table({\"y\",\"x\",\"w\",\"z\"},{{1,1,1,\"s\"}})},{1,#table({\"x\",\"y\"},{{\"s\",1},{null,3},{3,\"s\"}})}}) in Table.ExpandTableColumn(T, \"t\", {})",
+  "answer": "V:table:cols=[\"k\":\"any\"];rows=[list:[number:0],list:[number:1],list:[number:1],list:[number:1]]"
+ },
+ {
+  "id": "j00",
+  "expr": "let A=#table({\"k\",\"u\"},{{1,\"a0\"}}), B=#table({\"k\",\"v\"},{{3,\"b0\"},{1,\"b1\"},{2,\"b2\"}}), T=Table.NestedJoin(A,\"k\",B,\"k\",\"t\",JoinKind.LeftAnti) in Table.ExpandTableColumn(T, \"t\", {\"v\",\"zz\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"u\":\"any\",\"v\":\"any\",\"zz\":\"null\"];rows=[]"
+ },
+ {
+  "id": "j01",
+  "expr": "let A=#table({\"k\",\"u\"},{{1,\"a0\"},{3,\"a1\"}}), B=#table({\"k\",\"v\"},{{1,\"b0\"}}), T=Table.NestedJoin(A,\"k\",B,\"k\",\"t\",JoinKind.RightOuter) in Table.ExpandTableColumn(T, \"t\", {\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"u\":\"any\",\"v\":\"any\"];rows=[list:[number:1,text:\"a0\",text:\"b0\"]]"
+ },
+ {
+  "id": "j02",
+  "expr": "let A=#table({\"k\",\"u\"},{{2,\"a0\"},{1,\"a1\"},{2,\"a2\"},{3,\"a3\"}}), B=#table({\"k\",\"v\"},{}), T=Table.NestedJoin(A,\"k\",B,\"k\",\"t\",JoinKind.LeftAnti) in Table.ExpandTableColumn(T, \"t\", {\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"u\":\"any\",\"v\":\"any\"];rows=[list:[number:2,text:\"a0\",null],list:[number:1,text:\"a1\",null],list:[number:2,text:\"a2\",null],list:[number:3,text:\"a3\",null]]"
+ },
+ {
+  "id": "j03",
+  "expr": "let A=#table({\"k\",\"u\"},{{3,\"a0\"},{3,\"a1\"},{1,\"a2\"},{1,\"a3\"}}), B=#table({\"k\",\"v\"},{{1,\"b0\"},{3,\"b1\"}}), T=Table.NestedJoin(A,\"k\",B,\"k\",\"t\",JoinKind.FullOuter) in Table.ExpandTableColumn(T, \"t\", {\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"u\":\"any\",\"v\":\"any\"];rows=[list:[number:3,text:\"a0\",text:\"b1\"],list:[number:3,text:\"a1\",text:\"b1\"],list:[number:1,text:\"a2\",text:\"b0\"],list:[number:1,text:\"a3\",text:\"b0\"]]"
+ },
+ {
+  "id": "j04",
+  "expr": "let A=#table({\"k\",\"u\"},{{1,\"a0\"}}), B=#table({\"k\",\"v\"},{{1,\"b0\"},{1,\"b1\"}}), T=Table.NestedJoin(A,\"k\",B,\"k\",\"t\",JoinKind.Inner) in Table.ExpandTableColumn(T, \"t\", {\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"u\":\"any\",\"v\":\"any\"];rows=[list:[number:1,text:\"a0\",text:\"b0\"],list:[number:1,text:\"a0\",text:\"b1\"]]"
+ },
+ {
+  "id": "j05",
+  "expr": "let A=#table({\"k\",\"u\"},{{3,\"a0\"}}), B=#table({\"k\",\"v\"},{{1,\"b0\"},{2,\"b1\"}}), T=Table.NestedJoin(A,\"k\",B,\"k\",\"t\",JoinKind.Inner) in Table.ExpandTableColumn(T, \"t\", {\"v\",\"zz\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"u\":\"any\",\"v\":\"any\",\"zz\":\"null\"];rows=[]"
+ },
+ {
+  "id": "j06",
+  "expr": "let A=#table({\"k\",\"u\"},{{1,\"a0\"},{3,\"a1\"}}), B=#table({\"k\",\"v\"},{{2,\"b0\"},{1,\"b1\"}}), T=Table.NestedJoin(A,\"k\",B,\"k\",\"t\",JoinKind.Inner) in Table.ExpandTableColumn(T, \"t\", {\"v\",\"zz\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"u\":\"any\",\"v\":\"any\",\"zz\":\"null\"];rows=[list:[number:1,text:\"a0\",text:\"b1\",null]]"
+ },
+ {
+  "id": "j07",
+  "expr": "let A=#table({\"k\",\"u\"},{{1,\"a0\"},{2,\"a1\"},{3,\"a2\"}}), B=#table({\"k\",\"v\"},{{2,\"b0\"}}), T=Table.NestedJoin(A,\"k\",B,\"k\",\"t\",JoinKind.LeftOuter) in Table.ExpandTableColumn(T, \"t\", {\"v\",\"zz\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"u\":\"any\",\"v\":\"any\",\"zz\":\"null\"];rows=[list:[number:1,text:\"a0\",null,null],list:[number:2,text:\"a1\",text:\"b0\",null],list:[number:3,text:\"a2\",null,null]]"
+ },
+ {
+  "id": "g00",
+  "expr": "let T=Table.Group(#table({\"k\",\"v\"},{{\"g3\",1},{\"g2\",2}}),{\"k\"},{{\"t\",each _}}) in Table.ExpandTableColumn(T, \"t\", {\"v\",\"k\"})",
+  "answer": "ERR:Expression.Error: The field 'k' already exists in the record."
+ },
+ {
+  "id": "g01",
+  "expr": "let T=Table.Group(#table({\"k\",\"v\"},{{\"g3\",2},{\"g2\",2},{\"g1\",1},{\"g2\",2}}),{\"k\"},{{\"t\",each _}}) in Table.ExpandTableColumn(T, \"t\", {\"v\",\"k\"}, {\"A\",\"B\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"g3\",number:2,text:\"g3\"],list:[text:\"g2\",number:2,text:\"g2\"],list:[text:\"g2\",number:2,text:\"g2\"],list:[text:\"g1\",number:1,text:\"g1\"]]"
+ },
+ {
+  "id": "g02",
+  "expr": "let T=Table.Group(#table({\"k\",\"v\"},{{\"g2\",3},{\"g3\",4}}),{\"k\"},{{\"t\",each _}}) in Table.ExpandTableColumn(T, \"t\", {\"k\",\"v\"}, {\"A\",\"B\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"g2\",text:\"g2\",number:3],list:[text:\"g3\",text:\"g3\",number:4]]"
+ },
+ {
+  "id": "g03",
+  "expr": "let T=Table.Group(#table({\"k\",\"v\"},{{\"g1\",4},{\"g2\",2},{\"g2\",4},{\"g2\",2}}),{\"k\"},{{\"t\",each _}}) in Table.ExpandTableColumn(T, \"t\", {\"v\",\"k\"}, {\"A\",\"B\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"g1\",number:4,text:\"g1\"],list:[text:\"g2\",number:2,text:\"g2\"],list:[text:\"g2\",number:4,text:\"g2\"],list:[text:\"g2\",number:2,text:\"g2\"]]"
+ },
+ {
+  "id": "g04",
+  "expr": "let T=Table.Group(#table({\"k\",\"v\"},{{\"g1\",3},{\"g1\",2},{\"g1\",1},{\"g3\",4},{\"g1\",1},{\"g1\",3}}),{\"k\"},{{\"t\",each _}}) in Table.ExpandTableColumn(T, \"t\", {\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"v\":\"any\"];rows=[list:[text:\"g1\",number:3],list:[text:\"g1\",number:2],list:[text:\"g1\",number:1],list:[text:\"g1\",number:1],list:[text:\"g1\",number:3],list:[text:\"g3\",number:4]]"
+ },
+ {
+  "id": "g05",
+  "expr": "let T=Table.Group(#table({\"k\",\"v\"},{{\"g3\",1},{\"g3\",2},{\"g3\",3}}),{\"k\"},{{\"t\",each _}}) in Table.ExpandTableColumn(T, \"t\", {\"v\"}, {\"A\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"A\":\"any\"];rows=[list:[text:\"g3\",number:1],list:[text:\"g3\",number:2],list:[text:\"g3\",number:3]]"
+ },
+ {
+  "id": "g06",
+  "expr": "let T=Table.Group(#table({\"k\",\"v\"},{{\"g3\",2},{\"g1\",3}}),{\"k\"},{{\"t\",each _}}) in Table.ExpandTableColumn(T, \"t\", {\"v\",\"zz\"}, {\"A\",\"B\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"g3\",number:2,null],list:[text:\"g1\",number:3,null]]"
+ },
+ {
+  "id": "g07",
+  "expr": "let T=Table.Group(#table({\"k\",\"v\"},{{\"g3\",3},{\"g3\",3},{\"g2\",2},{\"g2\",3}}),{\"k\"},{{\"t\",each _}}) in Table.ExpandTableColumn(T, \"t\", {\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"v\":\"any\"];rows=[list:[text:\"g3\",number:3],list:[text:\"g3\",number:3],list:[text:\"g2\",number:2],list:[text:\"g2\",number:3]]"
+ },
+ {
+  "id": "c00",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{1,2}}}) in Table.RowCount(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "c01",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,[x=1,y=2]}}) in Table.RowCount(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Table."
+ },
+ {
+  "id": "c04",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#date(2020,1,1)}}) in Table.ColumnNames(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:list:[text:\"k\",text:\"x\"]"
+ },
+ {
+  "id": "c05",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,true}}) in Table.ColumnNames(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:list:[text:\"k\",text:\"x\"]"
+ },
+ {
+  "id": "a00",
+  "expr": "let T=Table.AddColumn(#table({\"k\"},{{1},{2},{3}}),\"t\",each if [k]=1 then null else #table({\"x\"},{{2}})) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:1,null,null],list:[number:2,number:2,null],list:[number:3,number:2,null]]"
+ },
+ {
+  "id": "a01",
+  "expr": "let T=Table.AddColumn(#table({\"k\"},{{1},{2},{3}}),\"t\",each Table.FirstN(#table({\"x\"},{{1},{2},{3}}),[k])) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:1,number:1,null],list:[number:2,number:1,null],list:[number:2,number:2,null],list:[number:3,number:1,null],list:[number:3,number:2,null],list:[number:3,number:3,null]]"
+ },
+ {
+  "id": "a02",
+  "expr": "let T=Table.AddColumn(#table({\"k\"},{{1},{2},{3}}),\"t\",each if [k]=1 then #table({\"x\"},{{1}}) else #table({\"x\"},{})) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:1,number:1,null],list:[number:2,null,null],list:[number:3,null,null]]"
+ },
+ {
+  "id": "a03",
+  "expr": "let T=Table.AddColumn(#table({\"k\"},{{1},{2},{3}}),\"t\",each Table.FirstN(#table({\"x\"},{{1},{2},{3}}),[k])) in Table.ExpandTableColumn(T, \"t\", {\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:1,number:1],list:[number:2,number:1],list:[number:2,number:2],list:[number:3,number:1],list:[number:3,number:2],list:[number:3,number:3]]"
+ },
+ {
+  "id": "a04",
+  "expr": "let T=Table.AddColumn(#table({\"k\"},{{1},{2},{3}}),\"t\",each if [k]=1 then #table({\"x\"},{{1}}) else #table({\"x\"},{})) in Table.ExpandTableColumn(T, \"t\", {\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"y\":\"any\"];rows=[list:[number:1,null],list:[number:2,null],list:[number:3,null]]"
+ },
+ {
+  "id": "a05",
+  "expr": "let T=Table.AddColumn(#table({\"k\"},{{1},{2},{3}}),\"t\",each Table.FirstN(#table({\"x\"},{{1},{2},{3}}),[k])) in Table.ExpandTableColumn(T, \"t\", {\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:1,number:1],list:[number:2,number:1],list:[number:2,number:2],list:[number:3,number:1],list:[number:3,number:2],list:[number:3,number:3]]"
+ },
+ {
+  "id": "d00",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"u\"},{{1,#table({\"v\"},{{10},{11}})},{2,#table({\"w\"},{{12}})}})},{2,#table({\"x\",\"u\"},{{3,null}})}}) in Table.ExpandTableColumn(Table.ExpandTableColumn(T,\"t\",{\"x\",\"u\"}),\"u\",{\"w\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"w\":\"any\"];rows=[list:[number:1,number:1,null],list:[number:1,number:1,null],list:[number:1,number:2,number:12],list:[number:2,number:3,null]]"
+ },
+ {
+  "id": "d01",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"u\"},{{1,#table({\"v\"},{{10},{11}})},{2,#table({\"w\"},{{12}})}})},{2,#table({\"x\",\"u\"},{{3,null}})}}) in Table.ExpandTableColumn(Table.ExpandTableColumn(T,\"t\",{\"x\",\"u\"}),\"u\",{\"zz\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"zz\":\"any\"];rows=[list:[number:1,number:1,null],list:[number:1,number:1,null],list:[number:1,number:2,null],list:[number:2,number:3,null]]"
+ },
+ {
+  "id": "d02",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"u\"},{{1,#table({\"v\"},{{10},{11}})},{2,#table({\"w\"},{{12}})}})},{2,#table({\"x\",\"u\"},{{3,null}})}}) in Table.ExpandTableColumn(Table.ExpandTableColumn(T,\"t\",{\"x\",\"u\"}),\"u\",{\"w\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"w\":\"any\"];rows=[list:[number:1,number:1,null],list:[number:1,number:1,null],list:[number:1,number:2,number:12],list:[number:2,number:3,null]]"
+ },
+ {
+  "id": "d03",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"u\"},{{1,#table({\"v\"},{{10},{11}})},{2,#table({\"w\"},{{12}})}})},{2,#table({\"x\",\"u\"},{{3,null}})}}) in Table.ExpandTableColumn(Table.ExpandTableColumn(T,\"t\",{\"x\",\"u\"}),\"u\",{\"w\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"w\":\"any\"];rows=[list:[number:1,number:1,null],list:[number:1,number:1,null],list:[number:1,number:2,number:12],list:[number:2,number:3,null]]"
+ },
+ {
+  "id": "d04",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"u\"},{{1,#table({\"v\"},{{10},{11}})},{2,#table({\"w\"},{{12}})}})},{2,#table({\"x\",\"u\"},{{3,null}})}}) in Table.ExpandTableColumn(Table.ExpandTableColumn(T,\"t\",{\"x\",\"u\"}),\"u\",{\"w\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"w\":\"any\"];rows=[list:[number:1,number:1,null],list:[number:1,number:1,null],list:[number:1,number:2,number:12],list:[number:2,number:3,null]]"
+ },
+ {
+  "id": "d05",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"u\"},{{1,#table({\"v\"},{{10},{11}})},{2,#table({\"w\"},{{12}})}})},{2,#table({\"x\",\"u\"},{{3,null}})}}) in Table.ExpandTableColumn(Table.ExpandTableColumn(T,\"t\",{\"x\",\"u\"}),\"u\",{\"v\",\"w\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"v\":\"any\",\"w\":\"any\"];rows=[list:[number:1,number:1,number:10,null],list:[number:1,number:1,number:11,null],list:[number:1,number:2,null,number:12],list:[number:2,number:3,null,null]]"
+ },
+ {
+  "id": "p00",
+  "expr": "Table.Pivot(Table.ExpandTableColumn(#table({\"k\",\"t\"},{{\"a\",#table({\"x\",\"y\"},{{1,2},{3,4}})},{\"b\",#table({\"x\",\"y\"},{{1,2}})},{\"a\",#table({\"x\",\"y\"},{})}}),\"t\",{\"x\",\"y\"}),{\"a\",\"b\"},\"k\",\"x\")",
+  "answer": "V:table:cols=[\"y\":\"any\",\"a\":\"any\",\"b\":\"any\"];rows=[list:[null,null,null],list:[number:2,number:1,number:1],list:[number:4,number:3,null]]"
+ },
+ {
+  "id": "p01",
+  "expr": "Table.Unpivot(Table.ExpandTableColumn(#table({\"k\",\"t\"},{{\"a\",#table({\"x\",\"y\"},{{1,2},{3,4}})},{\"b\",#table({\"x\",\"y\"},{{1,2}})},{\"a\",#table({\"x\",\"y\"},{})}}),\"t\",{\"x\",\"y\"}),{\"x\",\"y\"},\"at\",\"val\")",
+  "answer": "V:table:cols=[\"k\":\"any\",\"at\":\"text\",\"val\":\"any\"];rows=[list:[text:\"a\",text:\"x\",number:1],list:[text:\"a\",text:\"y\",number:2],list:[text:\"a\",text:\"x\",number:3],list:[text:\"a\",text:\"y\",number:4],list:[text:\"b\",text:\"x\",number:1],list:[text:\"b\",text:\"y\",number:2]]"
+ },
+ {
+  "id": "p02",
+  "expr": "Table.Group(Table.ExpandTableColumn(#table({\"k\",\"t\"},{{\"a\",#table({\"x\",\"y\"},{{1,2},{3,4}})},{\"b\",#table({\"x\",\"y\"},{{1,2}})},{\"a\",#table({\"x\",\"y\"},{})}}),\"t\",{\"x\",\"y\"}),{\"k\"},{{\"n\",each List.Sum([x]),type nullable number}})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"n\":\"number\"];rows=[list:[text:\"a\",number:4],list:[text:\"b\",number:1]]"
+ },
+ {
+  "id": "p03",
+  "expr": "Table.Sort(Table.ExpandTableColumn(#table({\"k\",\"t\"},{{\"a\",#table({\"x\",\"y\"},{{1,2},{3,4}})},{\"b\",#table({\"x\",\"y\"},{{1,2}})},{\"a\",#table({\"x\",\"y\"},{})}}),\"t\",{\"x\",\"y\"}),{{\"x\",Order.Descending}})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[text:\"a\",number:3,number:4],list:[text:\"b\",number:1,number:2],list:[text:\"a\",number:1,number:2],list:[text:\"a\",null,null]]"
+ },
+ {
+  "id": "p04",
+  "expr": "Table.SelectRows(Table.ExpandTableColumn(#table({\"k\",\"t\"},{{\"a\",#table({\"x\",\"y\"},{{1,2},{3,4}})},{\"b\",#table({\"x\",\"y\"},{{1,2}})},{\"a\",#table({\"x\",\"y\"},{})}}),\"t\",{\"x\",\"y\"}),each [x]<>null)",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[text:\"a\",number:1,number:2],list:[text:\"a\",number:3,number:4],list:[text:\"b\",number:1,number:2]]"
+ },
+ {
+  "id": "p05",
+  "expr": "Table.Distinct(Table.ExpandTableColumn(#table({\"k\",\"t\"},{{\"a\",#table({\"x\",\"y\"},{{1,2},{3,4}})},{\"b\",#table({\"x\",\"y\"},{{1,2}})},{\"a\",#table({\"x\",\"y\"},{})}}),\"t\",{\"x\",\"y\"}))",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[text:\"a\",number:1,number:2],list:[text:\"a\",number:3,number:4],list:[text:\"b\",number:1,number:2],list:[text:\"a\",null,null]]"
+ },
+ {
+  "id": "p06",
+  "expr": "Table.Distinct(Table.ExpandTableColumn(#table({\"k\",\"t\"},{{\"a\",#table({\"x\",\"y\"},{{1,2},{3,4}})},{\"b\",#table({\"x\",\"y\"},{{1,2}})},{\"a\",#table({\"x\",\"y\"},{})}}),\"t\",{\"x\",\"y\"}),{\"k\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[text:\"a\",number:1,number:2],list:[text:\"b\",number:1,number:2]]"
+ },
+ {
+  "id": "p07",
+  "expr": "Table.RemoveRowsWithErrors(Table.ExpandTableColumn(#table({\"k\",\"t\"},{{\"a\",#table({\"x\",\"y\"},{{1,2},{3,4}})},{\"b\",#table({\"x\",\"y\"},{{1,2}})},{\"a\",#table({\"x\",\"y\"},{})}}),\"t\",{\"x\",\"y\"}))",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[text:\"a\",number:1,number:2],list:[text:\"a\",number:3,number:4],list:[text:\"b\",number:1,number:2],list:[text:\"a\",null,null]]"
+ },
+ {
+  "id": "f00",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}, {\"k\"})",
+  "answer": "ERR:Expression.Error: The field 'k' already exists in the record."
+ },
+ {
+  "id": "f01",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"}, {\"a\",\"a\"})",
+  "answer": "ERR:Expression.Error: The field 'a' already exists in the record."
+ },
+ {
+  "id": "f02",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"x\"})",
+  "answer": "ERR:Expression.Error: The field 'x' already exists in the record."
+ },
+ {
+  "id": "f03",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"}, {\"k\",\"y\"})",
+  "answer": "ERR:Expression.Error: The field 'k' already exists in the record."
+ },
+ {
+  "id": "f04",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"}, {\"t\",\"t\"})",
+  "answer": "ERR:Expression.Error: The field 't' already exists in the record."
+ },
+ {
+  "id": "f05",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}, {\"t\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"t\":\"any\"];rows=[list:[number:1,number:1]]"
+ },
+ {
+  "id": "f06",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"}, {\"y\",\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"y\":\"any\",\"x\":\"any\"];rows=[list:[number:1,number:1,number:2]]"
+ },
+ {
+  "id": "f07",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"}, {\"x\"})",
+  "answer": "ERR:Expression.Error: We expected newColumnNames to have the same number of items as columnNames."
+ },
+ {
+  "id": "w00",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(1,\"t\",{\"x\"})",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Table."
+ },
+ {
+  "id": "w01",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,1,{\"x\"})",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+ },
+ {
+  "id": "w02",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,\"t\",\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type List."
+ },
+ {
+  "id": "w03",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"},\"a\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"a\" to type List."
+ },
+ {
+  "id": "w04",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"},{1})",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+ },
+ {
+  "id": "w05",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"},{null})",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "w06",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,null,{\"x\"})",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "w07",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,\"t\",{null})",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "w08",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"},{\"a\"},1)",
+  "answer": "ERR:Expression.Error: 5 arguments were passed to a function which expects between 3 and 4."
+ },
+ {
+  "id": "w09",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,\"t\")",
+  "answer": "ERR:Expression.Error: 2 arguments were passed to a function which expects between 3 and 4."
+ },
+ {
+  "id": "w10",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(null,\"t\",{\"x\"})",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Table."
+ },
+ {
+  "id": "w11",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"},{\"a\",\"b\"})",
+  "answer": "ERR:Expression.Error: We expected newColumnNames to have the same number of items as columnNames."
+ },
+ {
+  "id": "w12",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,{\"t\"},{\"x\"})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Text."
+ },
+ {
+  "id": "w13",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,\"t\",#table({\"x\"},{{1}}))",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Table to type List."
+ },
+ {
+  "id": "w14",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,\"T\",{\"x\"})",
+  "answer": "ERR:Expression.Error: The column 'T' of the table wasn't found."
+ },
+ {
+  "id": "w15",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,\"t\",{\"X\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"X\":\"any\"];rows=[list:[number:1,null]]"
+ },
+ {
+  "id": "w16",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,\"t\",{\"\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"\":\"any\"];rows=[list:[number:1,null]]"
+ },
+ {
+  "id": "w17",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})}}) in Table.ExpandTableColumn(T,\"\",{\"x\"})",
+  "answer": "ERR:Expression.Error: The column '' of the table wasn't found."
+ },
+ {
+  "id": "y0a",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{1,2}},{2,#table({\"x\"},{{9}})}}) in Table.RowCount(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:number:3"
+ },
+ {
+  "id": "y0b",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{1,2}},{2,#table({\"x\"},{{9}})}}) in Table.ColumnNames(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:list:[text:\"k\",text:\"x\"]"
+ },
+ {
+  "id": "y0e",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{1,2}},{2,#table({\"x\"},{{9}})}}) in Table.SelectRows(Table.ExpandTableColumn(T, \"t\", {\"x\"}), each [k]=2)",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:2,number:9]]"
+ },
+ {
+  "id": "y1a",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{}},{2,#table({\"x\"},{{9}})}}) in Table.RowCount(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "y1b",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{}},{2,#table({\"x\"},{{9}})}}) in Table.ColumnNames(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:list:[text:\"k\",text:\"x\"]"
+ },
+ {
+  "id": "y1c",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{}},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){0}",
+  "answer": "V:record:[\"k\"=number:1,\"x\"=null]"
+ },
+ {
+  "id": "y1d",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{}},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){1}",
+  "answer": "V:record:[\"k\"=number:2,\"x\"=number:9]"
+ },
+ {
+  "id": "y1e",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{}},{2,#table({\"x\"},{{9}})}}) in Table.SelectRows(Table.ExpandTableColumn(T, \"t\", {\"x\"}), each [k]=2)",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:2,number:9]]"
+ },
+ {
+  "id": "y2a",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{[x=1],[x=2]}},{2,#table({\"x\"},{{9}})}}) in Table.RowCount(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:number:3"
+ },
+ {
+  "id": "y2b",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{[x=1],[x=2]}},{2,#table({\"x\"},{{9}})}}) in Table.ColumnNames(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:list:[text:\"k\",text:\"x\"]"
+ },
+ {
+  "id": "y2c",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{[x=1],[x=2]}},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){0}",
+  "answer": "V:record:[\"k\"=number:1,\"x\"=number:1]"
+ },
+ {
+  "id": "y2d",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{[x=1],[x=2]}},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){1}",
+  "answer": "V:record:[\"k\"=number:1,\"x\"=number:2]"
+ },
+ {
+  "id": "y2e",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{[x=1],[x=2]}},{2,#table({\"x\"},{{9}})}}) in Table.SelectRows(Table.ExpandTableColumn(T, \"t\", {\"x\"}), each [k]=2)",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:2,number:9]]"
+ },
+ {
+  "id": "y3a",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,[x=1,y=2]},{2,#table({\"x\"},{{9}})}}) in Table.RowCount(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Table."
+ },
+ {
+  "id": "y3b",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,[x=1,y=2]},{2,#table({\"x\"},{{9}})}}) in Table.ColumnNames(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:list:[text:\"k\",text:\"x\"]"
+ },
+ {
+  "id": "y3c",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,[x=1,y=2]},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){0}",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Table."
+ },
+ {
+  "id": "y3d",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,[x=1,y=2]},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){1}",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Table."
+ },
+ {
+  "id": "y3e",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,[x=1,y=2]},{2,#table({\"x\"},{{9}})}}) in Table.SelectRows(Table.ExpandTableColumn(T, \"t\", {\"x\"}), each [k]=2)",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:2,number:9]]"
+ },
+ {
+  "id": "y4a",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,\"txt\"},{2,#table({\"x\"},{{9}})}}) in Table.RowCount(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"txt\" to type Table."
+ },
+ {
+  "id": "y4b",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,\"txt\"},{2,#table({\"x\"},{{9}})}}) in Table.ColumnNames(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:list:[text:\"k\",text:\"x\"]"
+ },
+ {
+  "id": "y4c",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,\"txt\"},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){0}",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"txt\" to type Table."
+ },
+ {
+  "id": "y4d",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,\"txt\"},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){1}",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"txt\" to type Table."
+ },
+ {
+  "id": "y4e",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,\"txt\"},{2,#table({\"x\"},{{9}})}}) in Table.SelectRows(Table.ExpandTableColumn(T, \"t\", {\"x\"}), each [k]=2)",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:2,number:9]]"
+ },
+ {
+  "id": "y5a",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,5},{2,#table({\"x\"},{{9}})}}) in Table.RowCount(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Table."
+ },
+ {
+  "id": "y5b",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,5},{2,#table({\"x\"},{{9}})}}) in Table.ColumnNames(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:list:[text:\"k\",text:\"x\"]"
+ },
+ {
+  "id": "y5c",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,5},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){0}",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Table."
+ },
+ {
+  "id": "y5d",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,5},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){1}",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Table."
+ },
+ {
+  "id": "y5e",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,5},{2,#table({\"x\"},{{9}})}}) in Table.SelectRows(Table.ExpandTableColumn(T, \"t\", {\"x\"}), each [k]=2)",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:2,number:9]]"
+ },
+ {
+  "id": "y6a",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,true},{2,#table({\"x\"},{{9}})}}) in Table.RowCount(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "ERR:Expression.Error: We cannot convert the value true to type Table."
+ },
+ {
+  "id": "y6b",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,true},{2,#table({\"x\"},{{9}})}}) in Table.ColumnNames(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:list:[text:\"k\",text:\"x\"]"
+ },
+ {
+  "id": "y6c",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,true},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){0}",
+  "answer": "ERR:Expression.Error: We cannot convert the value true to type Table."
+ },
+ {
+  "id": "y6d",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,true},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){1}",
+  "answer": "ERR:Expression.Error: We cannot convert the value true to type Table."
+ },
+ {
+  "id": "y6e",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,true},{2,#table({\"x\"},{{9}})}}) in Table.SelectRows(Table.ExpandTableColumn(T, \"t\", {\"x\"}), each [k]=2)",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:2,number:9]]"
+ },
+ {
+  "id": "y7a",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#date(2020,1,1)},{2,#table({\"x\"},{{9}})}}) in Table.RowCount(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "ERR:Expression.Error: We cannot convert the value #date(2020, 1, 1) to type Table."
+ },
+ {
+  "id": "y7b",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#date(2020,1,1)},{2,#table({\"x\"},{{9}})}}) in Table.ColumnNames(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:list:[text:\"k\",text:\"x\"]"
+ },
+ {
+  "id": "y7c",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#date(2020,1,1)},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){0}",
+  "answer": "ERR:Expression.Error: We cannot convert the value #date(2020, 1, 1) to type Table."
+ },
+ {
+  "id": "y7d",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#date(2020,1,1)},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){1}",
+  "answer": "ERR:Expression.Error: We cannot convert the value #date(2020, 1, 1) to type Table."
+ },
+ {
+  "id": "y7e",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#date(2020,1,1)},{2,#table({\"x\"},{{9}})}}) in Table.SelectRows(Table.ExpandTableColumn(T, \"t\", {\"x\"}), each [k]=2)",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:2,number:9]]"
+ },
+ {
+  "id": "y8a",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#binary({1})},{2,#table({\"x\"},{{9}})}}) in Table.RowCount(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Binary to type Table."
+ },
+ {
+  "id": "y8b",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#binary({1})},{2,#table({\"x\"},{{9}})}}) in Table.ColumnNames(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:list:[text:\"k\",text:\"x\"]"
+ },
+ {
+  "id": "y8c",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#binary({1})},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){0}",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Binary to type Table."
+ },
+ {
+  "id": "y8d",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#binary({1})},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){1}",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Binary to type Table."
+ },
+ {
+  "id": "y8e",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#binary({1})},{2,#table({\"x\"},{{9}})}}) in Table.SelectRows(Table.ExpandTableColumn(T, \"t\", {\"x\"}), each [k]=2)",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:2,number:9]]"
+ },
+ {
+  "id": "y9a",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{{1}}},{2,#table({\"x\"},{{9}})}}) in Table.RowCount(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "y9b",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{{1}}},{2,#table({\"x\"},{{9}})}}) in Table.ColumnNames(Table.ExpandTableColumn(T, \"t\", {\"x\"}))",
+  "answer": "V:list:[text:\"k\",text:\"x\"]"
+ },
+ {
+  "id": "y9d",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{{1}}},{2,#table({\"x\"},{{9}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}){1}",
+  "answer": "V:record:[\"k\"=number:2,\"x\"=number:9]"
+ },
+ {
+  "id": "y9e",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,{{1}}},{2,#table({\"x\"},{{9}})}}) in Table.SelectRows(Table.ExpandTableColumn(T, \"t\", {\"x\"}), each [k]=2)",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:2,number:9]]"
+ },
+ {
+  "id": "n0",
+  "expr": "let T=Table.NestedJoin(#table({\"k\"},{{1},{2}}),\"k\",#table({\"k\",\"v\"},{{1,\"a\"}}),\"k\",\"j\",JoinKind.LeftOuter) in Table.ExpandTableColumn(T,\"j\",{\"zz\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"zz\":\"null\"];rows=[list:[number:1,null],list:[number:2,null]]"
+ },
+ {
+  "id": "n1",
+  "expr": "let T=Table.NestedJoin(#table({\"k\"},{{1},{2}}),\"k\",#table({\"k\",\"v\"},{{1,\"a\"}}),\"k\",\"j\",JoinKind.LeftOuter) in Table.ExpandTableColumn(T,\"j\",{\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"v\":\"any\"];rows=[list:[number:1,text:\"a\"],list:[number:2,null]]"
+ },
+ {
+  "id": "n2",
+  "expr": "let T=Table.NestedJoin(#table({\"k\"},{{1},{2}}),\"k\",#table({\"k\",\"v\"},{{1,\"a\"}}),\"k\",\"j\",JoinKind.LeftOuter) in Table.SelectColumns(Table.Schema(Table.ExpandTableColumn(T,\"j\",{\"v\",\"zz\"})),{\"Name\",\"Kind\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"Kind\":\"text\"];rows=[list:[text:\"k\",text:\"any\"],list:[text:\"v\",text:\"any\"],list:[text:\"zz\",text:\"null\"]]"
+ },
+ {
+  "id": "n3",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{9}})}}) in Table.SelectColumns(Table.Schema(Table.ExpandTableColumn(T,\"t\",{\"x\",\"zz\"})),{\"Name\",\"Kind\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"Kind\":\"text\"];rows=[list:[text:\"k\",text:\"any\"],list:[text:\"x\",text:\"any\"],list:[text:\"zz\",text:\"any\"]]"
+ },
+ {
+  "id": "n4",
+  "expr": "let T=Table.Group(#table({\"k\",\"v\"},{{\"a\",1}}),{\"k\"},{{\"t\",each _}}) in Table.SelectColumns(Table.Schema(Table.ExpandTableColumn(T,\"t\",{\"v\",\"zz\"})),{\"Name\",\"Kind\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"Kind\":\"text\"];rows=[list:[text:\"k\",text:\"any\"],list:[text:\"v\",text:\"any\"],list:[text:\"zz\",text:\"any\"]]"
+ }
+]

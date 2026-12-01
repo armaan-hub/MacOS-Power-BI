@@ -92,3 +92,22 @@ def test_own_test_no_match_with_optional_when_error_row_is_never_compared() -> N
 def test_own_test_index_type_is_checked_before_receiver(expr: str, expected: str) -> None:
     # own test (rule F): a record index and a number index keep the receiver conversion error
     assert evaluate_to_text(expr) == expected
+
+
+# ---- three-field keys with several error cells (MF2 brief, Team-Thinker TASK 98): the error of a different field ----
+# The rows come from tests/pq_table_item_answers_3.json (kind "three-field-error-order"). Power BI raises the error of
+# another field (eb0 / eb1) than the engine (ec0): both are errors, and they differ. Checked: both start with ERR.
+
+ANSWERS_3 = os.path.join(os.path.dirname(__file__), "pq_table_item_answers_3.json")
+
+with open(ANSWERS_3, encoding="utf-8") as handle:
+    THREE_FIELD_ROWS = json.load(handle)
+
+
+@pytest.mark.parametrize("row", THREE_FIELD_ROWS, ids=[row["id"] for row in THREE_FIELD_ROWS])
+def test_three_field_error_order_is_listed_as_different(row) -> None:
+    assert row["kind"] == "three-field-error-order"
+    got = evaluate_to_text(row["expr"])
+    assert row["answer"].startswith("ERR:Expression.Error:"), row["answer"]
+    assert got.startswith("ERR:Expression.Error:"), got
+    assert got != row["answer"], f"{row['id']} now equals Power BI: remove the three-field-error-order entry"

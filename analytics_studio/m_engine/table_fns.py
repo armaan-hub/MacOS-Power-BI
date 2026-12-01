@@ -1369,6 +1369,9 @@ def _expand_table_column(table: MValue, column: MValue, names_arg: MValue, new_a
             rows.append(before + (V.Null(),) * count + after)
             continue
         if not isinstance(cell, V.Table):
+            # Power BI is lazy per row and may expand a list cell like a table: an engine gap, so a try ... otherwise
+            # guard refuses instead of storing a fallback (the error text is unchanged)
+            V.note_engine_gap()
             raise V.convert_error(cell, V.TypeValue("table"))
         cell_names = _names_of(cell)
         picks = [cell_names.index(name) if name in cell_names else None for name in field_names]

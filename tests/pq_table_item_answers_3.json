@@ -1,0 +1,18 @@
+[
+ {
+  "id": "e024",
+  "batch": "t98x",
+  "label": "errors",
+  "expr": "let T=Table.AddColumn(Table.AddColumn(Table.AddIndexColumn(#table({\"a\"},{{3}}),\"i\",0,1),\"b\",each if [i]=0 then error \"eb\"&Text.From([i]) else \"ok\"),\"c\",each if [i]=0 then error \"ec\"&Text.From([i]) else [a]*2) in T{[c=6,a=2,b=\"ok\"]}",
+  "answer": "ERR:Expression.Error: eb0",
+  "kind": "three-field-error-order"
+ },
+ {
+  "id": "e037",
+  "batch": "t98x",
+  "label": "errors",
+  "expr": "let T=Table.AddColumn(Table.AddColumn(Table.AddIndexColumn(#table({\"a\"},{{2},{1}}),\"i\",0,1),\"b\",each if [i]=1 then error \"eb\"&Text.From([i]) else \"ok\"),\"c\",each if [i]=1 or [i]=0 then error \"ec\"&Text.From([i]) else [a]*2) in T{[b=\"ok\",c=6,a=1]}?",
+  "answer": "ERR:Expression.Error: eb1",
+  "kind": "three-field-error-order"
+ }
+]
