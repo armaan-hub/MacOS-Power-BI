@@ -322,6 +322,9 @@ class Node(_Positioned):
     children: list = field(default_factory=list)  # Node | Text | CData | Comment | PI
     loc: object = field(default=None, repr=False, compare=False)
     index: int = field(default=0, repr=False, compare=False)
+    # start tag of an element made from entity markup: True when it is written '<x/>' in the replacement text (the
+    # source at index is the reference, not the tag). None for elements whose start tag is in the document itself.
+    selfclosing: Optional[bool] = field(default=None, repr=False, compare=False)
 
     @property
     def name_position(self) -> int:
@@ -359,6 +362,63 @@ def _char_ref_text(ref: str) -> str:
     except (ValueError, OverflowError):
         return "?"
 _NON_ASCII = re.compile("[^\x00-\x7f]")
+
+
+def is_self_closing(text: str, start: int) -> bool:
+    """True when the start tag at character index start ends with '/>'. Attribute values may hold '>' and '/'."""
+    i = start + 1
+    quote = ""
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in "\"'":
+            quote = ch
+        elif ch == ">":
+            return text[i - 1] == "/"
+        i += 1
+    return False
+
+
+_REF_AT = re.compile(r"&([^;&#]+);")
+
+
+def _replacement_flags(value: str, decls: dict, depth: int = 0) -> List[bool]:
+    """Self-closing flags of the start tags in an entity replacement text, in document order. References to internal
+    general entities expand in place; comments, CDATA sections, PIs and end tags start no element."""
+    flags: List[bool] = []
+    if depth > 64:
+        return flags
+    i, n = 0, len(value)
+    while i < n:
+        if value[i] == "<":
+            if value.startswith("<!--", i):
+                end = value.find("-->", i + 4)
+                i = n if end < 0 else end + 3
+            elif value.startswith("<![CDATA[", i):
+                end = value.find("]]>", i)
+                i = n if end < 0 else end + 3
+            elif value.startswith("<?", i):
+                end = value.find("?>", i + 2)
+                i = n if end < 0 else end + 2
+            elif value.startswith("</", i):
+                end = value.find(">", i)
+                i = n if end < 0 else end + 1
+            else:
+                if i + 1 < n and _is_name_start(value[i + 1]):
+                    flags.append(is_self_closing(value, i))
+                i += 1
+        elif value[i] == "&":
+            m = _REF_AT.match(value, i)
+            if m is not None and m.group(1) in decls:
+                flags.extend(_replacement_flags(decls[m.group(1)][0], decls, depth + 1))
+                i = m.end()
+            else:
+                i += 1
+        else:
+            i += 1
+    return flags
 
 
 def _is_name_start(c: str) -> bool:
@@ -457,6 +517,7 @@ class _Lexer:
         self._expansions: dict = {}  # name -> (produced, charged), memoized
         self.dtd_seen = False
         self.pe_decls: dict = {}  # internal parameter entities: name -> replacement text
+        self.pe_expanded = False  # a referenced parameter entity declared general entities (tree build reads them)
         self.token_start = 0  # start of the token being lexed; expat only sees the text before it
 
     # -- error helpers ---------------------------------------------------------------------------
@@ -889,6 +950,7 @@ class _Lexer:
     def _declare_from_pe(self, value: str, at: int) -> None:
         for m in _PE_ENTITY_DECL.finditer(value):
             name = m.group(1)
+            self.pe_expanded = True
             self.entities.add(name)
             self.entity_decls.setdefault(name, (m.group(3), at, at))
 
@@ -1171,6 +1233,19 @@ class _Lexer:
                 k = close + 1
                 while k < n and text[k] in _WS:
                     k += 1
+            if not is_param and text.startswith("NDATA", k):
+                # unparsed external entity (answer B1_01): NDATA name, then '>'
+                k += 5
+                if k >= n or text[k] not in _WS:
+                    raise self._generic(min(k, n))
+                while k < n and text[k] in _WS:
+                    k += 1
+                if k >= n or not _is_name_start(text[k]):
+                    raise self._generic(min(k, n))
+                while k < n and _is_name_char(text[k]):
+                    k += 1
+                while k < n and text[k] in _WS:
+                    k += 1
             if k >= n or text[k] != ">":
                 raise self._generic(min(k, n))
             return k + 1
@@ -1349,11 +1424,15 @@ class _Lexer:
 # ---------------------------------------------------------------------------------------------
 
 class _Builder:
-    def __init__(self, text: str, loc: _Locator, records: List[_TagRec], bytes_to_char):
+    def __init__(self, text: str, loc: _Locator, records: List[_TagRec], bytes_to_char, lexer=None):
         self.text = text
         self.loc = loc
         self.by_lt = {r.lt: r for r in records}
         self.bytes_to_char = bytes_to_char
+        # internal general entities (name -> (value, start, close)) and whether a parameter entity declared entities
+        self.decls: dict = lexer.entity_decls if lexer is not None else {}
+        self.param_entities: bool = lexer.pe_expanded if lexer is not None else False
+        self.ref_flags: dict = {}  # reference character index -> [self-closing flags of its start tags, next]
         self.doc = Node(kind="document")
         self.stack: List[Node] = [self.doc]
         self.ns_stack: List[dict] = [{"xml": XML_NS, "": ""}]
@@ -1420,6 +1499,8 @@ class _Builder:
             raise _Fail(f"'{prefix}' is an undeclared prefix.", name_index)
         node = Node(kind="element", name=local, namespace=scope.get(prefix, ""), prefix=prefix, raw_name=name)
         node.loc, node.index = self.loc, lt
+        if rec is None:  # markup from an entity replacement text: the source at lt is the reference
+            node.selfclosing = self._entity_flag(lt)
         seen = set()
         for raw, value in pairs:
             at = pos_of.get(raw, name_index)
@@ -1457,8 +1538,25 @@ class _Builder:
         self.cdata_index = self._here()
 
     def on_cdata_end(self):
+        if self.pending is None and self.in_cdata and self.stack[-1] is not self.doc:
+            # an empty CDATA section: expat reports no characters, but Power BI keeps the (empty) text (answer B1_23)
+            self.stack[-1].children.append(CData("", self.loc, self.cdata_index))
         self._flush()
         self.in_cdata = False
+
+    def _entity_flag(self, at: int) -> Optional[bool]:
+        """Self-closing flag of the next start tag that the entity reference at character index at produces."""
+        entry = self.ref_flags.get(at)
+        if entry is None:
+            m = _REF_AT.match(self.text, at)
+            flags = _replacement_flags(self.decls[m.group(1)][0], self.decls) \
+                if m is not None and m.group(1) in self.decls else []
+            entry = self.ref_flags[at] = [flags, 0]
+        flags, k = entry
+        if k >= len(flags):
+            return None
+        entry[1] += 1
+        return flags[k]
 
     def on_comment(self, data: str):
         self._flush()
@@ -1472,6 +1570,9 @@ class _Builder:
         p = expat.ParserCreate("utf-8", None)
         text = _mask_declared_encoding(text)
         self.p = p
+        if self.param_entities:
+            # a parameter entity whose text declares general entities is read by expat (answer B1_02)
+            p.SetParamEntityParsing(expat.XML_PARAM_ENTITY_PARSING_ALWAYS)
         p.ordered_attributes = True
         p.StartElementHandler = self.on_start
         p.EndElementHandler = self.on_end
@@ -1544,6 +1645,11 @@ def _mask_declared_encoding(text: str) -> str:
     if m is None:
         return text
     value = m.group(2)
+    if value == "":
+        # Power BI answer A3_06: an empty encoding value is accepted. expat rejects it, so the pseudo-attribute is blanked
+        # to spaces of the same length (an XML declaration may end with white space before '?>').
+        start = text.rfind("encoding", 0, m.start(2))
+        return text[:start] + " " * (m.end(3) - start) + text[m.end(3):]
     if re.fullmatch(r"[A-Za-z][A-Za-z0-9._-]*", value):
         return text
     masked = "x" * len(value.encode("utf-8", "surrogatepass"))
@@ -1566,13 +1672,13 @@ def parse_xml(text: str) -> Node:
     lex_err = lexer.run()
     if lex_err is None:
         try:
-            return _Builder(text, loc, lexer.records, _byte_to_char_map(text)).build(text, True)
+            return _Builder(text, loc, lexer.records, _byte_to_char_map(text), lexer).build(text, True)
         except _Fail as fail:
             raise _to_fail(loc, fail)
     # the lexical error stands unless expat or a namespace rule fails earlier in the text
     prefix = text[:lexer.token_start]
     try:
-        _Builder(prefix, loc, lexer.records, _byte_to_char_map(prefix)).build(prefix, False)
+        _Builder(prefix, loc, lexer.records, _byte_to_char_map(prefix), lexer).build(prefix, False)
     except _Fail as fail:
         raise _to_fail(loc, fail)
     raise _to_fail(loc, lex_err)
