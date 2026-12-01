@@ -1608,5 +1608,4055 @@
   "id": "v122",
   "expr": "Table.FilterWithDataTable(#table(type table [a=text, n=number], {{\"x\",1},{\"y\",2},{\"z\",3}}),\"ZZZ\")",
   "answer": "ERR:Expression.Error: The variable 'ZZZ' could not be found."
+ },
+ {
+  "id": "r102-t001",
+  "expr": "Diagnostics.Trace(TraceLevel.Error+TraceLevel.Warning,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t002",
+  "expr": "Diagnostics.Trace(TraceLevel.Critical+TraceLevel.Error+TraceLevel.Warning+TraceLevel.Information+TraceLevel.Verbose,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t003",
+  "expr": "Diagnostics.Trace(TraceLevel.Verbose*2,\"m\",1)",
+  "answer": "ERR:Expression.Error: Invalid trace level 32."
+ },
+ {
+  "id": "r102-t004",
+  "expr": "Diagnostics.Trace(TraceLevel.Verbose*2-1,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t005",
+  "expr": "Diagnostics.Trace(TraceLevel.Verbose+TraceLevel.Verbose,\"m\",1)",
+  "answer": "ERR:Expression.Error: Invalid trace level 32."
+ },
+ {
+  "id": "r102-t006",
+  "expr": "Diagnostics.Trace(Number.BitwiseOr(1,2),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t007",
+  "expr": "Diagnostics.Trace(Number.BitwiseAnd(5,3),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t008",
+  "expr": "Diagnostics.Trace(Number.BitwiseXor(31,1),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t009",
+  "expr": "Diagnostics.Trace(Number.BitwiseShiftLeft(1,4),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t010",
+  "expr": "Diagnostics.Trace(Number.BitwiseShiftLeft(1,5),\"m\",1)",
+  "answer": "ERR:Expression.Error: Invalid trace level 32."
+ },
+ {
+  "id": "r102-t011",
+  "expr": "Diagnostics.Trace(Number.Round(7.5),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t012",
+  "expr": "Diagnostics.Trace(Number.Round(7.4),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t013",
+  "expr": "Diagnostics.Trace(7.999,\"m\",1)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "r102-t014",
+  "expr": "Diagnostics.Trace(8.0,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t015",
+  "expr": "Diagnostics.Trace(-0.0,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t016",
+  "expr": "Diagnostics.Trace(0*-1,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t017",
+  "expr": "Diagnostics.Trace(Number.From(\"8\"),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t018",
+  "expr": "Diagnostics.Trace(let l=4 in l,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t019",
+  "expr": "Diagnostics.Trace(Number.IntegerDivide(17,2),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t020",
+  "expr": "Diagnostics.Trace(31.0,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t021",
+  "expr": "Diagnostics.Trace(31.5,\"m\",1)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "r102-t022",
+  "expr": "Diagnostics.Trace(0.5,\"m\",1)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "r102-t023",
+  "expr": "Diagnostics.Trace(-0.5,\"m\",1)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "r102-t024",
+  "expr": "Diagnostics.Trace(1e1,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t025",
+  "expr": "Diagnostics.Trace(Number.Abs(-3),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t026",
+  "expr": "Diagnostics.Trace(0/0,\"m\",1)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "r102-t027",
+  "expr": "Diagnostics.Trace(1/0,\"m\",1)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "r102-t028",
+  "expr": "Diagnostics.Trace(-1/0,\"m\",1)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "r102-t029",
+  "expr": "Diagnostics.Trace(Int64.From(8.4),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t030",
+  "expr": "Diagnostics.Trace(Byte.From(3),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t031",
+  "expr": "Diagnostics.Trace(Decimal.From(2),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t032",
+  "expr": "Diagnostics.Trace(Currency.From(2.5),\"m\",1)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "r102-t033",
+  "expr": "Diagnostics.Trace(Percentage.From(0.5),\"m\",1)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "r102-t034",
+  "expr": "Diagnostics.Trace(Single.From(2),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t035",
+  "expr": "Diagnostics.Trace(Number.Mod(33,32),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t036",
+  "expr": "Diagnostics.Trace(List.Sum({1,2,4}),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t037",
+  "expr": "Diagnostics.Trace(List.Max({1,2,31}),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t038",
+  "expr": "Diagnostics.Trace(Number.Power(2,5),\"m\",1)",
+  "answer": "ERR:Expression.Error: Invalid trace level 32."
+ },
+ {
+  "id": "r102-t039",
+  "expr": "Diagnostics.Trace(Number.Power(2,4),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t040",
+  "expr": "Diagnostics.Trace(Number.Sqrt(16),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t041",
+  "expr": "Diagnostics.Trace(TraceLevel.Error/2,\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t044",
+  "expr": "Diagnostics.Trace(null,\"m\",1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Number."
+ },
+ {
+  "id": "r102-t045",
+  "expr": "Diagnostics.Trace(true,\"m\",1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value true to type Number."
+ },
+ {
+  "id": "r102-t046",
+  "expr": "Diagnostics.Trace(\"8\",\"m\",1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"8\" to type Number."
+ },
+ {
+  "id": "r102-t047",
+  "expr": "Diagnostics.Trace({8},\"m\",1)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Number."
+ },
+ {
+  "id": "r102-t048",
+  "expr": "Diagnostics.Trace([a=8],\"m\",1)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Number."
+ },
+ {
+  "id": "r102-t049",
+  "expr": "Diagnostics.Trace(each 8,\"m\",1)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Function to type Number."
+ },
+ {
+  "id": "r102-t050",
+  "expr": "Diagnostics.Trace(#date(2020,1,1),\"m\",1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value #date(2020, 1, 1) to type Number."
+ },
+ {
+  "id": "r102-t051",
+  "expr": "Diagnostics.Trace(#duration(0,0,0,8),\"m\",1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value #duration(0, 0, 0, 8) to type Number."
+ },
+ {
+  "id": "r102-t052",
+  "expr": "Diagnostics.Trace(Text.Length(\"abcd\"),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t053",
+  "expr": "Diagnostics.Trace(Number.From(true),\"m\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t054",
+  "expr": "Diagnostics.Trace(Logical.From(1),\"m\",1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value true to type Number."
+ },
+ {
+  "id": "r102-t055",
+  "expr": "Diagnostics.Trace(8,Text.Upper(\"a\"),7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t056",
+  "expr": "Diagnostics.Trace(8,Text.From(5),7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t057",
+  "expr": "Diagnostics.Trace(8,\"a\"&\"b\",7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t058",
+  "expr": "Diagnostics.Trace(8,Text.Repeat(\"x\",3),7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t059",
+  "expr": "Diagnostics.Trace(8,Text.Combine({\"a\",\"b\"}),7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t060",
+  "expr": "Diagnostics.Trace(8,\"\",7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t061",
+  "expr": "Diagnostics.Trace(8,Text.Format(\"#{0}\",{1}),7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t062",
+  "expr": "Diagnostics.Trace(8,\"#(lf)\",7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t063",
+  "expr": "Diagnostics.Trace(8,Text.From(null),7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Any."
+ },
+ {
+  "id": "r102-t064",
+  "expr": "Diagnostics.Trace(8,null&\"a\",7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Any."
+ },
+ {
+  "id": "r102-t065",
+  "expr": "Diagnostics.Trace(8,Text.Start(\"abc\",0),7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t066",
+  "expr": "Diagnostics.Trace(8,Text.Repeat(\"long\",300),7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t067",
+  "expr": "Diagnostics.Trace(8,Number.ToText(5),7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t068",
+  "expr": "Diagnostics.Trace(8,Text.From(#date(2020,1,1)),7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t069",
+  "expr": "Diagnostics.Trace(8,Text.From(true),7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t070",
+  "expr": "Diagnostics.Trace(8,Text.Trim(\" a \"),7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t071",
+  "expr": "Diagnostics.Trace(8,\"é\",7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t072",
+  "expr": "Diagnostics.Trace(8,Text.FromBinary(#binary({65})),7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t073",
+  "expr": "Diagnostics.Trace(8,Text.Format(\"x\"),7)",
+  "answer": "ERR:Expression.Error: 1 arguments were passed to a function which expects between 2 and 3."
+ },
+ {
+  "id": "r102-t074",
+  "expr": "Diagnostics.Trace(8,Text.Proper(\"ab\"),7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t075",
+  "expr": "Diagnostics.Trace(8,[Message=\"m\"],7)",
+  "answer": "ERR:Expression.Error: The field 'Data' of the record wasn't found."
+ },
+ {
+  "id": "r102-t076",
+  "expr": "Diagnostics.Trace(8,[Message=\"m\",Data=1],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Record."
+ },
+ {
+  "id": "r102-t077",
+  "expr": "Diagnostics.Trace(8,[Message=\"m\",Data=null],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Record."
+ },
+ {
+  "id": "r102-t078",
+  "expr": "Diagnostics.Trace(8,[Message=\"m\",Data={}],7)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Record."
+ },
+ {
+  "id": "r102-t079",
+  "expr": "Diagnostics.Trace(8,[Message=\"m\",Data=[]],7)",
+  "answer": "ERR:Expression.Error: The field 'Message' of the record wasn't expected."
+ },
+ {
+  "id": "r102-t080",
+  "expr": "Diagnostics.Trace(8,[Data=[]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t081",
+  "expr": "Diagnostics.Trace(8,[Data=[Message=\"m\"]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t082",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t083",
+  "expr": "Diagnostics.Trace(8,[Data=\"x\"],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Record."
+ },
+ {
+  "id": "r102-t084",
+  "expr": "Diagnostics.Trace(8,[Message=\"m\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Message' of the record wasn't expected."
+ },
+ {
+  "id": "r102-t085",
+  "expr": "Diagnostics.Trace(8,[Message=\"m\",Data=#table({\"a\"},{})],7)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Table to type Record."
+ },
+ {
+  "id": "r102-t086",
+  "expr": "Diagnostics.Trace(8,[Message=5,Data=1],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Record."
+ },
+ {
+  "id": "r102-t087",
+  "expr": "Diagnostics.Trace(8,[message=\"m\",data=1],7)",
+  "answer": "ERR:Expression.Error: The field 'Data' of the record wasn't found."
+ },
+ {
+  "id": "r102-t088",
+  "expr": "Diagnostics.Trace(8,[Message=\"m\",Data=1,Extra=2],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Record."
+ },
+ {
+  "id": "r102-t089",
+  "expr": "Diagnostics.Trace(8,[Data=1],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Record."
+ },
+ {
+  "id": "r102-t090",
+  "expr": "Diagnostics.Trace(8,[Data=1,Message=\"m\"],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Record."
+ },
+ {
+  "id": "r102-t091",
+  "expr": "Diagnostics.Trace(8,[Name=\"n\",Data=[a=1]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t092",
+  "expr": "Diagnostics.Trace(8,[Text=\"t\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Text' of the record wasn't expected."
+ },
+ {
+  "id": "r102-t093",
+  "expr": "Diagnostics.Trace(8,[Source=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Source' of the record wasn't expected."
+ },
+ {
+  "id": "r102-t094",
+  "expr": "Diagnostics.Trace(8,[Value=1,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Value' of the record wasn't expected."
+ },
+ {
+  "id": "r102-t095",
+  "expr": "Diagnostics.Trace(8,[Detail=\"d\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Detail' of the record wasn't expected."
+ },
+ {
+  "id": "r102-t096",
+  "expr": "Diagnostics.Trace(8,[Category=\"c\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Category' of the record wasn't expected."
+ },
+ {
+  "id": "r102-t097",
+  "expr": "Diagnostics.Trace(8,[Id=1,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Id' of the record wasn't expected."
+ },
+ {
+  "id": "r102-t098",
+  "expr": "Diagnostics.Trace(8,[Level=1,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Level' of the record wasn't expected."
+ },
+ {
+  "id": "r102-t099",
+  "expr": "Diagnostics.Trace(8,[Format=\"f\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Format' of the record wasn't expected."
+ },
+ {
+  "id": "r102-t100",
+  "expr": "Diagnostics.Trace(8,[Parameters={1},Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Parameters' of the record wasn't expected."
+ },
+ {
+  "id": "r102-t101",
+  "expr": "Diagnostics.Trace(8,[Data=[Data=[a=1]]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t102",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1],Data2=1],7)",
+  "answer": "ERR:Expression.Error: The field 'Data2' of the record wasn't expected."
+ },
+ {
+  "id": "r102-t103",
+  "expr": "Diagnostics.Trace(8,[Data=[Message=\"m\",a=1]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t104",
+  "expr": "Diagnostics.Trace(8,[Message=\"m\",Message2=1,Data=[]],7)",
+  "answer": "ERR:Expression.Error: The field 'Message' of the record wasn't expected."
+ },
+ {
+  "id": "r102-t105",
+  "expr": "Diagnostics.Trace(8,[Data=[]meta [x=1]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t106",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1]],7,true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 7 to type Function."
+ },
+ {
+  "id": "r102-t107",
+  "expr": "Diagnostics.Trace(8,[Message=\"m\",Data={1}],7)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Record."
+ },
+ {
+  "id": "r102-t108",
+  "expr": "Diagnostics.Trace(8,[Message=\"m\",Data=(()=>1)],7)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Function to type Record."
+ },
+ {
+  "id": "r102-t109",
+  "expr": "Diagnostics.Trace(8,[Message=\"m\",Data=#table({\"a\"},{})],7)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Table to type Record."
+ },
+ {
+  "id": "r102-t110",
+  "expr": "Diagnostics.Trace(8,error \"M\",7)",
+  "answer": "ERR:Expression.Error: M"
+ },
+ {
+  "id": "r102-t111",
+  "expr": "Diagnostics.Trace(8,{1},7)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Text."
+ },
+ {
+  "id": "r102-t112",
+  "expr": "Diagnostics.Trace(8,#table({\"a\"},{}),7)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Table to type Text."
+ },
+ {
+  "id": "r102-t113",
+  "expr": "Diagnostics.Trace(8,(()=>1),7)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Function to type Text."
+ },
+ {
+  "id": "r102-t114",
+  "expr": "Diagnostics.Trace(8,#binary({1}),7)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Binary to type Text."
+ },
+ {
+  "id": "r102-t115",
+  "expr": "Diagnostics.Trace(8,Text.Type,7)",
+  "answer": "ERR:Expression.Error: We cannot convert Type to Text type."
+ },
+ {
+  "id": "r102-t116",
+  "expr": "Diagnostics.Trace(8,#date(2020,1,1),7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value #date(2020, 1, 1) to type Text."
+ },
+ {
+  "id": "r102-t117",
+  "expr": "Diagnostics.Trace(8,1.5,7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1.5 to type Text."
+ },
+ {
+  "id": "r102-t118",
+  "expr": "Diagnostics.Trace(8,\"m\",()=>1,true)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t119",
+  "expr": "Diagnostics.Trace(8,\"m\",()=>1,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t120",
+  "expr": "Diagnostics.Trace(8,\"m\",(x)=>x,true)",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-t121",
+  "expr": "Diagnostics.Trace(8,\"m\",(x)=>x,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t122",
+  "expr": "Diagnostics.Trace(8,\"m\",(x)=>x,null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t123",
+  "expr": "Diagnostics.Trace(8,\"m\",(optional x)=>1,true)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t124",
+  "expr": "Diagnostics.Trace(8,\"m\",(optional x)=>1,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t125",
+  "expr": "Diagnostics.Trace(8,\"m\",(optional x)=>1,null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t126",
+  "expr": "Diagnostics.Trace(8,\"m\",(x,optional y)=>x,true)",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "r102-t127",
+  "expr": "Diagnostics.Trace(8,\"m\",(x,optional y)=>x,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t128",
+  "expr": "Diagnostics.Trace(8,\"m\",(x,optional y)=>x,null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t129",
+  "expr": "Diagnostics.Trace(8,\"m\",(x as number)=>x,true)",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-t130",
+  "expr": "Diagnostics.Trace(8,\"m\",(x as number)=>x,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t131",
+  "expr": "Diagnostics.Trace(8,\"m\",()=>error \"e\",true)",
+  "answer": "ERR:Expression.Error: e"
+ },
+ {
+  "id": "r102-t132",
+  "expr": "Diagnostics.Trace(8,\"m\",()=>error \"e\",false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t133",
+  "expr": "Diagnostics.Trace(8,\"m\",()=>error \"e\",null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t134",
+  "expr": "Diagnostics.Trace(8,\"m\",() as number => 1,true)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t135",
+  "expr": "Diagnostics.Trace(8,\"m\",() as number => 1,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t136",
+  "expr": "Diagnostics.Trace(8,\"m\",() as number => 1,null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t137",
+  "expr": "Diagnostics.Trace(8,\"m\",() as text => 1,true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+ },
+ {
+  "id": "r102-t138",
+  "expr": "Diagnostics.Trace(8,\"m\",() as text => 1,null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t139",
+  "expr": "Diagnostics.Trace(8,\"m\",each 1,true)",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-t140",
+  "expr": "Diagnostics.Trace(8,\"m\",each 1,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t141",
+  "expr": "Diagnostics.Trace(8,\"m\",each 1,null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t142",
+  "expr": "Diagnostics.Trace(8,\"m\",let g=()=>5 in g,true)",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "r102-t143",
+  "expr": "Diagnostics.Trace(8,\"m\",let g=()=>5 in g,null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t144",
+  "expr": "Diagnostics.Trace(8,\"m\",List.Sum,true)",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "r102-t145",
+  "expr": "Diagnostics.Trace(8,\"m\",List.Sum,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t147",
+  "expr": "Diagnostics.Trace(8,\"m\",Text.NewGuid,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t148",
+  "expr": "Diagnostics.Trace(8,\"m\",Text.NewGuid,null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t149",
+  "expr": "Diagnostics.Trace(8,\"m\",Table.RowCount,true)",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-t150",
+  "expr": "Diagnostics.Trace(8,\"m\",Table.RowCount,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t151",
+  "expr": "Diagnostics.Trace(8,\"m\",Table.RowCount,null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t152",
+  "expr": "Diagnostics.Trace(8,\"m\",()=>()=>2,true)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t153",
+  "expr": "Diagnostics.Trace(8,\"m\",()=>()=>2,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t154",
+  "expr": "Diagnostics.Trace(8,\"m\",()=>()=>2,null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t155",
+  "expr": "Diagnostics.Trace(8,\"m\",() => [a=1],true)",
+  "answer": "V:record:[\"a\"=number:1]"
+ },
+ {
+  "id": "r102-t156",
+  "expr": "Diagnostics.Trace(8,\"m\",() => [a=1],false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t157",
+  "expr": "Diagnostics.Trace(8,\"m\",() => #table({\"a\"},{{1}}),true)",
+  "answer": "V:table:cols=[\"a\":\"any\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "r102-t158",
+  "expr": "Diagnostics.Trace(8,\"m\",(optional x as number)=>x,true)",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-t159",
+  "expr": "Diagnostics.Trace(8,\"m\",(optional x as number)=>x,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t160",
+  "expr": "Diagnostics.Trace(8,\"m\",(optional x as number)=>x,null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t161",
+  "expr": "Diagnostics.Trace(8,\"m\",(optional x as text)=>x,true)",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-t162",
+  "expr": "Diagnostics.Trace(8,\"m\",(optional x as text)=>x,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t163",
+  "expr": "Diagnostics.Trace(8,\"m\",(optional x, optional y)=>[x=x,y=y],true)",
+  "answer": "V:record:[\"x\"=null,\"y\"=null]"
+ },
+ {
+  "id": "r102-t164",
+  "expr": "Diagnostics.Trace(8,\"m\",(optional x, optional y)=>[x=x,y=y],null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t165",
+  "expr": "Diagnostics.Trace(8,\"m\",() => null,true)",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-t166",
+  "expr": "Diagnostics.Trace(8,\"m\",() => null,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t167",
+  "expr": "Diagnostics.Trace(8,\"m\",() as nullable number => null,true)",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-t168",
+  "expr": "Diagnostics.Trace(8,\"m\",() as nullable number => null,false)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t169",
+  "expr": "Diagnostics.Trace(8,\"m\",() as nullable number => null,null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t171",
+  "expr": "Diagnostics.Trace(8,\"m\",Number.Random,null)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t172",
+  "expr": "Diagnostics.Trace(8,\"m\",(x)=>x+1,true)",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-t173",
+  "expr": "Diagnostics.Trace(8,\"m\",#table({\"a\"},{}),true)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Table to type Function."
+ },
+ {
+  "id": "r102-t174",
+  "expr": "Diagnostics.Trace(8,\"m\",#table({\"a\"},{}),false)",
+  "answer": "V:table:cols=[\"a\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r102-t175",
+  "expr": "Diagnostics.Trace(8,\"m\",#table({\"a\"},{}),null)",
+  "answer": "V:table:cols=[\"a\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r102-t176",
+  "expr": "Diagnostics.Trace(8,\"m\",\"s\",true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"s\" to type Function."
+ },
+ {
+  "id": "r102-t177",
+  "expr": "Diagnostics.Trace(8,\"m\",\"s\",false)",
+  "answer": "V:text:\"s\""
+ },
+ {
+  "id": "r102-t178",
+  "expr": "Diagnostics.Trace(8,\"m\",\"s\",null)",
+  "answer": "V:text:\"s\""
+ },
+ {
+  "id": "r102-t179",
+  "expr": "Diagnostics.Trace(8,\"m\",5,true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Function."
+ },
+ {
+  "id": "r102-t180",
+  "expr": "Diagnostics.Trace(8,\"m\",5,false)",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "r102-t181",
+  "expr": "Diagnostics.Trace(8,\"m\",5,null)",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "r102-t182",
+  "expr": "Diagnostics.Trace(8,\"m\",null,true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Function."
+ },
+ {
+  "id": "r102-t183",
+  "expr": "Diagnostics.Trace(8,\"m\",null,false)",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-t184",
+  "expr": "Diagnostics.Trace(8,\"m\",[a=1],true)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Function."
+ },
+ {
+  "id": "r102-t185",
+  "expr": "Diagnostics.Trace(8,\"m\",[a=1],false)",
+  "answer": "V:record:[\"a\"=number:1]"
+ },
+ {
+  "id": "r102-t186",
+  "expr": "Diagnostics.Trace(8,\"m\",[a=1],null)",
+  "answer": "V:record:[\"a\"=number:1]"
+ },
+ {
+  "id": "r102-t187",
+  "expr": "Diagnostics.Trace(8,\"m\",{1},true)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Function."
+ },
+ {
+  "id": "r102-t188",
+  "expr": "Diagnostics.Trace(8,\"m\",{1},null)",
+  "answer": "V:list:[number:1]"
+ },
+ {
+  "id": "r102-t189",
+  "expr": "Diagnostics.Trace(8,\"m\",()=>1,\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Logical."
+ },
+ {
+  "id": "r102-t190",
+  "expr": "Diagnostics.Trace(8,\"m\",5,\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Logical."
+ },
+ {
+  "id": "r102-t191",
+  "expr": "Diagnostics.Trace(8,\"m\",()=>1,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Logical."
+ },
+ {
+  "id": "r102-t192",
+  "expr": "Diagnostics.Trace(8,\"m\",5,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Logical."
+ },
+ {
+  "id": "r102-t193",
+  "expr": "Diagnostics.Trace(8,\"m\",()=>1,{true})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Logical."
+ },
+ {
+  "id": "r102-t194",
+  "expr": "Diagnostics.Trace(8,\"m\",5,{true})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Logical."
+ },
+ {
+  "id": "r102-t195",
+  "expr": "Diagnostics.Trace(8,\"m\",()=>1,[a=1])",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Logical."
+ },
+ {
+  "id": "r102-t196",
+  "expr": "Diagnostics.Trace(8,\"m\",5,[a=1])",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Logical."
+ },
+ {
+  "id": "r102-t197",
+  "expr": "Diagnostics.Trace(8,\"m\",()=>1,each true)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Function to type Logical."
+ },
+ {
+  "id": "r102-t198",
+  "expr": "Diagnostics.Trace(8,\"m\",5,each true)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Function to type Logical."
+ },
+ {
+  "id": "r102-t199",
+  "expr": "Diagnostics.Trace(8,\"m\",()=>1,()=>true)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Function to type Logical."
+ },
+ {
+  "id": "r102-t200",
+  "expr": "Diagnostics.Trace(8,\"m\",5,()=>true)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Function to type Logical."
+ },
+ {
+  "id": "r102-t201",
+  "expr": "Diagnostics.Trace(2,\"a\",Diagnostics.Trace(4,\"b\",1))",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t202",
+  "expr": "Diagnostics.Trace(99,\"a\",Diagnostics.Trace(4,\"b\",1))",
+  "answer": "ERR:Expression.Error: Invalid trace level 99."
+ },
+ {
+  "id": "r102-t203",
+  "expr": "Diagnostics.Trace(2,\"a\",Diagnostics.Trace(99,\"b\",1))",
+  "answer": "ERR:Expression.Error: Invalid trace level 99."
+ },
+ {
+  "id": "r102-t204",
+  "expr": "Diagnostics.Trace(2,\"a\",Diagnostics.Trace(4,\"b\",error \"V\"))",
+  "answer": "ERR:Expression.Error: V"
+ },
+ {
+  "id": "r102-t205",
+  "expr": "Diagnostics.Trace(2,\"a\",Diagnostics.Trace(4,\"b\",()=>1,true),true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Function."
+ },
+ {
+  "id": "r102-t206",
+  "expr": "Diagnostics.Trace(2,\"a\",Diagnostics.Trace(4,\"b\",()=>()=>7,true),true)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t207",
+  "expr": "Diagnostics.Trace(2,\"a\",Diagnostics.Trace(4,\"b\",()=>()=>7,true))()",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-t208",
+  "expr": "Diagnostics.Trace(8,\"m\",#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}))",
+  "answer": "V:table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "r102-t209",
+  "expr": "Diagnostics.Trace(8,\"m\",#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}))",
+  "answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "r102-t210",
+  "expr": "Diagnostics.Trace(8,\"m\",Value.Metadata(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}})))",
+  "answer": "V:record:[]"
+ },
+ {
+  "id": "r102-t211",
+  "expr": "Diagnostics.Trace(8,\"m\",Table.AddKey(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),{\"a\"},true))",
+  "answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "r102-t212",
+  "expr": "Diagnostics.Trace(8,\"m\",Table.Buffer(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}})))",
+  "answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "r102-t213",
+  "expr": "Diagnostics.Trace(8,\"m\",Value.Type(Table.Buffer(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}))))",
+  "answer": "V:type"
+ },
+ {
+  "id": "r102-t214",
+  "expr": "Diagnostics.Trace(8,\"m\",[a=1,b=2])",
+  "answer": "V:record:[\"a\"=number:1,\"b\"=number:2]"
+ },
+ {
+  "id": "r102-t215",
+  "expr": "Diagnostics.Trace(8,\"m\",{1,2,3})",
+  "answer": "V:list:[number:1,number:2,number:3]"
+ },
+ {
+  "id": "r102-t216",
+  "expr": "Diagnostics.Trace(8,\"m\",Value.Type({1,2,3}))",
+  "answer": "V:type"
+ },
+ {
+  "id": "r102-t217",
+  "expr": "Diagnostics.Trace(8,\"m\",Table.SelectRows(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),each [a]>1))",
+  "answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "r102-t218",
+  "expr": "Diagnostics.Trace(8,\"m\",(x)=>x+1)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t219",
+  "expr": "Diagnostics.Trace(8,\"m\",1 meta [k=1])",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t220",
+  "expr": "Diagnostics.Trace(8,\"m\",#date(2020,1,2))",
+  "answer": "V:date:2020-01-02"
+ },
+ {
+  "id": "r102-t221",
+  "expr": "Diagnostics.Trace(8,\"m\",Value.Type(#date(2020,1,2)))",
+  "answer": "V:type"
+ },
+ {
+  "id": "r102-t222",
+  "expr": "Diagnostics.Trace(8,\"m\",error \"ev\")",
+  "answer": "ERR:Expression.Error: ev"
+ },
+ {
+  "id": "r102-t223",
+  "expr": "Diagnostics.Trace(8,\"m\",() => 1)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-t224",
+  "expr": "Diagnostics.Trace(8,\"m\",Value.Type(() => 1))",
+  "answer": "V:type"
+ },
+ {
+  "id": "r102-t225",
+  "expr": "Diagnostics.Trace(8,\"m\",\"t\")",
+  "answer": "V:text:\"t\""
+ },
+ {
+  "id": "r102-t226",
+  "expr": "Diagnostics.Trace(8,\"m\",null)",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-t227",
+  "expr": "Diagnostics.Trace(8,\"m\",#binary({1,2}))",
+  "answer": "V:binary:AQI="
+ },
+ {
+  "id": "r102-t228",
+  "expr": "Diagnostics.Trace(8,\"m\",Value.Metadata(#binary({1,2})))",
+  "answer": "V:record:[]"
+ },
+ {
+  "id": "r102-t229",
+  "expr": "Diagnostics.Trace(8,\"m\",type number)",
+  "answer": "V:type"
+ },
+ {
+  "id": "r102-t230",
+  "expr": "Diagnostics.Trace(8,\"m\",Value.Metadata(type number))",
+  "answer": "V:record:[]"
+ },
+ {
+  "id": "r102-t231",
+  "expr": "Table.Schema(Diagnostics.Trace(8,\"m\",#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}})))[TypeName]",
+  "answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+ },
+ {
+  "id": "r102-t232",
+  "expr": "Table.Keys(Diagnostics.Trace(8,\"m\",Table.AddKey(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),{\"a\"},true)))",
+  "answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+ },
+ {
+  "id": "r102-t233",
+  "expr": "Value.Is(Diagnostics.Trace(8,\"m\",#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}})),type table [a=number,b=text])",
+  "answer": "V:true"
+ },
+ {
+  "id": "r102-t234",
+  "expr": "Diagnostics.Trace(8,\"m\",(x)=>x+1)(4)",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "r102-t235",
+  "expr": "Diagnostics.Trace(8,\"m\",1 meta [k=1])",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t236",
+  "expr": "Value.Metadata(Diagnostics.Trace(8,\"m\",1 meta [k=1]))",
+  "answer": "V:record:[\"k\"=number:1]"
+ },
+ {
+  "id": "r102-t237",
+  "expr": "Value.Type(Diagnostics.Trace(8,\"m\",#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}))) = Value.Type(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}))",
+  "answer": "V:false"
+ },
+ {
+  "id": "r102-t238",
+  "expr": "let x = Diagnostics.Trace(8,\"m\",error \"e\") in 1",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t239",
+  "expr": "[a=Diagnostics.Trace(8,\"m\",error \"e\"),b=2][b]",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "r102-t240",
+  "expr": "List.Count({Diagnostics.Trace(8,\"m\",error \"e\"),2})",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "r102-t241",
+  "expr": "Record.FieldCount([a=Diagnostics.Trace(8,\"m\",error \"e\")])",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t242",
+  "expr": "{Diagnostics.Trace(8,\"m\",error \"e\")}{0}",
+  "answer": "ERR:Expression.Error: e"
+ },
+ {
+  "id": "r102-t243",
+  "expr": "try Diagnostics.Trace(8,\"m\",error \"e\") otherwise 5",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "r102-t244",
+  "expr": "(try Diagnostics.Trace(8,\"m\",error \"e\"))[HasError]",
+  "answer": "V:true"
+ },
+ {
+  "id": "r102-t245",
+  "expr": "(try Diagnostics.Trace(8,\"m\",error \"ee\"))[Error][Message]",
+  "answer": "V:text:\"ee\""
+ },
+ {
+  "id": "r102-t246",
+  "expr": "Diagnostics.Trace(8,\"m\",(try error \"x\"))[HasError]",
+  "answer": "V:true"
+ },
+ {
+  "id": "r102-t247",
+  "expr": "Diagnostics.Trace(8,\"m\",1/0)",
+  "answer": "V:number:+Infinity"
+ },
+ {
+  "id": "r102-t248",
+  "expr": "Table.RowCount(Table.AddColumn(#table({\"x\"},{{1},{2}}),\"c\",each Diagnostics.Trace(8,\"m\",error \"e\")))",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "r102-t249",
+  "expr": "Table.RowCount(Table.SelectRows(#table({\"x\"},{{1},{2}}),each Diagnostics.Trace(8,\"m\",[x]>1)))",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t250",
+  "expr": "List.Transform({1,2},each Diagnostics.Trace(8,\"m\",_*2))",
+  "answer": "V:list:[number:2,number:4]"
+ },
+ {
+  "id": "r102-t251",
+  "expr": "Table.ToRows(Table.AddColumn(#table({\"x\"},{{1},{2}}),\"c\",each Diagnostics.Trace(8,\"m\",[x]*3)))",
+  "answer": "V:list:[list:[number:1,number:3],list:[number:2,number:6]]"
+ },
+ {
+  "id": "r102-t252",
+  "expr": "List.Sum(List.Transform({1,2},each Diagnostics.Trace(TraceLevel.Verbose,\"m\"&Text.From(_),_)))",
+  "answer": "V:number:3"
+ },
+ {
+  "id": "r102-t253",
+  "expr": "Table.ColumnNames(Table.AddColumn(#table({\"x\"},{{1}}),\"c\",each Diagnostics.Trace(8,\"m\",1), type number))",
+  "answer": "V:list:[text:\"x\",text:\"c\"]"
+ },
+ {
+  "id": "r102-t254",
+  "expr": "Table.Schema(Table.AddColumn(#table({\"x\"},{{1}}),\"c\",each Diagnostics.Trace(8,\"m\",1), type number))[TypeName]{1}",
+  "answer": "V:text:\"Number.Type\""
+ },
+ {
+  "id": "r102-t255",
+  "expr": "Record.Field([a=Diagnostics.Trace(8,\"m\",5)],\"a\")",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "r102-t256",
+  "expr": "[a=1,b=Diagnostics.Trace(8,\"m\",a+1)][b]",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "r102-t257",
+  "expr": "let f=(n)=>Diagnostics.Trace(8,\"n\",n*2) in List.Transform({1,2,3},f)",
+  "answer": "V:list:[number:2,number:4,number:6]"
+ },
+ {
+  "id": "r102-t258",
+  "expr": "List.Generate(()=>0,each _<3,each Diagnostics.Trace(8,\"m\",_+1))",
+  "answer": "V:list:[number:0,number:1,number:2]"
+ },
+ {
+  "id": "r102-t259",
+  "expr": "Diagnostics.Trace(8,\"m\",{1,2,3}){1}",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "r102-t260",
+  "expr": "Diagnostics.Trace(8,\"m\",[a=1])[a]",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-t261",
+  "expr": "try Diagnostics.Trace(99,\"m\",1) otherwise \"bad\"",
+  "answer": "V:text:\"bad\""
+ },
+ {
+  "id": "r102-t262",
+  "expr": "(try Diagnostics.Trace(99,\"m\",1))[Error][Message]",
+  "answer": "V:text:\"Invalid trace level 99.\""
+ },
+ {
+  "id": "r102-t263",
+  "expr": "(try Diagnostics.Trace(99,\"m\",1))[Error][Reason]",
+  "answer": "V:text:\"Expression.Error\""
+ },
+ {
+  "id": "r102-t264",
+  "expr": "(try Diagnostics.Trace(99,\"m\",1))[Error][Detail]",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-t265",
+  "expr": "(try Diagnostics.Trace(99,\"m\",1))[Error][#\"Message.Format\"]",
+  "answer": "V:text:\"Invalid trace level #{0}.\""
+ },
+ {
+  "id": "r102-t266",
+  "expr": "(try Diagnostics.Trace(99,\"m\",1))[Error][#\"Message.Parameters\"]",
+  "answer": "V:list:[number:99]"
+ },
+ {
+  "id": "r102-t267",
+  "expr": "(try Diagnostics.Trace(99,\"m\",1))[Error][ErrorCode]",
+  "answer": "V:text:\"10524\""
+ },
+ {
+  "id": "r102-t268",
+  "expr": "(try Diagnostics.Trace(8,5,1))[Error][Message]",
+  "answer": "V:text:\"We cannot convert the value 5 to type Text.\""
+ },
+ {
+  "id": "r102-t269",
+  "expr": "(try Diagnostics.Trace(8,5,1))[Error][Detail]",
+  "answer": "V:record:[\"Value\"=number:5,\"Type\"=type]"
+ },
+ {
+  "id": "r102-t270",
+  "expr": "(try Diagnostics.Trace(8,5,1))[Error][#\"Message.Format\"]",
+  "answer": "V:text:\"We cannot convert the value #{0} to type #{1}.\""
+ },
+ {
+  "id": "r102-t271",
+  "expr": "(try Diagnostics.Trace(8,5,1))[Error][ErrorCode]",
+  "answer": "V:text:\"10277\""
+ },
+ {
+  "id": "r102-t272",
+  "expr": "(try Diagnostics.Trace(8,[a=1],1))[Error][Detail]",
+  "answer": "V:record:[\"a\"=number:1]"
+ },
+ {
+  "id": "r102-t273",
+  "expr": "(try Diagnostics.Trace(8,[a=1],1))[Error][ErrorCode]",
+  "answer": "V:text:\"10071\""
+ },
+ {
+  "id": "r102-t274",
+  "expr": "(try Diagnostics.Trace(\"x\",5,1))[Error][Detail]",
+  "answer": "V:record:[\"Value\"=text:\"x\",\"Type\"=type]"
+ },
+ {
+  "id": "r102-t275",
+  "expr": "(try Diagnostics.Trace(\"x\",5,1))[Error][ErrorCode]",
+  "answer": "V:text:\"10277\""
+ },
+ {
+  "id": "r102-t276",
+  "expr": "(try Diagnostics.Trace(1.5,\"m\",1))[Error][ErrorCode]",
+  "answer": "V:text:\"10108\""
+ },
+ {
+  "id": "r102-t277",
+  "expr": "(try Diagnostics.Trace(1.5,\"m\",1))[Error][Reason]",
+  "answer": "V:text:\"Expression.Error\""
+ },
+ {
+  "id": "r102-t278",
+  "expr": "(try Diagnostics.Trace(8,\"m\",1,\"x\"))[Error][Detail]",
+  "answer": "V:record:[\"Value\"=text:\"x\",\"Type\"=type]"
+ },
+ {
+  "id": "r102-t279",
+  "expr": "(try Diagnostics.Trace(8,\"m\",1,\"x\"))[Error][ErrorCode]",
+  "answer": "V:text:\"10277\""
+ },
+ {
+  "id": "r102-t280",
+  "expr": "(try Diagnostics.Trace(8,\"m\",5,true))[Error][Message]",
+  "answer": "V:text:\"We cannot convert the value 5 to type Function.\""
+ },
+ {
+  "id": "r102-t281",
+  "expr": "(try Diagnostics.Trace(8,\"m\",5,true))[Error][Detail]",
+  "answer": "V:record:[\"Value\"=number:5,\"Type\"=type]"
+ },
+ {
+  "id": "r102-t282",
+  "expr": "(try Diagnostics.Trace(8,\"m\",5,true))[Error][ErrorCode]",
+  "answer": "V:text:\"10277\""
+ },
+ {
+  "id": "r102-t283",
+  "expr": "(try Diagnostics.Trace(8,\"m\",(x)=>x,true))[Error][ErrorCode]",
+  "answer": "V:text:\"10065\""
+ },
+ {
+  "id": "r102-u001",
+  "expr": "Function.InvokeWithErrorContext(()=>1,\"ctx\")",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u002",
+  "expr": "Function.InvokeWithErrorContext((optional x)=>x,\"ctx\")",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u003",
+  "expr": "Function.InvokeWithErrorContext((optional x as number)=>x,\"ctx\")",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u004",
+  "expr": "Function.InvokeWithErrorContext((optional x,optional y)=>[x=x,y=y],\"ctx\")",
+  "answer": "V:record:[\"x\"=null,\"y\"=null]"
+ },
+ {
+  "id": "r102-u005",
+  "expr": "Function.InvokeWithErrorContext(() => [a=1],\"ctx\")",
+  "answer": "V:record:[\"a\"=number:1]"
+ },
+ {
+  "id": "r102-u006",
+  "expr": "Function.InvokeWithErrorContext(let k=7 in ()=>k,\"ctx\")",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-u007",
+  "expr": "Function.InvokeWithErrorContext(let f=()=>1 in f,\"ctx\")",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u008",
+  "expr": "Function.InvokeWithErrorContext(let f=()=>if true then 5 else f() in f,\"ctx\")",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "r102-u009",
+  "expr": "Function.InvokeWithErrorContext(let r=[f=()=>r[g],g=3] in r[f],\"ctx\")",
+  "answer": "ERR:Expression.Error: The import r matches no exports. Did you miss a module reference?"
+ },
+ {
+  "id": "r102-u010",
+  "expr": "Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\")",
+  "answer": "ERR:Expression.Error: boom"
+ },
+ {
+  "id": "r102-u011",
+  "expr": "Function.InvokeWithErrorContext(()=>error [Reason=\"R1\",Message=\"M1\",Detail=\"D1\"],\"ctx\")",
+  "answer": "ERR:R1: M1"
+ },
+ {
+  "id": "r102-u012",
+  "expr": "Function.InvokeWithErrorContext(()=>error Error.Record(\"R2\",\"M2\",\"D2\"),\"ctx\")",
+  "answer": "ERR:R2: M2"
+ },
+ {
+  "id": "r102-u013",
+  "expr": "Function.InvokeWithErrorContext(()=>error Error.Record(\"R3\"),\"ctx\")",
+  "answer": "ERR:R3: "
+ },
+ {
+  "id": "r102-u014",
+  "expr": "Function.InvokeWithErrorContext(()=>error [Reason=\"R4\",Message=\"M4\",Detail=[x=1]],\"ctx\")",
+  "answer": "ERR:R4: M4"
+ },
+ {
+  "id": "r102-u015",
+  "expr": "Function.InvokeWithErrorContext(()=>error [Reason=\"R5\",Message=\"M5 #{0}\",Detail=null],\"ctx\")",
+  "answer": "ERR:R5: M5 #{0}"
+ },
+ {
+  "id": "r102-u016",
+  "expr": "Function.InvokeWithErrorContext(()=>error [Reason=\"R6\",Message=\"M6\",Detail=null,#\"Message.Format\"=\"fmt #{0}\",#\"Message.Parameters\"={1}],\"ctx\")",
+  "answer": "ERR:R6: fmt 1"
+ },
+ {
+  "id": "r102-u017",
+  "expr": "Function.InvokeWithErrorContext(()=>error [Reason=\"R7\",Message=\"M7\",ErrorCode=\"X\"],\"ctx\")",
+  "answer": "ERR:R7: M7"
+ },
+ {
+  "id": "r102-u018",
+  "expr": "Function.InvokeWithErrorContext(() => 1/0,\"ctx\")",
+  "answer": "V:number:+Infinity"
+ },
+ {
+  "id": "r102-u019",
+  "expr": "Function.InvokeWithErrorContext(() => Number.FromText(\"x\"),\"ctx\")",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+ },
+ {
+  "id": "r102-u020",
+  "expr": "Function.InvokeWithErrorContext(() => Text.Upper(5),\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-u021",
+  "expr": "Function.InvokeWithErrorContext(() => {1}{5},\"ctx\")",
+  "answer": "ERR:Expression.Error: There weren't enough elements in the enumeration to complete the operation."
+ },
+ {
+  "id": "r102-u022",
+  "expr": "Function.InvokeWithErrorContext(() => [a=1][zz],\"ctx\")",
+  "answer": "ERR:Expression.Error: The field 'zz' of the record wasn't found."
+ },
+ {
+  "id": "r102-u023",
+  "expr": "Function.InvokeWithErrorContext(() => #table({\"a\"},{{1}}){3},\"ctx\")",
+  "answer": "ERR:Expression.Error: There weren't enough elements in the enumeration to complete the operation."
+ },
+ {
+  "id": "r102-u024",
+  "expr": "Function.InvokeWithErrorContext(()=>null,\"ctx\")",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u025",
+  "expr": "Function.InvokeWithErrorContext(()=>(x)=>x,\"ctx\")",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-u026",
+  "expr": "Function.InvokeWithErrorContext((x)=>x,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-u027",
+  "expr": "Function.InvokeWithErrorContext((x,y)=>x,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u028",
+  "expr": "Function.InvokeWithErrorContext((x as number)=>x,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-u033",
+  "expr": "Function.InvokeWithErrorContext(Table.RowCount,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-u034",
+  "expr": "Function.InvokeWithErrorContext(List.Sum,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "r102-u035",
+  "expr": "Function.InvokeWithErrorContext(Text.Upper,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "r102-u036",
+  "expr": "Function.InvokeWithErrorContext(Record.FieldNames,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-u037",
+  "expr": "Function.InvokeWithErrorContext(Number.Abs,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-u038",
+  "expr": "Function.InvokeWithErrorContext(Date.Year,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-u039",
+  "expr": "Function.InvokeWithErrorContext(Text.Combine,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "r102-u040",
+  "expr": "Function.InvokeWithErrorContext(List.Sort,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "r102-u042",
+  "expr": "Function.InvokeWithErrorContext(Text.Replace,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 3."
+ },
+ {
+  "id": "r102-u043",
+  "expr": "Function.InvokeWithErrorContext(Number.Round,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 3."
+ },
+ {
+  "id": "r102-u044",
+  "expr": "Function.InvokeWithErrorContext(Record.Field,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u045",
+  "expr": "Function.InvokeWithErrorContext(Text.Format,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 2 and 3."
+ },
+ {
+  "id": "r102-u046",
+  "expr": "Function.InvokeWithErrorContext(List.Zip,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-u048",
+  "expr": "Function.InvokeWithErrorContext(Table.Group,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 3 and 5."
+ },
+ {
+  "id": "r102-u049",
+  "expr": "Function.InvokeWithErrorContext(Json.Document,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "r102-u050",
+  "expr": "Function.InvokeWithErrorContext(Binary.FromText,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "r102-u051",
+  "expr": "Function.InvokeWithErrorContext(Text.Split,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u052",
+  "expr": "Function.InvokeWithErrorContext(List.Transform,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u053",
+  "expr": "Function.InvokeWithErrorContext(Number.RoundUp,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "r102-u054",
+  "expr": "Function.InvokeWithErrorContext(Duration.Days,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-u055",
+  "expr": "Function.InvokeWithErrorContext(Value.Is,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u056",
+  "expr": "Function.InvokeWithErrorContext(Table.Pivot,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 4 and 5."
+ },
+ {
+  "id": "r102-u057",
+  "expr": "Function.InvokeWithErrorContext(Table.Sort,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u058",
+  "expr": "Function.InvokeWithErrorContext(DateTime.From,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "r102-u059",
+  "expr": "Function.InvokeWithErrorContext(Text.Range,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 2 and 3."
+ },
+ {
+  "id": "r102-u061",
+  "expr": "Function.InvokeWithErrorContext(#shared,\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Function."
+ },
+ {
+  "id": "r102-u062",
+  "expr": "Function.InvokeWithErrorContext(Function.Invoke,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u063",
+  "expr": "Function.InvokeWithErrorContext(each _,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-u064",
+  "expr": "Function.InvokeWithErrorContext(each 5,\"ctx\")",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-u065",
+  "expr": "Function.InvokeWithErrorContext(() as number => 1,\"ctx\")",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u066",
+  "expr": "Function.InvokeWithErrorContext(() as text => 1,\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+ },
+ {
+  "id": "r102-u067",
+  "expr": "Function.InvokeWithErrorContext(5,\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Function."
+ },
+ {
+  "id": "r102-u068",
+  "expr": "Function.InvokeWithErrorContext(null,\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Function."
+ },
+ {
+  "id": "r102-u069",
+  "expr": "Function.InvokeWithErrorContext(\"t\",\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"t\" to type Function."
+ },
+ {
+  "id": "r102-u070",
+  "expr": "Function.InvokeWithErrorContext({1},\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Function."
+ },
+ {
+  "id": "r102-u071",
+  "expr": "Function.InvokeWithErrorContext([a=1],\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Function."
+ },
+ {
+  "id": "r102-u072",
+  "expr": "Function.InvokeWithErrorContext(#table({\"a\"},{}),\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Table to type Function."
+ },
+ {
+  "id": "r102-u073",
+  "expr": "Function.InvokeWithErrorContext(type number,\"ctx\")",
+  "answer": "ERR:Expression.Error: We cannot convert Type to Function type."
+ },
+ {
+  "id": "r102-u074",
+  "expr": "Function.InvokeWithErrorContext(error \"fe\",\"ctx\")",
+  "answer": "ERR:Expression.Error: fe"
+ },
+ {
+  "id": "r102-u075",
+  "expr": "Function.InvokeWithErrorContext(()=>1,\"\")",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u076",
+  "expr": "Function.InvokeWithErrorContext(()=>1,\"x#(lf)y\")",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u077",
+  "expr": "Function.InvokeWithErrorContext(()=>1,Text.Repeat(\"c\",200))",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u078",
+  "expr": "Function.InvokeWithErrorContext(()=>1,\"é\")",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u079",
+  "expr": "Function.InvokeWithErrorContext(()=>1,Text.From(1))",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u080",
+  "expr": "Function.InvokeWithErrorContext(()=>1,null)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "r102-u081",
+  "expr": "Function.InvokeWithErrorContext(()=>1,5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-u082",
+  "expr": "Function.InvokeWithErrorContext(()=>1,true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value true to type Text."
+ },
+ {
+  "id": "r102-u083",
+  "expr": "Function.InvokeWithErrorContext(()=>1,{\"a\"})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Text."
+ },
+ {
+  "id": "r102-u084",
+  "expr": "Function.InvokeWithErrorContext(()=>1,[a=1])",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Text."
+ },
+ {
+  "id": "r102-u085",
+  "expr": "Function.InvokeWithErrorContext(()=>1,error \"ce\")",
+  "answer": "ERR:Expression.Error: ce"
+ },
+ {
+  "id": "r102-u086",
+  "expr": "Function.InvokeWithErrorContext(()=>1,#date(2020,1,1))",
+  "answer": "ERR:Expression.Error: We cannot convert the value #date(2020, 1, 1) to type Text."
+ },
+ {
+  "id": "r102-u087",
+  "expr": "Function.InvokeWithErrorContext(()=>1,#table({\"a\"},{}))",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Table to type Text."
+ },
+ {
+  "id": "r102-u088",
+  "expr": "Function.InvokeWithErrorContext(()=>1,(()=>\"c\")())",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u089",
+  "expr": "Function.InvokeWithErrorContext(()=>1,Text.Upper(\"a\"))",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u090",
+  "expr": "Function.InvokeWithErrorContext()",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u091",
+  "expr": "Function.InvokeWithErrorContext(()=>1)",
+  "answer": "ERR:Expression.Error: 1 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u092",
+  "expr": "Function.InvokeWithErrorContext(()=>1,\"c\",\"d\")",
+  "answer": "ERR:Expression.Error: 3 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u093",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\"))[Error][Reason]",
+  "answer": "V:text:\"Expression.Error\""
+ },
+ {
+  "id": "r102-u094",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\"))[Error][Message]",
+  "answer": "V:text:\"boom\""
+ },
+ {
+  "id": "r102-u095",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\"))[Error][Detail]",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u096",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\"))[Error][#\"Message.Format\"]",
+  "answer": "V:text:\"boom\""
+ },
+ {
+  "id": "r102-u097",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\"))[Error][#\"Message.Parameters\"]",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u098",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\"))[Error][ErrorCode]",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u099",
+  "expr": "Record.FieldNames((try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\"))[Error])",
+  "answer": "V:list:[text:\"Reason\",text:\"Message\",text:\"Detail\",text:\"Message.Format\",text:\"Message.Parameters\",text:\"ErrorCode\"]"
+ },
+ {
+  "id": "r102-u100",
+  "expr": "Record.FieldNames(Value.Metadata((try Function.InvokeWithErrorContext(()=>error \"boom\",\"ctx\"))[Error]))",
+  "answer": "V:list:[text:\"Microsoft.Data.Mashup.Error.Context\",text:\"Expression.Stack\"]"
+ },
+ {
+  "id": "r102-u101",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error [Reason=\"R1\",Message=\"M1\",Detail=\"D1\"],\"ctx\"))[Error][Reason]",
+  "answer": "V:text:\"R1\""
+ },
+ {
+  "id": "r102-u102",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error [Reason=\"R1\",Message=\"M1\",Detail=\"D1\"],\"ctx\"))[Error][Message]",
+  "answer": "V:text:\"M1\""
+ },
+ {
+  "id": "r102-u103",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error [Reason=\"R1\",Message=\"M1\",Detail=\"D1\"],\"ctx\"))[Error][Detail]",
+  "answer": "V:text:\"D1\""
+ },
+ {
+  "id": "r102-u104",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error [Reason=\"R1\",Message=\"M1\",Detail=\"D1\"],\"ctx\"))[Error][#\"Message.Format\"]",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u105",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error [Reason=\"R1\",Message=\"M1\",Detail=\"D1\"],\"ctx\"))[Error][#\"Message.Parameters\"]",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u106",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error [Reason=\"R1\",Message=\"M1\",Detail=\"D1\"],\"ctx\"))[Error][ErrorCode]",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u107",
+  "expr": "Record.FieldNames((try Function.InvokeWithErrorContext(()=>error [Reason=\"R1\",Message=\"M1\",Detail=\"D1\"],\"ctx\"))[Error])",
+  "answer": "V:list:[text:\"Reason\",text:\"Message\",text:\"Detail\",text:\"Message.Format\",text:\"Message.Parameters\",text:\"ErrorCode\"]"
+ },
+ {
+  "id": "r102-u108",
+  "expr": "Record.FieldNames(Value.Metadata((try Function.InvokeWithErrorContext(()=>error [Reason=\"R1\",Message=\"M1\",Detail=\"D1\"],\"ctx\"))[Error]))",
+  "answer": "V:list:[text:\"Microsoft.Data.Mashup.Error.Context\",text:\"Expression.Stack\"]"
+ },
+ {
+  "id": "r102-u109",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error Error.Record(\"R2\",\"M2\",\"D2\"),\"ctx\"))[Error][Reason]",
+  "answer": "V:text:\"R2\""
+ },
+ {
+  "id": "r102-u110",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error Error.Record(\"R2\",\"M2\",\"D2\"),\"ctx\"))[Error][Message]",
+  "answer": "V:text:\"M2\""
+ },
+ {
+  "id": "r102-u111",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error Error.Record(\"R2\",\"M2\",\"D2\"),\"ctx\"))[Error][Detail]",
+  "answer": "V:text:\"D2\""
+ },
+ {
+  "id": "r102-u112",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error Error.Record(\"R2\",\"M2\",\"D2\"),\"ctx\"))[Error][#\"Message.Format\"]",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u113",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error Error.Record(\"R2\",\"M2\",\"D2\"),\"ctx\"))[Error][#\"Message.Parameters\"]",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u114",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error Error.Record(\"R2\",\"M2\",\"D2\"),\"ctx\"))[Error][ErrorCode]",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u115",
+  "expr": "Record.FieldNames((try Function.InvokeWithErrorContext(()=>error Error.Record(\"R2\",\"M2\",\"D2\"),\"ctx\"))[Error])",
+  "answer": "V:list:[text:\"Reason\",text:\"Message\",text:\"Detail\",text:\"Message.Format\",text:\"Message.Parameters\",text:\"ErrorCode\"]"
+ },
+ {
+  "id": "r102-u116",
+  "expr": "Record.FieldNames(Value.Metadata((try Function.InvokeWithErrorContext(()=>error Error.Record(\"R2\",\"M2\",\"D2\"),\"ctx\"))[Error]))",
+  "answer": "V:list:[text:\"Microsoft.Data.Mashup.Error.Context\",text:\"Expression.Stack\"]"
+ },
+ {
+  "id": "r102-u117",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error [Reason=\"R6\",Message=\"M6\",Detail=null,#\"Message.Format\"=\"fmt #{0}\",#\"Message.Parameters\"={1}],\"ctx\"))[Error][Reason]",
+  "answer": "V:text:\"R6\""
+ },
+ {
+  "id": "r102-u118",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error [Reason=\"R6\",Message=\"M6\",Detail=null,#\"Message.Format\"=\"fmt #{0}\",#\"Message.Parameters\"={1}],\"ctx\"))[Error][Message]",
+  "answer": "V:text:\"fmt 1\""
+ },
+ {
+  "id": "r102-u119",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error [Reason=\"R6\",Message=\"M6\",Detail=null,#\"Message.Format\"=\"fmt #{0}\",#\"Message.Parameters\"={1}],\"ctx\"))[Error][Detail]",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u120",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error [Reason=\"R6\",Message=\"M6\",Detail=null,#\"Message.Format\"=\"fmt #{0}\",#\"Message.Parameters\"={1}],\"ctx\"))[Error][#\"Message.Format\"]",
+  "answer": "V:text:\"fmt #{0}\""
+ },
+ {
+  "id": "r102-u121",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error [Reason=\"R6\",Message=\"M6\",Detail=null,#\"Message.Format\"=\"fmt #{0}\",#\"Message.Parameters\"={1}],\"ctx\"))[Error][#\"Message.Parameters\"]",
+  "answer": "V:list:[number:1]"
+ },
+ {
+  "id": "r102-u122",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error [Reason=\"R6\",Message=\"M6\",Detail=null,#\"Message.Format\"=\"fmt #{0}\",#\"Message.Parameters\"={1}],\"ctx\"))[Error][ErrorCode]",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u123",
+  "expr": "Record.FieldNames((try Function.InvokeWithErrorContext(()=>error [Reason=\"R6\",Message=\"M6\",Detail=null,#\"Message.Format\"=\"fmt #{0}\",#\"Message.Parameters\"={1}],\"ctx\"))[Error])",
+  "answer": "V:list:[text:\"Reason\",text:\"Message\",text:\"Detail\",text:\"Message.Format\",text:\"Message.Parameters\",text:\"ErrorCode\"]"
+ },
+ {
+  "id": "r102-u124",
+  "expr": "Record.FieldNames(Value.Metadata((try Function.InvokeWithErrorContext(()=>error [Reason=\"R6\",Message=\"M6\",Detail=null,#\"Message.Format\"=\"fmt #{0}\",#\"Message.Parameters\"={1}],\"ctx\"))[Error]))",
+  "answer": "V:list:[text:\"Microsoft.Data.Mashup.Error.Context\",text:\"Expression.Stack\"]"
+ },
+ {
+  "id": "r102-u125",
+  "expr": "(try Function.InvokeWithErrorContext(()=>1/0,\"ctx\"))[Error][Reason]",
+  "answer": "ERR:Expression.Error: The field 'Error' of the record wasn't found."
+ },
+ {
+  "id": "r102-u126",
+  "expr": "(try Function.InvokeWithErrorContext(()=>1/0,\"ctx\"))[Error][Message]",
+  "answer": "ERR:Expression.Error: The field 'Error' of the record wasn't found."
+ },
+ {
+  "id": "r102-u127",
+  "expr": "(try Function.InvokeWithErrorContext(()=>1/0,\"ctx\"))[Error][ErrorCode]",
+  "answer": "ERR:Expression.Error: The field 'Error' of the record wasn't found."
+ },
+ {
+  "id": "r102-u128",
+  "expr": "Record.FieldNames((try Function.InvokeWithErrorContext(()=>1/0,\"ctx\"))[Error])",
+  "answer": "ERR:Expression.Error: The field 'Error' of the record wasn't found."
+ },
+ {
+  "id": "r102-u129",
+  "expr": "Record.FieldNames(Value.Metadata((try Function.InvokeWithErrorContext(()=>1/0,\"ctx\"))[Error]))",
+  "answer": "ERR:Expression.Error: The field 'Error' of the record wasn't found."
+ },
+ {
+  "id": "r102-u130",
+  "expr": "(try Function.InvokeWithErrorContext(()=>Number.FromText(\"x\"),\"ctx\"))[Error][Reason]",
+  "answer": "V:text:\"DataFormat.Error\""
+ },
+ {
+  "id": "r102-u131",
+  "expr": "(try Function.InvokeWithErrorContext(()=>Number.FromText(\"x\"),\"ctx\"))[Error][Message]",
+  "answer": "V:text:\"We couldn't convert to Number.\""
+ },
+ {
+  "id": "r102-u132",
+  "expr": "(try Function.InvokeWithErrorContext(()=>Number.FromText(\"x\"),\"ctx\"))[Error][ErrorCode]",
+  "answer": "V:text:\"10041\""
+ },
+ {
+  "id": "r102-u133",
+  "expr": "Record.FieldNames((try Function.InvokeWithErrorContext(()=>Number.FromText(\"x\"),\"ctx\"))[Error])",
+  "answer": "V:list:[text:\"Reason\",text:\"Message\",text:\"Detail\",text:\"Message.Format\",text:\"Message.Parameters\",text:\"ErrorCode\"]"
+ },
+ {
+  "id": "r102-u134",
+  "expr": "Record.FieldNames(Value.Metadata((try Function.InvokeWithErrorContext(()=>Number.FromText(\"x\"),\"ctx\"))[Error]))",
+  "answer": "V:list:[text:\"Microsoft.Data.Mashup.Error.Context\",text:\"Expression.Stack\"]"
+ },
+ {
+  "id": "r102-u135",
+  "expr": "(try Function.InvokeWithErrorContext(()=>{1}{5},\"ctx\"))[Error][Reason]",
+  "answer": "V:text:\"Expression.Error\""
+ },
+ {
+  "id": "r102-u136",
+  "expr": "(try Function.InvokeWithErrorContext(()=>{1}{5},\"ctx\"))[Error][Message]",
+  "answer": "V:text:\"There weren't enough elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "r102-u137",
+  "expr": "(try Function.InvokeWithErrorContext(()=>{1}{5},\"ctx\"))[Error][ErrorCode]",
+  "answer": "V:text:\"10063\""
+ },
+ {
+  "id": "r102-u138",
+  "expr": "Record.FieldNames((try Function.InvokeWithErrorContext(()=>{1}{5},\"ctx\"))[Error])",
+  "answer": "V:list:[text:\"Reason\",text:\"Message\",text:\"Detail\",text:\"Message.Format\",text:\"Message.Parameters\",text:\"ErrorCode\"]"
+ },
+ {
+  "id": "r102-u139",
+  "expr": "Record.FieldNames(Value.Metadata((try Function.InvokeWithErrorContext(()=>{1}{5},\"ctx\"))[Error]))",
+  "answer": "V:list:[text:\"Microsoft.Data.Mashup.Error.Context\",text:\"Expression.Stack\"]"
+ },
+ {
+  "id": "r102-u140",
+  "expr": "(try Function.InvokeWithErrorContext((x)=>x,\"ctx\"))[Error][Reason]",
+  "answer": "V:text:\"Expression.Error\""
+ },
+ {
+  "id": "r102-u141",
+  "expr": "(try Function.InvokeWithErrorContext((x)=>x,\"ctx\"))[Error][Message]",
+  "answer": "V:text:\"0 arguments were passed to a function which expects 1.\""
+ },
+ {
+  "id": "r102-u142",
+  "expr": "(try Function.InvokeWithErrorContext((x)=>x,\"ctx\"))[Error][ErrorCode]",
+  "answer": "V:text:\"10065\""
+ },
+ {
+  "id": "r102-u143",
+  "expr": "Record.FieldNames((try Function.InvokeWithErrorContext((x)=>x,\"ctx\"))[Error])",
+  "answer": "V:list:[text:\"Reason\",text:\"Message\",text:\"Detail\",text:\"Message.Format\",text:\"Message.Parameters\",text:\"ErrorCode\"]"
+ },
+ {
+  "id": "r102-u144",
+  "expr": "Record.FieldNames(Value.Metadata((try Function.InvokeWithErrorContext((x)=>x,\"ctx\"))[Error]))",
+  "answer": "V:list:[text:\"Microsoft.Data.Mashup.Error.Context\",text:\"Expression.Stack\"]"
+ },
+ {
+  "id": "r102-u145",
+  "expr": "Record.FieldNames(Value.Metadata((try (()=>error [Reason=\"R1\",Message=\"M1\",Detail=\"D1\"])())[Error]))",
+  "answer": "V:list:[text:\"Expression.Stack\"]"
+ },
+ {
+  "id": "r102-u146",
+  "expr": "Record.FieldNames(Value.Metadata((try Function.InvokeWithErrorContext(()=>error [Reason=\"R1\",Message=\"M1\",Detail=\"D1\"],\"ctx\"))[Error]))",
+  "answer": "V:list:[text:\"Microsoft.Data.Mashup.Error.Context\",text:\"Expression.Stack\"]"
+ },
+ {
+  "id": "r102-u147",
+  "expr": "Value.Metadata((try Function.InvokeWithErrorContext(()=>error [Reason=\"R1\",Message=\"M1\",Detail=\"D1\"],\"ctx\"))[Error])[#\"Microsoft.Data.Mashup.Error.Context\"]",
+  "answer": "V:text:\"ctx\""
+ },
+ {
+  "id": "r102-u148",
+  "expr": "(try Function.InvokeWithErrorContext(Function.InvokeWithErrorContext(()=>error [Reason=\"R1\",Message=\"M1\",Detail=\"D1\"],\"in\"),\"out\"))[Error][Message]",
+  "answer": "V:text:\"M1\""
+ },
+ {
+  "id": "r102-u149",
+  "expr": "Value.Metadata((try Function.InvokeWithErrorContext(Function.InvokeWithErrorContext(()=>error [Reason=\"R1\",Message=\"M1\",Detail=\"D1\"],\"in\"),\"out\"))[Error])[#\"Microsoft.Data.Mashup.Error.Context\"]",
+  "answer": "V:text:\"in\""
+ },
+ {
+  "id": "r102-u150",
+  "expr": "(try Function.InvokeWithErrorContext(()=>Function.InvokeWithErrorContext(()=>error \"deep\",\"in\"),\"out\"))[Error][Message]",
+  "answer": "V:text:\"deep\""
+ },
+ {
+  "id": "r102-u151",
+  "expr": "try Function.InvokeWithErrorContext(()=>error \"boom\",\"c\") otherwise \"caught\"",
+  "answer": "V:text:\"caught\""
+ },
+ {
+  "id": "r102-u152",
+  "expr": "(try Function.InvokeWithErrorContext(()=>1,\"c\"))[HasError]",
+  "answer": "V:false"
+ },
+ {
+  "id": "r102-u153",
+  "expr": "(try Function.InvokeWithErrorContext(()=>1,\"c\"))[Value]",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u154",
+  "expr": "(try Function.InvokeWithErrorContext(()=>error \"x\",\"c\"))[HasError]",
+  "answer": "V:true"
+ },
+ {
+  "id": "r102-u155",
+  "expr": "Table.WithErrorContext(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),\"c\")",
+  "answer": "V:table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "r102-u156",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"c\")",
+  "answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "r102-u157",
+  "expr": "Table.WithErrorContext(Table.AddKey(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),{\"a\"},true),\"c\")",
+  "answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "r102-u158",
+  "expr": "Table.WithErrorContext(Table.Buffer(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}})),\"c\")",
+  "answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "r102-u161",
+  "expr": "Table.WithErrorContext({1,2},\"c\")",
+  "answer": "V:list:[number:1,number:2]"
+ },
+ {
+  "id": "r102-u162",
+  "expr": "Table.WithErrorContext([a=1],\"c\")",
+  "answer": "V:record:[\"a\"=number:1]"
+ },
+ {
+  "id": "r102-u163",
+  "expr": "Table.WithErrorContext(error \"te\",\"c\")",
+  "answer": "ERR:Expression.Error: te"
+ },
+ {
+  "id": "r102-u164",
+  "expr": "Table.WithErrorContext(null,\"c\")",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u165",
+  "expr": "Table.WithErrorContext(5,\"c\")",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "r102-u166",
+  "expr": "Table.WithErrorContext(\"s\",\"c\")",
+  "answer": "V:text:\"s\""
+ },
+ {
+  "id": "r102-u167",
+  "expr": "Table.WithErrorContext((x)=>x,\"c\")",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-u168",
+  "expr": "Table.WithErrorContext(#table({},{}),\"c\")",
+  "answer": "V:table:cols=[];rows=[]"
+ },
+ {
+  "id": "r102-u169",
+  "expr": "Table.WithErrorContext(Table.FromRecords({[a=1]}),\"c\")",
+  "answer": "V:table:cols=[\"a\":\"any\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "r102-u170",
+  "expr": "Table.WithErrorContext(Table.Sort(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),{\"a\"}),\"c\")",
+  "answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "r102-u171",
+  "expr": "Table.WithErrorContext(Table.SelectRows(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),each [a]>1),\"c\")",
+  "answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "r102-u172",
+  "expr": "Table.WithErrorContext(Table.FirstN(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),1),\"c\")",
+  "answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"x\"]]"
+ },
+ {
+  "id": "r102-u173",
+  "expr": "Table.WithErrorContext(#table({\"a\"},{}),\"c\")",
+  "answer": "V:table:cols=[\"a\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r102-u174",
+  "expr": "Table.WithErrorContext(Table.Distinct(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}})),\"c\")",
+  "answer": "V:table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "r102-u175",
+  "expr": "Table.RowCount(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"c\"))",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "r102-u176",
+  "expr": "Table.ColumnNames(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"c\"))",
+  "answer": "V:list:[text:\"a\",text:\"b\"]"
+ },
+ {
+  "id": "r102-u177",
+  "expr": "Table.Keys(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"c\"))",
+  "answer": "V:list:[]"
+ },
+ {
+  "id": "r102-u178",
+  "expr": "Table.ToRows(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"c\"))",
+  "answer": "V:list:[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+ },
+ {
+  "id": "r102-u179",
+  "expr": "Table.ToRecords(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"c\"))",
+  "answer": "V:list:[record:[\"a\"=number:1,\"b\"=text:\"x\"],record:[\"a\"=number:2,\"b\"=text:\"y\"]]"
+ },
+ {
+  "id": "r102-u180",
+  "expr": "Value.Metadata(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"c\"))",
+  "answer": "V:record:[]"
+ },
+ {
+  "id": "r102-u181",
+  "expr": "Table.Schema(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"c\"))[TypeName]",
+  "answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+ },
+ {
+  "id": "r102-u182",
+  "expr": "Table.Keys(Table.WithErrorContext(Table.AddKey(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),{\"a\"},true),\"c\"))",
+  "answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+ },
+ {
+  "id": "r102-u183",
+  "expr": "Value.Is(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"c\"),type table [a=number,b=text])",
+  "answer": "V:true"
+ },
+ {
+  "id": "r102-u184",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"c\")=#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}})",
+  "answer": "V:true"
+ },
+ {
+  "id": "r102-u185",
+  "expr": "Value.Type(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"c\"))={Value.Type(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}))}{0}",
+  "answer": "V:false"
+ },
+ {
+  "id": "r102-u186",
+  "expr": "Value.Type(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"c\"))=Value.Type(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}))",
+  "answer": "V:false"
+ },
+ {
+  "id": "r102-u187",
+  "expr": "Table.RowCount(Table.WithErrorContext(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"in\"),\"out\"))",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "r102-u188",
+  "expr": "Table.RowCount(Table.Join(Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"l\"),\"a\",#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"a\"))",
+  "answer": "ERR:Expression.Error: A join operation cannot result in a table with duplicate column names (\"b\")."
+ },
+ {
+  "id": "r102-u189",
+  "expr": "(try Table.ToRows(Table.WithErrorContext(#table({\"a\"},{{error \"cell\"}}),\"c\")))[HasError]",
+  "answer": "V:false"
+ },
+ {
+  "id": "r102-u190",
+  "expr": "(try Table.ToRows(Table.WithErrorContext(#table({\"a\"},{{error \"cell\"}}),\"c\")))[Error][Message]",
+  "answer": "ERR:Expression.Error: The field 'Error' of the record wasn't found."
+ },
+ {
+  "id": "r102-u191",
+  "expr": "Table.RowCount(Table.WithErrorContext(#table({\"a\"},{{error \"cell\"}}),\"c\"))",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u192",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}))",
+  "answer": "ERR:Expression.Error: 1 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u193",
+  "expr": "Table.WithErrorContext()",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u194",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),\"c\",\"d\")",
+  "answer": "ERR:Expression.Error: 3 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u195",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),null)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "r102-u196",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-u197",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),{\"c\"})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Text."
+ },
+ {
+  "id": "r102-u198",
+  "expr": "Table.WithErrorContext(#table(type table [a=number,b=text],{{1,\"x\"},{2,\"y\"}}),error \"ce\")",
+  "answer": "ERR:Expression.Error: ce"
+ },
+ {
+  "id": "r102-u199",
+  "expr": "Table.WithErrorContext(error \"te\",error \"ce\")",
+  "answer": "ERR:Expression.Error: te"
+ },
+ {
+  "id": "r102-u200",
+  "expr": "Table.WithErrorContext(error \"te\",5)",
+  "answer": "ERR:Expression.Error: te"
+ },
+ {
+  "id": "r102-u201",
+  "expr": "Table.WithErrorContext(5,error \"ce\")",
+  "answer": "ERR:Expression.Error: ce"
+ },
+ {
+  "id": "r102-u202",
+  "expr": "Variable.Value(\"a\")",
+  "answer": "ERR:Expression.Error: The variable 'a' could not be found."
+ },
+ {
+  "id": "r102-u203",
+  "expr": "Variable.Value(\"\")",
+  "answer": "ERR:Expression.Error: The variable '' could not be found."
+ },
+ {
+  "id": "r102-u204",
+  "expr": "Variable.Value(\"#shared\")",
+  "answer": "ERR:Expression.Error: The variable '#shared' could not be found."
+ },
+ {
+  "id": "r102-u205",
+  "expr": "Variable.Value(\"Table.RowCount\")",
+  "answer": "ERR:Expression.Error: The variable 'Table.RowCount' could not be found."
+ },
+ {
+  "id": "r102-u206",
+  "expr": "Variable.Value(\"List.Sum\")",
+  "answer": "ERR:Expression.Error: The variable 'List.Sum' could not be found."
+ },
+ {
+  "id": "r102-u207",
+  "expr": "Variable.Value(Text.Combine({\"a\",\"b\"}))",
+  "answer": "ERR:Expression.Error: The variable 'ab' could not be found."
+ },
+ {
+  "id": "r102-u208",
+  "expr": "Variable.Value(\"Table.\"&\"RowCount\")",
+  "answer": "ERR:Expression.Error: The variable 'Table.RowCount' could not be found."
+ },
+ {
+  "id": "r102-u209",
+  "expr": "Variable.Value(Text.From(1))",
+  "answer": "ERR:Expression.Error: The variable '1' could not be found."
+ },
+ {
+  "id": "r102-u210",
+  "expr": "Variable.Value(Text.From(null))",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "r102-u211",
+  "expr": "Variable.Value(null)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "r102-u212",
+  "expr": "Variable.Value(1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+ },
+ {
+  "id": "r102-u213",
+  "expr": "Variable.Value({\"a\"})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Text."
+ },
+ {
+  "id": "r102-u214",
+  "expr": "Variable.Value([a=1])",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Text."
+ },
+ {
+  "id": "r102-u215",
+  "expr": "Variable.Value(error \"ve\")",
+  "answer": "ERR:Expression.Error: ve"
+ },
+ {
+  "id": "r102-u216",
+  "expr": "Variable.Value(\"a\",\"b\")",
+  "answer": "ERR:Expression.Error: 2 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-u217",
+  "expr": "Variable.Value()",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "r102-u218",
+  "expr": "let a=1 in Variable.Value(\"a\")",
+  "answer": "ERR:Expression.Error: The variable 'a' could not be found."
+ },
+ {
+  "id": "r102-u219",
+  "expr": "let a=1 in Variable.Value(\"A\")",
+  "answer": "ERR:Expression.Error: The variable 'A' could not be found."
+ },
+ {
+  "id": "r102-u220",
+  "expr": "let #\"x y\"=1 in Variable.Value(\"x y\")",
+  "answer": "ERR:Expression.Error: The variable 'x y' could not be found."
+ },
+ {
+  "id": "r102-u222",
+  "expr": "(n)=>Variable.Value(n)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-u223",
+  "expr": "((n)=>Variable.Value(n))(\"q\")",
+  "answer": "ERR:Expression.Error: The variable 'q' could not be found."
+ },
+ {
+  "id": "r102-u226",
+  "expr": "Table.RowCount(Table.AddColumn(#table({\"n\"},{{\"a\"}}),\"v\",each Variable.Value([n])))",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u227",
+  "expr": "[a=Variable.Value(\"a\"),b=2][b]",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "r102-u228",
+  "expr": "[a=Variable.Value(\"a\"),b=2][a]",
+  "answer": "ERR:Expression.Error: The variable 'a' could not be found."
+ },
+ {
+  "id": "r102-u229",
+  "expr": "List.Count({Variable.Value(\"a\"),2})",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "r102-u230",
+  "expr": "{Variable.Value(\"a\")}{0}",
+  "answer": "ERR:Expression.Error: The variable 'a' could not be found."
+ },
+ {
+  "id": "r102-u231",
+  "expr": "try Variable.Value(\"zz\") otherwise 7",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-u232",
+  "expr": "(try Variable.Value(\"zz\"))[Error][Message]",
+  "answer": "V:text:\"The variable 'zz' could not be found.\""
+ },
+ {
+  "id": "r102-u233",
+  "expr": "(try Variable.Value(\"zz\"))[Error][Reason]",
+  "answer": "V:text:\"Expression.Error\""
+ },
+ {
+  "id": "r102-u234",
+  "expr": "(try Variable.Value(\"zz\"))[Error][Detail]",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u235",
+  "expr": "(try Variable.Value(\"zz\"))[Error][#\"Message.Format\"]",
+  "answer": "V:text:\"The variable '#{0}' could not be found.\""
+ },
+ {
+  "id": "r102-u236",
+  "expr": "(try Variable.Value(\"zz\"))[Error][#\"Message.Parameters\"]",
+  "answer": "V:list:[text:\"zz\"]"
+ },
+ {
+  "id": "r102-u237",
+  "expr": "(try Variable.Value(\"zz\"))[Error][ErrorCode]",
+  "answer": "V:text:\"10418\""
+ },
+ {
+  "id": "r102-u238",
+  "expr": "Record.FieldNames((try Variable.Value(\"zz\"))[Error])",
+  "answer": "V:list:[text:\"Reason\",text:\"Message\",text:\"Detail\",text:\"Message.Format\",text:\"Message.Parameters\",text:\"ErrorCode\"]"
+ },
+ {
+  "id": "r102-u239",
+  "expr": "(try Variable.Value(\"a b\"))[Error][Message]",
+  "answer": "V:text:\"The variable 'a b' could not be found.\""
+ },
+ {
+  "id": "r102-u240",
+  "expr": "(try Variable.Value(\"#(lf)\"))[Error][Message]",
+  "answer": "V:text:\"The variable '\\n' could not be found.\""
+ },
+ {
+  "id": "r102-u241",
+  "expr": "(try Variable.Value(\"it's\"))[Error][Message]",
+  "answer": "V:text:\"The variable 'it's' could not be found.\""
+ },
+ {
+  "id": "r102-u242",
+  "expr": "(try Variable.Value(\"{0}\"))[Error][Message]",
+  "answer": "V:text:\"The variable '{0}' could not be found.\""
+ },
+ {
+  "id": "r102-u243",
+  "expr": "(try Variable.Value(\"#{0}\"))[Error][Message]",
+  "answer": "V:text:\"The variable '#{0}' could not be found.\""
+ },
+ {
+  "id": "r102-u244",
+  "expr": "(try Variable.Value(\"a\"))[Error][#\"Message.Parameters\"]",
+  "answer": "V:list:[text:\"a\"]"
+ },
+ {
+  "id": "r102-u245",
+  "expr": "Variable.ValueOrDefault(\"a\")",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u246",
+  "expr": "Variable.ValueOrDefault(\"a\",5)",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "r102-u247",
+  "expr": "Variable.ValueOrDefault(\"a\",null)",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u248",
+  "expr": "Variable.ValueOrDefault(\"\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u249",
+  "expr": "Variable.ValueOrDefault(\"#shared\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u250",
+  "expr": "Variable.ValueOrDefault(\"Table.RowCount\",1)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u251",
+  "expr": "Variable.ValueOrDefault(Text.From(1),\"d\")",
+  "answer": "V:text:\"d\""
+ },
+ {
+  "id": "r102-u252",
+  "expr": "Variable.ValueOrDefault(null,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "r102-u253",
+  "expr": "Variable.ValueOrDefault(1,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+ },
+ {
+  "id": "r102-u254",
+  "expr": "Variable.ValueOrDefault({\"a\"},1)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Text."
+ },
+ {
+  "id": "r102-u255",
+  "expr": "Variable.ValueOrDefault(error \"ve\",1)",
+  "answer": "ERR:Expression.Error: ve"
+ },
+ {
+  "id": "r102-u256",
+  "expr": "Variable.ValueOrDefault(\"a\",error \"de\")",
+  "answer": "ERR:Expression.Error: de"
+ },
+ {
+  "id": "r102-u257",
+  "expr": "let x=Variable.ValueOrDefault(\"a\",error \"de\") in 1",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u258",
+  "expr": "Variable.ValueOrDefault(\"a\",()=>1)()",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u259",
+  "expr": "Variable.ValueOrDefault(\"a\",#table({\"c\"},{{1}}))",
+  "answer": "V:table:cols=[\"c\":\"any\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "r102-u260",
+  "expr": "Table.RowCount(Variable.ValueOrDefault(\"a\",#table({\"c\"},{{1}})))",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u261",
+  "expr": "Variable.ValueOrDefault(\"a\",[r=1])[r]",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u262",
+  "expr": "Variable.ValueOrDefault(\"a\",{1,2}){1}",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "r102-u263",
+  "expr": "Variable.ValueOrDefault(\"a\",\"b\",\"c\")",
+  "answer": "ERR:Expression.Error: 3 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "r102-u264",
+  "expr": "Variable.ValueOrDefault()",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects between 1 and 2."
+ },
+ {
+  "id": "r102-u265",
+  "expr": "(n)=>Variable.ValueOrDefault(n,0)",
+  "answer": "V:function"
+ },
+ {
+  "id": "r102-u266",
+  "expr": "((n)=>Variable.ValueOrDefault(n,0))(\"q\")",
+  "answer": "V:number:0"
+ },
+ {
+  "id": "r102-u267",
+  "expr": "List.Transform({\"a\",\"b\"},each Variable.ValueOrDefault(_,0))",
+  "answer": "V:list:[number:0,number:0]"
+ },
+ {
+  "id": "r102-u268",
+  "expr": "Table.AddColumn(#table({\"n\"},{{\"a\"}}),\"v\",each Variable.ValueOrDefault([n],-1))",
+  "answer": "V:table:cols=[\"n\":\"any\",\"v\":\"any\"];rows=[list:[text:\"a\",number:-1]]"
+ },
+ {
+  "id": "r102-u269",
+  "expr": "Table.ToRows(Table.AddColumn(#table({\"n\"},{{\"a\"}}),\"v\",each Variable.ValueOrDefault([n],-1)))",
+  "answer": "V:list:[list:[text:\"a\",number:-1]]"
+ },
+ {
+  "id": "r102-u270",
+  "expr": "[a=Variable.ValueOrDefault(\"a\",1),b=Variable.ValueOrDefault(\"b\")]",
+  "answer": "V:record:[\"a\"=number:1,\"b\"=null]"
+ },
+ {
+  "id": "r102-u271",
+  "expr": "Variable.ValueOrDefault(Text.Combine({\"a\",\"b\"}),9)",
+  "answer": "V:number:9"
+ },
+ {
+  "id": "r102-u272",
+  "expr": "let Source=1 in Variable.ValueOrDefault(\"Source\",0)",
+  "answer": "V:number:0"
+ },
+ {
+  "id": "r102-u273",
+  "expr": "let Source=1 in Variable.ValueOrDefault(\"source\",0)",
+  "answer": "V:number:0"
+ },
+ {
+  "id": "r102-u274",
+  "expr": "Variable.ValueOrDefault(\"Source\")",
+  "answer": "V:null"
+ },
+ {
+  "id": "r102-u275",
+  "expr": "try Variable.ValueOrDefault(\"a\",error \"d\") otherwise \"c\"",
+  "answer": "V:text:\"c\""
+ },
+ {
+  "id": "r102-u276",
+  "expr": "(try Variable.ValueOrDefault(\"a\",error [Reason=\"DR\",Message=\"DM\"]))[Error][Reason]",
+  "answer": "V:text:\"DR\""
+ },
+ {
+  "id": "r102-u277",
+  "expr": "Table.FilterWithDataTable(#table({\"a\"},{{1}}),\"x\")",
+  "answer": "ERR:Expression.Error: The variable 'x' could not be found."
+ },
+ {
+  "id": "r102-u278",
+  "expr": "Table.FilterWithDataTable(#table({\"a\"},{{1}}),\"\")",
+  "answer": "ERR:Expression.Error: The variable '' could not be found."
+ },
+ {
+  "id": "r102-u279",
+  "expr": "Table.FilterWithDataTable(#table({\"a\"},{{1}}),\"a\")",
+  "answer": "ERR:Expression.Error: The variable 'a' could not be found."
+ },
+ {
+  "id": "r102-u280",
+  "expr": "Table.FilterWithDataTable(#table({\"a\"},{{1}}),null)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "r102-u281",
+  "expr": "Table.FilterWithDataTable(#table({\"a\"},{{1}}),5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-u282",
+  "expr": "Table.FilterWithDataTable(#table({\"a\"},{{1}}),{\"a\"})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Text."
+ },
+ {
+  "id": "r102-u283",
+  "expr": "Table.FilterWithDataTable(null,\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Table."
+ },
+ {
+  "id": "r102-u284",
+  "expr": "Table.FilterWithDataTable(5,\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Table."
+ },
+ {
+  "id": "r102-u285",
+  "expr": "Table.FilterWithDataTable({1},\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Table."
+ },
+ {
+  "id": "r102-u286",
+  "expr": "Table.FilterWithDataTable([a=1],\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Table."
+ },
+ {
+  "id": "r102-u287",
+  "expr": "Table.FilterWithDataTable(\"t\",\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"t\" to type Table."
+ },
+ {
+  "id": "r102-u288",
+  "expr": "Table.FilterWithDataTable(error \"t\",\"x\")",
+  "answer": "ERR:Expression.Error: t"
+ },
+ {
+  "id": "r102-u289",
+  "expr": "Table.FilterWithDataTable(#table({\"a\"},{{1}}),error \"i\")",
+  "answer": "ERR:Expression.Error: i"
+ },
+ {
+  "id": "r102-u290",
+  "expr": "Table.FilterWithDataTable(error \"t\",error \"i\")",
+  "answer": "ERR:Expression.Error: t"
+ },
+ {
+  "id": "r102-u291",
+  "expr": "Table.FilterWithDataTable(5,error \"i\")",
+  "answer": "ERR:Expression.Error: i"
+ },
+ {
+  "id": "r102-u292",
+  "expr": "Table.FilterWithDataTable(error \"t\",5)",
+  "answer": "ERR:Expression.Error: t"
+ },
+ {
+  "id": "r102-u293",
+  "expr": "Table.FilterWithDataTable(#table({\"a\"},{{1}}))",
+  "answer": "ERR:Expression.Error: 1 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u294",
+  "expr": "Table.FilterWithDataTable()",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u295",
+  "expr": "Table.FilterWithDataTable(#table({\"a\"},{{1}}),\"x\",\"y\")",
+  "answer": "ERR:Expression.Error: 3 arguments were passed to a function which expects 2."
+ },
+ {
+  "id": "r102-u296",
+  "expr": "let t=#table({\"a\"},{{1}}) in 1",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u297",
+  "expr": "let t=Table.FilterWithDataTable(#table({\"a\"},{{1}}),\"x\") in 1",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u298",
+  "expr": "(try Table.FilterWithDataTable(#table({\"a\"},{{1}}),\"x\"))[Error][Message]",
+  "answer": "V:text:\"The variable 'x' could not be found.\""
+ },
+ {
+  "id": "r102-u299",
+  "expr": "(try Table.FilterWithDataTable(#table({\"a\"},{{1}}),\"x\"))[Error][ErrorCode]",
+  "answer": "V:text:\"10418\""
+ },
+ {
+  "id": "r102-u300",
+  "expr": "(try Table.FilterWithDataTable(#table({\"a\"},{{1}}),\"x\"))[Error][#\"Message.Format\"]",
+  "answer": "V:text:\"The variable '#{0}' could not be found.\""
+ },
+ {
+  "id": "r102-u301",
+  "expr": "Table.RowCount(Table.AddColumn(#table({\"n\"},{{\"a\"}}),\"v\",each (try Table.FilterWithDataTable(#table({\"a\"},{{1}}),[n]))[HasError]))",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "r102-u302",
+  "expr": "Table.FilterWithDataTable(Table.FromRecords({[a=1]}),Text.Combine({\"a\",\"b\"}))",
+  "answer": "ERR:Expression.Error: The variable 'ab' could not be found."
+ },
+ {
+  "id": "r102-u303",
+  "expr": "Table.FilterWithDataTable(#table(type table [a=number],{{1}}),\"a\")",
+  "answer": "ERR:Expression.Error: The variable 'a' could not be found."
+ },
+ {
+  "id": "r102-u304",
+  "expr": "Diagnostics.Trace(99,5,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-u305",
+  "expr": "Diagnostics.Trace(99,null,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Any."
+ },
+ {
+  "id": "r102-u306",
+  "expr": "Diagnostics.Trace(\"x\",5,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Number."
+ },
+ {
+  "id": "r102-u307",
+  "expr": "Diagnostics.Trace(8,5,1,\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Logical."
+ },
+ {
+  "id": "r102-u308",
+  "expr": "Diagnostics.Trace(8,5,error \"v\",\"x\")",
+  "answer": "ERR:Expression.Error: v"
+ },
+ {
+  "id": "r102-u309",
+  "expr": "Diagnostics.Trace(error \"L\",error \"M\",1)",
+  "answer": "ERR:Expression.Error: L"
+ },
+ {
+  "id": "r102-u310",
+  "expr": "Diagnostics.Trace(8,error \"M\",error \"V\")",
+  "answer": "ERR:Expression.Error: M"
+ },
+ {
+  "id": "r102-u311",
+  "expr": "Diagnostics.Trace(8,\"m\",error \"V\",\"x\")",
+  "answer": "ERR:Expression.Error: V"
+ },
+ {
+  "id": "r102-u312",
+  "expr": "Diagnostics.Trace(8,\"m\",5,\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Logical."
+ },
+ {
+  "id": "r102-u313",
+  "expr": "Diagnostics.Trace(99,\"m\",error \"V\")",
+  "answer": "ERR:Expression.Error: V"
+ },
+ {
+  "id": "r102-u314",
+  "expr": "Diagnostics.Trace(error \"L\",5,1)",
+  "answer": "ERR:Expression.Error: L"
+ },
+ {
+  "id": "r102-u315",
+  "expr": "Diagnostics.Trace(8,error \"M\",1,\"x\")",
+  "answer": "ERR:Expression.Error: M"
+ },
+ {
+  "id": "r102-u316",
+  "expr": "Diagnostics.Trace(99,\"m\",1,\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Logical."
+ },
+ {
+  "id": "r102-u317",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1]],1,\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Logical."
+ },
+ {
+  "id": "r102-u318",
+  "expr": "Diagnostics.Trace(99,[a=1],1)",
+  "answer": "ERR:Expression.Error: The field 'Data' of the record wasn't found."
+ },
+ {
+  "id": "r102-u319",
+  "expr": "Diagnostics.Trace(8,[a=1],1,\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Logical."
+ },
+ {
+  "id": "r102-u320",
+  "expr": "Diagnostics.Trace(8,\"m\",5,true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Function."
+ },
+ {
+  "id": "r102-u321",
+  "expr": "Diagnostics.Trace(8,5,5,true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-u322",
+  "expr": "Diagnostics.Trace(8,\"m\",error \"V\",true)",
+  "answer": "ERR:Expression.Error: V"
+ },
+ {
+  "id": "r102-u323",
+  "expr": "Diagnostics.Trace(8,\"m\",error \"V\",error \"D\")",
+  "answer": "ERR:Expression.Error: V"
+ },
+ {
+  "id": "r102-u324",
+  "expr": "Diagnostics.Trace(error \"L\",error \"M\",error \"V\",error \"D\")",
+  "answer": "ERR:Expression.Error: L"
+ },
+ {
+  "id": "r102-u325",
+  "expr": "Diagnostics.Trace(8,error \"M\",1,error \"D\")",
+  "answer": "ERR:Expression.Error: M"
+ },
+ {
+  "id": "r102-u326",
+  "expr": "Diagnostics.Trace(99,\"m\",1,error \"D\")",
+  "answer": "ERR:Expression.Error: D"
+ },
+ {
+  "id": "r102-u327",
+  "expr": "Diagnostics.Trace(8,\"m\",1,error \"D\")",
+  "answer": "ERR:Expression.Error: D"
+ },
+ {
+  "id": "r102-u328",
+  "expr": "Function.InvokeWithErrorContext(5,5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Function."
+ },
+ {
+  "id": "r102-u329",
+  "expr": "Function.InvokeWithErrorContext(error \"F\",error \"C\")",
+  "answer": "ERR:Expression.Error: F"
+ },
+ {
+  "id": "r102-u330",
+  "expr": "Function.InvokeWithErrorContext(()=>error \"body\",5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-u331",
+  "expr": "Function.InvokeWithErrorContext((x)=>x,5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-u332",
+  "expr": "Function.InvokeWithErrorContext(5,error \"C\")",
+  "answer": "ERR:Expression.Error: C"
+ },
+ {
+  "id": "r102-u333",
+  "expr": "Function.InvokeWithErrorContext(error \"F\",5)",
+  "answer": "ERR:Expression.Error: F"
+ },
+ {
+  "id": "r102-u334",
+  "expr": "Function.InvokeWithErrorContext((x)=>x,error \"C\")",
+  "answer": "ERR:Expression.Error: C"
+ },
+ {
+  "id": "r102-u335",
+  "expr": "Function.InvokeWithErrorContext(()=>error \"body\",error \"C\")",
+  "answer": "ERR:Expression.Error: C"
+ },
+ {
+  "id": "r102-u336",
+  "expr": "Function.InvokeWithErrorContext(null,null)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Function."
+ },
+ {
+  "id": "r102-u337",
+  "expr": "Table.WithErrorContext(error \"T\",error \"C\")",
+  "answer": "ERR:Expression.Error: T"
+ },
+ {
+  "id": "r102-u338",
+  "expr": "Table.WithErrorContext(error \"T\",5)",
+  "answer": "ERR:Expression.Error: T"
+ },
+ {
+  "id": "r102-u339",
+  "expr": "Table.WithErrorContext(5,error \"C\")",
+  "answer": "ERR:Expression.Error: C"
+ },
+ {
+  "id": "r102-u340",
+  "expr": "Variable.Value(error \"a\")",
+  "answer": "ERR:Expression.Error: a"
+ },
+ {
+  "id": "r102-u341",
+  "expr": "Variable.ValueOrDefault(5,error \"d\")",
+  "answer": "ERR:Expression.Error: d"
+ },
+ {
+  "id": "r102-u342",
+  "expr": "Variable.ValueOrDefault(error \"i\",error \"d\")",
+  "answer": "ERR:Expression.Error: i"
+ },
+ {
+  "id": "r102-u343",
+  "expr": "Table.FilterWithDataTable(5,6)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Table."
+ },
+ {
+  "id": "r102-u344",
+  "expr": "Table.FilterWithDataTable(error \"t\",error \"i\")",
+  "answer": "ERR:Expression.Error: t"
+ },
+ {
+  "id": "r102-u345",
+  "expr": "Table.FilterWithDataTable(5,error \"i\")",
+  "answer": "ERR:Expression.Error: i"
+ },
+ {
+  "id": "r102-u346",
+  "expr": "Table.FilterWithDataTable(#table({\"a\"},{}),5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-u347",
+  "expr": "Table.FilterWithDataTable(error \"t\",5)",
+  "answer": "ERR:Expression.Error: t"
+ },
+ {
+  "id": "r102-v001",
+  "expr": "Diagnostics.Trace(8,[Name=\"s\",Data=[a=1]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-v002",
+  "expr": "Diagnostics.Trace(8,[Kind=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Kind' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v003",
+  "expr": "Diagnostics.Trace(8,[Type=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Type' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v004",
+  "expr": "Diagnostics.Trace(8,[Event=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Event' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v005",
+  "expr": "Diagnostics.Trace(8,[Component=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Component' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v006",
+  "expr": "Diagnostics.Trace(8,[Area=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Area' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v007",
+  "expr": "Diagnostics.Trace(8,[Title=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Title' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v008",
+  "expr": "Diagnostics.Trace(8,[Description=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Description' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v009",
+  "expr": "Diagnostics.Trace(8,[Context=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Context' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v010",
+  "expr": "Diagnostics.Trace(8,[Tag=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Tag' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v011",
+  "expr": "Diagnostics.Trace(8,[Tags=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Tags' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v012",
+  "expr": "Diagnostics.Trace(8,[Group=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Group' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v013",
+  "expr": "Diagnostics.Trace(8,[Operation=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Operation' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v014",
+  "expr": "Diagnostics.Trace(8,[Function=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Function' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v015",
+  "expr": "Diagnostics.Trace(8,[Step=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Step' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v016",
+  "expr": "Diagnostics.Trace(8,[Key=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Key' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v017",
+  "expr": "Diagnostics.Trace(8,[Keys=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Keys' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v018",
+  "expr": "Diagnostics.Trace(8,[Properties=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Properties' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v019",
+  "expr": "Diagnostics.Trace(8,[Props=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Props' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v020",
+  "expr": "Diagnostics.Trace(8,[Info=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Info' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v021",
+  "expr": "Diagnostics.Trace(8,[Meta=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Meta' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v022",
+  "expr": "Diagnostics.Trace(8,[Details=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Details' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v023",
+  "expr": "Diagnostics.Trace(8,[Fields=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Fields' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v024",
+  "expr": "Diagnostics.Trace(8,[Values=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Values' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v025",
+  "expr": "Diagnostics.Trace(8,[Time=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Time' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v026",
+  "expr": "Diagnostics.Trace(8,[Timestamp=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Timestamp' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v027",
+  "expr": "Diagnostics.Trace(8,[Duration=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Duration' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v028",
+  "expr": "Diagnostics.Trace(8,[Start=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Start' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v029",
+  "expr": "Diagnostics.Trace(8,[End=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'End' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v030",
+  "expr": "Diagnostics.Trace(8,[Trace=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Trace' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v031",
+  "expr": "Diagnostics.Trace(8,[Activity=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Activity' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v032",
+  "expr": "Diagnostics.Trace(8,[ActivityId=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'ActivityId' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v033",
+  "expr": "Diagnostics.Trace(8,[Query=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Query' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v034",
+  "expr": "Diagnostics.Trace(8,[Origin=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Origin' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v035",
+  "expr": "Diagnostics.Trace(8,[Namespace=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Namespace' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v036",
+  "expr": "Diagnostics.Trace(8,[Scope=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Scope' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v037",
+  "expr": "Diagnostics.Trace(8,[Label=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Label' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v038",
+  "expr": "Diagnostics.Trace(8,[Caption=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Caption' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v039",
+  "expr": "Diagnostics.Trace(8,[Body=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Body' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v040",
+  "expr": "Diagnostics.Trace(8,[Content=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Content' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v041",
+  "expr": "Diagnostics.Trace(8,[Payload=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Payload' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v042",
+  "expr": "Diagnostics.Trace(8,[Args=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Args' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v043",
+  "expr": "Diagnostics.Trace(8,[Arguments=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Arguments' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v044",
+  "expr": "Diagnostics.Trace(8,[Params=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Params' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v045",
+  "expr": "Diagnostics.Trace(8,[Severity=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Severity' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v046",
+  "expr": "Diagnostics.Trace(8,[Priority=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Priority' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v047",
+  "expr": "Diagnostics.Trace(8,[Code=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Code' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v048",
+  "expr": "Diagnostics.Trace(8,[Status=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Status' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v049",
+  "expr": "Diagnostics.Trace(8,[Result=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Result' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v050",
+  "expr": "Diagnostics.Trace(8,[Output=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Output' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v051",
+  "expr": "Diagnostics.Trace(8,[Input=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Input' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v052",
+  "expr": "Diagnostics.Trace(8,[Data2=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Data2' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v053",
+  "expr": "Diagnostics.Trace(8,[name=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'name' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v054",
+  "expr": "Diagnostics.Trace(8,[data=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'data' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v055",
+  "expr": "Diagnostics.Trace(8,[NAME=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'NAME' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v056",
+  "expr": "Diagnostics.Trace(8,[DATA=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'DATA' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v057",
+  "expr": "Diagnostics.Trace(8,[Message2=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Message2' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v058",
+  "expr": "Diagnostics.Trace(8,[Category2=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Category2' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v059",
+  "expr": "Diagnostics.Trace(8,[Source2=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Source2' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v060",
+  "expr": "Diagnostics.Trace(8,[Subject=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Subject' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v061",
+  "expr": "Diagnostics.Trace(8,[Topic=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Topic' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v062",
+  "expr": "Diagnostics.Trace(8,[Action=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Action' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v063",
+  "expr": "Diagnostics.Trace(8,[Verb=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Verb' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v064",
+  "expr": "Diagnostics.Trace(8,[Object=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Object' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v065",
+  "expr": "Diagnostics.Trace(8,[Entity=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Entity' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v066",
+  "expr": "Diagnostics.Trace(8,[Resource=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Resource' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v067",
+  "expr": "Diagnostics.Trace(8,[Module=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Module' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v068",
+  "expr": "Diagnostics.Trace(8,[Library=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Library' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v069",
+  "expr": "Diagnostics.Trace(8,[Version=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Version' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v070",
+  "expr": "Diagnostics.Trace(8,[Level2=\"s\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Level2' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v071",
+  "expr": "Diagnostics.Trace(8,[Name=5,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-v072",
+  "expr": "Diagnostics.Trace(8,[Name=null,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "r102-v073",
+  "expr": "Diagnostics.Trace(8,[Name={1},Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Text."
+ },
+ {
+  "id": "r102-v074",
+  "expr": "Diagnostics.Trace(8,[Name=[x=1],Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Text."
+ },
+ {
+  "id": "r102-v075",
+  "expr": "Diagnostics.Trace(8,[Name=error \"nm\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: nm"
+ },
+ {
+  "id": "r102-v076",
+  "expr": "Diagnostics.Trace(8,[Event=5,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Event' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v077",
+  "expr": "Diagnostics.Trace(8,[Event=null,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Event' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v078",
+  "expr": "Diagnostics.Trace(8,[Event={1},Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Event' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v079",
+  "expr": "Diagnostics.Trace(8,[Event=[x=1],Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Event' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v080",
+  "expr": "Diagnostics.Trace(8,[Event=error \"nm\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Event' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v081",
+  "expr": "Diagnostics.Trace(8,[Kind=5,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Kind' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v082",
+  "expr": "Diagnostics.Trace(8,[Kind=null,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Kind' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v083",
+  "expr": "Diagnostics.Trace(8,[Kind={1},Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Kind' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v084",
+  "expr": "Diagnostics.Trace(8,[Kind=[x=1],Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Kind' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v085",
+  "expr": "Diagnostics.Trace(8,[Kind=error \"nm\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Kind' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v086",
+  "expr": "Diagnostics.Trace(8,[Component=5,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Component' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v087",
+  "expr": "Diagnostics.Trace(8,[Component=null,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Component' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v088",
+  "expr": "Diagnostics.Trace(8,[Component={1},Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Component' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v089",
+  "expr": "Diagnostics.Trace(8,[Component=[x=1],Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Component' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v090",
+  "expr": "Diagnostics.Trace(8,[Component=error \"nm\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Component' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v091",
+  "expr": "Diagnostics.Trace(8,[Data=null],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Record."
+ },
+ {
+  "id": "r102-v092",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1],Name=\"n\"],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-v093",
+  "expr": "Diagnostics.Trace(8,[Name=\"n\"],7)",
+  "answer": "ERR:Expression.Error: The field 'Data' of the record wasn't found."
+ },
+ {
+  "id": "r102-v094",
+  "expr": "Diagnostics.Trace(8,[Name=\"n\",Data=1],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Record."
+ },
+ {
+  "id": "r102-v095",
+  "expr": "Diagnostics.Trace(8,[Name=\"n\",Data=\"x\"],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Record."
+ },
+ {
+  "id": "r102-v096",
+  "expr": "Diagnostics.Trace(8,[Zed=1,Name=\"n\",Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Zed' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v097",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1],Zed=1,Yak=2],7)",
+  "answer": "ERR:Expression.Error: The field 'Zed' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v098",
+  "expr": "Diagnostics.Trace(8,[Yak=1,Zed=2,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Yak' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v099",
+  "expr": "Diagnostics.Trace(8,[Name=\"n\",Zed=1,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: The field 'Zed' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v100",
+  "expr": "Diagnostics.Trace(8,[Zed=1,Data=1],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Record."
+ },
+ {
+  "id": "r102-v101",
+  "expr": "Diagnostics.Trace(8,[Data=error \"dd\"],7)",
+  "answer": "ERR:Expression.Error: dd"
+ },
+ {
+  "id": "r102-v102",
+  "expr": "Diagnostics.Trace(8,[Data=[a=error \"inner\"]],7)",
+  "answer": "ERR:Expression.Error: inner"
+ },
+ {
+  "id": "r102-v103",
+  "expr": "Diagnostics.Trace(8,[Name=\"n\",Data=[a=1,b=[c=2]]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-v104",
+  "expr": "Diagnostics.Trace(8,[Data=[]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-v105",
+  "expr": "Diagnostics.Trace(8,[Data=#table({\"a\"},{})],7)",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Table to type Record."
+ },
+ {
+  "id": "r102-v106",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-v107",
+  "expr": "Diagnostics.Trace(8,[Name=\"\",Data=[]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-v108",
+  "expr": "Diagnostics.Trace(8,[Name=\"n\",Data=[a=1],Name2=1],7)",
+  "answer": "ERR:Expression.Error: The field 'Name2' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v109",
+  "expr": "Diagnostics.Trace(8,[Name=\"n\",Name=\"m\"],7)",
+  "answer": "ERR:Expression.Error: Duplicate field named 'Name'."
+ },
+ {
+  "id": "r102-v110",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1]] meta [x=1],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-v111",
+  "expr": "Diagnostics.Trace(8,[Name=Text.Upper(\"n\"),Data=[a=Text.From(1)]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-v112",
+  "expr": "Diagnostics.Trace(8,[Name=\"n\",Data=[a=1]][Name],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-v113",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1]],7,true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 7 to type Function."
+ },
+ {
+  "id": "r102-v114",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1]],()=>7,true)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-v115",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1]],7,false)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-v116",
+  "expr": "Diagnostics.Trace(99,[Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: Invalid trace level 99."
+ },
+ {
+  "id": "r102-v117",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1]],error \"V\")",
+  "answer": "ERR:Expression.Error: V"
+ },
+ {
+  "id": "r102-v118",
+  "expr": "Diagnostics.Trace(2,[Name=\"n\",Data=[a=1]],#table({\"a\"},{{1}}))",
+  "answer": "V:table:cols=[\"a\":\"any\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "r102-v119",
+  "expr": "Diagnostics.Trace(99,\"m\",5,true)",
+  "answer": "ERR:Expression.Error: Invalid trace level 99."
+ },
+ {
+  "id": "r102-v120",
+  "expr": "Diagnostics.Trace(99,[Data=[a=1]],1,\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Logical."
+ },
+ {
+  "id": "r102-v121",
+  "expr": "Diagnostics.Trace(8,[a=1],5,true)",
+  "answer": "ERR:Expression.Error: The field 'Data' of the record wasn't found."
+ },
+ {
+  "id": "r102-v122",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1]],5,true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Function."
+ },
+ {
+  "id": "r102-v123",
+  "expr": "Diagnostics.Trace(99,[Data=[a=1]],5,true)",
+  "answer": "ERR:Expression.Error: Invalid trace level 99."
+ },
+ {
+  "id": "r102-v124",
+  "expr": "Diagnostics.Trace(99,[Zed=1,Data=[a=1]],1)",
+  "answer": "ERR:Expression.Error: The field 'Zed' of the record wasn't expected."
+ },
+ {
+  "id": "r102-v125",
+  "expr": "Diagnostics.Trace(\"x\",5,1,\"y\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Number."
+ },
+ {
+  "id": "r102-v126",
+  "expr": "Diagnostics.Trace(null,5,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Number."
+ },
+ {
+  "id": "r102-v127",
+  "expr": "Diagnostics.Trace(8,null,1,\"y\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Any."
+ },
+ {
+  "id": "r102-v128",
+  "expr": "Diagnostics.Trace(8,null,5,true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Any."
+ },
+ {
+  "id": "r102-v129",
+  "expr": "Diagnostics.Trace(\"x\",\"m\",5,true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Number."
+ },
+ {
+  "id": "r102-v130",
+  "expr": "Diagnostics.Trace({1},error \"M\",1)",
+  "answer": "ERR:Expression.Error: M"
+ },
+ {
+  "id": "r102-v131",
+  "expr": "Diagnostics.Trace(99,error \"M\",1)",
+  "answer": "ERR:Expression.Error: M"
+ },
+ {
+  "id": "r102-v132",
+  "expr": "Diagnostics.Trace(8,\"m\",error \"V\",false)",
+  "answer": "ERR:Expression.Error: V"
+ },
+ {
+  "id": "r102-v133",
+  "expr": "Diagnostics.Trace(8,\"m\",error \"V\",null)",
+  "answer": "ERR:Expression.Error: V"
+ },
+ {
+  "id": "r102-v134",
+  "expr": "Diagnostics.Trace(99,\"m\",error \"V\",true)",
+  "answer": "ERR:Expression.Error: V"
+ },
+ {
+  "id": "r102-v135",
+  "expr": "Diagnostics.Trace(8,\"m\",1,{1})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Logical."
+ },
+ {
+  "id": "r102-v136",
+  "expr": "Diagnostics.Trace(99,\"m\",1,{1})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Logical."
+ },
+ {
+  "id": "r102-v137",
+  "expr": "Diagnostics.Trace(99,null,1,{1})",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Any."
+ },
+ {
+  "id": "r102-v138",
+  "expr": "Diagnostics.Trace(1.5,5,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-v139",
+  "expr": "Diagnostics.Trace(1.5,\"m\",1,\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Logical."
+ },
+ {
+  "id": "r102-v140",
+  "expr": "Diagnostics.Trace(-1,\"m\",1,\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Logical."
+ },
+ {
+  "id": "r102-v141",
+  "expr": "Diagnostics.Trace(-1,5,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-v142",
+  "expr": "Diagnostics.Trace(2147483000+648,\"m\",1)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "r102-v143",
+  "expr": "Diagnostics.Trace(2147483000+648,5,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-v144",
+  "expr": "Diagnostics.Trace(2147483000+648,\"m\",1,\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Logical."
+ },
+ {
+  "id": "r102-v145",
+  "expr": "Function.InvokeWithErrorContext(5,null)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Function."
+ },
+ {
+  "id": "r102-v146",
+  "expr": "Function.InvokeWithErrorContext(type number,5)",
+  "answer": "ERR:Expression.Error: We cannot convert Type to Function type."
+ },
+ {
+  "id": "r102-v147",
+  "expr": "Function.InvokeWithErrorContext(type number,\"c\")",
+  "answer": "ERR:Expression.Error: We cannot convert Type to Function type."
+ },
+ {
+  "id": "r102-v148",
+  "expr": "Function.InvokeWithErrorContext(null,\"c\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Function."
+ },
+ {
+  "id": "r102-v149",
+  "expr": "Function.InvokeWithErrorContext((x)=>x,null)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "r102-v150",
+  "expr": "Function.InvokeWithErrorContext(5,{1})",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Function."
+ },
+ {
+  "id": "r102-v151",
+  "expr": "Variable.ValueOrDefault(5,1)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-v152",
+  "expr": "Variable.ValueOrDefault(null,error \"d\")",
+  "answer": "ERR:Expression.Error: d"
+ },
+ {
+  "id": "r102-v153",
+  "expr": "Variable.ValueOrDefault({1},error \"d\")",
+  "answer": "ERR:Expression.Error: d"
+ },
+ {
+  "id": "r102-v154",
+  "expr": "Variable.ValueOrDefault(\"a\",error \"d\")",
+  "answer": "ERR:Expression.Error: d"
+ },
+ {
+  "id": "r102-v155",
+  "expr": "Variable.Value(5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-v156",
+  "expr": "Table.FilterWithDataTable(null,error \"i\")",
+  "answer": "ERR:Expression.Error: i"
+ },
+ {
+  "id": "r102-v157",
+  "expr": "Table.FilterWithDataTable({1},error \"i\")",
+  "answer": "ERR:Expression.Error: i"
+ },
+ {
+  "id": "r102-v158",
+  "expr": "Table.FilterWithDataTable(#table({\"a\"},{}),error \"i\")",
+  "answer": "ERR:Expression.Error: i"
+ },
+ {
+  "id": "r102-v159",
+  "expr": "Table.FilterWithDataTable(5,null)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Table."
+ },
+ {
+  "id": "r102-v160",
+  "expr": "Table.FilterWithDataTable(null,5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Table."
+ },
+ {
+  "id": "r102-v161",
+  "expr": "Table.FilterWithDataTable(#table({\"a\"},{{error \"cell\"}}),\"x\")",
+  "answer": "ERR:Expression.Error: The variable 'x' could not be found."
+ },
+ {
+  "id": "r102-v162",
+  "expr": "Table.WithErrorContext(#table({\"a\"},{{error \"cell\"}}),5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-v163",
+  "expr": "Table.WithErrorContext(5,5)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-v164",
+  "expr": "Table.FilterWithDataTable(error \"t\",null)",
+  "answer": "ERR:Expression.Error: t"
+ },
+ {
+  "id": "r102-w001",
+  "expr": "Diagnostics.Trace(8,[Name=5,Zed=1,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-w002",
+  "expr": "Diagnostics.Trace(8,[Zed=1,Name=5,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-w003",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1],Name=5,Zed=1],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-w004",
+  "expr": "Diagnostics.Trace(8,[Data=[a=[b=error \"deep\"]]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-w005",
+  "expr": "Diagnostics.Trace(8,[Data=[a=1],Zed=error \"ze\"],7)",
+  "answer": "ERR:Expression.Error: The field 'Zed' of the record wasn't expected."
+ },
+ {
+  "id": "r102-w006",
+  "expr": "Diagnostics.Trace(8,[Name=\"n\",Data=[a=1],Zed=error \"z\"],7)",
+  "answer": "ERR:Expression.Error: The field 'Zed' of the record wasn't expected."
+ },
+ {
+  "id": "r102-w007",
+  "expr": "Diagnostics.Trace(8,[Data=[a={error \"le\"}]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-w008",
+  "expr": "Diagnostics.Trace(8,[Data=[a=(()=>error \"fn\")]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-w009",
+  "expr": "Diagnostics.Trace(8,[Name=error \"nm\",Zed=1,Data=[a=1]],7)",
+  "answer": "ERR:Expression.Error: nm"
+ },
+ {
+  "id": "r102-w010",
+  "expr": "Diagnostics.Trace(8,[Data=[a=error \"i1\"],Zed=1],7)",
+  "answer": "ERR:Expression.Error: The field 'Zed' of the record wasn't expected."
+ },
+ {
+  "id": "r102-w011",
+  "expr": "Diagnostics.Trace(8,[Zed=1,Data=[a=error \"i1\"]],7)",
+  "answer": "ERR:Expression.Error: The field 'Zed' of the record wasn't expected."
+ },
+ {
+  "id": "r102-w012",
+  "expr": "Diagnostics.Trace(8,[Name=5,Data=[a=error \"i1\"]],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-w013",
+  "expr": "Diagnostics.Trace(8,[Name=5,Data=1],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-w014",
+  "expr": "Diagnostics.Trace(8,[Name=5],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Text."
+ },
+ {
+  "id": "r102-w015",
+  "expr": "Diagnostics.Trace(8,[Name=\"n\",Data=[a=1]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-w016",
+  "expr": "Diagnostics.Trace(8,[Name=#date(2020,1,1),Data=[]],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value #date(2020, 1, 1) to type Text."
+ },
+ {
+  "id": "r102-w017",
+  "expr": "Diagnostics.Trace(8,[Name=true,Data=[]],7)",
+  "answer": "ERR:Expression.Error: We cannot convert the value true to type Text."
+ },
+ {
+  "id": "r102-w018",
+  "expr": "Diagnostics.Trace(8,[Name=Text.From(5),Data=[]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-w019",
+  "expr": "Diagnostics.Trace(8,[Data=[],Name=\"a#(lf)b\"],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-w020",
+  "expr": "Diagnostics.Trace(0,[Name=\"n\",Data=[]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-w021",
+  "expr": "Diagnostics.Trace(31,[Name=\"n\",Data=[]],7)",
+  "answer": "V:number:7"
+ },
+ {
+  "id": "r102-w022",
+  "expr": "Diagnostics.Trace(32,[Name=\"n\",Data=[]],7)",
+  "answer": "ERR:Expression.Error: Invalid trace level 32."
+ },
+ {
+  "id": "r102-w023",
+  "expr": "(try Diagnostics.Trace(8,[Zed=1,Data=[a=1]],7))[Error][Reason]",
+  "answer": "V:text:\"Expression.Error\""
+ },
+ {
+  "id": "r102-w024",
+  "expr": "(try Diagnostics.Trace(8,[Zed=1,Data=[a=1]],7))[Error][Detail]",
+  "answer": "V:record:[\"Zed\"=number:1,\"Data\"=record:[\"a\"=number:1]]"
+ },
+ {
+  "id": "r102-w025",
+  "expr": "(try Diagnostics.Trace(8,[Zed=1,Data=[a=1]],7))[Error][#\"Message.Format\"]",
+  "answer": "V:text:\"The field '#{0}' of the record wasn't expected.\""
+ },
+ {
+  "id": "r102-w026",
+  "expr": "(try Diagnostics.Trace(8,[Zed=1,Data=[a=1]],7))[Error][#\"Message.Parameters\"]",
+  "answer": "V:list:[text:\"Zed\"]"
+ },
+ {
+  "id": "r102-w027",
+  "expr": "(try Diagnostics.Trace(8,[Zed=1,Data=[a=1]],7))[Error][ErrorCode]",
+  "answer": "V:text:\"10072\""
+ },
+ {
+  "id": "r102-w028",
+  "expr": "(try Diagnostics.Trace(8,[Name=5,Data=[a=1]],7))[Error][Detail]",
+  "answer": "V:record:[\"Value\"=number:5,\"Type\"=type]"
+ },
+ {
+  "id": "r102-w029",
+  "expr": "(try Diagnostics.Trace(8,[Name=5,Data=[a=1]],7))[Error][ErrorCode]",
+  "answer": "V:text:\"10277\""
+ },
+ {
+  "id": "r102-w030",
+  "expr": "(try Diagnostics.Trace(8,[Name=\"n\"],7))[Error][ErrorCode]",
+  "answer": "V:text:\"10071\""
+ },
+ {
+  "id": "r102-w031",
+  "expr": "(try Diagnostics.Trace(8,[Data=1],7))[Error][Detail]",
+  "answer": "V:record:[\"Value\"=number:1,\"Type\"=type]"
+ },
+ {
+  "id": "r102-w032",
+  "expr": "(try Diagnostics.Trace(8,[Data=1],7))[Error][ErrorCode]",
+  "answer": "V:text:\"10277\""
  }
 ]
