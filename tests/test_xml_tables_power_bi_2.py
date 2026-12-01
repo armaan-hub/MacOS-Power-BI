@@ -26,6 +26,13 @@ ANSWERS = os.path.join(os.path.dirname(__file__), "pq_xml_tables_answers_2.json"
 # id -> reason. Empty: every saved Power BI answer in this set is matched.
 KNOWN_DIFFERENT: dict = {}
 
+# id -> reason, rows removed from the saved set on 2026-12-01 (brief X2c, Planner decision): an accepted text literal
+# that starts with U+FEFF is a Power BI session cache confound, not an answer; the row is not compared.
+EXCLUDED_CACHE_CONFOUND = {
+    "x6_b6": "accepted text literal with leading U+FEFF: Power BI session cache confound (x2x t6 b6, "
+             "after the binary form of the same document was evaluated)",
+}
+
 SKIPPED_FROM_POWER_BI = {
     "error outcome (parser error rows, tests/pq_xml_input_answers.json)": 117,
     "UNREPRESENTABLE output": 55,
@@ -93,8 +100,9 @@ def test_rows_by_batch_and_known_list() -> None:
     by_batch: dict = {}
     for row in ROWS:
         by_batch[row["batch"]] = by_batch.get(row["batch"], 0) + 1
-    assert len(ROWS) == 280
-    assert by_batch == {"x2": 180, "x3": 75, "x6": 25}
+    assert len(ROWS) == 279
+    assert by_batch == {"x2": 180, "x3": 75, "x6": 24}
+    assert not set(EXCLUDED_CACHE_CONFOUND) & set(ROW_BY_ID)
     assert len({row["id"] for row in ROWS}) == len(ROWS)
     assert KNOWN_DIFFERENT == {}
     assert sum(SKIPPED_FROM_POWER_BI.values()) == 175

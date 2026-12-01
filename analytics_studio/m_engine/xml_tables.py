@@ -12,14 +12,16 @@ Shape rules in one place:
   the position of its first attribute among the plain Attribute:<local> columns.
 - A container cell is Element:Text (no element children, and attribute-free self-closing without a declaration, or
   non-blank text or an empty CDATA section), then one column per child-name group, then one Attribute:<local> per
-  plain attribute.
+  plain attribute. Under xml:space="preserve" (own or inherited; xml:space="default" cancels it) a whitespace-only text
+  is non-blank text (answers x4x-d; whitespace between child elements stays ignored).
 - A self-closing element with a namespace declaration is not a simple leaf: it has no cells (a zero-column table).
 - A group of one simple leaf is a text cell; any other group is a nested table of instances.
 - The root is a one-row table when it has a plain attribute, a single simple-leaf child, or is text-only (no element
   children; pseudo-elements do not count); otherwise a navigation table Name:text, Table:table with one row per
   child-name group.
 - Options: a record or null (its content is ignored); anything else is a conversion error.
-- A leading U+FEFF in text input is ignored (Power BI answers in x2x probes; Xml.Document keeps refusing it).
+- A leading U+FEFF in text input is an error, as in Xml.Document (no stripping). Binary input is decoded first, so a
+  BOM in binary input is removed and accepted.
 Known limit: a zero-column table (no cells) has one row per instance; Power BI's row count there is not
 stable, so it is not tested (brief T12).
 """
@@ -28,7 +30,7 @@ from __future__ import annotations
 from typing import List
 
 from . import values as V
-from .xml_fns import CData, Node, Text, decode_xml_input, is_self_closing, parse_xml
+from .xml_fns import XML_NS, CData, Node, Text, decode_xml_input, is_self_closing, parse_xml
 
 ELEMENT_TEXT = "Element:Text"
 _WS = " \t\r\n"
@@ -42,10 +44,12 @@ def _ns_name(uri: str) -> str:
 class _El:
     """An element, or a pseudo-element (pseudo=True) named after a namespace URI."""
 
-    __slots__ = ("name", "ns", "attrs", "decl", "selfclosing", "children", "text", "pseudo", "cdata", "inherit")
+    __slots__ = ("name", "ns", "attrs", "decl", "selfclosing", "children", "text", "pseudo", "cdata", "inherit",
+                 "preserve")
 
     def __init__(self, name: str, ns: str, attrs: list, decl: bool, selfclosing: bool, children: list,
-                 text: str, pseudo: bool = False, cdata: bool = False, inherit: bool = False):
+                 text: str, pseudo: bool = False, cdata: bool = False, inherit: bool = False,
+                 preserve: bool = False):
         self.name = name
         self.ns = ns
         self.attrs = attrs  # [(local, namespace, value)], xmlns declarations excluded
@@ -56,8 +60,12 @@ class _El:
         self.pseudo = pseudo
         self.cdata = cdata  # a CDATA section is a text node even when it is empty (answer B1_23)
         self.inherit = inherit  # a pseudo-element takes the attribute/declaration context of the element that holds it
+        self.preserve = preserve  # xml:space="preserve" in effect (own attribute or inherited; "default" cancels)
 
     def has_text(self) -> bool:
+        """Non-blank text, or any text under xml:space="preserve" (a whitespace-only text is then real text)."""
+        if self.preserve:
+            return self.text != "" or self.cdata
         return self.text.strip(_WS) != "" or self.cdata
 
     def decorated(self) -> bool:
@@ -79,13 +87,25 @@ class _Tbl:
         self.rows = rows
 
 
-def _from_node(node: Node, text: str) -> _El:
+def _space_mode(node: Node, inherited: bool) -> bool:
+    """xml:space in effect for node: its own xml:space="preserve" or "default" (cancels), else the inherited value."""
+    for a in node.attributes:
+        if a.namespace == XML_NS and a.local == "space":
+            if a.value == "preserve":
+                return True
+            if a.value == "default":
+                return False
+    return inherited
+
+
+def _from_node(node: Node, text: str, inherited: bool = False) -> _El:
+    preserve = _space_mode(node, inherited)
     children: list = []
     body: list = []
     cdata = False
     for child in node.children:
         if isinstance(child, Node):
-            children.append(_from_node(child, text))
+            children.append(_from_node(child, text, preserve))
         elif isinstance(child, Text):
             body.append(child.value)
         elif isinstance(child, CData):
@@ -99,7 +119,8 @@ def _from_node(node: Node, text: str) -> _El:
         selfclosing = node.selfclosing
     else:
         selfclosing = is_self_closing(text, node.index)
-    return _El(node.name, node.namespace, attrs, decl, selfclosing, children, "".join(body), cdata=cdata)
+    return _El(node.name, node.namespace, attrs, decl, selfclosing, children, "".join(body), cdata=cdata,
+               preserve=preserve)
 
 
 def _simple_leaf(e: _El) -> bool:
@@ -252,8 +273,6 @@ def xml_tables(contents: V.MValue, options: V.MValue = V.Null(), encoding: V.MVa
     if not isinstance(options, (V.Null, V.Record)):
         raise V.convert_error(options, V.TypeValue("record"))
     text = decode_xml_input(contents, encoding)
-    if isinstance(contents, V.Text) and text.startswith("﻿"):
-        text = text[1:]  # Power BI accepts a leading U+FEFF in text input here (answers x2x t6); Xml.Document does not
     doc = parse_xml(text)
     roots = [c for c in doc.children if isinstance(c, Node)]
     return _value(_root(_from_node(roots[0], text)))

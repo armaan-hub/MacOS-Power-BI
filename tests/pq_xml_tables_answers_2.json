@@ -1740,12 +1740,6 @@
   "expected": "T[i:text]{('1')}"
  },
  {
-  "id": "x6_b6",
-  "batch": "x6",
-  "expr": "Xml.Tables(\"#(feff)<r><i>1</i></r>\")",
-  "expected": "T[i:text]{('1')}"
- },
- {
   "id": "x6_b7",
   "batch": "x6",
   "expr": "Xml.Tables(\"\")",

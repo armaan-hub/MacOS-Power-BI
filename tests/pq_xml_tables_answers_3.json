@@ -1,0 +1,1226 @@
+[
+ {
+  "id": "x4x_d_w00",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a>1</a>  </r>\"))",
+  "expected": "V:table:cols=[\"a\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"1\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w01",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\">  </r>\"))",
+  "expected": "V:table:cols=[\"Element:Text\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"  \",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w02",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r><a xml:space=\"\"preserve\"\">  </a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Element:Text\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"  \",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]]]"
+ },
+ {
+  "id": "x4x_d_w03",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r><a xml:space=\"\"preserve\"\">  </a><a>1</a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Element:Text\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"  \",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]],list:[text:\"1\",null]]]]"
+ },
+ {
+  "id": "x4x_d_w04",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a>  </a></r>\"))",
+  "expected": "V:table:cols=[\"a\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"  \",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w05",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a>  </a><a x=\"\"1\"\">  </a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Element:Text\":\"text\",\"Attribute:x\":\"text\"];rows=[list:[text:\"  \",null],list:[text:\"  \",text:\"1\"]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w06",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a xml:space=\"\"default\"\">  </a><a x=\"\"1\"\" xml:space=\"\"default\"\">  </a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:x\":\"text\"];rows=[list:[table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]],null],list:[table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]],text:\"1\"]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w07",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a x=\"\"1\"\">  </a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Element:Text\":\"text\",\"Attribute:x\":\"text\"];rows=[list:[text:\"  \",text:\"1\"]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w08",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r><a x=\"\"1\"\" xml:space=\"\"preserve\"\">  </a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Element:Text\":\"text\",\"Attribute:x\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"  \",text:\"1\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]]]"
+ },
+ {
+  "id": "x4x_d_w09",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r><a x=\"\"1\"\">  </a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Attribute:x\":\"text\"];rows=[list:[text:\"1\"]]]]"
+ },
+ {
+  "id": "x4x_d_w10",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\">#(lf)  <a x=\"\"1\"\">1</a>#(lf)</r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Element:Text\":\"text\",\"Attribute:x\":\"text\"];rows=[list:[text:\"1\",text:\"1\"]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w11",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a x=\"\"1\"\">1</a>  <a x=\"\"2\"\">2</a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Element:Text\":\"text\",\"Attribute:x\":\"text\"];rows=[list:[text:\"1\",text:\"1\"],list:[text:\"2\",text:\"2\"]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w12",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"default\"\"><a x=\"\"1\"\">  </a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Attribute:x\":\"text\"];rows=[list:[text:\"1\"]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]]]]"
+ },
+ {
+  "id": "x4x_d_w13",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"> <a>1</a><a>2</a> </r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Element:Text\":\"text\"];rows=[list:[text:\"1\"],list:[text:\"2\"]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w14",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r><a xml:space=\"\"preserve\"\" x=\"\"1\"\">  </a><a x=\"\"1\"\">  </a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Element:Text\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:x\":\"text\"];rows=[list:[text:\"  \",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]],text:\"1\"],list:[null,null,text:\"1\"]]]]"
+ },
+ {
+  "id": "x4x_d_w15",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a><b x=\"\"1\"\">  </b></a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"b\",table:cols=[\"Element:Text\":\"text\",\"Attribute:x\":\"text\"];rows=[list:[text:\"  \",text:\"1\"]]]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w16",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a xml:space=\"\"default\"\"><b x=\"\"1\"\">  </b></a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"b\",table:cols=[\"Attribute:x\":\"text\"];rows=[list:[text:\"1\"]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]]]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w17",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a x=\"\"1\"\">#(lf)</a><a x=\"\"2\"\"/></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Element:Text\":\"text\",\"Attribute:x\":\"text\"];rows=[list:[text:\"\\n\",text:\"1\"],list:[null,text:\"2\"]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w18",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a x=\"\"1\"\"></a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Attribute:x\":\"text\"];rows=[list:[text:\"1\"]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w19",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a x=\"\"1\"\"/></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Attribute:x\":\"text\"];rows=[list:[text:\"1\"]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w20",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a x=\"\"1\"\"><![CDATA[ ]]></a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Element:Text\":\"text\",\"Attribute:x\":\"text\"];rows=[list:[text:\" \",text:\"1\"]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w21",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a>  </a><a>  </a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Element:Text\":\"text\"];rows=[list:[text:\"  \"],list:[text:\"  \"]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w22",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a>  </a><b/></r>\"))",
+  "expected": "V:table:cols=[\"a\":\"text\",\"b\":\"table\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"  \",table:cols=[];rows=[list:[]],table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w23",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"> </r>\"))",
+  "expected": "V:table:cols=[\"Element:Text\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\" \",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w24",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"/>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_d_w25",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\" k=\"\"1\"\">  </r>\"))",
+  "expected": "V:table:cols=[\"Element:Text\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:k\":\"text\"];rows=[list:[text:\"  \",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]],text:\"1\"]]"
+ },
+ {
+  "id": "x4x_d_w26",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r k=\"\"1\"\">  </r>\"))",
+  "expected": "V:table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]]"
+ },
+ {
+  "id": "x4x_d_w27",
+  "batch": "x4x-d",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r xml:space=\"\"preserve\"\"><a>&#32;</a><a x=\"\"1\"\">&#32;&#9;</a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Element:Text\":\"text\",\"Attribute:x\":\"text\"];rows=[list:[text:\" \",null],list:[text:\" \\t\",text:\"1\"]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_fail_R004",
+  "batch": "x4x-fail7",
+  "expr": "Xml.Tables(Text.ToBinary(\"<s:x xmlns:s=\"\"urn:x:y\"\" s:Id=\"\"v w\"\" x=\"\"a&amp;b\"\" k=\"\"a&amp;b\"\" s:name=\"\"\"\"><e xmlns:p=\"\"?q\"\" k=\"\" pad \"\" Id=\"\" pad \"\" name=\"\"a&amp;b\"\" p:x=\"\"a&amp;b\"\"><s:c1 xmlns:s=\"\"http://www.w3.org/2005/Atom\"\" Id=\"\"\"\"><p:c1 xmlns=\"\"file:///a\"\" Id=\"\"1\"\" xml:lang=\"\"a&amp;b\"\" p:id=\"\"\"\" k=\"\"v w\"\"><b ID=\"\"x\"\" k=\"\"&lt;\"\"><a xml:space=\"\"preserve\"\" s:k=\"\" pad \"\" name=\"\" pad \"\"><x id=\"\" pad \"\" p:name=\"\"x\"\" s:id=\"\" pad \"\" k=\"\"x\"\">#(lf)  </x></a><Item xmlns:z=\"\"http://purl.org/dc/elements/1.1/\"\" id=\"\"x\"\" name=\"\"&lt;\"\"></Item></b><b ID=\"\"\"\" s:k=\"\"v w\"\">x y</b><p:b s:id=\"\"\"\" xml:space=\"\"default\"\">1&lt;2</p:b></p:c1></s:c1></e></s:x>\"))",
+  "expected": "V:table:cols=[\"Namespace:\":\"table\",\"urn:x:y\":\"table\",\"Attribute:x\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[table:cols=[\"e\":\"table\"];rows=[list:[table:cols=[\"http://www.w3.org/2005/Atom\":\"table\",\"Attribute:k\":\"text\",\"Attribute:Id\":\"text\",\"Attribute:name\":\"text\",\"Namespace:?q\":\"table\"];rows=[list:[table:cols=[\"c1\":\"table\"];rows=[list:[table:cols=[\"Namespace:?q\":\"table\",\"Attribute:Id\":\"text\"];rows=[list:[table:cols=[\"c1\":\"table\"];rows=[list:[table:cols=[\"file:///a\":\"table\",\"b\":\"table\",\"Attribute:Id\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Namespace:?q\":\"table\",\"Attribute:k\":\"text\"];rows=[list:[table:cols=[\"b\":\"table\"];rows=[list:[table:cols=[\"a\":\"table\",\"Item\":\"table\",\"Attribute:ID\":\"text\",\"Attribute:k\":\"text\",\"Element:Text\":\"text\",\"http://www.w3.org/2005/Atom\":\"table\"];rows=[list:[table:cols=[\"x\":\"table\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"http://www.w3.org/2005/Atom\":\"table\",\"Attribute:name\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:id\":\"text\",\"Namespace:?q\":\"table\",\"http://www.w3.org/2005/Atom\":\"table\",\"Attribute:k\":\"text\"];rows=[list:[text:\"\\n  \",text:\" pad \",table:cols=[\"Attribute:name\":\"text\"];rows=[list:[text:\"x\"]],table:cols=[\"Attribute:id\":\"text\"];rows=[list:[text:\" pad \"]],text:\"x\"]],table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\" pad \"]],text:\" pad \"]],table:cols=[\"Attribute:id\":\"text\",\"Attribute:name\":\"text\"];rows=[list:[text:\"x\",text:\"<\"]],text:\"x\",text:\"<\",null,null],list:[null,null,text:\"\",null,text:\"x y\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"v w\"]]]]]],table:cols=[\"Element:Text\":\"text\",\"http://www.w3.org/2005/Atom\":\"table\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"1<2\",table:cols=[\"Attribute:id\":\"text\"];rows=[list:[text:\"\"]],table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]]]],text:\"1\",table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"a&b\"]],table:cols=[\"Attribute:id\":\"text\"];rows=[list:[text:\"\"]],text:\"v w\"]]]],text:\"\"]]]],text:\" pad \",text:\" pad \",text:\"a&b\",table:cols=[\"Attribute:x\":\"text\"];rows=[list:[text:\"a&b\"]]]]]],table:cols=[\"Attribute:Id\":\"text\",\"Attribute:name\":\"text\"];rows=[list:[text:\"v w\",text:\"\"]],text:\"a&b\",text:\"a&b\"]]"
+ },
+ {
+  "id": "x4x_fail_R008",
+  "batch": "x4x-fail7",
+  "expr": "Xml.Tables(Text.ToBinary(\"<item><item Id=\"\"v w\"\"><A x=\"\"v w\"\" k=\"\"a&amp;b\"\" id=\"\"\"\"><Y xmlns=\"\"a:b\"\" id=\"\" pad \"\" xml:space=\"\"preserve\"\">#(lf)  </Y></A></item></item>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"item\",table:cols=[\"A\":\"table\",\"Attribute:Id\":\"text\"];rows=[list:[table:cols=[\"a:b\":\"table\",\"Attribute:x\":\"text\",\"Attribute:k\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[table:cols=[\"Y\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:id\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"\\n  \",text:\" pad \",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]]],text:\"v w\",text:\"a&b\",text:\"\"]],text:\"v w\"]]]]"
+ },
+ {
+  "id": "x4x_fail_R071",
+  "batch": "x4x-fail7",
+  "expr": "Xml.Tables(Text.ToBinary(\"<x>&#x20;<row id=\"\"v w\"\" name=\"\"a&amp;b\"\" xml:space=\"\"preserve\"\"/><row xml:space=\"\"preserve\"\"><A xmlns:r=\"\"www.example.com/x\"\" name=\"\"&lt;\"\" xml:lang=\"\"1\"\" Id=\"\"&lt;\"\"><b r:x=\"\"x\"\" ID=\"\"\"\" x=\"\"1\"\" Id=\"\"v w\"\"><A x=\"\"\"\" r:id=\"\"v w\"\" r:ID=\"\"\"\" id=\"\"x\"\"><x id=\"\"\"\"><A r:x=\"\"v w\"\" ID=\"\"a&amp;b\"\" name=\"\"x\"\" id=\"\"1\"\">&#65;</A><A Id=\"\" pad \"\" r:k=\"\"1\"\">t<![CDATA[c]]>u</A><r:A r:k=\"\"1\"\"/><A ID=\"\"v w\"\">#(lf)  </A><a xmlns=\"\"a/b\"\" r:name=\"\"x\"\" r:k=\"\"a&amp;b\"\" id=\"\"\"\">&#65;</a><r:Y xmlns:q=\"\"mailto:a@b\"\" q:x=\"\"x\"\"/></x><r:x r:id=\"\"a&amp;b\"\" ID=\"\"a&amp;b\"\"></r:x></A></b></A></row><Item name=\"\"a&amp;b\"\" x=\"\"&lt;\"\" id=\"\"x\"\"><![CDATA[cd]]></Item></x>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"row\",table:cols=[\"Attribute:id\":\"text\",\"Attribute:name\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"A\":\"table\"];rows=[list:[text:\"v w\",text:\"a&b\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]],null],list:[null,null,table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]],table:cols=[\"b\":\"table\",\"Attribute:name\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:Id\":\"text\"];rows=[list:[table:cols=[\"A\":\"table\",\"Namespace:www.example.com/x\":\"table\",\"Attribute:ID\":\"text\",\"Attribute:x\":\"text\",\"Attribute:Id\":\"text\"];rows=[list:[table:cols=[\"x\":\"table\",\"Namespace:www.example.com/x\":\"table\",\"Attribute:x\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[table:cols=[\"A\":\"table\",\"Namespace:www.example.com/x\":\"table\",\"Namespace:a/b\":\"table\",\"Attribute:id\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Namespace:www.example.com/x\":\"table\",\"Attribute:ID\":\"text\",\"Attribute:name\":\"text\",\"Attribute:id\":\"text\",\"Attribute:Id\":\"text\"];rows=[list:[text:\"A\",table:cols=[\"Attribute:x\":\"text\"];rows=[list:[text:\"v w\"]],text:\"a&b\",text:\"x\",text:\"1\",null],list:[text:\"tcu\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]],null,null,null,text:\" pad \"],list:[text:\"\\n  \",null,text:\"v w\",null,null,null]],table:cols=[\"A\":\"table\",\"Y\":\"table\"];rows=[list:[table:cols=[\"Namespace:www.example.com/x\":\"table\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]]]],table:cols=[\"mailto:a@b\":\"table\"];rows=[list:[table:cols=[\"Attribute:x\":\"text\"];rows=[list:[text:\"x\"]]]]]],table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Namespace:www.example.com/x\":\"table\",\"Attribute:id\":\"text\"];rows=[list:[text:\"A\",table:cols=[\"Attribute:name\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"x\",text:\"a&b\"]],text:\"\"]]]],text:\"\"]],table:cols=[\"x\":\"table\",\"Attribute:id\":\"text\",\"Attribute:ID\":\"text\"];rows=[list:[table:cols=[\"Namespace:www.example.com/x\":\"table\",\"Attribute:ID\":\"text\"];rows=[list:[table:cols=[\"Attribute:id\":\"text\"];rows=[list:[text:\"a&b\"]],text:\"a&b\"]],text:\"v w\",text:\"\"]],text:\"\",text:\"x\"]],table:cols=[\"Attribute:x\":\"text\"];rows=[list:[text:\"x\"]],text:\"\",text:\"1\",text:\"v w\"]],text:\"<\",table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"1\"]],text:\"<\"]]]]],list:[text:\"Item\",table:cols=[\"Element:Text\":\"text\",\"Attribute:name\":\"text\",\"Attribute:x\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[text:\"cd\",text:\"a&b\",text:\"<\",text:\"x\"]]]]"
+ },
+ {
+  "id": "x4x_fail_R073",
+  "batch": "x4x-fail7",
+  "expr": "Xml.Tables(Text.ToBinary(\"<c1><x xmlns=\"\"x:\"\" xml:space=\"\"preserve\"\" xml:lang=\"\"1\"\"><z:Item xmlns:z=\"\"a:b\"\" xmlns:q=\"\"localhost\"\" id=\"\" pad \"\">  </z:Item><Item/><Item xmlns=\"\"1\"\" x=\"\"a&amp;b\"\">t</Item></x></c1>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"x:\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"x\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a:b\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Item\",table:cols=[\"Element:Text\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[text:\"  \",text:\" pad \"]]]]],list:[text:\"Item\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]],list:[text:\"Namespace:1\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Item\",table:cols=[\"Element:Text\":\"text\",\"Attribute:x\":\"text\"];rows=[list:[text:\"t\",text:\"a&b\"]]]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\",\"Attribute:lang\":\"text\"];rows=[list:[text:\"preserve\",text:\"1\"]]]]]]]]"
+ },
+ {
+  "id": "x4x_fail_R088",
+  "batch": "x4x-fail7",
+  "expr": "Xml.Tables(Text.ToBinary(\"<Y ID=\"\"1\"\" xml:space=\"\"default\"\"><row x=\"\" pad \"\" name=\"\" pad \"\" Id=\"\"a&amp;b\"\" xml:space=\"\"preserve\"\">  </row><z:row xmlns:z=\"\"u\"\"><z:x name=\"\"v w\"\" z:k=\"\" pad \"\">t<![CDATA[c]]>u</z:x></z:row></Y>\"))",
+  "expected": "V:table:cols=[\"row\":\"table\",\"Namespace:u\":\"table\",\"Attribute:ID\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:x\":\"text\",\"Attribute:name\":\"text\",\"Attribute:Id\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"  \",text:\" pad \",text:\" pad \",text:\"a&b\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]],table:cols=[\"row\":\"table\"];rows=[list:[table:cols=[\"x\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:name\":\"text\",\"Namespace:u\":\"table\"];rows=[list:[text:\"tcu\",text:\"v w\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\" pad \"]]]]]]]],text:\"1\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]]]]"
+ },
+ {
+  "id": "x4x_fail_S013",
+  "batch": "x4x-fail7",
+  "expr": "Xml.Tables(Text.ToBinary(\"<a A=\"\" pad \"\"><A A=\"\"x\"\" xml:lang=\"\"&lt;\"\" b=\"\"x\"\"><A></A><A xml:space=\"\"default\"\"> lead</A><A><A><A xml:lang=\"\" pad \"\" a=\"\"x\"\" xml:space=\"\"default\"\"><![CDATA[cd]]></A><A b=\"\"1\"\" a=\"\"v w\"\" xml:lang=\"\"a&amp;b\"\" xml:space=\"\"preserve\"\">  </A><A a=\"\"\"\"><!--c-->t</A><A xmlns:r=\"\"1\"\" xmlns:q=\"\"1\"\" q:A=\"\"a&amp;b\"\"/></A></A></A></a>\"))",
+  "expected": "V:table:cols=[\"A\":\"table\",\"Attribute:A\":\"text\"];rows=[list:[table:cols=[\"A\":\"table\",\"Attribute:A\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:b\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"A\":\"table\"];rows=[list:[null,null,null],list:[text:\" lead\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]],null],list:[null,null,table:cols=[\"A\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:a\":\"text\",\"Attribute:b\":\"text\",\"Namespace:1\":\"table\"];rows=[list:[text:\"cd\",table:cols=[\"Attribute:lang\":\"text\",\"Attribute:space\":\"text\"];rows=[list:[text:\" pad \",text:\"default\"]],text:\"x\",null,null],list:[text:\"  \",table:cols=[\"Attribute:lang\":\"text\",\"Attribute:space\":\"text\"];rows=[list:[text:\"a&b\",text:\"preserve\"]],text:\"v w\",text:\"1\",null],list:[text:\"t\",null,text:\"\",null,null],list:[null,null,null,null,table:cols=[\"Attribute:A\":\"text\"];rows=[list:[text:\"a&b\"]]]]]]]],text:\"x\",table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"<\"]],text:\"x\"]],text:\" pad \"]]"
+ },
+ {
+  "id": "x4x_fail_S014",
+  "batch": "x4x-fail7",
+  "expr": "Xml.Tables(Text.ToBinary(\"<A b=\"\"x\"\"><A><a><A xmlns=\"\"a.b\"\" xml:lang=\"\" pad \"\" a=\"\"x\"\"><A xmlns:z=\"\"k\"\" A=\"\"v w\"\" xml:lang=\"\"a&amp;b\"\">1&lt;2</A><A b=\"\"&lt;\"\" A=\"\"1\"\"/></A><A><a xmlns:q=\"\"Ä:ö\"\" xmlns:r=\"\"a:\"\" a=\"\"1\"\">t<?pi q?></a><a xmlns:s=\"\"http://www.w3.org/2005/Atom\"\"/><a a=\"\"v w\"\"><!--c-->t</a><r:a xmlns:z=\"\"a:b\"\" xmlns:r=\"\"localhost\"\" A=\"\"a&amp;b\"\"/></A><A b=\"\"1\"\"></A><a><![CDATA[cd]]></a><A xml:space=\"\"preserve\"\"><a xml:lang=\"\"x\"\"></a><a xml:lang=\"\"x\"\"><!--c-->t</a><a xml:space=\"\"preserve\"\" A=\"\"1\"\" a=\"\" pad \"\">1&lt;2</a><a xml:lang=\"\"v w\"\" A=\"\" pad \"\"></a><a xml:space=\"\"preserve\"\" b=\"\"\"\">&#x20;</a><a>trail </a><a xml:lang=\"\"1\"\" b=\"\"x\"\" xml:space=\"\"preserve\"\">  </a></A><A b=\"\"&lt;\"\">1&lt;2</A><A>  </A><a A=\"\"\"\" a=\"\"\"\" xml:lang=\"\"x\"\"/><A xml:lang=\"\"1\"\">t#(lf)</A></a></A></A>\"))",
+  "expected": "V:table:cols=[\"A\":\"table\",\"Attribute:b\":\"text\"];rows=[list:[table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"Namespace:a.b\":\"table\",\"A\":\"table\",\"a\":\"table\"];rows=[list:[table:cols=[\"A\":\"table\"];rows=[list:[table:cols=[\"A\":\"table\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:a\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:A\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:b\":\"text\"];rows=[list:[text:\"1<2\",text:\"v w\",table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"a&b\"]],null],list:[null,text:\"1\",null,text:\"<\"]],table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\" pad \"]],text:\"x\"]]]],table:cols=[\"a\":\"table\",\"Namespace:localhost\":\"table\",\"Attribute:b\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Element:Text\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:a\":\"text\"];rows=[list:[text:\"t\",text:\"1\"],list:[null,null],list:[text:\"t\",text:\"v w\"]],table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"Attribute:A\":\"text\"];rows=[list:[text:\"a&b\"]]]],null,null,null],list:[null,null,text:\"1\",null,null],list:[table:cols=[\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Element:Text\":\"text\",\"Attribute:A\":\"text\",\"Attribute:a\":\"text\",\"Attribute:b\":\"text\"];rows=[list:[table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"x\"]],null,null,null,null],list:[table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"x\"]],text:\"t\",null,null,null],list:[table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]],text:\"1<2\",text:\"1\",text:\" pad \",null],list:[table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"v w\"]],null,text:\" pad \",null,null],list:[table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]],text:\" \",null,null,text:\"\"],list:[null,text:\"trail \",null,null,null],list:[table:cols=[\"Attribute:lang\":\"text\",\"Attribute:space\":\"text\"];rows=[list:[text:\"1\",text:\"preserve\"]],text:\"  \",null,null,text:\"x\"]],null,null,table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]],null],list:[null,null,text:\"<\",null,text:\"1<2\"],list:[null,null,null,null,null],list:[null,null,null,table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"1\"]],text:\"t\\n\"]],table:cols=[\"Element:Text\":\"text\",\"Attribute:A\":\"text\",\"Attribute:a\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"cd\",null,null,null],list:[null,text:\"\",text:\"\",table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"x\"]]]]]]]],text:\"x\"]]"
+ },
+ {
+  "id": "x4x_s_B000_inv1",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<?xml version=\"\"1.0\"\" encoding=\"\"UTF-8\"\"?><Invoice xmlns=\"\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\"\" xmlns:cac=\"\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\"\" xmlns:cbc=\"\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\"\"><cbc:ID>INV-1</cbc:ID><cbc:IssueDate>2026-01-01</cbc:IssueDate><cac:AccountingSupplierParty><cac:Party><cbc:Name>ACME</cbc:Name></cac:Party></cac:AccountingSupplierParty><cac:InvoiceLine><cbc:ID>0</cbc:ID><cbc:InvoicedQuantity unitCode=\"\"EA\"\">1</cbc:InvoicedQuantity><cac:Item><cbc:Name>Item 0</cbc:Name></cac:Item></cac:InvoiceLine></Invoice>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\",table:cols=[\"ID\":\"text\",\"IssueDate\":\"text\"];rows=[list:[text:\"INV-1\",text:\"2026-01-01\"]]],list:[text:\"urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"AccountingSupplierParty\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Party\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\",table:cols=[\"Name\":\"text\"];rows=[list:[text:\"ACME\"]]]]]]],list:[text:\"InvoiceLine\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\",table:cols=[\"ID\":\"text\",\"InvoicedQuantity\":\"table\"];rows=[list:[text:\"0\",table:cols=[\"Element:Text\":\"text\",\"Attribute:unitCode\":\"text\"];rows=[list:[text:\"1\",text:\"EA\"]]]]],list:[text:\"Item\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2\",table:cols=[\"Name\":\"text\"];rows=[list:[text:\"Item 0\"]]]]]]]]]]"
+ },
+ {
+  "id": "x4x_s_B004_orders1",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<orders><order id=\"\"0\"\" status=\"\"closed\"\"><customer>C0</customer><lines><line sku=\"\"S0\"\" qty=\"\"1\"\"/><line sku=\"\"T0\"\" qty=\"\"1\"\">note</line></lines></order></orders>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"order\",table:cols=[\"customer\":\"text\",\"lines\":\"table\",\"Attribute:id\":\"text\",\"Attribute:status\":\"text\"];rows=[list:[text:\"C0\",table:cols=[\"line\":\"table\"];rows=[list:[table:cols=[\"Attribute:sku\":\"text\",\"Attribute:qty\":\"text\",\"Element:Text\":\"text\"];rows=[list:[text:\"S0\",text:\"1\",null],list:[text:\"T0\",text:\"1\",text:\"note\"]]]],text:\"0\",text:\"closed\"]]]]"
+ },
+ {
+  "id": "x4x_s_B009_rss2",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<rss version=\"\"2.0\"\" xmlns:dc=\"\"http://purl.org/dc/elements/1.1/\"\"><channel><title>F</title><link>http://e.com</link><item><title>T0</title><link>http://e.com/0</link><description><![CDATA[<p>d0</p>]]></description><pubDate>Mon, 01 Jan 2026</pubDate><guid isPermaLink=\"\"false\"\">g0</guid></item><item><title>T1</title><link>http://e.com/1</link><description><![CDATA[<p>d1</p>]]></description><pubDate>Mon, 02 Jan 2026</pubDate><guid isPermaLink=\"\"false\"\">g1</guid></item><dc:creator>me</dc:creator></channel></rss>\"))",
+  "expected": "V:table:cols=[\"channel\":\"table\",\"Attribute:version\":\"text\"];rows=[list:[table:cols=[\"title\":\"text\",\"link\":\"text\",\"item\":\"table\",\"http://purl.org/dc/elements/1.1/\":\"table\"];rows=[list:[text:\"F\",text:\"http://e.com\",table:cols=[\"title\":\"text\",\"link\":\"text\",\"description\":\"text\",\"pubDate\":\"text\",\"guid\":\"table\"];rows=[list:[text:\"T0\",text:\"http://e.com/0\",text:\"<p>d0</p>\",text:\"Mon, 01 Jan 2026\",table:cols=[\"Element:Text\":\"text\",\"Attribute:isPermaLink\":\"text\"];rows=[list:[text:\"g0\",text:\"false\"]]],list:[text:\"T1\",text:\"http://e.com/1\",text:\"<p>d1</p>\",text:\"Mon, 02 Jan 2026\",table:cols=[\"Element:Text\":\"text\",\"Attribute:isPermaLink\":\"text\"];rows=[list:[text:\"g1\",text:\"false\"]]]],table:cols=[\"creator\":\"text\"];rows=[list:[text:\"me\"]]]],text:\"2.0\"]]"
+ },
+ {
+  "id": "x4x_s_B010_rss3",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<rss version=\"\"2.0\"\" xmlns:dc=\"\"http://purl.org/dc/elements/1.1/\"\"><channel><title>F</title><link>http://e.com</link><item><title>T0</title><link>http://e.com/0</link><description><![CDATA[<p>d0</p>]]></description><pubDate>Mon, 01 Jan 2026</pubDate><guid isPermaLink=\"\"false\"\">g0</guid></item><item><title>T1</title><link>http://e.com/1</link><description><![CDATA[<p>d1</p>]]></description><pubDate>Mon, 02 Jan 2026</pubDate><guid isPermaLink=\"\"false\"\">g1</guid></item><item><title>T2</title><link>http://e.com/2</link><description><![CDATA[<p>d2</p>]]></description><pubDate>Mon, 03 Jan 2026</pubDate><guid isPermaLink=\"\"false\"\">g2</guid></item><dc:creator>me</dc:creator></channel></rss>\"))",
+  "expected": "V:table:cols=[\"channel\":\"table\",\"Attribute:version\":\"text\"];rows=[list:[table:cols=[\"title\":\"text\",\"link\":\"text\",\"item\":\"table\",\"http://purl.org/dc/elements/1.1/\":\"table\"];rows=[list:[text:\"F\",text:\"http://e.com\",table:cols=[\"title\":\"text\",\"link\":\"text\",\"description\":\"text\",\"pubDate\":\"text\",\"guid\":\"table\"];rows=[list:[text:\"T0\",text:\"http://e.com/0\",text:\"<p>d0</p>\",text:\"Mon, 01 Jan 2026\",table:cols=[\"Element:Text\":\"text\",\"Attribute:isPermaLink\":\"text\"];rows=[list:[text:\"g0\",text:\"false\"]]],list:[text:\"T1\",text:\"http://e.com/1\",text:\"<p>d1</p>\",text:\"Mon, 02 Jan 2026\",table:cols=[\"Element:Text\":\"text\",\"Attribute:isPermaLink\":\"text\"];rows=[list:[text:\"g1\",text:\"false\"]]],list:[text:\"T2\",text:\"http://e.com/2\",text:\"<p>d2</p>\",text:\"Mon, 03 Jan 2026\",table:cols=[\"Element:Text\":\"text\",\"Attribute:isPermaLink\":\"text\"];rows=[list:[text:\"g2\",text:\"false\"]]]],table:cols=[\"creator\":\"text\"];rows=[list:[text:\"me\"]]]],text:\"2.0\"]]"
+ },
+ {
+  "id": "x4x_s_B012_atom1",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<feed xmlns=\"\"http://www.w3.org/2005/Atom\"\"><title>T</title><id>urn:f</id><entry><title>E0</title><link href=\"\"http://e/0\"\" rel=\"\"alternate\"\"/><id>urn:0</id><updated>2026-01-01T00:00:00Z</updated><author><name>n0</name></author></entry></feed>\"))",
+  "expected": "V:table:cols=[\"title\":\"text\",\"id\":\"text\",\"entry\":\"table\"];rows=[list:[text:\"T\",text:\"urn:f\",table:cols=[\"title\":\"text\",\"link\":\"table\",\"id\":\"text\",\"updated\":\"text\",\"author\":\"table\"];rows=[list:[text:\"E0\",table:cols=[\"Attribute:href\":\"text\",\"Attribute:rel\":\"text\"];rows=[list:[text:\"http://e/0\",text:\"alternate\"]],text:\"urn:0\",text:\"2026-01-01T00:00:00Z\",table:cols=[\"name\":\"text\"];rows=[list:[text:\"n0\"]]]]]]"
+ },
+ {
+  "id": "x4x_s_B016_soap1",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<soap:Envelope xmlns:soap=\"\"http://schemas.xmlsoap.org/soap/envelope/\"\" xmlns:m=\"\"http://example.org/m\"\"><soap:Header><m:Auth>t1</m:Auth></soap:Header><soap:Body><m:GetPrice><m:Item>1</m:Item><m:Item>2</m:Item></m:GetPrice></soap:Body></soap:Envelope>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Header\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"http://example.org/m\",table:cols=[\"Auth\":\"text\"];rows=[list:[text:\"t1\"]]]]],list:[text:\"Body\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"http://example.org/m\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"GetPrice\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Item\",table:cols=[\"Element:Text\":\"text\"];rows=[list:[text:\"1\"],list:[text:\"2\"]]]]]]]]]]"
+ },
+ {
+  "id": "x4x_s_B018_soap3",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<soap:Envelope xmlns:soap=\"\"http://schemas.xmlsoap.org/soap/envelope/\"\" xmlns:m=\"\"http://example.org/m\"\"><soap:Header><m:Auth>t3</m:Auth></soap:Header><soap:Body><m:GetPrice><m:Item>3</m:Item><m:Item>4</m:Item></m:GetPrice></soap:Body></soap:Envelope>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Header\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"http://example.org/m\",table:cols=[\"Auth\":\"text\"];rows=[list:[text:\"t3\"]]]]],list:[text:\"Body\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"http://example.org/m\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"GetPrice\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Item\",table:cols=[\"Element:Text\":\"text\"];rows=[list:[text:\"3\"],list:[text:\"4\"]]]]]]]]]]"
+ },
+ {
+  "id": "x4x_s_B028_ss1",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<Workbook xmlns=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" xmlns:ss=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\"><Worksheet ss:Name=\"\"S\"\"><Table><Row><Cell><Data ss:Type=\"\"String\"\">r0</Data></Cell><Cell ss:Index=\"\"3\"\"><Data ss:Type=\"\"Number\"\">0</Data></Cell></Row></Table></Worksheet></Workbook>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Worksheet\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Table\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Row\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Cell\",table:cols=[\"Data\":\"table\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[text:\"r0\",table:cols=[\"Attribute:Type\":\"text\"];rows=[list:[text:\"String\"]]]],null],list:[table:cols=[\"Element:Text\":\"text\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[text:\"0\",table:cols=[\"Attribute:Type\":\"text\"];rows=[list:[text:\"Number\"]]]],table:cols=[\"Attribute:Index\":\"text\"];rows=[list:[text:\"3\"]]]]]]]]],list:[text:\"urn:schemas-microsoft-com:office:spreadsheet\",table:cols=[\"Attribute:Name\":\"text\"];rows=[list:[text:\"S\"]]]]]]"
+ },
+ {
+  "id": "x4x_s_B031_ss4",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<Workbook xmlns=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" xmlns:ss=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\"><Worksheet ss:Name=\"\"S\"\"><Table><Row><Cell><Data ss:Type=\"\"String\"\">r0</Data></Cell><Cell ss:Index=\"\"3\"\"><Data ss:Type=\"\"Number\"\">0</Data></Cell></Row><Row><Cell><Data ss:Type=\"\"String\"\">r1</Data></Cell><Cell ss:Index=\"\"3\"\"><Data ss:Type=\"\"Number\"\">1</Data></Cell></Row><Row><Cell><Data ss:Type=\"\"String\"\">r2</Data></Cell><Cell ss:Index=\"\"3\"\"><Data ss:Type=\"\"Number\"\">2</Data></Cell></Row><Row><Cell><Data ss:Type=\"\"String\"\">r3</Data></Cell><Cell ss:Index=\"\"3\"\"><Data ss:Type=\"\"Number\"\">3</Data></Cell></Row></Table></Worksheet></Workbook>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Worksheet\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Table\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Row\",table:cols=[\"Cell\":\"table\"];rows=[list:[table:cols=[\"Data\":\"table\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[text:\"r0\",table:cols=[\"Attribute:Type\":\"text\"];rows=[list:[text:\"String\"]]]],null],list:[table:cols=[\"Element:Text\":\"text\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[text:\"0\",table:cols=[\"Attribute:Type\":\"text\"];rows=[list:[text:\"Number\"]]]],table:cols=[\"Attribute:Index\":\"text\"];rows=[list:[text:\"3\"]]]]],list:[table:cols=[\"Data\":\"table\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[text:\"r1\",table:cols=[\"Attribute:Type\":\"text\"];rows=[list:[text:\"String\"]]]],null],list:[table:cols=[\"Element:Text\":\"text\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[text:\"1\",table:cols=[\"Attribute:Type\":\"text\"];rows=[list:[text:\"Number\"]]]],table:cols=[\"Attribute:Index\":\"text\"];rows=[list:[text:\"3\"]]]]],list:[table:cols=[\"Data\":\"table\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[text:\"r2\",table:cols=[\"Attribute:Type\":\"text\"];rows=[list:[text:\"String\"]]]],null],list:[table:cols=[\"Element:Text\":\"text\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[text:\"2\",table:cols=[\"Attribute:Type\":\"text\"];rows=[list:[text:\"Number\"]]]],table:cols=[\"Attribute:Index\":\"text\"];rows=[list:[text:\"3\"]]]]],list:[table:cols=[\"Data\":\"table\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[text:\"r3\",table:cols=[\"Attribute:Type\":\"text\"];rows=[list:[text:\"String\"]]]],null],list:[table:cols=[\"Element:Text\":\"text\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[text:\"3\",table:cols=[\"Attribute:Type\":\"text\"];rows=[list:[text:\"Number\"]]]],table:cols=[\"Attribute:Index\":\"text\"];rows=[list:[text:\"3\"]]]]]]]]],list:[text:\"urn:schemas-microsoft-com:office:spreadsheet\",table:cols=[\"Attribute:Name\":\"text\"];rows=[list:[text:\"S\"]]]]]]"
+ },
+ {
+  "id": "x4x_s_N000",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<b xmlns:p=\"\"a/b\"\" xmlns=\"\"http://example.org/ns#\"\" p:k=\"\"0\"\" j=\"\"0\"\"><p:a xmlns:p=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" j=\"\"1\"\"><a xmlns:p=\"\"a:b\"\" xmlns=\"\"a/b\"\" p:k=\"\"2\"\"><p:b xmlns:p=\"\"a:b\"\" p:k=\"\"3\"\">t3</p:b><p:s>2</p:s></a><p:s>1</p:s></p:a><p:s>0</p:s></b>\"))",
+  "expected": "V:table:cols=[\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\",\"Namespace:a/b\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"Namespace:a/b\":\"table\",\"s\":\"text\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"a:b\":\"table\"];rows=[list:[table:cols=[\"b\":\"table\",\"s\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"a:b\":\"table\"];rows=[list:[text:\"t3\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]],text:\"2\",text:\"2\"]]]]]],text:\"1\",text:\"1\"]]]],table:cols=[\"s\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"0\",text:\"0\"]],text:\"0\"]]"
+ },
+ {
+  "id": "x4x_s_N003",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<q:item xmlns:q=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" xmlns=\"\"http://www.w3.org/2005/Atom\"\" q:k=\"\"0\"\"><item xmlns:q=\"\"a:b\"\" q:k=\"\"1\"\" j=\"\"1\"\"><a xmlns:q=\"\"U\"\" j=\"\"2\"\"><a xmlns:q=\"\"U\"\" j=\"\"3\"\">t3</a><a xmlns:q=\"\"U\"\" xmlns=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" q:k=\"\"3\"\"/><s/></a><q:b xmlns:q=\"\"U\"\" q:k=\"\"2\"\" j=\"\"2\"\"><q:item xmlns:q=\"\"U\"\" xmlns=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\">t3</q:item><q:b xmlns:q=\"\"U\"\" xmlns=\"\"\"\"></q:b><s/></q:b></item></q:item>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"http://www.w3.org/2005/Atom\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"item\",table:cols=[\"a\":\"table\",\"Namespace:U\":\"table\",\"a:b\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"a\":\"table\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\",\"s\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:j\":\"text\"];rows=[list:[text:\"t3\",text:\"3\"]],table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"Namespace:U\":\"table\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]]]],table:cols=[];rows=[list:[]],text:\"2\"]],table:cols=[\"b\":\"table\"];rows=[list:[table:cols=[\"item\":\"text\",\"b\":\"table\",\"http://www.w3.org/2005/Atom\":\"table\",\"Namespace:U\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[text:\"t3\",table:cols=[];rows=[list:[]],table:cols=[\"s\":\"table\"];rows=[list:[table:cols=[];rows=[list:[]]]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"2\"]],text:\"2\"]]]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]],text:\"1\"]]]]],list:[text:\"urn:schemas-microsoft-com:office:spreadsheet\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"0\"]]]]"
+ },
+ {
+  "id": "x4x_s_N006",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<b xmlns:r=\"\"http\"\" xmlns=\"\"ns1\"\" j=\"\"0\"\"><r:item xmlns:r=\"\"http://www.w3.org/2005/Atom\"\"><a xmlns:r=\"\"aa:b:c\"\" xmlns=\"\"http\"\" r:k=\"\"2\"\"><a xmlns:r=\"\"aa:b:c\"\" j=\"\"3\"\"/><b xmlns:r=\"\"aa:b:c\"\" xmlns=\"\"\"\" r:k=\"\"3\"\">t3</b><r:s>2</r:s></a><r:s>1</r:s></r:item><b xmlns:r=\"\"http://www.w3.org/2005/Atom\"\" r:k=\"\"1\"\" j=\"\"1\"\"><r:a xmlns:r=\"\"aa:b:c\"\" xmlns=\"\"http\"\"><b xmlns:r=\"\"aa:b:c\"\" xmlns=\"\"http\"\" j=\"\"3\"\">t3</b><s/></r:a><a xmlns:r=\"\"aa:b:c\"\"><r:b xmlns:r=\"\"aa:b:c\"\" xmlns=\"\"\"\" r:k=\"\"3\"\"></r:b><r:s>2</r:s></a></b><r:s>0</r:s></b>\"))",
+  "expected": "V:table:cols=[\"http://www.w3.org/2005/Atom\":\"table\",\"b\":\"table\",\"Namespace:http\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"item\":\"table\"];rows=[list:[table:cols=[\"Namespace:http\":\"table\",\"s\":\"text\"];rows=[list:[table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"a\":\"table\",\"Namespace:\":\"table\",\"aa:b:c\":\"table\"];rows=[list:[table:cols=[\"Attribute:j\":\"text\"];rows=[list:[text:\"3\"]],table:cols=[\"b\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"aa:b:c\":\"table\"];rows=[list:[text:\"t3\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]]]],table:cols=[\"s\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"2\",text:\"2\"]]]]]],text:\"1\"]]]],table:cols=[\"aa:b:c\":\"table\",\"a\":\"table\",\"http://www.w3.org/2005/Atom\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"Namespace:http\":\"table\"];rows=[list:[table:cols=[\"b\":\"table\",\"s\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:j\":\"text\"];rows=[list:[text:\"t3\",text:\"3\"]],table:cols=[];rows=[list:[]]]]]]]],table:cols=[\"aa:b:c\":\"table\"];rows=[list:[table:cols=[\"b\":\"table\",\"s\":\"text\"];rows=[list:[table:cols=[\"aa:b:c\":\"table\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]],text:\"2\"]]]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]],text:\"1\"]],table:cols=[\"s\":\"text\"];rows=[list:[text:\"0\"]],text:\"0\"]]"
+ },
+ {
+  "id": "x4x_s_N010",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<b xmlns:p=\"\"urn:\"\" xmlns=\"\"kk:\"\"><b xmlns:p=\"\"localhost\"\" xmlns=\"\"ftp:\"\"><item xmlns:p=\"\"ftp:\"\" xmlns=\"\"\"\" j=\"\"2\"\">t2</item><s/></b><p:s>0</p:s></b>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"ftp:\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"b\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Namespace:\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"item\",table:cols=[\"Element:Text\":\"text\",\"Attribute:j\":\"text\"];rows=[list:[text:\"t2\",text:\"2\"]]]]],list:[text:\"s\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]]]]]],list:[text:\"urn:\",table:cols=[\"s\":\"text\"];rows=[list:[text:\"0\"]]]]"
+ },
+ {
+  "id": "x4x_s_N022",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r:item xmlns:r=\"\"#frag\"\" xmlns=\"\"http://example.org/ns#\"\"><item xmlns:r=\"\"a:\"\"><r:item xmlns:r=\"\"https://\"\" r:k=\"\"2\"\"><r:item xmlns:r=\"\"https://\"\" xmlns=\"\"#frag\"\" r:k=\"\"3\"\"/><r:b xmlns:r=\"\"https://\"\" xmlns=\"\"\"\"></r:b></r:item><r:s>1</r:s></item><r:item xmlns:r=\"\"a:\"\" xmlns=\"\"https://\"\" r:k=\"\"1\"\" j=\"\"1\"\"><a xmlns:r=\"\"https://\"\"><r:a xmlns:r=\"\"https://\"\" xmlns=\"\"#frag\"\"></r:a><r:item xmlns:r=\"\"https://\"\" xmlns=\"\"\"\"></r:item><s/></a><b xmlns:r=\"\"https://\"\" xmlns=\"\"#frag\"\" j=\"\"2\"\"><r:item xmlns:r=\"\"https://\"\" r:k=\"\"3\"\"/><item xmlns:r=\"\"https://\"\" xmlns=\"\"#frag\"\" r:k=\"\"3\"\" j=\"\"3\"\">t3</item></b><s/></r:item><s/></r:item>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"http://example.org/ns#\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"item\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"https://\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"item\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"item\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"https://\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]]],list:[text:\"b\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]],list:[text:\"https://\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"2\"]]]]]]],list:[text:\"a:\",table:cols=[\"s\":\"text\"];rows=[list:[text:\"1\"]]]]],list:[text:\"s\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]]]],list:[text:\"a:\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"item\",table:cols=[\"https://\":\"table\",\"Namespace:#frag\":\"table\",\"a:\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"a\":\"table\",\"s\":\"table\"];rows=[list:[table:cols=[\"a\":\"table\",\"item\":\"table\",\"s\":\"table\"];rows=[list:[table:cols=[];rows=[list:[]],table:cols=[];rows=[list:[]],table:cols=[];rows=[list:[]]]],table:cols=[];rows=[list:[]]]],table:cols=[\"b\":\"table\"];rows=[list:[table:cols=[\"https://\":\"table\",\"item\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"item\":\"table\"];rows=[list:[table:cols=[\"https://\":\"table\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]]]],table:cols=[\"Element:Text\":\"text\",\"https://\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[text:\"t3\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]],text:\"3\"]],text:\"2\"]]]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]],text:\"1\"]]]]]]"
+ },
+ {
+  "id": "x4x_s_N025",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<p:b xmlns:p=\"\"a.b\"\" xmlns=\"\"urn:x:y\"\" p:k=\"\"0\"\" j=\"\"0\"\"><p:a xmlns:p=\"\"a:b\"\" xmlns=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\"><a xmlns:p=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" p:k=\"\"2\"\"><a xmlns:p=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" xmlns=\"\"\"\" p:k=\"\"3\"\">t3</a><s/></a><p:a xmlns:p=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" p:k=\"\"2\"\" j=\"\"2\"\"><a xmlns:p=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" p:k=\"\"3\"\"/></p:a><p:s>1</p:s></p:a><p:item xmlns:p=\"\"a:b\"\" xmlns=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" p:k=\"\"1\"\"><a xmlns:p=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" xmlns=\"\"a.b\"\"><p:b xmlns:p=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\"/><p:item xmlns:p=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" xmlns=\"\"\"\"/><p:s>2</p:s></a><a xmlns:p=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" xmlns=\"\"a.b\"\" p:k=\"\"2\"\" j=\"\"2\"\"><p:a xmlns:p=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" xmlns=\"\"a.b\"\" p:k=\"\"3\"\" j=\"\"3\"\">t3</p:a></a><s/></p:item><s/></p:b>\"))",
+  "expected": "V:table:cols=[\"a:b\":\"table\",\"urn:x:y\":\"table\",\"Namespace:a.b\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"a\":\"table\",\"item\":\"table\"];rows=[list:[table:cols=[\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\",\"s\":\"text\"];rows=[list:[table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"Namespace:\":\"table\",\"s\":\"table\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\",\"a\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[text:\"t3\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]]]],table:cols=[];rows=[list:[]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"2\"]],null,null],list:[null,null,table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"2\"]],table:cols=[\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]],text:\"2\"]]]],text:\"1\"]],table:cols=[\"Namespace:a.b\":\"table\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\",\"a:b\":\"table\"];rows=[list:[table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"b\":\"table\",\"item\":\"table\",\"s\":\"text\"];rows=[list:[table:cols=[];rows=[list:[]],table:cols=[];rows=[list:[]],text:\"2\"]],null],list:[table:cols=[\"a\":\"table\",\"Attribute:k\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[text:\"t3\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]],text:\"3\"]],text:\"2\"]],text:\"2\"]]]],table:cols=[\"s\":\"table\"];rows=[list:[table:cols=[];rows=[list:[]]]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]]]]]],table:cols=[\"s\":\"table\"];rows=[list:[table:cols=[];rows=[list:[]]]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"0\"]],text:\"0\"]]"
+ },
+ {
+  "id": "x4x_s_N027",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<q:item xmlns:q=\"\"tag:a,2020:b\"\" xmlns=\"\"mailto:a@b\"\" j=\"\"0\"\"><q:item xmlns:q=\"\"http://example.org/ns#\"\" q:k=\"\"1\"\"><q:a xmlns:q=\"\"tag:a,2020:b\"\" xmlns=\"\"\"\" q:k=\"\"2\"\"><q:a xmlns:q=\"\"tag:a,2020:b\"\" xmlns=\"\"\"\"/><q:b xmlns:q=\"\"tag:a,2020:b\"\" xmlns=\"\"\"\" q:k=\"\"3\"\"></q:b><s/></q:a><q:item xmlns:q=\"\"tag:a,2020:b\"\" xmlns=\"\"\"\"><a xmlns:q=\"\"tag:a,2020:b\"\" j=\"\"3\"\">t3</a><q:b xmlns:q=\"\"tag:a,2020:b\"\" xmlns=\"\"tag:a,2020:b\"\" q:k=\"\"3\"\" j=\"\"3\"\">t3</q:b><s/></q:item><s/></q:item><b xmlns:q=\"\"http://example.org/ns#\"\" j=\"\"1\"\"><b xmlns:q=\"\"tag:a,2020:b\"\"><q:a xmlns:q=\"\"tag:a,2020:b\"\" xmlns=\"\"tag:a,2020:b\"\" q:k=\"\"3\"\">t3</q:a><a xmlns:q=\"\"tag:a,2020:b\"\" q:k=\"\"3\"\"></a></b><item xmlns:q=\"\"tag:a,2020:b\"\" xmlns=\"\"\"\" j=\"\"2\"\"><q:a xmlns:q=\"\"tag:a,2020:b\"\" xmlns=\"\"\"\"></q:a><q:a xmlns:q=\"\"tag:a,2020:b\"\" q:k=\"\"3\"\">t3</q:a><q:s>2</q:s></item><s/></b><q:s>0</q:s></q:item>\"))",
+  "expected": "V:table:cols=[\"http://example.org/ns#\":\"table\",\"mailto:a@b\":\"table\",\"s\":\"text\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"item\":\"table\"];rows=[list:[table:cols=[\"tag:a,2020:b\":\"table\",\"mailto:a@b\":\"table\",\"http://example.org/ns#\":\"table\"];rows=[list:[table:cols=[\"a\":\"table\",\"item\":\"table\"];rows=[list:[table:cols=[\"a\":\"table\",\"b\":\"table\",\"Namespace:\":\"table\",\"tag:a,2020:b\":\"table\"];rows=[list:[table:cols=[];rows=[list:[]],table:cols=[\"tag:a,2020:b\":\"table\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]],table:cols=[\"s\":\"table\"];rows=[list:[table:cols=[];rows=[list:[]]]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"2\"]]]],table:cols=[\"Namespace:\":\"table\",\"b\":\"table\"];rows=[list:[table:cols=[\"a\":\"table\",\"s\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:j\":\"text\"];rows=[list:[text:\"t3\",text:\"3\"]],table:cols=[];rows=[list:[]]]],table:cols=[\"Element:Text\":\"text\",\"tag:a,2020:b\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[text:\"t3\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]],text:\"3\"]]]]]],table:cols=[\"s\":\"table\"];rows=[list:[table:cols=[];rows=[list:[]]]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]]]]]],table:cols=[\"b\":\"table\"];rows=[list:[table:cols=[\"b\":\"table\",\"Namespace:\":\"table\",\"s\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"tag:a,2020:b\":\"table\",\"a\":\"table\"];rows=[list:[table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"tag:a,2020:b\":\"table\"];rows=[list:[text:\"t3\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]]]],table:cols=[\"tag:a,2020:b\":\"table\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]]]],table:cols=[\"item\":\"table\"];rows=[list:[table:cols=[\"tag:a,2020:b\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"a\":\"table\",\"s\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"tag:a,2020:b\":\"table\"];rows=[list:[null,null],list:[text:\"t3\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]],text:\"2\"]],text:\"2\"]]]],table:cols=[];rows=[list:[]],text:\"1\"]]]],text:\"0\",text:\"0\"]]"
+ },
+ {
+  "id": "x4x_s_N033",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<a xmlns:r=\"\"U\"\" xmlns=\"\"file:///a\"\"><r:a xmlns:r=\"\"ns\"\" r:k=\"\"1\"\"><a xmlns:r=\"\"a:b\"\" xmlns=\"\"U\"\" r:k=\"\"2\"\">t2</a><s/></r:a><a xmlns:r=\"\"ns\"\" xmlns=\"\"a:b\"\" r:k=\"\"1\"\" j=\"\"1\"\"><r:b xmlns:r=\"\"a:b\"\">t2</r:b><r:item xmlns:r=\"\"a:b\"\" xmlns=\"\"\"\" r:k=\"\"2\"\"></r:item><r:s>1</r:s></a><s/></a>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Namespace:ns\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Namespace:U\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Element:Text\":\"text\",\"a:b\":\"table\"];rows=[list:[text:\"t2\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"2\"]]]]]]],list:[text:\"file:///a\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"s\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]]]],list:[text:\"Namespace:ns\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]]]]]]],list:[text:\"a:b\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"b\":\"text\",\"item\":\"table\",\"Namespace:ns\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[text:\"t2\",table:cols=[\"a:b\":\"table\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"2\"]]]],table:cols=[\"s\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"1\",text:\"1\"]],text:\"1\"]]]]],list:[text:\"s\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]]]"
+ },
+ {
+  "id": "x4x_s_N036",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<p:b xmlns:p=\"\"Ä:ö\"\" xmlns=\"\"urn:new:1\"\" j=\"\"0\"\"><b xmlns:p=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" xmlns=\"\"v2\"\" p:k=\"\"1\"\"><b xmlns:p=\"\"v2\"\" xmlns=\"\"\"\"><p:a xmlns:p=\"\"v2\"\" xmlns=\"\"Ä:ö\"\" p:k=\"\"3\"\" j=\"\"3\"\"/><item xmlns:p=\"\"v2\"\" xmlns=\"\"Ä:ö\"\" p:k=\"\"3\"\" j=\"\"3\"\">t3</item><p:s>2</p:s></b><p:b xmlns:p=\"\"v2\"\" xmlns=\"\"\"\"><p:a xmlns:p=\"\"v2\"\" xmlns=\"\"\"\" p:k=\"\"3\"\"></p:a><p:s>2</p:s></p:b><s/></b><p:item xmlns:p=\"\"urn:schemas-microsoft-com:office:spreadsheet\"\" j=\"\"1\"\"><b xmlns:p=\"\"v2\"\" xmlns=\"\"\"\"><p:item xmlns:p=\"\"v2\"\" xmlns=\"\"Ä:ö\"\"></p:item><s/></b><p:item xmlns:p=\"\"v2\"\" xmlns=\"\"\"\" p:k=\"\"2\"\"><p:item xmlns:p=\"\"v2\"\" xmlns=\"\"Ä:ö\"\" p:k=\"\"3\"\">t3</p:item><a xmlns:p=\"\"v2\"\" xmlns=\"\"\"\"/><s/></p:item><p:s>1</p:s></p:item></p:b>\"))",
+  "expected": "V:table:cols=[\"Namespace:v2\":\"table\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"b\":\"table\"];rows=[list:[table:cols=[\"Namespace:\":\"table\",\"b\":\"table\",\"s\":\"table\",\"urn:schemas-microsoft-com:office:spreadsheet\":\"table\"];rows=[list:[table:cols=[\"b\":\"table\"];rows=[list:[table:cols=[\"Namespace:v2\":\"table\",\"Ä:ö\":\"table\"];rows=[list:[table:cols=[\"a\":\"table\",\"s\":\"text\"];rows=[list:[table:cols=[\"Namespace:v2\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]],text:\"3\"]],text:\"2\"]],table:cols=[\"item\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Namespace:v2\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[text:\"t3\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]],text:\"3\"]]]]]]]],table:cols=[\"a\":\"table\",\"s\":\"text\"];rows=[list:[table:cols=[\"Namespace:v2\":\"table\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]],text:\"2\"]],table:cols=[];rows=[list:[]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]]]]]],table:cols=[\"item\":\"table\"];rows=[list:[table:cols=[\"Namespace:\":\"table\",\"Namespace:v2\":\"table\",\"s\":\"text\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"b\":\"table\"];rows=[list:[table:cols=[\"Namespace:v2\":\"table\",\"s\":\"table\"];rows=[list:[table:cols=[\"item\":\"table\"];rows=[list:[table:cols=[];rows=[list:[]]]],table:cols=[];rows=[list:[]]]]]],table:cols=[\"item\":\"table\"];rows=[list:[table:cols=[\"item\":\"table\",\"Namespace:\":\"table\",\"Namespace:v2\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Namespace:v2\":\"table\"];rows=[list:[text:\"t3\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]],table:cols=[\"a\":\"table\",\"s\":\"table\"];rows=[list:[table:cols=[];rows=[list:[]],table:cols=[];rows=[list:[]]]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"2\"]]]]]],text:\"1\",text:\"1\"]]]],text:\"0\"]]"
+ },
+ {
+  "id": "x4x_s_N040",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<a xmlns:q=\"\"urn:new:1\"\" xmlns=\"\"example.com\"\"><item xmlns:q=\"\"urn\"\" xmlns=\"\"a.b\"\" q:k=\"\"1\"\" j=\"\"1\"\"><b xmlns:q=\"\"a.b\"\"><q:b xmlns:q=\"\"a.b\"\" xmlns=\"\"\"\"></q:b><s/></b><a xmlns:q=\"\"a.b\"\" xmlns=\"\"\"\" q:k=\"\"2\"\"><item xmlns:q=\"\"a.b\"\" xmlns=\"\"\"\"/><q:s>2</q:s></a><q:s>1</q:s></item><s/></a>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Namespace:a.b\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"item\",table:cols=[\"b\":\"table\",\"Namespace:\":\"table\",\"Namespace:urn\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"b\":\"table\",\"s\":\"table\"];rows=[list:[table:cols=[];rows=[list:[]],table:cols=[];rows=[list:[]]]],table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"item\":\"table\",\"Namespace:a.b\":\"table\"];rows=[list:[table:cols=[];rows=[list:[]],table:cols=[\"s\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"2\",text:\"2\"]]]]]],table:cols=[\"s\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"1\",text:\"1\"]],text:\"1\"]]]]],list:[text:\"s\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]]]"
+ },
+ {
+  "id": "x4x_s_N041",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r:item xmlns:r=\"\"http://www.w3.org/2005/Atom\"\" xmlns=\"\"v2\"\" j=\"\"0\"\"><item xmlns:r=\"\"a:b\"\" xmlns=\"\"http://x/\"\" r:k=\"\"1\"\"><r:item xmlns:r=\"\"http://x/\"\" xmlns=\"\"http://www.w3.org/2005/Atom\"\"/><r:item xmlns:r=\"\"http://x/\"\" xmlns=\"\"\"\"/><s/></item><r:s>0</r:s></r:item>\"))",
+  "expected": "V:table:cols=[\"http://x/\":\"table\",\"s\":\"text\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"item\":\"table\"];rows=[list:[table:cols=[\"item\":\"table\",\"s\":\"table\",\"a:b\":\"table\"];rows=[list:[table:cols=[];rows=[list:[],list:[]],table:cols=[];rows=[list:[]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]]]]]],text:\"0\",text:\"0\"]]"
+ },
+ {
+  "id": "x4x_s_N042",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<b xmlns:p=\"\"urn:new:1\"\" xmlns=\"\"x y\"\"><a xmlns:p=\"\"a/b\"\" p:k=\"\"1\"\"><b xmlns:p=\"\"ns\"\" j=\"\"2\"\">t2</b></a><p:item xmlns:p=\"\"a/b\"\" xmlns=\"\"ns\"\" p:k=\"\"1\"\"><item xmlns:p=\"\"ns\"\" xmlns=\"\"\"\"></item><p:s>1</p:s></p:item><s/></b>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"b\",table:cols=[\"Element:Text\":\"text\",\"Attribute:j\":\"text\"];rows=[list:[text:\"t2\",text:\"2\"]]],list:[text:\"Namespace:a/b\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]]]]],list:[text:\"Namespace:a/b\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"item\",table:cols=[\"Namespace:\":\"table\",\"s\":\"text\",\"Namespace:a/b\":\"table\"];rows=[list:[table:cols=[\"item\":\"table\"];rows=[list:[table:cols=[];rows=[list:[]]]],text:\"1\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]]]]]]],list:[text:\"s\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]]]"
+ },
+ {
+  "id": "x4x_s_N044",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<a xmlns:r=\"\"v2\"\" xmlns=\"\"http://example.org/ns#\"\" r:k=\"\"0\"\"><r:a xmlns:r=\"\"a:\"\" r:k=\"\"1\"\"><b xmlns:r=\"\"localhost\"\" r:k=\"\"2\"\"><r:a xmlns:r=\"\"localhost\"\" r:k=\"\"3\"\" j=\"\"3\"\"></r:a></b><a xmlns:r=\"\"localhost\"\" xmlns=\"\"v2\"\" r:k=\"\"2\"\"><b xmlns:r=\"\"localhost\"\" j=\"\"3\"\"/><r:item xmlns:r=\"\"localhost\"\" xmlns=\"\"\"\" r:k=\"\"3\"\"/><s/></a><s/></r:a><r:s>0</r:s></a>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a:\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"http://example.org/ns#\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"b\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Namespace:localhost\",table:cols=[\"a\":\"table\",\"Attribute:k\":\"text\"];rows=[list:[table:cols=[\"Namespace:localhost\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]],text:\"3\"]],text:\"2\"]]]]],list:[text:\"s\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]]]],list:[text:\"Namespace:v2\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"b\",table:cols=[\"Attribute:j\":\"text\"];rows=[list:[text:\"3\"]]],list:[text:\"Namespace:localhost\",table:cols=[\"item\":\"table\",\"Attribute:k\":\"text\"];rows=[list:[table:cols=[\"Namespace:localhost\":\"table\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]],text:\"2\"]]],list:[text:\"s\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]]]]]],list:[text:\"a:\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]]]]]]],list:[text:\"Namespace:v2\",table:cols=[\"s\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"0\",text:\"0\"]]]]"
+ },
+ {
+  "id": "x4x_s_N046",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r:a xmlns:r=\"\"localhost\"\" xmlns=\"\"a b:c\"\" r:k=\"\"0\"\"><r:b xmlns:r=\"\"Ä:ö\"\" r:k=\"\"1\"\"><r:b xmlns:r=\"\"http://www.w3.org/2005/Atom\"\" j=\"\"2\"\"><a xmlns:r=\"\"http://www.w3.org/2005/Atom\"\" xmlns=\"\"\"\" r:k=\"\"3\"\" j=\"\"3\"\"/><r:s>2</r:s></r:b><a xmlns:r=\"\"http://www.w3.org/2005/Atom\"\" j=\"\"2\"\"><r:item xmlns:r=\"\"http://www.w3.org/2005/Atom\"\" xmlns=\"\"\"\" j=\"\"3\"\"></r:item><r:s>2</r:s></a><r:s>1</r:s></r:b></r:a>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Ä:ö\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"b\",table:cols=[\"http://www.w3.org/2005/Atom\":\"table\",\"a b:c\":\"table\",\"s\":\"text\",\"Ä:ö\":\"table\"];rows=[list:[table:cols=[\"b\":\"table\"];rows=[list:[table:cols=[\"Namespace:\":\"table\",\"s\":\"text\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"http://www.w3.org/2005/Atom\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]],text:\"3\"]]]],text:\"2\",text:\"2\"]]]],table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"http://www.w3.org/2005/Atom\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"item\":\"table\",\"s\":\"text\"];rows=[list:[table:cols=[\"Attribute:j\":\"text\"];rows=[list:[text:\"3\"]],text:\"2\"]],text:\"2\"]]]],text:\"1\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]]]]]]],list:[text:\"Namespace:localhost\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"0\"]]]]"
+ },
+ {
+  "id": "x4x_s_N055",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<b xmlns:q=\"\"1\"\" xmlns=\"\"urn:\"\" q:k=\"\"0\"\"><q:item xmlns:q=\"\"urn:\"\" xmlns=\"\"x y\"\"><q:item xmlns:q=\"\"x y\"\" q:k=\"\"2\"\" j=\"\"2\"\"><q:b xmlns:q=\"\"x y\"\" q:k=\"\"3\"\"/></q:item><b xmlns:q=\"\"x y\"\" xmlns=\"\"1\"\" q:k=\"\"2\"\" j=\"\"2\"\"><q:b xmlns:q=\"\"x y\"\" xmlns=\"\"\"\">t3</q:b><q:a xmlns:q=\"\"x y\"\" q:k=\"\"3\"\"></q:a><q:s>2</q:s></b><s/></q:item><q:s>0</q:s></b>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"item\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Namespace:x y\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"item\",table:cols=[\"b\":\"table\",\"Namespace:x y\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"Namespace:x y\":\"table\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"2\"]],text:\"2\"]]],list:[text:\"s\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]]]],list:[text:\"Namespace:1\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"b\",table:cols=[\"Namespace:x y\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"b\":\"text\",\"a\":\"table\",\"s\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"t3\",table:cols=[\"Namespace:x y\":\"table\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"3\"]]]],text:\"2\",text:\"2\"]],text:\"2\"]]]]]]],list:[text:\"Namespace:1\",table:cols=[\"s\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"0\",text:\"0\"]]]]"
+ },
+ {
+  "id": "x4x_s_N057",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<p:b xmlns:p=\"\"a.b\"\" xmlns=\"\"urn:x:y\"\" p:k=\"\"0\"\"><b xmlns:p=\"\"urn:x:y\"\" j=\"\"1\"\"><p:item xmlns:p=\"\"x y\"\" p:k=\"\"2\"\"/><s/></b><item xmlns:p=\"\"urn:x:y\"\" xmlns=\"\"x y\"\" p:k=\"\"1\"\"><p:item xmlns:p=\"\"x y\"\" xmlns=\"\"\"\" p:k=\"\"2\"\" j=\"\"2\"\"/></item><p:s>0</p:s></p:b>\"))",
+  "expected": "V:table:cols=[\"urn:x:y\":\"table\",\"Namespace:x y\":\"table\",\"s\":\"text\",\"Namespace:a.b\":\"table\"];rows=[list:[table:cols=[\"b\":\"table\"];rows=[list:[table:cols=[\"Namespace:x y\":\"table\",\"s\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"item\":\"table\"];rows=[list:[table:cols=[\"Namespace:x y\":\"table\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"2\"]]]]]],table:cols=[];rows=[list:[]],text:\"1\"]]]],table:cols=[\"item\":\"table\"];rows=[list:[table:cols=[\"item\":\"table\",\"urn:x:y\":\"table\"];rows=[list:[table:cols=[\"Namespace:x y\":\"table\",\"Attribute:j\":\"text\"];rows=[list:[table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"2\"]],text:\"2\"]],table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"1\"]]]]]],text:\"0\",table:cols=[\"Attribute:k\":\"text\"];rows=[list:[text:\"0\"]]]]"
+ },
+ {
+  "id": "x4x_s_O05",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r><i><Name>n</Name></i><i><Table>t</Table></i></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"i\",table:cols=[\"Name\":\"text\",\"Table\":\"text\"];rows=[list:[text:\"n\",null],list:[null,text:\"t\"]]]]"
+ },
+ {
+  "id": "x4x_s_O06",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r><Name><Table>1</Table></Name></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Name\",table:cols=[\"Table\":\"text\"];rows=[list:[text:\"1\"]]]]"
+ },
+ {
+  "id": "x4x_s_O14",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r Element:Text=\"\"1\"\" xmlns:Element=\"\"u\"\"/>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Namespace:u\",table:cols=[\"Attribute:Text\":\"text\"];rows=[list:[text:\"1\"]]]]"
+ },
+ {
+  "id": "x4x_s_O18",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r><i>#(lf)  <a>1</a>#(lf)  text#(lf)</i></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"i\",table:cols=[\"a\":\"text\"];rows=[list:[text:\"1\"]]]]"
+ },
+ {
+  "id": "x4x_s_O19",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r>  <a>1</a>  </r>\"))",
+  "expected": "V:table:cols=[\"a\":\"text\"];rows=[list:[text:\"1\"]]"
+ },
+ {
+  "id": "x4x_s_O20",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r>text<a>1</a>more</r>\"))",
+  "expected": "V:table:cols=[\"a\":\"text\"];rows=[list:[text:\"1\"]]"
+ },
+ {
+  "id": "x4x_s_O25",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<r><a><b>1</b></a><a><b>2</b><b>3</b></a></r>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"b\":\"any\"];rows=[list:[table:cols=[\"Element:Text\":\"text\"];rows=[list:[text:\"1\"]]],list:[table:cols=[\"Element:Text\":\"text\"];rows=[list:[text:\"2\"],list:[text:\"3\"]]]]]]"
+ },
+ {
+  "id": "x4x_s_R001",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<x xmlns=\"\"ns1\"\" k=\"\"&lt;\"\"><e></e></x>\"))",
+  "expected": "V:table:cols=[\"e\":\"table\",\"Attribute:k\":\"text\"];rows=[list:[table:cols=[];rows=[list:[]],text:\"<\"]]"
+ },
+ {
+  "id": "x4x_s_R009",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<e xml:lang=\"\" pad \"\" xml:space=\"\"default\"\">a&amp;b<Item xml:space=\"\"default\"\"><![CDATA[cd]]></Item></e>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Item\",table:cols=[\"Element:Text\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"cd\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]]]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:lang\":\"text\",\"Attribute:space\":\"text\"];rows=[list:[text:\" pad \",text:\"default\"]]]]"
+ },
+ {
+  "id": "x4x_s_R011",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<row id=\"\"a&amp;b\"\"><x xmlns=\"\"U\"\" xml:space=\"\"default\"\"/></row>\"))",
+  "expected": "V:table:cols=[\"Namespace:U\":\"table\",\"Attribute:id\":\"text\"];rows=[list:[table:cols=[\"x\":\"table\"];rows=[list:[table:cols=[\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]]]]]],text:\"a&b\"]]"
+ },
+ {
+  "id": "x4x_s_R016",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<e id=\"\"1\"\"><item Id=\"\"x\"\"></item></e>\"))",
+  "expected": "V:table:cols=[\"item\":\"table\",\"Attribute:id\":\"text\"];rows=[list:[table:cols=[\"Attribute:Id\":\"text\"];rows=[list:[text:\"x\"]],text:\"1\"]]"
+ },
+ {
+  "id": "x4x_s_R018",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<e><Item x=\"\"&lt;\"\" id=\"\"a&amp;b\"\" xml:lang=\"\"v w\"\"/></e>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Item\",table:cols=[\"Attribute:x\":\"text\",\"Attribute:id\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"<\",text:\"a&b\",table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"v w\"]]]]]]"
+ },
+ {
+  "id": "x4x_s_R028",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<a ID=\"\" pad \"\"><e xmlns=\"\"http://purl.org/dc/elements/1.1/\"\"/><e name=\"\"a&amp;b\"\" id=\"\"a&amp;b\"\"><Y xml:space=\"\"default\"\"></Y></e></a>\"))",
+  "expected": "V:table:cols=[\"http://purl.org/dc/elements/1.1/\":\"table\",\"e\":\"table\",\"Attribute:ID\":\"text\"];rows=[list:[table:cols=[\"e\":\"table\"];rows=[list:[table:cols=[];rows=[list:[]]]],table:cols=[\"Y\":\"table\",\"Attribute:name\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[table:cols=[\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]]]],text:\"a&b\",text:\"a&b\"]],text:\" pad \"]]"
+ },
+ {
+  "id": "x4x_s_R030",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<A xmlns:q=\"\"v2\"\"><item x=\"\"v w\"\">1&lt;2</item></A>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"item\",table:cols=[\"Element:Text\":\"text\",\"Attribute:x\":\"text\"];rows=[list:[text:\"1<2\",text:\"v w\"]]]]"
+ },
+ {
+  "id": "x4x_s_R031",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<x name=\"\"v w\"\"><b xmlns:s=\"\"kk:\"\"></b></x>\"))",
+  "expected": "V:table:cols=[\"b\":\"table\",\"Attribute:name\":\"text\"];rows=[list:[table:cols=[];rows=[list:[]],text:\"v w\"]]"
+ },
+ {
+  "id": "x4x_s_R033",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<b name=\"\"a&amp;b\"\"><row ID=\"\"1\"\">#(lf)  </row><row xml:space=\"\"default\"\" Id=\"\"x\"\" name=\"\" pad \"\"><![CDATA[cd]]></row></b>\"))",
+  "expected": "V:table:cols=[\"row\":\"table\",\"Attribute:name\":\"text\"];rows=[list:[table:cols=[\"Attribute:ID\":\"text\",\"Element:Text\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:Id\":\"text\",\"Attribute:name\":\"text\"];rows=[list:[text:\"1\",null,null,null,null],list:[null,text:\"cd\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]],text:\"x\",text:\" pad \"]],text:\"a&b\"]]"
+ },
+ {
+  "id": "x4x_s_R037",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<x Id=\"\"v w\"\"><A xmlns=\"\"urn:\"\" xmlns:q=\"\"#frag\"\" xml:lang=\"\"x\"\"/></x>\"))",
+  "expected": "V:table:cols=[\"urn:\":\"table\",\"Attribute:Id\":\"text\"];rows=[list:[table:cols=[\"A\":\"table\"];rows=[list:[table:cols=[\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"x\"]]]]]],text:\"v w\"]]"
+ },
+ {
+  "id": "x4x_s_R041",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<e x=\"\"a&amp;b\"\"><z:row xmlns=\"\"/path\"\" xmlns:z=\"\"a%20b\"\" name=\"\"\"\" Id=\"\" pad \"\">t<![CDATA[c]]>u</z:row></e>\"))",
+  "expected": "V:table:cols=[\"Namespace:a%20b\":\"table\",\"Attribute:x\":\"text\"];rows=[list:[table:cols=[\"row\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:name\":\"text\",\"Attribute:Id\":\"text\"];rows=[list:[text:\"tcu\",text:\"\",text:\" pad \"]]]],text:\"a&b\"]]"
+ },
+ {
+  "id": "x4x_s_R043",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<Y xmlns:r=\"\"urn\"\" xmlns:q=\"\"a.b\"\" xml:space=\"\"preserve\"\"><!--c-->t<r:a xmlns=\"\"#frag\"\"></r:a></Y>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Namespace:urn\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_s_R054",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<A><Y xml:space=\"\"preserve\"\"><a>&#65;</a><c1 xml:lang=\"\"a&amp;b\"\">t</c1><row k=\"\"\"\" xml:space=\"\"default\"\"><c1 name=\"\"v w\"\" xml:space=\"\"preserve\"\" xml:lang=\"\"a&amp;b\"\"></c1><c1>1&lt;2</c1><c1/></row></Y></A>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Y\",table:cols=[\"a\":\"text\",\"c1\":\"table\",\"row\":\"table\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"A\",table:cols=[\"Element:Text\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[text:\"t\",table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"a&b\"]]]],table:cols=[\"c1\":\"table\",\"Attribute:k\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[table:cols=[\"Attribute:name\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Element:Text\":\"text\"];rows=[list:[text:\"v w\",table:cols=[\"Attribute:space\":\"text\",\"Attribute:lang\":\"text\"];rows=[list:[text:\"preserve\",text:\"a&b\"]],null],list:[null,null,text:\"1<2\"],list:[null,null,null]],text:\"\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]]]],table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]]]"
+ },
+ {
+  "id": "x4x_s_R057",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<row name=\"\" pad \"\" id=\"\"&lt;\"\" xml:lang=\"\"a&amp;b\"\"><p:A xmlns:p=\"\"urn:x:y\"\" name=\"\"1\"\">  <p:a p:x=\"\"1\"\">trail </p:a></p:A></row>\"))",
+  "expected": "V:table:cols=[\"urn:x:y\":\"table\",\"Attribute:name\":\"text\",\"Attribute:id\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[table:cols=[\"A\":\"table\"];rows=[list:[table:cols=[\"a\":\"table\",\"Attribute:name\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"urn:x:y\":\"table\"];rows=[list:[text:\"trail \",table:cols=[\"Attribute:x\":\"text\"];rows=[list:[text:\"1\"]]]],text:\"1\"]]]],text:\" pad \",text:\"<\",table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"a&b\"]]]]"
+ },
+ {
+  "id": "x4x_s_R069",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<x><Item k=\"\"v w\"\"/><Item>t<?pi q?></Item></x>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Item\",table:cols=[\"Attribute:k\":\"text\",\"Element:Text\":\"text\"];rows=[list:[text:\"v w\",null],list:[null,text:\"t\"]]]]"
+ },
+ {
+  "id": "x4x_s_R074",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<A xml:space=\"\"preserve\"\"><A x=\"\"v w\"\">&#65;<item x=\"\"v w\"\" ID=\"\"\"\" xml:lang=\"\"x\"\" id=\"\" pad \"\"> lead</item></A><p:Y xmlns:p=\"\"http\"\" name=\"\" pad \"\" Id=\"\"&lt;\"\" p:name=\"\"\"\" k=\"\" pad \"\"><p:Y xmlns:p=\"\"http:x\"\" ID=\"\"x\"\">1&lt;2</p:Y></p:Y></A>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"A\",table:cols=[\"item\":\"table\",\"Attribute:x\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:x\":\"text\",\"Attribute:ID\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:id\":\"text\"];rows=[list:[text:\" lead\",text:\"v w\",text:\"\",table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"x\"]],text:\" pad \"]],text:\"v w\"]]],list:[text:\"Namespace:http\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Y\",table:cols=[\"http:x\":\"table\",\"Attribute:name\":\"text\",\"Attribute:Id\":\"text\",\"Namespace:http\":\"table\",\"Attribute:k\":\"text\"];rows=[list:[table:cols=[\"Y\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:ID\":\"text\"];rows=[list:[text:\"1<2\",text:\"x\"]]]],text:\" pad \",text:\"<\",table:cols=[\"Attribute:name\":\"text\"];rows=[list:[text:\"\"]],text:\" pad \"]]]]],list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]]]]"
+ },
+ {
+  "id": "x4x_s_R079",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<e><Y xml:lang=\"\"&lt;\"\" x=\"\"a&amp;b\"\"><b xmlns:s=\"\"http://www.w3.org/2005/Atom\"\" xmlns=\"\"ns\"\" xml:lang=\"\"\"\"></b></Y></e>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Y\",table:cols=[\"Namespace:ns\":\"table\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:x\":\"text\"];rows=[list:[table:cols=[\"b\":\"table\"];rows=[list:[table:cols=[\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"\"]]]]]],table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"<\"]],text:\"a&b\"]]]]"
+ },
+ {
+  "id": "x4x_s_R080",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<A ID=\"\"v w\"\" Id=\"\" pad \"\"><e xml:space=\"\"preserve\"\" name=\"\"a&amp;b\"\" xml:lang=\"\"1\"\"/></A>\"))",
+  "expected": "V:table:cols=[\"e\":\"table\",\"Attribute:ID\":\"text\",\"Attribute:Id\":\"text\"];rows=[list:[table:cols=[\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:name\":\"text\"];rows=[list:[table:cols=[\"Attribute:space\":\"text\",\"Attribute:lang\":\"text\"];rows=[list:[text:\"preserve\",text:\"1\"]],text:\"a&b\"]],text:\"v w\",text:\" pad \"]]"
+ },
+ {
+  "id": "x4x_s_R081",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<a><Item></Item></a>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"Item\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]]]"
+ },
+ {
+  "id": "x4x_s_R084",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<b k=\"\"v w\"\" name=\"\"\"\">&#x20;<e><A xml:space=\"\"preserve\"\" ID=\"\"1\"\" k=\"\"x\"\">a&amp;b</A></e></b>\"))",
+  "expected": "V:table:cols=[\"e\":\"table\",\"Attribute:k\":\"text\",\"Attribute:name\":\"text\"];rows=[list:[table:cols=[\"A\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:ID\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"a&b\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]],text:\"1\",text:\"x\"]]]],text:\"v w\",text:\"\"]]"
+ },
+ {
+  "id": "x4x_s_R085",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<b xml:lang=\"\"x\"\" xml:space=\"\"default\"\" ID=\"\" pad \"\">trail <c1 name=\"\"x\"\"><A k=\"\"a&amp;b\"\">t#(lf)</A></c1></b>\"))",
+  "expected": "V:table:cols=[\"c1\":\"table\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:ID\":\"text\"];rows=[list:[table:cols=[\"A\":\"table\",\"Attribute:name\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\"t\\n\",text:\"a&b\"]],text:\"x\"]],table:cols=[\"Attribute:lang\":\"text\",\"Attribute:space\":\"text\"];rows=[list:[text:\"x\",text:\"default\"]],text:\" pad \"]]"
+ },
+ {
+  "id": "x4x_s_R089",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<Y x=\"\"1\"\" ID=\"\"a&amp;b\"\"><e xml:lang=\"\"x\"\" xml:space=\"\"preserve\"\" name=\"\"v w\"\" k=\"\"v w\"\"><Y xml:lang=\"\" pad \"\" name=\"\"1\"\" x=\"\"1\"\"></Y><row xmlns:p=\"\"http\"\" p:id=\"\"v w\"\" x=\"\"\"\" k=\"\"x\"\"> lead</row></e></Y>\"))",
+  "expected": "V:table:cols=[\"e\":\"table\",\"Attribute:x\":\"text\",\"Attribute:ID\":\"text\"];rows=[list:[table:cols=[\"Y\":\"table\",\"row\":\"table\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:name\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[table:cols=[\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:name\":\"text\",\"Attribute:x\":\"text\"];rows=[list:[table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\" pad \"]],text:\"1\",text:\"1\"]],table:cols=[\"Element:Text\":\"text\",\"Namespace:http\":\"table\",\"Attribute:x\":\"text\",\"Attribute:k\":\"text\"];rows=[list:[text:\" lead\",table:cols=[\"Attribute:id\":\"text\"];rows=[list:[text:\"v w\"]],text:\"\",text:\"x\"]],table:cols=[\"Attribute:lang\":\"text\",\"Attribute:space\":\"text\"];rows=[list:[text:\"x\",text:\"preserve\"]],text:\"v w\",text:\"v w\"]],text:\"1\",text:\"a&b\"]]"
+ },
+ {
+  "id": "x4x_s_S001",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<A xmlns:p=\"\"aa:b:c\"\" A=\"\"&lt;\"\" xml:space=\"\"default\"\" xml:lang=\"\"a&amp;b\"\"><a xml:lang=\"\"x\"\" A=\"\"&lt;\"\"><a b=\"\"&lt;\"\" xml:space=\"\"default\"\"/><p:a xml:space=\"\"preserve\"\" A=\"\"a&amp;b\"\">t</p:a><a p:A=\"\"x\"\"><a b=\"\"v w\"\" p:A=\"\"&lt;\"\" p:a=\"\"&lt;\"\" xml:lang=\"\"1\"\"></a><p:a xmlns=\"\"U\"\" xmlns:q=\"\"http://purl.org/dc/elements/1.1/\"\"><A a=\"\"&lt;\"\">a&amp;b</A><A></A><A xmlns:q=\"\"?q\"\" a=\"\"v w\"\">  </A></p:a><a><A>&#65;</A></a><p:a a=\"\"1\"\" b=\"\"x\"\" xml:lang=\"\"1\"\"> lead</p:a><a xmlns:s=\"\"urn:\"\" b=\"\"x\"\">  </a><p:A></p:A></a><a p:A=\"\"x\"\" p:b=\"\"x\"\" b=\"\"v w\"\"/><a p:a=\"\"\"\" p:A=\"\"&lt;\"\" a=\"\"1\"\" A=\"\"v w\"\"><A xmlns:z=\"\"mailto:a@b\"\" p:a=\"\"a&amp;b\"\"/><A p:a=\"\"\"\" xml:space=\"\"default\"\">#(lf)  </A></a><a/></a></A>\"))",
+  "expected": "V:table:cols=[\"a\":\"table\",\"Attribute:A\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[table:cols=[\"a\":\"table\",\"aa:b:c\":\"table\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:A\":\"text\"];rows=[list:[table:cols=[\"Attribute:b\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"a\":\"table\",\"aa:b:c\":\"table\",\"A\":\"table\",\"Attribute:a\":\"text\",\"Attribute:A\":\"text\"];rows=[list:[text:\"<\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]],null,null,null,null,null],list:[null,null,table:cols=[\"Attribute:b\":\"text\",\"aa:b:c\":\"table\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"A\":\"text\"];rows=[list:[text:\"v w\",table:cols=[\"Attribute:A\":\"text\",\"Attribute:a\":\"text\"];rows=[list:[text:\"<\",text:\"<\"]],table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"1\"]],null],list:[null,null,null,text:\"A\"],list:[text:\"x\",null,null,null]],table:cols=[\"a\":\"table\",\"A\":\"table\",\"Attribute:A\":\"text\"];rows=[list:[table:cols=[\"Namespace:U\":\"table\",\"Element:Text\":\"text\",\"Attribute:a\":\"text\",\"Attribute:b\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[table:cols=[\"A\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:a\":\"text\"];rows=[list:[text:\"a&b\",text:\"<\"],list:[null,null],list:[null,text:\"v w\"]]]],null,null,null,null],list:[null,text:\" lead\",text:\"1\",text:\"x\",table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"1\"]]]],table:cols=[];rows=[list:[]],text:\"x\"]],null,null,null],list:[text:\"v w\",null,null,table:cols=[\"Attribute:A\":\"text\",\"Attribute:b\":\"text\"];rows=[list:[text:\"x\",text:\"x\"]],null,null,null],list:[null,null,null,table:cols=[\"Attribute:a\":\"text\",\"Attribute:A\":\"text\"];rows=[list:[text:\"\",text:\"<\"]],table:cols=[\"aa:b:c\":\"table\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[table:cols=[\"Attribute:a\":\"text\"];rows=[list:[text:\"a&b\"]],null],list:[table:cols=[\"Attribute:a\":\"text\"];rows=[list:[text:\"\"]],table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]]]],text:\"1\",text:\"v w\"],list:[null,null,null,null,null,null,null]],table:cols=[\"a\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:A\":\"text\"];rows=[list:[text:\"t\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"preserve\"]],text:\"a&b\"]]]],table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"x\"]],text:\"<\"]],text:\"<\",table:cols=[\"Attribute:space\":\"text\",\"Attribute:lang\":\"text\"];rows=[list:[text:\"default\",text:\"a&b\"]]]]"
+ },
+ {
+  "id": "x4x_s_S002",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<a><a xml:space=\"\"default\"\"></a></a>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"a\",table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"http://www.w3.org/XML/1998/namespace\",table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]]]]]]"
+ },
+ {
+  "id": "x4x_s_S010",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<A><A A=\"\" pad \"\">x y</A></A>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[list:[text:\"A\",table:cols=[\"Element:Text\":\"text\",\"Attribute:A\":\"text\"];rows=[list:[text:\"x y\",text:\" pad \"]]]]"
+ },
+ {
+  "id": "x4x_s_S018",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<a xml:lang=\"\" pad \"\" a=\"\"x\"\"><A xmlns:s=\"\"ns\"\" a=\"\"1\"\" A=\"\" pad \"\">t<?pi q?><A a=\"\"\"\" xml:lang=\"\"v w\"\" b=\"\"&lt;\"\" A=\"\"1\"\">t<![CDATA[c]]>u</A><a A=\"\"\"\" b=\"\"v w\"\"/></A><A><A xmlns:z=\"\"#frag\"\" xml:lang=\"\"\"\" z:b=\"\"x\"\"></A></A></a>\"))",
+  "expected": "V:table:cols=[\"A\":\"table\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:a\":\"text\"];rows=[list:[table:cols=[\"A\":\"table\",\"a\":\"table\",\"Attribute:a\":\"text\",\"Attribute:A\":\"text\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:a\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:b\":\"text\",\"Attribute:A\":\"text\"];rows=[list:[text:\"tcu\",text:\"\",table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"v w\"]],text:\"<\",text:\"1\"]],table:cols=[\"Attribute:A\":\"text\",\"Attribute:b\":\"text\"];rows=[list:[text:\"\",text:\"v w\"]],text:\"1\",text:\" pad \"],list:[table:cols=[\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Namespace:#frag\":\"table\"];rows=[list:[table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"\"]],table:cols=[\"Attribute:b\":\"text\"];rows=[list:[text:\"x\"]]]],null,null,null]],table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\" pad \"]],text:\"x\"]]"
+ },
+ {
+  "id": "x4x_s_S020",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<A xml:space=\"\"default\"\" a=\"\" pad \"\" A=\"\"\"\" b=\"\"&lt;\"\"><a A=\"\"a&amp;b\"\"><A xml:lang=\"\"1\"\" a=\"\" pad \"\"><a><A b=\"\"v w\"\">a&amp;b</A><A/><a xmlns:z=\"\"U\"\" b=\"\"x\"\"></a></a><a a=\"\"1\"\" xml:lang=\"\"x\"\" xml:space=\"\"default\"\"></a></A></a></A>\"))",
+  "expected": "V:table:cols=[\"a\":\"table\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:a\":\"text\",\"Attribute:A\":\"text\",\"Attribute:b\":\"text\"];rows=[list:[table:cols=[\"A\":\"table\",\"Attribute:A\":\"text\"];rows=[list:[table:cols=[\"a\":\"table\",\"http://www.w3.org/XML/1998/namespace\":\"table\",\"Attribute:a\":\"text\"];rows=[list:[table:cols=[\"A\":\"table\",\"a\":\"table\",\"Attribute:a\":\"text\",\"http://www.w3.org/XML/1998/namespace\":\"table\"];rows=[list:[table:cols=[\"Element:Text\":\"text\",\"Attribute:b\":\"text\"];rows=[list:[text:\"a&b\",text:\"v w\"],list:[text:\"\",null]],table:cols=[\"Attribute:b\":\"text\"];rows=[list:[text:\"x\"]],null,null],list:[null,null,text:\"1\",table:cols=[\"Attribute:lang\":\"text\",\"Attribute:space\":\"text\"];rows=[list:[text:\"x\",text:\"default\"]]]],table:cols=[\"Attribute:lang\":\"text\"];rows=[list:[text:\"1\"]],text:\" pad \"]],text:\"a&b\"]],table:cols=[\"Attribute:space\":\"text\"];rows=[list:[text:\"default\"]],text:\" pad \",text:\"\",text:\"<\"]]"
+ },
+ {
+  "id": "x4x_s_S021",
+  "batch": "x4x-sample60",
+  "expr": "Xml.Tables(Text.ToBinary(\"<a><a> lead</a></a>\"))",
+  "expected": "V:table:cols=[\"a\":\"text\"];rows=[list:[text:\" lead\"]]"
+ },
+ {
+  "id": "x4x_bom_b_2",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<?xml version=\"\"1.0\"\"?><r><a>x</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b_6",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)#(feff)<r><a>x</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b_11",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)<r><a>x</a></r>\"))",
+  "expected": "V:table:cols=[\"a\":\"text\"];rows=[list:[text:\"x\"]]"
+ },
+ {
+  "id": "x4x_bom_b2_0",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<!--c--><r/>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b2_2",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)<!--c--><r/>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]"
+ },
+ {
+  "id": "x4x_bom_b2_4",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<?pi x?><r/>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b2_6",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)<?pi x?><r/>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]"
+ },
+ {
+  "id": "x4x_bom_b2_8",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<!DOCTYPE r><r/>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b2_10",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)<!DOCTYPE r><r/>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]"
+ },
+ {
+  "id": "x4x_bom_b2_12",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<!DOCTYPE r [<!ENTITY e \"\"v\"\">]><r>&e;</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b2_14",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)<!DOCTYPE r [<!ENTITY e \"\"v\"\">]><r>&e;</r>\"))",
+  "expected": "V:table:cols=[\"Element:Text\":\"text\"];rows=[list:[text:\"v\"]]"
+ },
+ {
+  "id": "x4x_bom_b2_16",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<?xml-stylesheet href=\"\"a\"\"?><r/>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b2_18",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)<?xml-stylesheet href=\"\"a\"\"?><r/>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]"
+ },
+ {
+  "id": "x4x_bom_b2_20",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r/>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b2_22",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)<r/>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]"
+ },
+ {
+  "id": "x4x_bom_b2_24",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<?xml version='1.0'?><r/>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b2_26",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)<?xml version='1.0'?><r/>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]"
+ },
+ {
+  "id": "x4x_bom_b2_28",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<?xml version=\"\"1.0\"\" encoding=\"\"utf-8\"\"?><r/>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b2_30",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)<?xml version=\"\"1.0\"\" encoding=\"\"utf-8\"\"?><r/>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]"
+ },
+ {
+  "id": "x4x_bom_b2_32",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><![CDATA[x]]></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b2_34",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)<r><![CDATA[x]]></r>\"))",
+  "expected": "V:table:cols=[\"Element:Text\":\"text\"];rows=[list:[text:\"x\"]]"
+ },
+ {
+  "id": "x4x_bom_b2_38",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)  <r/>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]"
+ },
+ {
+  "id": "x4x_bom_b2_40",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)\n<r/>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b2_42",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)\n<r/>\"))",
+  "expected": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\"];rows=[]"
+ },
+ {
+  "id": "x4x_bom_b2_44",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)x<r/>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b2_46",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)x<r/>\"))",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b2_48",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b2_50",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)\"))",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Root element is missing.)"
+ },
+ {
+  "id": "x4x_bom_b2_52",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b2_54",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)<\"))",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_6",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>x</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_7",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>x</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_9",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a/></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_10",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a/></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_12",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>x</a><b>y</b></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_13",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>x</a><b>y</b></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_15",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<a><b/></a>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_16",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<a><b/></a>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_21",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a><b>x</b></a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_22",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a><b>x</b></a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_24",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a></a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_25",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a></a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_30",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_31",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_33",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>x</a></r><!--c-->\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_34",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>x</a></r><!--c-->\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_36",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>x</a>t</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b3_37",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>x</a>t</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_0",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_1",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>x</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_2",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_3",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_4",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_5",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_6",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_7",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_8",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_9",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_10",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_11",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_12",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_13",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_14",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_15",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_16",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_17",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_18",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_19",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_20",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_21",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxxxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_22",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxxxxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_23",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxxxxxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_24",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxxxxxxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_25",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r>xxxxxxxxxxxxxxxxxxxxxxxxx</r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_26",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a></a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_28",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_29",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_30",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_31",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_32",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_33",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_34",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_35",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_36",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_37",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_38",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_39",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_40",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_41",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_42",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_43",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_44",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_45",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_46",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_47",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxxxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_48",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxxxxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_49",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxxxxxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_50",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxxxxxxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b4_51",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<r><a>xxxxxxxxxxxxxxxxxxxxxxxxx</a></r>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b5_0",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<zq1><w>7</w></zq1>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b5_1",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<zq2><w>8</w></zq2>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b5_3",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<zq2><w>8</w></zq2>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b5_5",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<zq3><w>9</w></zq3>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b5_6",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)<zq3><w>9</w></zq3>\"))",
+  "expected": "V:table:cols=[\"w\":\"text\"];rows=[list:[text:\"9\"]]"
+ },
+ {
+  "id": "x4x_bom_b6_0",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<zq1><w>7</w></zq1>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b6_1",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<zq2><w>8</w></zq2>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b6_3",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<zq2><w>8</w></zq2>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_bom_b6_6",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(Text.ToBinary(\"#(feff)<zq3><w>9</w></zq3>\"))",
+  "expected": "V:table:cols=[\"w\":\"text\"];rows=[list:[text:\"9\"]]"
+ },
+ {
+  "id": "x4x_bom_b7_2",
+  "batch": "x4x-bom",
+  "expr": "Xml.Tables(\"#(feff)<zq7><w>7</w></zq7>\" & \"\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ }
+]
