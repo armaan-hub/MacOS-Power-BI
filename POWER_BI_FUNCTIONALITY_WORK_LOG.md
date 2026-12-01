@@ -3270,3 +3270,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 
 
 2026-12-01 night: the last wording of Change type on large tables is merged (P2): one-value sentence, regional hint only where it fits, one consistent refusal for Replace, Trim and Clean on a converted column, and a tooltip for a long status line. Full gate 50,024 passed; all 575 measures equal to Power BI; 831,798 saved answers replayed with no difference. Team-Thinker also measured how Power BI sorts empty cells: first when ascending, last when descending, for every type. The sort slice that makes the step engine and the store do the same is next.
+
+2026-12-01 night: Sort Rows now orders empty cells like Power BI: first when ascending, last when descending, on small tables and on large tables, with the proof tool and a frozen set of 28 Power BI sort answers (and a multi-key test) locking it. Full gate 50,078 passed; all 575 measures equal to Power BI; 831,798 saved answers replayed with no difference. Known differences that stay (ties from 17 rows, numeric-looking text, error cells, the pivot order) are listed in the plan.
