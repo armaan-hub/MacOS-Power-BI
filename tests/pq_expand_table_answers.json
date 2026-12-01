@@ -1,0 +1,532 @@
+[
+ {
+  "id": "t95x_b1_c01",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:1,number:1,number:2],list:[number:1,number:3,number:4],list:[number:2,number:5,number:6]]"
+ },
+ {
+  "id": "t95x_b1_c02",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"}, {\"X\",\"Y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"X\":\"any\",\"Y\":\"any\"];rows=[list:[number:1,number:1,number:2],list:[number:1,number:3,number:4],list:[number:2,number:5,number:6]]"
+ },
+ {
+  "id": "t95x_b1_c03",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T, \"t\", {\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"y\":\"any\"];rows=[list:[number:1,number:2],list:[number:1,number:4],list:[number:2,number:6]]"
+ },
+ {
+  "id": "t95x_b1_c04",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T, \"t\", {\"y\",\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"y\":\"any\",\"x\":\"any\"];rows=[list:[number:1,number:2,number:1],list:[number:1,number:4,number:3],list:[number:2,number:6,number:5]]"
+ },
+ {
+  "id": "t95x_b1_c05",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"}, {\"t.x\",\"t.y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"t.x\":\"any\",\"t.y\":\"any\"];rows=[list:[number:1,number:1,number:2],list:[number:1,number:3,number:4],list:[number:2,number:5,number:6]]"
+ },
+ {
+  "id": "t95x_b1_c06",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}, {\"k\"})",
+  "answer": "ERR:Expression.Error: The field 'k' already exists in the record."
+ },
+ {
+  "id": "t95x_b1_c07",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"}, {\"n\",\"n\"})",
+  "answer": "ERR:Expression.Error: The field 'n' already exists in the record."
+ },
+ {
+  "id": "t95x_b1_c08",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"z\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"z\":\"any\"];rows=[list:[number:1,number:1,null],list:[number:1,number:3,null],list:[number:2,number:5,null]]"
+ },
+ {
+  "id": "t95x_b1_c09",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})},{2,#table({\"x\"},{{5}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:1,number:1,number:2],list:[number:2,number:5,null]]"
+ },
+ {
+  "id": "t95x_b1_c10",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{1}})},{2,#table({\"y\"},{{5}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:1,number:1,null],list:[number:2,null,number:5]]"
+ },
+ {
+  "id": "t95x_b1_c11",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})},{2,#table({\"x\",\"y\"},{})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:1,number:1,number:2],list:[number:2,null,null]]"
+ },
+ {
+  "id": "t95x_b1_c12",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})},{2,#table({},{})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:1,number:1,number:2],list:[number:2,null,null]]"
+ },
+ {
+  "id": "t95x_b1_c13",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})},{2,null}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:1,number:1,number:2],list:[number:2,null,null]]"
+ },
+ {
+  "id": "t95x_b1_c19",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T, \"zz\", {\"x\"})",
+  "answer": "ERR:Expression.Error: The column 'zz' of the table wasn't found."
+ },
+ {
+  "id": "t95x_b1_c20",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"u\"},{{1,#table({\"v\"},{{10},{11}})},{2,#table({\"v\"},{{12}})}})}}) in Table.ExpandTableColumn(Table.ExpandTableColumn(T,\"t\",{\"x\",\"u\"}),\"u\",{\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"v\":\"any\"];rows=[list:[number:1,number:1,number:10],list:[number:1,number:1,number:11],list:[number:1,number:2,number:12]]"
+ },
+ {
+  "id": "t95x_b1_c21",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{1},{2},{3}})},{2,#table({\"x\"},{{4},{5}})},{3,#table({\"x\"},{})},{4,#table({\"x\"},{{6}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:1,number:1],list:[number:1,number:2],list:[number:1,number:3],list:[number:2,number:4],list:[number:2,number:5],list:[number:3,null],list:[number:4,number:6]]"
+ },
+ {
+  "id": "t95x_b1_c22",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{})},{2,#table({\"x\"},{})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:1,null],list:[number:2,null]]"
+ },
+ {
+  "id": "t95x_b1_c23",
+  "expr": "let T=#table(type table [k=number,t=table [x=number]], {}) in Table.ExpandTableColumn(T, \"t\", {\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"number\",\"x\":\"number\"];rows=[]"
+ },
+ {
+  "id": "t95x_b1_c24",
+  "expr": "let T=#table(type table [k=number,t=table [x=number,y=text]], {{1,#table(type table [x=number,y=text],{{1,\"a\"}})}}) in Table.SelectColumns(Table.Schema(Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"})),{\"Name\",\"Kind\",\"TypeName\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"Kind\":\"text\",\"TypeName\":\"text\"];rows=[list:[text:\"k\",text:\"number\",text:\"Number.Type\"],list:[text:\"x\",text:\"number\",text:\"Number.Type\"],list:[text:\"y\",text:\"text\",text:\"Text.Type\"]]"
+ },
+ {
+  "id": "t95x_b1_c24b",
+  "expr": "let T=#table(type table [k=number,t=table [x=number,y=text]], {{1,#table(type table [x=number,y=text],{{1,\"a\"}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"number\",\"x\":\"number\",\"y\":\"text\"];rows=[list:[number:1,number:1,text:\"a\"]]"
+ },
+ {
+  "id": "t95x_b1_c25",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.SelectColumns(Table.Schema(Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"})),{\"Name\",\"Kind\",\"TypeName\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"Kind\":\"text\",\"TypeName\":\"text\"];rows=[list:[text:\"k\",text:\"any\",text:\"Any.Type\"],list:[text:\"x\",text:\"any\",text:\"Any.Type\"],list:[text:\"y\",text:\"any\",text:\"Any.Type\"]]"
+ },
+ {
+  "id": "t95x_b1_c26",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T,\"t\",{})",
+  "answer": "V:table:cols=[\"k\":\"any\"];rows=[list:[number:1],list:[number:1],list:[number:2]]"
+ },
+ {
+  "id": "t95x_b1_c27a",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"}, {\"a\"})",
+  "answer": "ERR:Expression.Error: We expected newColumnNames to have the same number of items as columnNames."
+ },
+ {
+  "id": "t95x_b1_c27b",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}, {\"a\",\"b\"})",
+  "answer": "ERR:Expression.Error: We expected newColumnNames to have the same number of items as columnNames."
+ },
+ {
+  "id": "t95x_b1_c28",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T,\"t\",\"x\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type List."
+ },
+ {
+  "id": "t95x_b1_c29",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T,\"t\",null)",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+ },
+ {
+  "id": "t95x_b1_c30",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}, {\"t\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"t\":\"any\"];rows=[list:[number:1,number:1],list:[number:1,number:3],list:[number:2,number:5]]"
+ },
+ {
+  "id": "t95x_b1_c31",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T, \"t\", {\"X\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"X\":\"any\"];rows=[list:[number:1,null],list:[number:1,null],list:[number:2,null]]"
+ },
+ {
+  "id": "t95x_b1_c32",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(Table.ExpandTableColumn(T,\"t\",{\"x\"}),\"t\",{\"y\"})",
+  "answer": "ERR:Expression.Error: The column 't' of the table wasn't found."
+ },
+ {
+  "id": "t95x_b1_c33",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"y\",\"x\"},{{2,1}})},{2,#table({\"x\",\"y\"},{{3,4}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:1,number:1,number:2],list:[number:2,number:3,number:4]]"
+ },
+ {
+  "id": "t95x_b1_c34",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\",\"z\"},{{1,2,3}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:1,number:1]]"
+ },
+ {
+  "id": "t95x_b1_c35",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"},{\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:1,number:1,number:2],list:[number:1,number:3,number:4],list:[number:2,number:5,number:6]]"
+ },
+ {
+  "id": "t95x_b1_c36",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"},null)",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:1,number:1,number:2],list:[number:1,number:3,number:4],list:[number:2,number:5,number:6]]"
+ },
+ {
+  "id": "t95x_b1_c37",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\",\"x\"})",
+  "answer": "ERR:Expression.Error: The field 'x' already exists in the record."
+ },
+ {
+  "id": "t95x_b1_c38",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\",1})",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+ },
+ {
+  "id": "t95x_b1_c39",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T,\"t\",{\"y\"},{\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:1,number:2],list:[number:1,number:4],list:[number:2,number:6]]"
+ },
+ {
+  "id": "t95x_b1_c40",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T,{\"t\"},{\"x\"})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Text."
+ },
+ {
+  "id": "t95x_b1_c41",
+  "expr": "let T=Table.FromColumns({{1,2},{#table({\"x\"},{{1}}),#table({\"x\"},{{2}})}},{\"k\",\"t\"}) in Table.ExpandTableColumn(T, \"t\", {\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:1,number:1],list:[number:2,number:2]]"
+ },
+ {
+  "id": "t95x_b1_c42",
+  "expr": "let T=Table.FromRecords({[k=1,t=#table({\"x\"},{{1}})],[k=2,t=#table({\"x\"},{{2},{3}})]}) in Table.ExpandTableColumn(T, \"t\", {\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:1,number:1],list:[number:2,number:2],list:[number:2,number:3]]"
+ },
+ {
+  "id": "t95x_b1_c43",
+  "expr": "let T=Table.AddColumn(#table({\"k\"},{{1},{2}}),\"t\",each #table({\"x\"},{{[k]*10},{[k]*10+1}})) in Table.ExpandTableColumn(T, \"t\", {\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:1,number:10],list:[number:1,number:11],list:[number:2,number:20],list:[number:2,number:21]]"
+ },
+ {
+  "id": "t95x_b1_c44",
+  "expr": "let T=Table.AddColumn(#table({\"k\"},{{1},{2}}),\"t\",each #table({\"x\"},{{[k]*10},{[k]*10+1}})) in Table.RowCount(Table.ExpandTableColumn(T,\"t\",{\"x\"}))",
+  "answer": "V:number:4"
+ },
+ {
+  "id": "t95x_b1_c45",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ColumnNames(Table.ExpandTableColumn(T,\"t\",{\"y\",\"x\"},{\"b\",\"a\"}))",
+  "answer": "V:list:[text:\"k\",text:\"b\",text:\"a\"]"
+ },
+ {
+  "id": "t95x_b1_c46",
+  "expr": "let T=#table({\"t\",\"k\"},{{#table({\"x\"},{{1}}),1}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"})",
+  "answer": "V:table:cols=[\"x\":\"any\",\"k\":\"any\"];rows=[list:[number:1,number:1]]"
+ },
+ {
+  "id": "t95x_b1_c47",
+  "expr": "let T=#table({\"t\"},{{#table({\"x\"},{{1}})}}) in Table.ExpandTableColumn(T, \"t\", {\"x\"}, {\"x2\"})",
+  "answer": "V:table:cols=[\"x2\":\"any\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "t95x_b1_c48",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2},{3,4}})},{2,#table({\"x\",\"y\"},{{5,6}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"},{\"y\",\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"y\":\"any\",\"x\":\"any\"];rows=[list:[number:1,number:1,number:2],list:[number:1,number:3,number:4],list:[number:2,number:5,number:6]]"
+ },
+ {
+  "id": "t95x_b1_c50",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{1}})},{1,#table({\"x\"},{{1}})}}) in Table.RowCount(Table.ExpandTableColumn(T,\"t\",{\"x\"}))",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "t95x_b2_d01",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})},{2,\"txt\"}}) in Table.RowCount(Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"}))",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"txt\" to type Table."
+ },
+ {
+  "id": "t95x_b2_d02",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})},{2,\"txt\"}}) in Table.ColumnNames(Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"}))",
+  "answer": "V:list:[text:\"k\",text:\"x\",text:\"y\"]"
+ },
+ {
+  "id": "t95x_b2_d03",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})},{2,\"txt\"}}) in Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"}){0}",
+  "answer": "V:record:[\"k\"=number:1,\"x\"=number:1,\"y\"=number:2]"
+ },
+ {
+  "id": "t95x_b2_d04",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})},{2,\"txt\"}}) in Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"}){1}[k]",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"txt\" to type Table."
+ },
+ {
+  "id": "t95x_b2_d05",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})},{2,\"txt\"}}) in Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"}){1}[x]",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"txt\" to type Table."
+ },
+ {
+  "id": "t95x_b2_d06",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})},{2,\"txt\"}}) in Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"}){1}",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"txt\" to type Table."
+ },
+ {
+  "id": "t95x_b2_d10",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\",\"y\"},{{1,2}})},{2,\"txt\"}}) in Table.SelectRows(Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"}), each [k]=1)",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\",\"y\":\"any\"];rows=[list:[number:1,number:1,number:2]]"
+ },
+ {
+  "id": "t95x_b2_d12",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,5}}) in Table.RowCount(Table.ExpandTableColumn(T,\"t\",{\"x\"}))",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Table."
+ },
+ {
+  "id": "t95x_b2_d13",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,5}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"}){0}[x]",
+  "answer": "ERR:Expression.Error: We cannot convert the value 5 to type Table."
+ },
+ {
+  "id": "t95x_b2_d14",
+  "expr": "let T=#table({\"k\"},{{1}}) in Table.RowCount(Table.ExpandTableColumn(T,\"k\",{\"x\"}))",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Table."
+ },
+ {
+  "id": "t95x_b2_d15",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{error \"e\"}})}}) in Table.RowCount(Table.ExpandTableColumn(T,\"t\",{\"x\"}))",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t95x_b2_d16",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{error \"e\"}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"}){0}[k]",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "t95x_b2_d17",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{error \"e\"}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"}){0}[x]",
+  "answer": "ERR:Expression.Error: e"
+ },
+ {
+  "id": "t95x_b2_d18",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{1}})},{2,null}}) in Table.ColumnNames(Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"}))",
+  "answer": "V:list:[text:\"k\",text:\"x\",text:\"y\"]"
+ },
+ {
+  "id": "t95x_b2_d19",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{1}})},{2,null}}) in Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"}){1}",
+  "answer": "V:record:[\"k\"=number:2,\"x\"=null,\"y\"=null]"
+ },
+ {
+  "id": "t95x_b2_e01",
+  "expr": "let T=#table(type table [k=number, t=table [x=number, y=text]], {{1,#table(type table [x=number,y=text],{{1,\"a\"}})},{2,#table(type table [x=number,y=text],{{2,\"b\"},{3,\"c\"}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"})",
+  "answer": "V:table:cols=[\"k\":\"number\",\"x\":\"number\",\"y\":\"text\"];rows=[list:[number:1,number:1,text:\"a\"],list:[number:2,number:2,text:\"b\"],list:[number:2,number:3,text:\"c\"]]"
+ },
+ {
+  "id": "t95x_b2_e02",
+  "expr": "let T=#table(type table [k=number, t=table [x=number, y=text]], {{1,#table(type table [x=number,y=text],{{1,\"a\"}})},{2,#table(type table [x=number,y=text],{{2,\"b\"},{3,\"c\"}})}}) in Table.ExpandTableColumn(T,\"t\",{\"y\"},{\"yy\"})",
+  "answer": "V:table:cols=[\"k\":\"number\",\"yy\":\"text\"];rows=[list:[number:1,text:\"a\"],list:[number:2,text:\"b\"],list:[number:2,text:\"c\"]]"
+ },
+ {
+  "id": "t95x_b2_e03",
+  "expr": "let T=#table(type table [k=number, t=table [x=number, y=text]], {{1,#table(type table [x=number,y=text],{{1,\"a\"}})},{2,#table(type table [x=number,y=text],{{2,\"b\"},{3,\"c\"}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\",\"zz\"})",
+  "answer": "V:table:cols=[\"k\":\"number\",\"x\":\"number\",\"zz\":\"any\"];rows=[list:[number:1,number:1,null],list:[number:2,number:2,null],list:[number:2,number:3,null]]"
+ },
+ {
+  "id": "t95x_b2_e04",
+  "expr": "let T=#table(type table [k=number, t=table [x=number, y=text]], {{1,#table(type table [x=number,y=text],{{1,\"a\"}})},{2,#table(type table [x=number,y=text],{{2,\"b\"},{3,\"c\"}})}}) in Table.ExpandTableColumn(Table.TransformColumnTypes(T,{{\"k\",type text}}),\"t\",{\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"text\",\"x\":\"number\"];rows=[list:[text:\"1\",number:1],list:[text:\"2\",number:2],list:[text:\"2\",number:3]]"
+ },
+ {
+  "id": "t95x_b2_e05",
+  "expr": "let T=#table(type table [k=number, t=table], {{1,#table({\"x\"},{{1}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"number\",\"x\":\"any\"];rows=[list:[number:1,number:1]]"
+ },
+ {
+  "id": "t95x_b2_e06",
+  "expr": "let T=#table(type table [k=number, t=nullable table [x=number]], {{1,#table({\"x\"},{{1}})},{2,null}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"number\",\"x\":\"number\"];rows=[list:[number:1,number:1],list:[number:2,null]]"
+ },
+ {
+  "id": "t95x_b2_e07",
+  "expr": "let T=#table(type table [k=number, t=any], {{1,#table({\"x\"},{{1}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"number\",\"x\":\"any\"];rows=[list:[number:1,number:1]]"
+ },
+ {
+  "id": "t95x_b2_e08",
+  "expr": "let T=#table(type table [k=number, t=table [x=number]], {{1,#table({\"x\"},{{\"s\"}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"number\",\"x\":\"number\"];rows=[list:[number:1,text:\"s\"]]"
+ },
+ {
+  "id": "t95x_b2_e09",
+  "expr": "let T=#table(type table [k=number, t=table [x=number]], {{1,#table({\"x\"},{{1}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"},{\"k\"})",
+  "answer": "ERR:Expression.Error: The field 'k' already exists in the record."
+ },
+ {
+  "id": "t95x_b2_e10",
+  "expr": "let T=#table(type table [k=number, t=table [x=number, y=text]], {{1,#table(type table [x=number,y=text],{{1,\"a\"}})},{2,#table(type table [x=number,y=text],{{2,\"b\"},{3,\"c\"}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"}){0}",
+  "answer": "V:record:[\"k\"=number:1,\"x\"=number:1]"
+ },
+ {
+  "id": "t95x_b2_e11",
+  "expr": "let T=#table(type table [k=number, t=table [x=number, y=text]], {{1,#table(type table [x=number,y=text],{{1,\"a\"}})},{2,#table(type table [x=number,y=text],{{2,\"b\"},{3,\"c\"}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"})[x]",
+  "answer": "V:list:[number:1,number:2,number:3]"
+ },
+ {
+  "id": "t95x_b2_e12",
+  "expr": "let T=#table(type table [k=number, t=table [x=number, y=text]], {{1,#table(type table [x=number,y=text],{{1,\"a\"}})},{2,#table(type table [x=number,y=text],{{2,\"b\"},{3,\"c\"}})}}) in Table.RowCount(Table.ExpandTableColumn(T,\"t\",{\"x\",\"y\"}))",
+  "answer": "V:number:3"
+ },
+ {
+  "id": "t95x_b2_f01",
+  "expr": "Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i><a>1</a><b>2</b></i><j><a>3</a></j></r>\")),\"Table\",{\"a\",\"b\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"a\":\"any\",\"b\":\"any\"];rows=[list:[text:\"i\",text:\"1\",text:\"2\"],list:[text:\"j\",text:\"3\",null]]"
+ },
+ {
+  "id": "t95x_b2_f02",
+  "expr": "Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i><a>1</a><b>2</b></i><j><a>3</a></j></r>\")),\"Table\",{\"a\",\"b\"},{\"A\",\"B\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"i\",text:\"1\",text:\"2\"],list:[text:\"j\",text:\"3\",null]]"
+ },
+ {
+  "id": "t95x_b2_f03",
+  "expr": "Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i><a>1</a><b>2</b></i><j><a>3</a></j></r>\")),\"Table\",{\"a\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"a\":\"any\"];rows=[list:[text:\"i\",text:\"1\"],list:[text:\"j\",text:\"3\"]]"
+ },
+ {
+  "id": "t95x_b2_f04",
+  "expr": "Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i><a>1</a><b>2</b></i><j><a>3</a></j></r>\")),\"Table\",{\"Name\",\"Table\"})",
+  "answer": "ERR:Expression.Error: The field 'Name' already exists in the record."
+ },
+ {
+  "id": "t95x_b2_f05",
+  "expr": "Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i a=\"\"1\"\"><x>1</x></i><i a=\"\"2\"\"><x>2</x></i><j a=\"\"3\"\"><x>3</x><y>t</y></j></r>\")),\"Table\",{\"x\",\"Attribute:a\",\"y\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"x\":\"any\",\"Attribute:a\":\"any\",\"y\":\"any\"];rows=[list:[text:\"i\",text:\"1\",text:\"1\",null],list:[text:\"i\",text:\"2\",text:\"2\",null],list:[text:\"j\",text:\"3\",text:\"3\",text:\"t\"]]"
+ },
+ {
+  "id": "t95x_b2_f06",
+  "expr": "Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i a=\"\"1\"\"><x>1</x></i><i a=\"\"2\"\"><x>2</x></i><j a=\"\"3\"\"><x>3</x><y>t</y></j></r>\")),\"Table\",{\"Attribute:a\"},{\"A\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"A\":\"any\"];rows=[list:[text:\"i\",text:\"1\"],list:[text:\"i\",text:\"2\"],list:[text:\"j\",text:\"3\"]]"
+ },
+ {
+  "id": "t95x_b2_f07",
+  "expr": "Table.SelectColumns(Table.Schema(Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i a=\"\"1\"\"><x>1</x></i><i a=\"\"2\"\"><x>2</x></i><j a=\"\"3\"\"><x>3</x><y>t</y></j></r>\")),\"Table\",{\"x\",\"Attribute:a\",\"y\"})),{\"Name\",\"Kind\",\"TypeName\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"Kind\":\"text\",\"TypeName\":\"text\"];rows=[list:[text:\"Name\",text:\"text\",text:\"Text.Type\"],list:[text:\"x\",text:\"any\",text:\"Any.Type\"],list:[text:\"Attribute:a\",text:\"any\",text:\"Any.Type\"],list:[text:\"y\",text:\"any\",text:\"Any.Type\"]]"
+ },
+ {
+  "id": "t95x_b2_f09",
+  "expr": "Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i><a>1</a><b><c>1</c></b></i><i><a>2</a><b>t</b></i></r>\")){0}[Table],\"b\",{\"c\"})",
+  "answer": "V:table:cols=[\"a\":\"text\",\"c\":\"any\"];rows=[list:[text:\"1\",text:\"1\"],list:[text:\"2\",null]]"
+ },
+ {
+  "id": "t95x_b2_f10",
+  "expr": "Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i><a>1</a><b><c>1</c></b></i><i><a>2</a><b>t</b></i></r>\")){0}[Table],\"b\",{\"c\",\"Element:Text\"})",
+  "answer": "V:table:cols=[\"a\":\"text\",\"c\":\"any\",\"Element:Text\":\"any\"];rows=[list:[text:\"1\",text:\"1\",null],list:[text:\"2\",null,text:\"t\"]]"
+ },
+ {
+  "id": "t95x_b2_f11",
+  "expr": "Table.RowCount(Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i><a>1</a><b><c>1</c></b></i><i><a>2</a><b>t</b></i></r>\")){0}[Table],\"b\",{\"c\"}))",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "t95x_b2_f13",
+  "expr": "Table.ExpandTableColumn(Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><a><b><c>1</c></b></a></r>\")),\"Table\",{\"Name\",\"Table\"}),\"Table\",{\"Name\",\"Table\"})",
+  "answer": "ERR:Expression.Error: The field 'Name' already exists in the record."
+ },
+ {
+  "id": "t95x_b2_f15",
+  "expr": "Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i><j><v>1</v></j><j><v>2</v></j></i><i><j><v>3</v></j></i></r>\")){0}[Table],\"j\",{\"v\"})",
+  "answer": "V:table:cols=[\"v\":\"any\"];rows=[list:[text:\"1\"],list:[text:\"2\"],list:[text:\"3\"]]"
+ },
+ {
+  "id": "t95x_b2_f16",
+  "expr": "Table.ExpandTableColumn(Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i><j><v>1</v></j><j><v>2</v></j></i><i><j><v>3</v></j></i></r>\")),\"Table\",{\"j\"}),\"j\",{\"v\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"v\":\"any\"];rows=[list:[text:\"i\",text:\"1\"],list:[text:\"i\",text:\"2\"],list:[text:\"i\",text:\"3\"]]"
+ },
+ {
+  "id": "t95x_b2_f17",
+  "expr": "Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i><a>1</a><b>2</b></i><j><a>3</a></j></r>\")),\"Table\",{\"a\",\"b\"}){[Name=\"j\"]}",
+  "answer": "V:record:[\"Name\"=text:\"j\",\"a\"=text:\"3\",\"b\"=null]"
+ },
+ {
+  "id": "t95x_b2_f18",
+  "expr": "Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i>1</i><i>2</i><j><k>x</k></j></r>\")),\"Table\",{\"Element:Text\",\"k\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"Element:Text\":\"any\",\"k\":\"any\"];rows=[list:[text:\"i\",text:\"1\",null],list:[text:\"i\",text:\"2\",null],list:[text:\"j\",null,text:\"x\"]]"
+ },
+ {
+  "id": "t95x_b2_f20",
+  "expr": "Table.ExpandTableColumn(Table.SelectRows(Xml.Tables(Text.ToBinary(\"<r><i><a>1</a><b>2</b></i><j><a>3</a></j></r>\")), each [Name]=\"i\"),\"Table\",{\"a\",\"b\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"a\":\"any\",\"b\":\"any\"];rows=[list:[text:\"i\",text:\"1\",text:\"2\"]]"
+ },
+ {
+  "id": "t95x_s1_g01",
+  "expr": "let T=#table({\"k\",\"t\"},{{1,#table(type table [x=number],{{1}})}}) in Table.ExpandTableColumn(T,\"t\",{\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:1,number:1]]"
+ },
+ {
+  "id": "t95x_s1_g02",
+  "expr": "let T=#table({\"k\"},{{1}}) in Table.ExpandTableColumn(Table.AddColumn(T,\"t\",each #table(type table [x=number],{{1}}), type table [x=number]),\"t\",{\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"number\"];rows=[list:[number:1,number:1]]"
+ },
+ {
+  "id": "t95x_s1_g03",
+  "expr": "let T=#table({\"k\"},{{1}}) in Table.ExpandTableColumn(Table.AddColumn(T,\"t\",each #table(type table [x=number],{{1}})),\"t\",{\"x\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"x\":\"any\"];rows=[list:[number:1,number:1]]"
+ },
+ {
+  "id": "t95x_s1_g04",
+  "expr": "let T=#table({\"k\",\"b\"},{{1,\"x\"},{2,\"x\"}}) in Table.ExpandTableColumn(Table.Group(T,{\"b\"},{{\"all\",each _,type table [k=number,b=text]}}),\"all\",{\"k\"})",
+  "answer": "V:table:cols=[\"b\":\"any\",\"k\":\"number\"];rows=[list:[text:\"x\",number:1],list:[text:\"x\",number:2]]"
+ },
+ {
+  "id": "t95x_s1_g05",
+  "expr": "let T=#table({\"k\",\"b\"},{{1,\"x\"},{2,\"x\"}}) in Table.ExpandTableColumn(Table.Group(T,{\"b\"},{{\"all\",each _,type table}}),\"all\",{\"k\"})",
+  "answer": "V:table:cols=[\"b\":\"any\",\"k\":\"any\"];rows=[list:[text:\"x\",number:1],list:[text:\"x\",number:2]]"
+ },
+ {
+  "id": "t95x_s1_g06",
+  "expr": "let T=#table({\"k\",\"b\"},{{1,\"x\"},{2,\"x\"}}) in Table.ExpandTableColumn(Table.Group(T,{\"b\"},{{\"all\",each _}}),\"all\",{\"k\"})",
+  "answer": "V:table:cols=[\"b\":\"any\",\"k\":\"any\"];rows=[list:[text:\"x\",number:1],list:[text:\"x\",number:2]]"
+ },
+ {
+  "id": "t95x_s1_g07",
+  "expr": "let T=#table(type table [k=number,b=text],{{1,\"x\"},{2,\"x\"}}) in Table.ExpandTableColumn(Table.Group(T,{\"b\"},{{\"all\",each _}}),\"all\",{\"k\"})",
+  "answer": "V:table:cols=[\"b\":\"text\",\"k\":\"any\"];rows=[list:[text:\"x\",number:1],list:[text:\"x\",number:2]]"
+ },
+ {
+  "id": "t95x_s1_g08",
+  "expr": "let T=#table(type table [k=number],{{1},{2}}) in Table.ExpandTableColumn(Table.NestedJoin(T,\"k\",T,\"k\",\"j\",JoinKind.LeftOuter),\"j\",{\"k\"},{\"k2\"})",
+  "answer": "V:table:cols=[\"k\":\"number\",\"k2\":\"number\"];rows=[list:[number:1,number:1],list:[number:2,number:2]]"
+ },
+ {
+  "id": "t95x_s1_g09",
+  "expr": "let T=#table({\"k\"},{{1},{2}}) in Table.ExpandTableColumn(Table.NestedJoin(T,\"k\",T,\"k\",\"j\",JoinKind.LeftOuter),\"j\",{\"k\"},{\"k2\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"k2\":\"any\"];rows=[list:[number:1,number:1],list:[number:2,number:2]]"
+ },
+ {
+  "id": "t95x_s1_g10",
+  "expr": "let T=#table({\"k\"},{{1},{2}}) in Table.ExpandTableColumn(Table.NestedJoin(T,\"k\",Table.FirstN(T,1),\"k\",\"j\",JoinKind.LeftOuter),\"j\",{\"k\"},{\"k2\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"k2\":\"any\"];rows=[list:[number:1,number:1],list:[number:2,null]]"
+ },
+ {
+  "id": "t95x_s1_g11",
+  "expr": "let T=#table(type table [k=number],{{1},{2}}) in Table.ExpandTableColumn(Table.NestedJoin(T,\"k\",Table.FirstN(T,1),\"k\",\"j\",JoinKind.LeftOuter),\"j\",{\"k\"},{\"k2\"})",
+  "answer": "V:table:cols=[\"k\":\"number\",\"k2\":\"number\"];rows=[list:[number:1,number:1],list:[number:2,null]]"
+ },
+ {
+  "id": "t95x_s1_g12",
+  "expr": "let T=#table(type table [k=number],{{1},{2}}) in Table.ExpandTableColumn(Table.NestedJoin(T,\"k\",Table.FirstN(T,1),\"k\",\"j\",JoinKind.LeftOuter),\"j\",{\"zz\"})",
+  "answer": "V:table:cols=[\"k\":\"number\",\"zz\":\"null\"];rows=[list:[number:1,null],list:[number:2,null]]"
+ },
+ {
+  "id": "t95x_s1_s05",
+  "expr": "Table.ExpandTableColumn(Table.NestedJoin(#table({\"k\"},{{1},{2}}),\"k\",#table({\"k\",\"v\"},{{1,\"a\"},{1,\"b\"}}),\"k\",\"j\",JoinKind.LeftOuter),\"j\",{\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"v\":\"any\"];rows=[list:[number:1,text:\"a\"],list:[number:1,text:\"b\"],list:[number:2,null]]"
+ },
+ {
+  "id": "t95x_s1_s21",
+  "expr": "Table.ExpandTableColumn(Table.AddColumn(Xml.Tables(Text.ToBinary(\"<r><i><a>1</a></i><i><a>2</a></i><j><a>3</a></j></r>\")),\"t2\",each [Table]),\"t2\",{\"a\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"Table\":\"table\",\"a\":\"any\"];rows=[list:[text:\"i\",table:cols=[\"a\":\"text\"];rows=[list:[text:\"1\"],list:[text:\"2\"]],text:\"1\"],list:[text:\"i\",table:cols=[\"a\":\"text\"];rows=[list:[text:\"1\"],list:[text:\"2\"]],text:\"2\"],list:[text:\"j\",table:cols=[\"a\":\"text\"];rows=[list:[text:\"3\"]],text:\"3\"]]"
+ },
+ {
+  "id": "t95x_s1_s31",
+  "expr": "Table.Pivot(Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i><a>1</a></i><i><a>2</a></i><j><a>3</a></j></r>\")),\"Table\",{\"a\"}),{\"1\",\"2\",\"3\"},\"a\",\"a\")",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"1\":\"any\",\"2\":\"any\",\"3\":\"any\"];rows=[list:[text:\"i\",text:\"i\",text:\"i\",null],list:[text:\"j\",null,null,text:\"j\"]]"
+ },
+ {
+  "id": "t95x_s1_s38",
+  "expr": "Table.Unpivot(Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i><a>1</a></i><i><a>2</a></i><j><a>3</a></j></r>\")),\"Table\",{\"a\"}),{\"a\"},\"attr\",\"val\")",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"attr\":\"text\",\"val\":\"any\"];rows=[list:[text:\"i\",text:\"a\",text:\"1\"],list:[text:\"i\",text:\"a\",text:\"2\"],list:[text:\"j\",text:\"a\",text:\"3\"]]"
+ },
+ {
+  "id": "x2x_t3_u01",
+  "expr": "Table.ExpandTableColumn(Xml.Tables(Text.ToBinary(\"<r><i a=\"\"1\"\"><x>1</x></i><i a=\"\"2\"\"><x>2</x></i></r>\")), \"Table\", {\"x\",\"Attribute:a\"})",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"x\":\"any\",\"Attribute:a\":\"any\"];rows=[list:[text:\"i\",text:\"1\",text:\"1\"],list:[text:\"i\",text:\"2\",text:\"2\"]]"
+ }
+]

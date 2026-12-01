@@ -1,0 +1,74 @@
+[
+ {
+  "id": "x4x_ws_b2_36",
+  "batch": "x4x-ws",
+  "expr": "Xml.Tables(\"#(feff)  <r/>\")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_ws_b4_53",
+  "batch": "x4x-ws",
+  "expr": "Xml.Tables(\"#(feff)<r/> \")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_ws_b4_54",
+  "batch": "x4x-ws",
+  "expr": "Xml.Tables(\"#(feff)<r/>  \")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_ws_b4_55",
+  "batch": "x4x-ws",
+  "expr": "Xml.Tables(\"#(feff)<r/>   \")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_ws_b4_56",
+  "batch": "x4x-ws",
+  "expr": "Xml.Tables(\"#(feff)<r/>    \")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_ws_b4_57",
+  "batch": "x4x-ws",
+  "expr": "Xml.Tables(\"#(feff)<r/>     \")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_ws_b4_58",
+  "batch": "x4x-ws",
+  "expr": "Xml.Tables(\"#(feff)<r/>      \")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_ws_b4_59",
+  "batch": "x4x-ws",
+  "expr": "Xml.Tables(\"#(feff)<r/>       \")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_ws_b4_60",
+  "batch": "x4x-ws",
+  "expr": "Xml.Tables(\"#(feff)<r/>        \")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_ws_b4_61",
+  "batch": "x4x-ws",
+  "expr": "Xml.Tables(\"#(feff)<r/>         \")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_ws_b4_62",
+  "batch": "x4x-ws",
+  "expr": "Xml.Tables(\"#(feff)<r/>          \")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "x4x_ws_b4_63",
+  "batch": "x4x-ws",
+  "expr": "Xml.Tables(\"#(feff)<r/>           \")",
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ }
+]

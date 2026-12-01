@@ -1331,35 +1331,53 @@ def _expand_record_column(table: MValue, column: MValue, fields: MValue, new_nam
     return V.Table(tuple(columns), tuple(rows))
 
 
+def _list_of_text(value: MValue) -> list:
+    """The columnNames argument of Table.ExpandTableColumn: a list of text (a bare text is refused)."""
+    if not isinstance(value, V.List):
+        raise V.convert_error(value, V.TypeValue("list"))
+    return _names(value)
+
+
+def _expand_count_mismatch() -> MError:
+    msg = "We expected newColumnNames to have the same number of items as columnNames."
+    return MError("Expression.Error", msg, fmt=msg)
+
+
 def _expand_table_column(table: MValue, column: MValue, names_arg: MValue, new_arg: MValue) -> MValue:
     t = _table(table)
     names = _names_of(t)
     i = _index(t, _text(column))
-    field_names = _names(names_arg)
-    _no_repeat(field_names)
-    out_names = field_names if isinstance(new_arg, V.Null) else _names(new_arg)
+    field_names = _list_of_text(names_arg)
+    out_names = field_names if isinstance(new_arg, V.Null) else _list_of_text(new_arg)
     if len(out_names) != len(field_names):
-        raise _unsupported("expansion with a different number of new names")
+        raise _expand_count_mismatch()
+    for group in (field_names, out_names):
+        for k, name in enumerate(group):
+            if name in group[:k]:
+                raise _exists(name)
     rest = [name for j, name in enumerate(names) if j != i]
-    _unique_or_refuse(rest + out_names)
+    for name in out_names:
+        if name in rest:
+            raise _exists(name)
+    count = len(field_names)
     columns = tuple(t.columns[:i]) + tuple((name, "any") for name in out_names) + tuple(t.columns[i + 1:])
     rows = []
     for row in t.rows:
         cell = V.force(row[i])
+        before, after = tuple(row[:i]), tuple(row[i + 1:])
+        if isinstance(cell, V.Null):
+            rows.append(before + (V.Null(),) * count + after)
+            continue
         if not isinstance(cell, V.Table):
             raise V.convert_error(cell, V.TypeValue("table"))
-        for name in field_names:
-            if name not in _names_of(cell):
-                raise _unsupported("expansion of a missing nested column")
-        picks = [_index(cell, name) for name in field_names]
-        for k in picks:
-            if cell.columns[k][1] != "any":
-                raise _unsupported("expansion of a typed nested column")
+        cell_names = _names_of(cell)
+        picks = [cell_names.index(name) if name in cell_names else None for name in field_names]
         if not cell.rows:
-            rows.append(tuple(row[:i]) + (V.Null(),) * len(field_names) + tuple(row[i + 1:]))
+            rows.append(before + (V.Null(),) * count + after)
             continue
         for nested in cell.rows:
-            rows.append(tuple(row[:i]) + tuple(nested[k] for k in picks) + tuple(row[i + 1:]))
+            values = tuple(nested[k] if k is not None else V.Null() for k in picks)
+            rows.append(before + values + after)
     return V.Table(columns, tuple(rows))
 
 
