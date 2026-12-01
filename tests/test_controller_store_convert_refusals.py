@@ -146,7 +146,7 @@ def test_a_column_with_one_unconvertible_cell_converts_it_to_null_with_the_statu
         assert controller.statusMessage == (
             f"Changed the type of 'junk' to {pq_plan.convert_type_label(type_name)}; "
             f"{lost} of 5 values could not be converted "
-            f"and are now empty (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet); 5 rows left."
+            f"and are now empty{_clause(type_name)}; 5 rows left."
         )
         kind, out = engine_text(rows, [_step("junk", type_name)], HEADERS_G)
         assert kind == "ok"
@@ -430,3 +430,10 @@ def test_a_text_column_asked_to_become_text_is_refused_but_a_text_column_may_bec
         ), controller.statusMessage
     finally:
         controller._close_project_store()
+
+
+def _clause(type_name: str) -> str:
+    """P2: the regional hint of the success note and the all-fail refusal (not for True/False)."""
+    if type_name in ("whole_number", "decimal_number", "date", "datetime"):
+        return " (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet)"
+    return ""

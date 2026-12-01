@@ -5326,11 +5326,17 @@ ApplicationWindow {
                 anchors.rightMargin: 12
                 spacing: 8
                 Text {
+                    id: statusLineText
+                    objectName: "statusLineText"
                     Layout.fillWidth: true
                     text: mainWindow.studioController.statusMessage
                     color: "#687782"
                     font.pixelSize: 9
                     elide: Text.ElideRight
+                    // P2: the full status text on hover when the narrow line elides it (no layout change)
+                    HoverHandler { id: statusLineHover }
+                    ToolTip.visible: statusLineHover.hovered && statusLineText.truncated
+                    ToolTip.text: mainWindow.studioController.statusMessage
                 }
                 Text { text: mainWindow.studioController.currentView + " view"; color: "#78858e"; font.pixelSize: 9 }
                 Rectangle { width: 1; Layout.fillHeight: true; color: "#d9dee2" }

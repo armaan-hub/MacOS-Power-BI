@@ -64,7 +64,7 @@ def test_the_refusal_text_names_the_command_as_the_menu_does(tmp_path: Path, kin
             assert controller.statusMessage == "Clean Text requires a text-typed column. Place it before a type conversion."
         else:
             assert controller.statusMessage == (
-                f"{command} on a number or date column is coming later. Column 'qty' is not a text column.")
+                f"{command} on a column that is not text is coming later. Column 'qty' is not a text column.")
     finally:
         finish(window, controller)
 

@@ -59,7 +59,7 @@ def test_a_column_where_nothing_converts_is_refused_before_anything_is_written(t
         assert convert(controller, sid, "w", type_name) is True  # the job starts; the facts refuse it inside the job
         wait_for_job(controller)
         assert controller.statusMessage == (
-            f"None of the 10 values in this column can be converted to {convert_type_label(type_name)}."
+            f"None of the 10 values in this column can be converted to {convert_type_label(type_name)}{_clause(type_name)}."
         )
         assert record(controller).get("derived") is None, "no step was written"
         assert store_cells(controller) == cells_before
@@ -74,7 +74,9 @@ def test_the_retry_on_another_column_works_after_the_refusal(tmp_path: Path) -> 
     try:
         assert convert(controller, sid, "w", "whole_number") is True
         wait_for_job(controller)
-        assert controller.statusMessage == "None of the 10 values in this column can be converted to Whole number."
+        assert controller.statusMessage == (
+            "None of the 10 values in this column can be converted to Whole number" + _clause("whole_number") + "."
+        )
         assert convert(controller, sid, "n", "whole_number") is True, controller.statusMessage
         assert controller.statusMessage == "Changed the type of 'n' to Whole number; 10 rows left."
     finally:
@@ -209,3 +211,10 @@ def _click(window: Window, name: str) -> None:
     center = item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint()
     QTest.mouseClick(window.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, center)
     window.process()
+
+
+def _clause(type_name: str) -> str:
+    """P2: the regional hint of the success note and the all-fail refusal (not for True/False)."""
+    if type_name in ("whole_number", "decimal_number", "date", "datetime"):
+        return " (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet)"
+    return ""

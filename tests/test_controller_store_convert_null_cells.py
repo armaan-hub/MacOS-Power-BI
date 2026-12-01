@@ -299,7 +299,7 @@ def test_a_blank_cell_with_an_error_cell_converts_the_error_cell_to_null_and_a_c
         assert convert(controller, sid, "v", type_name) is True, controller.statusMessage
         assert controller.statusMessage.startswith(
             f"Changed the type of 'v' to {convert_type_label(type_name)}; 1 of 5 values could not be converted and are "
-            f"now empty (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet); "
+            f"now empty{_clause(type_name)}; "
         ), controller.statusMessage
         assert _store_raw(controller) == _engine_raw_with_nulls(_rows(values), [_step("v", type_name)])
         assert record(controller)["derived"]["steps"] == [_step("v", type_name)]
@@ -375,3 +375,10 @@ def test_cancel_during_the_facts_count_of_a_null_column_stops_it_and_leaves_noth
         assert _store_raw(controller) == _engine_raw(_rows(_values(type_name)), [_step("v", type_name)])
     finally:
         controller._close_project_store()
+
+
+def _clause(type_name: str) -> str:
+    """P2: the regional hint of the success note and the all-fail refusal (not for True/False)."""
+    if type_name in ("whole_number", "decimal_number", "date", "datetime"):
+        return " (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet)"
+    return ""

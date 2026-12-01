@@ -10956,7 +10956,7 @@ class StudioController(QObject):
                 return str(exc)
             return "Clean Text requires a text-typed column."  # the engine accepted it: keep the refusal anyway
         command = self._STORE_STEP_KINDS[kind]["command"]
-        return f"{command} on a number or date column is coming later. Column {column!r} is not a text column."
+        return f"{command} on a column that is not text is coming later. Column {column!r} is not a text column."
 
     @Slot(str, str, str, str, result=bool)
     def filterStoreRows(self, source_ref: str, column: str, operator: str, value: str) -> bool:  # noqa: N802
@@ -11136,6 +11136,29 @@ class StudioController(QObject):
         source_ref = self._active_store_source_ref("replace_value")
         return False if source_ref is None else self.replaceStoreValue(source_ref, column, search, replacement)
 
+    # P2: the regional hint, built once for the success note and the all-fail refusal. Only the types where culture
+    # forms matter get it (True/False has none).
+    REGIONAL_CLAUSE = (
+        " (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet)"
+    )
+    REGIONAL_TYPES = ("whole_number", "decimal_number", "date", "datetime")
+
+    @classmethod
+    def _regional_clause(cls, type_name: str) -> str:
+        """The regional hint for a type id ("" for a type without culture forms)."""
+        return cls.REGIONAL_CLAUSE if type_name in cls.REGIONAL_TYPES else ""
+
+    @classmethod
+    def _none_converts_text(cls, values: int, type_name: str) -> str:
+        """The all-fail refusal (P1 item 2, P2 items 1 and 2): singular for one value."""
+        from analytics_studio.store.pq_plan import convert_type_label
+
+        label = convert_type_label(type_name)
+        clause = cls._regional_clause(type_name)
+        if values == 1:
+            return f"The only value in this column cannot be converted to {label}{clause}."
+        return f"None of the {values:,} values in this column can be converted to {label}{clause}."
+
     @staticmethod
     def _counted(number: int, noun: str) -> str:
         """"1 row", "2 rows", "1,000 rows": the number with its thousands separator and the noun in the right number."""
@@ -11270,14 +11293,11 @@ class StudioController(QObject):
                     raise StoreError(f"The store does not know the column facts {plan.kind!r}. The table was not changed.")
                 plan = plan_step(previous_table, headers, step, facts=facts)
                 if not isinstance(plan, PlanRefusal) and step["op"] == "convert_type":
-                    from analytics_studio.store.pq_plan import convert_type_label
-
                     values_count = facts.non_empty
                     if facts.non_empty > 0 and facts.safe_ok == 0:
                         # P1 item 2: every non-blank value would become NULL: refused before anything is written
                         raise StoreError(
-                            f"None of the {facts.non_empty:,} values in this column can be converted to "
-                            f"{convert_type_label(step['type'])}."
+                            StudioController._none_converts_text(facts.non_empty, step["type"])
                         )
                     lost_cells = facts.non_empty - facts.safe_ok
             if isinstance(plan, PlanRefusal):
@@ -11807,8 +11827,7 @@ class StudioController(QObject):
             if result.get("lost_cells"):
                 lost_note = (
                     f"; {result['lost_cells']:,} of {result['values_count']:,} values could not be converted and are "
-                    "now empty (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not "
-                    "converted yet)"
+                    f"now empty{self._regional_clause(result['step']['type'])}"
                 )
         elif kind == "remove_duplicates":
             step_text = f"Removed {self._counted(old_candidate.row_count - result['row_count'], 'duplicate row')}"

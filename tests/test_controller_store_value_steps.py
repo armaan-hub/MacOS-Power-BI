@@ -331,7 +331,7 @@ def test_replace_values_with_equal_search_and_replacement_changes_nothing(tmp_pa
 
 TYPE_ROWS = [["a", 1, "2026-01-01"], ["b", 2, "2026-01-02"], ["c", 3, "2026-01-03"]]
 TYPE_HEADERS = ["txt", "num", "dat"]
-BY_NAME_TEXT = "{command} on a number or date column is coming later. Column '{column}' is not a text column."
+BY_NAME_TEXT = "{command} on a column that is not text is coming later. Column '{column}' is not a text column."
 
 
 def _clean_engine_text(column_type: str) -> str:
