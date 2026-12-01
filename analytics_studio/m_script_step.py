@@ -138,17 +138,24 @@ def run_m_script(candidate: Any, script: str, source_binding: str, column_types:
     table = _run(script, source_binding, headers, kinds, rows)
     out_headers = [name for name, _ in table.columns]
     out_types = [_app_type_of_kind(kind) for _, kind in table.columns]
+    # Table rows are lazy: the cells (and any try/otherwise around an engine gap) are evaluated here, after _run
+    # returned. An engine gap hit in a cell must refuse the step, so the counter is compared after the cells too.
+    gaps_before_rows = V.engine_gap_count()
     try:
         out_rows = [
             {name: _stored_cell(cell, app_type) for name, app_type, cell in zip(out_headers, out_types, row)}
             for row in table.rows
         ]
-    except TransformationError:
+    except TransformationError as exc:
+        if V.engine_gap_count() != gaps_before_rows and "is not supported by this engine yet" not in str(exc):
+            raise _refuse("The M script uses a function that is not supported by this engine yet.") from exc
         raise
     except RecursionError as exc:
         raise _refuse("The M script is nested too deeply for this engine.") from exc
     except Exception as exc:  # noqa: BLE001 - an engine bug is a refusal, never a stored value
         raise _refuse(f"Internal evaluation error ({type(exc).__name__}).") from exc
+    if V.engine_gap_count() != gaps_before_rows:
+        raise _refuse("The M script uses a function that is not supported by this engine yet.")
     return ImportCandidate(
         kind=candidate.kind,
         headers=out_headers,

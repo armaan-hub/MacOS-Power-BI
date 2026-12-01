@@ -224,3 +224,72 @@ def test_fuzzy_join_five_argument_call_gives_the_refusal_text() -> None:
 
 def _text_with(name: str, args: str) -> str:
     return evaluate_to_text(f"{name}({args})")
+
+
+# MA4 script path: an Advanced Editor script (m_script step) must refuse a refused name anywhere in its cells, including
+# inside try ... otherwise, where the value would otherwise be stored. A genuine error (no engine gap) still stores.
+SCRIPT_STEP_HEADERS = ["Region", "Day"]
+SCRIPT_STEP_TYPES = {"Region": "text", "Day": "date"}
+SCRIPT_STEP_RAW = [["North", "2024-01-15"], ["South", "2024-01-20"], ["East", "2024-02-03"]]
+SCRIPT_STEP_GAP_TEXT = "The M script uses a function that is not supported by this engine yet."
+SCRIPT_STEP_FORMS = {
+    "try_otherwise": "each try {n}([Day], 5) otherwise false",
+    "one_argument_try_otherwise": "each try {n}([Day]) otherwise false",
+    "plain_call": "each {n}([Day], 5)",
+    "try_has_error": "each try {n}([Day], 5)[HasError]",
+    "list_transform": "each List.Transform({{1}}, each {n}([Day], 5))",
+}
+
+
+def _script_step_text(body: str) -> str:
+    return "\n".join(["let", "    Source = Sales,", f'    Added = Table.AddColumn(Source, "f", {body}, type any)', "in",
+                      "    Added"])
+
+
+def _run_script_step(script: str):
+    from analytics_studio.transformations import apply_transformations
+
+    candidate = ImportCandidate("inline", list(SCRIPT_STEP_HEADERS), [dict(zip(SCRIPT_STEP_HEADERS, row)) for row in
+                                                                   SCRIPT_STEP_RAW], {}, [])
+    step = [{"op": "m_script", "script": script, "source_binding": "Source"}]
+    return apply_transformations(candidate, step, initial_types=SCRIPT_STEP_TYPES)
+
+
+@pytest.mark.parametrize("category", sorted(ALL_SAMPLES))
+@pytest.mark.parametrize("form", sorted(SCRIPT_STEP_FORMS))
+def test_script_step_refuses_refused_name_and_stores_nothing(category: str, form: str) -> None:
+    from analytics_studio.transformations import TransformationError
+
+    script = _script_step_text(SCRIPT_STEP_FORMS[form].format(n=ALL_SAMPLES[category]))
+    with pytest.raises(TransformationError) as raised:
+        _run_script_step(script)
+    assert "is not supported by this engine yet." in str(raised.value), (form, category, str(raised.value))
+
+
+@pytest.mark.parametrize("form", sorted(SCRIPT_STEP_FORMS))
+def test_script_step_refusal_names_the_function_or_is_the_generic_gap_text(form: str) -> None:
+    from analytics_studio.transformations import TransformationError
+
+    name = ALL_SAMPLES["clock"]
+    with pytest.raises(TransformationError) as raised:
+        _run_script_step(_script_step_text(SCRIPT_STEP_FORMS[form].format(n=name)))
+    specific = _refusal_text(name, _reason_of("clock"))[len("ERR:Expression.Error: "):]
+    assert str(raised.value) in (SCRIPT_STEP_GAP_TEXT, specific), (form, str(raised.value))
+
+
+def test_script_step_transform_columns_with_refused_name_is_refused() -> None:
+    from analytics_studio.transformations import TransformationError
+
+    name = ALL_SAMPLES["clock"]
+    script = "\n".join(["let", "    Source = Sales,",
+                        f'    Changed = Table.TransformColumns(Source, {{{{"Region", each {name}([Day], 5)}}}})',
+                        "in", "    Changed"])
+    with pytest.raises(TransformationError) as raised:
+        _run_script_step(script)
+    assert "is not supported by this engine yet." in str(raised.value)
+
+
+def test_script_step_control_real_error_in_try_otherwise_still_stores() -> None:
+    script = _script_step_text('each try Number.FromText("x") otherwise 0')
+    result = _run_script_step(script)
+    assert [row["f"] for row in result.rows] == [0, 0, 0]
