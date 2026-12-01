@@ -27,6 +27,7 @@ Errors are raised as ``MError`` (a Python exception) so that laziness, ``try`` a
 from __future__ import annotations
 
 import datetime as _dt
+import functools
 import decimal as _decimal
 import threading
 from dataclasses import dataclass, field
@@ -409,6 +410,19 @@ def field_access_error(target: MValue, name: str) -> MError:
 
 def generic_error(message: str) -> MError:
     return MError("Expression.Error", message, fmt=message)
+
+
+def refuse_given_optionals(fn: Callable, base_count: int, what: str) -> Callable:
+    """Wrap ``fn`` (which takes the first ``base_count`` arguments) for a library function whose Power BI signature has
+    more optional parameters than this engine implements. An omitted or null extra argument is today's behaviour; any
+    other value is an engine gap: the call raises the explicit "is not supported by this engine yet" refusal for
+    ``what`` (MError notes the gap, see MError.__init__)."""
+    @functools.wraps(fn)  # keeps __name__: table_fns decides key propagation by the implementation's name
+    def call(*args):
+        if any(not isinstance(item, Null) for item in args[base_count:]):
+            raise generic_error(f"The {what} is not supported by this engine yet.")
+        return fn(*args[:base_count])
+    return call
 
 
 # ---- date, time and duration arithmetic on ticks -----------------------------
