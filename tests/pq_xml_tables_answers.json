@@ -1,0 +1,3488 @@
+[
+ {
+  "id": "a01_mixed_sibling_names_T",
+  "batch": "a1",
+  "xml": "<r><i><a>1</a><b>2</b></i><i><a>3</a><c>4</c></i><j><z>9</z></j></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text,c:text]{('1', '2', null) ; ('3', null, '4')}) ; ('j', T[z:text]{('9')})}"
+ },
+ {
+  "id": "a02_mixed_content_T",
+  "batch": "a1",
+  "xml": "<r><i>text<b>1</b>tail</i><i>x<b>2</b></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[b:text]{('1') ; ('2')})}"
+ },
+ {
+  "id": "a03_pretty_printed_T",
+  "batch": "a1",
+  "xml": "<r>\n <i>\n  <a>1</a>\n  <b>2</b>\n </i>\n <i>\n  <a>3</a>\n  <b>4</b>\n </i>\n</r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text]{('1', '2') ; ('3', '4')})}"
+ },
+ {
+  "id": "a04_ws_only_text_T",
+  "batch": "a1",
+  "xml": "<r><i> </i><i>  </i><i>x</i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{(null) ; (null) ; ('x')})}"
+ },
+ {
+  "id": "a05_deep5_single_T",
+  "batch": "a1",
+  "xml": "<a><b><c><d><e>1</e></d></c></b></a>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('b', T[Name:text,Table:table]{('c', T[Name:text,Table:table]{('d', T[e:text]{('1')})})})}"
+ },
+ {
+  "id": "a05b_deep5_repeat_T",
+  "batch": "a1",
+  "xml": "<a><b><c><d><e>1</e><e>2</e></d></c></b></a>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('b', T[Name:text,Table:table]{('c', T[Name:text,Table:table]{('d', T[Name:text,Table:table]{('e', T[Element:Text:text]{('1') ; ('2')})})})})}"
+ },
+ {
+  "id": "a05c_deep5_rows_T",
+  "batch": "a1",
+  "xml": "<a><b><c><d><e><v>1</v></e><e><v>2</v></e></d></c></b></a>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('b', T[Name:text,Table:table]{('c', T[Name:text,Table:table]{('d', T[Name:text,Table:table]{('e', T[v:text]{('1') ; ('2')})})})})}"
+ },
+ {
+  "id": "a08_root_attr_only_T",
+  "batch": "a1",
+  "xml": "<r a=\"1\"/>",
+  "options": null,
+  "expected": "T[Attribute:a:text]{('1')}"
+ },
+ {
+  "id": "a08b_root_attr_children_T",
+  "batch": "a1",
+  "xml": "<r k=\"v\"><i>1</i><i>2</i></r>",
+  "options": null,
+  "expected": "T[i:table,Attribute:k:text]{(T[Element:Text:text]{('1') ; ('2')}, 'v')}"
+ },
+ {
+  "id": "a09_root_text_only_T",
+  "batch": "a1",
+  "xml": "<r>hello</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('hello')}"
+ },
+ {
+  "id": "a09b_one_child_T",
+  "batch": "a1",
+  "xml": "<r><i>1</i></r>",
+  "options": null,
+  "expected": "T[i:text]{('1')}"
+ },
+ {
+  "id": "a09c_two_diff_children_T",
+  "batch": "a1",
+  "xml": "<r><i>1</i><j>2</j></r>",
+  "options": null,
+  "expected": "T[i:text,j:text]{('1', '2')}"
+ },
+ {
+  "id": "a09d_repeat_plus_other_T",
+  "batch": "a1",
+  "xml": "<r><i>1</i><i>2</i><j>3</j></r>",
+  "options": null,
+  "expected": "T[i:table,j:text]{(T[Element:Text:text]{('1') ; ('2')}, '3')}"
+ },
+ {
+  "id": "a10_repeat_inside_row_T",
+  "batch": "a1",
+  "xml": "<r><i><t>a</t><t>b</t></i><i><t>c</t></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[t:any]{(T[Element:Text:text]{('a') ; ('b')}) ; (T[Element:Text:text]{('c')})})}"
+ },
+ {
+  "id": "a11_two_roots_T",
+  "batch": "a1",
+  "xml": "<a/><b/>",
+  "options": null,
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: There are multiple root elements. Line 1, position 6.)"
+ },
+ {
+  "id": "a11b_text_before_root_T",
+  "batch": "a1",
+  "xml": "x<r/>",
+  "options": null,
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "a12_row_with_nested_row_T",
+  "batch": "a1",
+  "xml": "<r><i><a>1</a><k><m>5</m></k></i><i><a>2</a><k><m>6</m></k></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,k:table]{('1', T[m:text]{('5')}) ; ('2', T[m:text]{('6')})})}"
+ },
+ {
+  "id": "a13_children_order_differs_T",
+  "batch": "a1",
+  "xml": "<r><i><a>1</a><b>2</b></i><i><b>3</b><a>4</a></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text]{('1', '2') ; ('4', '3')})}"
+ },
+ {
+  "id": "a14_unicode_T",
+  "batch": "a1",
+  "xml": "<r><i><n>café</n></i><i><n>日本</n></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[n:text]{('café') ; ('日本')})}"
+ },
+ {
+  "id": "a15_leading_trailing_ws_text_T",
+  "batch": "a1",
+  "xml": "<r><i><a>  x  </a></i><i><a>y</a></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text]{('  x  ') ; ('y')})}"
+ },
+ {
+  "id": "a16_newline_in_text_T",
+  "batch": "a1",
+  "xml": "<r><i><a>l1\nl2</a></i><i><a>z</a></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text]{('l1\\nl2') ; ('z')})}"
+ },
+ {
+  "id": "s01_root_leaf_plus_nonleaf_T",
+  "batch": "a2",
+  "xml": "<r><a>1</a><k><m>5</m></k></r>",
+  "options": null,
+  "expected": "T[a:text,k:table]{('1', T[m:text]{('5')})}"
+ },
+ {
+  "id": "s02_rows_only_nonleaf_children_T",
+  "batch": "a2",
+  "xml": "<r><i><k><m>1</m></k></i><i><k><m>2</m></k></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[k:table]{(T[m:text]{('1')}) ; (T[m:text]{('2')})})}"
+ },
+ {
+  "id": "s03_leaf_text_with_attr_T",
+  "batch": "a2",
+  "xml": "<r><i id=\"1\">x</i><i id=\"2\">y</i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text,Attribute:id:text]{('x', '1') ; ('y', '2')})}"
+ },
+ {
+  "id": "s04_attr_only_rows_T",
+  "batch": "a2",
+  "xml": "<r><i id=\"1\"/><i id=\"2\"/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Attribute:id:text]{('1') ; ('2')})}"
+ },
+ {
+  "id": "s05_empty_rows_T",
+  "batch": "a2",
+  "xml": "<r><i/><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('') ; ('')})}"
+ },
+ {
+  "id": "s05b_one_empty_row_T",
+  "batch": "a2",
+  "xml": "<r><i/></r>",
+  "options": null,
+  "expected": "T[i:text]{('')}"
+ },
+ {
+  "id": "s05c_empty_and_other_empty_T",
+  "batch": "a2",
+  "xml": "<r><i></i><j/></r>",
+  "options": null,
+  "expected": "T[i:table,j:text]{(T[], '')}"
+ },
+ {
+  "id": "s06_root_repeated_leaf_T",
+  "batch": "a2",
+  "xml": "<r><a>1</a><a>2</a></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[Element:Text:text]{('1') ; ('2')})}"
+ },
+ {
+  "id": "s07_same_name_leaf_and_nonleaf_T",
+  "batch": "a2",
+  "xml": "<r><a>1</a><a><b>2</b></a></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[Element:Text:text,b:text]{('1', null) ; (null, '2')})}"
+ },
+ {
+  "id": "s08_single_leaf_with_attr_T",
+  "batch": "a2",
+  "xml": "<r><a x=\"1\">t</a></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[Element:Text:text,Attribute:x:text]{('t', '1')})}"
+ },
+ {
+  "id": "s09_single_nonleaf_child_T",
+  "batch": "a2",
+  "xml": "<r><a><b>1</b></a></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[b:text]{('1')})}"
+ },
+ {
+  "id": "s10_nonleaf_then_leaf_T",
+  "batch": "a2",
+  "xml": "<r><a><b>1</b></a><c>2</c></r>",
+  "options": null,
+  "expected": "T[a:table,c:text]{(T[b:text]{('1')}, '2')}"
+ },
+ {
+  "id": "s11_hetero_rows_text_vs_children_T",
+  "batch": "a2",
+  "xml": "<r><i><a>1</a></i><i>text</i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,Element:Text:text]{('1', null) ; (null, 'text')})}"
+ },
+ {
+  "id": "s11b_hetero_rows_empty_T",
+  "batch": "a2",
+  "xml": "<r><i><a>1</a></i><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,Element:Text:text]{('1', null) ; (null, '')})}"
+ },
+ {
+  "id": "s12_root_text_and_children_T",
+  "batch": "a2",
+  "xml": "<r>t<a>1</a></r>",
+  "options": null,
+  "expected": "T[a:text]{('1')}"
+ },
+ {
+  "id": "s13_root_attr_nav_children_T",
+  "batch": "a2",
+  "xml": "<r k=\"v\"><i><a>1</a></i><j><b>2</b></j></r>",
+  "options": null,
+  "expected": "T[i:table,j:table,Attribute:k:text]{(T[a:text]{('1')}, T[b:text]{('2')}, 'v')}"
+ },
+ {
+  "id": "s14_row_attr_and_children_T",
+  "batch": "a2",
+  "xml": "<r><i k=\"1\"><a>1</a></i><i k=\"2\"><a>2</a></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,Attribute:k:text]{('1', '1') ; ('2', '2')})}"
+ },
+ {
+  "id": "s15_nonleaf_with_attr_only_child_T",
+  "batch": "a2",
+  "xml": "<r><i k=\"1\"/><j><a>1</a></j></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Attribute:k:text]{('1')}) ; ('j', T[a:text]{('1')})}"
+ },
+ {
+  "id": "s16_all_children_empty_diff_T",
+  "batch": "a2",
+  "xml": "<r><i/><j/></r>",
+  "options": null,
+  "expected": "T[i:text,j:text]{('', '')}"
+ },
+ {
+  "id": "s17_leaf_text_and_empty_same_name_T",
+  "batch": "a2",
+  "xml": "<r><i>1</i><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('1') ; ('')})}"
+ },
+ {
+  "id": "s18_nav_instances_differ_T",
+  "batch": "a2",
+  "xml": "<r><i><a>1</a></i><i><b>2</b><b>3</b></i><j><c>4</c></j></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:table]{('1', null) ; (null, T[Element:Text:text]{('2') ; ('3')})}) ; ('j', T[c:text]{('4')})}"
+ },
+ {
+  "id": "s19_deep_row_repeat_T",
+  "batch": "a2",
+  "xml": "<r><i><k><m>1</m><m>2</m></k></i><i><k><m>3</m></k></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[k:table]{(T[m:table]{(T[Element:Text:text]{('1') ; ('2')})}) ; (T[m:text]{('3')})})}"
+ },
+ {
+  "id": "s20_attr_on_nonleaf_children_T",
+  "batch": "a2",
+  "xml": "<r><i k=\"1\"><a>1</a></i><j k=\"2\"><b>2</b></j></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,Attribute:k:text]{('1', '1')}) ; ('j', T[b:text,Attribute:k:text]{('2', '2')})}"
+ },
+ {
+  "id": "s21_top_leaf_with_attr_and_text_T",
+  "batch": "a2",
+  "xml": "<r k=\"1\">t</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text]{('t', '1')}"
+ },
+ {
+  "id": "s22_top_empty_T",
+  "batch": "a2",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "s23_top_empty_with_ws_T",
+  "batch": "a2",
+  "xml": "<r>   </r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "s24_repeat_rows_with_leaf_repeat_and_attr_T",
+  "batch": "a2",
+  "xml": "<r><i k=\"1\"><t>a</t><t>b</t></i><i k=\"2\"><t>c</t></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[t:any,Attribute:k:text]{(T[Element:Text:text]{('a') ; ('b')}, '1') ; (T[Element:Text:text]{('c')}, '2')})}"
+ },
+ {
+  "id": "t01_empty_pair_single_T",
+  "batch": "a3",
+  "xml": "<r><i></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Name:text,Table:table]{})}"
+ },
+ {
+  "id": "t02_empty_pair_and_leaf_T",
+  "batch": "a3",
+  "xml": "<r><i></i><j>1</j></r>",
+  "options": null,
+  "expected": "T[i:table,j:text]{(T[], '1')}"
+ },
+ {
+  "id": "t03_leaf_then_empty_pair_T",
+  "batch": "a3",
+  "xml": "<r><j>1</j><i></i></r>",
+  "options": null,
+  "expected": "T[j:text,i:table]{('1', T[])}"
+ },
+ {
+  "id": "t04_empty_pair_twice_T",
+  "batch": "a3",
+  "xml": "<r><i></i><i></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[])}"
+ },
+ {
+  "id": "t05_empty_pair_and_selfclose_same_T",
+  "batch": "a3",
+  "xml": "<r><i></i><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('') ; ('')})}"
+ },
+ {
+  "id": "t06_selfclose_then_pair_T",
+  "batch": "a3",
+  "xml": "<r><i/><i></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('') ; ('')})}"
+ },
+ {
+  "id": "t07_empty_pair_in_row_T",
+  "batch": "a3",
+  "xml": "<r><i><a></a></i><i><a></a></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:table]{(T[]) ; (T[])})}"
+ },
+ {
+  "id": "t08_empty_pair_and_nonleaf_T",
+  "batch": "a3",
+  "xml": "<r><i></i><k><m>1</m></k></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Name:text,Table:table]{}) ; ('k', T[m:text]{('1')})}"
+ },
+ {
+  "id": "t09_nonleaf_repeated_leaf_T",
+  "batch": "a3",
+  "xml": "<r><a><b>1</b></a><c>1</c><c>2</c></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[b:text]{('1')}) ; ('c', T[Element:Text:text]{('1') ; ('2')})}"
+ },
+ {
+  "id": "t10_nonleaf_only_repeated_leaf_attr_child_T",
+  "batch": "a3",
+  "xml": "<r><a><b>1</b></a><c x=\"1\">1</c><c x=\"2\">2</c></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[b:text]{('1')}) ; ('c', T[Element:Text:text,Attribute:x:text]{('1', '1') ; ('2', '2')})}"
+ },
+ {
+  "id": "t11_nested_nonleaf_only_nonleaf_T",
+  "batch": "a3",
+  "xml": "<r><i><k><x><y>1</y></x></k></i><i><k><x><y>2</y></x></k></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[k:table]{(T[x:table]{(T[y:text]{('1')})}) ; (T[x:table]{(T[y:text]{('2')})})})}"
+ },
+ {
+  "id": "t12_row_nested_only_nonleaf_single_T",
+  "batch": "a3",
+  "xml": "<r><a>1</a><k><x><y>1</y></x></k></r>",
+  "options": null,
+  "expected": "T[a:text,k:table]{('1', T[x:table]{(T[y:text]{('1')})})}"
+ },
+ {
+  "id": "t13_row_nested_attr_only_T",
+  "batch": "a3",
+  "xml": "<r><a>1</a><k z=\"1\"/></r>",
+  "options": null,
+  "expected": "T[a:text,k:table]{('1', T[Attribute:z:text]{('1')})}"
+ },
+ {
+  "id": "t14_row_nested_attr_and_text_T",
+  "batch": "a3",
+  "xml": "<r><a>1</a><k z=\"1\">t</k></r>",
+  "options": null,
+  "expected": "T[a:text,k:table]{('1', T[Element:Text:text,Attribute:z:text]{('t', '1')})}"
+ },
+ {
+  "id": "t15_row_nested_repeated_attr_T",
+  "batch": "a3",
+  "xml": "<r><a>1</a><k z=\"1\">t</k><k z=\"2\">u</k></r>",
+  "options": null,
+  "expected": "T[a:text,k:table]{('1', T[Element:Text:text,Attribute:z:text]{('t', '1') ; ('u', '2')})}"
+ },
+ {
+  "id": "t16_leaf_children_with_ws_T",
+  "batch": "a3",
+  "xml": "<r><a> 1 </a><b>\n</b></r>",
+  "options": null,
+  "expected": "T[a:text,b:table]{(' 1 ', T[])}"
+ },
+ {
+  "id": "t17_root_ws_children_T",
+  "batch": "a3",
+  "xml": "<r> <a>1</a> </r>",
+  "options": null,
+  "expected": "T[a:text]{('1')}"
+ },
+ {
+  "id": "t18_row_has_text_and_children_T",
+  "batch": "a3",
+  "xml": "<r><i>t<a>1</a></i><i>u<a>2</a></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text]{('1') ; ('2')})}"
+ },
+ {
+  "id": "t19_row_has_children_and_tail_T",
+  "batch": "a3",
+  "xml": "<r><i><a>1</a>t</i><i><a>2</a>u</i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text]{('1') ; ('2')})}"
+ },
+ {
+  "id": "t20_attr_and_element_same_name_T",
+  "batch": "a3",
+  "xml": "<r><i k=\"1\"><k>2</k></i><i k=\"3\"><k>4</k></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[k:text,Attribute:k:text]{('2', '1') ; ('4', '3')})}"
+ },
+ {
+  "id": "t21_attr_named_like_child_root_T",
+  "batch": "a3",
+  "xml": "<r k=\"1\"><k>2</k></r>",
+  "options": null,
+  "expected": "T[k:text,Attribute:k:text]{('2', '1')}"
+ },
+ {
+  "id": "t22_two_attrs_order_T",
+  "batch": "a3",
+  "xml": "<r><i z=\"1\" a=\"2\"><b>x</b></i><i z=\"3\" a=\"4\"><b>y</b></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[b:text,Attribute:z:text,Attribute:a:text]{('x', '1', '2') ; ('y', '3', '4')})}"
+ },
+ {
+  "id": "t23_attr_missing_in_some_T",
+  "batch": "a3",
+  "xml": "<r><i a=\"1\"><b>x</b></i><i><b>y</b></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[b:text,Attribute:a:text]{('x', '1') ; ('y', null)})}"
+ },
+ {
+  "id": "t24_attr_diff_sets_T",
+  "batch": "a3",
+  "xml": "<r><i a=\"1\"><b>x</b></i><i c=\"2\"><b>y</b></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[b:text,Attribute:a:text,Attribute:c:text]{('x', '1', null) ; ('y', null, '2')})}"
+ },
+ {
+  "id": "t25_child_name_case_T",
+  "batch": "a3",
+  "xml": "<r><A>1</A><a>2</a></r>",
+  "options": null,
+  "expected": "T[A:text,a:text]{('1', '2')}"
+ },
+ {
+  "id": "t26_special_names_T",
+  "batch": "a3",
+  "xml": "<r><my-name>1</my-name><my.name>2</my.name><_x>3</_x></r>",
+  "options": null,
+  "expected": "T[my-name:text,my.name:text,_x:text]{('1', '2', '3')}"
+ },
+ {
+  "id": "t27_repeat_names_interleaved_T",
+  "batch": "a3",
+  "xml": "<r><i>1</i><j>2</j><i>3</i></r>",
+  "options": null,
+  "expected": "T[i:table,j:text]{(T[Element:Text:text]{('1') ; ('3')}, '2')}"
+ },
+ {
+  "id": "t28_column_order_first_appearance_T",
+  "batch": "a3",
+  "xml": "<r><i><b>1</b></i><i><a>2</a><b>3</b></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[b:text,a:text]{('1', null) ; ('3', '2')})}"
+ },
+ {
+  "id": "u01_pair_and_text_T",
+  "batch": "a4",
+  "xml": "<r><i></i><i>x</i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{(null) ; ('x')})}"
+ },
+ {
+  "id": "u02_text_and_pair_T",
+  "batch": "a4",
+  "xml": "<r><i>x</i><i></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('x') ; (null)})}"
+ },
+ {
+  "id": "u03_ws_and_selfclose_T",
+  "batch": "a4",
+  "xml": "<r><i> </i><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('') ; ('')})}"
+ },
+ {
+  "id": "u04_selfclose_and_ws_T",
+  "batch": "a4",
+  "xml": "<r><i/><i> </i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('') ; ('')})}"
+ },
+ {
+  "id": "u05_pair_and_attr_T",
+  "batch": "a4",
+  "xml": "<r><i></i><i k=\"1\"/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Attribute:k:text]{(null) ; ('1')})}"
+ },
+ {
+  "id": "u06_selfclose_and_attr_T",
+  "batch": "a4",
+  "xml": "<r><i/><i k=\"1\"/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text,Attribute:k:text]{('', null) ; (null, '1')})}"
+ },
+ {
+  "id": "u07_pair_and_child_T",
+  "batch": "a4",
+  "xml": "<r><i></i><i><a>1</a></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text]{(null) ; ('1')})}"
+ },
+ {
+  "id": "u08_selfclose_and_child_T",
+  "batch": "a4",
+  "xml": "<r><i/><i><a>1</a></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text,a:text]{('', null) ; (null, '1')})}"
+ },
+ {
+  "id": "u09_ws_and_child_T",
+  "batch": "a4",
+  "xml": "<r><i> </i><i><a>1</a></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text]{(null) ; ('1')})}"
+ },
+ {
+  "id": "u10_row_ctx_pair_selfclose_T",
+  "batch": "a4",
+  "xml": "<r><x><i></i><i/></x><x><i/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[i:any]{(T[Element:Text:text]{('') ; ('')}) ; (T[Element:Text:text]{('')})})}"
+ },
+ {
+  "id": "u11_selfclose_with_attr_text_mix_T",
+  "batch": "a4",
+  "xml": "<r><i k=\"1\"/><i>t</i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Attribute:k:text,Element:Text:text]{('1', null) ; (null, 't')})}"
+ },
+ {
+  "id": "u12_text_leaf_vs_nonleaf_col_T",
+  "batch": "a4",
+  "xml": "<r><i><k>1</k></i><i><k><m>2</m></k></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[k:any]{(T[Element:Text:text]{('1')}) ; (T[m:text]{('2')})})}"
+ },
+ {
+  "id": "u13_repeated_leaf_vs_nonleaf_col_T",
+  "batch": "a4",
+  "xml": "<r><i><k>1</k><k>2</k></i><i><k><m>2</m></k></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[k:table]{(T[Element:Text:text]{('1') ; ('2')}) ; (T[m:text]{('2')})})}"
+ },
+ {
+  "id": "u14_single_leaf_vs_repeated_leaf_col_T",
+  "batch": "a4",
+  "xml": "<r><i><k>1</k></i><i><k>2</k><k>3</k></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[k:any]{(T[Element:Text:text]{('1')}) ; (T[Element:Text:text]{('2') ; ('3')})})}"
+ },
+ {
+  "id": "u15_repeated_nonleaf_vs_leaf_T",
+  "batch": "a4",
+  "xml": "<r><i><k><m>1</m></k><k><m>2</m></k></i><i><k>3</k></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[k:any]{(T[m:text]{('1') ; ('2')}) ; (T[Element:Text:text]{('3')})})}"
+ },
+ {
+  "id": "u16_three_instances_text_table_null_T",
+  "batch": "a4",
+  "xml": "<r><i><k>1</k></i><i><k>2</k><k>3</k></i><i><z>9</z></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[k:any,z:text]{(T[Element:Text:text]{('1')}, null) ; (T[Element:Text:text]{('2') ; ('3')}, null) ; (null, '9')})}"
+ },
+ {
+  "id": "u17_row_ctx_leaf_vs_table_T",
+  "batch": "a4",
+  "xml": "<r><a>0</a><x><k>1</k></x><x><k>2</k><k>3</k></x></r>",
+  "options": null,
+  "expected": "T[a:text,x:table]{('0', T[k:any]{(T[Element:Text:text]{('1')}) ; (T[Element:Text:text]{('2') ; ('3')})})}"
+ },
+ {
+  "id": "v01_pair_self_text_T",
+  "batch": "a5",
+  "xml": "<r><i></i><i/><i>x</i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('') ; ('') ; ('x')})}"
+ },
+ {
+  "id": "v02_self_pair_text_T",
+  "batch": "a5",
+  "xml": "<r><i/><i></i><i>x</i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('') ; ('') ; ('x')})}"
+ },
+ {
+  "id": "v03_pair_pair_self_T",
+  "batch": "a5",
+  "xml": "<r><i></i><i></i><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('') ; ('') ; ('')})}"
+ },
+ {
+  "id": "v04_pair_self_attr_T",
+  "batch": "a5",
+  "xml": "<r><i></i><i/><i k=\"1\"/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text,Attribute:k:text]{('', null) ; ('', null) ; (null, '1')})}"
+ },
+ {
+  "id": "v05_pair_self_child_T",
+  "batch": "a5",
+  "xml": "<r><i></i><i/><i><a>1</a></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text,a:text]{('', null) ; ('', null) ; (null, '1')})}"
+ },
+ {
+  "id": "v06_pair_self_ws_T",
+  "batch": "a5",
+  "xml": "<r><i></i><i/><i> </i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('') ; ('') ; ('')})}"
+ },
+ {
+  "id": "v07_selfclose_two_cols_T",
+  "batch": "a5",
+  "xml": "<r><i k=\"1\"/><i></i><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Attribute:k:text,Element:Text:text]{('1', null) ; (null, '') ; (null, '')})}"
+ },
+ {
+  "id": "v08_pair_text_then_self_T",
+  "batch": "a5",
+  "xml": "<r><i></i><i>x</i><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('') ; ('x') ; ('')})}"
+ },
+ {
+  "id": "v09_row_ctx_pair_with_text_T",
+  "batch": "a5",
+  "xml": "<r><x><i></i><i>t</i></x><x><i/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[i:any]{(T[Element:Text:text]{(null) ; ('t')}) ; (T[Element:Text:text]{('')})})}"
+ },
+ {
+  "id": "v10_root_pair_selfclose_leaf_T",
+  "batch": "a5",
+  "xml": "<r><i></i><j/></r>",
+  "options": null,
+  "expected": "T[i:table,j:text]{(T[], '')}"
+ },
+ {
+  "id": "v11_pair_self_pair_in_second_row_group_T",
+  "batch": "a5",
+  "xml": "<r><x><i></i></x><x><i/><i/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[i:table]{(T[]) ; (T[Element:Text:text]{('') ; ('')})})}"
+ },
+ {
+  "id": "y01_T",
+  "batch": "a7",
+  "xml": "<r><x><c/></x><x><c/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:text]{('') ; ('')})}"
+ },
+ {
+  "id": "y02_T",
+  "batch": "a7",
+  "xml": "<r><x><c/><d>1</d></x><x><c/><d>2</d></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:text,d:text]{('', '1') ; ('', '2')})}"
+ },
+ {
+  "id": "y03_T",
+  "batch": "a7",
+  "xml": "<r><x k=\"1\"><c/></x><x k=\"2\"><c/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:table,Attribute:k:text]{(T[], '1') ; (T[], '2')})}"
+ },
+ {
+  "id": "y04_T",
+  "batch": "a7",
+  "xml": "<r><x><b k=\"2\">t</b><c/></x><x><b k=\"3\">u</b><c/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[b:table,c:text]{(T[Element:Text:text,Attribute:k:text]{('t', '2')}, '') ; (T[Element:Text:text,Attribute:k:text]{('u', '3')}, '')})}"
+ },
+ {
+  "id": "y05_T",
+  "batch": "a7",
+  "xml": "<r><x><b k=\"2\">t</b><c/><d>1</d></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[b:table,c:text,d:text]{(T[Element:Text:text,Attribute:k:text]{('t', '2')}, '', '1')})}"
+ },
+ {
+  "id": "y06_T",
+  "batch": "a7",
+  "xml": "<r><a/><b k=\"1\">t</b></r>",
+  "options": null,
+  "expected": "T[a:text,b:table]{('', T[Element:Text:text,Attribute:k:text]{('t', '1')})}"
+ },
+ {
+  "id": "y07_T",
+  "batch": "a7",
+  "xml": "<r><b k=\"1\">t</b><c/></r>",
+  "options": null,
+  "expected": "T[b:table,c:text]{(T[Element:Text:text,Attribute:k:text]{('t', '1')}, '')}"
+ },
+ {
+  "id": "y08_T",
+  "batch": "a7",
+  "xml": "<r><x><c/><b k=\"1\">t</b></x><x><c/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:text,b:table]{('', T[Element:Text:text,Attribute:k:text]{('t', '1')}) ; ('', null)})}"
+ },
+ {
+  "id": "y09_T",
+  "batch": "a7",
+  "xml": "<r><x><c/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:text]{('')})}"
+ },
+ {
+  "id": "y10_T",
+  "batch": "a7",
+  "xml": "<r><x k=\"1\"><b k=\"2\">t</b><c/><d k=\"1\"> </d></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[b:table,c:table,d:table,Attribute:k:text]{(T[Element:Text:text,Attribute:k:text]{('t', '2')}, T[], T[Attribute:k:text]{('1')}, '1')})}"
+ },
+ {
+  "id": "y11_T",
+  "batch": "a7",
+  "xml": "<r><x><b k=\"2\">t</b><c/><d k=\"1\"> </d></x><x><d>1</d></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[b:table,c:text,d:any]{(T[Element:Text:text,Attribute:k:text]{('t', '2')}, '', T[Attribute:k:text]{('1')}) ; (null, null, T[Element:Text:text]{('1')})})}"
+ },
+ {
+  "id": "y12_T",
+  "batch": "a7",
+  "xml": "<r><x><b k=\"2\">t</b><c/></x><x><d>1</d></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[b:table,c:text,d:text]{(T[Element:Text:text,Attribute:k:text]{('t', '2')}, '', null) ; (null, null, '1')})}"
+ },
+ {
+  "id": "y13_T",
+  "batch": "a7",
+  "xml": "<r><x><c/><d k=\"1\"> </d></x><x><c/><d k=\"2\"> </d></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:text,d:table]{('', T[Attribute:k:text]{('1')}) ; ('', T[Attribute:k:text]{('2')})})}"
+ },
+ {
+  "id": "y14_T",
+  "batch": "a7",
+  "xml": "<r><x><c/><d k=\"1\">t</d></x><x><c/><d k=\"2\">u</d></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:text,d:table]{('', T[Element:Text:text,Attribute:k:text]{('t', '1')}) ; ('', T[Element:Text:text,Attribute:k:text]{('u', '2')})})}"
+ },
+ {
+  "id": "y15_T",
+  "batch": "a7",
+  "xml": "<r><x><b k=\"2\">t</b><d>1</d><c/></x><x><b k=\"3\">u</b><d>2</d><c/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[b:table,d:text,c:text]{(T[Element:Text:text,Attribute:k:text]{('t', '2')}, '1', '') ; (T[Element:Text:text,Attribute:k:text]{('u', '3')}, '2', '')})}"
+ },
+ {
+  "id": "z01_T",
+  "batch": "a8",
+  "xml": "<r k=\"1\"><a/><b>2</b></r>",
+  "options": null,
+  "expected": "T[a:table,b:text,Attribute:k:text]{(T[], '2', '1')}"
+ },
+ {
+  "id": "z02_T",
+  "batch": "a8",
+  "xml": "<r><x k=\"1\"><c/><d>2</d></x><x k=\"2\"><c/><d>3</d></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:table,d:text,Attribute:k:text]{(T[], '2', '1') ; (T[], '3', '2')})}"
+ },
+ {
+  "id": "z03_T",
+  "batch": "a8",
+  "xml": "<r><x k=\"1\"><c/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:table,Attribute:k:text]{(T[], '1')})}"
+ },
+ {
+  "id": "z05_T",
+  "batch": "a8",
+  "xml": "<r><x k=\"1\"><c></c></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:table,Attribute:k:text]{(T[], '1')})}"
+ },
+ {
+  "id": "z06_T",
+  "batch": "a8",
+  "xml": "<r><x k=\"1\"><c/><c/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:table,Attribute:k:text]{(T[], '1')})}"
+ },
+ {
+  "id": "z07_T",
+  "batch": "a8",
+  "xml": "<r><x k=\"1\"><c/><c>t</c></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:table,Attribute:k:text]{(T[Element:Text:text]{(null) ; ('t')}, '1')})}"
+ },
+ {
+  "id": "z09_T",
+  "batch": "a8",
+  "xml": "<r k=\"1\"><c/></r>",
+  "options": null,
+  "expected": "T[c:table,Attribute:k:text]{(T[], '1')}"
+ },
+ {
+  "id": "z10_T",
+  "batch": "a8",
+  "xml": "<r k=\"1\"><c/><c/></r>",
+  "options": null,
+  "expected": "T[c:table,Attribute:k:text]{(T[], '1')}"
+ },
+ {
+  "id": "z11_T",
+  "batch": "a8",
+  "xml": "<r k=\"1\">t<c/></r>",
+  "options": null,
+  "expected": "T[c:table,Attribute:k:text]{(T[], '1')}"
+ },
+ {
+  "id": "z12_T",
+  "batch": "a8",
+  "xml": "<r><x k=\"1\">t<c/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:table,Attribute:k:text]{(T[], '1')})}"
+ },
+ {
+  "id": "z13_T",
+  "batch": "a8",
+  "xml": "<r><x k=\"1\"><c> </c><d/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:table,d:table,Attribute:k:text]{(T[], T[], '1')})}"
+ },
+ {
+  "id": "z14_T",
+  "batch": "a8",
+  "xml": "<r><x k=\"1\"><d/><c/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[d:table,c:table,Attribute:k:text]{(T[], T[], '1')})}"
+ },
+ {
+  "id": "z15_T",
+  "batch": "a8",
+  "xml": "<r><x k=\"1\"><d>1</d><c/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[d:text,c:table,Attribute:k:text]{('1', T[], '1')})}"
+ },
+ {
+  "id": "z16_T",
+  "batch": "a8",
+  "xml": "<r><x k=\"1\"><d>1</d></x><x k=\"2\"><d/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[d:any,Attribute:k:text]{(T[Element:Text:text]{('1')}, '1') ; (T[], '2')})}"
+ },
+ {
+  "id": "z17_T",
+  "batch": "a8",
+  "xml": "<r><x k=\"1\"><d/></x><x k=\"2\"><d>1</d></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[d:any,Attribute:k:text]{(T[], '1') ; (T[Element:Text:text]{('1')}, '2')})}"
+ },
+ {
+  "id": "z18_T",
+  "batch": "a8",
+  "xml": "<r><x><d/></x><x k=\"2\"><d/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[d:any,Attribute:k:text]{(T[Element:Text:text]{('')}, null) ; (T[], '2')})}"
+ },
+ {
+  "id": "z19_T",
+  "batch": "a8",
+  "xml": "<r><x k=\"1\"><d/></x><x><d/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[d:any,Attribute:k:text]{(T[], '1') ; (T[Element:Text:text]{('')}, null)})}"
+ },
+ {
+  "id": "n01_default_ns_T",
+  "batch": "b1",
+  "xml": "<r xmlns=\"urn:d\"><i>1</i><j>2</j></r>",
+  "options": null,
+  "expected": "T[i:text,j:text]{('1', '2')}"
+ },
+ {
+  "id": "n02_prefixed_all_T",
+  "batch": "b1",
+  "xml": "<p:r xmlns:p=\"urn:p\"><p:i>1</p:i><p:j>2</p:j></p:r>",
+  "options": null,
+  "expected": "T[i:text,j:text]{('1', '2')}"
+ },
+ {
+  "id": "n03_root_default_child_prefixed_T",
+  "batch": "b1",
+  "xml": "<r xmlns=\"urn:d\" xmlns:p=\"urn:p\"><p:i>1</p:i><j>2</j></r>",
+  "options": null,
+  "expected": "T[urn:p:table,j:text]{(T[i:text]{('1')}, '2')}"
+ },
+ {
+  "id": "n04_root_nons_child_prefixed_T",
+  "batch": "b1",
+  "xml": "<r xmlns:p=\"urn:p\"><p:i>1</p:i><j>2</j></r>",
+  "options": null,
+  "expected": "T[urn:p:table,j:text]{(T[i:text]{('1')}, '2')}"
+ },
+ {
+  "id": "n05_two_ns_same_local_T",
+  "batch": "b1",
+  "xml": "<r xmlns:a=\"urn:a\" xmlns:b=\"urn:b\"><a:i>1</a:i><b:i>2</b:i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('urn:a', T[i:text]{('1')}) ; ('urn:b', T[i:text]{('2')})}"
+ },
+ {
+  "id": "n06_ns_repeated_rows_T",
+  "batch": "b1",
+  "xml": "<r xmlns:a=\"urn:a\"><a:i><a:v>1</a:v></a:i><a:i><a:v>2</a:v></a:i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('urn:a', T[Name:text,Table:table]{('i', T[v:text]{('1') ; ('2')})})}"
+ },
+ {
+  "id": "n07_nav_ns_children_T",
+  "batch": "b1",
+  "xml": "<r xmlns:a=\"urn:a\" xmlns:b=\"urn:b\"><a:i><a:v>1</a:v></a:i><b:j><b:w>2</b:w></b:j></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('urn:a', T[Name:text,Table:table]{('i', T[v:text]{('1')})}) ; ('urn:b', T[Name:text,Table:table]{('j', T[w:text]{('2')})})}"
+ },
+ {
+  "id": "n08_ns_attr_diff_same_local_T",
+  "batch": "b1",
+  "xml": "<r xmlns:a=\"urn:a\" xmlns:b=\"urn:b\"><i a:k=\"1\" b:k=\"2\"><v>x</v></i><i a:k=\"3\" b:k=\"4\"><v>y</v></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[v:text,urn:a:table,urn:b:table]{('x', T[Attribute:k:text]{('1')}, T[Attribute:k:text]{('2')}) ; ('y', T[Attribute:k:text]{('3')}, T[Attribute:k:text]{('4')})})}"
+ },
+ {
+  "id": "n09_xml_lang_attr_T",
+  "batch": "b1",
+  "xml": "<r><i xml:lang=\"en\"><v>a</v></i><i xml:lang=\"fr\"><v>b</v></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[v:text,http://www.w3.org/XML/1998/namespace:table]{('a', T[Attribute:lang:text]{('en')}) ; ('b', T[Attribute:lang:text]{('fr')})})}"
+ },
+ {
+  "id": "n10_xml_space_attr_T",
+  "batch": "b1",
+  "xml": "<r><i xml:space=\"preserve\"><v>a</v></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[v:text,http://www.w3.org/XML/1998/namespace:table]{('a', T[Attribute:space:text]{('preserve')})})}"
+ },
+ {
+  "id": "n11_xmlns_attr_on_row_T",
+  "batch": "b1",
+  "xml": "<r><i xmlns:q=\"urn:q\" k=\"1\"><v>a</v></i><i k=\"2\"><v>b</v></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[v:text,Attribute:k:text]{('a', '1') ; ('b', '2')})}"
+ },
+ {
+  "id": "n12_nested_default_change_T",
+  "batch": "b1",
+  "xml": "<r xmlns=\"urn:d\"><i xmlns=\"urn:e\"><v>1</v></i><i xmlns=\"urn:e\"><v>2</v></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('urn:e', T[Name:text,Table:table]{('i', T[v:text]{('1') ; ('2')})})}"
+ },
+ {
+  "id": "n13_child_ns_differs_from_parent_rows_T",
+  "batch": "b1",
+  "xml": "<r xmlns:a=\"urn:a\"><i><a:v>1</a:v></i><i><a:v>2</a:v></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[urn:a:table]{(T[v:text]{('1')}) ; (T[v:text]{('2')})})}"
+ },
+ {
+  "id": "n14_ns_leaf_with_ns_attr_T",
+  "batch": "b1",
+  "xml": "<r xmlns:a=\"urn:a\"><i a:k=\"1\">x</i><i a:k=\"2\">y</i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text,urn:a:table]{('x', T[Attribute:k:text]{('1')}) ; ('y', T[Attribute:k:text]{('2')})})}"
+ },
+ {
+  "id": "n15_unprefixed_attr_no_default_T",
+  "batch": "b1",
+  "xml": "<r xmlns=\"urn:d\"><i k=\"1\">x</i><i k=\"2\">y</i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text,Attribute:k:text]{('x', '1') ; ('y', '2')})}"
+ },
+ {
+  "id": "n16_root_attr_ns_T",
+  "batch": "b1",
+  "xml": "<r xmlns:a=\"urn:a\" a:k=\"1\"><i>1</i><i>2</i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('1') ; ('2')}) ; ('urn:a', T[Attribute:k:text]{('1')})}"
+ },
+ {
+  "id": "n17_ns_same_prefix_diff_uri_T",
+  "batch": "b1",
+  "xml": "<r><a:i xmlns:a=\"urn:1\">1</a:i><a:i xmlns:a=\"urn:2\">2</a:i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('urn:1', T[i:text]{('1')}) ; ('urn:2', T[i:text]{('2')})}"
+ },
+ {
+  "id": "n18_default_ns_rows_with_ns_child_T",
+  "batch": "b1",
+  "xml": "<r xmlns=\"urn:d\" xmlns:p=\"urn:p\"><i><p:v>1</p:v></i><i><p:v>2</p:v></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[urn:p:table]{(T[v:text]{('1')}) ; (T[v:text]{('2')})})}"
+ },
+ {
+  "id": "n19_ns_child_only_row_ctx_T",
+  "batch": "b1",
+  "xml": "<r xmlns:p=\"urn:p\"><x>1</x><p:i>2</p:i></r>",
+  "options": null,
+  "expected": "T[x:text,urn:p:table]{('1', T[i:text]{('2')})}"
+ },
+ {
+  "id": "n20_ns_child_repeated_row_ctx_T",
+  "batch": "b1",
+  "xml": "<r xmlns:p=\"urn:p\"><x>1</x><p:i>2</p:i><p:i>3</p:i></r>",
+  "options": null,
+  "expected": "T[x:text,urn:p:table]{('1', T[i:table]{(T[Element:Text:text]{('2') ; ('3')})})}"
+ },
+ {
+  "id": "m01_attr_same_ns_as_container_T",
+  "batch": "b2",
+  "xml": "<p:r xmlns:p=\"urn:p\" p:k=\"1\"><p:i>1</p:i></p:r>",
+  "options": null,
+  "expected": "T[i:text,urn:p:table]{('1', T[Attribute:k:text]{('1')})}"
+ },
+ {
+  "id": "m02_child_nons_under_ns_container_T",
+  "batch": "b2",
+  "xml": "<r xmlns=\"urn:d\"><i xmlns=\"\">1</i><j>2</j></r>",
+  "options": null,
+  "expected": "T[Namespace::table,j:text]{(T[i:text]{('1')}, '2')}"
+ },
+ {
+  "id": "m03_pseudo_merges_attr_and_elem_T",
+  "batch": "b2",
+  "xml": "<r xmlns:a=\"urn:a\" a:k=\"1\"><a:i>1</a:i><x>1</x></r>",
+  "options": null,
+  "expected": "T[urn:a:table,x:text]{(T[i:text,Attribute:k:text]{('1', '1')}, '1')}"
+ },
+ {
+  "id": "m04_pseudo_order_T",
+  "batch": "b2",
+  "xml": "<r xmlns:a=\"urn:a\" xmlns:b=\"urn:b\"><x>1</x><b:j>2</b:j><a:i>3</a:i></r>",
+  "options": null,
+  "expected": "T[x:text,urn:b:table,urn:a:table]{('1', T[j:text]{('2')}, T[i:text]{('3')})}"
+ },
+ {
+  "id": "m05_row_ns_attr_and_elem_T",
+  "batch": "b2",
+  "xml": "<r xmlns:a=\"urn:a\"><i a:k=\"1\"><v>1</v><a:w>2</a:w></i><i a:k=\"2\"><v>3</v><a:w>4</a:w></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[v:text,urn:a:table]{('1', T[w:text,Attribute:k:text]{('2', '1')}) ; ('3', T[w:text,Attribute:k:text]{('4', '2')})})}"
+ },
+ {
+  "id": "m06_ns_repeated_leaf_nav_T",
+  "batch": "b2",
+  "xml": "<r xmlns:a=\"urn:a\"><a:i>1</a:i><a:i>2</a:i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('urn:a', T[Name:text,Table:table]{('i', T[Element:Text:text]{('1') ; ('2')})})}"
+ },
+ {
+  "id": "m07_ns_single_leaf_T",
+  "batch": "b2",
+  "xml": "<r xmlns:a=\"urn:a\"><a:i>1</a:i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('urn:a', T[i:text]{('1')})}"
+ },
+ {
+  "id": "m08_ns_single_selfclose_T",
+  "batch": "b2",
+  "xml": "<r xmlns:a=\"urn:a\"><a:i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('urn:a', T[Name:text,Table:table]{('i', T[Name:text,Table:table]{})})}"
+ },
+ {
+  "id": "m09_ns_selfclose_and_plain_leaf_T",
+  "batch": "b2",
+  "xml": "<r xmlns:a=\"urn:a\"><a:i/><x>1</x></r>",
+  "options": null,
+  "expected": "T[urn:a:table,x:text]{(T[i:table]{(T[])}, '1')}"
+ },
+ {
+  "id": "m10_ns_mixed_groups_T",
+  "batch": "b2",
+  "xml": "<r xmlns:a=\"urn:a\"><x>1</x><a:i>1</a:i><a:i>2</a:i><a:j>3</a:j></r>",
+  "options": null,
+  "expected": "T[x:text,urn:a:table]{('1', T[i:table,j:text]{(T[Element:Text:text]{('1') ; ('2')}, '3')})}"
+ },
+ {
+  "id": "m11_xml_lang_root_T",
+  "batch": "b2",
+  "xml": "<r xml:lang=\"en\"><i>1</i></r>",
+  "options": null,
+  "expected": "T[i:text,http://www.w3.org/XML/1998/namespace:table]{('1', T[Attribute:lang:text]{('en')})}"
+ },
+ {
+  "id": "m12_two_ns_attr_prefix_T",
+  "batch": "b2",
+  "xml": "<p:r xmlns:p=\"urn:p\" xmlns:q=\"urn:q\" q:k=\"1\"><p:i>1</p:i></p:r>",
+  "options": null,
+  "expected": "T[i:text,urn:q:table]{('1', T[Attribute:k:text]{('1')})}"
+ },
+ {
+  "id": "m13_xsi_nil_T",
+  "batch": "b2",
+  "xml": "<r xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><a xsi:nil=\"true\"/><b>1</b></r>",
+  "options": null,
+  "expected": "T[a:table,b:text]{(T[http://www.w3.org/2001/XMLSchema-instance:table]{(T[Attribute:nil:text]{('true')})}, '1')}"
+ },
+ {
+  "id": "m14_rows_differ_in_ns_T",
+  "batch": "b2",
+  "xml": "<r><x><a:i xmlns:a=\"urn:a\">1</a:i></x><x><i>2</i></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[urn:a:table,i:text]{(T[i:text]{('1')}, null) ; (null, '2')})}"
+ },
+ {
+  "id": "m15_ns_attr_only_root_T",
+  "batch": "b2",
+  "xml": "<r xmlns:a=\"urn:a\" a:k=\"1\"/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('urn:a', T[Attribute:k:text]{('1')})}"
+ },
+ {
+  "id": "m16_ns_attr_plus_plain_attr_T",
+  "batch": "b2",
+  "xml": "<r xmlns:a=\"urn:a\" a:k=\"1\" j=\"2\"><i>1</i></r>",
+  "options": null,
+  "expected": "T[i:text,urn:a:table,Attribute:j:text]{('1', T[Attribute:k:text]{('1')}, '2')}"
+ },
+ {
+  "id": "m17_rows_ns_attr_missing_some_T",
+  "batch": "b2",
+  "xml": "<r xmlns:a=\"urn:a\"><i a:k=\"1\"><v>1</v></i><i><v>2</v></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[v:text,urn:a:table]{('1', T[Attribute:k:text]{('1')}) ; ('2', null)})}"
+ },
+ {
+  "id": "m18_pseudo_inside_pseudo_T",
+  "batch": "b2",
+  "xml": "<r xmlns:a=\"urn:a\" xmlns:b=\"urn:b\"><a:i><b:v>1</b:v></a:i><x>1</x></r>",
+  "options": null,
+  "expected": "T[urn:a:table,x:text]{(T[i:table]{(T[urn:b:table]{(T[v:text]{('1')})})}, '1')}"
+ },
+ {
+  "id": "q01_selfclose_ns_attr_rows_T",
+  "batch": "b3",
+  "xml": "<r xmlns:a=\"urn:a\"><i a:k=\"1\"/><i a:k=\"2\"/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[urn:a:table]{(T[Attribute:k:text]{('1')}) ; (T[Attribute:k:text]{('2')})})}"
+ },
+ {
+  "id": "q02_container_ns_attr_selfclose_child_T",
+  "batch": "b3",
+  "xml": "<r xmlns:a=\"urn:a\" a:k=\"1\"><c/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('c', T[Name:text,Table:table]{}) ; ('urn:a', T[Attribute:k:text]{('1')})}"
+ },
+ {
+  "id": "q03_rows_ns_attr_selfclose_child_T",
+  "batch": "b3",
+  "xml": "<r xmlns:a=\"urn:a\"><x a:k=\"1\"><c/></x><x a:k=\"2\"><c/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[c:table,urn:a:table]{(T[], T[Attribute:k:text]{('1')}) ; (T[], T[Attribute:k:text]{('2')})})}"
+ },
+ {
+  "id": "q04_selfclose_nsattr_and_plain_T",
+  "batch": "b3",
+  "xml": "<r xmlns:a=\"urn:a\"><i a:k=\"1\"/><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[urn:a:table]{(T[Attribute:k:text]{('1')}) ; (null)})}"
+ },
+ {
+  "id": "q05_nons_children_nav_under_default_T",
+  "batch": "b3",
+  "xml": "<r xmlns=\"urn:d\"><i xmlns=\"\">1</i><i xmlns=\"\">2</i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('Namespace:', T[Name:text,Table:table]{('i', T[Element:Text:text]{('1') ; ('2')})})}"
+ },
+ {
+  "id": "q06_pair_with_ns_attr_T",
+  "batch": "b3",
+  "xml": "<r xmlns:a=\"urn:a\"><i a:k=\"1\"></i><i a:k=\"2\"></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[urn:a:table]{(T[Attribute:k:text]{('1')}) ; (T[Attribute:k:text]{('2')})})}"
+ },
+ {
+  "id": "q07_mixed_with_ns_attr_T",
+  "batch": "b3",
+  "xml": "<r xmlns:a=\"urn:a\"><i a:k=\"1\">t<b>1</b></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[b:text,urn:a:table]{('1', T[Attribute:k:text]{('1')})})}"
+ },
+ {
+  "id": "q08_single_nons_child_under_default_T",
+  "batch": "b3",
+  "xml": "<r xmlns=\"urn:d\"><i xmlns=\"\">1</i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('Namespace:', T[i:text]{('1')})}"
+ },
+ {
+  "id": "q09_pseudo_deep_T",
+  "batch": "b3",
+  "xml": "<r xmlns:a=\"urn:a\"><a:i><a:j><a:k>1</a:k></a:j></a:i><x>1</x></r>",
+  "options": null,
+  "expected": "T[urn:a:table,x:text]{(T[i:table]{(T[j:table]{(T[k:text]{('1')})})}, '1')}"
+ },
+ {
+  "id": "q10_ns_pseudo_with_selfclose_in_row_T",
+  "batch": "b3",
+  "xml": "<r><x xmlns:a=\"urn:a\"><a:c/><d>1</d></x><x xmlns:a=\"urn:a\"><a:c/><d>2</d></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[urn:a:table,d:text]{(T[c:table]{(T[])}, '1') ; (T[c:table]{(T[])}, '2')})}"
+ },
+ {
+  "id": "q11_pseudo_selfclose_two_T",
+  "batch": "b3",
+  "xml": "<r xmlns:a=\"urn:a\"><a:c/><a:d/><x>1</x></r>",
+  "options": null,
+  "expected": "T[urn:a:table,x:text]{(T[c:table,d:table]{(T[], T[])}, '1')}"
+ },
+ {
+  "id": "q12_pseudo_text_selfclose_T",
+  "batch": "b3",
+  "xml": "<r xmlns:a=\"urn:a\"><a:c/><a:d>1</a:d><x>1</x></r>",
+  "options": null,
+  "expected": "T[urn:a:table,x:text]{(T[c:table,d:text]{(T[], '1')}, '1')}"
+ },
+ {
+  "id": "q13_pseudo_repeat_selfclose_T",
+  "batch": "b3",
+  "xml": "<r xmlns:a=\"urn:a\"><a:c/><a:c/><x>1</x></r>",
+  "options": null,
+  "expected": "T[urn:a:table,x:text]{(T[c:table]{(T[])}, '1')}"
+ },
+ {
+  "id": "w1_nsattr_self_self_T",
+  "batch": "b4",
+  "xml": "<r xmlns:a=\"urn:a\"><i a:k=\"1\"/><i/><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[urn:a:table]{(T[Attribute:k:text]{('1')}) ; (null) ; (null)})}"
+ },
+ {
+  "id": "w2_self_nsattr_T",
+  "batch": "b4",
+  "xml": "<r xmlns:a=\"urn:a\"><i/><i a:k=\"1\"/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[urn:a:table]{(null) ; (T[Attribute:k:text]{('1')})})}"
+ },
+ {
+  "id": "w3_nsattr_text_then_self_T",
+  "batch": "b4",
+  "xml": "<r xmlns:a=\"urn:a\"><i a:k=\"1\">t</i><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text,urn:a:table]{('t', T[Attribute:k:text]{('1')}) ; (null, null)})}"
+ },
+ {
+  "id": "w4_nsattr_child_then_self_T",
+  "batch": "b4",
+  "xml": "<r xmlns:a=\"urn:a\"><i a:k=\"1\"><b>1</b></i><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[b:text,urn:a:table]{('1', T[Attribute:k:text]{('1')}) ; (null, null)})}"
+ },
+ {
+  "id": "w5_nsattr_self_then_text_T",
+  "batch": "b4",
+  "xml": "<r xmlns:a=\"urn:a\"><i a:k=\"1\"/><i>t</i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[urn:a:table,Element:Text:text]{(T[Attribute:k:text]{('1')}, null) ; (null, 't')})}"
+ },
+ {
+  "id": "w7_nsattr_self_then_pair_T",
+  "batch": "b4",
+  "xml": "<r xmlns:a=\"urn:a\"><i a:k=\"1\"/><i></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[urn:a:table]{(T[Attribute:k:text]{('1')}) ; (null)})}"
+ },
+ {
+  "id": "w8_decl_only_self_self_T",
+  "batch": "b4",
+  "xml": "<r xmlns:a=\"urn:a\"><i/><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[])}"
+ },
+ {
+  "id": "w9_plainattr_self_self_T",
+  "batch": "b4",
+  "xml": "<r><i k=\"1\"/><i/><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Attribute:k:text,Element:Text:text]{('1', null) ; (null, '') ; (null, '')})}"
+ },
+ {
+  "id": "w10_nsattr_self_with_plain_ns_row_T",
+  "batch": "b4",
+  "xml": "<r xmlns:a=\"urn:a\"><i a:k=\"1\"/><i k=\"2\"/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[urn:a:table,Attribute:k:text]{(T[Attribute:k:text]{('1')}, null) ; (null, '2')})}"
+ },
+ {
+  "id": "w11_nsattr_nsattr_self_T",
+  "batch": "b4",
+  "xml": "<r xmlns:a=\"urn:a\"><i a:k=\"1\"/><i a:k=\"2\"/><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[urn:a:table]{(T[Attribute:k:text]{('1')}) ; (T[Attribute:k:text]{('2')}) ; (null)})}"
+ },
+ {
+  "id": "w12_row_ctx_T",
+  "batch": "b4",
+  "xml": "<r xmlns:a=\"urn:a\"><x><i a:k=\"1\"/><i/></x><x><i/></x></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('x', T[i:any]{(T[urn:a:table,Element:Text:text]{(T[Attribute:k:text]{('1')}, null) ; (null, '')}) ; (T[Element:Text:text]{('')})})}"
+ },
+ {
+  "id": "c03_nil_T",
+  "batch": "c1",
+  "xml": "<r xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><i><a xsi:nil=\"true\"/><b>1</b></i><i><a>2</a><b xsi:nil=\"true\"></b></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:any,b:any]{(T[http://www.w3.org/2001/XMLSchema-instance:table]{(T[Attribute:nil:text]{('true')})}, T[Element:Text:text]{('1')}) ; (T[Element:Text:text]{('2')}, T[http://www.w3.org/2001/XMLSchema-instance:table]{(T[Attribute:nil:text]{('true')})})})}"
+ },
+ {
+  "id": "c04_nil_T",
+  "batch": "c1",
+  "xml": "<r xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><a xsi:nil=\"true\"/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[Name:text,Table:table]{('http://www.w3.org/2001/XMLSchema-instance', T[Attribute:nil:text]{('true')})})}"
+ },
+ {
+  "id": "e06_5level_T",
+  "batch": "e1",
+  "xml": "<a><b><c><d><e><f>1</f><g>2</g></e></d></c></b></a>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('b', T[Name:text,Table:table]{('c', T[Name:text,Table:table]{('d', T[Name:text,Table:table]{('e', T[f:text,g:text]{('1', '2')})})})})}"
+ },
+ {
+  "id": "e07_5level_rep_T",
+  "batch": "e1",
+  "xml": "<a><b><c><d><e><f>1</f></e><e><f>2</f></e></d></c></b></a>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('b', T[Name:text,Table:table]{('c', T[Name:text,Table:table]{('d', T[Name:text,Table:table]{('e', T[f:text]{('1') ; ('2')})})})})}"
+ },
+ {
+  "id": "r100_T",
+  "batch": "r1",
+  "xml": "<r><c> </c></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('c', T[Name:text,Table:table]{})}"
+ },
+ {
+  "id": "r101_T",
+  "batch": "r1",
+  "xml": "<r m=\"v\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('v')}"
+ },
+ {
+  "id": "r102_T",
+  "batch": "r1",
+  "xml": "<r>1</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('1')}"
+ },
+ {
+  "id": "r103_T",
+  "batch": "r1",
+  "xml": "<r m=\"v\"><d><a>1</a><a k=\"2\"><d k=\"2\">x</d><d> </d></a></d></r>",
+  "options": null,
+  "expected": "T[d:table,Attribute:m:text]{(T[a:table]{(T[Element:Text:text,d:table,Attribute:k:text]{('1', null, null) ; (null, T[Element:Text:text,Attribute:k:text]{('x', '2') ; (null, null)}, '2')})}, 'v')}"
+ },
+ {
+  "id": "r104_T",
+  "batch": "r1",
+  "xml": "<r k=\"1\"><a m=\"v\" k=\"v\">a b</a><d m=\"v\"><b m=\"v\" k=\"1\"/><c></c><a> </a><d> </d></d><a k=\"2\"><b> </b><a><d m=\"v\">a b</d><a k=\"v\"></a></a><b k=\"2\"><d m=\"2\">a b</d><d k=\"1\"/></b><b><a k=\"1\" m=\"2\">a b</a><b>x</b><c>x</c></b></a></r>",
+  "options": null,
+  "expected": "T[a:table,d:table,Attribute:k:text]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text,b:table,a:table]{('a b', 'v', 'v', null, null) ; (null, null, '2', T[d:table,Attribute:k:text,a:table,b:text,c:text]{(null, null, null, null, null) ; (T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('a b', '2', null) ; (null, null, '1')}, '2', null, null, null) ; (null, null, T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('a b', '1', '2')}, 'x', 'x')}, T[d:table,a:table]{(T[Element:Text:text,Attribute:m:text]{('a b', 'v')}, T[Attribute:k:text]{('v')})})}, T[b:table,c:table,a:table,d:table,Attribute:m:text]{(T[Attribute:m:text,Attribute:k:text]{('v', '1')}, T[], T[], T[], 'v')}, '1')}"
+ },
+ {
+  "id": "r105_T",
+  "batch": "r1",
+  "xml": "<r> </r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r106_T",
+  "batch": "r1",
+  "xml": "<r><d m=\"2\" k=\"1\">2.5</d><c k=\"2\">x</c><d>2.5</d></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('d', T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('2.5', '2', '1') ; ('2.5', null, null)}) ; ('c', T[Element:Text:text,Attribute:k:text]{('x', '2')})}"
+ },
+ {
+  "id": "r107_T",
+  "batch": "r1",
+  "xml": "<r>x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('x')}"
+ },
+ {
+  "id": "r108_T",
+  "batch": "r1",
+  "xml": "<r m=\"v\"><b k=\"2\"><d><b>1</b><c></c></d><d m=\"1\">1</d><b m=\"1\"><d>x</d></b></b><d k=\"2\">2.5</d><c m=\"1\"/><d>x</d></r>",
+  "options": null,
+  "expected": "T[b:table,d:table,c:table,Attribute:m:text]{(T[d:table,b:table,Attribute:k:text]{(T[b:text,c:table,Element:Text:text,Attribute:m:text]{('1', T[], null, null) ; (null, null, '1', '1')}, T[d:text,Attribute:m:text]{('x', '1')}, '2')}, T[Element:Text:text,Attribute:k:text]{('2.5', '2') ; ('x', null)}, T[Attribute:m:text]{('1')}, 'v')}"
+ },
+ {
+  "id": "r109_T",
+  "batch": "r1",
+  "xml": "<r><c k=\"2\"><c m=\"1\" k=\"v\">x</c><b><c/><c>1</c></b><c><b k=\"2\">1</b><d></d><c/><d/></c><b k=\"2\"/></c><c k=\"2\"><a>1</a></c></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('c', T[c:table,b:table,Attribute:k:text,a:text]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text,b:table,d:table,c:text]{('x', '1', 'v', null, null, null) ; (null, null, null, T[Element:Text:text,Attribute:k:text]{('1', '2')}, T[Element:Text:text]{('') ; ('')}, '')}, T[c:table,Attribute:k:text]{(T[Element:Text:text]{('') ; ('1')}, null) ; (null, '2')}, '2', null) ; (null, null, '2', '1')})}"
+ },
+ {
+  "id": "r110_T",
+  "batch": "r1",
+  "xml": "<r></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r111_T",
+  "batch": "r1",
+  "xml": "<r>2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('2.5')}"
+ },
+ {
+  "id": "r112_T",
+  "batch": "r1",
+  "xml": "<r>x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('x')}"
+ },
+ {
+  "id": "r113_T",
+  "batch": "r1",
+  "xml": "<r k=\"v\" m=\"1\"></r>",
+  "options": null,
+  "expected": "T[Attribute:k:text,Attribute:m:text]{('v', '1')}"
+ },
+ {
+  "id": "r114_T",
+  "batch": "r1",
+  "xml": "<r m=\"v\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('v')}"
+ },
+ {
+  "id": "r115_T",
+  "batch": "r1",
+  "xml": "<r m=\"1\">a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text]{('a b', '1')}"
+ },
+ {
+  "id": "r116_T",
+  "batch": "r1",
+  "xml": "<r>a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('a b')}"
+ },
+ {
+  "id": "r117_T",
+  "batch": "r1",
+  "xml": "<r m=\"2\" k=\"2\"></r>",
+  "options": null,
+  "expected": "T[Attribute:m:text,Attribute:k:text]{('2', '2')}"
+ },
+ {
+  "id": "r118_T",
+  "batch": "r1",
+  "xml": "<r><a>2.5</a><c>x</c><c/><a>2.5</a></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[Element:Text:text]{('2.5') ; ('2.5')}) ; ('c', T[Element:Text:text]{('x') ; ('')})}"
+ },
+ {
+  "id": "r119_T",
+  "batch": "r1",
+  "xml": "<r><b m=\"1\"/><c m=\"1\"/><a>x</a></r>",
+  "options": null,
+  "expected": "T[b:table,c:table,a:text]{(T[Attribute:m:text]{('1')}, T[Attribute:m:text]{('1')}, 'x')}"
+ },
+ {
+  "id": "r120_T",
+  "batch": "r1",
+  "xml": "<r k=\"2\"><a><c m=\"1\">a b</c><a k=\"1\"><c>a b</c><b>1</b></a><c k=\"1\"/></a></r>",
+  "options": null,
+  "expected": "T[a:table,Attribute:k:text]{(T[c:table,a:table]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('a b', '1', null) ; (null, null, '1')}, T[c:text,b:text,Attribute:k:text]{('a b', '1', '1')})}, '2')}"
+ },
+ {
+  "id": "r121_T",
+  "batch": "r1",
+  "xml": "<r k=\"1\"><c><d m=\"v\"></d><d></d><c/><a m=\"1\" k=\"v\"/></c><b k=\"1\"/></r>",
+  "options": null,
+  "expected": "T[c:table,b:table,Attribute:k:text]{(T[d:table,c:text,a:table]{(T[Attribute:m:text]{('v') ; (null)}, '', T[Attribute:m:text,Attribute:k:text]{('1', 'v')})}, T[Attribute:k:text]{('1')}, '1')}"
+ },
+ {
+  "id": "r122_T",
+  "batch": "r1",
+  "xml": "<r></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r123_T",
+  "batch": "r1",
+  "xml": "<r k=\"v\">2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text]{('2.5', 'v')}"
+ },
+ {
+  "id": "r124_T",
+  "batch": "r1",
+  "xml": "<r>a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('a b')}"
+ },
+ {
+  "id": "r125_T",
+  "batch": "r1",
+  "xml": "<r m=\"v\"><b> </b><d><c k=\"1\" m=\"v\"><b k=\"2\">a b</b><c/><d k=\"1\"> </d></c><d>2.5</d><b k=\"2\"><d k=\"v\"></d><a k=\"2\"/><c k=\"v\" m=\"v\"/></b></d></r>",
+  "options": null,
+  "expected": "T[b:table,d:table,Attribute:m:text]{(T[], T[c:table,d:text,b:table]{(T[b:table,c:table,d:table,Attribute:k:text,Attribute:m:text]{(T[Element:Text:text,Attribute:k:text]{('a b', '2')}, T[], T[Attribute:k:text]{('1')}, '1', 'v')}, '2.5', T[d:table,a:table,c:table,Attribute:k:text]{(T[Attribute:k:text]{('v')}, T[Attribute:k:text]{('2')}, T[Attribute:k:text,Attribute:m:text]{('v', 'v')}, '2')})}, 'v')}"
+ },
+ {
+  "id": "r126_T",
+  "batch": "r1",
+  "xml": "<r></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r127_T",
+  "batch": "r1",
+  "xml": "<r>t<d k=\"2\"></d><d>2.5</d><a m=\"1\" k=\"2\"><b m=\"v\">x</b></a><c>x</c>z</r>",
+  "options": null,
+  "expected": "T[d:table,a:table,c:text]{(T[Attribute:k:text,Element:Text:text]{('2', null) ; (null, '2.5')}, T[b:table,Attribute:m:text,Attribute:k:text]{(T[Element:Text:text,Attribute:m:text]{('x', 'v')}, '1', '2')}, 'x')}"
+ },
+ {
+  "id": "r128_T",
+  "batch": "r1",
+  "xml": "<r><d><d><b></b><a/><a m=\"v\"></a><b/></d><c m=\"v\"/><a m=\"2\"/><d><a m=\"1\" k=\"v\">a b</a><b m=\"v\"/><c k=\"v\" m=\"v\"/><c k=\"v\">2.5</c></d></d><d><d k=\"v\" m=\"1\"></d></d><b m=\"1\" k=\"1\"><c><c/><c k=\"2\"/><c k=\"v\"/><a>2.5</a></c></b></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('d', T[d:table,c:table,a:table]{(T[b:table,a:table,c:table]{(T[Element:Text:text]{('') ; ('')}, T[Element:Text:text,Attribute:m:text]{('', null) ; (null, 'v')}, null) ; (T[Attribute:m:text]{('v')}, T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('a b', '1', 'v')}, T[Attribute:k:text,Attribute:m:text,Element:Text:text]{('v', 'v', null) ; ('v', null, '2.5')})}, T[Attribute:m:text]{('v')}, T[Attribute:m:text]{('2')}) ; (T[Attribute:k:text,Attribute:m:text]{('v', '1')}, null, null)}) ; ('b', T[c:table,Attribute:m:text,Attribute:k:text]{(T[c:table,a:text]{(T[Element:Text:text,Attribute:k:text]{('', null) ; (null, '2') ; (null, 'v')}, '2.5')}, '1', '1')})}"
+ },
+ {
+  "id": "r129_T",
+  "batch": "r1",
+  "xml": "<r>x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('x')}"
+ },
+ {
+  "id": "r130_T",
+  "batch": "r1",
+  "xml": "<r k=\"v\" m=\"v\"/>",
+  "options": null,
+  "expected": "T[Attribute:k:text,Attribute:m:text]{('v', 'v')}"
+ },
+ {
+  "id": "r131_T",
+  "batch": "r1",
+  "xml": "<r>x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('x')}"
+ },
+ {
+  "id": "r132_T",
+  "batch": "r1",
+  "xml": "<r><a><d k=\"1\"/><c><d m=\"1\"/><c m=\"v\">x</c></c><a m=\"2\">u <c>x</c><d k=\"v\"> </d></a></a><b><c><a k=\"1\" m=\"1\">a b</a><d> </d></c><a><b k=\"v\" m=\"v\"></b></a><d><a k=\"1\">x</a><d m=\"1\"> </d><b/></d><d></d></b><c> </c></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[Name:text,Table:table]{('d', T[Attribute:k:text]{('1')}) ; ('c', T[Name:text,Table:table]{('d', T[Attribute:m:text]{('1')}) ; ('c', T[Element:Text:text,Attribute:m:text]{('x', 'v')})}) ; ('a', T[c:text,d:table,Attribute:m:text]{('x', T[Attribute:k:text]{('v')}, '2')})}) ; ('b', T[Name:text,Table:table]{('c', T[Name:text,Table:table]{('a', T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('a b', '1', '1')}) ; ('d', T[Name:text,Table:table]{})}) ; ('a', T[Name:text,Table:table]{('b', T[Attribute:k:text,Attribute:m:text]{('v', 'v')})}) ; ('d', T[a:table,d:table,b:text]{(T[Element:Text:text,Attribute:k:text]{('x', '1')}, T[Attribute:m:text]{('1')}, '') ; (null, null, null)})}) ; ('c', T[Name:text,Table:table]{})}"
+ },
+ {
+  "id": "r133_T",
+  "batch": "r1",
+  "xml": "<r><a><c m=\"1\"></c><b>x</b><a m=\"2\">2.5</a><c>1</c></a></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[c:table,b:text,a:table]{(T[Attribute:m:text,Element:Text:text]{('1', null) ; (null, '1')}, 'x', T[Element:Text:text,Attribute:m:text]{('2.5', '2')})})}"
+ },
+ {
+  "id": "r134_T",
+  "batch": "r1",
+  "xml": "<r k=\"1\">t<d>2.5</d>z</r>",
+  "options": null,
+  "expected": "T[d:text,Attribute:k:text]{('2.5', '1')}"
+ },
+ {
+  "id": "r135_T",
+  "batch": "r1",
+  "xml": "<r k=\"2\" m=\"2\"><b>x</b><c k=\"2\"><d k=\"v\" m=\"v\"><c> </c></d><b><a/><d m=\"1\"> </d><a/><d k=\"v\" m=\"2\">a b</d></b></c><a><c><c></c></c></a></r>",
+  "options": null,
+  "expected": "T[b:text,c:table,a:table,Attribute:k:text,Attribute:m:text]{('x', T[d:table,b:table,Attribute:k:text]{(T[c:table,Attribute:k:text,Attribute:m:text]{(T[], 'v', 'v')}, T[a:table,d:table]{(T[Element:Text:text]{('') ; ('')}, T[Attribute:m:text,Element:Text:text,Attribute:k:text]{('1', null, null) ; ('2', 'a b', 'v')})}, '2')}, T[c:table]{(T[c:table]{(T[])})}, '2', '2')}"
+ },
+ {
+  "id": "r136_T",
+  "batch": "r1",
+  "xml": "<r><c></c></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('c', T[Name:text,Table:table]{})}"
+ },
+ {
+  "id": "r137_T",
+  "batch": "r1",
+  "xml": "<r> </r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r138_T",
+  "batch": "r1",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r139_T",
+  "batch": "r1",
+  "xml": "<r> </r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r140_T",
+  "batch": "r1",
+  "xml": "<r m=\"1\">2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text]{('2.5', '1')}"
+ },
+ {
+  "id": "r141_T",
+  "batch": "r1",
+  "xml": "<r k=\"2\"><c m=\"1\"></c><b k=\"1\"/></r>",
+  "options": null,
+  "expected": "T[c:table,b:table,Attribute:k:text]{(T[Attribute:m:text]{('1')}, T[Attribute:k:text]{('1')}, '2')}"
+ },
+ {
+  "id": "r142_T",
+  "batch": "r1",
+  "xml": "<r m=\"2\" k=\"2\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text,Attribute:k:text]{('2', '2')}"
+ },
+ {
+  "id": "r143_T",
+  "batch": "r1",
+  "xml": "<r><a/></r>",
+  "options": null,
+  "expected": "T[a:text]{('')}"
+ },
+ {
+  "id": "r144_T",
+  "batch": "r1",
+  "xml": "<r m=\"v\" k=\"1\"></r>",
+  "options": null,
+  "expected": "T[Attribute:m:text,Attribute:k:text]{('v', '1')}"
+ },
+ {
+  "id": "r145_T",
+  "batch": "r1",
+  "xml": "<r> </r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r146_T",
+  "batch": "r1",
+  "xml": "<r>t<a k=\"1\">2.5</a><c><c m=\"2\" k=\"2\"><b>x</b><b>2.5</b><a> </a></c><c k=\"2\" m=\"1\"><a/></c><b m=\"1\"><c> </c><d>a b</d><b k=\"2\">1</b><d m=\"1\">2.5</d></b></c><a><a>u <a/>z</a><d m=\"v\"><d>2.5</d><b k=\"2\"/><d k=\"2\" m=\"2\">1</d></d><a><c m=\"2\"/><d>1</d><d>x</d><a></a></a><c><d> </d><c m=\"2\" k=\"2\"></c><d></d></c></a><d m=\"1\">x</d></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[Element:Text:text,Attribute:k:text,a:table,d:table,c:table]{('2.5', '1', null, null, null) ; (null, null, T[a:any,c:table,d:table]{(T[Element:Text:text]{('')}, null, null) ; (T[], T[Attribute:m:text]{('2')}, T[Element:Text:text]{('1') ; ('x')})}, T[d:table,b:table,Attribute:m:text]{(T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('2.5', null, null) ; ('1', '2', '2')}, T[Attribute:k:text]{('2')}, 'v')}, T[d:table,c:table]{(T[], T[Attribute:m:text,Attribute:k:text]{('2', '2')})})}) ; ('c', T[Name:text,Table:table]{('c', T[b:table,a:table,Attribute:m:text,Attribute:k:text]{(T[Element:Text:text]{('x') ; ('2.5')}, T[], '2', '2') ; (null, T[], '1', '2')}) ; ('b', T[c:table,d:table,b:table,Attribute:m:text]{(T[], T[Element:Text:text,Attribute:m:text]{('a b', null) ; ('2.5', '1')}, T[Element:Text:text,Attribute:k:text]{('1', '2')}, '1')})}) ; ('d', T[Element:Text:text,Attribute:m:text]{('x', '1')})}"
+ },
+ {
+  "id": "r147_T",
+  "batch": "r1",
+  "xml": "<r k=\"2\" m=\"1\"> </r>",
+  "options": null,
+  "expected": "T[Attribute:k:text,Attribute:m:text]{('2', '1')}"
+ },
+ {
+  "id": "r148_T",
+  "batch": "r1",
+  "xml": "<r></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r149_T",
+  "batch": "r1",
+  "xml": "<r k=\"1\" m=\"2\"><b m=\"2\">1</b></r>",
+  "options": null,
+  "expected": "T[b:table,Attribute:k:text,Attribute:m:text]{(T[Element:Text:text,Attribute:m:text]{('1', '2')}, '1', '2')}"
+ },
+ {
+  "id": "r200_T",
+  "batch": "r2",
+  "xml": "<r>a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('a b')}"
+ },
+ {
+  "id": "r201_T",
+  "batch": "r2",
+  "xml": "<r><c k=\"v\">x</c><d m=\"v\" k=\"2\"> </d><a/></r>",
+  "options": null,
+  "expected": "T[c:table,d:table,a:text]{(T[Element:Text:text,Attribute:k:text]{('x', 'v')}, T[Attribute:m:text,Attribute:k:text]{('v', '2')}, '')}"
+ },
+ {
+  "id": "r202_T",
+  "batch": "r2",
+  "xml": "<r><b k=\"1\">x</b><c>a b</c><b m=\"v\"> </b><c m=\"2\">t<b m=\"v\"> </b><d>u <d m=\"v\"></d><d k=\"2\"></d><b m=\"2\">2.5</b></d><d m=\"v\"><c k=\"v\" m=\"1\">1</c></d><c k=\"v\"><b>x</b></c>z</c></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('b', T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('x', '1', null) ; (null, null, 'v')}) ; ('c', T[Element:Text:text,b:table,d:table,c:table,Attribute:m:text]{('a b', null, null, null, null) ; (null, T[Attribute:m:text]{('v')}, T[d:table,b:table,c:table,Attribute:m:text]{(T[Attribute:m:text,Attribute:k:text]{('v', null) ; (null, '2')}, T[Element:Text:text,Attribute:m:text]{('2.5', '2')}, null, null) ; (null, null, T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('1', 'v', '1')}, 'v')}, T[b:text,Attribute:k:text]{('x', 'v')}, '2')})}"
+ },
+ {
+  "id": "r203_T",
+  "batch": "r2",
+  "xml": "<r k=\"2\" m=\"2\">1</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('1', '2', '2')}"
+ },
+ {
+  "id": "r204_T",
+  "batch": "r2",
+  "xml": "<r>1</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('1')}"
+ },
+ {
+  "id": "r205_T",
+  "batch": "r2",
+  "xml": "<r>1</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('1')}"
+ },
+ {
+  "id": "r206_T",
+  "batch": "r2",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r207_T",
+  "batch": "r2",
+  "xml": "<r><d k=\"1\">1</d></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('d', T[Element:Text:text,Attribute:k:text]{('1', '1')})}"
+ },
+ {
+  "id": "r208_T",
+  "batch": "r2",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r209_T",
+  "batch": "r2",
+  "xml": "<r k=\"2\"/>",
+  "options": null,
+  "expected": "T[Attribute:k:text]{('2')}"
+ },
+ {
+  "id": "r210_T",
+  "batch": "r2",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r211_T",
+  "batch": "r2",
+  "xml": "<r k=\"2\"><d>a b</d><a></a></r>",
+  "options": null,
+  "expected": "T[d:text,a:table,Attribute:k:text]{('a b', T[], '2')}"
+ },
+ {
+  "id": "r212_T",
+  "batch": "r2",
+  "xml": "<r> </r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r213_T",
+  "batch": "r2",
+  "xml": "<r m=\"v\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('v')}"
+ },
+ {
+  "id": "r214_T",
+  "batch": "r2",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r215_T",
+  "batch": "r2",
+  "xml": "<r m=\"v\">x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text]{('x', 'v')}"
+ },
+ {
+  "id": "r216_T",
+  "batch": "r2",
+  "xml": "<r k=\"1\" m=\"1\">1</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('1', '1', '1')}"
+ },
+ {
+  "id": "r217_T",
+  "batch": "r2",
+  "xml": "<r k=\"v\"><b><c><c m=\"v\" k=\"1\">2.5</c><d>1</d><b>x</b></c></b></r>",
+  "options": null,
+  "expected": "T[b:table,Attribute:k:text]{(T[c:table]{(T[c:table,d:text,b:text]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('2.5', 'v', '1')}, '1', 'x')})}, 'v')}"
+ },
+ {
+  "id": "r218_T",
+  "batch": "r2",
+  "xml": "<r>1</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('1')}"
+ },
+ {
+  "id": "r219_T",
+  "batch": "r2",
+  "xml": "<r m=\"2\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('2')}"
+ },
+ {
+  "id": "r220_T",
+  "batch": "r2",
+  "xml": "<r m=\"v\" k=\"1\"><d k=\"v\"><b><c/><a m=\"2\"/><c>2.5</c><a>1</a></b><d></d><d k=\"v\"><c>1</c></d><b k=\"1\"><d></d><d>1</d><a m=\"v\">x</a><a/></b></d><d><c>u <c/><d m=\"v\" k=\"2\">x</d>z</c><d k=\"1\" m=\"2\">x</d><d><b>a b</b></d><d> </d></d><a><a> </a><c><b m=\"v\"></b><d k=\"v\">x</d><d k=\"2\">a b</d><d m=\"v\" k=\"2\"/></c><a k=\"2\" m=\"v\"/><a> </a></a><d k=\"1\" m=\"2\">u <b></b><b><d k=\"1\"/><d m=\"v\"/></b><d k=\"2\" m=\"1\"><d m=\"2\" k=\"v\"/></d><a m=\"1\"><c k=\"1\" m=\"2\">2.5</c><c>2.5</c><a>2.5</a><d> </d></a>z</d></r>",
+  "options": null,
+  "expected": "T[d:table,a:table,Attribute:m:text,Attribute:k:text]{(T[b:table,d:table,Attribute:k:text,c:table,a:table,Attribute:m:text]{(T[c:table,a:table,d:table,Attribute:k:text]{(T[Element:Text:text]{('') ; ('2.5')}, T[Attribute:m:text,Element:Text:text]{('2', null) ; (null, '1')}, null, null) ; (null, T[Element:Text:text,Attribute:m:text]{('x', 'v') ; (null, null)}, T[Element:Text:text]{(null) ; ('1')}, '1')}, T[c:text,Attribute:k:text]{(null, null) ; ('1', 'v')}, 'v', null, null, null) ; (null, T[Element:Text:text,Attribute:k:text,Attribute:m:text,b:text]{('x', '1', '2', null) ; (null, null, null, 'a b') ; (null, null, null, null)}, null, T[c:text,d:table]{('', T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('x', 'v', '2')})}, null, null) ; (T[d:table]{(null) ; (T[Attribute:k:text,Attribute:m:text]{('1', null) ; (null, 'v')})}, T[d:table,Attribute:k:text,Attribute:m:text]{(T[Attribute:m:text,Attribute:k:text]{('2', 'v')}, '2', '1')}, '1', null, T[c:table,a:text,d:table,Attribute:m:text]{(T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('2.5', '1', '2') ; ('2.5', null, null)}, '2.5', T[], '1')}, '2')}, T[a:table,c:table]{(T[Attribute:k:text,Attribute:m:text]{(null, null) ; ('2', 'v') ; (null, null)}, T[b:table,d:table]{(T[Attribute:m:text]{('v')}, T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('x', 'v', null) ; ('a b', '2', null) ; (null, '2', 'v')})})}, 'v', '1')}"
+ },
+ {
+  "id": "r221_T",
+  "batch": "r2",
+  "xml": "<r k=\"v\" m=\"v\"><a><c m=\"v\" k=\"1\"> </c><b k=\"v\"><a> </a><b m=\"1\"> </b><a m=\"1\" k=\"2\">a b</a></b><d>2.5</d></a><c k=\"v\"></c><b/></r>",
+  "options": null,
+  "expected": "T[a:table,c:table,b:table,Attribute:k:text,Attribute:m:text]{(T[c:table,b:table,d:text]{(T[Attribute:m:text,Attribute:k:text]{('v', '1')}, T[a:table,b:table,Attribute:k:text]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text]{(null, null, null) ; ('a b', '1', '2')}, T[Attribute:m:text]{('1')}, 'v')}, '2.5')}, T[Attribute:k:text]{('v')}, T[], 'v', 'v')}"
+ },
+ {
+  "id": "r222_T",
+  "batch": "r2",
+  "xml": "<r><b m=\"2\" k=\"1\"><c m=\"2\"><c m=\"v\" k=\"v\"> </c><c k=\"2\">2.5</c><b> </b></c><c m=\"1\"><c k=\"1\">x</c><c> </c></c></b><d><d m=\"2\"><c>2.5</c><a></a></d><c>a b</c></d><c/><b k=\"2\" m=\"2\"><b><d>1</d><c m=\"1\" k=\"2\"></c><d m=\"v\"></d><a m=\"2\"></a></b></b></r>",
+  "options": null,
+  "expected": "T[b:table,d:table,c:text]{(T[c:table,Attribute:m:text,Attribute:k:text,b:table]{(T[c:table,b:table,Attribute:m:text]{(T[Attribute:m:text,Attribute:k:text,Element:Text:text]{('v', 'v', null) ; (null, '2', '2.5')}, T[], '2') ; (T[Element:Text:text,Attribute:k:text]{('x', '1') ; (null, null)}, null, '1')}, '2', '1', null) ; (null, '2', '2', T[d:table,c:table,a:table]{(T[Element:Text:text,Attribute:m:text]{('1', null) ; (null, 'v')}, T[Attribute:m:text,Attribute:k:text]{('1', '2')}, T[Attribute:m:text]{('2')})})}, T[d:table,c:text]{(T[c:text,a:table,Attribute:m:text]{('2.5', T[], '2')}, 'a b')}, '')}"
+ },
+ {
+  "id": "r223_T",
+  "batch": "r2",
+  "xml": "<r k=\"2\"></r>",
+  "options": null,
+  "expected": "T[Attribute:k:text]{('2')}"
+ },
+ {
+  "id": "r224_T",
+  "batch": "r2",
+  "xml": "<r k=\"1\"></r>",
+  "options": null,
+  "expected": "T[Attribute:k:text]{('1')}"
+ },
+ {
+  "id": "r225_T",
+  "batch": "r2",
+  "xml": "<r k=\"1\">t<a m=\"2\"><c><b>1</b><c m=\"2\" k=\"1\">x</c></c></a><a><a><c k=\"2\" m=\"2\">1</c></a></a></r>",
+  "options": null,
+  "expected": "T[a:table,Attribute:k:text]{(T[c:table,Attribute:m:text,a:table]{(T[b:text,c:table]{('1', T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('x', '2', '1')})}, '2', null) ; (null, null, T[c:table]{(T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('1', '2', '2')})})}, '1')}"
+ },
+ {
+  "id": "r226_T",
+  "batch": "r2",
+  "xml": "<r k=\"1\"><c m=\"v\"> </c><b k=\"1\"><b k=\"2\"/><b k=\"2\"/></b><c><c> </c><d>x</d><a><b>1</b><b k=\"v\" m=\"v\"/></a><a k=\"v\" m=\"2\">x</a></c><a><a m=\"1\" k=\"1\"><a m=\"v\"></a><d/><a m=\"1\" k=\"2\">2.5</a></a><b k=\"v\">2.5</b></a></r>",
+  "options": null,
+  "expected": "T[c:table,b:table,a:table,Attribute:k:text]{(T[Attribute:m:text,c:table,d:text,a:table]{('v', null, null, null) ; (null, T[], 'x', T[b:table,Element:Text:text,Attribute:k:text,Attribute:m:text]{(T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('1', null, null) ; (null, 'v', 'v')}, null, null, null) ; (null, 'x', 'v', '2')})}, T[b:table,Attribute:k:text]{(T[Attribute:k:text]{('2') ; ('2')}, '1')}, T[a:table,b:table]{(T[a:table,d:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:m:text,Element:Text:text,Attribute:k:text]{('v', null, null) ; ('1', '2.5', '2')}, T[], '1', '1')}, T[Element:Text:text,Attribute:k:text]{('2.5', 'v')})}, '1')}"
+ },
+ {
+  "id": "r227_T",
+  "batch": "r2",
+  "xml": "<r m=\"2\"> </r>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('2')}"
+ },
+ {
+  "id": "r228_T",
+  "batch": "r2",
+  "xml": "<r><d><c>2.5</c><b k=\"v\">u <c>1</c><b>a b</b>z</b><a m=\"v\">x</a></d><b>2.5</b><a m=\"v\" k=\"1\"> </a><b><b m=\"v\"><d/><a/><b m=\"2\">2.5</b><d m=\"2\">x</d></b><b> </b></b></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('d', T[c:text,b:table,a:table]{('2.5', T[c:text,b:text,Attribute:k:text]{('1', 'a b', 'v')}, T[Element:Text:text,Attribute:m:text]{('x', 'v')})}) ; ('b', T[Element:Text:text,b:table]{('2.5', null) ; (null, T[d:table,a:table,b:table,Attribute:m:text]{(T[Element:Text:text,Attribute:m:text]{(null, null) ; ('x', '2')}, T[], T[Element:Text:text,Attribute:m:text]{('2.5', '2')}, 'v') ; (null, null, null, null)})}) ; ('a', T[Attribute:m:text,Attribute:k:text]{('v', '1')})}"
+ },
+ {
+  "id": "r229_T",
+  "batch": "r2",
+  "xml": "<r><a m=\"2\"/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[Attribute:m:text]{('2')})}"
+ },
+ {
+  "id": "r230_T",
+  "batch": "r2",
+  "xml": "<r>a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('a b')}"
+ },
+ {
+  "id": "r231_T",
+  "batch": "r2",
+  "xml": "<r m=\"v\">2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text]{('2.5', 'v')}"
+ },
+ {
+  "id": "r232_T",
+  "batch": "r2",
+  "xml": "<r k=\"1\" m=\"1\"> </r>",
+  "options": null,
+  "expected": "T[Attribute:k:text,Attribute:m:text]{('1', '1')}"
+ },
+ {
+  "id": "r233_T",
+  "batch": "r2",
+  "xml": "<r><c> </c><b m=\"v\" k=\"v\"><d k=\"2\" m=\"v\"><a m=\"2\"/><a m=\"1\"/><c></c><c m=\"v\"/></d><b>2.5</b></b></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('c', T[Name:text,Table:table]{}) ; ('b', T[d:table,b:text,Attribute:m:text,Attribute:k:text]{(T[a:table,c:table,Attribute:k:text,Attribute:m:text]{(T[Attribute:m:text]{('2') ; ('1')}, T[Attribute:m:text]{(null) ; ('v')}, '2', 'v')}, '2.5', 'v', 'v')})}"
+ },
+ {
+  "id": "r234_T",
+  "batch": "r2",
+  "xml": "<r k=\"v\" m=\"v\"><d m=\"1\"><a><b>1</b><b k=\"2\">a b</b><a k=\"1\">x</a></a><a><c k=\"1\"/></a></d></r>",
+  "options": null,
+  "expected": "T[d:table,Attribute:k:text,Attribute:m:text]{(T[a:table,Attribute:m:text]{(T[b:table,a:table,c:table]{(T[Element:Text:text,Attribute:k:text]{('1', null) ; ('a b', '2')}, T[Element:Text:text,Attribute:k:text]{('x', '1')}, null) ; (null, null, T[Attribute:k:text]{('1')})}, '1')}, 'v', 'v')}"
+ },
+ {
+  "id": "r235_T",
+  "batch": "r2",
+  "xml": "<r m=\"2\"><b k=\"2\"><b m=\"2\"><b k=\"2\">a b</b><b/><c m=\"2\">2.5</c><c>1</c></b></b><d k=\"2\"/></r>",
+  "options": null,
+  "expected": "T[b:table,d:table,Attribute:m:text]{(T[b:table,Attribute:k:text]{(T[b:table,c:table,Attribute:m:text]{(T[Element:Text:text,Attribute:k:text]{('a b', '2') ; (null, null)}, T[Element:Text:text,Attribute:m:text]{('2.5', '2') ; ('1', null)}, '2')}, '2')}, T[Attribute:k:text]{('2')}, '2')}"
+ },
+ {
+  "id": "r236_T",
+  "batch": "r2",
+  "xml": "<r>u <c m=\"2\" k=\"v\"></c><d k=\"2\" m=\"2\">t<d> </d><b m=\"2\" k=\"v\"></b><d>u <d m=\"v\">x</d><b k=\"2\" m=\"2\"/><b m=\"2\"/><d/>z</d>z</d><a></a><a>t<c m=\"v\"></c><c> </c><d k=\"2\"><c>x</c></d></a>z</r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('c', T[Attribute:m:text,Attribute:k:text]{('2', 'v')}) ; ('d', T[d:table,b:table,Attribute:k:text,Attribute:m:text]{(T[d:table,b:table]{(null, null) ; (T[Element:Text:text,Attribute:m:text]{('x', 'v') ; ('', null)}, T[Attribute:k:text,Attribute:m:text]{('2', '2') ; (null, '2')})}, T[Attribute:m:text,Attribute:k:text]{('2', 'v')}, '2', '2')}) ; ('a', T[c:table,d:table]{(null, null) ; (T[Attribute:m:text]{('v') ; (null)}, T[c:text,Attribute:k:text]{('x', '2')})})}"
+ },
+ {
+  "id": "r237_T",
+  "batch": "r2",
+  "xml": "<r k=\"2\"><b m=\"2\" k=\"2\"><d m=\"1\"> </d><c/><c><b m=\"1\">a b</b><b k=\"1\">2.5</b></c><c k=\"v\" m=\"v\"><d k=\"v\">x</d><b/></c></b><d k=\"2\" m=\"2\"><a><a m=\"2\">1</a><d>2.5</d><a>2.5</a></a></d></r>",
+  "options": null,
+  "expected": "T[b:table,d:table,Attribute:k:text]{(T[d:table,c:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:m:text]{('1')}, T[b:table,d:table,Attribute:k:text,Attribute:m:text]{(null, null, null, null) ; (T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('a b', '1', null) ; ('2.5', null, '1')}, null, null, null) ; (T[], T[Element:Text:text,Attribute:k:text]{('x', 'v')}, 'v', 'v')}, '2', '2')}, T[a:table,Attribute:k:text,Attribute:m:text]{(T[a:table,d:text]{(T[Element:Text:text,Attribute:m:text]{('1', '2') ; ('2.5', null)}, '2.5')}, '2', '2')}, '2')}"
+ },
+ {
+  "id": "r238_T",
+  "batch": "r2",
+  "xml": "<r k=\"v\"><c><a k=\"1\"><b/><d>x</d><c m=\"1\" k=\"1\"></c><b>a b</b></a><a><c> </c><b/></a></c><a/><b k=\"1\" m=\"v\"> </b></r>",
+  "options": null,
+  "expected": "T[c:table,a:table,b:table,Attribute:k:text]{(T[a:table]{(T[b:any,d:text,c:table,Attribute:k:text]{(T[Element:Text:text]{(null) ; ('a b')}, 'x', T[Attribute:m:text,Attribute:k:text]{('1', '1')}, '1') ; (T[Element:Text:text]{('')}, null, T[], null)})}, T[], T[Attribute:k:text,Attribute:m:text]{('1', 'v')}, 'v')}"
+ },
+ {
+  "id": "r239_T",
+  "batch": "r2",
+  "xml": "<r m=\"2\"><a k=\"1\" m=\"1\"><b><a/><b> </b></b><b m=\"2\" k=\"v\"><d m=\"1\"/><a k=\"v\" m=\"2\">x</a><c k=\"1\"/></b><b><c/></b></a><b m=\"2\" k=\"1\"/><a>1</a></r>",
+  "options": null,
+  "expected": "T[a:table,b:table,Attribute:m:text]{(T[b:table,Attribute:k:text,Attribute:m:text,Element:Text:text]{(T[a:any,b:table,d:table,c:any,Attribute:m:text,Attribute:k:text]{(T[Element:Text:text]{('')}, T[], null, null, null, null) ; (T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('x', 'v', '2')}, null, T[Attribute:m:text]{('1')}, T[Attribute:k:text]{('1')}, '2', 'v') ; (null, null, null, T[Element:Text:text]{('')}, null, null)}, '1', '1', null) ; (null, null, null, '1')}, T[Attribute:m:text,Attribute:k:text]{('2', '1')}, '2')}"
+ },
+ {
+  "id": "r240_T",
+  "batch": "r2",
+  "xml": "<r k=\"v\"><b></b><a>x</a><b k=\"1\"><d>1</d><a>1</a><b m=\"1\">a b</b><c k=\"v\">u <c m=\"2\"/><d> </d><b m=\"v\" k=\"2\"/></c></b></r>",
+  "options": null,
+  "expected": "T[b:table,a:text,Attribute:k:text]{(T[d:text,a:text,b:table,c:table,Attribute:k:text]{(null, null, null, null, null) ; ('1', '1', T[Element:Text:text,Attribute:m:text]{('a b', '1')}, T[c:table,d:table,b:table,Attribute:k:text]{(T[Attribute:m:text]{('2')}, T[], T[Attribute:m:text,Attribute:k:text]{('v', '2')}, 'v')}, '1')}, 'x', 'v')}"
+ },
+ {
+  "id": "r241_T",
+  "batch": "r2",
+  "xml": "<r k=\"2\">t<a m=\"v\"><b><b k=\"v\"> </b><d> </d></b><c k=\"v\">a b</c></a><b><d k=\"2\"><b></b><b/><b m=\"v\">a b</b></d></b><b><a><c></c><a m=\"1\"/></a><b/><d><a m=\"2\" k=\"v\">2.5</a><d>a b</d><a k=\"2\" m=\"1\"> </a></d><b>x</b></b><d m=\"1\"><b><b>1</b></b></d></r>",
+  "options": null,
+  "expected": "T[a:table,b:table,d:table,Attribute:k:text]{(T[b:table,c:table,Attribute:m:text]{(T[b:table,d:table]{(T[Attribute:k:text]{('v')}, T[])}, T[Element:Text:text,Attribute:k:text]{('a b', 'v')}, 'v')}, T[d:table,a:table,b:table]{(T[b:table,Attribute:k:text]{(T[Element:Text:text,Attribute:m:text]{(null, null) ; (null, null) ; ('a b', 'v')}, '2')}, null, null) ; (T[a:table,d:text]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('2.5', '2', 'v') ; (null, '1', '2')}, 'a b')}, T[c:table,a:table]{(T[], T[Attribute:m:text]{('1')})}, T[Element:Text:text]{('') ; ('x')})}, T[b:table,Attribute:m:text]{(T[b:text]{('1')}, '1')}, '2')}"
+ },
+ {
+  "id": "r242_T",
+  "batch": "r2",
+  "xml": "<r><d k=\"1\" m=\"1\">x</d></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('d', T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('x', '1', '1')})}"
+ },
+ {
+  "id": "r243_T",
+  "batch": "r2",
+  "xml": "<r m=\"v\"><a><b k=\"v\" m=\"1\">1</b></a><b k=\"2\" m=\"v\">x</b><b k=\"1\"/></r>",
+  "options": null,
+  "expected": "T[a:table,b:table,Attribute:m:text]{(T[b:table]{(T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('1', 'v', '1')})}, T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('x', '2', 'v') ; (null, '1', null)}, 'v')}"
+ },
+ {
+  "id": "r244_T",
+  "batch": "r2",
+  "xml": "<r k=\"1\" m=\"2\"/>",
+  "options": null,
+  "expected": "T[Attribute:k:text,Attribute:m:text]{('1', '2')}"
+ },
+ {
+  "id": "r245_T",
+  "batch": "r2",
+  "xml": "<r>a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('a b')}"
+ },
+ {
+  "id": "r246_T",
+  "batch": "r2",
+  "xml": "<r m=\"v\" k=\"2\">t<c>u <c>u <d k=\"v\" m=\"v\">x</d><a k=\"v\">1</a><b k=\"2\">x</b><d>a b</d>z</c><b><c></c><a>a b</a><a k=\"1\">1</a><a>1</a></b>z</c></r>",
+  "options": null,
+  "expected": "T[c:table,Attribute:m:text,Attribute:k:text]{(T[c:table,b:table]{(T[d:table,a:table,b:table]{(T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('x', 'v', 'v') ; ('a b', null, null)}, T[Element:Text:text,Attribute:k:text]{('1', 'v')}, T[Element:Text:text,Attribute:k:text]{('x', '2')})}, T[c:table,a:table]{(T[], T[Element:Text:text,Attribute:k:text]{('a b', null) ; ('1', '1') ; ('1', null)})})}, 'v', '2')}"
+ },
+ {
+  "id": "r247_T",
+  "batch": "r2",
+  "xml": "<r>x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('x')}"
+ },
+ {
+  "id": "r248_T",
+  "batch": "r2",
+  "xml": "<r>a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('a b')}"
+ },
+ {
+  "id": "r249_T",
+  "batch": "r2",
+  "xml": "<r m=\"1\"><c><b k=\"v\" m=\"1\"><d/><a></a><c k=\"v\" m=\"2\"></c><a> </a></b></c><a m=\"2\">t<b/><b><a m=\"v\"> </a><a k=\"2\"/><b m=\"v\"/><a m=\"1\" k=\"2\">2.5</a></b><b k=\"1\" m=\"1\"/>z</a></r>",
+  "options": null,
+  "expected": "T[c:table,a:table,Attribute:m:text]{(T[b:table]{(T[d:table,a:table,c:table,Attribute:k:text,Attribute:m:text]{(T[], T[], T[Attribute:k:text,Attribute:m:text]{('v', '2')}, 'v', '1')})}, T[b:table,Attribute:m:text]{(T[a:table,b:table,Attribute:k:text,Attribute:m:text]{(null, null, null, null) ; (T[Attribute:m:text,Attribute:k:text,Element:Text:text]{('v', null, null) ; (null, '2', null) ; ('1', '2', '2.5')}, T[Attribute:m:text]{('v')}, null, null) ; (null, null, '1', '1')}, '2')}, '1')}"
+ },
+ {
+  "id": "r300_T",
+  "batch": "r3",
+  "xml": "<r><c m=\"v\"><d><d m=\"2\"/><b/></d></c><d k=\"1\" m=\"v\">1</d></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('c', T[d:table,Attribute:m:text]{(T[d:table,b:text]{(T[Attribute:m:text]{('2')}, '')}, 'v')}) ; ('d', T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('1', '1', 'v')})}"
+ },
+ {
+  "id": "r301_T",
+  "batch": "r3",
+  "xml": "<r> </r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r302_T",
+  "batch": "r3",
+  "xml": "<r m=\"2\" k=\"v\"><b>x</b><d/><d m=\"v\" k=\"2\"><b><c k=\"v\"> </c></b><a k=\"2\" m=\"1\">2.5</a><a><b>2.5</b><a/><a m=\"v\"> </a><c k=\"1\">1</c></a><a k=\"1\">u <c/><c>x</c><d m=\"v\">1</d>z</a></d><b></b></r>",
+  "options": null,
+  "expected": "T[b:table,d:table,Attribute:m:text,Attribute:k:text]{(T[Element:Text:text]{('x') ; (null)}, T[b:table,a:table,Attribute:m:text,Attribute:k:text]{(null, null, null, null) ; (T[c:table]{(T[Attribute:k:text]{('v')})}, T[Element:Text:text,Attribute:k:text,Attribute:m:text,b:text,a:table,c:table,d:table]{('2.5', '2', '1', null, null, null, null) ; (null, null, null, '2.5', T[Element:Text:text,Attribute:m:text]{('', null) ; (null, 'v')}, T[Element:Text:text,Attribute:k:text]{('1', '1')}, null) ; (null, '1', null, null, null, T[Element:Text:text]{(null) ; ('x')}, T[Element:Text:text,Attribute:m:text]{('1', 'v')})}, 'v', '2')}, '2', 'v')}"
+ },
+ {
+  "id": "r303_T",
+  "batch": "r3",
+  "xml": "<r> </r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r304_T",
+  "batch": "r3",
+  "xml": "<r m=\"1\"><a k=\"1\"><d><c m=\"v\" k=\"1\"> </c><a>2.5</a><c m=\"1\">a b</c></d><c m=\"2\"><a k=\"2\"/></c><c/></a><d k=\"v\" m=\"2\">t<d>x</d><d>1</d></d><c k=\"2\"/></r>",
+  "options": null,
+  "expected": "T[a:table,d:table,c:table,Attribute:m:text]{(T[d:table,c:table,Attribute:k:text]{(T[c:table,a:text]{(T[Attribute:m:text,Attribute:k:text,Element:Text:text]{('v', '1', null) ; ('1', null, 'a b')}, '2.5')}, T[a:table,Attribute:m:text]{(T[Attribute:k:text]{('2')}, '2') ; (null, null)}, '1')}, T[d:table,Attribute:k:text,Attribute:m:text]{(T[Element:Text:text]{('x') ; ('1')}, 'v', '2')}, T[Attribute:k:text]{('2')}, '1')}"
+ },
+ {
+  "id": "r305_T",
+  "batch": "r3",
+  "xml": "<r k=\"v\" m=\"1\"></r>",
+  "options": null,
+  "expected": "T[Attribute:k:text,Attribute:m:text]{('v', '1')}"
+ },
+ {
+  "id": "r306_T",
+  "batch": "r3",
+  "xml": "<r m=\"2\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('2')}"
+ },
+ {
+  "id": "r307_T",
+  "batch": "r3",
+  "xml": "<r m=\"2\"><d>2.5</d></r>",
+  "options": null,
+  "expected": "T[d:text,Attribute:m:text]{('2.5', '2')}"
+ },
+ {
+  "id": "r308_T",
+  "batch": "r3",
+  "xml": "<r m=\"v\">t<a m=\"v\" k=\"2\"><c><a k=\"v\" m=\"1\">1</a></c></a><b m=\"1\"><a k=\"2\">2.5</a><a>1</a><a/><c><d m=\"2\" k=\"1\">2.5</d></c></b>z</r>",
+  "options": null,
+  "expected": "T[a:table,b:table,Attribute:m:text]{(T[c:table,Attribute:m:text,Attribute:k:text]{(T[a:table]{(T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('1', 'v', '1')})}, 'v', '2')}, T[a:table,c:table,Attribute:m:text]{(T[Element:Text:text,Attribute:k:text]{('2.5', '2') ; ('1', null) ; (null, null)}, T[d:table]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('2.5', '2', '1')})}, '1')}, 'v')}"
+ },
+ {
+  "id": "r309_T",
+  "batch": "r3",
+  "xml": "<r><a>1</a></r>",
+  "options": null,
+  "expected": "T[a:text]{('1')}"
+ },
+ {
+  "id": "r310_T",
+  "batch": "r3",
+  "xml": "<r> </r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r311_T",
+  "batch": "r3",
+  "xml": "<r><d>1</d></r>",
+  "options": null,
+  "expected": "T[d:text]{('1')}"
+ },
+ {
+  "id": "r312_T",
+  "batch": "r3",
+  "xml": "<r></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r313_T",
+  "batch": "r3",
+  "xml": "<r m=\"2\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('2')}"
+ },
+ {
+  "id": "r314_T",
+  "batch": "r3",
+  "xml": "<r></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r315_T",
+  "batch": "r3",
+  "xml": "<r><a k=\"1\"/><d k=\"1\" m=\"2\"><d m=\"1\" k=\"1\">a b</d><a k=\"2\">1</a><c>t<a k=\"v\"/><d k=\"v\" m=\"v\">1</d><d>2.5</d></c></d><a m=\"1\" k=\"2\"><a><c>x</c><a k=\"v\">a b</a><b>x</b></a></a><b m=\"2\"/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[Attribute:k:text,a:table,Attribute:m:text]{('1', null, null) ; ('2', T[c:text,a:table,b:text]{('x', T[Element:Text:text,Attribute:k:text]{('a b', 'v')}, 'x')}, '1')}) ; ('d', T[d:table,a:table,c:table,Attribute:k:text,Attribute:m:text]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('a b', '1', '1')}, T[Element:Text:text,Attribute:k:text]{('1', '2')}, T[a:table,d:table]{(T[Attribute:k:text]{('v')}, T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('1', 'v', 'v') ; ('2.5', null, null)})}, '1', '2')}) ; ('b', T[Attribute:m:text]{('2')})}"
+ },
+ {
+  "id": "r316_T",
+  "batch": "r3",
+  "xml": "<r m=\"v\"></r>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('v')}"
+ },
+ {
+  "id": "r317_T",
+  "batch": "r3",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r318_T",
+  "batch": "r3",
+  "xml": "<r>t<b m=\"1\"><b> </b><d m=\"1\" k=\"2\"><c></c><c m=\"1\" k=\"2\">2.5</c></d></b><d>a b</d><b> </b><b m=\"v\"><a k=\"2\"><d> </d></a><a><b>1</b><c> </c></a><c></c><a>a b</a></b>z</r>",
+  "options": null,
+  "expected": "T[b:table,d:text]{(T[b:table,d:table,Attribute:m:text,a:table,c:table]{(T[], T[c:table,Attribute:m:text,Attribute:k:text]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text]{(null, null, null) ; ('2.5', '1', '2')}, '1', '2')}, '1', null, null) ; (null, null, null, null, null) ; (null, null, 'v', T[d:table,Attribute:k:text,b:text,c:table,Element:Text:text]{(T[], '2', null, null, null) ; (null, null, '1', T[], null) ; (null, null, null, null, 'a b')}, T[])}, 'a b')}"
+ },
+ {
+  "id": "r319_T",
+  "batch": "r3",
+  "xml": "<r m=\"1\">a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text]{('a b', '1')}"
+ },
+ {
+  "id": "r320_T",
+  "batch": "r3",
+  "xml": "<r m=\"2\">2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text]{('2.5', '2')}"
+ },
+ {
+  "id": "r321_T",
+  "batch": "r3",
+  "xml": "<r k=\"v\"/>",
+  "options": null,
+  "expected": "T[Attribute:k:text]{('v')}"
+ },
+ {
+  "id": "r322_T",
+  "batch": "r3",
+  "xml": "<r>2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('2.5')}"
+ },
+ {
+  "id": "r323_T",
+  "batch": "r3",
+  "xml": "<r></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r324_T",
+  "batch": "r3",
+  "xml": "<r m=\"1\"> </r>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('1')}"
+ },
+ {
+  "id": "r325_T",
+  "batch": "r3",
+  "xml": "<r m=\"2\" k=\"2\"><a><d m=\"1\"><b>2.5</b><a> </a></d></a><b><c k=\"2\" m=\"2\"><a k=\"2\" m=\"1\">2.5</a></c><a>a b</a><b m=\"2\" k=\"2\"><c k=\"1\">1</c></b><a k=\"1\"><d k=\"2\" m=\"1\"/><b k=\"1\"> </b><c>2.5</c><d m=\"v\"> </d></a></b><c m=\"v\" k=\"2\">x</c></r>",
+  "options": null,
+  "expected": "T[a:table,b:table,c:table,Attribute:m:text,Attribute:k:text]{(T[d:table]{(T[b:text,a:table,Attribute:m:text]{('2.5', T[], '1')})}, T[c:table,a:table,b:table]{(T[a:table,Attribute:k:text,Attribute:m:text]{(T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('2.5', '2', '1')}, '2', '2')}, T[Element:Text:text,d:table,b:table,c:text,Attribute:k:text]{('a b', null, null, null, null) ; (null, T[Attribute:k:text,Attribute:m:text]{('2', '1') ; (null, 'v')}, T[Attribute:k:text]{('1')}, '2.5', '1')}, T[c:table,Attribute:m:text,Attribute:k:text]{(T[Element:Text:text,Attribute:k:text]{('1', '1')}, '2', '2')})}, T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('x', 'v', '2')}, '2', '2')}"
+ },
+ {
+  "id": "r326_T",
+  "batch": "r3",
+  "xml": "<r k=\"v\" m=\"1\"> </r>",
+  "options": null,
+  "expected": "T[Attribute:k:text,Attribute:m:text]{('v', '1')}"
+ },
+ {
+  "id": "r327_T",
+  "batch": "r3",
+  "xml": "<r m=\"1\">x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text]{('x', '1')}"
+ },
+ {
+  "id": "r328_T",
+  "batch": "r3",
+  "xml": "<r><a m=\"v\"><d><a/></d><a k=\"2\"/></a><c k=\"v\" m=\"1\"><b><b m=\"1\"></b><d></d><b m=\"2\"/><d/></b><c> </c><d k=\"2\"><c/><c m=\"1\"> </c><b></b></d></c><b k=\"1\">x</b><d k=\"v\">1</d></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[d:table,a:table,Attribute:m:text]{(T[a:text]{('')}, T[Attribute:k:text]{('2')}, 'v')}) ; ('c', T[b:table,c:table,d:table,Attribute:k:text,Attribute:m:text]{(T[b:table,d:table]{(T[Attribute:m:text]{('1') ; ('2')}, T[Element:Text:text]{('') ; ('')})}, T[], T[c:table,b:table,Attribute:k:text]{(T[Attribute:m:text]{(null) ; ('1')}, T[], '2')}, 'v', '1')}) ; ('b', T[Element:Text:text,Attribute:k:text]{('x', '1')}) ; ('d', T[Element:Text:text,Attribute:k:text]{('1', 'v')})}"
+ },
+ {
+  "id": "r329_T",
+  "batch": "r3",
+  "xml": "<r k=\"2\"> </r>",
+  "options": null,
+  "expected": "T[Attribute:k:text]{('2')}"
+ },
+ {
+  "id": "r330_T",
+  "batch": "r3",
+  "xml": "<r><d></d><a></a><d k=\"1\"/><d k=\"1\"/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('d', T[Attribute:k:text]{(null) ; ('1') ; ('1')}) ; ('a', T[Name:text,Table:table]{})}"
+ },
+ {
+  "id": "r331_T",
+  "batch": "r3",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r332_T",
+  "batch": "r3",
+  "xml": "<r><c m=\"2\"/><c><c>2.5</c><a k=\"1\">1</a><a> </a></c><d>a b</d></r>",
+  "options": null,
+  "expected": "T[c:table,d:text]{(T[Attribute:m:text,c:text,a:table]{('2', null, null) ; (null, '2.5', T[Element:Text:text,Attribute:k:text]{('1', '1') ; (null, null)})}, 'a b')}"
+ },
+ {
+  "id": "r333_T",
+  "batch": "r3",
+  "xml": "<r><c m=\"v\">a b</c><d>u <d> </d><c m=\"1\"><c>2.5</c><d/><d>x</d><d k=\"1\">1</d></c></d><a/><a k=\"2\"> </a></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('c', T[Element:Text:text,Attribute:m:text]{('a b', 'v')}) ; ('d', T[Name:text,Table:table]{('d', T[Name:text,Table:table]{}) ; ('c', T[c:text,d:table,Attribute:m:text]{('2.5', T[Element:Text:text,Attribute:k:text]{(null, null) ; ('x', null) ; ('1', '1')}, '1')})}) ; ('a', T[Element:Text:text,Attribute:k:text]{('', null) ; (null, '2')})}"
+ },
+ {
+  "id": "r334_T",
+  "batch": "r3",
+  "xml": "<r m=\"1\" k=\"1\">1</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('1', '1', '1')}"
+ },
+ {
+  "id": "r335_T",
+  "batch": "r3",
+  "xml": "<r><d><b k=\"v\" m=\"1\"><a>x</a></b><b m=\"v\"><b k=\"v\">1</b><a>a b</a><a/></b></d></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('d', T[Name:text,Table:table]{('b', T[a:any,Attribute:k:text,Attribute:m:text,b:table]{(T[Element:Text:text]{('x')}, 'v', '1', null) ; (T[Element:Text:text]{('a b') ; (null)}, null, 'v', T[Element:Text:text,Attribute:k:text]{('1', 'v')})})})}"
+ },
+ {
+  "id": "r336_T",
+  "batch": "r3",
+  "xml": "<r><d m=\"v\" k=\"v\"></d></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('d', T[Attribute:m:text,Attribute:k:text]{('v', 'v')})}"
+ },
+ {
+  "id": "r337_T",
+  "batch": "r3",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r338_T",
+  "batch": "r3",
+  "xml": "<r m=\"2\">1</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text]{('1', '2')}"
+ },
+ {
+  "id": "r339_T",
+  "batch": "r3",
+  "xml": "<r m=\"v\"><c> </c><a m=\"2\"><b/></a><a/></r>",
+  "options": null,
+  "expected": "T[c:table,a:table,Attribute:m:text]{(T[], T[b:table,Attribute:m:text]{(T[], '2') ; (null, null)}, 'v')}"
+ },
+ {
+  "id": "r340_T",
+  "batch": "r3",
+  "xml": "<r k=\"2\">x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text]{('x', '2')}"
+ },
+ {
+  "id": "r341_T",
+  "batch": "r3",
+  "xml": "<r k=\"v\" m=\"v\"> </r>",
+  "options": null,
+  "expected": "T[Attribute:k:text,Attribute:m:text]{('v', 'v')}"
+ },
+ {
+  "id": "r342_T",
+  "batch": "r3",
+  "xml": "<r m=\"1\" k=\"v\">u <d k=\"2\">u <b>x</b></d><d>x</d><c m=\"1\"/><b m=\"1\" k=\"2\"/>z</r>",
+  "options": null,
+  "expected": "T[d:table,c:table,b:table,Attribute:m:text,Attribute:k:text]{(T[b:text,Attribute:k:text,Element:Text:text]{('x', '2', null) ; (null, null, 'x')}, T[Attribute:m:text]{('1')}, T[Attribute:m:text,Attribute:k:text]{('1', '2')}, '1', 'v')}"
+ },
+ {
+  "id": "r343_T",
+  "batch": "r3",
+  "xml": "<r>2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('2.5')}"
+ },
+ {
+  "id": "r344_T",
+  "batch": "r3",
+  "xml": "<r m=\"v\" k=\"2\">t<c m=\"v\">u <c/><d><b k=\"1\">x</b><a> </a><a> </a></d>z</c><c k=\"2\">1</c><c m=\"1\"><d/></c><d m=\"2\">2.5</d></r>",
+  "options": null,
+  "expected": "T[c:table,d:table,Attribute:m:text,Attribute:k:text]{(T[c:table,d:table,Attribute:m:text,Element:Text:text,Attribute:k:text]{(T[], T[b:table,a:table]{(T[Element:Text:text,Attribute:k:text]{('x', '1')}, T[])}, 'v', null, null) ; (null, null, null, '1', '2') ; (null, T[], '1', null, null)}, T[Element:Text:text,Attribute:m:text]{('2.5', '2')}, 'v', '2')}"
+ },
+ {
+  "id": "r345_T",
+  "batch": "r3",
+  "xml": "<r k=\"1\"><c k=\"2\">1</c><a k=\"2\"> </a><d> </d><b>x</b></r>",
+  "options": null,
+  "expected": "T[c:table,a:table,d:table,b:text,Attribute:k:text]{(T[Element:Text:text,Attribute:k:text]{('1', '2')}, T[Attribute:k:text]{('2')}, T[], 'x', '1')}"
+ },
+ {
+  "id": "r346_T",
+  "batch": "r3",
+  "xml": "<r k=\"2\"><d><c k=\"v\"/><a m=\"1\"><a/><a k=\"2\"></a><c/></a><a>2.5</a><d/></d><c><c/><a/><d m=\"1\">a b</d><d> </d></c><b k=\"v\" m=\"v\"><c k=\"2\" m=\"2\"> </c></b><c k=\"1\"/></r>",
+  "options": null,
+  "expected": "T[d:table,c:table,b:table,Attribute:k:text]{(T[c:table,a:table,d:text]{(T[Attribute:k:text]{('v')}, T[a:table,c:table,Attribute:m:text,Element:Text:text]{(T[Attribute:k:text]{(null) ; ('2')}, T[], '1', null) ; (null, null, null, '2.5')}, '')}, T[c:text,a:text,d:table,Attribute:k:text]{('', '', T[Element:Text:text,Attribute:m:text]{('a b', '1') ; (null, null)}, null) ; (null, null, null, '1')}, T[c:table,Attribute:k:text,Attribute:m:text]{(T[Attribute:k:text,Attribute:m:text]{('2', '2')}, 'v', 'v')}, '2')}"
+ },
+ {
+  "id": "r347_T",
+  "batch": "r3",
+  "xml": "<r>x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('x')}"
+ },
+ {
+  "id": "r348_T",
+  "batch": "r3",
+  "xml": "<r m=\"v\" k=\"1\">1</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('1', 'v', '1')}"
+ },
+ {
+  "id": "r349_T",
+  "batch": "r3",
+  "xml": "<r><c><b> </b><b k=\"2\"><d> </d><c>x</c><c>1</c><b> </b></b></c><b k=\"1\"/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('c', T[Name:text,Table:table]{('b', T[d:table,c:table,b:table,Attribute:k:text]{(null, null, null, null) ; (T[], T[Element:Text:text]{('x') ; ('1')}, T[], '2')})}) ; ('b', T[Attribute:k:text]{('1')})}"
+ },
+ {
+  "id": "r400_T",
+  "batch": "r4",
+  "xml": "<r m=\"1\"><a k=\"1\"></a><b k=\"v\"> </b><b k=\"2\">1</b><b k=\"2\" m=\"2\"><a m=\"1\" k=\"1\"> </a><a k=\"v\" m=\"v\"><b m=\"2\" k=\"1\">a b</b><a k=\"2\"/></a><b m=\"v\" k=\"1\">x</b></b></r>",
+  "options": null,
+  "expected": "T[a:table,b:table,Attribute:m:text]{(T[Attribute:k:text]{('1')}, T[Attribute:k:text,Element:Text:text,a:table,b:table,Attribute:m:text]{('v', null, null, null, null) ; ('2', '1', null, null, null) ; ('2', null, T[Attribute:m:text,Attribute:k:text,b:table,a:table]{('1', '1', null, null) ; ('v', 'v', T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('a b', '2', '1')}, T[Attribute:k:text]{('2')})}, T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('x', 'v', '1')}, '2')}, '1')}"
+ },
+ {
+  "id": "r401_T",
+  "batch": "r4",
+  "xml": "<r m=\"2\" k=\"2\"><a k=\"v\" m=\"1\"/><a m=\"1\"/><a m=\"v\">a b</a></r>",
+  "options": null,
+  "expected": "T[a:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:k:text,Attribute:m:text,Element:Text:text]{('v', '1', null) ; (null, '1', null) ; (null, 'v', 'a b')}, '2', '2')}"
+ },
+ {
+  "id": "r402_T",
+  "batch": "r4",
+  "xml": "<r k=\"2\" m=\"2\">t<a k=\"2\" m=\"1\"/><a k=\"1\" m=\"2\">a b</a><b m=\"1\"></b><a k=\"1\">x</a></r>",
+  "options": null,
+  "expected": "T[a:table,b:table,Attribute:k:text,Attribute:m:text]{(T[Attribute:k:text,Attribute:m:text,Element:Text:text]{('2', '1', null) ; ('1', '2', 'a b') ; ('1', null, 'x')}, T[Attribute:m:text]{('1')}, '2', '2')}"
+ },
+ {
+  "id": "r403_T",
+  "batch": "r4",
+  "xml": "<r k=\"1\" m=\"1\"><b m=\"1\"/><b k=\"2\" m=\"2\"/><b m=\"1\">a b</b></r>",
+  "options": null,
+  "expected": "T[b:table,Attribute:k:text,Attribute:m:text]{(T[Attribute:m:text,Attribute:k:text,Element:Text:text]{('1', null, null) ; ('2', '2', null) ; ('1', null, 'a b')}, '1', '1')}"
+ },
+ {
+  "id": "r404_T",
+  "batch": "r4",
+  "xml": "<r k=\"1\" m=\"2\"><b m=\"v\">2.5</b><a m=\"2\" k=\"1\">t<b m=\"2\" k=\"v\">a b</b><b m=\"2\" k=\"v\"><b m=\"v\"></b></b>z</a></r>",
+  "options": null,
+  "expected": "T[b:table,a:table,Attribute:k:text,Attribute:m:text]{(T[Element:Text:text,Attribute:m:text]{('2.5', 'v')}, T[b:table,Attribute:m:text,Attribute:k:text]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text,b:table]{('a b', '2', 'v', null) ; (null, '2', 'v', T[Attribute:m:text]{('v')})}, '2', '1')}, '1', '2')}"
+ },
+ {
+  "id": "r405_T",
+  "batch": "r4",
+  "xml": "<r m=\"1\" k=\"1\">x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('x', '1', '1')}"
+ },
+ {
+  "id": "r406_T",
+  "batch": "r4",
+  "xml": "<r m=\"1\"></r>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('1')}"
+ },
+ {
+  "id": "r407_T",
+  "batch": "r4",
+  "xml": "<r k=\"1\" m=\"1\"><b k=\"1\" m=\"v\"><b k=\"2\">1</b><b k=\"v\" m=\"2\"/><b k=\"2\" m=\"1\">a b</b><b m=\"v\" k=\"1\"><b k=\"2\"> </b><a m=\"2\"> </a><b k=\"1\"/><a m=\"v\"/></b></b><a m=\"2\"/><a k=\"v\"><b m=\"1\" k=\"2\"><b m=\"1\"/><a m=\"v\" k=\"2\"/><a m=\"v\"> </a></b><a m=\"1\" k=\"2\"><a k=\"1\" m=\"v\"> </a></a><a k=\"v\"> </a><a m=\"2\" k=\"v\">a b</a></a></r>",
+  "options": null,
+  "expected": "T[b:table,a:table,Attribute:k:text,Attribute:m:text]{(T[b:table,Attribute:k:text,Attribute:m:text]{(T[Element:Text:text,Attribute:k:text,Attribute:m:text,b:table,a:table]{('1', '2', null, null, null) ; (null, 'v', '2', null, null) ; ('a b', '2', '1', null, null) ; (null, '1', 'v', T[Attribute:k:text]{('2') ; ('1')}, T[Attribute:m:text]{('2') ; ('v')})}, '1', 'v')}, T[Attribute:m:text,b:table,a:table,Attribute:k:text]{('2', null, null, null) ; (null, T[b:table,a:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:m:text]{('1')}, T[Attribute:m:text,Attribute:k:text]{('v', '2') ; ('v', null)}, '1', '2')}, T[a:table,Attribute:m:text,Attribute:k:text,Element:Text:text]{(T[Attribute:k:text,Attribute:m:text]{('1', 'v')}, '1', '2', null) ; (null, null, 'v', null) ; (null, '2', 'v', 'a b')}, 'v')}, '1', '1')}"
+ },
+ {
+  "id": "r408_T",
+  "batch": "r4",
+  "xml": "<r m=\"v\"><b m=\"2\" k=\"2\"><a m=\"2\" k=\"v\">1</a><b m=\"2\" k=\"2\">2.5</b><a k=\"1\"/></b><a m=\"v\"><a k=\"1\">a b</a><a m=\"1\"><a m=\"1\"> </a><a k=\"v\" m=\"2\">a b</a><b m=\"1\">a b</b></a><b m=\"1\" k=\"2\">1</b></a><b m=\"1\">1</b><a k=\"v\">x</a></r>",
+  "options": null,
+  "expected": "T[b:table,a:table,Attribute:m:text]{(T[a:table,b:table,Attribute:m:text,Attribute:k:text,Element:Text:text]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('1', '2', 'v') ; (null, null, '1')}, T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('2.5', '2', '2')}, '2', '2', null) ; (null, null, '1', null, '1')}, T[a:table,b:table,Attribute:m:text,Element:Text:text,Attribute:k:text]{(T[Element:Text:text,Attribute:k:text,a:table,b:table,Attribute:m:text]{('a b', '1', null, null, null) ; (null, null, T[Attribute:m:text,Element:Text:text,Attribute:k:text]{('1', null, null) ; ('2', 'a b', 'v')}, T[Element:Text:text,Attribute:m:text]{('a b', '1')}, '1')}, T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('1', '1', '2')}, 'v', null, null) ; (null, null, null, 'x', 'v')}, 'v')}"
+ },
+ {
+  "id": "r409_T",
+  "batch": "r4",
+  "xml": "<r m=\"1\" k=\"v\"><b m=\"v\" k=\"v\">x</b></r>",
+  "options": null,
+  "expected": "T[b:table,Attribute:m:text,Attribute:k:text]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('x', 'v', 'v')}, '1', 'v')}"
+ },
+ {
+  "id": "r410_T",
+  "batch": "r4",
+  "xml": "<r m=\"v\" k=\"2\"><a k=\"v\" m=\"2\"> </a></r>",
+  "options": null,
+  "expected": "T[a:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:k:text,Attribute:m:text]{('v', '2')}, 'v', '2')}"
+ },
+ {
+  "id": "r411_T",
+  "batch": "r4",
+  "xml": "<r k=\"v\" m=\"1\"> </r>",
+  "options": null,
+  "expected": "T[Attribute:k:text,Attribute:m:text]{('v', '1')}"
+ },
+ {
+  "id": "r412_T",
+  "batch": "r4",
+  "xml": "<r k=\"1\"><a k=\"1\" m=\"1\"><a m=\"v\">a b</a></a><a m=\"v\" k=\"v\"></a><a m=\"v\" k=\"v\"/></r>",
+  "options": null,
+  "expected": "T[a:table,Attribute:k:text]{(T[a:table,Attribute:k:text,Attribute:m:text]{(T[Element:Text:text,Attribute:m:text]{('a b', 'v')}, '1', '1') ; (null, 'v', 'v') ; (null, 'v', 'v')}, '1')}"
+ },
+ {
+  "id": "r413_T",
+  "batch": "r4",
+  "xml": "<r k=\"2\" m=\"1\">2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('2.5', '2', '1')}"
+ },
+ {
+  "id": "r414_T",
+  "batch": "r4",
+  "xml": "<r m=\"2\" k=\"v\">u <b m=\"2\"> </b><a m=\"v\" k=\"v\">a b</a><a k=\"v\">a b</a><a k=\"1\" m=\"2\"><a k=\"v\"><b k=\"v\" m=\"1\"> </b></a><a k=\"2\">a b</a></a>z</r>",
+  "options": null,
+  "expected": "T[b:table,a:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:m:text]{('2')}, T[Element:Text:text,Attribute:m:text,Attribute:k:text,a:table]{('a b', 'v', 'v', null) ; ('a b', null, 'v', null) ; (null, '2', '1', T[b:table,Attribute:k:text,Element:Text:text]{(T[Attribute:k:text,Attribute:m:text]{('v', '1')}, 'v', null) ; (null, '2', 'a b')})}, '2', 'v')}"
+ },
+ {
+  "id": "r415_T",
+  "batch": "r4",
+  "xml": "<r k=\"1\">1</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text]{('1', '1')}"
+ },
+ {
+  "id": "r416_T",
+  "batch": "r4",
+  "xml": "<r k=\"v\"><a k=\"2\"> </a><b m=\"v\" k=\"2\"><a m=\"1\"/></b><b m=\"2\"/><a k=\"2\">x</a></r>",
+  "options": null,
+  "expected": "T[a:table,b:table,Attribute:k:text]{(T[Attribute:k:text,Element:Text:text]{('2', null) ; ('2', 'x')}, T[a:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:m:text]{('1')}, 'v', '2') ; (null, '2', null)}, 'v')}"
+ },
+ {
+  "id": "r417_T",
+  "batch": "r4",
+  "xml": "<r k=\"1\">a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text]{('a b', '1')}"
+ },
+ {
+  "id": "r418_T",
+  "batch": "r4",
+  "xml": "<r k=\"v\" m=\"2\">2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('2.5', 'v', '2')}"
+ },
+ {
+  "id": "r419_T",
+  "batch": "r4",
+  "xml": "<r m=\"1\" k=\"2\"><a k=\"2\" m=\"2\"><a k=\"1\" m=\"v\"/></a><b k=\"2\"></b><a k=\"1\"><b m=\"v\" k=\"2\">u <b k=\"2\" m=\"v\"> </b><a m=\"1\" k=\"v\"/><a k=\"v\"></a></b><a k=\"2\"><b k=\"2\" m=\"v\"/><a m=\"2\">a b</a><b k=\"2\"/></a></a><b m=\"1\"><a k=\"1\">1</a><b k=\"v\" m=\"v\"/></b></r>",
+  "options": null,
+  "expected": "T[a:table,b:table,Attribute:m:text,Attribute:k:text]{(T[a:table,Attribute:k:text,Attribute:m:text,b:table]{(T[Attribute:k:text,Attribute:m:text]{('1', 'v')}, '2', '2', null) ; (T[b:table,a:table,Attribute:k:text]{(T[Attribute:k:text,Attribute:m:text]{('2', 'v') ; ('2', null)}, T[Element:Text:text,Attribute:m:text]{('a b', '2')}, '2')}, '1', null, T[b:table,a:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:k:text,Attribute:m:text]{('2', 'v')}, T[Attribute:m:text,Attribute:k:text]{('1', 'v') ; (null, 'v')}, 'v', '2')})}, T[Attribute:k:text,a:table,b:table,Attribute:m:text]{('2', null, null, null) ; (null, T[Element:Text:text,Attribute:k:text]{('1', '1')}, T[Attribute:k:text,Attribute:m:text]{('v', 'v')}, '1')}, '1', '2')}"
+ },
+ {
+  "id": "r420_T",
+  "batch": "r4",
+  "xml": "<r k=\"v\"><a k=\"2\">t<b m=\"v\" k=\"v\">1</b></a></r>",
+  "options": null,
+  "expected": "T[a:table,Attribute:k:text]{(T[b:table,Attribute:k:text]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('1', 'v', 'v')}, '2')}, 'v')}"
+ },
+ {
+  "id": "r421_T",
+  "batch": "r4",
+  "xml": "<r m=\"v\"><b m=\"v\"></b><b m=\"v\"><a m=\"1\" k=\"2\">a b</a></b><b m=\"v\"/></r>",
+  "options": null,
+  "expected": "T[b:table,Attribute:m:text]{(T[Attribute:m:text,a:table]{('v', null) ; ('v', T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('a b', '1', '2')}) ; ('v', null)}, 'v')}"
+ },
+ {
+  "id": "r422_T",
+  "batch": "r4",
+  "xml": "<r k=\"1\" m=\"1\"><a m=\"1\">t<a k=\"1\"><a m=\"v\">x</a><b m=\"2\" k=\"1\">1</b></a><b m=\"1\"></b><a m=\"2\"> </a></a><b k=\"v\" m=\"1\"> </b><b m=\"1\">2.5</b></r>",
+  "options": null,
+  "expected": "T[a:table,b:table,Attribute:k:text,Attribute:m:text]{(T[a:table,b:table,Attribute:m:text]{(T[a:table,b:table,Attribute:k:text,Attribute:m:text]{(T[Element:Text:text,Attribute:m:text]{('x', 'v')}, T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('1', '2', '1')}, '1', null) ; (null, null, null, '2')}, T[Attribute:m:text]{('1')}, '1')}, T[Attribute:k:text,Attribute:m:text,Element:Text:text]{('v', '1', null) ; (null, '1', '2.5')}, '1', '1')}"
+ },
+ {
+  "id": "r423_T",
+  "batch": "r4",
+  "xml": "<r k=\"1\"/>",
+  "options": null,
+  "expected": "T[Attribute:k:text]{('1')}"
+ },
+ {
+  "id": "r424_T",
+  "batch": "r4",
+  "xml": "<r k=\"2\"></r>",
+  "options": null,
+  "expected": "T[Attribute:k:text]{('2')}"
+ },
+ {
+  "id": "r425_T",
+  "batch": "r4",
+  "xml": "<r m=\"2\" k=\"v\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text,Attribute:k:text]{('2', 'v')}"
+ },
+ {
+  "id": "r426_T",
+  "batch": "r4",
+  "xml": "<r k=\"2\" m=\"v\"><b k=\"2\" m=\"2\">1</b><a m=\"1\"><b m=\"2\" k=\"1\"><b m=\"1\" k=\"2\">a b</b><b m=\"2\"></b><b m=\"2\"/><a k=\"2\"> </a></b><b k=\"1\"><a m=\"v\" k=\"1\">1</a><a m=\"1\"></a><a m=\"v\">x</a></b><a k=\"1\"> </a></a><a k=\"v\"> </a><b m=\"v\" k=\"2\"><b k=\"2\" m=\"v\">2.5</b></b></r>",
+  "options": null,
+  "expected": "T[b:table,a:table,Attribute:k:text,Attribute:m:text]{(T[Element:Text:text,Attribute:k:text,Attribute:m:text,b:table]{('1', '2', '2', null) ; (null, '2', 'v', T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('2.5', '2', 'v')})}, T[b:table,a:table,Attribute:m:text,Attribute:k:text]{(T[b:table,a:table,Attribute:m:text,Attribute:k:text]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('a b', '1', '2') ; (null, '2', null) ; (null, '2', null)}, T[Attribute:k:text]{('2')}, '2', '1') ; (null, T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('1', 'v', '1') ; (null, '1', null) ; ('x', 'v', null)}, null, '1')}, T[Attribute:k:text]{('1')}, '1', null) ; (null, null, null, 'v')}, '2', 'v')}"
+ },
+ {
+  "id": "r427_T",
+  "batch": "r4",
+  "xml": "<r k=\"v\"/>",
+  "options": null,
+  "expected": "T[Attribute:k:text]{('v')}"
+ },
+ {
+  "id": "r428_T",
+  "batch": "r4",
+  "xml": "<r m=\"1\" k=\"v\"><a m=\"v\" k=\"1\">1</a></r>",
+  "options": null,
+  "expected": "T[a:table,Attribute:m:text,Attribute:k:text]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('1', 'v', '1')}, '1', 'v')}"
+ },
+ {
+  "id": "r429_T",
+  "batch": "r4",
+  "xml": "<r m=\"v\"><b m=\"v\" k=\"2\"/><a m=\"v\" k=\"2\"><a k=\"v\"><a k=\"v\"></a><b k=\"v\"/></a></a><a m=\"2\"><a m=\"v\" k=\"2\">2.5</a><b m=\"v\"><a k=\"1\" m=\"2\"></a><a m=\"v\">x</a><b m=\"2\" k=\"v\"></b></b></a><a m=\"2\" k=\"1\">a b</a></r>",
+  "options": null,
+  "expected": "T[b:table,a:table,Attribute:m:text]{(T[Attribute:m:text,Attribute:k:text]{('v', '2')}, T[a:table,Attribute:m:text,Attribute:k:text,b:table,Element:Text:text]{(T[a:table,b:table,Attribute:k:text]{(T[Attribute:k:text]{('v')}, T[Attribute:k:text]{('v')}, 'v')}, 'v', '2', null, null) ; (T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('2.5', 'v', '2')}, '2', null, T[a:table,b:table,Attribute:m:text]{(T[Attribute:k:text,Attribute:m:text,Element:Text:text]{('1', '2', null) ; (null, 'v', 'x')}, T[Attribute:m:text,Attribute:k:text]{('2', 'v')}, 'v')}, null) ; (null, '2', '1', null, 'a b')}, 'v')}"
+ },
+ {
+  "id": "r430_T",
+  "batch": "r4",
+  "xml": "<r m=\"1\" k=\"2\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text,Attribute:k:text]{('1', '2')}"
+ },
+ {
+  "id": "r431_T",
+  "batch": "r4",
+  "xml": "<r m=\"v\">2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text]{('2.5', 'v')}"
+ },
+ {
+  "id": "r432_T",
+  "batch": "r4",
+  "xml": "<r m=\"2\">a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text]{('a b', '2')}"
+ },
+ {
+  "id": "r433_T",
+  "batch": "r4",
+  "xml": "<r k=\"2\"> </r>",
+  "options": null,
+  "expected": "T[Attribute:k:text]{('2')}"
+ },
+ {
+  "id": "r434_T",
+  "batch": "r4",
+  "xml": "<r m=\"v\"><b m=\"1\" k=\"v\"><a m=\"2\"/></b><a m=\"1\"><b k=\"2\" m=\"2\"></b><a k=\"2\" m=\"2\">u <b m=\"1\" k=\"1\">x</b><a k=\"v\" m=\"v\">1</a>z</a><b k=\"1\" m=\"1\"><b m=\"2\"/><b k=\"2\">a b</b><b k=\"2\" m=\"2\"/></b><a k=\"2\"><b m=\"2\"></b><b m=\"v\">a b</b><b m=\"v\"/></a></a><a m=\"v\" k=\"2\"><a m=\"v\" k=\"2\">x</a><b m=\"2\"><b m=\"1\"> </b><b k=\"2\" m=\"1\">1</b><b k=\"2\"> </b></b><a m=\"2\"/></a></r>",
+  "options": null,
+  "expected": "T[b:table,a:table,Attribute:m:text]{(T[a:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:m:text]{('2')}, '1', 'v')}, T[b:table,a:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:k:text,Attribute:m:text,b:table]{('2', '2', null) ; ('1', '1', T[Attribute:m:text,Element:Text:text,Attribute:k:text]{('2', null, null) ; (null, 'a b', '2') ; ('2', null, '2')})}, T[b:table,a:table,Attribute:k:text,Attribute:m:text]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('x', '1', '1')}, T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('1', 'v', 'v')}, '2', '2') ; (T[Attribute:m:text,Element:Text:text]{('2', null) ; ('v', 'a b') ; ('v', null)}, null, '2', null)}, '1', null) ; (T[b:table,Attribute:m:text]{(T[Attribute:m:text,Element:Text:text,Attribute:k:text]{('1', null, null) ; ('1', '1', '2') ; (null, null, '2')}, '2')}, T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('x', 'v', '2') ; (null, '2', null)}, 'v', '2')}, 'v')}"
+ },
+ {
+  "id": "r435_T",
+  "batch": "r4",
+  "xml": "<r k=\"v\"> </r>",
+  "options": null,
+  "expected": "T[Attribute:k:text]{('v')}"
+ },
+ {
+  "id": "r436_T",
+  "batch": "r4",
+  "xml": "<r m=\"v\" k=\"2\"><b m=\"v\"></b></r>",
+  "options": null,
+  "expected": "T[b:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:m:text]{('v')}, 'v', '2')}"
+ },
+ {
+  "id": "r437_T",
+  "batch": "r4",
+  "xml": "<r k=\"v\" m=\"v\"/>",
+  "options": null,
+  "expected": "T[Attribute:k:text,Attribute:m:text]{('v', 'v')}"
+ },
+ {
+  "id": "r438_T",
+  "batch": "r4",
+  "xml": "<r m=\"2\"><a m=\"1\"><a k=\"v\" m=\"2\">x</a><b k=\"2\" m=\"v\">t<b m=\"v\"></b><a m=\"1\">x</a></b></a><b k=\"v\"><b m=\"v\" k=\"1\"> </b><b m=\"v\" k=\"1\"> </b><b k=\"1\" m=\"v\"/></b></r>",
+  "options": null,
+  "expected": "T[a:table,b:table,Attribute:m:text]{(T[a:table,b:table,Attribute:m:text]{(T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('x', 'v', '2')}, T[b:table,a:table,Attribute:k:text,Attribute:m:text]{(T[Attribute:m:text]{('v')}, T[Element:Text:text,Attribute:m:text]{('x', '1')}, '2', 'v')}, '1')}, T[b:table,Attribute:k:text]{(T[Attribute:m:text,Attribute:k:text]{('v', '1') ; ('v', '1') ; ('v', '1')}, 'v')}, '2')}"
+ },
+ {
+  "id": "r439_T",
+  "batch": "r4",
+  "xml": "<r m=\"v\">2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text]{('2.5', 'v')}"
+ },
+ {
+  "id": "r440_T",
+  "batch": "r4",
+  "xml": "<r m=\"2\" k=\"v\">x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('x', '2', 'v')}"
+ },
+ {
+  "id": "r441_T",
+  "batch": "r4",
+  "xml": "<r m=\"v\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('v')}"
+ },
+ {
+  "id": "r442_T",
+  "batch": "r4",
+  "xml": "<r m=\"2\" k=\"1\">t<b k=\"v\" m=\"2\"/><a k=\"1\" m=\"v\"><b m=\"v\">x</b></a></r>",
+  "options": null,
+  "expected": "T[b:table,a:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:k:text,Attribute:m:text]{('v', '2')}, T[b:table,Attribute:k:text,Attribute:m:text]{(T[Element:Text:text,Attribute:m:text]{('x', 'v')}, '1', 'v')}, '2', '1')}"
+ },
+ {
+  "id": "r443_T",
+  "batch": "r4",
+  "xml": "<r k=\"2\">a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text]{('a b', '2')}"
+ },
+ {
+  "id": "r444_T",
+  "batch": "r4",
+  "xml": "<r m=\"1\"><b m=\"v\" k=\"2\">t<a m=\"v\" k=\"v\"> </a><b m=\"2\" k=\"1\"><a m=\"1\" k=\"2\"/><b m=\"1\"/></b></b></r>",
+  "options": null,
+  "expected": "T[b:table,Attribute:m:text]{(T[a:table,b:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:m:text,Attribute:k:text]{('v', 'v')}, T[a:table,b:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:m:text,Attribute:k:text]{('1', '2')}, T[Attribute:m:text]{('1')}, '2', '1')}, 'v', '2')}, '1')}"
+ },
+ {
+  "id": "r445_T",
+  "batch": "r4",
+  "xml": "<r m=\"v\" k=\"v\">a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('a b', 'v', 'v')}"
+ },
+ {
+  "id": "r446_T",
+  "batch": "r4",
+  "xml": "<r k=\"1\">x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text]{('x', '1')}"
+ },
+ {
+  "id": "r447_T",
+  "batch": "r4",
+  "xml": "<r k=\"1\"> </r>",
+  "options": null,
+  "expected": "T[Attribute:k:text]{('1')}"
+ },
+ {
+  "id": "r448_T",
+  "batch": "r4",
+  "xml": "<r k=\"1\" m=\"v\">2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('2.5', '1', 'v')}"
+ },
+ {
+  "id": "r449_T",
+  "batch": "r4",
+  "xml": "<r k=\"2\" m=\"1\"><b m=\"1\"/><a k=\"2\"></a><b k=\"2\"><a m=\"2\" k=\"v\">u <b m=\"2\" k=\"1\"/><a k=\"2\"/></a><b m=\"2\"> </b><a m=\"1\">x</a></b><a k=\"2\" m=\"v\"></a></r>",
+  "options": null,
+  "expected": "T[b:table,a:table,Attribute:k:text,Attribute:m:text]{(T[Attribute:m:text,a:table,b:table,Attribute:k:text]{('1', null, null, null) ; (null, T[b:table,a:table,Attribute:m:text,Attribute:k:text,Element:Text:text]{(T[Attribute:m:text,Attribute:k:text]{('2', '1')}, T[Attribute:k:text]{('2')}, '2', 'v', null) ; (null, null, '1', null, 'x')}, T[Attribute:m:text]{('2')}, '2')}, T[Attribute:k:text,Attribute:m:text]{('2', null) ; ('2', 'v')}, '2', '1')}"
+ },
+ {
+  "id": "r500_T",
+  "batch": "r5",
+  "xml": "<r m=\"v\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('v')}"
+ },
+ {
+  "id": "r501_T",
+  "batch": "r5",
+  "xml": "<r k=\"1\" m=\"v\">x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('x', '1', 'v')}"
+ },
+ {
+  "id": "r502_T",
+  "batch": "r5",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r503_T",
+  "batch": "r5",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r504_T",
+  "batch": "r5",
+  "xml": "<r><b m=\"1\"><b>2.5</b><b>1</b><b>t<b>x</b><b> </b>z</b><c/></b></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('b', T[b:table,c:table,Attribute:m:text]{(T[Element:Text:text,b:table]{('2.5', null) ; ('1', null) ; (null, T[Element:Text:text]{('x') ; (null)})}, T[], '1')})}"
+ },
+ {
+  "id": "r505_T",
+  "batch": "r5",
+  "xml": "<r>t<a/><a m=\"1\"/><c m=\"1\"> </c></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[Element:Text:text,Attribute:m:text]{('', null) ; (null, '1')}) ; ('c', T[Attribute:m:text]{('1')})}"
+ },
+ {
+  "id": "r506_T",
+  "batch": "r5",
+  "xml": "<r>u <c k=\"v\"><d k=\"2\">x</d><b><c m=\"v\">2.5</c><a m=\"2\">1</a><b/><c>1</c></b><c m=\"1\" k=\"1\"><d></d><a m=\"1\">a b</a><c m=\"1\">1</c></c></c>z</r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('c', T[d:table,b:table,c:table,Attribute:k:text]{(T[Element:Text:text,Attribute:k:text]{('x', '2')}, T[c:table,a:table,b:text]{(T[Element:Text:text,Attribute:m:text]{('2.5', 'v') ; ('1', null)}, T[Element:Text:text,Attribute:m:text]{('1', '2')}, '')}, T[d:table,a:table,c:table,Attribute:m:text,Attribute:k:text]{(T[], T[Element:Text:text,Attribute:m:text]{('a b', '1')}, T[Element:Text:text,Attribute:m:text]{('1', '1')}, '1', '1')}, 'v')})}"
+ },
+ {
+  "id": "r507_T",
+  "batch": "r5",
+  "xml": "<r>x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('x')}"
+ },
+ {
+  "id": "r508_T",
+  "batch": "r5",
+  "xml": "<r m=\"1\" k=\"2\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text,Attribute:k:text]{('1', '2')}"
+ },
+ {
+  "id": "r509_T",
+  "batch": "r5",
+  "xml": "<r><b k=\"v\"></b><d m=\"2\" k=\"2\"> </d><b/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('b', T[Attribute:k:text,Element:Text:text]{('v', null) ; (null, '')}) ; ('d', T[Attribute:m:text,Attribute:k:text]{('2', '2')})}"
+ },
+ {
+  "id": "r510_T",
+  "batch": "r5",
+  "xml": "<r k=\"v\">u <b> </b><c><a/><c m=\"v\"><b k=\"2\"/><c/><d></d></c><c/></c><c m=\"1\" k=\"v\"></c>z</r>",
+  "options": null,
+  "expected": "T[b:table,c:table,Attribute:k:text]{(T[], T[a:text,c:table,Attribute:m:text,Attribute:k:text]{('', T[b:table,c:table,d:table,Attribute:m:text,Element:Text:text]{(T[Attribute:k:text]{('2')}, T[], T[], 'v', null) ; (null, null, null, null, '')}, null, null) ; (null, null, '1', 'v')}, 'v')}"
+ },
+ {
+  "id": "r511_T",
+  "batch": "r5",
+  "xml": "<r k=\"v\">u <c m=\"v\">2.5</c><b m=\"2\"><a>2.5</a><b><a k=\"1\">x</a><a> </a></b><d><d>1</d><b></b><c>a b</c><d/></d></b></r>",
+  "options": null,
+  "expected": "T[c:table,b:table,Attribute:k:text]{(T[Element:Text:text,Attribute:m:text]{('2.5', 'v')}, T[a:text,b:table,d:table,Attribute:m:text]{('2.5', T[a:table]{(T[Element:Text:text,Attribute:k:text]{('x', '1') ; (null, null)})}, T[d:table,b:table,c:text]{(T[Element:Text:text]{('1') ; ('')}, T[], 'a b')}, '2')}, 'v')}"
+ },
+ {
+  "id": "r512_T",
+  "batch": "r5",
+  "xml": "<r m=\"1\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('1')}"
+ },
+ {
+  "id": "r513_T",
+  "batch": "r5",
+  "xml": "<r m=\"v\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('v')}"
+ },
+ {
+  "id": "r514_T",
+  "batch": "r5",
+  "xml": "<r><d m=\"2\">2.5</d><d>u <c k=\"1\" m=\"2\"><c m=\"2\" k=\"1\"/><d m=\"1\" k=\"v\"/></c>z</d><c k=\"2\">u <d>1</d><a m=\"2\" k=\"1\"><a m=\"1\"> </a><a/><b m=\"2\" k=\"v\"> </b><a></a></a><c> </c>z</c><a m=\"2\"><a/><d k=\"1\" m=\"2\"><d m=\"2\"/><b/><a></a><d m=\"v\"></d></d></a></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('d', T[Element:Text:text,Attribute:m:text,c:table]{('2.5', '2', null) ; (null, null, T[c:table,d:table,Attribute:k:text,Attribute:m:text]{(T[Attribute:m:text,Attribute:k:text]{('2', '1')}, T[Attribute:m:text,Attribute:k:text]{('1', 'v')}, '1', '2')})}) ; ('c', T[d:text,a:table,c:table,Attribute:k:text]{('1', T[a:table,b:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:m:text]{('1') ; (null) ; (null)}, T[Attribute:m:text,Attribute:k:text]{('2', 'v')}, '2', '1')}, T[], '2')}) ; ('a', T[a:table,d:table,Attribute:m:text]{(T[], T[d:table,b:table,a:table,Attribute:k:text,Attribute:m:text]{(T[Attribute:m:text]{('2') ; ('v')}, T[], T[], '1', '2')}, '2')})}"
+ },
+ {
+  "id": "r515_T",
+  "batch": "r5",
+  "xml": "<r>2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('2.5')}"
+ },
+ {
+  "id": "r516_T",
+  "batch": "r5",
+  "xml": "<r m=\"v\" k=\"1\"></r>",
+  "options": null,
+  "expected": "T[Attribute:m:text,Attribute:k:text]{('v', '1')}"
+ },
+ {
+  "id": "r517_T",
+  "batch": "r5",
+  "xml": "<r k=\"1\"><a><c m=\"2\" k=\"v\"> </c></a><a>1</a><b><b><b/><a k=\"v\">1</a><c/><a m=\"1\" k=\"2\">2.5</a></b><d>u <a/><b m=\"v\"/><b>x</b>z</d><b><d>1</d><c/><a> </a><d>2.5</d></b><d>1</d></b></r>",
+  "options": null,
+  "expected": "T[a:table,b:table,Attribute:k:text]{(T[c:table,Element:Text:text]{(T[Attribute:m:text,Attribute:k:text]{('2', 'v')}, null) ; (null, '1')}, T[b:table,d:table]{(T[b:text,a:table,c:text,d:table]{('', T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('1', 'v', null) ; ('2.5', '2', '1')}, '', null) ; (null, T[], '', T[Element:Text:text]{('1') ; ('2.5')})}, T[a:text,b:table,Element:Text:text]{('', T[Attribute:m:text,Element:Text:text]{('v', null) ; (null, 'x')}, null) ; (null, null, '1')})}, '1')}"
+ },
+ {
+  "id": "r518_T",
+  "batch": "r5",
+  "xml": "<r m=\"1\"><b k=\"v\" m=\"2\"><d><c m=\"2\">a b</c><c m=\"v\" k=\"1\"/><b k=\"1\" m=\"1\">x</b></d><b>2.5</b></b><c></c><c m=\"2\"> </c><a>x</a></r>",
+  "options": null,
+  "expected": "T[b:table,c:table,a:text,Attribute:m:text]{(T[d:table,b:text,Attribute:k:text,Attribute:m:text]{(T[c:table,b:table]{(T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('a b', '2', null) ; (null, 'v', '1')}, T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('x', '1', '1')})}, '2.5', 'v', '2')}, T[Attribute:m:text]{(null) ; ('2')}, 'x', '1')}"
+ },
+ {
+  "id": "r519_T",
+  "batch": "r5",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r520_T",
+  "batch": "r5",
+  "xml": "<r m=\"1\"><c><a k=\"2\">t<c/><d k=\"1\"></d><c/></a><a><a m=\"v\">a b</a><b m=\"2\">2.5</b></a></c></r>",
+  "options": null,
+  "expected": "T[c:table,Attribute:m:text]{(T[a:table]{(T[c:table,d:table,Attribute:k:text,a:table,b:table]{(T[], T[Attribute:k:text]{('1')}, '2', null, null) ; (null, null, null, T[Element:Text:text,Attribute:m:text]{('a b', 'v')}, T[Element:Text:text,Attribute:m:text]{('2.5', '2')})})}, '1')}"
+ },
+ {
+  "id": "r521_T",
+  "batch": "r5",
+  "xml": "<r><b><c> </c><d m=\"1\" k=\"1\"><a k=\"2\" m=\"1\"> </a><a k=\"2\" m=\"2\"></a><a></a></d><d><b/></d><d> </d></b><a><b k=\"v\">1</b></a></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('b', T[Name:text,Table:table]{('c', T[Name:text,Table:table]{}) ; ('d', T[a:table,Attribute:m:text,Attribute:k:text,b:text]{(T[Attribute:k:text,Attribute:m:text]{('2', '1') ; ('2', '2') ; (null, null)}, '1', '1', null) ; (null, null, null, '') ; (null, null, null, null)})}) ; ('a', T[Name:text,Table:table]{('b', T[Element:Text:text,Attribute:k:text]{('1', 'v')})})}"
+ },
+ {
+  "id": "r522_T",
+  "batch": "r5",
+  "xml": "<r m=\"2\"></r>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('2')}"
+ },
+ {
+  "id": "r523_T",
+  "batch": "r5",
+  "xml": "<r k=\"v\">a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text]{('a b', 'v')}"
+ },
+ {
+  "id": "r524_T",
+  "batch": "r5",
+  "xml": "<r m=\"v\" k=\"1\">2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('2.5', 'v', '1')}"
+ },
+ {
+  "id": "r525_T",
+  "batch": "r5",
+  "xml": "<r><d>1</d><d><b>x</b><a k=\"2\" m=\"1\">a b</a><d k=\"2\"><a k=\"v\"/><a k=\"2\" m=\"1\"></a></d><d k=\"2\">x</d></d><b> </b></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('d', T[Element:Text:text,b:text,a:table,d:table]{('1', null, null, null) ; (null, 'x', T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('a b', '2', '1')}, T[a:table,Attribute:k:text,Element:Text:text]{(T[Attribute:k:text,Attribute:m:text]{('v', null) ; ('2', '1')}, '2', null) ; (null, '2', 'x')})}) ; ('b', T[Name:text,Table:table]{})}"
+ },
+ {
+  "id": "r526_T",
+  "batch": "r5",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r527_T",
+  "batch": "r5",
+  "xml": "<r><a>x</a></r>",
+  "options": null,
+  "expected": "T[a:text]{('x')}"
+ },
+ {
+  "id": "r528_T",
+  "batch": "r5",
+  "xml": "<r></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r529_T",
+  "batch": "r5",
+  "xml": "<r>u <b m=\"1\"/>z</r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('b', T[Attribute:m:text]{('1')})}"
+ },
+ {
+  "id": "r530_T",
+  "batch": "r5",
+  "xml": "<r>x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('x')}"
+ },
+ {
+  "id": "r531_T",
+  "batch": "r5",
+  "xml": "<r k=\"v\" m=\"v\">x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('x', 'v', 'v')}"
+ },
+ {
+  "id": "r532_T",
+  "batch": "r5",
+  "xml": "<r m=\"2\">a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text]{('a b', '2')}"
+ },
+ {
+  "id": "r533_T",
+  "batch": "r5",
+  "xml": "<r k=\"2\"><d><d k=\"1\">2.5</d><a>t<b m=\"2\"/>z</a></d><b><b/><b k=\"2\" m=\"2\">x</b><d k=\"1\">1</d></b></r>",
+  "options": null,
+  "expected": "T[d:table,b:table,Attribute:k:text]{(T[d:table,a:table]{(T[Element:Text:text,Attribute:k:text]{('2.5', '1')}, T[b:table]{(T[Attribute:m:text]{('2')})})}, T[b:table,d:table]{(T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('', null, null) ; ('x', '2', '2')}, T[Element:Text:text,Attribute:k:text]{('1', '1')})}, '2')}"
+ },
+ {
+  "id": "r534_T",
+  "batch": "r5",
+  "xml": "<r m=\"2\" k=\"2\"><b k=\"1\"> </b></r>",
+  "options": null,
+  "expected": "T[b:table,Attribute:m:text,Attribute:k:text]{(T[Attribute:k:text]{('1')}, '2', '2')}"
+ },
+ {
+  "id": "r535_T",
+  "batch": "r5",
+  "xml": "<r k=\"2\">1</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text]{('1', '2')}"
+ },
+ {
+  "id": "r536_T",
+  "batch": "r5",
+  "xml": "<r m=\"v\"/>",
+  "options": null,
+  "expected": "T[Attribute:m:text]{('v')}"
+ },
+ {
+  "id": "r537_T",
+  "batch": "r5",
+  "xml": "<r m=\"2\">u <b m=\"v\">x</b>z</r>",
+  "options": null,
+  "expected": "T[b:table,Attribute:m:text]{(T[Element:Text:text,Attribute:m:text]{('x', 'v')}, '2')}"
+ },
+ {
+  "id": "r538_T",
+  "batch": "r5",
+  "xml": "<r>a b</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('a b')}"
+ },
+ {
+  "id": "r539_T",
+  "batch": "r5",
+  "xml": "<r m=\"2\">t<c k=\"1\" m=\"1\"><c k=\"v\" m=\"1\"><c m=\"2\"> </c><d k=\"v\"/></c><b m=\"2\" k=\"1\"><b>a b</b><c k=\"1\">2.5</c><b/></b><d k=\"2\"> </d></c>z</r>",
+  "options": null,
+  "expected": "T[c:table,Attribute:m:text]{(T[c:table,b:table,d:table,Attribute:k:text,Attribute:m:text]{(T[c:table,d:table,Attribute:k:text,Attribute:m:text]{(T[Attribute:m:text]{('2')}, T[Attribute:k:text]{('v')}, 'v', '1')}, T[b:table,c:table,Attribute:m:text,Attribute:k:text]{(T[Element:Text:text]{('a b') ; (null)}, T[Element:Text:text,Attribute:k:text]{('2.5', '1')}, '2', '1')}, T[Attribute:k:text]{('2')}, '1', '1')}, '2')}"
+ },
+ {
+  "id": "r540_T",
+  "batch": "r5",
+  "xml": "<r m=\"1\"><b k=\"1\">x</b><d/><a m=\"1\" k=\"2\">1</a></r>",
+  "options": null,
+  "expected": "T[b:table,d:table,a:table,Attribute:m:text]{(T[Element:Text:text,Attribute:k:text]{('x', '1')}, T[], T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('1', '1', '2')}, '1')}"
+ },
+ {
+  "id": "r541_T",
+  "batch": "r5",
+  "xml": "<r>2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('2.5')}"
+ },
+ {
+  "id": "r542_T",
+  "batch": "r5",
+  "xml": "<r m=\"v\" k=\"v\"><a>x</a><a/><c k=\"v\"><b k=\"1\" m=\"1\">a b</b><c></c><a></a></c><d k=\"1\">t<b k=\"2\" m=\"2\">t<d m=\"1\" k=\"2\"> </d>z</b><d/><d k=\"2\" m=\"2\"/>z</d></r>",
+  "options": null,
+  "expected": "T[a:table,c:table,d:table,Attribute:m:text,Attribute:k:text]{(T[Element:Text:text]{('x') ; (null)}, T[b:table,c:table,a:table,Attribute:k:text]{(T[Element:Text:text,Attribute:k:text,Attribute:m:text]{('a b', '1', '1')}, T[], T[], 'v')}, T[b:table,d:table,Attribute:k:text]{(T[d:table,Attribute:k:text,Attribute:m:text]{(T[Attribute:m:text,Attribute:k:text]{('1', '2')}, '2', '2')}, T[Attribute:k:text,Attribute:m:text]{(null, null) ; ('2', '2')}, '1')}, 'v', 'v')}"
+ },
+ {
+  "id": "r543_T",
+  "batch": "r5",
+  "xml": "<r>x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('x')}"
+ },
+ {
+  "id": "r544_T",
+  "batch": "r5",
+  "xml": "<r><b>t<d><b/><b>x</b><c>2.5</c><d k=\"1\"> </d></d><b k=\"2\"> </b><c m=\"v\">x</c><d m=\"v\">u <b>2.5</b>z</d></b></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('b', T[Name:text,Table:table]{('d', T[b:any,c:text,d:table,Attribute:m:text]{(T[Element:Text:text]{('') ; ('x')}, '2.5', T[Attribute:k:text]{('1')}, null) ; (T[Element:Text:text]{('2.5')}, null, null, 'v')}) ; ('b', T[Attribute:k:text]{('2')}) ; ('c', T[Element:Text:text,Attribute:m:text]{('x', 'v')})})}"
+ },
+ {
+  "id": "r545_T",
+  "batch": "r5",
+  "xml": "<r>x</r>",
+  "options": null,
+  "expected": "T[Element:Text:text]{('x')}"
+ },
+ {
+  "id": "r546_T",
+  "batch": "r5",
+  "xml": "<r k=\"2\">2.5</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:k:text]{('2.5', '2')}"
+ },
+ {
+  "id": "r547_T",
+  "batch": "r5",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "r548_T",
+  "batch": "r5",
+  "xml": "<r m=\"2\">1</r>",
+  "options": null,
+  "expected": "T[Element:Text:text,Attribute:m:text]{('1', '2')}"
+ },
+ {
+  "id": "r549_T",
+  "batch": "r5",
+  "xml": "<r><a m=\"2\" k=\"1\">1</a></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('a', T[Element:Text:text,Attribute:m:text,Attribute:k:text]{('1', '2', '1')})}"
+ },
+ {
+  "id": "k_d_rep_none_T",
+  "batch": "k1",
+  "xml": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text]{('1', 'x') ; ('2', 'y')})}"
+ },
+ {
+  "id": "k_d_rep_null_T",
+  "batch": "k1",
+  "xml": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "options": "null",
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text]{('1', 'x') ; ('2', 'y')})}"
+ },
+ {
+  "id": "k_d_rep_i10_T",
+  "batch": "k1",
+  "xml": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "options": "[Implementation=\"1.0\"]",
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text]{('1', 'x') ; ('2', 'y')})}"
+ },
+ {
+  "id": "k_d_rep_i20_T",
+  "batch": "k1",
+  "xml": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "options": "[Implementation=\"2.0\"]",
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text]{('1', 'x') ; ('2', 'y')})}"
+ },
+ {
+  "id": "k_d_rep_i30_T",
+  "batch": "k1",
+  "xml": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "options": "[Implementation=\"3.0\"]",
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text]{('1', 'x') ; ('2', 'y')})}"
+ },
+ {
+  "id": "k_d_rep_inum_T",
+  "batch": "k1",
+  "xml": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "options": "[Implementation=1.0]",
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text]{('1', 'x') ; ('2', 'y')})}"
+ },
+ {
+  "id": "k_d_rep_rec_empty_T",
+  "batch": "k1",
+  "xml": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "options": "[]",
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text]{('1', 'x') ; ('2', 'y')})}"
+ },
+ {
+  "id": "k_d_rep_foo_T",
+  "batch": "k1",
+  "xml": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "options": "[Foo=1]",
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text]{('1', 'x') ; ('2', 'y')})}"
+ },
+ {
+  "id": "k_d_rep_impl_null_T",
+  "batch": "k1",
+  "xml": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "options": "[Implementation=null]",
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text]{('1', 'x') ; ('2', 'y')})}"
+ },
+ {
+  "id": "k_d_rep_impl_empty_T",
+  "batch": "k1",
+  "xml": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "options": "[Implementation=\"\"]",
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text]{('1', 'x') ; ('2', 'y')})}"
+ },
+ {
+  "id": "k_d_rep_list_T",
+  "batch": "k1",
+  "xml": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "options": "{1}",
+  "expected": "ERR:Expression.Error: We cannot convert a value of type List to type Record."
+ },
+ {
+  "id": "k_d_rep_text_opt_T",
+  "batch": "k1",
+  "xml": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "options": "\"x\"",
+  "expected": "ERR:Expression.Error: We cannot convert the value \"x\" to type Record."
+ },
+ {
+  "id": "k_d_rep_i10b_T",
+  "batch": "k1",
+  "xml": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "options": "[implementation=\"1.0\"]",
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text]{('1', 'x') ; ('2', 'y')})}"
+ },
+ {
+  "id": "k_d_attr_none_T",
+  "batch": "k1",
+  "xml": "<r k=\"1\"><i n=\"a\">t1</i><i n=\"b\">t2</i></r>",
+  "options": null,
+  "expected": "T[i:table,Attribute:k:text]{(T[Element:Text:text,Attribute:n:text]{('t1', 'a') ; ('t2', 'b')}, '1')}"
+ },
+ {
+  "id": "k_d_attr_i10_T",
+  "batch": "k1",
+  "xml": "<r k=\"1\"><i n=\"a\">t1</i><i n=\"b\">t2</i></r>",
+  "options": "[Implementation=\"1.0\"]",
+  "expected": "T[i:table,Attribute:k:text]{(T[Element:Text:text,Attribute:n:text]{('t1', 'a') ; ('t2', 'b')}, '1')}"
+ },
+ {
+  "id": "k_d_attr_i20_T",
+  "batch": "k1",
+  "xml": "<r k=\"1\"><i n=\"a\">t1</i><i n=\"b\">t2</i></r>",
+  "options": "[Implementation=\"2.0\"]",
+  "expected": "T[i:table,Attribute:k:text]{(T[Element:Text:text,Attribute:n:text]{('t1', 'a') ; ('t2', 'b')}, '1')}"
+ },
+ {
+  "id": "k_d_simple_none_T",
+  "batch": "k1",
+  "xml": "<r><a>1</a><b>2</b></r>",
+  "options": null,
+  "expected": "T[a:text,b:text]{('1', '2')}"
+ },
+ {
+  "id": "k_d_simple_i10_T",
+  "batch": "k1",
+  "xml": "<r><a>1</a><b>2</b></r>",
+  "options": "[Implementation=\"1.0\"]",
+  "expected": "T[a:text,b:text]{('1', '2')}"
+ },
+ {
+  "id": "k_d_simple_i20_T",
+  "batch": "k1",
+  "xml": "<r><a>1</a><b>2</b></r>",
+  "options": "[Implementation=\"2.0\"]",
+  "expected": "T[a:text,b:text]{('1', '2')}"
+ },
+ {
+  "id": "k_d_nest_none_T",
+  "batch": "k1",
+  "xml": "<r><i><s><t>1</t></s></i><i><s><t>2</t></s></i><x>z</x></r>",
+  "options": null,
+  "expected": "T[i:table,x:text]{(T[s:table]{(T[t:text]{('1')}) ; (T[t:text]{('2')})}, 'z')}"
+ },
+ {
+  "id": "k_d_nest_i10_T",
+  "batch": "k1",
+  "xml": "<r><i><s><t>1</t></s></i><i><s><t>2</t></s></i><x>z</x></r>",
+  "options": "[Implementation=\"1.0\"]",
+  "expected": "T[i:table,x:text]{(T[s:table]{(T[t:text]{('1')}) ; (T[t:text]{('2')})}, 'z')}"
+ },
+ {
+  "id": "k_d_nest_i20_T",
+  "batch": "k1",
+  "xml": "<r><i><s><t>1</t></s></i><i><s><t>2</t></s></i><x>z</x></r>",
+  "options": "[Implementation=\"2.0\"]",
+  "expected": "T[i:table,x:text]{(T[s:table]{(T[t:text]{('1')}) ; (T[t:text]{('2')})}, 'z')}"
+ },
+ {
+  "id": "k_d_mixed_none_T",
+  "batch": "k1",
+  "xml": "<r><a>1</a><a>2</a><b>3</b></r>",
+  "options": null,
+  "expected": "T[a:table,b:text]{(T[Element:Text:text]{('1') ; ('2')}, '3')}"
+ },
+ {
+  "id": "k_d_mixed_i10_T",
+  "batch": "k1",
+  "xml": "<r><a>1</a><a>2</a><b>3</b></r>",
+  "options": "[Implementation=\"1.0\"]",
+  "expected": "T[a:table,b:text]{(T[Element:Text:text]{('1') ; ('2')}, '3')}"
+ },
+ {
+  "id": "k_d_mixed_i20_T",
+  "batch": "k1",
+  "xml": "<r><a>1</a><a>2</a><b>3</b></r>",
+  "options": "[Implementation=\"2.0\"]",
+  "expected": "T[a:table,b:text]{(T[Element:Text:text]{('1') ; ('2')}, '3')}"
+ },
+ {
+  "id": "k_d_ns_none_T",
+  "batch": "k1",
+  "xml": "<r xmlns=\"urn:d\"><a>1</a></r>",
+  "options": null,
+  "expected": "T[a:text]{('1')}"
+ },
+ {
+  "id": "k_d_ns_i10_T",
+  "batch": "k1",
+  "xml": "<r xmlns=\"urn:d\"><a>1</a></r>",
+  "options": "[Implementation=\"1.0\"]",
+  "expected": "T[a:text]{('1')}"
+ },
+ {
+  "id": "k_d_ns_i20_T",
+  "batch": "k1",
+  "xml": "<r xmlns=\"urn:d\"><a>1</a></r>",
+  "options": "[Implementation=\"2.0\"]",
+  "expected": "T[a:text]{('1')}"
+ },
+ {
+  "id": "x1_00_Tables_simple_T",
+  "batch": "x1",
+  "xml": "<a><b>1</b></a>",
+  "options": null,
+  "expected": "T[b:text]{('1')}"
+ },
+ {
+  "id": "x1_02_Tables_repeat_T",
+  "batch": "x1",
+  "xml": "<r><i><n>1</n><v>x</v></i><i><n>2</n><v>y</v></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[n:text,v:text]{('1', 'x') ; ('2', 'y')})}"
+ },
+ {
+  "id": "x1_04_Tables_attrs_T",
+  "batch": "x1",
+  "xml": "<r><i id=\"1\" k=\"a\"><v>x</v></i><i id=\"2\" k=\"b\"><v>y</v></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[v:text,Attribute:id:text,Attribute:k:text]{('x', '1', 'a') ; ('y', '2', 'b')})}"
+ },
+ {
+  "id": "x1_06_Tables_nested_T",
+  "batch": "x1",
+  "xml": "<r><o><p><q>1</q><q>2</q></p><p><q>3</q></p></o></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('o', T[Name:text,Table:table]{('p', T[q:any]{(T[Element:Text:text]{('1') ; ('2')}) ; (T[Element:Text:text]{('3')})})})}"
+ },
+ {
+  "id": "x1_08_Tables_mixed_T",
+  "batch": "x1",
+  "xml": "<r>text<i>1</i>more</r>",
+  "options": null,
+  "expected": "T[i:text]{('1')}"
+ },
+ {
+  "id": "x1_10_Tables_empty_T",
+  "batch": "x1",
+  "xml": "<r/>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{}"
+ },
+ {
+  "id": "x1_12_Tables_emptyelem_T",
+  "batch": "x1",
+  "xml": "<r><i></i><i/></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('') ; ('')})}"
+ },
+ {
+  "id": "x1_14_Tables_ns_T",
+  "batch": "x1",
+  "xml": "<r xmlns=\"urn:x\" xmlns:p=\"urn:y\"><p:i>1</p:i><i>2</i></r>",
+  "options": null,
+  "expected": "T[urn:y:table,i:text]{(T[i:text]{('1')}, '2')}"
+ },
+ {
+  "id": "x1_16_Tables_decl_T",
+  "batch": "x1",
+  "xml": "<?xml version=\"1.0\" encoding=\"utf-8\"?><r><i>1</i></r>",
+  "options": null,
+  "expected": "T[i:text]{('1')}"
+ },
+ {
+  "id": "x1_18_Tables_cdata_T",
+  "batch": "x1",
+  "xml": "<r><i><![CDATA[a<b]]></i></r>",
+  "options": null,
+  "expected": "T[i:text]{('a<b')}"
+ },
+ {
+  "id": "x1_20_Tables_comment_T",
+  "batch": "x1",
+  "xml": "<r><!-- c --><i>1</i></r>",
+  "options": null,
+  "expected": "T[i:text]{('1')}"
+ },
+ {
+  "id": "x1_22_Tables_entities_T",
+  "batch": "x1",
+  "xml": "<r><i>a &amp; b &lt; c</i></r>",
+  "options": null,
+  "expected": "T[i:text]{('a & b < c')}"
+ },
+ {
+  "id": "x1_24_Tables_numbers_T",
+  "batch": "x1",
+  "xml": "<r><i><n>1</n></i><i><n>2.5</n></i><i><n>abc</n></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[n:text]{('1') ; ('2.5') ; ('abc')})}"
+ },
+ {
+  "id": "x1_26_Tables_ragged_T",
+  "batch": "x1",
+  "xml": "<r><i><a>1</a></i><i><b>2</b></i></r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[a:text,b:text]{('1', null) ; (null, '2')})}"
+ },
+ {
+  "id": "x1_28_Tables_malformed_T",
+  "batch": "x1",
+  "xml": "<r><i>1</r>",
+  "options": null,
+  "expected": "ERR:DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: The 'i' start tag on line 1 position 5 does not match the end tag of 'r'. Line 1, position 10.)"
+ },
+ {
+  "id": "x1_30_Tables_ws_T",
+  "batch": "x1",
+  "xml": "<r>\n  <i>1</i>\n  <i>2</i>\n</r>",
+  "options": null,
+  "expected": "T[Name:text,Table:table]{('i', T[Element:Text:text]{('1') ; ('2')})}"
+ },
+ {
+  "id": "x1_32_Tables_impl2_repeat_T",
+  "batch": "x1",
+  "xml": "<r><i><n>1</n><v>x</v></i><i><n>2</n><v>y</v></i></r>",
+  "options": "[Implementation=\"2.0\"]",
+  "expected": "T[Name:text,Table:table]{('i', T[n:text,v:text]{('1', 'x') ; ('2', 'y')})}"
+ },
+ {
+  "id": "x1_33_Tables_enc_repeat_T",
+  "batch": "x1",
+  "xml": "<r><i><n>1</n><v>x</v></i><i><n>2</n><v>y</v></i></r>",
+  "options": "null, TextEncoding.Utf8",
+  "expected": "T[Name:text,Table:table]{('i', T[n:text,v:text]{('1', 'x') ; ('2', 'y')})}"
+ }
+]
