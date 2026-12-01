@@ -1,0 +1,3412 @@
+[
+ {
+  "id": "f01_utf8_nobom_nodecl_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a9e282ac783c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>é€x</a></r>",
+  "text": "<r><a>é€x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f02_utf8_bom_nodecl_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "efbbbf3c723e3c613ec3a9e282ac783c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>é€x</a></r>",
+  "text": "<r><a>é€x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f03_utf8_bom_decl8_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "efbbbf3c3f786d6c2076657273696f6e3d22312e302220656e636f64696e673d227574662d38223f3e3c723e3c613ec3a9e282ac783c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.0\" encoding=\"utf-8\"?><r><a>é€x</a></r>",
+  "text": "<?xml version=\"1.0\" encoding=\"utf-8\"?><r><a>é€x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f04_utf16le_bom_nodecl_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "fffe3c0072003e003c0061003e00e900ac2078003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": null,
+  "decoded": "<r><a>é€x</a></r>",
+  "text": "<r><a>é€x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f05_utf16le_bom_decl16_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "fffe3c003f0078006d006c002000760065007200730069006f006e003d00220031002e0030002200200065006e0063006f00640069006e0067003d0022007500740066002d003100360022003f003e003c0072003e003c0061003e00e900ac2078003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.0\" encoding=\"utf-16\"?><r><a>é€x</a></r>",
+  "text": "<?xml version=\"1.0\" encoding=\"utf-16\"?><r><a>é€x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f06_utf16be_bom_nodecl_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "feff003c0072003e003c0061003e00e920ac0078003c002f0061003e003c002f0072003e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>é€x</a></r>",
+  "text": "<r><a>é€x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f07_utf16le_nobom_nodecl_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c0072003e003c0061003e00e900ac2078003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": null,
+  "decoded": "<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000�\u0000� x\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>\u0000",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position 2.)"
+ },
+ {
+  "id": "f08_utf16le_nobom_decl16_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c003f0078006d006c002000760065007200730069006f006e003d00220031002e0030002200200065006e0063006f00640069006e0067003d0022007500740066002d003100360022003f003e003c0072003e003c0061003e00e900ac2078003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": null,
+  "decoded": "<\u0000?\u0000x\u0000m\u0000l\u0000 \u0000v\u0000e\u0000r\u0000s\u0000i\u0000o\u0000n\u0000=\u0000\"\u00001\u0000.\u00000\u0000\"\u0000 \u0000e\u0000n\u0000c\u0000o\u0000d\u0000i\u0000n\u0000g\u0000=\u0000\"\u0000u\u0000t\u0000f\u0000-\u00001\u00006\u0000\"\u0000?\u0000>\u0000<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000�\u0000� x\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>\u0000",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position 2.)"
+ },
+ {
+  "id": "f09_utf8_bytes_decl16_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c3f786d6c2076657273696f6e3d22312e302220656e636f64696e673d227574662d3136223f3e3c723e3c613ec3a9e282ac783c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.0\" encoding=\"utf-16\"?><r><a>é€x</a></r>",
+  "text": "<?xml version=\"1.0\" encoding=\"utf-16\"?><r><a>é€x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f10_utf16_bytes_decl8_bom_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "fffe3c003f0078006d006c002000760065007200730069006f006e003d00220031002e0030002200200065006e0063006f00640069006e0067003d0022007500740066002d00380022003f003e003c0072003e003c0061003e00e900ac2078003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.0\" encoding=\"utf-8\"?><r><a>é€x</a></r>",
+  "text": "<?xml version=\"1.0\" encoding=\"utf-8\"?><r><a>é€x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f11_latin1_bytes_decl_latin1_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c3f786d6c2076657273696f6e3d22312e302220656e636f64696e673d2269736f2d383835392d31223f3e3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?><r><a>�</a></r>",
+  "text": "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?><r><a>�</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f12_latin1_bytes_decl_utf8_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c3f786d6c2076657273696f6e3d22312e302220656e636f64696e673d227574662d38223f3e3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.0\" encoding=\"utf-8\"?><r><a>�</a></r>",
+  "text": "<?xml version=\"1.0\" encoding=\"utf-8\"?><r><a>�</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f13_latin1_bytes_nodecl_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>�</a></r>",
+  "text": "<r><a>�</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f14_utf8_bytes_decl_latin1_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c3f786d6c2076657273696f6e3d22312e302220656e636f64696e673d2269736f2d383835392d31223f3e3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?><r><a>é</a></r>",
+  "text": "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?><r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f15_ascii_decl_unknown_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c3f786d6c2076657273696f6e3d22312e302220656e636f64696e673d22666f6f2d31223f3e3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.0\" encoding=\"foo-1\"?><r><a>x</a></r>",
+  "text": "<?xml version=\"1.0\" encoding=\"foo-1\"?><r><a>x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f16_decl_ver11_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c3f786d6c2076657273696f6e3d22312e31223f3e3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.1\"?><r><a>x</a></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Version number '1.1' is invalid. Line 1, position 16.)"
+ },
+ {
+  "id": "f17_decl_standalone_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c3f786d6c2076657273696f6e3d22312e302220656e636f64696e673d227574662d3822207374616e64616c6f6e653d22796573223f3e3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?><r><a>x</a></r>",
+  "text": "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?><r><a>x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f18_leading_ws_before_decl_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "203c3f786d6c2076657273696f6e3d22312e30223f3e3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": " <?xml version=\"1.0\"?><r><a>x</a></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Unexpected XML declaration. The XML declaration must be the first node in the document, and no white space characters are allowed to appear before it. Line 1, position 4.)"
+ },
+ {
+  "id": "f19_leading_ws_nodecl_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "20203c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "  <r><a>x</a></r>",
+  "text": "  <r><a>x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f20_doctype_internal_entity_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c21444f43545950452072205b3c21454e544954592065202276616c223e5d3e3c723e3c613e26653b3c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<!DOCTYPE r [<!ENTITY e \"val\">]><r><a>&e;</a></r>",
+  "text": "<!DOCTYPE r [<!ENTITY e \"val\">]><r><a>&e;</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f21_doctype_plain_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c21444f435459504520723e3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<!DOCTYPE r><r><a>x</a></r>",
+  "text": "<!DOCTYPE r><r><a>x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f22_doctype_attlist_default_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c21444f43545950452072205b3c214154544c4953542072206b204344415441202264666c74223e5d3e3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<!DOCTYPE r [<!ATTLIST r k CDATA \"dflt\">]><r><a>x</a></r>",
+  "text": "<!DOCTYPE r [<!ATTLIST r k CDATA \"dflt\">]><r><a>x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f23_entity_expanding_markup_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c21444f43545950452072205b3c21454e54495459206520223c623e313c2f623e223e5d3e3c723e3c613e26653b3c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<!DOCTYPE r [<!ENTITY e \"<b>1</b>\">]><r><a>&e;</a></r>",
+  "text": "<!DOCTYPE r [<!ENTITY e \"<b>1</b>\">]><r><a>&e;</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "f24_trailing_garbage_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f613e3c2f723e7a7a7a"
+  },
+  "encoding": null,
+  "decoded": "<r><a>x</a></r>zzz",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 16.)"
+ },
+ {
+  "id": "f25_two_roots_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f613e3c2f723e3c732f3e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>x</a></r><s/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: There are multiple root elements. Line 1, position 17.)"
+ },
+ {
+  "id": "f26_trailing_ws_comment_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f613e3c2f723e20203c212d2d632d2d3e2020"
+  },
+  "encoding": null,
+  "decoded": "<r><a>x</a></r>  <!--c-->  ",
+  "text": "<r><a>x</a></r>  <!--c-->  ",
+  "outcome": "ok"
+ },
+ {
+  "id": "f28_unclosed_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f613e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>x</a>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Unexpected end of file has occurred. The following elements are not closed: r. Line 1, position 12.)"
+ },
+ {
+  "id": "f29_empty_bin_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": ""
+  },
+  "encoding": null,
+  "decoded": "",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Root element is missing.)"
+ },
+ {
+  "id": "f30_bom_only_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "efbbbf"
+  },
+  "encoding": null,
+  "decoded": "",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Root element is missing.)"
+ },
+ {
+  "id": "f33_utf8_bytes_invalid_seq_T",
+  "batch": "f1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613efffefd3c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>���</a></r>",
+  "text": "<r><a>���</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "g01_latin1_E9_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>�</a></r>",
+  "text": "<r><a>�</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "g02_utf8_bytes_decl_latin1_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c3f786d6c2076657273696f6e3d22312e302220656e636f64696e673d2269736f2d383835392d31223f3e3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?><r><a>é</a></r>",
+  "text": "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?><r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "g03_invalid_FFFEFD_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613efffefd3c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>���</a></r>",
+  "text": "<r><a>���</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "g06_truncated_seq_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec33c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>�</a></r>",
+  "text": "<r><a>�</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "g07_crlf_text_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e780d0a790d7a0a773c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>x\r\ny\rz\nw</a></r>",
+  "text": "<r><a>x\r\ny\rz\nw</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "g08_charref_cr_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e78262331333b262331303b792623393b7a3c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>x&#13;&#10;y&#9;z</a></r>",
+  "text": "<r><a>x&#13;&#10;y&#9;z</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "g09_nbsp_text_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec2a078c2a03c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a> x </a></r>",
+  "text": "<r><a> x </a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "g10_utf8_bom_in_middle_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613eefbbbf783c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>﻿x</a></r>",
+  "text": "<r><a>﻿x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "g11_nul_byte_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e7800793c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>x\u0000y</a></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '.', hexadecimal value 0x00, is an invalid character. Line 1, position 8.)"
+ },
+ {
+  "id": "g12_attr_ws_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220613d227809790a7a0d0a77222f3e"
+  },
+  "encoding": null,
+  "decoded": "<r a=\"x\ty\nz\r\nw\"/>",
+  "text": "<r a=\"x\ty\nz\r\nw\"/>",
+  "outcome": "ok"
+ },
+ {
+  "id": "g13_attr_charref_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220613d22782623393b79262331303b7a262331333b77222f3e"
+  },
+  "encoding": null,
+  "decoded": "<r a=\"x&#9;y&#10;z&#13;w\"/>",
+  "text": "<r a=\"x&#9;y&#10;z&#13;w\"/>",
+  "outcome": "ok"
+ },
+ {
+  "id": "g14_ref0_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e2623303b3c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>&#0;</a></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '.', hexadecimal value 0x00, is an invalid character. Line 1, position 9.)"
+ },
+ {
+  "id": "g15_ref1_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e2623313b3c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>&#1;</a></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '\u0001', hexadecimal value 0x01, is an invalid character. Line 1, position 9.)"
+ },
+ {
+  "id": "g16_refD800_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e262378443830303b3c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>&#xD800;</a></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '�', hexadecimal value 0xD800, is an invalid character. Line 1, position 10.)"
+ },
+ {
+  "id": "g17_refFFFE_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e262378464646453b3c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>&#xFFFE;</a></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '￾', hexadecimal value 0xFFFE, is an invalid character. Line 1, position 10.)"
+ },
+ {
+  "id": "g19_undefined_ent_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e26666f6f3b3c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>&foo;</a></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Reference to undeclared entity 'foo'. Line 1, position 8.)"
+ },
+ {
+  "id": "g20_amp_bare_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e61202620623c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>a & b</a></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: An error occurred while parsing EntityName. Line 1, position 10.)"
+ },
+ {
+  "id": "g21_lt_bare_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e61203c20623c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>a < b</a></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Name cannot begin with the ' ' character, hexadecimal value 0x20. Line 1, position 10.)"
+ },
+ {
+  "id": "g22_gt_in_text_T",
+  "batch": "g2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e61203e20623c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>a > b</a></r>",
+  "text": "<r><a>a > b</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "h01_astral_raw_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ef09f98803c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>😀</a></r>",
+  "text": "<r><a>😀</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "h02_astral_ref_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e26237831463630303b3c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>&#x1F600;</a></r>",
+  "text": "<r><a>&#x1F600;</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "i01_empty_text_T",
+  "batch": "h1",
+  "source": {
+   "kind": "text",
+   "value": ""
+  },
+  "encoding": null,
+  "decoded": "",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Root element is missing.)"
+ },
+ {
+  "id": "i02_ws_text_T",
+  "batch": "h1",
+  "source": {
+   "kind": "text",
+   "value": " "
+  },
+  "encoding": null,
+  "decoded": " ",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Root element is missing.)"
+ },
+ {
+  "id": "i03_number_T",
+  "batch": "h1",
+  "source": {
+   "kind": "nontext",
+   "type": "number"
+  },
+  "encoding": null,
+  "outcome": "error",
+  "error": "Expression.Error: The parameter is expected to be of type Text.Type or Binary.Type."
+ },
+ {
+  "id": "i04_list_T",
+  "batch": "h1",
+  "source": {
+   "kind": "nontext",
+   "type": "list"
+  },
+  "encoding": null,
+  "outcome": "error",
+  "error": "Expression.Error: The parameter is expected to be of type Text.Type or Binary.Type."
+ },
+ {
+  "id": "i05_table_T",
+  "batch": "h1",
+  "source": {
+   "kind": "nontext",
+   "type": "table"
+  },
+  "encoding": null,
+  "outcome": "error",
+  "error": "Expression.Error: The parameter is expected to be of type Text.Type or Binary.Type."
+ },
+ {
+  "id": "i06_record_T",
+  "batch": "h1",
+  "source": {
+   "kind": "nontext",
+   "type": "record"
+  },
+  "encoding": null,
+  "outcome": "error",
+  "error": "Expression.Error: The parameter is expected to be of type Text.Type or Binary.Type."
+ },
+ {
+  "id": "i07_null_T",
+  "batch": "h1",
+  "source": {
+   "kind": "nontext",
+   "type": "null"
+  },
+  "encoding": null,
+  "outcome": "error",
+  "error": "Expression.Error: The parameter is expected to be of type Text.Type or Binary.Type."
+ },
+ {
+  "id": "i08_text_xml_T",
+  "batch": "h1",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>x</a></r>"
+  },
+  "encoding": null,
+  "decoded": "<r><a>x</a></r>",
+  "text": "<r><a>x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "i09_logical_T",
+  "batch": "h1",
+  "source": {
+   "kind": "nontext",
+   "type": "logical"
+  },
+  "encoding": null,
+  "outcome": "error",
+  "error": "Expression.Error: The parameter is expected to be of type Text.Type or Binary.Type."
+ },
+ {
+  "id": "i10_date_T",
+  "batch": "h1",
+  "source": {
+   "kind": "nontext",
+   "type": "date"
+  },
+  "encoding": null,
+  "outcome": "error",
+  "error": "Expression.Error: The parameter is expected to be of type Text.Type or Binary.Type."
+ },
+ {
+  "id": "i11_function_T",
+  "batch": "h1",
+  "source": {
+   "kind": "nontext",
+   "type": "function"
+  },
+  "encoding": null,
+  "outcome": "error",
+  "error": "Expression.Error: The parameter is expected to be of type Text.Type or Binary.Type."
+ },
+ {
+  "id": "i12_binary_text_nonxml_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "68656c6c6f"
+  },
+  "encoding": null,
+  "decoded": "hello",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "i13_text_nonxml_T",
+  "batch": "h1",
+  "source": {
+   "kind": "text",
+   "value": "hello"
+  },
+  "encoding": null,
+  "decoded": "hello",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "i14_list_of_binary_T",
+  "batch": "h1",
+  "source": {
+   "kind": "nontext",
+   "type": "list"
+  },
+  "encoding": null,
+  "outcome": "error",
+  "error": "Expression.Error: The parameter is expected to be of type Text.Type or Binary.Type."
+ },
+ {
+  "id": "i15_text_json_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "7b2261223a317d"
+  },
+  "encoding": null,
+  "decoded": "{\"a\":1}",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "i16_html_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c68746d6c3e3c626f64793e3c62723e3c2f626f64793e3c2f68746d6c3e"
+  },
+  "encoding": null,
+  "decoded": "<html><body><br></body></html>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: The 'br' start tag on line 1 position 14 does not match the end tag of 'body'. Line 1, position 19.)"
+ },
+ {
+  "id": "i17_only_comment_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c212d2d2063202d2d3e"
+  },
+  "encoding": null,
+  "decoded": "<!-- c -->",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Root element is missing.)"
+ },
+ {
+  "id": "i18_only_decl_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c3f786d6c2076657273696f6e3d22312e30223f3e"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.0\"?>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Root element is missing.)"
+ },
+ {
+  "id": "i19_text_with_bom_char_T",
+  "batch": "h1",
+  "source": {
+   "kind": "text",
+   "value": "﻿<r><a>x</a></r>"
+  },
+  "encoding": null,
+  "decoded": "﻿<r><a>x</a></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "j01_mismatch_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f623e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>x</b></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: The 'a' start tag on line 1 position 5 does not match the end tag of 'b'. Line 1, position 10.)"
+ },
+ {
+  "id": "j02_dup_attr_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220613d22312220613d2232222f3e"
+  },
+  "encoding": null,
+  "decoded": "<r a=\"1\" a=\"2\"/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: 'a' is a duplicate attribute name. Line 1, position 10.)"
+ },
+ {
+  "id": "j03_unquoted_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220613d312f3e"
+  },
+  "encoding": null,
+  "decoded": "<r a=1/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '1' is an unexpected token. The expected token is '\"' or '''. Line 1, position 6.)"
+ },
+ {
+  "id": "j04_single_quote_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220613d2731272f3e"
+  },
+  "encoding": null,
+  "decoded": "<r a='1'/>",
+  "text": "<r a='1'/>",
+  "outcome": "ok"
+ },
+ {
+  "id": "j05_no_value_attr_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220612f3e"
+  },
+  "encoding": null,
+  "decoded": "<r a/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '/' is an unexpected token. The expected token is '='. Line 1, position 5.)"
+ },
+ {
+  "id": "j06_bad_name_digit_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c31722f3e"
+  },
+  "encoding": null,
+  "decoded": "<1r/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Name cannot begin with the '1' character, hexadecimal value 0x31. Line 1, position 2.)"
+ },
+ {
+  "id": "j07_bad_name_space_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c20722f3e"
+  },
+  "encoding": null,
+  "decoded": "< r/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Name cannot begin with the ' ' character, hexadecimal value 0x20. Line 1, position 2.)"
+ },
+ {
+  "id": "j08_lt_in_attr_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220613d223c222f3e"
+  },
+  "encoding": null,
+  "decoded": "<r a=\"<\"/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '<', hexadecimal value 0x3C, is an invalid attribute character. Line 1, position 7.)"
+ },
+ {
+  "id": "j09_cdata_unclosed_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c215b43444154415b783c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><![CDATA[x</r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Unexpected end of file while parsing CDATA has occurred. Line 1, position 18.)"
+ },
+ {
+  "id": "j10_comment_dd_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c212d2d2061202d2d2062202d2d3e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><!-- a -- b --></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: An XML comment cannot contain '--', and '-' cannot be the last character. Line 1, position 11.)"
+ },
+ {
+  "id": "j11_pi_xml_late_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c3f786d6c2076657273696f6e3d22312e30223f3e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><?xml version=\"1.0\"?></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Unexpected XML declaration. The XML declaration must be the first node in the document, and no white space characters are allowed to appear before it. Line 1, position 6.)"
+ },
+ {
+  "id": "j12_undeclared_prefix_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c613a722f3e"
+  },
+  "encoding": null,
+  "decoded": "<a:r/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: 'a' is an undeclared prefix. Line 1, position 2.)"
+ },
+ {
+  "id": "j13_undeclared_attr_prefix_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220613a6b3d2231222f3e"
+  },
+  "encoding": null,
+  "decoded": "<r a:k=\"1\"/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: 'a' is an undeclared prefix. Line 1, position 4.)"
+ },
+ {
+  "id": "j14_dup_ns_attr_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220786d6c6e733a613d22752220786d6c6e733a613d2276222f3e"
+  },
+  "encoding": null,
+  "decoded": "<r xmlns:a=\"u\" xmlns:a=\"v\"/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: 'xmlns:a' is a duplicate attribute name. Line 1, position 16.)"
+ },
+ {
+  "id": "j15_close_only_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "</r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Unexpected end tag. Line 1, position 3.)"
+ },
+ {
+  "id": "j16_text_only_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "68656c6c6f"
+  },
+  "encoding": null,
+  "decoded": "hello",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "j17_gt_cdata_end_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e61205d5d3e20623c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r>a ]]> b</r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: ']]>' is not allowed in character data. Line 1, position 6.)"
+ },
+ {
+  "id": "j18_unterminated_attr_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220613d22312f3e"
+  },
+  "encoding": null,
+  "decoded": "<r a=\"1/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: There is an unclosed literal string. Line 1, position 10.)"
+ },
+ {
+  "id": "j19_unterminated_tag_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c72"
+  },
+  "encoding": null,
+  "decoded": "<r",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "j20_decl_no_version_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c3f786d6c20656e636f64696e673d227574662d38223f3e3c722f3e"
+  },
+  "encoding": null,
+  "decoded": "<?xml encoding=\"utf-8\"?><r/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Syntax for an XML declaration is invalid. Line 1, position 7.)"
+ },
+ {
+  "id": "j21_pi_bad_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c3f70693f3e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><?pi?></r>",
+  "text": "<r><?pi?></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "j22_dup_attr_ns_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220786d6c6e733a613d22752220786d6c6e733a623d22752220613a6b3d22312220623a6b3d2232222f3e"
+  },
+  "encoding": null,
+  "decoded": "<r xmlns:a=\"u\" xmlns:b=\"u\" a:k=\"1\" b:k=\"2\"/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: 'b:k' is a duplicate attribute name. Line 1, position 36.)"
+ },
+ {
+  "id": "j23_xmlns_empty_prefix_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220786d6c6e733a613d22222f3e"
+  },
+  "encoding": null,
+  "decoded": "<r xmlns:a=\"\"/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Invalid namespace declaration. Line 1, position 12.)"
+ },
+ {
+  "id": "j24_colon_name_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c613a623a632f3e"
+  },
+  "encoding": null,
+  "decoded": "<a:b:c/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: The ':' character, hexadecimal value 0x3A, cannot be included in a name. Line 1, position 5.)"
+ },
+ {
+  "id": "j25_xml_prefix_bound_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220786d6c6e733a786d6c3d2275726e3a78222f3e"
+  },
+  "encoding": null,
+  "decoded": "<r xmlns:xml=\"urn:x\"/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Prefix \"xml\" is reserved for use by XML and can be mapped only to namespace name \"http://www.w3.org/XML/1998/namespace\". Line 1, position 4.)"
+ },
+ {
+  "id": "j26_xmlns_prefix_bound_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220786d6c6e733a786d6c6e733d2275726e3a78222f3e"
+  },
+  "encoding": null,
+  "decoded": "<r xmlns:xmlns=\"urn:x\"/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Prefix \"xmlns\" is reserved for use by XML. Line 1, position 4.)"
+ },
+ {
+  "id": "j27_whitespace_in_close_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c2f72203e"
+  },
+  "encoding": null,
+  "decoded": "<r></r >",
+  "text": "<r></r >",
+  "outcome": "ok"
+ },
+ {
+  "id": "j28_entity_in_name_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7226616d703b2f3e"
+  },
+  "encoding": null,
+  "decoded": "<r&amp;/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: The '&' character, hexadecimal value 0x26, cannot be included in a name. Line 1, position 3.)"
+ },
+ {
+  "id": "j29_ref_in_attr_undefined_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220613d2226666f6f3b222f3e"
+  },
+  "encoding": null,
+  "decoded": "<r a=\"&foo;\"/>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Reference to undeclared entity 'foo'. Line 1, position 8.)"
+ },
+ {
+  "id": "j30_lone_close_tag_extra_T",
+  "batch": "h1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c722f3e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r/></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Unexpected end tag. Line 1, position 7.)"
+ },
+ {
+  "id": "k_d_rep_none_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c693e3c613e313c2f613e3c623e783c2f623e3c2f693e3c693e3c613e323c2f613e3c623e793c2f623e3c2f693e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "text": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "k_d_rep_null_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c693e3c613e313c2f613e3c623e783c2f623e3c2f693e3c693e3c613e323c2f613e3c623e793c2f623e3c2f693e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "text": "<r><i><a>1</a><b>x</b></i><i><a>2</a><b>y</b></i></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "k_d_attr_none_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c72206b3d2231223e3c69206e3d2261223e74313c2f693e3c69206e3d2262223e74323c2f693e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r k=\"1\"><i n=\"a\">t1</i><i n=\"b\">t2</i></r>",
+  "text": "<r k=\"1\"><i n=\"a\">t1</i><i n=\"b\">t2</i></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "k_d_simple_none_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e313c2f613e3c623e323c2f623e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>1</a><b>2</b></r>",
+  "text": "<r><a>1</a><b>2</b></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "k_d_nest_none_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c693e3c733e3c743e313c2f743e3c2f733e3c2f693e3c693e3c733e3c743e323c2f743e3c2f733e3c2f693e3c783e7a3c2f783e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><i><s><t>1</t></s></i><i><s><t>2</t></s></i><x>z</x></r>",
+  "text": "<r><i><s><t>1</t></s></i><i><s><t>2</t></s></i><x>z</x></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "k_d_mixed_none_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e313c2f613e3c613e323c2f613e3c623e333c2f623e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>1</a><a>2</a><b>3</b></r>",
+  "text": "<r><a>1</a><a>2</a><b>3</b></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "k_d_ns_none_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c7220786d6c6e733d2275726e3a64223e3c613e313c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r xmlns=\"urn:d\"><a>1</a></r>",
+  "text": "<r xmlns=\"urn:d\"><a>1</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_lat_enc_none_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>�</a></r>",
+  "text": "<r><a>�</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_lat_enc_null_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>�</a></r>",
+  "text": "<r><a>�</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_lat_enc_1252_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 1252,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_lat_enc_65001_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 65001,
+  "decoded": "<r><a>�</a></r>",
+  "text": "<r><a>�</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_lat_enc_1200_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 1200,
+  "decoded": "爼㰾㹡㳩愯㰾爯�",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "m_lat_enc_1201_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 1201,
+  "decoded": "㱲㸼愾⽡㸼⽲�",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "m_lat_enc_20127_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 20127,
+  "decoded": "<r><a>?</a></r>",
+  "text": "<r><a>?</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_lat_enc_28591_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 28591,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_lat_enc_TextEncoding_Ascii_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 20127,
+  "decoded": "<r><a>?</a></r>",
+  "text": "<r><a>?</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_lat_enc_TextEncoding_Windows_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 1252,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_lat_enc_99999_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 99999,
+  "outcome": "error",
+  "error": "Expression.Error: The text encoding is invalid."
+ },
+ {
+  "id": "m_lat_enc_utf-8_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": {
+   "text": "utf-8"
+  },
+  "outcome": "error",
+  "error": "Expression.Error: We cannot convert the value \"utf-8\" to type Number."
+ },
+ {
+  "id": "m_lat_enc_0_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 0,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_u8_enc_none_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_u8_enc_null_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_u8_enc_1252_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 1252,
+  "decoded": "<r><a>Ã©</a></r>",
+  "text": "<r><a>Ã©</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_u8_enc_65001_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 65001,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_u8_enc_1200_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 1200,
+  "decoded": "爼㰾㹡꧃⼼㹡⼼㹲",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "m_u8_enc_1201_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 1201,
+  "decoded": "㱲㸼愾쎩㰯愾㰯爾",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "m_u8_enc_20127_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 20127,
+  "decoded": "<r><a>??</a></r>",
+  "text": "<r><a>??</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_u8_enc_28591_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 28591,
+  "decoded": "<r><a>Ã©</a></r>",
+  "text": "<r><a>Ã©</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_u8_enc_TextEncoding_Ascii_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 20127,
+  "decoded": "<r><a>??</a></r>",
+  "text": "<r><a>??</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_u8_enc_TextEncoding_Windows_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 1252,
+  "decoded": "<r><a>Ã©</a></r>",
+  "text": "<r><a>Ã©</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_u8_enc_99999_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 99999,
+  "outcome": "error",
+  "error": "Expression.Error: The text encoding is invalid."
+ },
+ {
+  "id": "m_u8_enc_utf-8_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": {
+   "text": "utf-8"
+  },
+  "outcome": "error",
+  "error": "Expression.Error: We cannot convert the value \"utf-8\" to type Number."
+ },
+ {
+  "id": "m_u8_enc_0_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 0,
+  "decoded": "<r><a>Ã©</a></r>",
+  "text": "<r><a>Ã©</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_u16_enc_none_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": null,
+  "decoded": "<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000�\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>\u0000",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position 2.)"
+ },
+ {
+  "id": "m_u16_enc_null_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": null,
+  "decoded": "<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000�\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>\u0000",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position 2.)"
+ },
+ {
+  "id": "m_u16_enc_1252_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 1252,
+  "decoded": "<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000é\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>\u0000",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position 2.)"
+ },
+ {
+  "id": "m_u16_enc_65001_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 65001,
+  "decoded": "<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000�\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>\u0000",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position 2.)"
+ },
+ {
+  "id": "m_u16_enc_1200_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 1200,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_u16_enc_1201_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 1201,
+  "decoded": "㰀爀㸀㰀愀㸀㰀⼀愀㸀㰀⼀爀㸀",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "m_u16_enc_20127_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 20127,
+  "decoded": "<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000?\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>\u0000",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position 2.)"
+ },
+ {
+  "id": "m_u16_enc_28591_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 28591,
+  "decoded": "<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000é\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>\u0000",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position 2.)"
+ },
+ {
+  "id": "m_u16_enc_TextEncoding_Ascii_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 20127,
+  "decoded": "<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000?\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>\u0000",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position 2.)"
+ },
+ {
+  "id": "m_u16_enc_TextEncoding_Windows_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 1252,
+  "decoded": "<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000é\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>\u0000",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position 2.)"
+ },
+ {
+  "id": "m_u16_enc_99999_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 99999,
+  "outcome": "error",
+  "error": "Expression.Error: The text encoding is invalid."
+ },
+ {
+  "id": "m_u16_enc_utf-8_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": {
+   "text": "utf-8"
+  },
+  "outcome": "error",
+  "error": "Expression.Error: We cannot convert the value \"utf-8\" to type Number."
+ },
+ {
+  "id": "m_u16_enc_0_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 0,
+  "decoded": "<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000é\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>\u0000",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Name cannot begin with the '.' character, hexadecimal value 0x00. Line 1, position 2.)"
+ },
+ {
+  "id": "m_u16be_enc_none_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": null,
+  "decoded": "\u0000<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000�\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '.', hexadecimal value 0x00, is an invalid character. Line 1, position 1.)"
+ },
+ {
+  "id": "m_u16be_enc_null_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": null,
+  "decoded": "\u0000<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000�\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '.', hexadecimal value 0x00, is an invalid character. Line 1, position 1.)"
+ },
+ {
+  "id": "m_u16be_enc_1252_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 1252,
+  "decoded": "\u0000<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000é\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '.', hexadecimal value 0x00, is an invalid character. Line 1, position 1.)"
+ },
+ {
+  "id": "m_u16be_enc_65001_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 65001,
+  "decoded": "\u0000<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000�\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '.', hexadecimal value 0x00, is an invalid character. Line 1, position 1.)"
+ },
+ {
+  "id": "m_u16be_enc_1200_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 1200,
+  "decoded": "㰀爀㸀㰀愀㸀㰀⼀愀㸀㰀⼀爀㸀",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "m_u16be_enc_1201_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 1201,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "m_u16be_enc_20127_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 20127,
+  "decoded": "\u0000<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000?\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '.', hexadecimal value 0x00, is an invalid character. Line 1, position 1.)"
+ },
+ {
+  "id": "m_u16be_enc_28591_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 28591,
+  "decoded": "\u0000<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000é\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '.', hexadecimal value 0x00, is an invalid character. Line 1, position 1.)"
+ },
+ {
+  "id": "m_u16be_enc_TextEncoding_Ascii_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 20127,
+  "decoded": "\u0000<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000?\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '.', hexadecimal value 0x00, is an invalid character. Line 1, position 1.)"
+ },
+ {
+  "id": "m_u16be_enc_TextEncoding_Windows_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 1252,
+  "decoded": "\u0000<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000é\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '.', hexadecimal value 0x00, is an invalid character. Line 1, position 1.)"
+ },
+ {
+  "id": "m_u16be_enc_99999_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 99999,
+  "outcome": "error",
+  "error": "Expression.Error: The text encoding is invalid."
+ },
+ {
+  "id": "m_u16be_enc_utf-8_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": {
+   "text": "utf-8"
+  },
+  "outcome": "error",
+  "error": "Expression.Error: We cannot convert the value \"utf-8\" to type Number."
+ },
+ {
+  "id": "m_u16be_enc_0_T",
+  "batch": "k1",
+  "source": {
+   "kind": "binary",
+   "hex": "003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 0,
+  "decoded": "\u0000<\u0000r\u0000>\u0000<\u0000a\u0000>\u0000é\u0000<\u0000/\u0000a\u0000>\u0000<\u0000/\u0000r\u0000>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '.', hexadecimal value 0x00, is an invalid character. Line 1, position 1.)"
+ },
+ {
+  "id": "m_text_enc_T",
+  "batch": "k1",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é</a></r>"
+  },
+  "encoding": 1252,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u8bom_1252_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "efbbbf3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 1252,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u8bom_65001_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "efbbbf3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 65001,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u8bom_20127_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "efbbbf3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 20127,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u8bom_1200_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "efbbbf3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 1200,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u8bom_1201_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "efbbbf3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 1201,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u16bom_1252_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "fffe3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 1252,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u16bom_65001_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "fffe3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 65001,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u16bom_20127_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "fffe3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 20127,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u16bom_1200_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "fffe3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 1200,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u16bom_1201_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "fffe3c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e00"
+  },
+  "encoding": 1201,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u16bebom_1252_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "feff003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 1252,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u16bebom_65001_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "feff003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 65001,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u16bebom_20127_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "feff003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 20127,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u16bebom_1200_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "feff003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 1200,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u16bebom_1201_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "feff003c0072003e003c0061003e00e9003c002f0061003e003c002f0072003e"
+  },
+  "encoding": 1201,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_lat_1252_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 1252,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_lat_65001_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 65001,
+  "decoded": "<r><a>�</a></r>",
+  "text": "<r><a>�</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_lat_20127_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 20127,
+  "decoded": "<r><a>?</a></r>",
+  "text": "<r><a>?</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_lat_1200_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 1200,
+  "decoded": "爼㰾㹡㳩愯㰾爯�",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "n_lat_1201_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93c2f613e3c2f723e"
+  },
+  "encoding": 1201,
+  "decoded": "㱲㸼愾⽡㸼⽲�",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "n_u8_1252_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 1252,
+  "decoded": "<r><a>Ã©</a></r>",
+  "text": "<r><a>Ã©</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u8_65001_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 65001,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u8_20127_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 20127,
+  "decoded": "<r><a>??</a></r>",
+  "text": "<r><a>??</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_u8_1200_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 1200,
+  "decoded": "爼㰾㹡꧃⼼㹡⼼㹲",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "n_u8_1201_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a93c2f613e3c2f723e"
+  },
+  "encoding": 1201,
+  "decoded": "㱲㸼愾쎩㰯愾㰯爾",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Data at the root level is invalid. Line 1, position 1.)"
+ },
+ {
+  "id": "n_text_none_T",
+  "batch": "k2",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é</a></r>"
+  },
+  "encoding": null,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_text_1252_T",
+  "batch": "k2",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é</a></r>"
+  },
+  "encoding": 1252,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_text_65001_T",
+  "batch": "k2",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é</a></r>"
+  },
+  "encoding": 65001,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_text_20127_T",
+  "batch": "k2",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é</a></r>"
+  },
+  "encoding": 20127,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_text_1200_T",
+  "batch": "k2",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é</a></r>"
+  },
+  "encoding": 1200,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_text_1201_T",
+  "batch": "k2",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é</a></r>"
+  },
+  "encoding": 1201,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_text_99999_T",
+  "batch": "k2",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é</a></r>"
+  },
+  "encoding": 99999,
+  "decoded": "<r><a>é</a></r>",
+  "text": "<r><a>é</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_text_ascii_1200_T",
+  "batch": "k2",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>x</a></r>"
+  },
+  "encoding": 1200,
+  "decoded": "<r><a>x</a></r>",
+  "text": "<r><a>x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_text_ascii_1201_T",
+  "batch": "k2",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>x</a></r>"
+  },
+  "encoding": 1201,
+  "decoded": "<r><a>x</a></r>",
+  "text": "<r><a>x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_text_ascii_1252_T",
+  "batch": "k2",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>x</a></r>"
+  },
+  "encoding": 1252,
+  "decoded": "<r><a>x</a></r>",
+  "text": "<r><a>x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_text_decl16_T",
+  "batch": "k2",
+  "source": {
+   "kind": "text",
+   "value": "<?xml version=\"1.0\" encoding=\"utf-16\"?><r><a>x</a></r>"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.0\" encoding=\"utf-16\"?><r><a>x</a></r>",
+  "text": "<?xml version=\"1.0\" encoding=\"utf-16\"?><r><a>x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_text_declbad_T",
+  "batch": "k2",
+  "source": {
+   "kind": "text",
+   "value": "<?xml version=\"1.0\" encoding=\"foo\"?><r><a>x</a></r>"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.0\" encoding=\"foo\"?><r><a>x</a></r>",
+  "text": "<?xml version=\"1.0\" encoding=\"foo\"?><r><a>x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_enctype_neg_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": -1,
+  "outcome": "error",
+  "error": "Expression.Error: The text encoding is invalid."
+ },
+ {
+  "id": "n_enctype_float_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": 1.5,
+  "outcome": "error",
+  "error": "Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "n_enctype_big_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": 4294967296,
+  "outcome": "error",
+  "error": "Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "n_enctype_null_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>x</a></r>",
+  "text": "<r><a>x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_enctype_text_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": {
+   "text": "1252"
+  },
+  "outcome": "error",
+  "error": "Expression.Error: We cannot convert the value \"1252\" to type Number."
+ },
+ {
+  "id": "n_enctype_list_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": {
+   "list": true
+  },
+  "outcome": "error",
+  "error": "Expression.Error: We cannot convert a value of type List to type Number."
+ },
+ {
+  "id": "n_enctype_logical_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": {
+   "logical": true
+  },
+  "outcome": "error",
+  "error": "Expression.Error: We cannot convert the value true to type Number."
+ },
+ {
+  "id": "n_enctype_1252f_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": 1252.0,
+  "decoded": "<r><a>x</a></r>",
+  "text": "<r><a>x</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "n_enctype_tooLarge_T",
+  "batch": "k2",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f613e3c2f723e"
+  },
+  "encoding": 65536,
+  "outcome": "error",
+  "error": "Expression.Error: The text encoding is invalid."
+ },
+ {
+  "id": "p_text_0_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 0,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_0_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee9803c2f613e3c2f723e"
+  },
+  "encoding": 0,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_437_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 437,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_437_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e823f3c2f613e3c2f723e"
+  },
+  "encoding": 437,
+  "decoded": "<r><a>é?</a></r>",
+  "text": "<r><a>é?</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_850_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 850,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_850_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e823f3c2f613e3c2f723e"
+  },
+  "encoding": 850,
+  "decoded": "<r><a>é?</a></r>",
+  "text": "<r><a>é?</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_932_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 932,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_932_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e3f3f3c2f613e3c2f723e"
+  },
+  "encoding": 932,
+  "decoded": "<r><a>??</a></r>",
+  "text": "<r><a>??</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_936_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 936,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_936_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ea8a63f3c2f613e3c2f723e"
+  },
+  "encoding": 936,
+  "decoded": "<r><a>é?</a></r>",
+  "text": "<r><a>é?</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_949_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 949,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_949_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e3fa2e63c2f613e3c2f723e"
+  },
+  "encoding": 949,
+  "decoded": "<r><a>?€</a></r>",
+  "text": "<r><a>?€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_950_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 950,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_950_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e3fa3e13c2f613e3c2f723e"
+  },
+  "encoding": 950,
+  "decoded": "<r><a>?€</a></r>",
+  "text": "<r><a>?€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_1250_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 1250,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_1250_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee9803c2f613e3c2f723e"
+  },
+  "encoding": 1250,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_1251_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 1251,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_1251_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e3f883c2f613e3c2f723e"
+  },
+  "encoding": 1251,
+  "decoded": "<r><a>?€</a></r>",
+  "text": "<r><a>?€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_1253_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 1253,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_1253_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e3f803c2f613e3c2f723e"
+  },
+  "encoding": 1253,
+  "decoded": "<r><a>?€</a></r>",
+  "text": "<r><a>?€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_1254_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 1254,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_1254_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee9803c2f613e3c2f723e"
+  },
+  "encoding": 1254,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_1255_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 1255,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_1255_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e3f803c2f613e3c2f723e"
+  },
+  "encoding": 1255,
+  "decoded": "<r><a>?€</a></r>",
+  "text": "<r><a>?€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_1256_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 1256,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_1256_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee9803c2f613e3c2f723e"
+  },
+  "encoding": 1256,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_1257_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 1257,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_1257_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee9803c2f613e3c2f723e"
+  },
+  "encoding": 1257,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_1258_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 1258,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_1258_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee9803c2f613e3c2f723e"
+  },
+  "encoding": 1258,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_10000_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 10000,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_10000_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e8edb3c2f613e3c2f723e"
+  },
+  "encoding": 10000,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_12000_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 12000,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_12000_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c000000720000003e0000003c000000610000003e000000e9000000ac2000003c0000002f000000610000003e0000003c0000002f000000720000003e000000"
+  },
+  "encoding": 12000,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_12001_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 12001,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_12001_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "0000003c000000720000003e0000003c000000610000003e000000e9000020ac0000003c0000002f000000610000003e0000003c0000002f000000720000003e"
+  },
+  "encoding": 12001,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_20127_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 20127,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_20127_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e3f3f3c2f613e3c2f723e"
+  },
+  "encoding": 20127,
+  "decoded": "<r><a>??</a></r>",
+  "text": "<r><a>??</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_20932_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 20932,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_20932_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e8fabb13f3c2f613e3c2f723e"
+  },
+  "encoding": 20932,
+  "decoded": "<r><a>é?</a></r>",
+  "text": "<r><a>é?</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_28591_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 28591,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_28591_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93f3c2f613e3c2f723e"
+  },
+  "encoding": 28591,
+  "decoded": "<r><a>é?</a></r>",
+  "text": "<r><a>é?</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_28592_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 28592,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_28592_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee93f3c2f613e3c2f723e"
+  },
+  "encoding": 28592,
+  "decoded": "<r><a>é?</a></r>",
+  "text": "<r><a>é?</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_28605_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 28605,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_28605_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ee9a43c2f613e3c2f723e"
+  },
+  "encoding": 28605,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_38598_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 38598,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_38598_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e3f3f3c2f613e3c2f723e"
+  },
+  "encoding": 38598,
+  "decoded": "<r><a>??</a></r>",
+  "text": "<r><a>??</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_50220_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 50220,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_50220_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e3f3f3c2f613e3c2f723e"
+  },
+  "encoding": 50220,
+  "decoded": "<r><a>??</a></r>",
+  "text": "<r><a>??</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_51932_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 51932,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_51932_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e8fabb13f3c2f613e3c2f723e"
+  },
+  "encoding": 51932,
+  "decoded": "<r><a>é?</a></r>",
+  "text": "<r><a>é?</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_54936_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 54936,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_54936_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ea8a6a2e33c2f613e3c2f723e"
+  },
+  "encoding": 54936,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_65000_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 65000,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_65000_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e2b414f6b6772413c2f613e3c2f723e"
+  },
+  "encoding": 65000,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_65001_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 65001,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_bin_65001_T",
+  "batch": "k3",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613ec3a9e282ac3c2f613e3c2f723e"
+  },
+  "encoding": 65001,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_1_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 1,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_2_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 2,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_3_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 3,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_4_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 4,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_100_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 100,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_1000_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 1000,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_28600_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 28600,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "p_text_57002_T",
+  "batch": "k3",
+  "source": {
+   "kind": "text",
+   "value": "<r><a>é€</a></r>"
+  },
+  "encoding": 57002,
+  "decoded": "<r><a>é€</a></r>",
+  "text": "<r><a>é€</a></r>",
+  "outcome": "ok"
+ },
+ {
+  "id": "l1_lf_mismatch_T",
+  "batch": "l1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e0a20203c613e783c2f623e0a3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r>\n  <a>x</b>\n</r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: The 'a' start tag on line 2 position 4 does not match the end tag of 'b'. Line 2, position 9.)"
+ },
+ {
+  "id": "l2_crlf_mismatch_T",
+  "batch": "l1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e0d0a20203c613e783c2f623e0d0a3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r>\r\n  <a>x</b>\r\n</r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: The 'a' start tag on line 2 position 4 does not match the end tag of 'b'. Line 2, position 9.)"
+ },
+ {
+  "id": "l3_cr_mismatch_T",
+  "batch": "l1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e0d20203c613e783c2f623e0d3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r>\r  <a>x</b>\r</r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: The 'a' start tag on line 2 position 4 does not match the end tag of 'b'. Line 2, position 9.)"
+ },
+ {
+  "id": "l4_tab_mismatch_T",
+  "batch": "l1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e093c613e783c2f623e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r>\t<a>x</b></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: The 'a' start tag on line 1 position 6 does not match the end tag of 'b'. Line 1, position 11.)"
+ },
+ {
+  "id": "l5_multibyte_before_T",
+  "batch": "l1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c7a3ec3a9c3a9e282ac3c2f7a3e3c613e783c2f623e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><z>éé€</z><a>x</b></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: The 'a' start tag on line 1 position 15 does not match the end tag of 'b'. Line 1, position 20.)"
+ },
+ {
+  "id": "l6_astral_before_T",
+  "batch": "l1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c7a3ef09f98803c2f7a3e3c613e783c2f623e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><z>😀</z><a>x</b></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: The 'a' start tag on line 1 position 14 does not match the end tag of 'b'. Line 1, position 19.)"
+ },
+ {
+  "id": "l7_bom_before_T",
+  "batch": "l1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e783c2f623e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>x</b></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: The 'a' start tag on line 1 position 5 does not match the end tag of 'b'. Line 1, position 10.)"
+ },
+ {
+  "id": "l8_eof_multiline_T",
+  "batch": "l1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e0a3c613e783c2f613e0a"
+  },
+  "encoding": null,
+  "decoded": "<r>\n<a>x</a>\n",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Unexpected end of file has occurred. The following elements are not closed: r. Line 3, position 1.)"
+ },
+ {
+  "id": "l9_decl_then_err_T",
+  "batch": "l1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c3f786d6c2076657273696f6e3d22312e30223f3e0a3c723e3c613e783c2f623e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<?xml version=\"1.0\"?>\n<r><a>x</b></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: The 'a' start tag on line 2 position 5 does not match the end tag of 'b'. Line 2, position 10.)"
+ },
+ {
+  "id": "l10_attr_err_line3_T",
+  "batch": "l1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e0a3c610a206b3d312f3e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r>\n<a\n k=1/></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: '1' is an unexpected token. The expected token is '\"' or '''. Line 3, position 4.)"
+ },
+ {
+  "id": "l11_two_unclosed_T",
+  "batch": "l1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c613e3c623e783c2f623e"
+  },
+  "encoding": null,
+  "decoded": "<r><a><b>x</b>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: Unexpected end of file has occurred. The following elements are not closed: a, r. Line 1, position 15.)"
+ },
+ {
+  "id": "l12_comment_err_T",
+  "batch": "l1",
+  "source": {
+   "kind": "binary",
+   "hex": "3c723e3c212d2d2061202d2d2d2062202d2d3e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><!-- a --- b --></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: An XML comment cannot contain '--', and '-' cannot be the last character. Line 1, position 11.)"
+ },
+ {
+  "id": "l7b_bom_T",
+  "batch": "l1",
+  "source": {
+   "kind": "binary",
+   "hex": "efbbbf3c723e3c613e783c2f623e3c2f723e"
+  },
+  "encoding": null,
+  "decoded": "<r><a>x</b></r>",
+  "outcome": "error",
+  "error": "DataFormat.Error: Xml processing failed. Either the input is invalid or it isn't supported. (Internal error: The 'a' start tag on line 1 position 5 does not match the end tag of 'b'. Line 1, position 10.)"
+ }
+]
