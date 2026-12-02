@@ -111,7 +111,8 @@ def _run(script: str, source_binding: str, headers: list[str], kinds: list[str],
         value = evaluate(rest, scope)
     except V.MError as err:
         if V.engine_gap_count() != gaps_before or "is not supported by this engine yet" in (err.message or ""):
-            raise _refuse(err.message or _gap_text())
+            # a gap noted during this evaluation names the refusal, even when the error that surfaced is another text
+            raise _refuse(_gap_text() if V.engine_gap_count() != gaps_before else err.message or _gap_text())
         raise _refuse(f"The M script failed: {err.message or err.reason}") from err
     except RecursionError as exc:
         raise _refuse("The M script is nested too deeply for this engine.") from exc

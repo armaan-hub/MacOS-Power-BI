@@ -200,6 +200,16 @@ class Record(MValue):
     def has(self, name: str) -> bool:
         return any(field_name == name for field_name, _ in self.fields)
 
+    def read_all(self, what: str) -> None:
+        """Hook: a Record function that reads every field calls this with its name. A plain record does nothing;
+        #shared (which lacks library names) notes an engine gap."""
+        return None
+
+    def escape(self, use: str) -> None:
+        """Hook: the evaluator calls this when the record is named as a whole value (the identifier used anywhere
+        except the allowed positions). A plain record does nothing; #shared notes an engine gap."""
+        return None
+
 
 @dataclass(frozen=True, eq=False)
 class Table(MValue):
