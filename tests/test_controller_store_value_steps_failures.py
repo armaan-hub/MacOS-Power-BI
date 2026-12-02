@@ -719,7 +719,7 @@ def test_undo_after_a_save_is_refused_by_name_for_a_value_step_and_the_next_step
         assert undo(controller, sid) is False
         assert controller.statusMessage == (
             "Cannot undo the last step: the project was saved after it. The table before it still exists, "
-            "but undo works only until the next save. Importing the table again starts over and clears all steps.")
+            "but undo is only available before the next save. Importing the table again starts over and clears all steps.")
         assert full_state(controller) == state
         assert run(controller, "filterStoreRows", sid, "name", "contains", "n") is True
         assert undo(controller, sid) is True

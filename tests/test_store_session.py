@@ -627,19 +627,21 @@ def test_job_clears_cancel_at_start_and_shutdown_speed(tmp_path):
 
 
 def test_spill_dir_removed_when_open_fails(tmp_path, monkeypatch):
+    # Checks the one spill folder this open creates (not a listing of the shared system temp folder, which other
+    # processes and tests change at the same time).
     p = str(tmp_path / "open_fail.npa.data")
+    seen = {}
     def fail_duckstore(*args, **kwargs):
+        seen["spill_dir"] = kwargs["temp_directory"]
+        seen["existed_when_opened"] = os.path.isdir(kwargs["temp_directory"])
         raise RuntimeError("open failed")
     monkeypatch.setattr("analytics_studio.store.session.DuckStore", fail_duckstore)
-
-    spill_base = os.path.join(session_module.tempfile.gettempdir(), "analytics-studio-spill")
-    before_dirs = set(os.listdir(spill_base)) if os.path.exists(spill_base) else set()
 
     with pytest.raises(RuntimeError, match="open failed"):
         ProjectStore.open(p)
 
-    after_dirs = set(os.listdir(spill_base)) if os.path.exists(spill_base) else set()
-    assert after_dirs == before_dirs
+    assert seen["existed_when_opened"] is True
+    assert not os.path.exists(seen["spill_dir"])
 
 
 def test_two_project_stores_have_different_spill_dirs(tmp_path):

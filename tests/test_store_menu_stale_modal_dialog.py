@@ -11,6 +11,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QProgressDialog
 
 from tests.store_column_step_support import FIXTURES, make_controller, no_blocking_dialogs, qapp
@@ -48,6 +49,13 @@ def test_the_window_under_test_is_never_closed_by_the_cleanup(tmp_path: Path) ->
     controller, _sid = make_controller(tmp_path)
     window = Window(controller)
     try:
+        # the window under test is the application-modal one here, so the cleanup's own-window guard is what keeps it open
+        window.window.hide()
+        window.window.setModality(Qt.WindowModality.ApplicationModal)
+        window.window.show()
+        QTest.qWaitForWindowExposed(window.window)
+        window.app.processEvents()
+        assert QGuiApplication.modalWindow() is window.window
         assert window.close_stale_modal_windows() == []
         assert window.window.isVisible() is True
     finally:

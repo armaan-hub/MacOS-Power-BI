@@ -12101,7 +12101,7 @@ class StudioController(QObject):
             if record.first_step:
                 return None, (
                     "Cannot undo the last step: the project was saved after it. The table before it still exists, "
-                    "but undo works only until the next save. Importing the table again starts over and clears all steps."
+                    "but undo is only available before the next save. Importing the table again starts over and clears all steps."
                 )
             return None, (
                 "Cannot undo the last step: the project was saved after it, and a save can remove the table before it. "

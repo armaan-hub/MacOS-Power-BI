@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import time
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +19,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QDialog
 
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
@@ -35,6 +36,9 @@ FIXTURES = (qapp, no_blocking_dialogs)
 
 QQuickStyle.setStyle("Basic")
 QML = Path(__file__).resolve().parents[1] / "analytics_studio" / "qml" / "Main.qml"
+
+# Titles of the leftover modal windows that close_stale_modal_windows closed (every one also raises a UserWarning).
+STALE_MODAL_CLOSED: list[str] = []
 
 
 class Window:
@@ -111,7 +115,10 @@ class Window:
             modal = QGuiApplication.modalWindow()
             if modal is None or modal is self.window:
                 break
-            closed.append(modal.title() or modal.objectName() or type(modal).__name__)
+            title = modal.title() or modal.objectName() or type(modal).__name__
+            closed.append(title)
+            STALE_MODAL_CLOSED.append(title)
+            warnings.warn(f"closed a leftover application-modal window left by an earlier test: {title!r}", stacklevel=2)
             modal.close()
         return closed
 
@@ -205,4 +212,31 @@ def test_menu_item_is_hidden_for_a_parquet_store_table(tmp_path: Path) -> None:
         assert window.in_header(0, "headerColumnMenu.itemAt(0).height") == 0
     finally:
         window.close()
+        controller._close_project_store()
+
+
+def test_a_leftover_modal_window_is_closed_and_reported(tmp_path: Path) -> None:
+    controller = StudioController()
+    window = Window(controller)
+    leftover = QDialog()
+    leftover.setWindowTitle("Leftover progress window")
+    leftover.setWindowModality(Qt.WindowModality.ApplicationModal)
+    leftover.show()
+    try:
+        del STALE_MODAL_CLOSED[:]
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            closed = window.close_stale_modal_windows()
+        assert closed == ["Leftover progress window"]
+        assert STALE_MODAL_CLOSED == ["Leftover progress window"]
+        assert any("Leftover progress window" in str(w.message) and issubclass(w.category, UserWarning) for w in caught)
+        assert not leftover.isVisible(), "the leftover modal window must be closed"
+        assert QGuiApplication.modalWindow() is None
+        assert window.close_stale_modal_windows() == []  # nothing left to close: no second report
+    finally:
+        leftover.close()
+        leftover.deleteLater()
+        window.window.close()
+        window.window.deleteLater()
+        window.engine.deleteLater()
         controller._close_project_store()

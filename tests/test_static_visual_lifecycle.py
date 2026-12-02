@@ -92,18 +92,16 @@ def test_static_visuals_insert_render_edit_and_reopen(tmp_path: Path) -> None:
         image_name = f"reportImageContainer_{image_visual_id}"
         shape_name = f"reportShape_{shape_id}"
         assert _wait_until(lambda: all(_find(n) is not None for n in (text_name, image_name, shape_name)))
-        text_area = _find(text_name)
-        image_container = _find(image_name)
-        shape_item = _find(shape_name)
-        assert text_area.property("text") == "Notes for the report"
+        # QML items are re-created under load, so every use looks the item up again (a held reference may be deleted)
+        assert _find(text_name).property("text") == "Notes for the report"
         controller.selectVisual(text_visual["title"])
-        text_area.forceActiveFocus()
-        text_area.setProperty("text", "Typed on the canvas")
+        _find(text_name).forceActiveFocus()
+        _find(text_name).setProperty("text", "Typed on the canvas")
         app.processEvents()
         assert next(item for item in controller.activeVisualObjects if item["id"] == text_visual_id)["text"] == "Typed on the canvas"
-        assert image_container.property("isImageVisual") is True
-        assert _wait_until(lambda: image_container.property("imageReady") is True)
-        assert shape_item.property("isShapeVisual") is True
+        assert _find(image_name).property("isImageVisual") is True
+        assert _wait_until(lambda: _find(image_name) is not None and _find(image_name).property("imageReady") is True)
+        assert _find(shape_name).property("isShapeVisual") is True
         assert next(item for item in controller.activeVisualObjects if item["id"] == shape_id)["width"] == 130
 
         project_path = tmp_path / "static-visuals.npa"

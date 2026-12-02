@@ -126,7 +126,7 @@ def test_a_plain_run_of_moves_with_nothing_between_still_collapses(tmp_path: Pat
         controller._close_project_store()
 
 
-def test_a_change_to_the_project_between_moves_blocks_the_collapse_even_when_it_is_changed_back(tmp_path: Path) -> None:
+def test_a_change_reverted_by_hand_still_collapses_the_moves_into_one_step(tmp_path: Path) -> None:
     """A change and its reversal leave the project equal: that run may still collapse (nothing was lost)."""
     controller, sid = make_controller(tmp_path)
     try:
@@ -187,7 +187,7 @@ def test_the_refusal_after_a_save_of_the_first_step_says_the_earlier_table_still
         assert undo(controller, sid) is False
         assert controller.statusMessage == (
             "Cannot undo the last step: the project was saved after it. The table before it still exists, "
-            "but undo works only until the next save. Importing the table again starts over and clears all steps.")
+            "but undo is only available before the next save. Importing the table again starts over and clears all steps.")
     finally:
         controller._close_project_store()
 
