@@ -1253,25 +1253,34 @@ def test_gap_escaped_quote_inside_quoted_field_gives_no_notice(tmp_path, store2,
 
 
 def test_gap_interrupt_stops_a_long_duckdb_scan(tmp_path, monkeypatch):
-    # 500k rows x 100 columns: the width pre-pass alone keeps DuckDB busy for several seconds.
-    # Without interrupt() the cancel would only be seen after that pre-pass.
+    # 500k rows x 100 columns: the width pre-pass is one long DuckDB scan.
+    # The cancel is set from inside that scan (no wall-clock timer): the spy sets the
+    # event just before the first read_csv query runs. The production watcher thread
+    # (started before the scan, polls every 50 ms) must then call interrupt() on the
+    # connection while the scan is running.
     path = tmp_path / "wide.csv"
     row = b",".join([b"1"] * 100) + b"\n"
     path.write_bytes(b",".join(b"h%d" % i for i in range(100)) + b"\n" + row * 500_000)
     ev = threading.Event()
-    set_at = []
-
-    def fire():
-        set_at.append(time.time())
-        ev.set()
-
-    timer = threading.Timer(0.3, fire)
     real_connect = ci.duckdb.connect
     interrupts = []
+    interrupted_scans = []
+    scan_started = []
 
     class _SpyConnection:
         def __init__(self, conn):
             self._conn = conn
+
+        def execute(self, sql, *args, **kwargs):
+            if not scan_started and "read_csv" in sql:
+                scan_started.append(sql)
+                ev.set()
+            try:
+                return self._conn.execute(sql, *args, **kwargs)
+            except ci.duckdb.Error as exc:
+                if scan_started and not interrupted_scans:
+                    interrupted_scans.append(exc)
+                raise
 
         def interrupt(self):
             interrupts.append(True)
@@ -1282,15 +1291,11 @@ def test_gap_interrupt_stops_a_long_duckdb_scan(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ci.duckdb, "connect", lambda *a, **k: _SpyConnection(real_connect(*a, **k)))
     with DuckStore(str(tmp_path / "intr.duckdb")) as store:
-        timer.start()
-        try:
-            with pytest.raises(fi.ImportCancelledError):
-                ci.import_csv_to_store(store, "wide", path, _opts(), cancel_event=ev, max_rows=10**7)
-            latency = time.time() - set_at[0]
-        finally:
-            timer.cancel()
-        print(f"[measured] cancel_latency_seconds={latency:.3f}")
+        with pytest.raises(fi.ImportCancelledError):
+            ci.import_csv_to_store(store, "wide", path, _opts(), cancel_event=ev, max_rows=10**7)
+        assert len(scan_started) == 1, "the cancel must be set from inside the first DuckDB scan"
         assert len(interrupts) >= 1, "the cancel must interrupt the DuckDB scan, not wait for it to finish"
+        assert len(interrupted_scans) == 1, "the interrupted DuckDB scan must have raised"
         assert not store.has_table("wide")
         store.create_table("again", [("c0", "text")])
 
