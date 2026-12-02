@@ -25,9 +25,6 @@ from analytics_studio.m_engine.values import MError
 ANSWERS = os.path.join(os.path.dirname(__file__), "pq_spatial_answers.json")
 
 KNOWN_DIFFERENT = {
-    "g6-p087": "Value.Type of a GeographyPoint.From record: Power BI types it as a spatial record type; the engine reports the plain record type",
-    "g6-p155": "Value.Type of a GeometryPoint.From record: same as g6-p087",
-    "g7-r064": "Value.Type of a Geography.FromWellKnownText record compared with a literal record: same as g6-p087",
     "g9-u036": "Json.FromValue of POINT EMPTY: Power BI writes null coordinates; the engine refuses non-finite JSON numbers",
     "g9-u048": "List literal item: Power BI does not evaluate an unused item; the engine builds list literals eagerly",
     "g10-v002": "Type.FunctionReturn of Geography.FromWellKnownText: Power BI's declared return type is not the plain nullable record the engine declares",
