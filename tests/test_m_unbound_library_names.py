@@ -3,8 +3,8 @@
 The name raises "The import X matches no exports." when evaluated. That text is not an engine-gap message, so a
 ``try ... otherwise`` hides it and a guessed value would be stored. ``Env.lookup`` counts such a name as an engine gap
 when it is in PBI_LIBRARY_NAMES, so every guard that reads ``engine_gap_count`` refuses. A typo or a user name that is
-not a Power BI library name stays a plain error (Power BI reports it as an error too) and must still store the
-``otherwise`` value.
+not a Power BI library name cannot be told apart from another query or a parameter inside a script step, so QREF1
+refuses the script step before it runs (naming the identifier). It no longer stores the ``otherwise`` value there.
 """
 
 from __future__ import annotations
@@ -89,12 +89,20 @@ def test_custom_column_path_stays_refused_for_unbound_library_name(name: str) ->
         evaluate_m_formula(compiled, {})
 
 
-def test_control_typo_name_in_try_stores_otherwise_value() -> None:
-    assert _stored_values(_script("each try Nope.Func([Day]) otherwise 0")) == [0, 0, 0]
+def test_control_typo_name_in_try_is_refused_by_script_step() -> None:
+    from analytics_studio.transformations import TransformationError
+
+    with pytest.raises(TransformationError) as raised:
+        _run_script(_script("each try Nope.Func([Day]) otherwise 0"))
+    assert "Nope" in str(raised.value) and "not bound in the script" in str(raised.value), str(raised.value)
 
 
-def test_control_typo_name_without_dot_in_try_stores_otherwise_value() -> None:
-    assert _stored_values(_script("each try Nope([Day]) otherwise 0")) == [0, 0, 0]
+def test_control_typo_name_without_dot_in_try_is_refused_by_script_step() -> None:
+    from analytics_studio.transformations import TransformationError
+
+    with pytest.raises(TransformationError) as raised:
+        _run_script(_script("each try Nope([Day]) otherwise 0"))
+    assert "Nope" in str(raised.value) and "not bound in the script" in str(raised.value), str(raised.value)
 
 
 def test_control_real_error_in_try_stores_otherwise_value() -> None:

@@ -90,7 +90,7 @@ def _script_bindings(script: str, source_binding: str) -> tuple[A.LetExpr, A.Let
     unbound = unbound_names(rest, {source_binding})
     if unbound:
         raise _refuse(f"The M script refers to {unbound[0]}, which is not bound in the script. "
-                      "A script step cannot read other queries or parameters yet.")
+                      "A script step cannot read other queries or parameters; this is not supported by this engine yet.")
     return node, rest
 
 

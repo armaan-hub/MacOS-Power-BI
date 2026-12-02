@@ -47,14 +47,16 @@ def test_script_inside_try_reading_other_query_is_refused():
     script = _script('    K = Table.SelectRows(Source, each (try List.Contains(Regions[Name], [Region]) otherwise false))')
     message = _refused(script)
     assert "Regions" in message
-    assert "cannot read other queries or parameters yet" in message
+    assert "cannot read other queries or parameters" in message
+    assert "is not supported by this engine yet" in message
 
 
 def test_script_inside_try_item_access_of_other_query_is_refused():
     script = _script('    K = Table.AddColumn(Source, "X", each try Regions[Name]{0} otherwise 0)')
     message = _refused(script)
     assert "Regions" in message
-    assert "cannot read other queries or parameters yet" in message
+    assert "cannot read other queries or parameters" in message
+    assert "is not supported by this engine yet" in message
 
 
 def test_script_parameter_name_inside_try_is_refused():
