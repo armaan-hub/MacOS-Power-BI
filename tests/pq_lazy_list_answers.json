@@ -1,0 +1,1490 @@
+{
+ "description": "List literal laziness probes (LAZY1a). Power BI's measured answers for list literals whose item raises: L (count, index, try rows), N (nested and self-referencing literals) and M (table rows with error cells). Ids are the source ids with a prefix. Skipped: rows with no answer text or an answer that is neither a value nor an error (none in this set).",
+ "probes": [
+  {
+   "id": "L-z000",
+   "expression": "List.Count({1,error \"x\",3})",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z001",
+   "expression": "List.First({1,error \"x\",3})",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z002",
+   "expression": "List.Last({1,error \"x\",3})",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z003",
+   "expression": "{1,error \"x\",3}{0}",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z004",
+   "expression": "{1,error \"x\",3}{2}",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z005",
+   "expression": "try {1,error \"x\",3}{1} otherwise \"o\"",
+   "power_bi_answer": "V:text:\"o\""
+  },
+  {
+   "id": "L-z006",
+   "expression": "List.IsEmpty({1,error \"x\",3})",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z007",
+   "expression": "List.FirstN({1,error \"x\",3},1)",
+   "power_bi_answer": "V:list:[number:1]"
+  },
+  {
+   "id": "L-z008",
+   "expression": "List.Count(List.FirstN({1,error \"x\",3},2))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z009",
+   "expression": "List.LastN({1,error \"x\",3},1)",
+   "power_bi_answer": "V:list:[number:3]"
+  },
+  {
+   "id": "L-z010",
+   "expression": "List.Skip({1,error \"x\",3},2){0}",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z011",
+   "expression": "List.Count(List.Skip({1,error \"x\",3},1))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z012",
+   "expression": "List.Range({1,error \"x\",3},2,1){0}",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z013",
+   "expression": "List.Reverse({1,error \"x\",3}){0}",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z014",
+   "expression": "List.Count(List.Reverse({1,error \"x\",3}))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z015",
+   "expression": "List.Count({1,error \"x\",3} & {1,error \"x\",3})",
+   "power_bi_answer": "V:number:6"
+  },
+  {
+   "id": "L-z016",
+   "expression": "({1,error \"x\",3} & {4}){3}",
+   "power_bi_answer": "V:number:4"
+  },
+  {
+   "id": "L-z017",
+   "expression": "List.Count(List.Combine({{1,error \"x\",3},{1,error \"x\",3}}))",
+   "power_bi_answer": "V:number:6"
+  },
+  {
+   "id": "L-z018",
+   "expression": "List.Count(List.Repeat({1,error \"x\",3},2))",
+   "power_bi_answer": "V:number:6"
+  },
+  {
+   "id": "L-z019",
+   "expression": "List.Count(List.Zip({{1,error \"x\",3},{1,error \"x\",3}}))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z020",
+   "expression": "List.Positions({1,error \"x\",3}){2}",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z021",
+   "expression": "List.Count(List.RemoveFirstN({1,error \"x\",3},1))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z022",
+   "expression": "List.RemoveLastN({1,error \"x\",3},2){0}",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z023",
+   "expression": "List.Count(List.InsertRange({1,error \"x\",3},1,{9}))",
+   "power_bi_answer": "V:number:4"
+  },
+  {
+   "id": "L-z024",
+   "expression": "List.Count(List.ReplaceRange({1,error \"x\",3},0,1,{9}))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z025",
+   "expression": "List.Count(List.Alternate({1,error \"x\",3},1))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z026",
+   "expression": "List.Count(List.Split({1,error \"x\",3},2))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z027",
+   "expression": "List.Count(List.Buffer({1,error \"x\",3}))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z028",
+   "expression": "List.Buffer({1,error \"x\",3}){0}",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z029",
+   "expression": "List.FirstN({1,error \"x\",3}, each true){0}",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z030",
+   "expression": "List.Count(List.RemoveRange({1,error \"x\",3},1,1))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z031",
+   "expression": "List.SingleOrDefault({error \"x\"}, 5) is number",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z032",
+   "expression": "Value.Is({1,error \"x\",3}, type list)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "L-z033",
+   "expression": "Value.Type({1,error \"x\",3}) = type list",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "L-z034",
+   "expression": "{1,error \"x\",3} is list",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "L-z035",
+   "expression": "Value.Metadata({1,error \"x\",3}) = []",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "L-z036",
+   "expression": "List.Count(Value.ReplaceMetadata({1,error \"x\",3},[a=1]))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z037",
+   "expression": "List.Count({1,error \"x\",3} meta [a=1])",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z038",
+   "expression": "List.Count({1,error \"x\",3} as list)",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z039",
+   "expression": "List.Count(Value.As({1,error \"x\",3}, type list))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z040",
+   "expression": "((p as list)=>List.Count(p))({1,error \"x\",3})",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z041",
+   "expression": "List.Count(Function.Invoke((p)=>p,{{1,error \"x\",3}}))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z042",
+   "expression": "let a={1,error \"x\",3}, b=a in List.Count(b)",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z043",
+   "expression": "List.Count(if true then {1,error \"x\",3} else {})",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z044",
+   "expression": "List.Count(Record.Field([f={1,error \"x\",3}],\"f\"))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z045",
+   "expression": "List.Sum({1,error \"x\",3})",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z046",
+   "expression": "List.Max({1,error \"x\",3})",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z047",
+   "expression": "List.Min({1,error \"x\",3})",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z048",
+   "expression": "List.Average({1,error \"x\",3})",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z049",
+   "expression": "List.NonNullCount({1,error \"x\",3})",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z050",
+   "expression": "List.Count(List.RemoveNulls({1,error \"x\",3}))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z051",
+   "expression": "List.Count(List.Distinct({1,error \"x\",3}))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z052",
+   "expression": "List.Count(List.Sort({1,error \"x\",3}))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z053",
+   "expression": "List.Contains({1,error \"x\",3},1)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "L-z054",
+   "expression": "List.Contains({1,error \"x\",3},3)",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z055",
+   "expression": "List.PositionOf({1,error \"x\",3},1)",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "L-z056",
+   "expression": "List.PositionOf({1,error \"x\",3},3)",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z057",
+   "expression": "List.Count(List.PositionOf({1,error \"x\",3},1,Occurrence.All))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z058",
+   "expression": "List.MatchesAny({1,error \"x\",3}, each _=1)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "L-z059",
+   "expression": "List.MatchesAll({1,error \"x\",3}, each _=0)",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z060",
+   "expression": "List.MatchesAny({1,error \"x\",3}, each _=3)",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z061",
+   "expression": "List.Count(List.Select({1,error \"x\",3}, each true))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z062",
+   "expression": "List.Count(List.Select({1,error \"x\",3}, each _>0))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z063",
+   "expression": "List.Select({1,error \"x\",3}, each _>0){0}",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z064",
+   "expression": "List.First(List.Select({1,error \"x\",3}, each _>0))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z065",
+   "expression": "List.Count(List.Transform({1,error \"x\",3}, each _*2))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z066",
+   "expression": "List.Count(List.Transform({1,error \"x\",3}, each 1))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z067",
+   "expression": "List.Transform({1,error \"x\",3}, each 1){1}",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z068",
+   "expression": "List.Transform({1,error \"x\",3}, each _*2){0}",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z069",
+   "expression": "List.Sum(List.Transform({1,error \"x\",3}, each 1))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z070",
+   "expression": "List.Accumulate({1,error \"x\",3}, 0, (s,c)=>s+1)",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z071",
+   "expression": "List.Accumulate({1,error \"x\",3}, 0, (s,c)=>s+c)",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z072",
+   "expression": "Text.Combine(List.Transform({1,error \"x\",3}, each \"a\"))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z073",
+   "expression": "List.Count(List.Union({{1,error \"x\",3},{1}}))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z074",
+   "expression": "List.Count(List.Difference({1,error \"x\",3},{1}))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z075",
+   "expression": "List.Count(List.Intersect({{1,error \"x\",3},{1}}))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z076",
+   "expression": "List.Count(List.RemoveItems({1,error \"x\",3},{1}))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z077",
+   "expression": "List.Count(List.ReplaceValue({1,error \"x\",3},1,2,Replacer.ReplaceValue))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z078",
+   "expression": "List.ReplaceValue({1,error \"x\",3},1,2,Replacer.ReplaceValue){0}",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z079",
+   "expression": "List.Count(List.RemoveMatchingItems({1,error \"x\",3},{1}))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z080",
+   "expression": "List.ContainsAny({1,error \"x\",3},{1})",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "L-z081",
+   "expression": "List.ContainsAll({1,error \"x\",3},{1})",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "L-z082",
+   "expression": "List.IsDistinct({1,error \"x\",3})",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z083",
+   "expression": "List.AnyTrue({true,error \"x\"})",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z084",
+   "expression": "List.AllTrue({false,error \"x\"})",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z085",
+   "expression": "List.AnyTrue({error \"x\",true})",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z086",
+   "expression": "{1,error \"x\",3} = {1,2,3}",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z087",
+   "expression": "{1,error \"x\",3} = {2,2,3}",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z088",
+   "expression": "{1,error \"x\",3} = {1}",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z089",
+   "expression": "{1,error \"x\",3} <> {1}",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "L-z090",
+   "expression": "{error \"x\"} = {}",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z091",
+   "expression": "Record.FieldCount([a={1,error \"x\",3}])",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z092",
+   "expression": "List.Count(List.FindText({1,error \"x\",3},\"a\"))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z093",
+   "expression": "List.Count(List.Skip({1,error \"x\",3}, each _=1))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z094",
+   "expression": "List.Count(List.Numbers(1,3) & {1,error \"x\",3})",
+   "power_bi_answer": "V:number:6"
+  },
+  {
+   "id": "L-z095",
+   "expression": "(try {1,error \"x\",3})[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z096",
+   "expression": "(try {error \"x\"})[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z097",
+   "expression": "List.Count(try {1,error \"x\",3} otherwise {})",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z098",
+   "expression": "(try List.Count({1,error \"x\",3}) otherwise -1)",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z099",
+   "expression": "(try List.First({1,error \"x\",3}) otherwise -1)",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z100",
+   "expression": "(try List.Last({1,error \"x\",3}) otherwise -1)",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z101",
+   "expression": "(try List.Sum({1,error \"x\",3}) otherwise -1)",
+   "power_bi_answer": "V:number:-1"
+  },
+  {
+   "id": "L-z102",
+   "expression": "(try {1,error \"x\",3}{1} otherwise -1)",
+   "power_bi_answer": "V:number:-1"
+  },
+  {
+   "id": "L-z103",
+   "expression": "(try List.Transform({1,error \"x\",3}, each _*2))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z104",
+   "expression": "List.Count(try List.Transform({1,error \"x\",3}, each _*2) otherwise {})",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z105",
+   "expression": "(try List.Select({1,error \"x\",3}, each _>0))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z106",
+   "expression": "(try [a={1,error \"x\",3}])[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z107",
+   "expression": "(try [a=error \"x\"])[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z108",
+   "expression": "(try {{error \"x\"}})[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z109",
+   "expression": "(try #table({\"a\"},{{error \"x\"}}))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z110",
+   "expression": "(try Table.RowCount(#table({\"a\"},{{error \"x\"}})) otherwise -1)",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z111",
+   "expression": "(try List.Reverse({1,error \"x\",3}))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z112",
+   "expression": "(try {1,error \"x\",3} & {1})[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z113",
+   "expression": "(try List.FirstN({1,error \"x\",3},2))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z114",
+   "expression": "(try List.Buffer({1,error \"x\",3}))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z115",
+   "expression": "(try List.Distinct({1,error \"x\",3}))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z116",
+   "expression": "(try List.Sort({1,error \"x\",3}))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z117",
+   "expression": "(try Value.Type({1,error \"x\",3}))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z118",
+   "expression": "(try List.Count({1,error \"x\",3}{1}) otherwise \"o\")",
+   "power_bi_answer": "V:text:\"o\""
+  },
+  {
+   "id": "L-z119",
+   "expression": "let t = try {1,error \"x\",3} in if t[HasError] then \"e\" else \"v\"",
+   "power_bi_answer": "V:text:\"v\""
+  },
+  {
+   "id": "L-z120",
+   "expression": "(try {1..error \"x\"})[HasError]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "L-z121",
+   "expression": "(try {error \"x\"..3})[HasError]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "L-z122",
+   "expression": "List.Count(try {1, 1/0} otherwise {})",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z123",
+   "expression": "List.Count({1, Number.FromText(\"zz\")})",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z124",
+   "expression": "(try {1, Number.FromText(\"zz\")} otherwise {0}){0}",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z125",
+   "expression": "List.Count({1, {}{0}})",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z126",
+   "expression": "List.Count({1, [a=1][b]})",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z127",
+   "expression": "List.Count({1, null+1, \"a\"+1})",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z128",
+   "expression": "List.Sum({error \"a\", error \"b\"})",
+   "power_bi_answer": "ERR:Expression.Error: a"
+  },
+  {
+   "id": "L-z129",
+   "expression": "List.Sum({1, error \"a\", error \"b\"})",
+   "power_bi_answer": "ERR:Expression.Error: a"
+  },
+  {
+   "id": "L-z130",
+   "expression": "List.Max({1, error \"a\", error \"b\"})",
+   "power_bi_answer": "ERR:Expression.Error: a"
+  },
+  {
+   "id": "L-z131",
+   "expression": "List.Count(List.Sort({error \"a\", error \"b\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z132",
+   "expression": "List.Sum(List.Reverse({error \"a\", error \"b\"}))",
+   "power_bi_answer": "ERR:Expression.Error: b"
+  },
+  {
+   "id": "L-z133",
+   "expression": "List.Last({error \"a\", error \"b\"})",
+   "power_bi_answer": "ERR:Expression.Error: b"
+  },
+  {
+   "id": "L-z134",
+   "expression": "{error \"a\", error \"b\"}{1}",
+   "power_bi_answer": "ERR:Expression.Error: b"
+  },
+  {
+   "id": "L-z135",
+   "expression": "{error \"a\"} = {error \"b\"}",
+   "power_bi_answer": "ERR:Expression.Error: a"
+  },
+  {
+   "id": "L-z136",
+   "expression": "{1, error \"a\"} = {2, error \"b\"}",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z137",
+   "expression": "{error \"a\", 1} = {error \"b\", 2}",
+   "power_bi_answer": "ERR:Expression.Error: a"
+  },
+  {
+   "id": "L-z138",
+   "expression": "let l={error \"a\"} in try l{0} otherwise try l{0} otherwise 5",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "L-z139",
+   "expression": "let l={error \"a\"} in (try l{0})[Error][Message] & (try l{0})[Error][Message]",
+   "power_bi_answer": "V:text:\"aa\""
+  },
+  {
+   "id": "L-z140",
+   "expression": "(try {error \"a\"}{0})[Error][Message]",
+   "power_bi_answer": "V:text:\"a\""
+  },
+  {
+   "id": "L-z141",
+   "expression": "{error \"a\"}{5}",
+   "power_bi_answer": "ERR:Expression.Error: There weren't enough elements in the enumeration to complete the operation."
+  },
+  {
+   "id": "L-z142",
+   "expression": "List.Count({error \"a\"}) + {}{0}",
+   "power_bi_answer": "ERR:Expression.Error: There weren't enough elements in the enumeration to complete the operation."
+  },
+  {
+   "id": "L-z143",
+   "expression": "(try List.First({[a=error \"d\"]}))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z144",
+   "expression": "List.Count({{error \"x\"}})",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z145",
+   "expression": "List.Count({{error \"x\"}}{0})",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z146",
+   "expression": "List.Count({{1,error \"x\"},2}{0})",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z147",
+   "expression": "{{error \"x\"},1}{1}",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z148",
+   "expression": "List.Count(List.Combine({{error \"x\"},{1}}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z149",
+   "expression": "List.Count(List.Transform({{error \"x\"}}, each List.Count(_)))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z150",
+   "expression": "Record.FieldCount([a={error \"x\"}])",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z151",
+   "expression": "Record.FieldCount({[a=error \"x\"]}{0})",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z152",
+   "expression": "List.Count({[a=error \"x\"]})",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z153",
+   "expression": "{[a=1,b=error \"x\"]}{0}[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z154",
+   "expression": "List.Count({error \"x\" meta [a=1]})",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z155",
+   "expression": "List.Count({(x)=>error \"x\"})",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z156",
+   "expression": "List.Count({each error \"x\"})",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z157",
+   "expression": "List.Count({error \"x\",error \"x\"})",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z158",
+   "expression": "Record.FieldCount([a=1,b=error \"x\"])",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z159",
+   "expression": "Record.FieldNames([a=1,b=error \"x\"]){1}",
+   "power_bi_answer": "V:text:\"b\""
+  },
+  {
+   "id": "L-z160",
+   "expression": "[a=1,b=error \"x\"][a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z161",
+   "expression": "Record.HasFields([a=error \"x\"],\"a\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "L-z162",
+   "expression": "Record.Field([a=1,b=error \"x\"],\"a\")",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z163",
+   "expression": "Record.FieldCount(Record.RemoveFields([a=1,b=error \"x\"],\"b\"))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z164",
+   "expression": "Record.RemoveFields([a=1,b=error \"x\"],\"b\")[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z165",
+   "expression": "Record.FieldCount(Record.AddField([a=error \"x\"],\"c\",1))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z166",
+   "expression": "Record.AddField([a=1],\"c\",error \"x\")[a]",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z167",
+   "expression": "Record.AddField([a=1],\"c\",error \"x\", true)[a]",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z168",
+   "expression": "Record.FieldCount([a=error \"x\"] & [b=2])",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z169",
+   "expression": "([a=error \"x\"] & [b=2])[b]",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z170",
+   "expression": "List.Count(Record.FieldValues([a=1,b=error \"x\"]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z171",
+   "expression": "Record.FieldValues([a=1,b=error \"x\"]){0}",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z172",
+   "expression": "List.Count(Record.ToList([a=1,b=error \"x\"]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z173",
+   "expression": "Record.ToList([a=1,b=error \"x\"]){0}",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z174",
+   "expression": "Table.RowCount(Record.ToTable([a=1,b=error \"x\"]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z175",
+   "expression": "Record.FieldCount(Record.RenameFields([a=error \"x\"],{\"a\",\"z\"}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z176",
+   "expression": "Record.FieldCount(Record.ReorderFields([a=error \"x\",b=1],{\"b\",\"a\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z177",
+   "expression": "Record.FieldCount(Record.SelectFields([a=error \"x\",b=1],\"a\"))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z178",
+   "expression": "Record.FieldCount(Record.FromList({1,error \"x\"},{\"a\",\"b\"}))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z179",
+   "expression": "Record.FromList({1,error \"x\"},{\"a\",\"b\"})[a]",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z180",
+   "expression": "Record.FieldCount(Record.TransformFields([a=1],{\"a\",each error \"x\"}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z181",
+   "expression": "Record.FieldOrDefault([a=1,b=error \"x\"],\"a\")",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z182",
+   "expression": "[a=1,b=error \"x\"] = [a=2,b=1]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z183",
+   "expression": "[a=1,b=error \"x\"] = [a=1]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z184",
+   "expression": "(try [a=1,b=error \"x\"])[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z185",
+   "expression": "Table.RowCount(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z186",
+   "expression": "Table.ColumnNames(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}})){1}",
+   "power_bi_answer": "V:text:\"b\""
+  },
+  {
+   "id": "L-z187",
+   "expression": "#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}){1}[b]",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z188",
+   "expression": "#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}){0}[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z189",
+   "expression": "#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}){0}[b]",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z190",
+   "expression": "Record.FieldCount(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}){0})",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z191",
+   "expression": "List.Count(Table.Column(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),\"b\"))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z192",
+   "expression": "Table.Column(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),\"b\"){1}",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z193",
+   "expression": "Table.RowCount(Table.SelectColumns(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),{\"a\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z194",
+   "expression": "Table.SelectRows(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}), each [a]=2){0}[b]",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "L-z195",
+   "expression": "Table.RowCount(Table.SelectRows(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}), each [a]=1))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z196",
+   "expression": "Table.RowCount(Table.RemoveRowsWithErrors(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}})))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z197",
+   "expression": "Table.ReplaceErrorValues(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),{\"b\",0}){0}[b]",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "L-z198",
+   "expression": "Table.Sort(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),{\"a\",Order.Descending}){0}[a]",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z199",
+   "expression": "Table.RowCount(Table.Distinct(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),\"a\"))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z200",
+   "expression": "Table.RowCount(Table.Distinct(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}})))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z201",
+   "expression": "Table.RowCount(Table.FirstN(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),1))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z202",
+   "expression": "List.Count(Table.ToRows(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}})))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z203",
+   "expression": "List.Count(Table.ToRecords(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}})))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z204",
+   "expression": "Table.ToRows(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}})){0}{0}",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z205",
+   "expression": "Table.RowCount(Table.AddColumn(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),\"c\",each 1))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z206",
+   "expression": "Table.AddColumn(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),\"c\",each [a]){0}[c]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z207",
+   "expression": "Table.RowCount(Table.RemoveColumns(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),\"b\"))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z208",
+   "expression": "Table.RowCount(Table.Combine({#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}})}))",
+   "power_bi_answer": "V:number:4"
+  },
+  {
+   "id": "L-z209",
+   "expression": "List.Count(Table.ToColumns(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}})))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z210",
+   "expression": "Table.RowCount(Table.Buffer(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}})))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z211",
+   "expression": "Table.Buffer(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}})){0}[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z212",
+   "expression": "(try Table.Buffer(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}})))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z213",
+   "expression": "Table.RowCount(Table.TransformColumnTypes(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),{{\"a\",type number}}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z214",
+   "expression": "Table.TransformColumns(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),{\"a\",each _*2}){0}[a]",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z215",
+   "expression": "Table.RowCount(Table.Group(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),{\"a\"},{{\"n\",each Table.RowCount(_)}}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z216",
+   "expression": "Table.RowCount(Table.RenameColumns(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}),{\"b\",\"z\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z217",
+   "expression": "Table.IsEmpty(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z218",
+   "expression": "Table.ColumnCount(#table({\"a\",\"b\"},{{1,error \"x\"},{2,3}}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z219",
+   "expression": "Table.RowCount(Table.FromRows({{1,error \"x\"}},{\"a\",\"b\"}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z220",
+   "expression": "Table.FromRows({{1,error \"x\"}},{\"a\",\"b\"}){0}[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z221",
+   "expression": "Table.RowCount(Table.FromRecords({[a=1,b=error \"x\"]}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z222",
+   "expression": "Table.FromRecords({[a=1,b=error \"x\"]}){0}[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z223",
+   "expression": "Table.RowCount(Table.FromColumns({{1,error \"x\"},{2,3}}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z224",
+   "expression": "Table.FromColumns({{1,error \"x\"},{2,3}}){0}[Column1]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z225",
+   "expression": "Table.RowCount(Table.FromList({1,error \"x\"}, Splitter.SplitByNothing()))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z226",
+   "expression": "Table.RowCount(Table.FromList({1,error \"x\"}, each {_}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z227",
+   "expression": "Table.RowCount(Table.FromValue({1,error \"x\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z228",
+   "expression": "Table.RowCount(#table({\"a\"},{error \"x\"}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z229",
+   "expression": "Table.RowCount(#table({\"a\"},{{1},error \"x\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z230",
+   "expression": "Table.ColumnNames(#table({\"a\",error \"x\"},{})){0}",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z231",
+   "expression": "Table.RowCount(#table(type table [a=number],{{error \"x\"}}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z232",
+   "expression": "List.Count(Table.ToList(#table({\"a\"},{{error \"x\"}}), each 1))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z233",
+   "expression": "Table.RowCount(Table.ExpandListColumn(#table({\"v\"},{{{1,error \"x\"}}}),\"v\"))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z234",
+   "expression": "Table.ExpandListColumn(#table({\"v\"},{{{1,error \"x\"}}}),\"v\"){0}[v]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z235",
+   "expression": "Table.RowCount(Table.RemoveRowsWithErrors(Table.ExpandListColumn(#table({\"v\"},{{{1,error \"x\"}}}),\"v\")))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z236",
+   "expression": "List.Count(#table({\"v\"},{{{1,error \"x\"}}}){0}[v])",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z237",
+   "expression": "Table.RowCount(Table.RemoveRowsWithErrors(#table({\"v\"},{{{1,error \"x\"}}})))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z238",
+   "expression": "Table.RowCount(Table.SelectRows(#table({\"v\"},{{{1,error \"x\"}}}), each List.Count([v])=2))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z239",
+   "expression": "Table.RowCount(Table.AddColumn(#table({\"a\"},{{1}}),\"l\",each {1,error \"x\"}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z240",
+   "expression": "List.Count(Table.AddColumn(#table({\"a\"},{{1}}),\"l\",each {1,error \"x\"}){0}[l])",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z241",
+   "expression": "Table.RowCount(Table.RemoveRowsWithErrors(Table.AddColumn(#table({\"a\"},{{1}}),\"l\",each {1,error \"x\"})))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z242",
+   "expression": "List.Count(Table.Group(#table({\"a\",\"b\"},{{1,error \"x\"}}),{\"a\"},{{\"n\",each [b]}}){0}[n])",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z243",
+   "expression": "List.Count(Table.NestedJoin(#table({\"a\"},{{1}}),\"a\",#table({\"k\",\"c\"},{{1,error \"x\"}}),\"k\",\"n\"){0}[a..a])",
+   "power_bi_answer": "ERR:PARTITION: Exception calling \"ExecuteNonQuery\" with \"0\" argument(s): \"M Engine error: 'Microsoft.Data.Mashup.Preview; Invalid identifier.'.\""
+  },
+  {
+   "id": "L-z244",
+   "expression": "List.Count({1,error \"x\"})",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z245",
+   "expression": "{1,error \"x\"}{0}",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "L-z246",
+   "expression": "let v={1,error \"x\"}, n=List.Count(v) in n",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z247",
+   "expression": "let r=[k=List.First({7,error \"x\"})] in r[k]",
+   "power_bi_answer": "V:number:7"
+  },
+  {
+   "id": "L-z248",
+   "expression": "Text.From(List.Count({error \"x\"}))",
+   "power_bi_answer": "V:text:\"1\""
+  },
+  {
+   "id": "L-z249",
+   "expression": "Number.From(List.Count({error \"x\", error \"x\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "L-z250",
+   "expression": "Logical.From(List.IsEmpty({error \"x\"}))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "L-z251",
+   "expression": "{null,error \"x\"}{0}",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "L-z252",
+   "expression": "List.Count({1,2,3}) + List.Count({error \"x\"})",
+   "power_bi_answer": "V:number:4"
+  },
+  {
+   "id": "L-z253",
+   "expression": "if List.Count({error \"x\"}) = 1 then \"yes\" else \"no\"",
+   "power_bi_answer": "V:text:\"yes\""
+  },
+  {
+   "id": "L-z254",
+   "expression": "Text.Combine({\"a\",error \"x\"}, \",\")",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "L-z255",
+   "expression": "Text.Combine(List.FirstN({\"a\",error \"x\"},1), \",\")",
+   "power_bi_answer": "V:text:\"a\""
+  },
+  {
+   "id": "N-n00",
+   "expression": "let x={1, x{0}+1} in x{1}",
+   "power_bi_answer": "ERR:Expression.Error: The import x matches no exports. Did you miss a module reference?"
+  },
+  {
+   "id": "N-n01",
+   "expression": "let x={x{1}, 5} in x{0}",
+   "power_bi_answer": "ERR:Expression.Error: The import x matches no exports. Did you miss a module reference?"
+  },
+  {
+   "id": "N-n02",
+   "expression": "let x={x{0}} in x{0}",
+   "power_bi_answer": "ERR:Expression.Error: The import x matches no exports. Did you miss a module reference?"
+  },
+  {
+   "id": "N-n03",
+   "expression": "let x={1, x} in List.Count(x{1}{1})",
+   "power_bi_answer": "ERR:Expression.Error: The import x matches no exports. Did you miss a module reference?"
+  },
+  {
+   "id": "N-n04",
+   "expression": "let x={1, x{1}} in List.Count(x)",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "N-n05",
+   "expression": "let x={1, x{1}} in x{1}",
+   "power_bi_answer": "ERR:Expression.Error: The import x matches no exports. Did you miss a module reference?"
+  },
+  {
+   "id": "N-n06",
+   "expression": "let f=(n)=>{n, @f(n+1)} in f(0){1}{1}{0}",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "N-n07",
+   "expression": "let f=(n)=>{n, @f(n+1)} in List.Count(f(0))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "N-n08",
+   "expression": "let f=(n)=>if n=0 then {} else {n} & @f(n-1) in List.Count(f(50))",
+   "power_bi_answer": "V:number:50"
+  },
+  {
+   "id": "N-n09",
+   "expression": "[a={1,a{0}}][a]{1}",
+   "power_bi_answer": "ERR:Expression.Error: The import a matches no exports. Did you miss a module reference?"
+  },
+  {
+   "id": "N-n10",
+   "expression": "let x={1,2,x{0}+x{1}, x{1}+x{2}} in x{3}",
+   "power_bi_answer": "ERR:Expression.Error: The import x matches no exports. Did you miss a module reference?"
+  },
+  {
+   "id": "N-n11",
+   "expression": "List.Count(List.Generate(()=>1, each _<4, each _+1, each error \"x\"))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "N-n12",
+   "expression": "List.Generate(()=>1, each _<4, each _+1, each if _=2 then error \"x\" else _){2}",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "N-n13",
+   "expression": "List.Count(List.Transform({1,2}, each error \"x\"))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "N-n14",
+   "expression": "List.Transform({1,2}, each if _=1 then error \"x\" else _){1}",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "N-n15",
+   "expression": "List.Count(List.Transform({1,2}, (n)=>{1..error \"x\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "N-n16",
+   "expression": "let a=1, l={a+1, b}, b=a+10 in l{1}",
+   "power_bi_answer": "V:number:11"
+  },
+  {
+   "id": "N-n17",
+   "expression": "List.Accumulate(List.Numbers(0,1000), {0}, (s,x)=>{s{0}+x}){0}",
+   "power_bi_answer": "V:number:499500"
+  },
+  {
+   "id": "N-n18",
+   "expression": "List.Count(List.Accumulate({1,2,3}, {}, (s,x)=>s & {error \"x\"}))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "N-n19",
+   "expression": "List.Accumulate({1,2}, error \"x\", (s,x)=>x)",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "N-n20",
+   "expression": "List.Accumulate({1,2}, 0, (s,x)=>x)",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "N-n21",
+   "expression": "List.Count(List.Transform({1,error \"x\"}, each {_}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "N-n22",
+   "expression": "List.Transform({1,error \"x\"}, each {_}){1}",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "N-n23",
+   "expression": "List.Count(List.Transform({1,error \"x\"}, each {_}){1})",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "N-n24",
+   "expression": "List.Count(List.Select({1,2}, each error \"x\"))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "N-n25",
+   "expression": "List.Count(List.FirstN(List.Transform({1,error \"x\"}, each _*2),1))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "N-n26",
+   "expression": "List.Count(List.Distinct({{1,error \"x\"},{2}}))",
+   "power_bi_answer": "ERR:Expression.Error: x"
+  },
+  {
+   "id": "N-n27",
+   "expression": "Value.Type({error \"x\"}) = type list",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "N-n28",
+   "expression": "List.Count(Json.Document(Json.FromValue({1,2})) & {error \"x\"})",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "N-n29",
+   "expression": "Text.From(try Json.FromValue({1,error \"x\"}))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Text."
+  },
+  {
+   "id": "M-p11",
+   "expression": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{error \"bad\"}})},{2,null}}) in try Table.RowCount(Table.ExpandTableColumn(T,\"t\",{\"x\"})) otherwise 0",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "M-c1",
+   "expression": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{})},{2,#table({\"x\"},{{9},{8}})},{3,#table({\"x\"},{{error \"bad\"}})}}), E=Table.ExpandTableColumn(T,\"t\",{\"x\"}) in try Table.RowCount(E) otherwise 0",
+   "power_bi_answer": "V:number:4"
+  },
+  {
+   "id": "M-p34",
+   "expression": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{error \"bad\"}})},{2,{[x=5],[y=6]}}}) in try List.Count(Table.Column(Table.ExpandTableColumn(T,\"t\",{\"x\"}),\"x\")) otherwise \"ERR\"",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "M-p20",
+   "expression": "let T=#table({\"k\",\"t\"},{{1,{{1},{2}}},{2,#table({\"x\"},{{error \"bad\"}})},{3,#binary({1})}}) in Table.RowCount(Table.SelectRows(Table.ExpandTableColumn(T,\"t\",{\"x\"}), each [k]=2))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "M-q0b",
+   "expression": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{error \"bad\"},{2}})},{2,null}}) in try Table.RowCount(Table.ExpandTableColumn(T,\"t\",{\"x\"})) otherwise 0",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "M-q0c",
+   "expression": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{error \"bad\"},{2}})},{2,null}}) in try Table.RowCount(Table.ExpandTableColumn(T,\"t\",{\"y\"})) otherwise 0",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "M-q0e",
+   "expression": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{error \"bad\"},{2}})},{2,null}}) in try Table.RowCount(Table.SelectRows(Table.ExpandTableColumn(T,\"t\",{\"x\"}), each [k]=2)) otherwise 0",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "M-q0f",
+   "expression": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{error \"bad\"},{2}})},{2,null}}) in try Table.ExpandTableColumn(T,\"t\",{\"x\"}){1}[k] otherwise \"ERR\"",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "M-q0g",
+   "expression": "let T=#table({\"k\",\"t\"},{{1,#table({\"x\"},{{error \"bad\"},{2}})},{2,null}}) in try Table.RowCount(Table.AddColumn(Table.ExpandTableColumn(T,\"t\",{\"x\"}),\"z\",each 1)) otherwise \"ERR\"",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "M-q2a",
+   "expression": "try Table.RowCount(#table({\"x\"},{{error \"bad\"}})) otherwise 0",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "M-q2c",
+   "expression": "try List.Count(Table.Column(#table({\"x\"},{{error \"bad\"},{2}}),\"x\")) otherwise 0",
+   "power_bi_answer": "V:number:2"
+  }
+ ]
+}
