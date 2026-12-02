@@ -3288,3 +3288,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-02: library argument counts are now right for 44 functions (functions with options the engine does not implement refuse instead of guessing); the check passed again: 575 measures equal to Power BI, 831,798 saved answers with 0 differences. Disk cleanup: 214 GB of old work copies removed, the unique files kept in a 422 MB archive.
 
 2026-12-02: the last leaks of the Power BI function-library record `#shared` are closed: using it as a whole value, or writing its name in quotes or as your own variable, now stops with a clear message instead of giving a possibly wrong answer. Checked on 393 test expressions: no wrong answers found, 0 crashes. All 575 measures still equal Power BI and all 831,798 saved answers still match.
+
+2026-12-02: three more Power Query type functions work like Power BI (Type.ReplaceTableKeys, Type.AddTableKey, Type.TableKeys), so a table type can now carry keys. Cases whose Power BI answer is not known yet stop with a clear message. All 575 measures still equal Power BI and all 831,798 saved answers still match.
