@@ -1,0 +1,2165 @@
+{
+ "description": "Spatial well-known-text probes: the 432 round C rows (ids C-c0001 to C-c0432; Geography and Geometry ToWellKnownText, measured Power BI answers). Skipped (no answer to check): none.",
+ "probes": [
+  {
+   "id": "C-c0001",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(6250),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ᡪ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0002",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(30964),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '磴' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0003",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(15591),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '㳧' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0004",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(51695),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '짯' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0005",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(38303),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '閟' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0006",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(36739),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '较' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0007",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(43592),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ꩈ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0008",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(54498),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '퓢' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0009",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(64540),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ﰜ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0010",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(50098),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '쎲' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0011",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(34705),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '螑' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0012",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(60307),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0013",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(33399),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '艷' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0014",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(12543),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ヿ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0015",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(42686),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ꚾ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0016",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(18587),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '䢛' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0017",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(5310),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ᒾ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0018",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(41787),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ꌻ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0019",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(63135),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0020",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(46302),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '듞' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0021",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(4486),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ᆆ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0022",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(32559),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '缯' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0023",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(35148),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '襌' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0024",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(60545),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0025",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(22381),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '坭' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0026",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(53416),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '킨' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0027",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(39846),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '鮦' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0028",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(29112),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '熸' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0029",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(50002),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '썒' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0030",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(64052),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '勤' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0031",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(22744),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '壘' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0032",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(3219),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ಓ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0033",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(44582),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '긦' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0034",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(45586),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '눒' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0035",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(58576),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0036",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(30427),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '盛' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0037",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(39981),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '鰭' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0038",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(30774),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '砶' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0039",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(10959),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '⫏' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0040",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(58932),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0041",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(41957),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ꏥ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0042",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(24817),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '惱' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0043",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(10541),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '⤭' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0044",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(11834),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '⸺' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0045",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(30873),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '碙' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0046",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(231),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ç' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0047",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(42819),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ꝃ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0048",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(931),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Σ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0049",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(1231),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ӏ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0050",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(1208),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ҹ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0051",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(221),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ý' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0052",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(7755),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ṋ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0053",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(1412),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ք' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0054",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(11544),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ⴘ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0055",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(11454),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ⲿ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0056",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(477),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ǝ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0057",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(5061),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ꮕ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0058",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(1039),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Џ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0059",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(1312),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ԡ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0060",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(11446),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ⲷ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0061",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(42638),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ꚏ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0062",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(42575),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ꙏ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0063",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(11431),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ⲧ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0064",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(957),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ν' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0065",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(306),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ĳ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0066",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(4265),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ⴉ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0067",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(963),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Σ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0068",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(949),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ε' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0069",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(1223),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ӈ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0070",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(65315),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ｃ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0071",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(5093),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ꮵ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0072",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(1022),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ͼ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0073",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(11382),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ⱶ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0074",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(65358),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ｎ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0075",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(1336),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ը' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0076",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(8569),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ⅹ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0077",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(8178),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ῲ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0078",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(588),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ɍ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0079",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(503),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ƿ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0080",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(9409),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ⓛ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0081",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(4310),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ზ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0082",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(1198),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ү' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0083",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(64279),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ﬗ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0084",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(42937),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ꞹ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0085",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(11474),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ⳓ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0086",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(1296),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ԑ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0087",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(1382),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Զ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0088",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(11538),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ⴒ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0089",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(1294),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ԏ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0090",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(42876),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ꝼ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0091",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(7970),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ἢ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0092",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(1174),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Җ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0093",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(479),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ǟ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0094",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(65336),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ｘ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0095",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(65348),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ｄ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0096",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(5070),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ꮞ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0097",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(7726),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ḯ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0098",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(1192),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ҩ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0099",
+   "expression": "Geography.ToWellKnownText([Kind=Character.FromNumber(1064),Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ш' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0100",
+   "expression": "Geometry.ToWellKnownText([Kind=Character.FromNumber(11355),X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ⱛ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0101",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dc37)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐐏' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0102",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dc42)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐐚' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0103",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dc28)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐐀' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0104",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dc14)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐐔' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0105",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dc20)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐐠' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0106",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dc08)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐐈' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0107",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dcdb)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐓛' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0108",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dce5)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐓥' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0109",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dcdc)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐓜' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0110",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dcc0)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐓀' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0111",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dcc4)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐓄' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0112",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dccb)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐓋' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0113",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(ddb8)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐖸' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0114",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dd99)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐖙' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0115",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(ddb0)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐖰' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0116",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dd8a)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐖊' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0117",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dd82)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐖂' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0118",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dd89)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐖉' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0119",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d803)#(dcef)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐳯' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0120",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d803)#(dcdc)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐳜' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0121",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d803)#(dcc4)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐳄' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0122",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d803)#(dc91)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐲑' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0123",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d803)#(dc9e)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐲞' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0124",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d803)#(dc84)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐲄' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0125",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d806)#(dcc6)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𑣆' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0126",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d806)#(dcde)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𑣞' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0127",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d806)#(dcc3)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𑣃' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0128",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d806)#(dcaa)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𑢪' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0129",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d806)#(dcab)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𑢫' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0130",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d806)#(dcb5)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𑢵' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0131",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d81b)#(de6e)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𖹮' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0132",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d81b)#(de69)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𖹩' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0133",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d81b)#(de6c)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𖹬' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0134",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d81b)#(de55)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𖹕' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0135",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d81b)#(de56)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𖹖' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0136",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d81b)#(de5b)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𖹛' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0137",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d83a)#(dd2c)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𞤬' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0138",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d83a)#(dd23)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𞤣' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0139",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d83a)#(dd35)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𞤵' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0140",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d83a)#(dd0b)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𞤋' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0141",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d83a)#(dd01)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𞤁' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0142",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d83a)#(dd03)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𞤃' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0143",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d803)#(dd70)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐵰' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0144",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d803)#(dd78)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐵸' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0145",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d803)#(dd73)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐵳' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0146",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d803)#(dd5a)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐵚' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0147",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d803)#(dd51)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐵑' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0148",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d803)#(dd62)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐵢' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0149",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(13fa)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ᏺ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0150",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(13fb)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ᏻ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0151",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(13fd)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'ᏽ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0152",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(2c32)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ⰲ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0153",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(2c4d)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ⱍ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0154",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(2c51)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'Ⱑ' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0155",
+   "expression": "Geometry.ToWellKnownText([Kind=\"pointx\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'POINTX' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0156",
+   "expression": "Geometry.ToWellKnownText([Kind=\"po#(00df)nt\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'POßNT' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0157",
+   "expression": "Geography.ToWellKnownText([Kind=\"a#(d801)#(dc28)b\",Longitude=1,Latitude=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'A𐐀B' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0158",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(d801)#(dc28)#(d801)#(dc00)\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token '𐐀𐐀' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0159",
+   "expression": "Geometry.ToWellKnownText([Kind=\"POINT\",X=1,Y=2])",
+   "power_bi_answer": "V:text:\"POINT(1 2)\""
+  },
+  {
+   "id": "C-c0160",
+   "expression": "Geometry.ToWellKnownText([Kind=\"point\",X=1,Y=2])",
+   "power_bi_answer": "V:text:\"POINT(1 2)\""
+  },
+  {
+   "id": "C-c0161",
+   "expression": "Geometry.ToWellKnownText([Kind=\"Point\",X=1,Y=2])",
+   "power_bi_answer": "V:text:\"POINT(1 2)\""
+  },
+  {
+   "id": "C-c0162",
+   "expression": "Geometry.ToWellKnownText([Kind=\"po#(0131)nt\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'POıNT' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0163",
+   "expression": "Geometry.ToWellKnownText([Kind=\"#(212a)ind\",X=1,Y=2])",
+   "power_bi_answer": "ERR:DataFormat.Error: Token 'KIND' is not a valid spatial kind. Valid kinds are: POINT, LINESTRING, POLYGON, MULTIPOINT, MULTILINESTRING, MULTIPOLYGON, GEOMETRYCOLLECTION, and for geographic data only, FULLGLOBE."
+  },
+  {
+   "id": "C-c0164",
+   "expression": "Geometry.ToWellKnownText([Kind=\"LINESTRING\",Points={}])",
+   "power_bi_answer": "V:text:\"LINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0165",
+   "expression": "Geometry.ToWellKnownText([Kind=\"LINESTRING\",Points={},X=error \"x\"])",
+   "power_bi_answer": "V:text:\"LINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0166",
+   "expression": "Geometry.ToWellKnownText([Kind=\"LINESTRING\",Points={},Foo=error \"f\"])",
+   "power_bi_answer": "V:text:\"LINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0167",
+   "expression": "Geometry.ToWellKnownText([Kind=\"LINESTRING\",Points={},SRID=error \"s\"])",
+   "power_bi_answer": "ERR:Expression.Error: s"
+  },
+  {
+   "id": "C-c0168",
+   "expression": "Geometry.ToWellKnownText([Kind=\"LINESTRING\",Points={},SRID=7])",
+   "power_bi_answer": "V:text:\"SRID=7;LINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0169",
+   "expression": "Geometry.ToWellKnownText([Kind=\"LINESTRING\",Points={},SRID=4326])",
+   "power_bi_answer": "V:text:\"SRID=4326;LINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0170",
+   "expression": "try Geometry.ToWellKnownText([Kind=\"LINESTRING\",Points=error \"s\"]) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "C-c0171",
+   "expression": "Geometry.ToWellKnownText([Kind=\"LINESTRING\",Points=null])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "C-c0172",
+   "expression": "Geometry.ToWellKnownText([Kind=\"LINESTRING\"])",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Points' of the record wasn't found."
+  },
+  {
+   "id": "C-c0173",
+   "expression": "Geometry.ToWellKnownText([Kind=\"POLYGON\",Rings={}])",
+   "power_bi_answer": "V:text:\"POLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0174",
+   "expression": "Geometry.ToWellKnownText([Kind=\"POLYGON\",Rings={},Foo=error \"f\"])",
+   "power_bi_answer": "V:text:\"POLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0175",
+   "expression": "Geometry.ToWellKnownText([Kind=\"POLYGON\",Rings={},Y=error \"y\"])",
+   "power_bi_answer": "V:text:\"POLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0176",
+   "expression": "Geometry.ToWellKnownText([Kind=\"POLYGON\",Rings={},Points=error \"p\"])",
+   "power_bi_answer": "V:text:\"POLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0177",
+   "expression": "Geometry.ToWellKnownText([Kind=\"POLYGON\",Rings={},SRID=error \"s\"])",
+   "power_bi_answer": "ERR:Expression.Error: s"
+  },
+  {
+   "id": "C-c0178",
+   "expression": "Geometry.ToWellKnownText([Kind=\"POLYGON\",Rings={},SRID=7])",
+   "power_bi_answer": "V:text:\"SRID=7;POLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0179",
+   "expression": "Geometry.ToWellKnownText([Kind=\"POLYGON\",Rings={},SRID=4326])",
+   "power_bi_answer": "V:text:\"SRID=4326;POLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0180",
+   "expression": "try Geometry.ToWellKnownText([Kind=\"POLYGON\",Rings=error \"s\"]) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "C-c0181",
+   "expression": "Geometry.ToWellKnownText([Kind=\"POLYGON\",Rings=null])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "C-c0182",
+   "expression": "Geometry.ToWellKnownText([Kind=\"POLYGON\"])",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Rings' of the record wasn't found."
+  },
+  {
+   "id": "C-c0183",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOINT\",Components={}])",
+   "power_bi_answer": "V:text:\"MULTIPOINT EMPTY\""
+  },
+  {
+   "id": "C-c0184",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOINT\",Components={},Foo=error \"f\"])",
+   "power_bi_answer": "V:text:\"MULTIPOINT EMPTY\""
+  },
+  {
+   "id": "C-c0185",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOINT\",Components={},Rings=error \"r\"])",
+   "power_bi_answer": "V:text:\"MULTIPOINT EMPTY\""
+  },
+  {
+   "id": "C-c0186",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOINT\",Components={},M=error \"m\"])",
+   "power_bi_answer": "V:text:\"MULTIPOINT EMPTY\""
+  },
+  {
+   "id": "C-c0187",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOINT\",Components={},SRID=error \"s\"])",
+   "power_bi_answer": "ERR:Expression.Error: s"
+  },
+  {
+   "id": "C-c0188",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOINT\",Components={},SRID=7])",
+   "power_bi_answer": "V:text:\"SRID=7;MULTIPOINT EMPTY\""
+  },
+  {
+   "id": "C-c0189",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOINT\",Components={},SRID=4326])",
+   "power_bi_answer": "V:text:\"SRID=4326;MULTIPOINT EMPTY\""
+  },
+  {
+   "id": "C-c0190",
+   "expression": "try Geometry.ToWellKnownText([Kind=\"MULTIPOINT\",Components=error \"s\"]) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "C-c0191",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOINT\",Components=null])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "C-c0192",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOINT\"])",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Components' of the record wasn't found."
+  },
+  {
+   "id": "C-c0193",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTILINESTRING\",Components={}])",
+   "power_bi_answer": "V:text:\"MULTILINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0194",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTILINESTRING\",Components={},Points=error \"p\"])",
+   "power_bi_answer": "V:text:\"MULTILINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0195",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTILINESTRING\",Components={},Y=error \"y\"])",
+   "power_bi_answer": "V:text:\"MULTILINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0196",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTILINESTRING\",Components={},Rings=error \"r\"])",
+   "power_bi_answer": "V:text:\"MULTILINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0197",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTILINESTRING\",Components={},SRID=error \"s\"])",
+   "power_bi_answer": "ERR:Expression.Error: s"
+  },
+  {
+   "id": "C-c0198",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTILINESTRING\",Components={},SRID=7])",
+   "power_bi_answer": "V:text:\"SRID=7;MULTILINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0199",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTILINESTRING\",Components={},SRID=4326])",
+   "power_bi_answer": "V:text:\"SRID=4326;MULTILINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0200",
+   "expression": "try Geometry.ToWellKnownText([Kind=\"MULTILINESTRING\",Components=error \"s\"]) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "C-c0201",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTILINESTRING\",Components=null])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "C-c0202",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTILINESTRING\"])",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Components' of the record wasn't found."
+  },
+  {
+   "id": "C-c0203",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components={}])",
+   "power_bi_answer": "V:text:\"MULTIPOLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0204",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components={},Y=error \"y\"])",
+   "power_bi_answer": "V:text:\"MULTIPOLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0205",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components={},X=error \"x\"])",
+   "power_bi_answer": "V:text:\"MULTIPOLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0206",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components={},Points=error \"p\"])",
+   "power_bi_answer": "V:text:\"MULTIPOLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0207",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components={},SRID=error \"s\"])",
+   "power_bi_answer": "ERR:Expression.Error: s"
+  },
+  {
+   "id": "C-c0208",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components={},SRID=7])",
+   "power_bi_answer": "V:text:\"SRID=7;MULTIPOLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0209",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components={},SRID=4326])",
+   "power_bi_answer": "V:text:\"SRID=4326;MULTIPOLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0210",
+   "expression": "try Geometry.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components=error \"s\"]) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "C-c0211",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components=null])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "C-c0212",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOLYGON\"])",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Components' of the record wasn't found."
+  },
+  {
+   "id": "C-c0213",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={}])",
+   "power_bi_answer": "V:text:\"GEOMETRYCOLLECTION EMPTY\""
+  },
+  {
+   "id": "C-c0214",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={},Y=error \"y\"])",
+   "power_bi_answer": "V:text:\"GEOMETRYCOLLECTION EMPTY\""
+  },
+  {
+   "id": "C-c0215",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={},M=error \"m\"])",
+   "power_bi_answer": "V:text:\"GEOMETRYCOLLECTION EMPTY\""
+  },
+  {
+   "id": "C-c0216",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={},Rings=error \"r\"])",
+   "power_bi_answer": "V:text:\"GEOMETRYCOLLECTION EMPTY\""
+  },
+  {
+   "id": "C-c0217",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={},SRID=error \"s\"])",
+   "power_bi_answer": "ERR:Expression.Error: s"
+  },
+  {
+   "id": "C-c0218",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={},SRID=7])",
+   "power_bi_answer": "V:text:\"SRID=7;GEOMETRYCOLLECTION EMPTY\""
+  },
+  {
+   "id": "C-c0219",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={},SRID=4326])",
+   "power_bi_answer": "V:text:\"SRID=4326;GEOMETRYCOLLECTION EMPTY\""
+  },
+  {
+   "id": "C-c0220",
+   "expression": "try Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components=error \"s\"]) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "C-c0221",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components=null])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "C-c0222",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\"])",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Components' of the record wasn't found."
+  },
+  {
+   "id": "C-c0223",
+   "expression": "Geography.ToWellKnownText([Kind=\"LINESTRING\",Points={}])",
+   "power_bi_answer": "V:text:\"LINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0224",
+   "expression": "Geography.ToWellKnownText([Kind=\"LINESTRING\",Points={},Rings=error \"r\"])",
+   "power_bi_answer": "V:text:\"LINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0225",
+   "expression": "Geography.ToWellKnownText([Kind=\"LINESTRING\",Points={},Foo=error \"f\"])",
+   "power_bi_answer": "V:text:\"LINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0226",
+   "expression": "Geography.ToWellKnownText([Kind=\"LINESTRING\",Points={},Z=error \"z\"])",
+   "power_bi_answer": "V:text:\"LINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0227",
+   "expression": "Geography.ToWellKnownText([Kind=\"LINESTRING\",Points={},SRID=error \"s\"])",
+   "power_bi_answer": "ERR:Expression.Error: s"
+  },
+  {
+   "id": "C-c0228",
+   "expression": "Geography.ToWellKnownText([Kind=\"LINESTRING\",Points={},SRID=7])",
+   "power_bi_answer": "V:text:\"SRID=7;LINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0229",
+   "expression": "Geography.ToWellKnownText([Kind=\"LINESTRING\",Points={},SRID=4326])",
+   "power_bi_answer": "V:text:\"SRID=4326;LINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0230",
+   "expression": "try Geography.ToWellKnownText([Kind=\"LINESTRING\",Points=error \"s\"]) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "C-c0231",
+   "expression": "Geography.ToWellKnownText([Kind=\"LINESTRING\",Points=null])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "C-c0232",
+   "expression": "Geography.ToWellKnownText([Kind=\"LINESTRING\"])",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Points' of the record wasn't found."
+  },
+  {
+   "id": "C-c0233",
+   "expression": "Geography.ToWellKnownText([Kind=\"POLYGON\",Rings={}])",
+   "power_bi_answer": "V:text:\"POLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0234",
+   "expression": "Geography.ToWellKnownText([Kind=\"POLYGON\",Rings={},Foo=error \"f\"])",
+   "power_bi_answer": "V:text:\"POLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0235",
+   "expression": "Geography.ToWellKnownText([Kind=\"POLYGON\",Rings={},X=error \"x\"])",
+   "power_bi_answer": "V:text:\"POLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0236",
+   "expression": "Geography.ToWellKnownText([Kind=\"POLYGON\",Rings={},SRID=error \"s\"])",
+   "power_bi_answer": "ERR:Expression.Error: s"
+  },
+  {
+   "id": "C-c0237",
+   "expression": "Geography.ToWellKnownText([Kind=\"POLYGON\",Rings={},SRID=7])",
+   "power_bi_answer": "V:text:\"SRID=7;POLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0238",
+   "expression": "Geography.ToWellKnownText([Kind=\"POLYGON\",Rings={},SRID=4326])",
+   "power_bi_answer": "V:text:\"SRID=4326;POLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0239",
+   "expression": "try Geography.ToWellKnownText([Kind=\"POLYGON\",Rings=error \"s\"]) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "C-c0240",
+   "expression": "Geography.ToWellKnownText([Kind=\"POLYGON\",Rings=null])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "C-c0241",
+   "expression": "Geography.ToWellKnownText([Kind=\"POLYGON\"])",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Rings' of the record wasn't found."
+  },
+  {
+   "id": "C-c0242",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOINT\",Components={}])",
+   "power_bi_answer": "V:text:\"MULTIPOINT EMPTY\""
+  },
+  {
+   "id": "C-c0243",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOINT\",Components={},X=error \"x\"])",
+   "power_bi_answer": "V:text:\"MULTIPOINT EMPTY\""
+  },
+  {
+   "id": "C-c0244",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOINT\",Components={},Longitude=error \"lo\"])",
+   "power_bi_answer": "V:text:\"MULTIPOINT EMPTY\""
+  },
+  {
+   "id": "C-c0245",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOINT\",Components={},Rings=error \"r\"])",
+   "power_bi_answer": "V:text:\"MULTIPOINT EMPTY\""
+  },
+  {
+   "id": "C-c0246",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOINT\",Components={},SRID=error \"s\"])",
+   "power_bi_answer": "ERR:Expression.Error: s"
+  },
+  {
+   "id": "C-c0247",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOINT\",Components={},SRID=7])",
+   "power_bi_answer": "V:text:\"SRID=7;MULTIPOINT EMPTY\""
+  },
+  {
+   "id": "C-c0248",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOINT\",Components={},SRID=4326])",
+   "power_bi_answer": "V:text:\"SRID=4326;MULTIPOINT EMPTY\""
+  },
+  {
+   "id": "C-c0249",
+   "expression": "try Geography.ToWellKnownText([Kind=\"MULTIPOINT\",Components=error \"s\"]) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "C-c0250",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOINT\",Components=null])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "C-c0251",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOINT\"])",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Components' of the record wasn't found."
+  },
+  {
+   "id": "C-c0252",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTILINESTRING\",Components={}])",
+   "power_bi_answer": "V:text:\"MULTILINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0253",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTILINESTRING\",Components={},Points=error \"p\"])",
+   "power_bi_answer": "V:text:\"MULTILINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0254",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTILINESTRING\",Components={},Z=error \"z\"])",
+   "power_bi_answer": "V:text:\"MULTILINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0255",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTILINESTRING\",Components={},Longitude=error \"lo\"])",
+   "power_bi_answer": "V:text:\"MULTILINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0256",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTILINESTRING\",Components={},SRID=error \"s\"])",
+   "power_bi_answer": "ERR:Expression.Error: s"
+  },
+  {
+   "id": "C-c0257",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTILINESTRING\",Components={},SRID=7])",
+   "power_bi_answer": "V:text:\"SRID=7;MULTILINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0258",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTILINESTRING\",Components={},SRID=4326])",
+   "power_bi_answer": "V:text:\"SRID=4326;MULTILINESTRING EMPTY\""
+  },
+  {
+   "id": "C-c0259",
+   "expression": "try Geography.ToWellKnownText([Kind=\"MULTILINESTRING\",Components=error \"s\"]) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "C-c0260",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTILINESTRING\",Components=null])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "C-c0261",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTILINESTRING\"])",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Components' of the record wasn't found."
+  },
+  {
+   "id": "C-c0262",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components={}])",
+   "power_bi_answer": "V:text:\"MULTIPOLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0263",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components={},Longitude=error \"lo\"])",
+   "power_bi_answer": "V:text:\"MULTIPOLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0264",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components={},Points=error \"p\"])",
+   "power_bi_answer": "V:text:\"MULTIPOLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0265",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components={},Y=error \"y\"])",
+   "power_bi_answer": "V:text:\"MULTIPOLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0266",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components={},SRID=error \"s\"])",
+   "power_bi_answer": "ERR:Expression.Error: s"
+  },
+  {
+   "id": "C-c0267",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components={},SRID=7])",
+   "power_bi_answer": "V:text:\"SRID=7;MULTIPOLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0268",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components={},SRID=4326])",
+   "power_bi_answer": "V:text:\"SRID=4326;MULTIPOLYGON EMPTY\""
+  },
+  {
+   "id": "C-c0269",
+   "expression": "try Geography.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components=error \"s\"]) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "C-c0270",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOLYGON\",Components=null])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "C-c0271",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOLYGON\"])",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Components' of the record wasn't found."
+  },
+  {
+   "id": "C-c0272",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={}])",
+   "power_bi_answer": "V:text:\"GEOMETRYCOLLECTION EMPTY\""
+  },
+  {
+   "id": "C-c0273",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={},Foo=error \"f\"])",
+   "power_bi_answer": "V:text:\"GEOMETRYCOLLECTION EMPTY\""
+  },
+  {
+   "id": "C-c0274",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={},Points=error \"p\"])",
+   "power_bi_answer": "V:text:\"GEOMETRYCOLLECTION EMPTY\""
+  },
+  {
+   "id": "C-c0275",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={},SRID=error \"s\"])",
+   "power_bi_answer": "ERR:Expression.Error: s"
+  },
+  {
+   "id": "C-c0276",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={},SRID=7])",
+   "power_bi_answer": "V:text:\"SRID=7;GEOMETRYCOLLECTION EMPTY\""
+  },
+  {
+   "id": "C-c0277",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={},SRID=4326])",
+   "power_bi_answer": "V:text:\"SRID=4326;GEOMETRYCOLLECTION EMPTY\""
+  },
+  {
+   "id": "C-c0278",
+   "expression": "try Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components=error \"s\"]) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "C-c0279",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components=null])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "C-c0280",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\"])",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Components' of the record wasn't found."
+  },
+  {
+   "id": "C-c0281",
+   "expression": "Geometry.ToWellKnownText([Kind=\"FULLGLOBE\"])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0282",
+   "expression": "Geometry.ToWellKnownText([Kind=\"FULLGLOBE\",SRID=4326])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0283",
+   "expression": "Geometry.ToWellKnownText([Kind=\"FULLGLOBE\",SRID=7])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0284",
+   "expression": "Geometry.ToWellKnownText([Kind=\"fullglobe\"])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0285",
+   "expression": "Geometry.ToWellKnownText([Kind=\"FULLGLOBE\",Extra=error \"e\"])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0286",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\"]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0287",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\"]},SRID=3])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0288",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"POINT\",X=1,Y=2],[Kind=\"FULLGLOBE\"]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0289",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\"],[Kind=\"POINT\",X=1,Y=2,SRID=8]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0290",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\"],[Kind=\"FULLGLOBE\"]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0291",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\"]}]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0292",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOINT\",Components={[Kind=\"FULLGLOBE\"]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0293",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOINT\",Components={[Kind=\"POINT\",X=1,Y=2,SRID=5],[Kind=\"FULLGLOBE\"]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0294",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\",SRID=7]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0295",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\",SRID=7]},SRID=3])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0296",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"POINT\",X=1,Y=2],[Kind=\"FULLGLOBE\",SRID=7]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0297",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\",SRID=7],[Kind=\"POINT\",X=1,Y=2,SRID=8]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0298",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\",SRID=7],[Kind=\"FULLGLOBE\",SRID=7]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0299",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\",SRID=7]}]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0300",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOINT\",Components={[Kind=\"FULLGLOBE\",SRID=7]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0301",
+   "expression": "Geometry.ToWellKnownText([Kind=\"MULTIPOINT\",Components={[Kind=\"POINT\",X=1,Y=2,SRID=5],[Kind=\"FULLGLOBE\",SRID=7]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0302",
+   "expression": "Geometry.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"POINT\",X=1,Y=2,SRID=6],[Kind=\"POINT\",X=1,Y=2,SRID=7],[Kind=\"FULLGLOBE\"]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0303",
+   "expression": "Geometry.FromWellKnownText(\"FULLGLOBE\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Invalid spatial data: Invalid spatial type \"FullGlobe\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0304",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(FULLGLOBE)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Invalid spatial data: Invalid spatial type \"FullGlobe\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0305",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(FULLGLOBE, POINT(1 2))\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Invalid spatial data: Invalid spatial type \"FullGlobe\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0306",
+   "expression": "Geometry.FromWellKnownText(\"FULLGLOBE EMPTY\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Invalid spatial data: Invalid spatial type \"FullGlobe\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0307",
+   "expression": "Geography.ToWellKnownText([Kind=\"FULLGLOBE\"])",
+   "power_bi_answer": "V:text:\"FULLGLOBE\""
+  },
+  {
+   "id": "C-c0308",
+   "expression": "Geography.ToWellKnownText([Kind=\"FULLGLOBE\",SRID=4326])",
+   "power_bi_answer": "V:text:\"SRID=4326;FULLGLOBE\""
+  },
+  {
+   "id": "C-c0309",
+   "expression": "Geography.ToWellKnownText([Kind=\"FULLGLOBE\",SRID=7])",
+   "power_bi_answer": "V:text:\"SRID=7;FULLGLOBE\""
+  },
+  {
+   "id": "C-c0310",
+   "expression": "Geography.ToWellKnownText([Kind=\"fullglobe\"])",
+   "power_bi_answer": "V:text:\"FULLGLOBE\""
+  },
+  {
+   "id": "C-c0311",
+   "expression": "Geography.ToWellKnownText([Kind=\"FULLGLOBE\",Extra=error \"e\"])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0312",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\"]}])",
+   "power_bi_answer": "V:text:\"GEOMETRYCOLLECTION(FULLGLOBE)\""
+  },
+  {
+   "id": "C-c0313",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\"]},SRID=3])",
+   "power_bi_answer": "V:text:\"SRID=3;GEOMETRYCOLLECTION(FULLGLOBE)\""
+  },
+  {
+   "id": "C-c0314",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"POINT\",Longitude=1,Latitude=2],[Kind=\"FULLGLOBE\"]}])",
+   "power_bi_answer": "V:text:\"GEOMETRYCOLLECTION(POINT(1 2), FULLGLOBE)\""
+  },
+  {
+   "id": "C-c0315",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\"],[Kind=\"POINT\",Longitude=1,Latitude=2,SRID=8]}])",
+   "power_bi_answer": "V:text:\"SRID=8;GEOMETRYCOLLECTION(FULLGLOBE, POINT(1 2))\""
+  },
+  {
+   "id": "C-c0316",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\"],[Kind=\"FULLGLOBE\"]}])",
+   "power_bi_answer": "V:text:\"GEOMETRYCOLLECTION(FULLGLOBE, FULLGLOBE)\""
+  },
+  {
+   "id": "C-c0317",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\"]}]}])",
+   "power_bi_answer": "V:text:\"GEOMETRYCOLLECTION(GEOMETRYCOLLECTION(FULLGLOBE))\""
+  },
+  {
+   "id": "C-c0318",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOINT\",Components={[Kind=\"FULLGLOBE\"]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0319",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOINT\",Components={[Kind=\"POINT\",Longitude=1,Latitude=2,SRID=5],[Kind=\"FULLGLOBE\"]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0320",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\",SRID=7]}])",
+   "power_bi_answer": "V:text:\"SRID=7;GEOMETRYCOLLECTION(FULLGLOBE)\""
+  },
+  {
+   "id": "C-c0321",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\",SRID=7]},SRID=3])",
+   "power_bi_answer": "ERR:DataFormat.Error: Cannot serialize a spatial object if different components of it reference different spatial reference identifiers. Seen: '3, 7'"
+  },
+  {
+   "id": "C-c0322",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"POINT\",Longitude=1,Latitude=2],[Kind=\"FULLGLOBE\",SRID=7]}])",
+   "power_bi_answer": "V:text:\"SRID=7;GEOMETRYCOLLECTION(POINT(1 2), FULLGLOBE)\""
+  },
+  {
+   "id": "C-c0323",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\",SRID=7],[Kind=\"POINT\",Longitude=1,Latitude=2,SRID=8]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: Cannot serialize a spatial object if different components of it reference different spatial reference identifiers. Seen: '7, 8'"
+  },
+  {
+   "id": "C-c0324",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\",SRID=7],[Kind=\"FULLGLOBE\",SRID=7]}])",
+   "power_bi_answer": "V:text:\"SRID=7;GEOMETRYCOLLECTION(FULLGLOBE, FULLGLOBE)\""
+  },
+  {
+   "id": "C-c0325",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"FULLGLOBE\",SRID=7]}]}])",
+   "power_bi_answer": "V:text:\"SRID=7;GEOMETRYCOLLECTION(GEOMETRYCOLLECTION(FULLGLOBE))\""
+  },
+  {
+   "id": "C-c0326",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOINT\",Components={[Kind=\"FULLGLOBE\",SRID=7]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0327",
+   "expression": "Geography.ToWellKnownText([Kind=\"MULTIPOINT\",Components={[Kind=\"POINT\",Longitude=1,Latitude=2,SRID=5],[Kind=\"FULLGLOBE\",SRID=7]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: The given record does not appear to conform to what is expected for spatial values. Verify that the record and all nested records have Kind fields, that points have either Longitude and Latitude or X and Y coordinates, and that collection values have a Components field with valid records."
+  },
+  {
+   "id": "C-c0328",
+   "expression": "Geography.ToWellKnownText([Kind=\"GEOMETRYCOLLECTION\",Components={[Kind=\"POINT\",Longitude=1,Latitude=2,SRID=6],[Kind=\"POINT\",Longitude=1,Latitude=2,SRID=7],[Kind=\"FULLGLOBE\"]}])",
+   "power_bi_answer": "ERR:DataFormat.Error: Cannot serialize a spatial object if different components of it reference different spatial reference identifiers. Seen: '6, 7'"
+  },
+  {
+   "id": "C-c0329",
+   "expression": "Geography.FromWellKnownText(\"FULLGLOBE\")",
+   "power_bi_answer": "V:record:[\"Kind\"=text:\"FULLGLOBE\"]"
+  },
+  {
+   "id": "C-c0330",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(FULLGLOBE)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Invalid spatial data: the spatial type \"FullGlobe\" cannot be part of a collection type.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0331",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(FULLGLOBE, POINT(1 2))\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Invalid spatial data: the spatial type \"FullGlobe\" cannot be part of a collection type.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0332",
+   "expression": "Geography.FromWellKnownText(\"FULLGLOBE EMPTY\")",
+   "power_bi_answer": "V:record:[\"Kind\"=text:\"FULLGLOBE\"]"
+  },
+  {
+   "id": "C-c0333",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2), \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0334",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION( \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0335",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(tab)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0336",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(#(tab)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0337",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0338",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0339",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(cr)#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0340",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(#(cr)#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0341",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(00a0)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0342",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(#(00a0)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0343",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2), #(tab)#(lf) \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0344",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION( #(tab)#(lf) \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0345",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(000b)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '\u000b' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0346",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(#(000b)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '\u000b' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0347",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(000c)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '\f' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0348",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(#(000c)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '\f' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0349",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(2003)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0350",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(#(2003)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0351",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(0085)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0352",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(#(0085)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0353",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(200b)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '​' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0354",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(#(200b)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '​' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0355",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION( POINT(1 2) )\")",
+   "power_bi_answer": "V:record:[\"Kind\"=text:\"GEOMETRYCOLLECTION\",\"Components\"=list:[record:[\"Kind\"=text:\"POINT\",\"X\"=number:1,\"Y\"=number:2]]]"
+  },
+  {
+   "id": "C-c0356",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION( ,POINT(1 2))\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \",\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0357",
+   "expression": "Geometry.FromWellKnownText(\"MULTIPOINT(1 2, \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"LeftParen\" with text \"\" but found \"Type:[2] Text:[1]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0358",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2), POINT EMPTY \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"RightParen\" with text \"\" but found \"Type:[8] Text:[ ]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0359",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2), xyz\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"xyz\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0360",
+   "expression": "Geometry.FromWellKnownText(\" \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0361",
+   "expression": "Geometry.FromWellKnownText(\"POINT \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"LeftParen\" with text \"\" but found \"Type:[8] Text:[ ]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0362",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(#(lf)POINT(1 2)#(lf))\")",
+   "power_bi_answer": "V:record:[\"Kind\"=text:\"GEOMETRYCOLLECTION\",\"Components\"=list:[record:[\"Kind\"=text:\"POINT\",\"X\"=number:1,\"Y\"=number:2]]]"
+  },
+  {
+   "id": "C-c0363",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(#(lf),POINT(1 2))\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \",\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0364",
+   "expression": "Geometry.FromWellKnownText(\"MULTIPOINT(1 2,#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"LeftParen\" with text \"\" but found \"Type:[2] Text:[1]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0365",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(lf)POINT EMPTY#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"RightParen\" with text \"\" but found \"Type:[8] Text:[\n]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0366",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(lf)xyz\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"xyz\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0367",
+   "expression": "Geometry.FromWellKnownText(\"#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0368",
+   "expression": "Geometry.FromWellKnownText(\"POINT#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"LeftParen\" with text \"\" but found \"Type:[8] Text:[\n]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0369",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(#(00a0)POINT(1 2)#(00a0))\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0370",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(#(00a0),POINT(1 2))\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0371",
+   "expression": "Geometry.FromWellKnownText(\"MULTIPOINT(1 2,#(00a0)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"LeftParen\" with text \"\" but found \"Type:[2] Text:[1]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0372",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(00a0)POINT EMPTY#(00a0)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0373",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(00a0)xyz\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0374",
+   "expression": "Geometry.FromWellKnownText(\"#(00a0)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0375",
+   "expression": "Geometry.FromWellKnownText(\"POINT#(00a0)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0376",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION( #(tab)#(lf) POINT(1 2) #(tab)#(lf) )\")",
+   "power_bi_answer": "V:record:[\"Kind\"=text:\"GEOMETRYCOLLECTION\",\"Components\"=list:[record:[\"Kind\"=text:\"POINT\",\"X\"=number:1,\"Y\"=number:2]]]"
+  },
+  {
+   "id": "C-c0377",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION( #(tab)#(lf) ,POINT(1 2))\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \",\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0378",
+   "expression": "Geometry.FromWellKnownText(\"MULTIPOINT(1 2, #(tab)#(lf) \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"LeftParen\" with text \"\" but found \"Type:[2] Text:[1]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0379",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2), #(tab)#(lf) POINT EMPTY #(tab)#(lf) \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"RightParen\" with text \"\" but found \"Type:[8] Text:[ \t\n ]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0380",
+   "expression": "Geometry.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2), #(tab)#(lf) xyz\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"xyz\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0381",
+   "expression": "Geometry.FromWellKnownText(\" #(tab)#(lf) \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0382",
+   "expression": "Geometry.FromWellKnownText(\"POINT #(tab)#(lf) \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"LeftParen\" with text \"\" but found \"Type:[8] Text:[ \t\n ]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0383",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2), \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0384",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION( \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0385",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(tab)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0386",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(#(tab)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0387",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0388",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0389",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(cr)#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0390",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(#(cr)#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0391",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(00a0)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0392",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(#(00a0)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0393",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2), #(tab)#(lf) \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0394",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION( #(tab)#(lf) \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0395",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(000b)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '\u000b' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0396",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(#(000b)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '\u000b' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0397",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(000c)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '\f' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0398",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(#(000c)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '\f' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0399",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(2003)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0400",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(#(2003)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0401",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(0085)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0402",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(#(0085)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0403",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(200b)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '​' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0404",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(#(200b)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character '​' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0405",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION( POINT(1 2) )\")",
+   "power_bi_answer": "V:record:[\"Kind\"=text:\"GEOMETRYCOLLECTION\",\"Components\"=list:[record:[\"Kind\"=text:\"POINT\",\"Longitude\"=number:1,\"Latitude\"=number:2]]]"
+  },
+  {
+   "id": "C-c0406",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION( ,POINT(1 2))\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \",\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0407",
+   "expression": "Geography.FromWellKnownText(\"MULTIPOINT(1 2, \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"LeftParen\" with text \"\" but found \"Type:[2] Text:[1]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0408",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2), POINT EMPTY \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"RightParen\" with text \"\" but found \"Type:[8] Text:[ ]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0409",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2), xyz\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"xyz\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0410",
+   "expression": "Geography.FromWellKnownText(\" \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0411",
+   "expression": "Geography.FromWellKnownText(\"POINT \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"LeftParen\" with text \"\" but found \"Type:[8] Text:[ ]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0412",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(#(lf)POINT(1 2)#(lf))\")",
+   "power_bi_answer": "V:record:[\"Kind\"=text:\"GEOMETRYCOLLECTION\",\"Components\"=list:[record:[\"Kind\"=text:\"POINT\",\"Longitude\"=number:1,\"Latitude\"=number:2]]]"
+  },
+  {
+   "id": "C-c0413",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(#(lf),POINT(1 2))\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \",\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0414",
+   "expression": "Geography.FromWellKnownText(\"MULTIPOINT(1 2,#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"LeftParen\" with text \"\" but found \"Type:[2] Text:[1]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0415",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(lf)POINT EMPTY#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"RightParen\" with text \"\" but found \"Type:[8] Text:[\n]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0416",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(lf)xyz\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"xyz\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0417",
+   "expression": "Geography.FromWellKnownText(\"#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0418",
+   "expression": "Geography.FromWellKnownText(\"POINT#(lf)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"LeftParen\" with text \"\" but found \"Type:[8] Text:[\n]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0419",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(#(00a0)POINT(1 2)#(00a0))\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0420",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(#(00a0),POINT(1 2))\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0421",
+   "expression": "Geography.FromWellKnownText(\"MULTIPOINT(1 2,#(00a0)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"LeftParen\" with text \"\" but found \"Type:[2] Text:[1]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0422",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(00a0)POINT EMPTY#(00a0)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0423",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2),#(00a0)xyz\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0424",
+   "expression": "Geography.FromWellKnownText(\"#(00a0)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0425",
+   "expression": "Geography.FromWellKnownText(\"POINT#(00a0)\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unexpected character ' ' found in text.' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0426",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION( #(tab)#(lf) POINT(1 2) #(tab)#(lf) )\")",
+   "power_bi_answer": "V:record:[\"Kind\"=text:\"GEOMETRYCOLLECTION\",\"Components\"=list:[record:[\"Kind\"=text:\"POINT\",\"Longitude\"=number:1,\"Latitude\"=number:2]]]"
+  },
+  {
+   "id": "C-c0427",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION( #(tab)#(lf) ,POINT(1 2))\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \",\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0428",
+   "expression": "Geography.FromWellKnownText(\"MULTIPOINT(1 2, #(tab)#(lf) \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"LeftParen\" with text \"\" but found \"Type:[2] Text:[1]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0429",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2), #(tab)#(lf) POINT EMPTY #(tab)#(lf) \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"RightParen\" with text \"\" but found \"Type:[8] Text:[ \t\n ]\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0430",
+   "expression": "Geography.FromWellKnownText(\"GEOMETRYCOLLECTION(POINT(1 2), #(tab)#(lf) xyz\")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"xyz\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0431",
+   "expression": "Geography.FromWellKnownText(\" #(tab)#(lf) \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Unknown Tagged Text \"\".' is not valid Well Known Text input or it uses features that are not supported."
+  },
+  {
+   "id": "C-c0432",
+   "expression": "Geography.FromWellKnownText(\"POINT #(tab)#(lf) \")",
+   "power_bi_answer": "ERR:DataFormat.Error: Spatial text parsing failed. Either the input 'Expecting token type \"LeftParen\" with text \"\" but found \"Type:[8] Text:[ \t\n ]\".' is not valid Well Known Text input or it uses features that are not supported."
+  }
+ ]
+}
