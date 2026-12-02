@@ -23,8 +23,8 @@ from analytics_studio.m_engine.refused_fns import is_refused
 from analytics_studio.m_engine.stdlib import GLOBALS
 from analytics_studio.m_intellisense import complete_m
 
-# Six real Power BI library names this engine does not bind yet (checked by test_unbound_now_names_are_unbound).
-# Families: connector (Salesforce, Web, Parquet) and Type. No Value.* name is unbound today.
+# Five real Power BI library names this engine does not bind yet (checked by test_unbound_now_names_are_unbound).
+# Families: connector (Salesforce, Web, Parquet). No Value.* or Type.* name is unbound today.
 # When a later slice binds one of these names, remove it from this tuple on purpose (its refusal test then has to go).
 # Brief SF1 bound Diagnostics.Trace, Function.InvokeWithErrorContext and Table.WithErrorContext; Geography.FromWellKnownText
 # and Geography.ToWellKnownText were bound by the spatial functions (SF3) and replaced here by connector names.
@@ -34,7 +34,6 @@ UNBOUND_NOW = (
     "Salesforce.Reports",
     "Parquet.Document",
     "Parquet.Metadata",
-    "Type.ReplaceTableKeys",
 )
 
 SCRIPT_HEADERS = ["Region", "Day"]
@@ -67,7 +66,7 @@ def _stored_values(script: str) -> list:
 
 
 def test_unbound_now_names_are_unbound() -> None:
-    assert len(set(UNBOUND_NOW)) == 6
+    assert len(set(UNBOUND_NOW)) == 5
     for name in UNBOUND_NOW:
         assert name in PBI_LIBRARY_NAMES, name
         assert name not in _root_names(), name

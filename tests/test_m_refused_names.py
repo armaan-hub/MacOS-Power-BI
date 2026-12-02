@@ -36,9 +36,7 @@ CLOCK_N_NAMES = (
     "DateTime.IsInPreviousNSeconds",
 )
 
-IMPLEMENT_NAMES = (
-    "Type.ReplaceTableKeys",
-)
+IMPLEMENT_NAMES = ()
 
 # The 33 clock names refused before this slice: their text must not change.
 OLD_CLOCK_SAMPLES = {
