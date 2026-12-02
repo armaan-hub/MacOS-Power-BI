@@ -20,7 +20,7 @@ from . import ast as A
 from . import column_types
 from . import values as V
 from .canonical import number_text
-from .list_fns import _hash_key, _order, compare
+from .list_fns import _hash_key, _order, compare, last_n_count
 from .record_fns import MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL, _exists, _missing, _missing_option
 from .return_types import RETURN_TYPES
 from .text import _ALL, _FIRST, _occurrence
@@ -737,7 +737,7 @@ def _last_n(table: MValue, countOrCondition: MValue) -> MValue:
                 break
             kept_rev.append(row)
         return V.Table(t.columns, tuple(reversed(kept_rev)))
-    n = _count(countOrCondition)
+    n = last_n_count(countOrCondition, t)
     return V.Table(t.columns, t.rows[max(0, len(t.rows) - n):])
 
 
@@ -2536,6 +2536,17 @@ def _join_kind(value: MValue, default: int) -> int:
     return _count(value)
 
 
+def _join_algorithm(table1: MValue, key1: MValue, table2: MValue, key2: MValue, kind: MValue,
+                    algorithm: MValue, comparers: MValue) -> MValue:
+    """Table.Join with JoinAlgorithm.Dynamic (0) joins as the default algorithm (the measured rows match). Any other
+    algorithm, or key equality comparers, is an engine gap."""
+    dynamic = isinstance(algorithm, V.Null) or (isinstance(algorithm, V.Number) and algorithm.value == 0.0)
+    if not dynamic or not isinstance(comparers, V.Null):
+        raise V.generic_error("The Table.Join joinAlgorithm or keyEqualityComparers argument is not supported by this "
+                              "engine yet.")
+    return _join(table1, key1, table2, key2, kind)
+
+
 def _join(table1: MValue, key1: MValue, table2: MValue, key2: MValue, kind: MValue) -> MValue:
     """Inner, LeftOuter, LeftAnti, RightAnti, LeftSemi, RightSemi joins."""
     join_kind = _JOIN_INNER if isinstance(kind, V.Null) else _count(kind)
@@ -2973,6 +2984,7 @@ TABLE_GLOBALS: dict = {
     "JoinKind.RightAnti": V.Number(5.0),
     "JoinKind.LeftSemi": V.Number(6.0),
     "JoinKind.RightSemi": V.Number(7.0),
+    "JoinAlgorithm.Dynamic": V.Number(0.0),
     "GroupKind.Local": V.Number(0.0),
     "GroupKind.Global": V.Number(1.0),
     "RankKind.Competition": V.Number(0.0),
@@ -3012,7 +3024,7 @@ TABLE_GLOBALS: dict = {
     "Table.PromoteHeaders": _native((("table", False), ("options", True)), _promote_headers),
     "Table.ReverseRows": _native((("table", False),), _reverse_rows),
     "Table.FirstN": _native((("table", False), ("countOrCondition", False)), _first_n),
-    "Table.LastN": _native((("table", False), ("countOrCondition", False)), _last_n),
+    "Table.LastN": _native((("table", False), ("countOrCondition", True)), _last_n),
     "Table.Skip": _native((("table", False), ("countOrCondition", True)), _remove_first_n),
     "Table.RemoveFirstN": _native((("table", False), ("countOrCondition", True)), _remove_first_n),
     "Table.RemoveLastN": _native((("table", False), ("countOrCondition", True)), _remove_last_n),
@@ -3081,7 +3093,7 @@ TABLE_GLOBALS: dict = {
                              V.refuse_given_optionals(_combine, 1, "Table.Combine columns argument")),
     "Table.Join": _native((("table1", False), ("key1", False), ("table2", False), ("key2", False),
                            ("joinKind", True), ("joinAlgorithm", True), ("keyEqualityComparers", True)),
-                          V.refuse_given_optionals(_join, 5, "Table.Join joinAlgorithm or keyEqualityComparers argument")),
+                          _join_algorithm),
     "Table.NestedJoin": _native((("table1", False), ("key1", False), ("table2", False), ("key2", False),
                                  ("newColumnName", False), ("joinKind", True), ("keyEqualityComparers", True)),
                                 V.refuse_given_optionals(_nested_join, 6,
