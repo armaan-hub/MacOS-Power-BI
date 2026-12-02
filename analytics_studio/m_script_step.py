@@ -20,7 +20,7 @@ import datetime as _dt
 from decimal import Decimal
 from typing import Any
 
-from analytics_studio.m_custom_column import MStorageRefused, cell_to_m, m_to_cell
+from analytics_studio.m_custom_column import MStorageRefused, cell_to_m, m_to_cell, unbound_names
 from analytics_studio.m_engine import ast as A
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
@@ -84,7 +84,14 @@ def _script_bindings(script: str, source_binding: str) -> tuple[A.LetExpr, A.Let
         raise _refuse("The M script must be a let expression.")
     if node.bindings[0].name != source_binding:
         raise _refuse(f"The first binding of the M script must be {source_binding}.")
-    return node, A.LetExpr(bindings=tuple(node.bindings[1:]), body=node.body)
+    rest = A.LetExpr(bindings=tuple(node.bindings[1:]), body=node.body)
+    # The engine sees only the source and the script's own names. Any other name would read as an error that a
+    # try ... otherwise hides, so the step is refused before it runs (the source binding's own expression is not run).
+    unbound = unbound_names(rest, {source_binding})
+    if unbound:
+        raise _refuse(f"The M script refers to {unbound[0]}, which is not bound in the script. "
+                      "A script step cannot read other queries or parameters yet.")
+    return node, rest
 
 
 def _typed_cell(value: Any) -> V.MValue:

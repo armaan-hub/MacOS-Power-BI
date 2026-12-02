@@ -82,11 +82,7 @@ def compile_m_formula(expression: str, *, app_names: Iterable[str] = ()) -> Comp
     if not isinstance(node, A.EachExpr):
         raise PowerQueryExpressionError("Enter a custom-column formula.")
     names = set(_identifier_names(node))
-    bound = set(_bound_names(node))
-    unknown = tuple(sorted(
-        name for name in names
-        if name not in GLOBALS and name not in PBI_LIBRARY_NAMES and name not in bound and name != "_"
-    ))
+    unknown = unbound_names(node)
     unsupported = [
         f"The function {name} is not supported by this engine yet."
         for name in sorted(names) if name not in GLOBALS and name in PBI_LIBRARY_NAMES
@@ -237,6 +233,36 @@ def _identifier_names(node: Any) -> Iterator[str]:
             stack.extend(item)
         elif is_dataclass(item) and not isinstance(item, type):
             stack.extend(getattr(item, field.name) for field in fields(item))
+
+
+def unbound_names(node: Any, scope: Iterable[str] = ()) -> tuple[str, ...]:
+    """The sorted names the formula reads that nothing in scope binds, that are not a Power Query library name
+    (GLOBALS or PBI_LIBRARY_NAMES) and that are not ``_`` or ``#shared``. A let name is in scope in its own let
+    (also in its initializer, so ``@x`` works), a lambda parameter in its body, a record field in the other fields.
+    A name bound only in an inner scope does not excuse the same name outside it."""
+    found: set[str] = set()
+    stack: list[tuple[Any, frozenset[str]]] = [(node, frozenset(scope))]
+    while stack:
+        item, inner = stack.pop()
+        if isinstance(item, A.Identifier):
+            if item.name not in inner and item.name not in GLOBALS and item.name not in PBI_LIBRARY_NAMES \
+                    and item.name not in ("_", "#shared"):
+                found.add(item.name)
+        elif isinstance(item, A.LetExpr):
+            inner = inner | {binding.name for binding in item.bindings}
+            stack.extend((binding.value, inner) for binding in item.bindings)
+            stack.append((item.body, inner))
+        elif isinstance(item, A.FunctionLiteral):
+            inner = inner | {param.name for param in item.params}
+            stack.extend((child, inner) for child in (item.params, item.return_type, item.body))
+        elif isinstance(item, A.RecordExpr):
+            inner = inner | {field.name for field in item.fields}
+            stack.extend((field.value, inner) for field in item.fields)
+        elif isinstance(item, (list, tuple)):
+            stack.extend((child, inner) for child in item)
+        elif is_dataclass(item) and not isinstance(item, type):
+            stack.extend((getattr(item, field.name), inner) for field in fields(item))
+    return tuple(sorted(found))
 
 
 def _bound_names(node: Any) -> Iterator[str]:
