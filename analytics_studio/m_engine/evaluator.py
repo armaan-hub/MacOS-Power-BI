@@ -588,7 +588,13 @@ _SHARED_ALLOWED_FIRST = frozenset({"Record.HasFields", "Record.Field", "Record.F
 
 
 def _is_shared_name(node: A.Node) -> bool:
-    return isinstance(node, A.Identifier) and node.name == "#shared" and not node.inclusive
+    return isinstance(node, A.Identifier) and node.name == "#shared" and not node.inclusive and not node.quoted
+
+
+# MA7d: #"#shared" (quoted) and a let or parameter binding named #shared are not measured in Power BI; refuse them.
+_SHARED_QUOTED_GAP = 'The name #"#shared" is not supported by this engine yet (its meaning in Power BI is not measured).'
+_SHARED_BINDING_GAP = "The name #shared as a let or parameter binding is not supported by this engine yet " \
+                      "(its meaning in Power BI is not measured)."
 
 
 def _shared_or_value(node: A.Node, env: Env) -> MValue:
@@ -610,6 +616,9 @@ def evaluate(node: A.Node, env: Env) -> MValue:
     if isinstance(node, A.SpecialLiteral):
         return V.Number(math.inf if node.name == "infinity" else math.nan)
     if isinstance(node, A.Identifier):
+        if node.quoted and node.name == "#shared":
+            note_engine_gap(_SHARED_QUOTED_GAP)
+            raise MError("Expression.Error", _SHARED_QUOTED_GAP)
         value = env.lookup(node.name, node.inclusive)
         if isinstance(value, V.Record):
             value.escape("A whole-value use")  # #shared as a whole value: a gap unless the caller allows it
@@ -664,9 +673,15 @@ def evaluate(node: A.Node, env: Env) -> MValue:
         return V.Function((V.ParamSpec("_"),), lambda bound: evaluate(node.body, Env({"_": bound[0]}, env)),
                           None, None, origin, False, node.body)
     if isinstance(node, A.FunctionLiteral):
+        if any(param.name == "#shared" for param in node.params):
+            note_engine_gap(_SHARED_BINDING_GAP)
+            raise MError("Expression.Error", _SHARED_BINDING_GAP)
         return _closure(node.params, type_of_node(node.return_type, env) if node.return_type else None,
                         node.body, env)
     if isinstance(node, A.LetExpr):
+        if any(binding.name == "#shared" for binding in node.bindings):
+            note_engine_gap(_SHARED_BINDING_GAP)
+            raise MError("Expression.Error", _SHARED_BINDING_GAP)
         scope = Env({}, env)
         for binding in node.bindings:
             if binding.name in scope.vars:

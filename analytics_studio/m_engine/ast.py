@@ -7,7 +7,7 @@ hashable and safe to share. Operators are stored as their source text
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional, Union
 
 
@@ -49,6 +49,7 @@ class Identifier(Node):
     """A name reference; ``inclusive`` is True for ``@name``. ``_`` is an ordinary name."""
     name: str
     inclusive: bool = False
+    quoted: bool = field(default=False, compare=False)  # #"..." (MA7d); equality unchanged, see parser tests
 
 
 @dataclass(frozen=True)
