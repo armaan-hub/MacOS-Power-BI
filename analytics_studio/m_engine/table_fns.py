@@ -411,6 +411,8 @@ def _literal_columns(columns: MValue) -> list:
     if isinstance(columns, V.TypeValue) and columns.name == "table":
         if not columns.fields:
             raise _unsupported("table type without columns")
+        if columns.keys:
+            raise _unsupported("table type with keys applied to a table")
         out = []
         for name, field_type, optional in columns.fields:
             if optional:

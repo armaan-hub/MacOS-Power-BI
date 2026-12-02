@@ -797,6 +797,8 @@ def _value_replace_type(value: MValue, type_value: MValue) -> MValue:
     if isinstance(value, V.Table):
         if type_value.name != "table" or type_value.fields is None:
             raise _unsupported("Value.ReplaceType with non-table type on a table")
+        if type_value.keys:
+            raise _unsupported("Value.ReplaceType with a table type with keys on a table")
         if len(type_value.fields) != len(value.columns):
             raise MError("Expression.Error", "We cannot convert the specified value to the specified type.",
                          fmt="We cannot convert the specified value to the specified type.")
@@ -1119,7 +1121,8 @@ def _key_names(t: V.TypeValue, items: tuple) -> tuple:
             raise _unsupported("table key with a column that is not text")
         if forced.value not in table_names:
             raise MError("Expression.Error", f"The column '{forced.value}' of the table wasn't found.",
-                         detail=V.Text(forced.value))
+                         detail=V.Text(forced.value), fmt="The column '{0}' of the table wasn't found.",
+                         params=(V.Text(forced.value),))
         if forced.value in names:
             raise _unsupported("table key with a repeated column")
         names.append(forced.value)
@@ -1129,7 +1132,8 @@ def _key_names(t: V.TypeValue, items: tuple) -> tuple:
 def _check_key_set(keys: list) -> None:
     """Two primary keys give the measured primary-key error. A column in two keys is not measured (refused)."""
     if sum(1 for _names, primary in keys if primary) > 1:
-        raise MError("Expression.Error", "A primary key already exists on the given table type.")
+        raise MError("Expression.Error", "A primary key already exists on the given table type.",
+                     fmt="A primary key already exists on the given table type.", params=())
     used: set = set()
     for names, _primary in keys:
         for name in names:
@@ -1293,6 +1297,8 @@ def _type_replace_facets(t: MValue, facets: MValue) -> MValue:
     x = _type_arg(t)
     if not isinstance(facets, V.Record):
         raise V.convert_error(facets, V.TypeValue("record"))
+    if x.name == "table" and x.keys:
+        raise _unsupported("Type.ReplaceFacets of a table type with keys")
     for name in facets.names():
         if name not in _FACET_NAMES:
             raise V.generic_error(f"The facet '{name}' is not supported.")

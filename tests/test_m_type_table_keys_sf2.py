@@ -206,3 +206,48 @@ def test_value_type_of_table_without_keys_still_works() -> None:
 
 def test_table_keys_of_type_without_keys_is_empty() -> None:
     assert _text(f"Type.TableKeys({BASE})") == "V:list:[]"
+
+
+# ---- SF2b: a table type with keys applied to a table value refuses (never stores an empty key list) -----------------
+
+KEYED = 'Type.AddTableKey(type table [ID=number,Name=text],{"ID"},true)'
+
+
+@pytest.mark.parametrize("expr", [
+    f"Table.Keys(#table({KEYED},{{}}))",
+    f"Table.Keys(#table({KEYED},{{{{1,\"x\"}}}}))",
+    f"Type.TableKeys(Value.Type(#table({KEYED},{{}})))",
+    f'Table.Keys(Value.ReplaceType(#table({{"ID","Name"}},{{}}),{KEYED}))',
+    f'Type.TableKeys(Value.Type(Value.ReplaceType(#table({{"ID","Name"}},{{}}),{KEYED})))',
+])
+def test_keyed_type_applied_to_table_value_refuses(expr: str) -> None:
+    _assert_refused(expr)
+
+
+def test_replace_facets_of_keyed_table_type_refuses() -> None:
+    _assert_refused(f"Type.TableKeys(Type.ReplaceFacets({KEYED},Type.Facets(type table [ID=number,Name=text])))")
+
+
+def test_replace_facets_of_table_type_without_keys_still_works() -> None:
+    assert _text(f"Type.TableKeys(Type.ReplaceFacets({BASE},Type.Facets(type table [ID=number,Name=text])))") == (
+        "V:list:[]")
+
+
+def test_type_without_keys_applied_to_table_still_works() -> None:
+    assert _text('Type.TableKeys(Value.Type(#table(type table [ID=number],{{1}})))') == "V:list:[]"
+    assert _text('Type.TableKeys(Value.Type(Value.ReplaceType(#table({"ID"},{{1}}),type table [ID=number])))') == (
+        "V:list:[]")
+
+
+def test_unknown_column_error_fields_are_filled() -> None:
+    expr = (f'let e=(try Type.AddTableKey({BASE},{{"Nope"}},true))[Error] '
+            f'in [F=e[#"Message.Format"],P=e[#"Message.Parameters"]]')
+    assert _text(expr) == ('V:record:["F"=text:"The column \'{0}\' of the table wasn\'t found.",'
+                           '"P"=list:[text:"Nope"]]')
+
+
+def test_primary_key_error_fields_are_filled() -> None:
+    expr = (f'let e=(try Type.AddTableKey(Type.AddTableKey({BASE},{{"ID"}},true),{{"Name"}},true))[Error] '
+            f'in [F=e[#"Message.Format"],P=e[#"Message.Parameters"]]')
+    assert _text(expr) == ('V:record:["F"=text:"A primary key already exists on the given table type.",'
+                           '"P"=list:[]]')
