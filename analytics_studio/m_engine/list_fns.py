@@ -32,6 +32,7 @@ _MAX_ITEMS = 100_000  # longer results are not computed: no measured answer that
 COUNT_MESSAGE = "The 'count' argument is out of range."
 COUNT_OR_CONDITION_MESSAGE = "The 'countOrCondition' argument is out of range."
 COUNT_OR_CONDITION_EXPECTED = "We expected a CountOrCondition value."
+INT64_MESSAGE = "The number is out of range of a 64 bit integer value."
 PAGE_SIZE_MESSAGE = "The 'pageSize' argument is out of range."
 NOT_ENOUGH_MESSAGE = "There weren't enough elements in the enumeration to complete the operation."
 TOO_MANY_MESSAGE = "There were too many elements in the enumeration to complete the operation."
@@ -785,6 +786,24 @@ def _first_n(lst: MValue, count_or_condition: MValue) -> MValue:
     return V.List(tuple(items[:count]))
 
 
+def last_n_count(count_or_condition: MValue, source: MValue) -> int:
+    """The count of List.LastN and Table.LastN (a number, not a condition). The error fields are Power BI's saved
+    answers: a non-number is CountOrCondition (10013, Detail = the source); a fraction, NaN or infinity is the 64 bit
+    range error (10109, Detail = the number); a negative count is out of range (10088, Detail = the count)."""
+    if not isinstance(count_or_condition, V.Number):
+        raise MError("Expression.Error", COUNT_OR_CONDITION_EXPECTED, detail=source,
+                     fmt=COUNT_OR_CONDITION_EXPECTED, code="10013")
+    x = count_or_condition.value
+    if math.isnan(x) or math.isinf(x) or x != math.floor(x):
+        raise MError("Expression.Error", INT64_MESSAGE, detail=count_or_condition, fmt=INT64_MESSAGE, code="10109")
+    if x < 0:
+        raise MError("Expression.Error", COUNT_MESSAGE, detail=count_or_condition,
+                     fmt="The '#{0}' argument is out of range.", params=(V.Text("count"),), code="10088")
+    if x >= 2 ** 63:
+        raise _unsupported("count outside the 64 bit integer range")
+    return int(x)
+
+
 def _last_n(lst: MValue, count_or_condition: MValue) -> MValue:
     items = _items(lst)
     if isinstance(count_or_condition, V.Function):
@@ -794,11 +813,7 @@ def _last_n(lst: MValue, count_or_condition: MValue) -> MValue:
                 break
             taken.append(raw)
         return V.List(tuple(reversed(taken)))
-    if not isinstance(count_or_condition, V.Number):
-        raise MError("Expression.Error", COUNT_OR_CONDITION_EXPECTED)
-    count = _whole(count_or_condition)
-    if count < 0:
-        raise MError("Expression.Error", COUNT_MESSAGE)
+    count = last_n_count(count_or_condition, lst)
     return V.List(tuple(items[max(0, len(items) - count):]))
 
 
@@ -1285,7 +1300,7 @@ LIST_GLOBALS: dict = {
     "List.Skip": _native((("list", False), ("countOrCondition", True)), _drop_front),
     "List.RemoveFirstN": _native((("list", False), ("countOrCondition", True)), _drop_front),
     "List.FirstN": _native((("list", False), ("countOrCondition", False)), _first_n),
-    "List.LastN": _native((("list", False), ("countOrCondition", False)), _last_n),
+    "List.LastN": _native((("list", False), ("countOrCondition", True)), _last_n),
     "List.RemoveLastN": _native((("list", False), ("countOrCondition", True)), _remove_last_n),
     "List.MaxN": _native((("list", False), ("countOrCondition", False), ("comparisonCriteria", True),
                           ("culture", True)),

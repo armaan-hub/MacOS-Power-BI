@@ -10,9 +10,8 @@ arity error text; calling with the minimum and with the maximum number of null a
 (b) Each probe row: the engine gives Power BI's answer, or refuses with "is not supported by this engine yet" (an
 engine gap noted by the error); a concrete value that differs from Power BI is a failure.
 
-STOPPED lists the items this brief stopped (behaviour beyond a signature change): List.LastN with the count omitted
-needs Power BI's error Detail, Message.Format and ErrorCode 10013, which this engine does not set yet. These are
-expected failures (strict xfail), so they are visible in the test report.
+STOPPED lists the items this brief stopped (behaviour beyond a signature change). It is empty: List.LastN with the count
+omitted now gives Power BI's CountOrCondition error record (TASK LIVE2a, tests/test_m_lastn_power_bi.py).
 """
 import json
 import os
@@ -31,14 +30,8 @@ with open(DATA, encoding="utf-8") as handle:
 FUNCTIONS = DOC["functions"]
 ROWS = DOC["rows"]
 
-STOPPED = {
-    "List.LastN": "count omitted: Power BI's error record carries Detail (the list), Message.Format and ErrorCode "
-                  "10013; this engine raises a bare error (stopped: needs more than a signature change).",
-}
-STOPPED_ROWS = {
-    "y0054": "List.LastN with the count omitted (see STOPPED): the arity error is raised instead of the "
-             "CountOrCondition error record.",
-}
+STOPPED = {}
+STOPPED_ROWS = {}
 
 
 def _arity_text(passed: int, low: int, high: int) -> str:
