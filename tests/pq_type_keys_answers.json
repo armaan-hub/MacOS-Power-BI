@@ -1,0 +1,2255 @@
+{
+ "description": "Power BI answers for table key probes (Type.AddTableKey, Type.ReplaceTableKeys, Type.TableKeys, Table.Keys on keyed tables, nullability of keyed table types, Table.FromRecords with a table type). Each answer is the Power BI answer text (live round D, TASK 117). Consumed by tests/test_m_type_keys_power_bi.py.",
+ "skipped_unrepresentable": [
+  "d0075",
+  "d0078",
+  "d0108",
+  "d0167",
+  "d0171",
+  "d0175",
+  "d0208",
+  "d0214"
+ ],
+ "probes": [
+  {
+   "id": "d0001",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0002",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0003",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0004",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0005",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\",\"Name\"},true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\",text:\"Name\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0006",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\",\"Name\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\",text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0007",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [a=number,b=text,c=logical],{\"a\"},true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0008",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [a=number,b=text,c=logical],{\"a\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0009",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [a=number,b=text,c=logical],{\"b\",\"c\"},true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"b\",text:\"c\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0010",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [a=number,b=text,c=logical],{\"b\",\"c\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"b\",text:\"c\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0011",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [ID=number,FirstName=text,LastName=text],{\"FirstName\",\"LastName\"},true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"FirstName\",text:\"LastName\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0012",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [ID=number,FirstName=text,LastName=text],{\"FirstName\",\"LastName\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"FirstName\",text:\"LastName\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0013",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text,#\"a b\"=number],{\"a b\"},true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a b\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0014",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text,#\"a b\"=number],{\"a b\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a b\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0015",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [x=any],{\"x\"},true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"x\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0016",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [x=any],{\"x\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"x\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0017",
+   "expression": "Type.TableKeys(Type.AddTableKey(Type.AddTableKey(type table [a=number,b=text,c=logical],{\"a\"},true),{\"b\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true],record:[\"Columns\"=list:[text:\"b\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0018",
+   "expression": "Type.TableKeys(Type.AddTableKey(Type.AddTableKey(type table [a=number,b=text,c=logical],{\"a\"},false),{\"b\"},true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=false],record:[\"Columns\"=list:[text:\"b\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0019",
+   "expression": "Type.TableKeys(Type.AddTableKey(Type.AddTableKey(type table [a=number,b=text,c=logical],{\"a\"},false),{\"b\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=false],record:[\"Columns\"=list:[text:\"b\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0020",
+   "expression": "Type.TableKeys(Type.AddTableKey(Type.AddTableKey(Type.AddTableKey(type table [a=number,b=text,c=logical],{\"a\"},false),{\"b\"},false),{\"c\"},true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=false],record:[\"Columns\"=list:[text:\"b\"],\"Primary\"=false],record:[\"Columns\"=list:[text:\"c\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0021",
+   "expression": "Type.TableKeys(Type.AddTableKey(Type.AddTableKey(type table [a=number,b=text,c=logical],{\"a\"},true),{\"b\"},true))",
+   "power_bi_answer": "ERR:Expression.Error: A primary key already exists on the given table type."
+  },
+  {
+   "id": "d0022",
+   "expression": "Type.TableKeys(Type.AddTableKey(Type.AddTableKey(type table [a=number,b=text,c=logical],{\"a\"},true),{\"a\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true],record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0023",
+   "expression": "Type.TableKeys(Type.AddTableKey(Type.AddTableKey(type table [a=number,b=text,c=logical],{\"a\"},false),{\"a\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=false],record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0024",
+   "expression": "Type.TableKeys(Type.AddTableKey(Type.AddTableKey(type table [a=number,b=text,c=logical],{\"a\",\"b\"},false),{\"a\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\",text:\"b\"],\"Primary\"=false],record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0025",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{}))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0026",
+   "expression": "Value.Is(Type.ReplaceTableKeys(type table [ID=number,Name=text],{}),type type)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0027",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{})) = Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{}))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0028",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0029",
+   "expression": "Value.Is(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}),type type)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0030",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]})) = Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0031",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true],[Columns={\"Name\"},Primary=false]}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true],record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0032",
+   "expression": "Value.Is(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true],[Columns={\"Name\"},Primary=false]}),type type)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0033",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true],[Columns={\"Name\"},Primary=false]})) = Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true],[Columns={\"Name\"},Primary=false]}))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0034",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"Name\"},Primary=false],[Columns={\"ID\"},Primary=true]}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false],record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0035",
+   "expression": "Value.Is(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"Name\"},Primary=false],[Columns={\"ID\"},Primary=true]}),type type)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0036",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"Name\"},Primary=false],[Columns={\"ID\"},Primary=true]})) = Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"Name\"},Primary=false],[Columns={\"ID\"},Primary=true]}))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0037",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\",\"Name\"},Primary=false]}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\",text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0038",
+   "expression": "Value.Is(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\",\"Name\"},Primary=false]}),type type)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0039",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\",\"Name\"},Primary=false]})) = Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\",\"Name\"},Primary=false]}))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0040",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true],[Columns={\"Name\"},Primary=true]}))",
+   "power_bi_answer": "ERR:Expression.Error: A primary key already exists on the given table type."
+  },
+  {
+   "id": "d0041",
+   "expression": "Value.Is(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true],[Columns={\"Name\"},Primary=true]}),type type)",
+   "power_bi_answer": "ERR:Expression.Error: A primary key already exists on the given table type."
+  },
+  {
+   "id": "d0042",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true],[Columns={\"Name\"},Primary=true]})) = Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true],[Columns={\"Name\"},Primary=true]}))",
+   "power_bi_answer": "ERR:Expression.Error: A primary key already exists on the given table type."
+  },
+  {
+   "id": "d0043",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=false],[Columns={\"ID\"},Primary=false]}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=false],record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0044",
+   "expression": "Value.Is(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=false],[Columns={\"ID\"},Primary=false]}),type type)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0045",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=false],[Columns={\"ID\"},Primary=false]})) = Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=false],[Columns={\"ID\"},Primary=false]}))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0046",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=false],[Columns={\"ID\",\"Name\"},Primary=false]}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=false],record:[\"Columns\"=list:[text:\"ID\",text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0047",
+   "expression": "Value.Is(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=false],[Columns={\"ID\",\"Name\"},Primary=false]}),type type)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0048",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=false],[Columns={\"ID\",\"Name\"},Primary=false]})) = Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=false],[Columns={\"ID\",\"Name\"},Primary=false]}))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0049",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Primary=true,Columns={\"ID\"}]}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0050",
+   "expression": "Value.Is(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Primary=true,Columns={\"ID\"}]}),type type)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0051",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Primary=true,Columns={\"ID\"}]})) = Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Primary=true,Columns={\"ID\"}]}))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0052",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true,Extra=1]}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0053",
+   "expression": "Value.Is(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true,Extra=1]}),type type)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0054",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true,Extra=1]})) = Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true,Extra=1]}))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0055",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),{}))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0056",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),{[Columns={\"Name\"},Primary=true]}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0057",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}),{[Columns={\"ID\"},Primary=true]}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0058",
+   "expression": "Type.TableKeys(Type.AddTableKey(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}),{\"Name\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true],record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0059",
+   "expression": "Type.TableKeys(Type.AddTableKey(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}),{\"Name\"},true))",
+   "power_bi_answer": "ERR:Expression.Error: A primary key already exists on the given table type."
+  },
+  {
+   "id": "d0060",
+   "expression": "Type.TableKeys(Type.AddTableKey(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"Name\"},Primary=false]}),{\"ID\"},true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false],record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0061",
+   "expression": "Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,FirstName=text,LastName=text],{[Columns={\"ID\"},Primary=true],[Columns={\"FirstName\",\"LastName\"},Primary=false]}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true],record:[\"Columns\"=list:[text:\"FirstName\",text:\"LastName\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0062",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"Zed\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: The column 'Zed' of the table wasn't found."
+  },
+  {
+   "id": "d0063",
+   "expression": "let e=(try Type.AddTableKey(type table [ID=number,Name=text],{\"Zed\"},true))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"The column 'Zed' of the table wasn't found.\",\"D\"=text:\"Zed\",\"MF\"=text:\"The column '#{0}' of the table wasn't found.\",\"MP\"=list:[text:\"Zed\"],\"C\"=text:\"10224\"]"
+  },
+  {
+   "id": "d0064",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"Zed\"},false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0065",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"id\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: The column 'id' of the table wasn't found."
+  },
+  {
+   "id": "d0066",
+   "expression": "let e=(try Type.AddTableKey(type table [ID=number,Name=text],{\"id\"},true))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"The column 'id' of the table wasn't found.\",\"D\"=text:\"id\",\"MF\"=text:\"The column '#{0}' of the table wasn't found.\",\"MP\"=list:[text:\"id\"],\"C\"=text:\"10224\"]"
+  },
+  {
+   "id": "d0067",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"id\"},false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0068",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"ID\",\"Zed\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: The column 'Zed' of the table wasn't found."
+  },
+  {
+   "id": "d0069",
+   "expression": "let e=(try Type.AddTableKey(type table [ID=number,Name=text],{\"ID\",\"Zed\"},true))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"The column 'Zed' of the table wasn't found.\",\"D\"=text:\"Zed\",\"MF\"=text:\"The column '#{0}' of the table wasn't found.\",\"MP\"=list:[text:\"Zed\"],\"C\"=text:\"10224\"]"
+  },
+  {
+   "id": "d0070",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\",\"Zed\"},false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0071",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"Zed\",\"ID\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: The column 'Zed' of the table wasn't found."
+  },
+  {
+   "id": "d0072",
+   "expression": "let e=(try Type.AddTableKey(type table [ID=number,Name=text],{\"Zed\",\"ID\"},true))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"The column 'Zed' of the table wasn't found.\",\"D\"=text:\"Zed\",\"MF\"=text:\"The column '#{0}' of the table wasn't found.\",\"MP\"=list:[text:\"Zed\"],\"C\"=text:\"10224\"]"
+  },
+  {
+   "id": "d0073",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"Zed\",\"ID\"},false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0074",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{},true)",
+   "power_bi_answer": "V:type"
+  },
+  {
+   "id": "d0076",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{},false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0077",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"ID\",\"ID\"},true)",
+   "power_bi_answer": "V:type"
+  },
+  {
+   "id": "d0079",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\",\"ID\"},false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\",text:\"ID\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0080",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{1},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+  },
+  {
+   "id": "d0081",
+   "expression": "let e=(try Type.AddTableKey(type table [ID=number,Name=text],{1},true))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value 1 to type Text.\",\"D\"=record:[\"Value\"=number:1,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"1\",text:\"Text\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0082",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{1},false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0083",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{null},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+  },
+  {
+   "id": "d0084",
+   "expression": "let e=(try Type.AddTableKey(type table [ID=number,Name=text],{null},true))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value null to type Text.\",\"D\"=record:[\"Value\"=null,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"null\",text:\"Text\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0085",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{null},false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0086",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"ID\",1},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+  },
+  {
+   "id": "d0087",
+   "expression": "let e=(try Type.AddTableKey(type table [ID=number,Name=text],{\"ID\",1},true))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value 1 to type Text.\",\"D\"=record:[\"Value\"=number:1,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"1\",text:\"Text\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0088",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\",1},false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0089",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],\"ID\",true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value \"ID\" to type List."
+  },
+  {
+   "id": "d0090",
+   "expression": "let e=(try Type.AddTableKey(type table [ID=number,Name=text],\"ID\",true))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value \\\"ID\\\" to type List.\",\"D\"=record:[\"Value\"=text:\"ID\",\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"\\\"ID\\\"\",text:\"List\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0091",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],\"ID\",false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0092",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],null,true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "d0093",
+   "expression": "let e=(try Type.AddTableKey(type table [ID=number,Name=text],null,true))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value null to type List.\",\"D\"=record:[\"Value\"=null,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"null\",text:\"List\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0094",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],null,false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0095",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],1,true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type List."
+  },
+  {
+   "id": "d0096",
+   "expression": "let e=(try Type.AddTableKey(type table [ID=number,Name=text],1,true))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value 1 to type List.\",\"D\"=record:[\"Value\"=number:1,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"1\",text:\"List\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0097",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],1,false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0098",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{{\"ID\"}},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert a value of type List to type Text."
+  },
+  {
+   "id": "d0099",
+   "expression": "let e=(try Type.AddTableKey(type table [ID=number,Name=text],{{\"ID\"}},true))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert a value of type List to type Text.\",\"D\"=record:[\"Value\"=list:[text:\"ID\"],\"Type\"=type],\"MF\"=text:\"We cannot convert a value of type #{0} to type #{1}.\",\"MP\"=list:[text:\"List\",text:\"Text\"],\"C\"=text:\"10276\"]"
+  },
+  {
+   "id": "d0100",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{{\"ID\"}},false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0101",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],[a=1],true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert a value of type Record to type List."
+  },
+  {
+   "id": "d0102",
+   "expression": "let e=(try Type.AddTableKey(type table [ID=number,Name=text],[a=1],true))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert a value of type Record to type List.\",\"D\"=record:[\"Value\"=record:[\"a\"=number:1],\"Type\"=type],\"MF\"=text:\"We cannot convert a value of type #{0} to type #{1}.\",\"MP\"=list:[text:\"Record\",text:\"List\"],\"C\"=text:\"10276\"]"
+  },
+  {
+   "id": "d0103",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],[a=1],false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0104",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],#table({\"a\"},{}),true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert a value of type Table to type List."
+  },
+  {
+   "id": "d0105",
+   "expression": "let e=(try Type.AddTableKey(type table [ID=number,Name=text],#table({\"a\"},{}),true))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert a value of type Table to type List.\",\"D\"=record:[\"Value\"=table:cols=[\"a\":\"any\"];rows=[],\"Type\"=type],\"MF\"=text:\"We cannot convert a value of type #{0} to type #{1}.\",\"MP\"=list:[text:\"Table\",text:\"List\"],\"C\"=text:\"10276\"]"
+  },
+  {
+   "id": "d0106",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],#table({\"a\"},{}),false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0107",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"Name\",\"ID\"},true)",
+   "power_bi_answer": "V:type"
+  },
+  {
+   "id": "d0109",
+   "expression": "try Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"Name\",\"ID\"},false)) otherwise \"ERR\"",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\",text:\"ID\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0110",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},null)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type Logical."
+  },
+  {
+   "id": "d0111",
+   "expression": "try Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},null) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0112",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},1)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type Logical."
+  },
+  {
+   "id": "d0113",
+   "expression": "try Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},1) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0114",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},\"true\")",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value \"true\" to type Logical."
+  },
+  {
+   "id": "d0115",
+   "expression": "try Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},\"true\") otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0116",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},{})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert a value of type List to type Logical."
+  },
+  {
+   "id": "d0117",
+   "expression": "try Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},{}) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0118",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},error \"p\")",
+   "power_bi_answer": "ERR:Expression.Error: p"
+  },
+  {
+   "id": "d0119",
+   "expression": "try Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},error \"p\") otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0120",
+   "expression": "Type.AddTableKey(type number,{\"a\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0121",
+   "expression": "Type.ReplaceTableKeys(type number,{})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0122",
+   "expression": "Type.TableKeys(type number)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0123",
+   "expression": "let e=(try Type.ReplaceTableKeys(type number,{}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert Type to Table type.\",\"D\"=record:[\"Value\"=type,\"Type\"=type],\"MF\"=text:\"We cannot convert Type to #{0} type.\",\"MP\"=list:[text:\"Table\"],\"C\"=text:\"10278\"]"
+  },
+  {
+   "id": "d0124",
+   "expression": "Type.AddTableKey(type text,{\"a\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0125",
+   "expression": "Type.ReplaceTableKeys(type text,{})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0126",
+   "expression": "Type.TableKeys(type text)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0127",
+   "expression": "let e=(try Type.ReplaceTableKeys(type text,{}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert Type to Table type.\",\"D\"=record:[\"Value\"=type,\"Type\"=type],\"MF\"=text:\"We cannot convert Type to #{0} type.\",\"MP\"=list:[text:\"Table\"],\"C\"=text:\"10278\"]"
+  },
+  {
+   "id": "d0128",
+   "expression": "Type.AddTableKey(type record,{\"a\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0129",
+   "expression": "Type.ReplaceTableKeys(type record,{})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0130",
+   "expression": "Type.TableKeys(type record)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0131",
+   "expression": "let e=(try Type.ReplaceTableKeys(type record,{}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert Type to Table type.\",\"D\"=record:[\"Value\"=type,\"Type\"=type],\"MF\"=text:\"We cannot convert Type to #{0} type.\",\"MP\"=list:[text:\"Table\"],\"C\"=text:\"10278\"]"
+  },
+  {
+   "id": "d0132",
+   "expression": "Type.AddTableKey(type list,{\"a\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0133",
+   "expression": "Type.ReplaceTableKeys(type list,{})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0134",
+   "expression": "Type.TableKeys(type list)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0135",
+   "expression": "let e=(try Type.ReplaceTableKeys(type list,{}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert Type to Table type.\",\"D\"=record:[\"Value\"=type,\"Type\"=type],\"MF\"=text:\"We cannot convert Type to #{0} type.\",\"MP\"=list:[text:\"Table\"],\"C\"=text:\"10278\"]"
+  },
+  {
+   "id": "d0136",
+   "expression": "Type.AddTableKey(type [a=number],{\"a\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0137",
+   "expression": "Type.ReplaceTableKeys(type [a=number],{})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0138",
+   "expression": "Type.TableKeys(type [a=number])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0139",
+   "expression": "let e=(try Type.ReplaceTableKeys(type [a=number],{}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert Type to Table type.\",\"D\"=record:[\"Value\"=type,\"Type\"=type],\"MF\"=text:\"We cannot convert Type to #{0} type.\",\"MP\"=list:[text:\"Table\"],\"C\"=text:\"10278\"]"
+  },
+  {
+   "id": "d0140",
+   "expression": "Type.AddTableKey(type {number},{\"a\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0141",
+   "expression": "Type.ReplaceTableKeys(type {number},{})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0142",
+   "expression": "Type.TableKeys(type {number})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0143",
+   "expression": "let e=(try Type.ReplaceTableKeys(type {number},{}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert Type to Table type.\",\"D\"=record:[\"Value\"=type,\"Type\"=type],\"MF\"=text:\"We cannot convert Type to #{0} type.\",\"MP\"=list:[text:\"Table\"],\"C\"=text:\"10278\"]"
+  },
+  {
+   "id": "d0144",
+   "expression": "Type.AddTableKey(5,{\"a\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 5 to type Type."
+  },
+  {
+   "id": "d0145",
+   "expression": "Type.ReplaceTableKeys(5,{})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 5 to type Type."
+  },
+  {
+   "id": "d0146",
+   "expression": "Type.TableKeys(5)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 5 to type Type."
+  },
+  {
+   "id": "d0147",
+   "expression": "let e=(try Type.ReplaceTableKeys(5,{}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value 5 to type Type.\",\"D\"=record:[\"Value\"=number:5,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"5\",text:\"Type\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0148",
+   "expression": "Type.AddTableKey(null,{\"a\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type Type."
+  },
+  {
+   "id": "d0149",
+   "expression": "Type.ReplaceTableKeys(null,{})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type Type."
+  },
+  {
+   "id": "d0150",
+   "expression": "Type.TableKeys(null)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type Type."
+  },
+  {
+   "id": "d0151",
+   "expression": "let e=(try Type.ReplaceTableKeys(null,{}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value null to type Type.\",\"D\"=record:[\"Value\"=null,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"null\",text:\"Type\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0152",
+   "expression": "Type.AddTableKey(\"x\",{\"a\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Type."
+  },
+  {
+   "id": "d0153",
+   "expression": "Type.ReplaceTableKeys(\"x\",{})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Type."
+  },
+  {
+   "id": "d0154",
+   "expression": "Type.TableKeys(\"x\")",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Type."
+  },
+  {
+   "id": "d0155",
+   "expression": "let e=(try Type.ReplaceTableKeys(\"x\",{}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value \\\"x\\\" to type Type.\",\"D\"=record:[\"Value\"=text:\"x\",\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"\\\"x\\\"\",text:\"Type\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0156",
+   "expression": "Type.AddTableKey([a=1],{\"a\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Type."
+  },
+  {
+   "id": "d0157",
+   "expression": "Type.ReplaceTableKeys([a=1],{})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Type."
+  },
+  {
+   "id": "d0158",
+   "expression": "Type.TableKeys([a=1])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Type."
+  },
+  {
+   "id": "d0159",
+   "expression": "let e=(try Type.ReplaceTableKeys([a=1],{}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert a value of type Record to type Type.\",\"D\"=record:[\"Value\"=record:[\"a\"=number:1],\"Type\"=type],\"MF\"=text:\"We cannot convert a value of type #{0} to type #{1}.\",\"MP\"=list:[text:\"Record\",text:\"Type\"],\"C\"=text:\"10276\"]"
+  },
+  {
+   "id": "d0160",
+   "expression": "Type.AddTableKey(#table({\"a\"},{}),{\"a\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert a value of type Table to type Type."
+  },
+  {
+   "id": "d0161",
+   "expression": "Type.ReplaceTableKeys(#table({\"a\"},{}),{})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert a value of type Table to type Type."
+  },
+  {
+   "id": "d0162",
+   "expression": "Type.TableKeys(#table({\"a\"},{}))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert a value of type Table to type Type."
+  },
+  {
+   "id": "d0163",
+   "expression": "let e=(try Type.ReplaceTableKeys(#table({\"a\"},{}),{}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert a value of type Table to type Type.\",\"D\"=record:[\"Value\"=table:cols=[\"a\":\"any\"];rows=[],\"Type\"=type],\"MF\"=text:\"We cannot convert a value of type #{0} to type #{1}.\",\"MP\"=list:[text:\"Table\",text:\"Type\"],\"C\"=text:\"10276\"]"
+  },
+  {
+   "id": "d0164",
+   "expression": "Type.AddTableKey(Value.Type(#table({\"a\"},{})),{\"a\"},true)",
+   "power_bi_answer": "V:type"
+  },
+  {
+   "id": "d0165",
+   "expression": "Type.ReplaceTableKeys(Value.Type(#table({\"a\"},{})),{})",
+   "power_bi_answer": "V:type"
+  },
+  {
+   "id": "d0166",
+   "expression": "Type.TableKeys(Value.Type(#table({\"a\"},{})))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0168",
+   "expression": "Type.AddTableKey(type table,{\"a\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: The column 'a' of the table wasn't found."
+  },
+  {
+   "id": "d0169",
+   "expression": "Type.ReplaceTableKeys(type table,{})",
+   "power_bi_answer": "V:type"
+  },
+  {
+   "id": "d0170",
+   "expression": "Type.TableKeys(type table)",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0172",
+   "expression": "Type.AddTableKey(type nullable table [a=number],{\"a\"},true)",
+   "power_bi_answer": "V:type"
+  },
+  {
+   "id": "d0173",
+   "expression": "Type.ReplaceTableKeys(type nullable table [a=number],{})",
+   "power_bi_answer": "V:type"
+  },
+  {
+   "id": "d0174",
+   "expression": "Type.TableKeys(type nullable table [a=number])",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0176",
+   "expression": "Type.AddTableKey(type any,{\"a\"},true)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0177",
+   "expression": "Type.ReplaceTableKeys(type any,{})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0178",
+   "expression": "Type.TableKeys(type any)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0179",
+   "expression": "let e=(try Type.ReplaceTableKeys(type any,{}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert Type to Table type.\",\"D\"=record:[\"Value\"=type,\"Type\"=type],\"MF\"=text:\"We cannot convert Type to #{0} type.\",\"MP\"=list:[text:\"Table\"],\"C\"=text:\"10278\"]"
+  },
+  {
+   "id": "d0180",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],null)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "d0181",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value null to type List.\",\"D\"=record:[\"Value\"=null,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"null\",text:\"List\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0182",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],null)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0183",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],5)",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 5 to type List."
+  },
+  {
+   "id": "d0184",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],5))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value 5 to type List.\",\"D\"=record:[\"Value\"=number:5,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"5\",text:\"List\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0185",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],5)) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0186",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],\"k\")",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value \"k\" to type List."
+  },
+  {
+   "id": "d0187",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],\"k\"))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value \\\"k\\\" to type List.\",\"D\"=record:[\"Value\"=text:\"k\",\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"\\\"k\\\"\",text:\"List\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0188",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],\"k\")) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0189",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{1})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type Record."
+  },
+  {
+   "id": "d0190",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],{1}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value 1 to type Record.\",\"D\"=record:[\"Value\"=number:1,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"1\",text:\"Record\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0191",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{1})) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0192",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{null})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type Record."
+  },
+  {
+   "id": "d0193",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],{null}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value null to type Record.\",\"D\"=record:[\"Value\"=null,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"null\",text:\"Record\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0194",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{null})) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0195",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"}]})",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Primary' of the record wasn't found."
+  },
+  {
+   "id": "d0196",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"}]}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"The field 'Primary' of the record wasn't found.\",\"D\"=record:[\"Columns\"=list:[text:\"ID\"]],\"MF\"=text:\"The field '#{0}' of the record wasn't found.\",\"MP\"=list:[text:\"Primary\"],\"C\"=text:\"10071\"]"
+  },
+  {
+   "id": "d0197",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"}]})) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0198",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Primary=true]})",
+   "power_bi_answer": "ERR:Expression.Error: The field 'Columns' of the record wasn't found."
+  },
+  {
+   "id": "d0199",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Primary=true]}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"The field 'Columns' of the record wasn't found.\",\"D\"=record:[\"Primary\"=true],\"MF\"=text:\"The field '#{0}' of the record wasn't found.\",\"MP\"=list:[text:\"Columns\"],\"C\"=text:\"10071\"]"
+  },
+  {
+   "id": "d0200",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Primary=true]})) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0201",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=1]})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type Logical."
+  },
+  {
+   "id": "d0202",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=1]}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value 1 to type Logical.\",\"D\"=record:[\"Value\"=number:1,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"1\",text:\"Logical\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0203",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=1]})) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0204",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=null]})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type Logical."
+  },
+  {
+   "id": "d0205",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=null]}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value null to type Logical.\",\"D\"=record:[\"Value\"=null,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"null\",text:\"Logical\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0206",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=null]})) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0207",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns=\"ID\",Primary=true]})",
+   "power_bi_answer": "V:type"
+  },
+  {
+   "id": "d0209",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns=\"ID\",Primary=true]})) otherwise \"ERR\"",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0210",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"Zed\"},Primary=true]})",
+   "power_bi_answer": "ERR:Expression.Error: The column 'Zed' of the table wasn't found."
+  },
+  {
+   "id": "d0211",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"Zed\"},Primary=true]}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"The column 'Zed' of the table wasn't found.\",\"D\"=text:\"Zed\",\"MF\"=text:\"The column '#{0}' of the table wasn't found.\",\"MP\"=list:[text:\"Zed\"],\"C\"=text:\"10224\"]"
+  },
+  {
+   "id": "d0212",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"Zed\"},Primary=true]})) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0213",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={},Primary=true]})",
+   "power_bi_answer": "V:type"
+  },
+  {
+   "id": "d0215",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={},Primary=true]})) otherwise \"ERR\"",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0216",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={1},Primary=true]})",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+  },
+  {
+   "id": "d0217",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={1},Primary=true]}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value 1 to type Text.\",\"D\"=record:[\"Value\"=number:1,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"1\",text:\"Text\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "d0218",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={1},Primary=true]})) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0219",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],[Columns={\"ID\"},Primary=true])",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert a value of type Record to type List."
+  },
+  {
+   "id": "d0220",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],[Columns={\"ID\"},Primary=true]))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert a value of type Record to type List.\",\"D\"=record:[\"Value\"=record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true],\"Type\"=type],\"MF\"=text:\"We cannot convert a value of type #{0} to type #{1}.\",\"MP\"=list:[text:\"Record\",text:\"List\"],\"C\"=text:\"10276\"]"
+  },
+  {
+   "id": "d0221",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],[Columns={\"ID\"},Primary=true])) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0222",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=error \"p\"]})",
+   "power_bi_answer": "ERR:Expression.Error: p"
+  },
+  {
+   "id": "d0223",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=error \"p\"]}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"p\",\"D\"=null,\"MF\"=text:\"p\",\"MP\"=null,\"C\"=null]"
+  },
+  {
+   "id": "d0224",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=error \"p\"]})) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0225",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns=error \"c\",Primary=true]})",
+   "power_bi_answer": "ERR:Expression.Error: c"
+  },
+  {
+   "id": "d0226",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns=error \"c\",Primary=true]}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"c\",\"D\"=null,\"MF\"=text:\"c\",\"MP\"=null,\"C\"=null]"
+  },
+  {
+   "id": "d0227",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns=error \"c\",Primary=true]})) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0228",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{error \"k\"})",
+   "power_bi_answer": "ERR:Expression.Error: k"
+  },
+  {
+   "id": "d0229",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],{error \"k\"}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"k\",\"D\"=null,\"MF\"=text:\"k\",\"MP\"=null,\"C\"=null]"
+  },
+  {
+   "id": "d0230",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{error \"k\"})) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0231",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true],error \"k2\"})",
+   "power_bi_answer": "ERR:Expression.Error: k2"
+  },
+  {
+   "id": "d0232",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true],error \"k2\"}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"k2\",\"D\"=null,\"MF\"=text:\"k2\",\"MP\"=null,\"C\"=null]"
+  },
+  {
+   "id": "d0233",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true],error \"k2\"})) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0234",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"Zed\"},Primary=true],[Columns={\"ID\"},Primary=error \"x\"]})",
+   "power_bi_answer": "ERR:Expression.Error: The column 'Zed' of the table wasn't found."
+  },
+  {
+   "id": "d0235",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"Zed\"},Primary=true],[Columns={\"ID\"},Primary=error \"x\"]}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"The column 'Zed' of the table wasn't found.\",\"D\"=text:\"Zed\",\"MF\"=text:\"The column '#{0}' of the table wasn't found.\",\"MP\"=list:[text:\"Zed\"],\"C\"=text:\"10224\"]"
+  },
+  {
+   "id": "d0236",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"Zed\"},Primary=true],[Columns={\"ID\"},Primary=error \"x\"]})) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0237",
+   "expression": "Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true],[Columns={\"Name\"},Primary=true],[Columns={\"Zed\"},Primary=false]})",
+   "power_bi_answer": "ERR:Expression.Error: A primary key already exists on the given table type."
+  },
+  {
+   "id": "d0238",
+   "expression": "let e=(try Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true],[Columns={\"Name\"},Primary=true],[Columns={\"Zed\"},Primary=false]}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"A primary key already exists on the given table type.\",\"D\"=list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true],record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=true],record:[\"Columns\"=list:[text:\"Zed\"],\"Primary\"=false]],\"MF\"=text:\"A primary key already exists on the given table type.\",\"MP\"=null,\"C\"=text:\"10195\"]"
+  },
+  {
+   "id": "d0239",
+   "expression": "try Type.TableKeys(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true],[Columns={\"Name\"},Primary=true],[Columns={\"Zed\"},Primary=false]})) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0240",
+   "expression": "Type.TableKeys(type table [ID=number,Name=text])",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0241",
+   "expression": "Type.TableKeys(type table [x=any])",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0242",
+   "expression": "Type.TableKeys(type table [])",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0243",
+   "expression": "Type.TableKeys()",
+   "power_bi_answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+  },
+  {
+   "id": "d0244",
+   "expression": "Type.ReplaceTableKeys(type table [a=number])",
+   "power_bi_answer": "ERR:Expression.Error: 1 arguments were passed to a function which expects 2."
+  },
+  {
+   "id": "d0245",
+   "expression": "Type.ReplaceTableKeys(type table [a=number],{},1)",
+   "power_bi_answer": "ERR:Expression.Error: 3 arguments were passed to a function which expects 2."
+  },
+  {
+   "id": "d0246",
+   "expression": "Type.AddTableKey(type table [a=number],{\"a\"})",
+   "power_bi_answer": "ERR:Expression.Error: 2 arguments were passed to a function which expects 3."
+  },
+  {
+   "id": "d0247",
+   "expression": "try Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns=\"x\"]}) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "d0248",
+   "expression": "List.Count(Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0249",
+   "expression": "Record.FieldNames(Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)){0})",
+   "power_bi_answer": "V:list:[text:\"Columns\",text:\"Primary\"]"
+  },
+  {
+   "id": "d0250",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)){0}[Columns]{0}",
+   "power_bi_answer": "V:text:\"ID\""
+  },
+  {
+   "id": "d0251",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)){0}[Primary]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0252",
+   "expression": "Type.Is(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),type table [ID=number,Name=text])",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0253",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true) = type table [ID=number,Name=text]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0254",
+   "expression": "Value.Is(#table({\"ID\",\"Name\"},{}),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0255",
+   "expression": "Type.TableRow(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)) = Type.TableRow(type table [ID=number,Name=text])",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0256",
+   "expression": "Table.RowCount(Type.TableSchema(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "d0257",
+   "expression": "Type.TableKeys(Type.ReplaceTablePartitionKey(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),{\"ID\"}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0258",
+   "expression": "Type.TablePartitionKey(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "d0259",
+   "expression": "Type.TableKeys(Type.NonNullable(type nullable table [a=number]))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0260",
+   "expression": "Type.TableKeys(Type.ReplaceFacets(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),Type.Facets(type table [ID=number,Name=text])))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0261",
+   "expression": "Type.TableKeys(Type.TableRow(type table [ID=number,Name=text]))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0262",
+   "expression": "Table.Keys(Table.AddKey(#table({\"a\"},{{1}}),{\"a\"},true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0263",
+   "expression": "Type.TableKeys(Value.Type(Table.AddKey(#table({\"a\"},{{1}}),{\"a\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0264",
+   "expression": "Type.TableKeys(Value.Type(#table({\"a\"},{{1}})))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0265",
+   "expression": "Type.TableKeys(Value.Type(#table(type table [a=number],{{1}})))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0266",
+   "expression": "Table.Keys(#table(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),{}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0267",
+   "expression": "Table.Keys(#table(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),{{1,\"x\"}}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0268",
+   "expression": "Type.TableKeys(Value.Type(#table(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),{})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0269",
+   "expression": "Table.Keys(Value.ReplaceType(#table({\"ID\",\"Name\"},{}),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0270",
+   "expression": "Type.TableKeys(Value.Type(Value.ReplaceType(#table({\"ID\",\"Name\"},{}),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0271",
+   "expression": "Type.TableKeys(Value.Type(Table.RemoveColumns(Table.AddKey(#table({\"a\",\"b\"},{{1,2}}),{\"a\"},true),{\"b\"})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0272",
+   "expression": "Type.TableKeys(Value.Type(Table.Buffer(Table.AddKey(#table({\"a\"},{{1}}),{\"a\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0273",
+   "expression": "Type.TableKeys(Value.Type(Table.SelectRows(Table.AddKey(#table({\"a\"},{{1}}),{\"a\"},true),each true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0274",
+   "expression": "Table.RowCount(Table.AddKey(#table({\"a\"},{{1}}),{\"a\"},true))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0275",
+   "expression": "Value.Is(Table.AddKey(#table({\"ID\",\"Name\"},{}),{\"ID\"},true),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0276",
+   "expression": "Value.Is(#table({\"ID\",\"Name\"},{}),Type.ReplaceTableKeys(type table [ID=number,Name=text],{}))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0277",
+   "expression": "Table.Keys(Table.FromRows({{1,\"a\"}},Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0278",
+   "expression": "Type.TableKeys(Value.Type(Table.FromRows({{1,\"a\"}},Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0279",
+   "expression": "Table.RowCount(Table.FromRows({{1,\"a\"}},Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0280",
+   "expression": "Table.Keys(Table.FromColumns({{1},{\"a\"}},Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0281",
+   "expression": "Type.TableKeys(Value.Type(Table.FromColumns({{1},{\"a\"}},Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0282",
+   "expression": "Table.RowCount(Table.FromColumns({{1},{\"a\"}},Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0283",
+   "expression": "Table.Keys(Table.FromRecords({[ID=1,Name=\"a\"]},Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0284",
+   "expression": "Type.TableKeys(Value.Type(Table.FromRecords({[ID=1,Name=\"a\"]},Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0285",
+   "expression": "Table.RowCount(Table.FromRecords({[ID=1,Name=\"a\"]},Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0286",
+   "expression": "Table.Keys(#table(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),{{1,\"a\"}}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0287",
+   "expression": "Type.TableKeys(Value.Type(#table(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),{{1,\"a\"}})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0288",
+   "expression": "Table.RowCount(#table(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),{{1,\"a\"}}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0289",
+   "expression": "Table.Keys(Value.ReplaceType(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0290",
+   "expression": "Type.TableKeys(Value.Type(Value.ReplaceType(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0291",
+   "expression": "Table.RowCount(Value.ReplaceType(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "d0292",
+   "expression": "Table.Keys(Value.As(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0293",
+   "expression": "Type.TableKeys(Value.Type(Value.As(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0294",
+   "expression": "Table.RowCount(Value.As(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "d0295",
+   "expression": "Table.Keys(Table.FromRows({{1,\"a\"}},Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0296",
+   "expression": "Type.TableKeys(Value.Type(Table.FromRows({{1,\"a\"}},Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0297",
+   "expression": "Table.RowCount(Table.FromRows({{1,\"a\"}},Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false)))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0298",
+   "expression": "Table.Keys(Table.FromColumns({{1},{\"a\"}},Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0299",
+   "expression": "Type.TableKeys(Value.Type(Table.FromColumns({{1},{\"a\"}},Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0300",
+   "expression": "Table.RowCount(Table.FromColumns({{1},{\"a\"}},Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false)))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0301",
+   "expression": "Table.Keys(Table.FromRecords({[ID=1,Name=\"a\"]},Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0302",
+   "expression": "Type.TableKeys(Value.Type(Table.FromRecords({[ID=1,Name=\"a\"]},Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0303",
+   "expression": "Table.RowCount(Table.FromRecords({[ID=1,Name=\"a\"]},Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false)))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0304",
+   "expression": "Table.Keys(#table(Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false),{{1,\"a\"}}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0305",
+   "expression": "Type.TableKeys(Value.Type(#table(Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false),{{1,\"a\"}})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0306",
+   "expression": "Table.RowCount(#table(Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false),{{1,\"a\"}}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0307",
+   "expression": "Table.Keys(Value.ReplaceType(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0308",
+   "expression": "Type.TableKeys(Value.Type(Value.ReplaceType(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0309",
+   "expression": "Table.RowCount(Value.ReplaceType(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "d0310",
+   "expression": "Table.Keys(Value.As(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false)))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0311",
+   "expression": "Type.TableKeys(Value.Type(Value.As(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false))))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0312",
+   "expression": "Table.RowCount(Value.As(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "d0313",
+   "expression": "Table.Keys(Table.FromRows({{1,\"a\"}},Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0314",
+   "expression": "Type.TableKeys(Value.Type(Table.FromRows({{1,\"a\"}},Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0315",
+   "expression": "Table.RowCount(Table.FromRows({{1,\"a\"}},Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0316",
+   "expression": "Table.Keys(Table.FromColumns({{1},{\"a\"}},Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0317",
+   "expression": "Type.TableKeys(Value.Type(Table.FromColumns({{1},{\"a\"}},Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0318",
+   "expression": "Table.RowCount(Table.FromColumns({{1},{\"a\"}},Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0319",
+   "expression": "Table.Keys(Table.FromRecords({[ID=1,Name=\"a\"]},Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0320",
+   "expression": "Type.TableKeys(Value.Type(Table.FromRecords({[ID=1,Name=\"a\"]},Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0321",
+   "expression": "Table.RowCount(Table.FromRecords({[ID=1,Name=\"a\"]},Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0322",
+   "expression": "Table.Keys(#table(Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true),{{1,\"a\"}}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0323",
+   "expression": "Type.TableKeys(Value.Type(#table(Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true),{{1,\"a\"}})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0324",
+   "expression": "Table.RowCount(#table(Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true),{{1,\"a\"}}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0325",
+   "expression": "Table.Keys(Value.ReplaceType(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0326",
+   "expression": "Type.TableKeys(Value.Type(Value.ReplaceType(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0327",
+   "expression": "Table.RowCount(Value.ReplaceType(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "d0328",
+   "expression": "Table.Keys(Value.As(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0329",
+   "expression": "Type.TableKeys(Value.Type(Value.As(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0330",
+   "expression": "Table.RowCount(Value.As(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "d0331",
+   "expression": "Table.Keys(Table.FromRows({{1,\"a\"}},Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0332",
+   "expression": "Type.TableKeys(Value.Type(Table.FromRows({{1,\"a\"}},Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0333",
+   "expression": "Table.RowCount(Table.FromRows({{1,\"a\"}},Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]})))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0334",
+   "expression": "Table.Keys(Table.FromColumns({{1},{\"a\"}},Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0335",
+   "expression": "Type.TableKeys(Value.Type(Table.FromColumns({{1},{\"a\"}},Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0336",
+   "expression": "Table.RowCount(Table.FromColumns({{1},{\"a\"}},Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]})))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0337",
+   "expression": "Table.Keys(Table.FromRecords({[ID=1,Name=\"a\"]},Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0338",
+   "expression": "Type.TableKeys(Value.Type(Table.FromRecords({[ID=1,Name=\"a\"]},Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0339",
+   "expression": "Table.RowCount(Table.FromRecords({[ID=1,Name=\"a\"]},Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]})))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0340",
+   "expression": "Table.Keys(#table(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}),{{1,\"a\"}}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0341",
+   "expression": "Type.TableKeys(Value.Type(#table(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}),{{1,\"a\"}})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0342",
+   "expression": "Table.RowCount(#table(Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}),{{1,\"a\"}}))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0343",
+   "expression": "Table.Keys(Value.ReplaceType(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0344",
+   "expression": "Type.TableKeys(Value.Type(Value.ReplaceType(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0345",
+   "expression": "Table.RowCount(Value.ReplaceType(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]})))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "d0346",
+   "expression": "Table.Keys(Value.As(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]})))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0347",
+   "expression": "Type.TableKeys(Value.Type(Value.As(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}))))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0348",
+   "expression": "Table.RowCount(Value.As(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]})))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "d0349",
+   "expression": "Table.Keys(Table.FromList({1,2},null,{\"ID\"}))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0350",
+   "expression": "Table.Keys(Table.FromList({1,2},Splitter.SplitByNothing(),null,null,ExtraValues.Error))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0351",
+   "expression": "Type.TableKeys(Value.Type(Table.FromList({1},null,Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0352",
+   "expression": "Table.Keys(Table.FromList({{1,\"a\"}},null,Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0353",
+   "expression": "Table.Keys(Table.TransformColumnTypes(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{{\"ID\",Int64.Type}}))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0354",
+   "expression": "Type.TableKeys(Value.Type(Table.TransformColumnTypes(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{{\"ID\",Int64.Type}})))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0355",
+   "expression": "Table.Keys(Table.TransformColumnTypes(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{{\"Name\",type text}}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0356",
+   "expression": "Type.TableKeys(Value.Type(Table.TransformColumnTypes(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{{\"Name\",type text}})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0357",
+   "expression": "Table.Keys(Table.TransformColumnTypes(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{{\"ID\",Int64.Type}}))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0358",
+   "expression": "Table.Keys(Table.TransformColumnTypes(Value.ReplaceType(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)),{{\"ID\",Int64.Type}}))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0359",
+   "expression": "Table.Keys(Table.Buffer(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0360",
+   "expression": "Type.TableKeys(Value.Type(Table.Buffer(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0361",
+   "expression": "Table.Keys(Table.RenameColumns(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{\"ID\",\"Id\"}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Id\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0362",
+   "expression": "Type.TableKeys(Value.Type(Table.RenameColumns(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{\"ID\",\"Id\"})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"Id\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0363",
+   "expression": "Table.Keys(Table.RemoveColumns(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{\"Name\"}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0364",
+   "expression": "Type.TableKeys(Value.Type(Table.RemoveColumns(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{\"Name\"})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0365",
+   "expression": "Table.Keys(Table.SelectRows(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),each true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0366",
+   "expression": "Type.TableKeys(Value.Type(Table.SelectRows(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),each true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0367",
+   "expression": "Table.Keys(Table.Sort(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),\"ID\"))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0368",
+   "expression": "Type.TableKeys(Value.Type(Table.Sort(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),\"ID\")))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0369",
+   "expression": "Table.Keys(Table.FirstN(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),1))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0370",
+   "expression": "Type.TableKeys(Value.Type(Table.FirstN(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),1)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0371",
+   "expression": "Table.Keys(Table.Skip(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),0))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0372",
+   "expression": "Type.TableKeys(Value.Type(Table.Skip(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),0)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0373",
+   "expression": "Table.Keys(Table.Distinct(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0374",
+   "expression": "Type.TableKeys(Value.Type(Table.Distinct(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0375",
+   "expression": "Table.Keys(Table.Reverse(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)))",
+   "power_bi_answer": "ERR:Expression.Error: The import Table.Reverse matches no exports. Did you miss a module reference?"
+  },
+  {
+   "id": "d0376",
+   "expression": "Type.TableKeys(Value.Type(Table.Reverse(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true))))",
+   "power_bi_answer": "ERR:Expression.Error: The import Table.Reverse matches no exports. Did you miss a module reference?"
+  },
+  {
+   "id": "d0377",
+   "expression": "Table.Keys(Table.ReorderColumns(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{\"Name\",\"ID\"}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0378",
+   "expression": "Type.TableKeys(Value.Type(Table.ReorderColumns(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{\"Name\",\"ID\"})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0379",
+   "expression": "Table.Keys(Table.AddColumn(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),\"z\",each 1))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0380",
+   "expression": "Type.TableKeys(Value.Type(Table.AddColumn(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),\"z\",each 1)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0381",
+   "expression": "Table.Keys(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0382",
+   "expression": "Type.TableKeys(Value.Type(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0383",
+   "expression": "Table.Keys(Table.TransformColumns(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{\"Name\",Text.Upper}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0384",
+   "expression": "Type.TableKeys(Value.Type(Table.TransformColumns(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{\"Name\",Text.Upper})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0385",
+   "expression": "Table.Keys(Table.ReplaceValue(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),\"a\",\"c\",Replacer.ReplaceValue,{\"Name\"}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0386",
+   "expression": "Type.TableKeys(Value.Type(Table.ReplaceValue(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),\"a\",\"c\",Replacer.ReplaceValue,{\"Name\"})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0387",
+   "expression": "Table.Keys(Table.Combine({Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)}))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0388",
+   "expression": "Type.TableKeys(Value.Type(Table.Combine({Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)})))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0389",
+   "expression": "Table.Keys(Table.SelectColumns(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{\"ID\"}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0390",
+   "expression": "Type.TableKeys(Value.Type(Table.SelectColumns(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{\"ID\"})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0391",
+   "expression": "Table.Keys(Table.Range(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),0,1))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0392",
+   "expression": "Type.TableKeys(Value.Type(Table.Range(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),0,1)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0393",
+   "expression": "Table.Keys(Table.Transpose(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0394",
+   "expression": "Type.TableKeys(Value.Type(Table.Transpose(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true))))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0395",
+   "expression": "Table.Keys(Table.Skip(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),1))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0396",
+   "expression": "Type.TableKeys(Value.Type(Table.Skip(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),1)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0397",
+   "expression": "Type.TableRow(Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "V:type"
+  },
+  {
+   "id": "d0398",
+   "expression": "Type.TableKeys(Type.TableRow(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0399",
+   "expression": "Type.TableKeys(Type.NonNullable(Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0400",
+   "expression": "Type.TableKeys(Type.NonNullable(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0401",
+   "expression": "Type.IsNullable(Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0402",
+   "expression": "Type.IsNullable(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0403",
+   "expression": "Type.TableKeys(Type.ForRecord([ID=[Type=type number,Optional=false]],false))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0404",
+   "expression": "Type.TableKeys(type nullable table [ID=number])",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0405",
+   "expression": "Type.TableKeys(Value.Type(Value.ReplaceType(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),type table [ID=number,Name=text])))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0406",
+   "expression": "Type.TableKeys(Type.ReplaceFacets(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),[]))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0407",
+   "expression": "Type.TableKeys(Type.ReplaceFacets(type table [a=number],Type.Facets(type number)))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0408",
+   "expression": "Type.TableKeys(Value.Type(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert Type to Table type."
+  },
+  {
+   "id": "d0409",
+   "expression": "Type.TableKeys(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true) meta [x=1])",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0410",
+   "expression": "Value.Metadata(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true) meta [x=1])[x]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "d0411",
+   "expression": "Type.TableKeys(Value.ReplaceMetadata(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),[x=1]))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0412",
+   "expression": "Type.TableKeys(Value.RemoveMetadata(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true) meta [x=1]))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0413",
+   "expression": "Type.Is(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0414",
+   "expression": "Type.Is(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),type table)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0415",
+   "expression": "Type.Is(type table [ID=number,Name=text],Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0416",
+   "expression": "Type.Is(Value.Type(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0417",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true) = Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0418",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true) = Type.AddTableKey(type table [ID=number,Name=text],{\"Name\"},false)",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0419",
+   "expression": "Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true) <> Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]})",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0420",
+   "expression": "Value.Equals(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0421",
+   "expression": "Value.Compare(1,2)",
+   "power_bi_answer": "V:number:-1"
+  },
+  {
+   "id": "d0422",
+   "expression": "Type.TableSchema(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)){0}[Name]",
+   "power_bi_answer": "V:text:\"ID\""
+  },
+  {
+   "id": "d0423",
+   "expression": "Type.TableColumn(Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true),\"ID\") = type number",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0424",
+   "expression": "Value.Is(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0425",
+   "expression": "Value.Is(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0426",
+   "expression": "Value.Is(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),Type.ReplaceTableKeys(type table [ID=number,Name=text],{[Columns={\"ID\"},Primary=true]}))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0427",
+   "expression": "Value.Is(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),type table [ID=number,Name=text])",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0428",
+   "expression": "Value.Is(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0429",
+   "expression": "Value.Is(null,Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0430",
+   "expression": "Value.Is(null,Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0431",
+   "expression": "Table.RowCount(Value.As(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "d0432",
+   "expression": "Table.Keys(Value.As(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0433",
+   "expression": "Table.Keys(Value.As(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),type table [ID=number,Name=text]))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0434",
+   "expression": "Table.Keys(Value.As(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),type table [ID=number,Name=text]))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0435",
+   "expression": "Value.As(1,Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type Table."
+  },
+  {
+   "id": "d0436",
+   "expression": "Value.As(null,Type.AddTableKey(type nullable table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type Table."
+  },
+  {
+   "id": "d0437",
+   "expression": "Value.As(null,Type.AddTableKey(type table [ID=number,Name=text],{\"ID\"},true))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type Table."
+  },
+  {
+   "id": "d0438",
+   "expression": "Table.Keys((Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)) as table)",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0439",
+   "expression": "Table.Keys((Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)) as nullable table)",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0440",
+   "expression": "((Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)) is table)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0441",
+   "expression": "Table.Keys(let t = Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true) in t)",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0442",
+   "expression": "Table.Keys(((x as table)=>x)(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0443",
+   "expression": "Table.Keys(((x as table) as table =>x)(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0444",
+   "expression": "Table.Keys(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0445",
+   "expression": "Table.Keys(Table.AddKey(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),{\"Name\"},false))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true],record:[\"Columns\"=list:[text:\"Name\"],\"Primary\"=false]]"
+  },
+  {
+   "id": "d0446",
+   "expression": "Type.TableKeys(Value.Type(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"ID\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0447",
+   "expression": "Type.TableKeys(Value.Type(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}})))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "d0448",
+   "expression": "Table.HasColumns(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true),\"ID\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "d0449",
+   "expression": "Table.Schema(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)){0}[Name]",
+   "power_bi_answer": "V:text:\"ID\""
+  },
+  {
+   "id": "d0450",
+   "expression": "Table.RowCount(Table.Schema(Table.AddKey(#table({\"ID\",\"Name\"},{{1,\"a\"},{2,\"b\"}}),{\"ID\"},true)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "d0451",
+   "expression": "Type.TableKeys(Type.AddTableKey(type nullable table [a=number],{\"a\"},true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "d0452",
+   "expression": "Type.IsNullable(Type.AddTableKey(type nullable table [a=number],{\"a\"},true))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0453",
+   "expression": "Type.IsNullable(Type.ReplaceTableKeys(type nullable table [a=number],{}))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0454",
+   "expression": "Type.IsNullable(Type.AddTableKey(type table [a=number],{\"a\"},true))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0455",
+   "expression": "Type.IsNullable(Type.NonNullable(Type.AddTableKey(type nullable table [a=number],{\"a\"},true)))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "d0456",
+   "expression": "Type.TableKeys(Type.NonNullable(Type.AddTableKey(type nullable table [a=number],{\"a\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  }
+ ]
+}

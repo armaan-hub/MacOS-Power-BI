@@ -315,7 +315,7 @@ def _table_from_records(records: MValue, columns: MValue = V.Null(), missing: MV
     elif isinstance(columns, V.List):
         names = [_text(V.force(item)) for item in columns.items]
     else:
-        raise MError("Expression.Error", "Table.FromRecords: a table type for the columns is not supported yet.")
+        raise MError("Expression.Error", "Table.FromRecords with a table type for the columns is not supported by this engine yet.")
 
     def cell(row: V.Record, name: str):
         if row.has(name):
