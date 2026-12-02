@@ -454,3 +454,13 @@ SF1 (Trace, TraceLevel, InvokeWithErrorContext, WithErrorContext, Variable.Value
 Commits SF1 edaf025, SF1b 030fa83, SF1c 8ff715a, SF3 187b54d, SF3b 9dd0c4e, test list fix 3ee9bf3 (one merge). Fresh-probe results: SF1b 952/1,026 (92.8%; 98.6% on rows SF1 owns); SF1c 317/318 on rows the engine owns (99.7%), 0 regressions against main on 125 wide arity probes; SF3b 1,661/1,679 (98.9%), 0 crashes on 400k fuzz inputs. Evaluator change (evaluator.py `arity_error`): all passed arguments are forced in order, then the arity error carries Detail [Pattern, Arguments], Message.Format/Parameters and ErrorCode 10065/10067; applies to all non-variadic functions including user closures. Known differences (51 rows SF1, a few SF3): list literal items built eagerly, #table error cells, Number.FromText error fields, Value.Metadata of error records, number-literal rounding near double midpoints (old .NET parser; general, not spatial).
 
 Found while measuring: 44 library functions have wrong minimum/maximum argument counts in the engine (fix SIG1 f12e483 awaiting review); MA7b closes the #shared leaks (whole-value uses refuse; f03c770, review needs Power BI open); SF3c (754e716) adds the Power BI upper-case table and four writer rules. SF2 (Type.ReplaceTableKeys) not built.
+
+## 13.25 SIG1 merged; storage cleanup; MA7c, MA7d (TASK 111; gate PASS) (2026-12-02)
+
+SIG1 f12e483 merged (merge commit df8ac8a): 44 library functions now refuse optional parameters and argument counts the engine does not implement; the table comes from Team-Thinker's live audit (TASK 107, `sig_res.json`). Gate: 61,382 tests passed, 575 measures equal to Power BI, 831,798 saved answers DIFF 0. Known gap kept: List.LastN error record.
+
+Team-Thinker TASK 111 (no Power BI needed): REA can settle declared argument counts, name rules and the .NET spatial calls, but only a live Power BI answer settles lazy versus eager forcing, error-record fields and the fresh 250/300-row rounds. Order: MA7c tests, SIG1 merge, `#shared` fix, SF3c live round then merge, SIG1 and MA7b fresh rounds, List.LastN, SF2 last. SF3c and MA7b stay off main until a live round.
+
+MA7c 180cbba (branch ma7-shared-leaks, tests only): kills mutant M4 (argument-index rule); M2 (shadow check removed) gives the same refusal on every probe tried and differs only in the gap count, so it is recorded as equivalent in outcome. MA7d (brief MA7d): `#"#shared"` and a user binding named `#shared` refuse until measured.
+
+Storage: pbi_scratch cut from 217.6 GB to 3.6 GB (359 folders deleted after a scan of 1.05M files against git; 27,377 unique small files archived in /Users/armaan/pbi_archive, 422 MB). gridcraft/target (11 GB, ignored build output) deleted; the project folder is 1.4 GB.
