@@ -546,9 +546,14 @@ class _Writer:
         field = next(iter(name))
         if not (rec.has(field) and isinstance(rec.get(field), V.List)):
             return
+        # SF3d: a MULTIPOINT, MULTILINESTRING or MULTIPOLYGON member must be its own kind (a FULLGLOBE or any other
+        # kind is the generic BADREC, Power BI answers) before any SRID is collected.
+        member_kind = {"MULTIPOINT": "POINT", "MULTILINESTRING": "LINESTRING", "MULTIPOLYGON": "POLYGON"}.get(kind)
         for item in rec.get(field).items:
             item = V.force(item)
             if isinstance(item, V.Record):
+                if member_kind is not None and self.kind(item) != member_kind:
+                    raise self.bad()
                 self.validate_kinds(item, depth + 1, kind == "GEOMETRYCOLLECTION")
 
     def collect_srids(self, rec: V.Record, depth: int, out: list) -> None:
