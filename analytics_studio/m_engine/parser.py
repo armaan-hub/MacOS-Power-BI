@@ -372,7 +372,8 @@ class _Parser:
             self.advance()
             if tok.text in ("#infinity", "#nan"):
                 return A.SpecialLiteral(tok.text[1:])
-            return A.Identifier(str(tok.value), quoted=tok.text.startswith('#"'))
+            return A.Identifier(str(tok.value), quoted=tok.text.startswith('#"'), at=tok.position,
+                                width=len(tok.text))
         if tok.kind == "field":
             self.advance()
             return A.FieldSelector(str(tok.value))
@@ -381,7 +382,8 @@ class _Parser:
             if self.peek().kind != "ident":
                 self.fail("Expected an identifier after '@'")
             tok_at = self.advance()
-            return A.Identifier(str(tok_at.value), inclusive=True, quoted=tok_at.text.startswith('#"'))
+            return A.Identifier(str(tok_at.value), inclusive=True, quoted=tok_at.text.startswith('#"'),
+                                at=tok_at.position, width=len(tok_at.text))
         if self.at_op("("):
             self.advance()
             inner = self.expression()

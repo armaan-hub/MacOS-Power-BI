@@ -50,6 +50,8 @@ class Identifier(Node):
     name: str
     inclusive: bool = False
     quoted: bool = field(default=False, compare=False)  # #"..." (MA7d); equality unchanged, see parser tests
+    at: int = field(default=-1, compare=False)  # start offset of the name in the source text (-1 when unknown)
+    width: int = field(default=0, compare=False)  # length of the name token in the source text
 
 
 @dataclass(frozen=True)

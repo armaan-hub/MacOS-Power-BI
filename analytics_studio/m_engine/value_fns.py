@@ -1502,23 +1502,69 @@ def _expression_identifier(name: MValue) -> MValue:
     return V.Text('#"' + text.replace('"', '""') + '"')
 
 
+def _free_identifiers(node, bound: frozenset, found: list) -> None:
+    """Collect the name references in ``node`` that no let, parameter or environment field binds (measured:
+    Power BI resolves every name before it evaluates, so the first unbound name is the error)."""
+    from dataclasses import fields, is_dataclass
+
+    from . import ast as A  # local import: keeps the parser's node classes out of this module's import list
+
+    if isinstance(node, (list, tuple)):
+        for item in node:
+            _free_identifiers(item, bound, found)
+        return
+    if not is_dataclass(node) or isinstance(node, type):
+        return
+    if isinstance(node, A.Identifier):
+        if not node.name.startswith("#") and node.name != "_" and node.name not in bound:
+            found.append(node)
+        return
+    inner = bound
+    if isinstance(node, A.LetExpr):
+        inner = bound | {binding.name for binding in node.bindings}
+    elif isinstance(node, A.FunctionLiteral):
+        inner = bound | {param.name for param in node.params}
+    elif isinstance(node, A.EachExpr):
+        inner = bound | {"_"}
+    for item in fields(node):
+        _free_identifiers(getattr(node, item.name), inner, found)
+
+
 def _expression_evaluate(source: MValue, env: MValue) -> MValue:
-    from .evaluator import Env, evaluate, root_env  # local import: the evaluator imports this module
+    """Expression.Evaluate: only the environment's fields and the #-intrinsics are in scope (measured: the
+    library names are not). Inside the text, #shared is the environment record (empty when none)."""
+    from .evaluator import Env, evaluate
     from .lexer import MSyntaxError
     from .parser import parse
+    from .stdlib import GLOBALS
 
     text = _text_arg(source)
-    variables: dict = {}
-    if not isinstance(env, V.Null):
-        if not isinstance(env, V.Record):
-            raise _unsupported("environment that is not a record")
-        for name, item in env.fields:
-            variables[name] = item
+    if isinstance(env, V.Null):
+        environment = V.Record(())
+    elif isinstance(env, V.Record):
+        environment = env
+    else:
+        raise _unsupported("environment that is not a record")
+    variables: dict = {name: item for name, item in GLOBALS.items() if name.startswith("#") and name != "#shared"}
+    for name, item in environment.fields:
+        variables[name] = item
+    variables["#shared"] = environment
     try:
         node = parse(text)
     except MSyntaxError:
         raise _unsupported("expression that does not parse")
-    return evaluate(node, Env(variables, root_env()))
+    found: list = []
+    _free_identifiers(node, frozenset(variables), found)
+    if found:
+        name_node = min(found, key=lambda item: item.at)
+        name = name_node.name
+        if name_node.at < 0 or "\n" in text:
+            raise MError("Expression.Error", f"The name '{name}' in this Expression.Evaluate text is not supported "
+                         "by this engine yet (its error position is not measured for multi-line text).")
+        start = name_node.at + 1
+        raise MError("Expression.Error", f"[1,{start}-1,{start + name_node.width}] "
+                     f"The name '{name}' doesn't exist in the current context.")
+    return evaluate(node, Env(variables))
 
 
 def _character_from_number(value: MValue) -> MValue:
