@@ -2694,45 +2694,67 @@ def _list_column_kind(lst: V.List) -> str:
     raise _unsupported("column type of a list that is computed")
 
 
+def _count_mismatch(lists: int, names: int, detail: MValue | None) -> MError:
+    """Power BI's count error for Table.FromColumns. Measured: the message, Message.Format, Message.Parameters (the
+    list count, then the name count), ErrorCode 10281, and Detail = the columns argument for a number or a list of
+    names. The Detail for a table type is not measured (the probe row is unrepresentable), so it stays null."""
+    return MError("Expression.Error",
+                  f"The count of 'columns' ({lists}) doesn't match that of 'columnNames' ({names}).",
+                  detail=detail, fmt="The count of 'columns' (#{0}) doesn't match that of 'columnNames' (#{1}).",
+                  params=(V.Number(float(lists)), V.Number(float(names))), code="10281")
+
+
 def _from_columns(lists: MValue, columns: MValue) -> MValue:
-    for item in _items(lists):
+    typed = isinstance(columns, V.TypeValue)
+    column_items = _items(lists)
+    for item in column_items:
         if not isinstance(item, V.List):
-            raise V.convert_error(item, V.TypeValue("list"))
-    kinds = [_list_column_kind(item) for item in _items(lists)]
-    cols = [_items(item) for item in _items(lists)]
+            # Measured in Power BI for a table type: the names and schema work and only the row count fails. Refused
+            # here; the other forms are not measured.
+            raise _unsupported("column that is not a list for Table.FromColumns")
+    kinds = [_list_column_kind(item) for item in column_items]
+    try:
+        cols = [_items(item) for item in column_items]
+    except MError:
+        # Measured in Power BI for a table type: a cell error is raised only when that cell is read. Refused here,
+        # never stored; the other forms are not measured.
+        raise _unsupported("cell error in a column for Table.FromColumns")
     if not cols:
-        # Empty lists keep the empty table only for null, number 0 or an empty table type; with any other columns
-        # Power BI's answer (a count mismatch or a conversion error) is not measured.
+        # Empty lists keep the empty table only for null, number 0 or an empty table type with no columns.
         if isinstance(columns, V.Null) or (isinstance(columns, V.Number) and columns.value == 0):
             return V.Table((), ())
         if isinstance(columns, V.TypeValue) and columns.name == "table" and columns.fields == () and not columns.keys:
             return V.Table((), ())
+        if isinstance(columns, V.TypeValue) and columns.name == "table" and columns.fields and not columns.keys:
+            raise _count_mismatch(0, len(_literal_columns(columns)), None)
+        if isinstance(columns, V.Number):
+            count = _count(columns)
+            raise _count_mismatch(0, count, columns)
         raise _unsupported("empty lists with columns for Table.FromColumns")
     height = max(len(col) for col in cols)
-    if len(cols[0]) != height:
-        raise _unsupported("first column shorter than a later column")
-    typed_or_counted = isinstance(columns, (V.TypeValue, V.Number))
-    if typed_or_counted and any(len(col) != height for col in cols):
-        raise _unsupported("ragged lists with a table type or a number for Table.FromColumns")
-    if isinstance(columns, V.TypeValue):
-        # A table type is used as given: its names and column types (no check of the lists against them).
+    if not typed and any(len(col) != height for col in cols):
+        raise _unsupported("ragged lists for Table.FromColumns without a table type")
+    if typed:
+        # A table type is used as given: its names and column types (no check of the lists against them). Ragged
+        # lists are measured: the row count is the longest list and shorter lists pad with null.
         if columns.name != "table" or columns.keys:
             raise _unsupported("columns argument of Table.FromColumns")
         spec = _literal_columns(columns)
         names, kinds = [name for name, _kind in spec], [kind for _name, kind in spec]
         if len(names) != len(cols):
-            raise _unsupported("count mismatch between columns and lists")
+            raise _count_mismatch(len(cols), len(names), None)
     elif isinstance(columns, V.Number):
-        names = [f"Column{k}" for k in range(1, _count(columns) + 1)]
-        if len(names) != len(cols):
-            raise _unsupported("count mismatch between columns and lists")
+        count = _count(columns)
+        if count != len(cols):
+            raise _count_mismatch(len(cols), count, columns)
+        names = [f"Column{k}" for k in range(1, count + 1)]
     elif isinstance(columns, V.Null):
         names = [f"Column{k}" for k in range(1, len(cols) + 1)]
     elif isinstance(columns, V.List) and all(isinstance(item, V.Text) for item in _items(columns)):
-        # HEAD's names path, unchanged.
+        # HEAD's names path, with the count error measured for a names list.
         names = _names(columns)
         if len(names) != len(cols):
-            raise _unsupported("column names that differ in number from the columns")
+            raise _count_mismatch(len(cols), len(names), columns)
     else:
         raise _unsupported("columns argument of Table.FromColumns")
     _no_repeat(names)

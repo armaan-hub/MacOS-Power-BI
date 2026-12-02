@@ -1,0 +1,2435 @@
+{
+ "description": "Table.FromColumns and type identity probes (TASK 117 rounds E and H, Power BI's measured answers). Skipped (no answer to check): the 5 rows whose Power BI answer is UNREPRESENTABLE (ids e0326, e0329, e0332, e0344, e0347: the probe tool printed UNREPRESENTABLE for them). Each probe has the Power BI answer as measured; answers are never edited.",
+ "probes": [
+  {
+   "id": "fc-e0000",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0001",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0002",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0003",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0004",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text])) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0005",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=nullable number,b=nullable text]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0006",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=nullable number,b=nullable text]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0007",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=nullable number,b=nullable text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0008",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=nullable number,b=nullable text]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0009",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=nullable number,b=nullable text])) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=nullable number,b=nullable text]))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0010",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=any,b=any]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0011",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=any,b=any]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0012",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=any,b=any]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0013",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=any,b=any]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0014",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=any,b=any])) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=any,b=any]))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0015",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,optional b=text]))",
+   "power_bi_answer": "ERR:Expression.Error: The row type of a table type must be a closed record type with no optional fields."
+  },
+  {
+   "id": "fc-e0016",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,optional b=text]))",
+   "power_bi_answer": "ERR:Expression.Error: The row type of a table type must be a closed record type with no optional fields."
+  },
+  {
+   "id": "fc-e0017",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,optional b=text]))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The row type of a table type must be a closed record type with no optional fields."
+  },
+  {
+   "id": "fc-e0018",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,optional b=text]))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The row type of a table type must be a closed record type with no optional fields."
+  },
+  {
+   "id": "fc-e0019",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,optional b=text])) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,optional b=text]))",
+   "power_bi_answer": "ERR:Expression.Error: The row type of a table type must be a closed record type with no optional fields."
+  },
+  {
+   "id": "fc-e0020",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},Type.AddTableKey(type table [a=number,b=text],{\"a\"},true)))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0021",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},Type.AddTableKey(type table [a=number,b=text],{\"a\"},true)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0022",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},Type.AddTableKey(type table [a=number,b=text],{\"a\"},true)))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0023",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},Type.AddTableKey(type table [a=number,b=text],{\"a\"},true)))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0024",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},Type.AddTableKey(type table [a=number,b=text],{\"a\"},true))) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},Type.AddTableKey(type table [a=number,b=text],{\"a\"},true)))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0025",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},(type table [a=number,b=text]) meta [x=1]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0026",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},(type table [a=number,b=text]) meta [x=1]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0027",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},(type table [a=number,b=text]) meta [x=1]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0028",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},(type table [a=number,b=text]) meta [x=1]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0029",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},(type table [a=number,b=text]) meta [x=1])) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},(type table [a=number,b=text]) meta [x=1]))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0030",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},type nullable table [a=number,b=text]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0031",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},type nullable table [a=number,b=text]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0032",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type nullable table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0033",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type nullable table [a=number,b=text]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0034",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type nullable table [a=number,b=text])) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type nullable table [a=number,b=text]))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0035",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text,c=logical]))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0036",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text,c=logical]))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0037",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text,c=logical]))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0038",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text,c=logical]))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0039",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text,c=logical])) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text,c=logical]))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0040",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number]))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0041",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number]))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0042",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number]))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0043",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number]))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0044",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number])) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number]))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0045",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0046",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0047",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0048",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0049",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text])) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0050",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=Int64.Type,b=text]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0051",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=Int64.Type,b=text]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0052",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=Int64.Type,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Int64.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0053",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=Int64.Type,b=text]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0054",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=Int64.Type,b=text])) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=Int64.Type,b=text]))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0055",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=date,b=datetime]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0056",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=date,b=datetime]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0057",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=date,b=datetime]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Date.Type\",text:\"DateTime.Type\"]"
+  },
+  {
+   "id": "fc-e0058",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=date,b=datetime]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0059",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=date,b=datetime])) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=date,b=datetime]))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0060",
+   "expression": "Table.ColumnNames(Table.FromColumns({},type table [a=number,b=text]))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (0) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0061",
+   "expression": "Table.RowCount(Table.FromColumns({},type table [a=number,b=text]))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (0) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0062",
+   "expression": "Table.Schema(Table.FromColumns({},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (0) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0063",
+   "expression": "Table.Schema(Table.FromColumns({},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (0) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0064",
+   "expression": "Table.ColumnNames(Table.FromColumns({{},{}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0065",
+   "expression": "Table.RowCount(Table.FromColumns({{},{}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "fc-e0066",
+   "expression": "Table.Schema(Table.FromColumns({{},{}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0067",
+   "expression": "Table.Schema(Table.FromColumns({{},{}},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0068",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},type table [a=number,b=text]))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0069",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},type table [a=number,b=text]))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0070",
+   "expression": "Table.Schema(Table.FromColumns({{1}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0071",
+   "expression": "Table.Schema(Table.FromColumns({{1}},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0072",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2,3},{\"x\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0073",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2,3},{\"x\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "fc-e0074",
+   "expression": "Table.Schema(Table.FromColumns({{1,2,3},{\"x\"}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0075",
+   "expression": "Table.Schema(Table.FromColumns({{1,2,3},{\"x\"}},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0076",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1},{\"x\",\"y\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0077",
+   "expression": "Table.RowCount(Table.FromColumns({{1},{\"x\",\"y\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0078",
+   "expression": "Table.Schema(Table.FromColumns({{1},{\"x\",\"y\"}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0079",
+   "expression": "Table.Schema(Table.FromColumns({{1},{\"x\",\"y\"}},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0080",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,error \"e\"},{\"x\",\"y\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0081",
+   "expression": "Table.RowCount(Table.FromColumns({{1,error \"e\"},{\"x\",\"y\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0082",
+   "expression": "Table.Schema(Table.FromColumns({{1,error \"e\"},{\"x\",\"y\"}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0083",
+   "expression": "Table.Schema(Table.FromColumns({{1,error \"e\"},{\"x\",\"y\"}},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0084",
+   "expression": "Table.ColumnNames(Table.FromColumns({error \"l\",{\"x\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "ERR:Expression.Error: l"
+  },
+  {
+   "id": "fc-e0085",
+   "expression": "Table.RowCount(Table.FromColumns({error \"l\",{\"x\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "ERR:Expression.Error: l"
+  },
+  {
+   "id": "fc-e0086",
+   "expression": "Table.Schema(Table.FromColumns({error \"l\",{\"x\"}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: l"
+  },
+  {
+   "id": "fc-e0087",
+   "expression": "Table.Schema(Table.FromColumns({error \"l\",{\"x\"}},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: l"
+  },
+  {
+   "id": "fc-e0088",
+   "expression": "Table.ColumnNames(Table.FromColumns({1,{\"x\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0089",
+   "expression": "Table.RowCount(Table.FromColumns({1,{\"x\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type List."
+  },
+  {
+   "id": "fc-e0090",
+   "expression": "Table.Schema(Table.FromColumns({1,{\"x\"}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0091",
+   "expression": "Table.Schema(Table.FromColumns({1,{\"x\"}},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0092",
+   "expression": "Table.ColumnNames(Table.FromColumns({null,{\"x\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0093",
+   "expression": "Table.RowCount(Table.FromColumns({null,{\"x\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+  },
+  {
+   "id": "fc-e0094",
+   "expression": "Table.Schema(Table.FromColumns({null,{\"x\"}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0095",
+   "expression": "Table.Schema(Table.FromColumns({null,{\"x\"}},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0096",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1},{\"x\"},{true}},type table [a=number,b=text]))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (3) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0097",
+   "expression": "Table.RowCount(Table.FromColumns({{1},{\"x\"},{true}},type table [a=number,b=text]))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (3) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0098",
+   "expression": "Table.Schema(Table.FromColumns({{1},{\"x\"},{true}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (3) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0099",
+   "expression": "Table.Schema(Table.FromColumns({{1},{\"x\"},{true}},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (3) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0100",
+   "expression": "Table.ColumnNames(Table.FromColumns({{\"p\",\"q\"},{1,2}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0101",
+   "expression": "Table.RowCount(Table.FromColumns({{\"p\",\"q\"},{1,2}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0102",
+   "expression": "Table.Schema(Table.FromColumns({{\"p\",\"q\"},{1,2}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0103",
+   "expression": "Table.Schema(Table.FromColumns({{\"p\",\"q\"},{1,2}},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0104",
+   "expression": "Table.ColumnNames(Table.FromColumns({{null,null},{null,null}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0105",
+   "expression": "Table.RowCount(Table.FromColumns({{null,null},{null,null}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0106",
+   "expression": "Table.Schema(Table.FromColumns({{null,null},{null,null}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0107",
+   "expression": "Table.Schema(Table.FromColumns({{null,null},{null,null}},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0108",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,\"a\"},{null,2}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0109",
+   "expression": "Table.RowCount(Table.FromColumns({{1,\"a\"},{null,2}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0110",
+   "expression": "Table.Schema(Table.FromColumns({{1,\"a\"},{null,2}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0111",
+   "expression": "Table.Schema(Table.FromColumns({{1,\"a\"},{null,2}},type table [a=number,b=text]))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0112",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},0))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (0)."
+  },
+  {
+   "id": "fc-e0113",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},0))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (0)."
+  },
+  {
+   "id": "fc-e0114",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},0))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (0)."
+  },
+  {
+   "id": "fc-e0115",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},0))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (0)."
+  },
+  {
+   "id": "fc-e0116",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},0)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},0))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (0)."
+  },
+  {
+   "id": "fc-e0117",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},0))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (0)."
+  },
+  {
+   "id": "fc-e0118",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},0))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (0)."
+  },
+  {
+   "id": "fc-e0119",
+   "expression": "Table.Schema(Table.FromColumns({{1}},0))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (0)."
+  },
+  {
+   "id": "fc-e0120",
+   "expression": "Table.ColumnNames(Table.FromColumns({},0))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "fc-e0121",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},1))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0122",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},1))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0123",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},1))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0124",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},1))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0125",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},1)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},1))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0126",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},1))",
+   "power_bi_answer": "V:list:[text:\"Column1\"]"
+  },
+  {
+   "id": "fc-e0127",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},1))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "fc-e0128",
+   "expression": "Table.Schema(Table.FromColumns({{1}},1))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0129",
+   "expression": "Table.ColumnNames(Table.FromColumns({},1))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (0) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0130",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},2))",
+   "power_bi_answer": "V:list:[text:\"Column1\",text:\"Column2\"]"
+  },
+  {
+   "id": "fc-e0131",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},2))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0132",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},2))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0133",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},2))[Name]",
+   "power_bi_answer": "V:list:[text:\"Column1\",text:\"Column2\"]"
+  },
+  {
+   "id": "fc-e0134",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},2)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},2))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0135",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},2))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0136",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},2))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0137",
+   "expression": "Table.Schema(Table.FromColumns({{1}},2))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0138",
+   "expression": "Table.ColumnNames(Table.FromColumns({},2))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (0) doesn't match that of 'columnNames' (2)."
+  },
+  {
+   "id": "fc-e0139",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},3))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0140",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},3))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0141",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},3))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0142",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},3))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0143",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},3)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},3))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0144",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},3))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0145",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},3))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0146",
+   "expression": "Table.Schema(Table.FromColumns({{1}},3))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0147",
+   "expression": "Table.ColumnNames(Table.FromColumns({},3))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (0) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0148",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},5))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (5)."
+  },
+  {
+   "id": "fc-e0149",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},5))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (5)."
+  },
+  {
+   "id": "fc-e0150",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},5))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (5)."
+  },
+  {
+   "id": "fc-e0151",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},5))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (5)."
+  },
+  {
+   "id": "fc-e0152",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},5)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},5))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (5)."
+  },
+  {
+   "id": "fc-e0153",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},5))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (5)."
+  },
+  {
+   "id": "fc-e0154",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},5))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (5)."
+  },
+  {
+   "id": "fc-e0155",
+   "expression": "Table.Schema(Table.FromColumns({{1}},5))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (5)."
+  },
+  {
+   "id": "fc-e0156",
+   "expression": "Table.ColumnNames(Table.FromColumns({},5))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (0) doesn't match that of 'columnNames' (5)."
+  },
+  {
+   "id": "fc-e0157",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},1000))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1000)."
+  },
+  {
+   "id": "fc-e0158",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},1000))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1000)."
+  },
+  {
+   "id": "fc-e0159",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},1000))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1000)."
+  },
+  {
+   "id": "fc-e0160",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},1000))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1000)."
+  },
+  {
+   "id": "fc-e0161",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},1000)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},1000))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1000)."
+  },
+  {
+   "id": "fc-e0162",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},1000))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (1000)."
+  },
+  {
+   "id": "fc-e0163",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},1000))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (1000)."
+  },
+  {
+   "id": "fc-e0164",
+   "expression": "Table.Schema(Table.FromColumns({{1}},1000))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (1000)."
+  },
+  {
+   "id": "fc-e0165",
+   "expression": "Table.ColumnNames(Table.FromColumns({},1000))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (0) doesn't match that of 'columnNames' (1000)."
+  },
+  {
+   "id": "fc-e0166",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},-1))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0167",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},-1))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0168",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},-1))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0169",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},-1))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0170",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},-1)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},-1))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0171",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},-1))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0172",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},-1))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0173",
+   "expression": "Table.Schema(Table.FromColumns({{1}},-1))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0174",
+   "expression": "Table.ColumnNames(Table.FromColumns({},-1))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0175",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},2.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0176",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},2.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0177",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},2.5))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0178",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},2.5))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0179",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},2.5)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},2.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0180",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},2.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0181",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},2.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0182",
+   "expression": "Table.Schema(Table.FromColumns({{1}},2.5))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0183",
+   "expression": "Table.ColumnNames(Table.FromColumns({},2.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0184",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},1.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0185",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},1.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0186",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},1.5))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0187",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},1.5))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0188",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},1.5)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},1.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0189",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},1.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0190",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},1.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0191",
+   "expression": "Table.Schema(Table.FromColumns({{1}},1.5))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0192",
+   "expression": "Table.ColumnNames(Table.FromColumns({},1.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0193",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},0.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0194",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},0.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0195",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},0.5))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0196",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},0.5))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0197",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},0.5)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},0.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0198",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},0.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0199",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},0.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0200",
+   "expression": "Table.Schema(Table.FromColumns({{1}},0.5))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0201",
+   "expression": "Table.ColumnNames(Table.FromColumns({},0.5))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0202",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},100000))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (100000)."
+  },
+  {
+   "id": "fc-e0203",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},100000))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (100000)."
+  },
+  {
+   "id": "fc-e0204",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},100000))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (100000)."
+  },
+  {
+   "id": "fc-e0205",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},100000))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (100000)."
+  },
+  {
+   "id": "fc-e0206",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},100000)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},100000))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (100000)."
+  },
+  {
+   "id": "fc-e0207",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},100000))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (100000)."
+  },
+  {
+   "id": "fc-e0208",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},100000))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (100000)."
+  },
+  {
+   "id": "fc-e0209",
+   "expression": "Table.Schema(Table.FromColumns({{1}},100000))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (1) doesn't match that of 'columnNames' (100000)."
+  },
+  {
+   "id": "fc-e0210",
+   "expression": "Table.ColumnNames(Table.FromColumns({},100000))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (0) doesn't match that of 'columnNames' (100000)."
+  },
+  {
+   "id": "fc-e0211",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},0/0))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0212",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},0/0))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0213",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},0/0))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0214",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},0/0))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0215",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},0/0)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},0/0))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0216",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},0/0))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0217",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},0/0))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0218",
+   "expression": "Table.Schema(Table.FromColumns({{1}},0/0))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0219",
+   "expression": "Table.ColumnNames(Table.FromColumns({},0/0))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0220",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},1/0))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0221",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},1/0))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0222",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},1/0))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0223",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},1/0))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0224",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},1/0)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},1/0))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0225",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},1/0))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0226",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},1/0))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0227",
+   "expression": "Table.Schema(Table.FromColumns({{1}},1/0))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0228",
+   "expression": "Table.ColumnNames(Table.FromColumns({},1/0))",
+   "power_bi_answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+  },
+  {
+   "id": "fc-e0229",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},null))",
+   "power_bi_answer": "V:list:[text:\"Column1\",text:\"Column2\"]"
+  },
+  {
+   "id": "fc-e0230",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},null))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0231",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},null))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0232",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},null))[Name]",
+   "power_bi_answer": "V:list:[text:\"Column1\",text:\"Column2\"]"
+  },
+  {
+   "id": "fc-e0233",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},null)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},null))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0234",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},null))",
+   "power_bi_answer": "V:list:[text:\"Column1\"]"
+  },
+  {
+   "id": "fc-e0235",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},null))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "fc-e0236",
+   "expression": "Table.Schema(Table.FromColumns({{1}},null))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0237",
+   "expression": "Table.ColumnNames(Table.FromColumns({},null))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "fc-e0238",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},true))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0239",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},true))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0240",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},true))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0241",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},true))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0242",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},true)) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},true))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0243",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},true))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0244",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},true))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0245",
+   "expression": "Table.Schema(Table.FromColumns({{1}},true))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0246",
+   "expression": "Table.ColumnNames(Table.FromColumns({},true))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0247",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},\"a\"))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0248",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},\"a\"))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0249",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},\"a\"))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0250",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},\"a\"))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0251",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},\"a\")) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},\"a\"))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0252",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},\"a\"))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0253",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},\"a\"))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0254",
+   "expression": "Table.Schema(Table.FromColumns({{1}},\"a\"))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0255",
+   "expression": "Table.ColumnNames(Table.FromColumns({},\"a\"))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0256",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},[a=1]))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0257",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},[a=1]))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0258",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},[a=1]))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0259",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},[a=1]))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0260",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},[a=1])) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},[a=1]))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0261",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1}},[a=1]))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0262",
+   "expression": "Table.RowCount(Table.FromColumns({{1}},[a=1]))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0263",
+   "expression": "Table.Schema(Table.FromColumns({{1}},[a=1]))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0264",
+   "expression": "Table.ColumnNames(Table.FromColumns({},[a=1]))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0265",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"q\"}))",
+   "power_bi_answer": "V:list:[text:\"p\",text:\"q\"]"
+  },
+  {
+   "id": "fc-e0266",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"q\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0267",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"q\"}))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0268",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"q\"}))[Name]",
+   "power_bi_answer": "V:list:[text:\"p\",text:\"q\"]"
+  },
+  {
+   "id": "fc-e0269",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"q\"})) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"q\"}))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0270",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"p\"}))",
+   "power_bi_answer": "ERR:Expression.Error: The field 'p' already exists in the record."
+  },
+  {
+   "id": "fc-e0271",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"p\"}))",
+   "power_bi_answer": "ERR:Expression.Error: The field 'p' already exists in the record."
+  },
+  {
+   "id": "fc-e0272",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"p\"}))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The field 'p' already exists in the record."
+  },
+  {
+   "id": "fc-e0273",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"p\"}))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The field 'p' already exists in the record."
+  },
+  {
+   "id": "fc-e0274",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"p\"})) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"p\"}))",
+   "power_bi_answer": "ERR:Expression.Error: The field 'p' already exists in the record."
+  },
+  {
+   "id": "fc-e0275",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"\",\"\"}))",
+   "power_bi_answer": "ERR:Expression.Error: The field '' already exists in the record."
+  },
+  {
+   "id": "fc-e0276",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"\",\"\"}))",
+   "power_bi_answer": "ERR:Expression.Error: The field '' already exists in the record."
+  },
+  {
+   "id": "fc-e0277",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"\",\"\"}))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The field '' already exists in the record."
+  },
+  {
+   "id": "fc-e0278",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"\",\"\"}))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The field '' already exists in the record."
+  },
+  {
+   "id": "fc-e0279",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"\",\"\"})) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"\",\"\"}))",
+   "power_bi_answer": "ERR:Expression.Error: The field '' already exists in the record."
+  },
+  {
+   "id": "fc-e0280",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"\"}))",
+   "power_bi_answer": "V:list:[text:\"p\",text:\"\"]"
+  },
+  {
+   "id": "fc-e0281",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0282",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"\"}))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0283",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"\"}))[Name]",
+   "power_bi_answer": "V:list:[text:\"p\",text:\"\"]"
+  },
+  {
+   "id": "fc-e0284",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"\"})) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"\"}))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0285",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",null}))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0286",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",null}))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0287",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",null}))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0288",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",null}))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0289",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",null})) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",null}))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0290",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",1}))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0291",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",1}))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0292",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",1}))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0293",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",1}))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0294",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",1})) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",1}))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0295",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\"}))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0296",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\"}))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0297",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\"}))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0298",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\"}))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0299",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\"})) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\"}))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1)."
+  },
+  {
+   "id": "fc-e0300",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"q\",\"r\"}))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0301",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"q\",\"r\"}))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0302",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"q\",\"r\"}))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0303",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"q\",\"r\"}))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0304",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"q\",\"r\"})) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\",\"q\",\"r\"}))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3)."
+  },
+  {
+   "id": "fc-e0305",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},{}))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (0)."
+  },
+  {
+   "id": "fc-e0306",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},{}))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (0)."
+  },
+  {
+   "id": "fc-e0307",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{}))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (0)."
+  },
+  {
+   "id": "fc-e0308",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{}))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (0)."
+  },
+  {
+   "id": "fc-e0309",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{})) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{}))",
+   "power_bi_answer": "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (0)."
+  },
+  {
+   "id": "fc-e0310",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"a\",\"A\"}))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"A\"]"
+  },
+  {
+   "id": "fc-e0311",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"a\",\"A\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0312",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"a\",\"A\"}))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0313",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"a\",\"A\"}))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"A\"]"
+  },
+  {
+   "id": "fc-e0314",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"a\",\"A\"})) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"a\",\"A\"}))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0315",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},{type text}))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0316",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},{type text}))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0317",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{type text}))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0318",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{type text}))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0319",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{type text})) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{type text}))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0320",
+   "expression": "Table.ColumnNames(Table.FromColumns({{1,2},{\"x\",\"y\"}},{{\"p\"},{\"q\"}}))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0321",
+   "expression": "Table.RowCount(Table.FromColumns({{1,2},{\"x\",\"y\"}},{{\"p\"},{\"q\"}}))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0322",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{{\"p\"},{\"q\"}}))[TypeName]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0323",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},{{\"p\"},{\"q\"}}))[Name]",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0324",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{{\"p\"},{\"q\"}})) = Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},{{\"p\"},{\"q\"}}))",
+   "power_bi_answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+  },
+  {
+   "id": "fc-e0325",
+   "expression": "try Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]) otherwise \"ERR\"",
+   "power_bi_answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+  },
+  {
+   "id": "fc-e0327",
+   "expression": "(try Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0328",
+   "expression": "try Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=any,b=any]) otherwise \"ERR\"",
+   "power_bi_answer": "V:table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+  },
+  {
+   "id": "fc-e0330",
+   "expression": "(try Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=any,b=any]))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0331",
+   "expression": "try Table.FromColumns({{1,2},{\"x\",\"y\"}},2) otherwise \"ERR\"",
+   "power_bi_answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+  },
+  {
+   "id": "fc-e0333",
+   "expression": "(try Table.FromColumns({{1,2},{\"x\",\"y\"}},2))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0334",
+   "expression": "try Table.FromColumns({{1,2},{\"x\",\"y\"}},3) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "fc-e0335",
+   "expression": "let e=(try Table.FromColumns({{1,2},{\"x\",\"y\"}},3))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"The count of 'columns' (2) doesn't match that of 'columnNames' (3).\",\"D\"=number:3,\"MF\"=text:\"The count of 'columns' (#{0}) doesn't match that of 'columnNames' (#{1}).\",\"MP\"=list:[number:2,number:3],\"C\"=text:\"10281\"]"
+  },
+  {
+   "id": "fc-e0336",
+   "expression": "(try Table.FromColumns({{1,2},{\"x\",\"y\"}},3))[HasError]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0337",
+   "expression": "try Table.FromColumns({{1,2},{\"x\",\"y\"}},0) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "fc-e0338",
+   "expression": "let e=(try Table.FromColumns({{1,2},{\"x\",\"y\"}},0))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"The count of 'columns' (2) doesn't match that of 'columnNames' (0).\",\"D\"=number:0,\"MF\"=text:\"The count of 'columns' (#{0}) doesn't match that of 'columnNames' (#{1}).\",\"MP\"=list:[number:2,number:0],\"C\"=text:\"10281\"]"
+  },
+  {
+   "id": "fc-e0339",
+   "expression": "(try Table.FromColumns({{1,2},{\"x\",\"y\"}},0))[HasError]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0340",
+   "expression": "try Table.FromColumns({{1,2},{\"x\",\"y\"}},-1) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "fc-e0341",
+   "expression": "let e=(try Table.FromColumns({{1,2},{\"x\",\"y\"}},-1))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type.\",\"D\"=number:-1,\"MF\"=text:\"The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type.\",\"MP\"=null,\"C\"=text:\"10217\"]"
+  },
+  {
+   "id": "fc-e0342",
+   "expression": "(try Table.FromColumns({{1,2},{\"x\",\"y\"}},-1))[HasError]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0343",
+   "expression": "try Table.FromColumns({{1,2},{\"x\",\"y\"}},null) otherwise \"ERR\"",
+   "power_bi_answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+  },
+  {
+   "id": "fc-e0345",
+   "expression": "(try Table.FromColumns({{1,2},{\"x\",\"y\"}},null))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0346",
+   "expression": "try Table.FromColumns({{1,2},{\"x\",\"y\"}},Type.AddTableKey(type table [a=number,b=text],{\"a\"},true)) otherwise \"ERR\"",
+   "power_bi_answer": "V:table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"]]"
+  },
+  {
+   "id": "fc-e0348",
+   "expression": "(try Table.FromColumns({{1,2},{\"x\",\"y\"}},Type.AddTableKey(type table [a=number,b=text],{\"a\"},true)))[HasError]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0349",
+   "expression": "try Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\"}) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "fc-e0350",
+   "expression": "let e=(try Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\"}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "power_bi_answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"The count of 'columns' (2) doesn't match that of 'columnNames' (1).\",\"D\"=list:[text:\"p\"],\"MF\"=text:\"The count of 'columns' (#{0}) doesn't match that of 'columnNames' (#{1}).\",\"MP\"=list:[number:2,number:1],\"C\"=text:\"10281\"]"
+  },
+  {
+   "id": "fc-e0351",
+   "expression": "(try Table.FromColumns({{1,2},{\"x\",\"y\"}},{\"p\"}))[HasError]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0352",
+   "expression": "Table.Schema(Table.FromColumns({List.Transform({1,2},each _*2),List.Transform({\"a\",\"b\"},each Text.Upper(_))},null))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0353",
+   "expression": "Table.Schema(Table.FromColumns({List.Transform({1,2},each _*2),List.Transform({\"a\",\"b\"},each Text.Upper(_))},{\"p\",\"q\"}))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0354",
+   "expression": "Table.Schema(Table.FromColumns({List.Transform({1,2},each _*2),List.Transform({\"a\",\"b\"},each Text.Upper(_))},2))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0355",
+   "expression": "Table.Schema(Table.FromColumns({List.Transform({1,2},each _*2),List.Transform({\"a\",\"b\"},each Text.Upper(_))},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0356",
+   "expression": "Table.Schema(Table.FromColumns({List.Transform({1,2},each _*2),List.Transform({\"a\",\"b\"},each Text.Upper(_))},type table [a=any,b=any]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0357",
+   "expression": "Table.Schema(Table.FromColumns({List.Buffer({1,2}),List.Buffer({\"x\",\"y\"})},null))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0358",
+   "expression": "Table.Schema(Table.FromColumns({List.Buffer({1,2}),List.Buffer({\"x\",\"y\"})},{\"p\",\"q\"}))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0359",
+   "expression": "Table.Schema(Table.FromColumns({List.Buffer({1,2}),List.Buffer({\"x\",\"y\"})},2))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0360",
+   "expression": "Table.Schema(Table.FromColumns({List.Buffer({1,2}),List.Buffer({\"x\",\"y\"})},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0361",
+   "expression": "Table.Schema(Table.FromColumns({List.Buffer({1,2}),List.Buffer({\"x\",\"y\"})},type table [a=any,b=any]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0362",
+   "expression": "Table.Schema(Table.FromColumns({List.Numbers(1,2),List.Numbers(3,2)},null))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0363",
+   "expression": "Table.Schema(Table.FromColumns({List.Numbers(1,2),List.Numbers(3,2)},{\"p\",\"q\"}))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0364",
+   "expression": "Table.Schema(Table.FromColumns({List.Numbers(1,2),List.Numbers(3,2)},2))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0365",
+   "expression": "Table.Schema(Table.FromColumns({List.Numbers(1,2),List.Numbers(3,2)},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0366",
+   "expression": "Table.Schema(Table.FromColumns({List.Numbers(1,2),List.Numbers(3,2)},type table [a=any,b=any]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0367",
+   "expression": "Table.Schema(Table.FromColumns({{1..3},{4..6}},null))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0368",
+   "expression": "Table.Schema(Table.FromColumns({{1..3},{4..6}},{\"p\",\"q\"}))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0369",
+   "expression": "Table.Schema(Table.FromColumns({{1..3},{4..6}},2))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0370",
+   "expression": "Table.Schema(Table.FromColumns({{1..3},{4..6}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0371",
+   "expression": "Table.Schema(Table.FromColumns({{1..3},{4..6}},type table [a=any,b=any]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0372",
+   "expression": "Table.Schema(Table.FromColumns({{#date(2024,1,1)},{#datetime(2024,1,1,0,0,0)}},null))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0373",
+   "expression": "Table.Schema(Table.FromColumns({{#date(2024,1,1)},{#datetime(2024,1,1,0,0,0)}},{\"p\",\"q\"}))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0374",
+   "expression": "Table.Schema(Table.FromColumns({{#date(2024,1,1)},{#datetime(2024,1,1,0,0,0)}},2))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0375",
+   "expression": "Table.Schema(Table.FromColumns({{#date(2024,1,1)},{#datetime(2024,1,1,0,0,0)}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0376",
+   "expression": "Table.Schema(Table.FromColumns({{#date(2024,1,1)},{#datetime(2024,1,1,0,0,0)}},type table [a=any,b=any]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0377",
+   "expression": "Table.Schema(Table.FromColumns({{1,null},{\"a\",null}},null))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0378",
+   "expression": "Table.Schema(Table.FromColumns({{1,null},{\"a\",null}},{\"p\",\"q\"}))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0379",
+   "expression": "Table.Schema(Table.FromColumns({{1,null},{\"a\",null}},2))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0380",
+   "expression": "Table.Schema(Table.FromColumns({{1,null},{\"a\",null}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0381",
+   "expression": "Table.Schema(Table.FromColumns({{1,null},{\"a\",null}},type table [a=any,b=any]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0382",
+   "expression": "Table.Schema(Table.FromColumns({{[a=1]},{[b=2]}},null))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0383",
+   "expression": "Table.Schema(Table.FromColumns({{[a=1]},{[b=2]}},{\"p\",\"q\"}))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0384",
+   "expression": "Table.Schema(Table.FromColumns({{[a=1]},{[b=2]}},2))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0385",
+   "expression": "Table.Schema(Table.FromColumns({{[a=1]},{[b=2]}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0386",
+   "expression": "Table.Schema(Table.FromColumns({{[a=1]},{[b=2]}},type table [a=any,b=any]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0387",
+   "expression": "Table.Schema(Table.FromColumns({{{1}},{{2}}},null))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0388",
+   "expression": "Table.Schema(Table.FromColumns({{{1}},{{2}}},{\"p\",\"q\"}))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0389",
+   "expression": "Table.Schema(Table.FromColumns({{{1}},{{2}}},2))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0390",
+   "expression": "Table.Schema(Table.FromColumns({{{1}},{{2}}},type table [a=number,b=text]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Number.Type\",text:\"Text.Type\"]"
+  },
+  {
+   "id": "fc-e0391",
+   "expression": "Table.Schema(Table.FromColumns({{{1}},{{2}}},type table [a=any,b=any]))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "fc-e0392",
+   "expression": "Table.Schema(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text])){0}[Kind]",
+   "power_bi_answer": "V:text:\"number\""
+  },
+  {
+   "id": "fc-e0393",
+   "expression": "Value.Is(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]),type table [a=number,b=text])",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0394",
+   "expression": "Value.Is(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=any,b=any]),type table [a=number,b=text])",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0395",
+   "expression": "Value.Is(Table.FromColumns({{1,2},{\"x\",\"y\"}},2),type table [a=number,b=text])",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0396",
+   "expression": "Table.RowCount(Value.As(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]),type table [a=number,b=text]))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0397",
+   "expression": "Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text])) = type table [a=number,b=text]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0398",
+   "expression": "Type.TableKeys(Value.Type(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text])))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "fc-e0399",
+   "expression": "Table.Keys(Table.FromColumns({{1,2},{\"x\",\"y\"}},type table [a=number,b=text]))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "fc-e0400",
+   "expression": "Table.Keys(Table.FromColumns({{1,2},{\"x\",\"y\"}},Type.AddTableKey(type table [a=number,b=text],{\"a\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "fc-e0401",
+   "expression": "Table.Keys(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true)))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "fc-e0402",
+   "expression": "Table.Keys(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true),{\"a\"}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "fc-e0403",
+   "expression": "Table.Keys(Table.RemoveRowsWithErrors(#table({\"a\",\"b\"},{{1,\"x\"}})))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "fc-e0404",
+   "expression": "Table.Keys(Table.RemoveRowsWithErrors(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "fc-e0405",
+   "expression": "Type.TableKeys(Value.Type(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "fc-e0406",
+   "expression": "Type.TableKeys(Value.Type(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true),{\"a\"})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "fc-e0407",
+   "expression": "Type.TableKeys(Value.Type(Table.RemoveRowsWithErrors(#table({\"a\",\"b\"},{{1,\"x\"}}))))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "fc-e0408",
+   "expression": "Type.TableKeys(Value.Type(Table.RemoveRowsWithErrors(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true)))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "fc-e0409",
+   "expression": "Table.RowCount(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true)))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0410",
+   "expression": "Table.RowCount(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true),{\"a\"}))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0411",
+   "expression": "Table.RowCount(Table.RemoveRowsWithErrors(#table({\"a\",\"b\"},{{1,\"x\"}})))",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "fc-e0412",
+   "expression": "Table.RowCount(Table.RemoveRowsWithErrors(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true))))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0413",
+   "expression": "Table.ColumnNames(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true)))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0414",
+   "expression": "Table.ColumnNames(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true),{\"a\"}))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0415",
+   "expression": "Table.ColumnNames(Table.RemoveRowsWithErrors(#table({\"a\",\"b\"},{{1,\"x\"}})))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0416",
+   "expression": "Table.ColumnNames(Table.RemoveRowsWithErrors(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true))))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0417",
+   "expression": "Table.Schema(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true)))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0418",
+   "expression": "Table.Schema(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true),{\"a\"}))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0419",
+   "expression": "Table.Schema(Table.RemoveRowsWithErrors(#table({\"a\",\"b\"},{{1,\"x\"}})))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0420",
+   "expression": "Table.Schema(Table.RemoveRowsWithErrors(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true))))[Name]",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "fc-e0421",
+   "expression": "Table.Keys(Table.SelectRows(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true)),each true))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "fc-e0422",
+   "expression": "Table.RowCount(Table.SelectRows(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true)),each true))",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "fc-e0423",
+   "expression": "Table.Keys(Table.RemoveColumns(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true)),{\"b\"}))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "fc-e0424",
+   "expression": "Table.Keys(Table.RemoveColumns(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true)),{\"a\"}))",
+   "power_bi_answer": "V:list:[]"
+  },
+  {
+   "id": "fc-e0425",
+   "expression": "Table.Keys(Table.Buffer(Table.RemoveRowsWithErrors(Table.AddKey(#table({\"a\",\"b\"},{{1,\"x\"},{2,\"y\"}}),{\"a\"},true))))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "fc-e0426",
+   "expression": "Type.TableKeys(Value.Type(Table.RemoveRowsWithErrors(Table.AddKey(Table.AddColumn(#table({\"a\"},{{1},{2}}),\"z\",each error \"e\"),{\"a\"},true),{\"z\"})))",
+   "power_bi_answer": "V:list:[record:[\"Columns\"=list:[text:\"a\"],\"Primary\"=true]]"
+  },
+  {
+   "id": "fc-e0427",
+   "expression": "Table.RowCount(Table.RemoveRowsWithErrors(Table.AddKey(Table.AddColumn(#table({\"a\"},{{1},{2}}),\"z\",each error \"e\"),{\"a\"},true),{\"z\"}))",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "fc-e0428",
+   "expression": "type number = type number",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0429",
+   "expression": "type nullable number = type nullable number",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0430",
+   "expression": "type nullable number = type number",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0431",
+   "expression": "type {number} = type {number}",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0432",
+   "expression": "let t = type {number} in t = t",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0433",
+   "expression": "let t = type table [a=number] in t = t",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0434",
+   "expression": "let t = type [a=number] in t = t",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0435",
+   "expression": "let t = type table [a=number] in Type.Is(t,t)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0436",
+   "expression": "Type.Is(type table [a=number],type table [a=number])",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0437",
+   "expression": "type table = type table",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0438",
+   "expression": "type list = type list",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0439",
+   "expression": "type record = type record",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0440",
+   "expression": "type any = type any",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0441",
+   "expression": "type function = type function",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0442",
+   "expression": "type [a=number] = type [a=number]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0443",
+   "expression": "type [a=number,...] = type [a=number,...]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0444",
+   "expression": "type [a=number,optional b=text] = type [a=number,optional b=text]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0445",
+   "expression": "(type function (x as number) as number) = (type function (x as number) as number)",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0446",
+   "expression": "let f = type function (x as number) as number in f = f",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0447",
+   "expression": "Int64.Type = type number",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0448",
+   "expression": "Int64.Type = Int64.Type",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0449",
+   "expression": "Int64.Type = Int32.Type",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0450",
+   "expression": "(type number meta [x=1]) = type number",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0451",
+   "expression": "(type text meta [x=1]) = (type text meta [x=2])",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0452",
+   "expression": "Type.NonNullable(type nullable number) = type number",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0453",
+   "expression": "Type.NonNullable(type nullable number) = Type.NonNullable(type nullable number)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0454",
+   "expression": "Type.ListItem(type {number}) = type number",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0455",
+   "expression": "Value.Type(1) = type number",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0456",
+   "expression": "Value.Type(\"a\") = Value.Type(\"b\")",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0457",
+   "expression": "Value.Type(#table({\"a\"},{{1}})) = Value.Type(#table({\"a\"},{{1}}))",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0458",
+   "expression": "let t = #table({\"a\"},{{1}}) in Value.Type(t) = Value.Type(t)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0459",
+   "expression": "Value.Type({1}) = Value.Type({2})",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0460",
+   "expression": "Value.Type([a=1]) = Value.Type([a=1])",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0461",
+   "expression": "let k = Type.AddTableKey(type table [a=number],{\"a\"},true) in k = k",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0462",
+   "expression": "let k = Type.AddTableKey(type table [a=number],{\"a\"},true) in Type.Is(k,k)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0463",
+   "expression": "Type.Is(type number,type number)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0464",
+   "expression": "Type.Is(type nullable number,type number)",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0465",
+   "expression": "Type.Is(type number,type nullable number)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0466",
+   "expression": "Type.Is(type number,type any)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0467",
+   "expression": "Type.Is(type table [a=number],type table)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0468",
+   "expression": "Type.Is(type [a=number],type [a=number])",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0469",
+   "expression": "Type.Is(type {number},type {number})",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0470",
+   "expression": "Type.Is(type {number},type list)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0471",
+   "expression": "Type.Is(Int64.Type,type number)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0472",
+   "expression": "Type.Is(type number,Int64.Type)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0473",
+   "expression": "Type.TableRow(type table [a=number]) = Type.TableRow(type table [a=number])",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-e0474",
+   "expression": "let t = type table [a=number] in Type.TableRow(t) = Type.TableRow(t)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-e0475",
+   "expression": "Type.ForRecord([a=[Type=type number,Optional=false]],false) = Type.ForRecord([a=[Type=type number,Optional=false]],false)",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-h00",
+   "expression": "let r=[a=1] in Value.Type(r)=Value.Type(r)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-h01",
+   "expression": "Value.Type([a=1]) = Value.Type([a=2])",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-h02",
+   "expression": "let r=[a=1] in Type.Is(Value.Type(r),Value.Type(r))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-h03",
+   "expression": "Value.Type([]) = Value.Type([])",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-h04",
+   "expression": "let t=type table [a=number] in Type.TableRow(t) = Type.TableRow(t)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-h05",
+   "expression": "let t=type table [a=number], u=type table [a=number] in Type.TableRow(t) = Type.TableRow(u)",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-h06",
+   "expression": "let t=type table [a=number] in Type.TableRow(t) = type [a=number]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-h07",
+   "expression": "let t=type table [a=number] in Type.Is(Type.TableRow(t),Type.TableRow(t))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-h08",
+   "expression": "let t=#table({\"a\"},{{1}}) in Value.Type(t)=Value.Type(t)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-h09",
+   "expression": "let t=type [a=number] in Type.RecordFields(t) = Type.RecordFields(t)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-h10",
+   "expression": "let f=(x)=>x in Value.Type(f)=Value.Type(f)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-h11",
+   "expression": "Value.Type((x)=>x)=Value.Type((x)=>x)",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "fc-h12",
+   "expression": "Value.Type(1)=Value.Type(2)",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-h13",
+   "expression": "Value.Type(#date(2020,1,1))=Value.Type(#date(2020,1,2))",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "fc-h14",
+   "expression": "Value.Type({1})=Value.Type({\"a\"})",
+   "power_bi_answer": "V:true"
+  }
+ ]
+}
