@@ -1108,78 +1108,101 @@ def _key_table_type(table_type: MValue, what: str) -> V.TypeValue:
     return table_type
 
 
+_PRIMARY_EXISTS = "A primary key already exists on the given table type."
+
+
+def _missing_key_field(name: str, record: V.Record) -> MError:
+    return MError("Expression.Error", f"The field '{name}' of the record wasn't found.", detail=record,
+                  fmt="The field '#{0}' of the record wasn't found.", params=(V.Text(name),), code="10071")
+
+
 def _key_names(t: V.TypeValue, items: tuple) -> tuple:
-    """Column names of one key. Each must be a column of the table type; a non-text item, an empty list and a
-    repeated column are not measured (refused)."""
-    if not items:
-        raise _unsupported("table key with an empty column list")
+    """Column names of one key. Each item must be text (else a conversion error) and a column of the table type.
+    Empty lists, repeated columns and a column used by another key are accepted (measured)."""
     table_names = [field_name for field_name, _type, _optional in t.fields]
     names: list = []
     for item in items:
         forced = V.force(item)
         if not isinstance(forced, V.Text):
-            raise _unsupported("table key with a column that is not text")
+            raise V.convert_error(forced, V.TypeValue("text"))
         if forced.value not in table_names:
             raise MError("Expression.Error", f"The column '{forced.value}' of the table wasn't found.",
-                         detail=V.Text(forced.value), fmt="The column '{0}' of the table wasn't found.",
-                         params=(V.Text(forced.value),))
-        if forced.value in names:
-            raise _unsupported("table key with a repeated column")
+                         detail=V.Text(forced.value), fmt="The column '#{0}' of the table wasn't found.",
+                         params=(V.Text(forced.value),), code="10224")
         names.append(forced.value)
     return tuple(names)
-
-
-def _check_key_set(keys: list) -> None:
-    """Two primary keys give the measured primary-key error. A column in two keys is not measured (refused)."""
-    if sum(1 for _names, primary in keys if primary) > 1:
-        raise MError("Expression.Error", "A primary key already exists on the given table type.",
-                     fmt="A primary key already exists on the given table type.", params=())
-    used: set = set()
-    for names, _primary in keys:
-        for name in names:
-            if name in used:
-                raise _unsupported("table keys sharing a column")
-            used.add(name)
 
 
 def _add_table_key(table_type: MValue, columns: MValue, is_primary: MValue) -> MValue:
     t = _key_table_type(table_type, "Type.AddTableKey")
     if not isinstance(columns, V.List):
-        raise _unsupported("Type.AddTableKey with columns that is not a list")
+        raise V.convert_error(columns, V.TypeValue("list"))
     names = _key_names(t, columns.items)
-    if isinstance(is_primary, V.Null):
-        raise _unsupported("Type.AddTableKey with null isPrimary")
     if not isinstance(is_primary, V.Logical):
         raise V.convert_error(is_primary, V.TypeValue("logical"))
-    if not is_primary.value and any(primary for _n, primary in t.keys):
-        raise _unsupported("Type.AddTableKey of a non-primary key on a type with a primary key")
+    # Detail and ErrorCode of this error are not measured for Type.AddTableKey (only the message is): left null.
+    if is_primary.value and any(primary for _n, primary in t.keys):
+        raise MError("Expression.Error", _PRIMARY_EXISTS, fmt=_PRIMARY_EXISTS)
     new_keys = tuple(t.keys) + ((names, is_primary.value),)
-    _check_key_set(list(new_keys))
-    return _dc_replace(t, keys=new_keys)
+    return _dc_replace(t, keys=new_keys, nullable=False)
 
 
 def _replace_table_keys(table_type: MValue, keys: MValue) -> MValue:
+    """Each key record is converted in order. The second primary key raises the primary-key error (Detail: every
+    key record passed) before later keys are looked up. A second primary key whose own columns are unknown is
+    not measured, so it refuses."""
     t = _key_table_type(table_type, "Type.ReplaceTableKeys")
     if not isinstance(keys, V.List):
-        raise _unsupported("Type.ReplaceTableKeys with keys that is not a list")
+        raise V.convert_error(keys, V.TypeValue("list"))
     new_keys = []
+    seen_primary = False
     for item in keys.items:
         record = V.force(item)
         if not isinstance(record, V.Record):
-            raise _unsupported("Type.ReplaceTableKeys with a key that is not a record")
+            raise V.convert_error(record, V.TypeValue("record"))
         columns_val = record.get("Columns")
+        if columns_val is None:
+            raise _missing_key_field("Columns", record)
         primary_val = record.get("Primary")
-        if columns_val is None or primary_val is None:
-            raise _unsupported("Type.ReplaceTableKeys with a key record without Columns or Primary")
-        columns = V.force(columns_val)
-        primary = V.force(primary_val)
-        if not isinstance(columns, V.List):
-            raise _unsupported("Type.ReplaceTableKeys with Columns that is not a list")
-        if not isinstance(primary, V.Logical):
-            raise _unsupported("Type.ReplaceTableKeys with Primary that is not logical")
-        new_keys.append((_key_names(t, columns.items), primary.value))
-    _check_key_set(new_keys)
-    return _dc_replace(t, keys=tuple(new_keys))
+        if primary_val is None:
+            raise _missing_key_field("Primary", record)
+        # Columns and Primary are each checked; when both fail the order of the two errors is unmeasured: refuse.
+        col_err = None
+        names: tuple = ()
+        try:
+            columns = V.force(columns_val)
+            if isinstance(columns, V.Text):
+                items = (columns,)
+            elif isinstance(columns, V.List):
+                items = columns.items
+            else:
+                raise _unsupported("Type.ReplaceTableKeys with Columns that is not a list or text")
+            names = _key_names(t, items)
+        except MError as exc:
+            col_err = exc
+        prim_err = None
+        primary = None
+        try:
+            primary = V.force(primary_val)
+            if not isinstance(primary, V.Logical):
+                raise V.convert_error(primary, V.TypeValue("logical"))
+        except MError as exc:
+            prim_err = exc
+        if col_err is not None and prim_err is not None:
+            raise _unsupported("Type.ReplaceTableKeys with a key whose Columns and Primary both fail")
+        if col_err is not None:
+            if primary is not None and primary.value and seen_primary:
+                raise _unsupported("Type.ReplaceTableKeys with a second primary key and an unknown column")
+            raise col_err
+        if prim_err is not None:
+            raise prim_err
+        if primary.value and seen_primary:
+            passed = V.List(tuple(V.force(k) for k in keys.items))
+            raise MError("Expression.Error", _PRIMARY_EXISTS, detail=passed, fmt=_PRIMARY_EXISTS, params=None,
+                         code="10195")
+        seen_primary = seen_primary or primary.value
+        new_keys.append((names, primary.value))
+    return _dc_replace(t, keys=tuple(new_keys), nullable=False)
 
 
 def _for_function(signature: MValue, min_count: MValue) -> MValue:
