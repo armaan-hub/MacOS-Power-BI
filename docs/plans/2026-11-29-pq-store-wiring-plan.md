@@ -521,3 +521,9 @@ SF2c 1130c48 (merge 29bc8ee): table-key functions match live Power BI round D (3
 LIVE2b a7fef5e and follow-up 2e77fb5 (merge 7fc994b): Table.FromColumns and record/function type identity match live Power BI rounds E and H (326 of 486 equal, 160 refused, 0 different). Three spatial type rows left the known-different list because their answers now match; the engine still reports a plain record type for spatial records. First gate failed on that stale list (the brief's test filter left out spatial); second gate PASS: 64,765 passed, 831,798 saved answers DIFF 0.
 
 User decision: make real Power BI queries run in the app. Probe of 56 typical steps (written from memory, source step replaced by `#"Sales"`): app 35, M engine 52; the 52 engine results equal live Power BI (TASK 119). File-source lines are refused. TASK 119 order: (0) refuse names the engine cannot see (live wrong-value bug), (1) list-literal gap note (TASK 118), (2) engine fallback for binding-stage translator refusals (Option A), (3) the remaining post-validation cases for declared types.
+
+## 13.36 QREF1, LAZY1a, SF3d merged (gate PASS) (2026-12-03)
+
+QREF1: a script step or M formula that reads a name the engine cannot see (another query, a parameter, a misspelling) is refused. Before, such a name inside try stored the fallback (reproduced: a filter removed every row). LAZY1a: a list-literal item that raises is an engine gap, so try cannot store a fallback (TASK 118: 20 dangerous probe rows; 297 saved answers). SF3d: MULTI* spatial writers check member kinds before SRIDs (432 live answers). First gate failed on three QREF1 tests the brief's filter missed; M briefs now run all M tests or the whole suite. Gate PASS: 65,511 passed, 831,798 saved answers DIFF 0.
+
+Open: Change Type stores values that differ from Power BI (TASK 120; LOC1 running). 7 LAZY1a rows (recursion, List.Generate, List.Transform laziness) differ.
