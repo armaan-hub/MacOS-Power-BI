@@ -1,0 +1,4545 @@
+{
+ "description": "Power BI's saved answers for Table.TransformColumnTypes with a culture argument (locale battery C and D, rows with a culture). Replayed by tests/test_change_type_power_bi.py.",
+ "probes": [
+  {
+   "id": "c0000",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1234.5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1234.5"
+  },
+  {
+   "id": "c0001",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1234.5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:1234.5"
+  },
+  {
+   "id": "c0002",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1234.5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:1234.5"
+  },
+  {
+   "id": "c0003",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1234.5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:12345"
+  },
+  {
+   "id": "c0004",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1234.5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0005",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,234.5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1234.5"
+  },
+  {
+   "id": "c0006",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,234.5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:1234.5"
+  },
+  {
+   "id": "c0007",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,234.5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:1234.5"
+  },
+  {
+   "id": "c0008",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,234.5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0009",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,234.5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0010",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0011",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0012",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0013",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:1234.5"
+  },
+  {
+   "id": "c0014",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0015",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1 234,5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0016",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1 234,5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0017",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1 234,5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0018",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1 234,5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0019",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1 234,5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0020",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1#(00A0)234,5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0021",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1#(00A0)234,5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0022",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1#(00A0)234,5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0023",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1#(00A0)234,5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0024",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1#(00A0)234,5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0025",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1#(202F)234,5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0026",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1#(202F)234,5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0027",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1#(202F)234,5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0028",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1#(202F)234,5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0029",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1#(202F)234,5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:1234.5"
+  },
+  {
+   "id": "c0030",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:125"
+  },
+  {
+   "id": "c0031",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:125"
+  },
+  {
+   "id": "c0032",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:125"
+  },
+  {
+   "id": "c0033",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:12.5"
+  },
+  {
+   "id": "c0034",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:12.5"
+  },
+  {
+   "id": "c0035",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1.5"
+  },
+  {
+   "id": "c0036",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:1.5"
+  },
+  {
+   "id": "c0037",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:1.5"
+  },
+  {
+   "id": "c0038",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:15"
+  },
+  {
+   "id": "c0039",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0040",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\" 12 \"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:12"
+  },
+  {
+   "id": "c0041",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\" 12 \"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:12"
+  },
+  {
+   "id": "c0042",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\" 12 \"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:12"
+  },
+  {
+   "id": "c0043",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\" 12 \"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:12"
+  },
+  {
+   "id": "c0044",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\" 12 \"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:12"
+  },
+  {
+   "id": "c0045",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0046",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0047",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0048",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0049",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0050",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"(5)\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0051",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"(5)\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0052",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"(5)\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0053",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"(5)\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0054",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"(5)\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0055",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0056",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0057",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0058",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0059",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0060",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.50\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1234.5"
+  },
+  {
+   "id": "c0061",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.50\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0062",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.50\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0063",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.50\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0064",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.50\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0065",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,50 #(20AC)\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0066",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,50 #(20AC)\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0067",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,50 #(20AC)\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0068",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,50 #(20AC)\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:1234.5"
+  },
+  {
+   "id": "c0069",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,50 #(20AC)\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0070",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(00A3)5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0071",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(00A3)5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "c0072",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(00A3)5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0073",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(00A3)5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0074",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(00A3)5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0075",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(20B9) 1,23,456\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0076",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(20B9) 1,23,456\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0077",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(20B9) 1,23,456\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:123456"
+  },
+  {
+   "id": "c0078",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(20B9) 1,23,456\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0079",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(20B9) 1,23,456\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0080",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,23,456.7\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:123456.7"
+  },
+  {
+   "id": "c0081",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,23,456.7\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:123456.7"
+  },
+  {
+   "id": "c0082",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,23,456.7\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:123456.7"
+  },
+  {
+   "id": "c0083",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,23,456.7\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0084",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,23,456.7\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0085",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1e3\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1000"
+  },
+  {
+   "id": "c0086",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1e3\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:1000"
+  },
+  {
+   "id": "c0087",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1e3\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:1000"
+  },
+  {
+   "id": "c0088",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1e3\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:1000"
+  },
+  {
+   "id": "c0089",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1e3\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:1000"
+  },
+  {
+   "id": "c0090",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"0x1A\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0091",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"0x1A\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0092",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"0x1A\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0093",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"0x1A\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0094",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"0x1A\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0095",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0096",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0097",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0098",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0099",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0100",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0101",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0102",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0103",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0104",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0105",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"+3\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "c0106",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"+3\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "c0107",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"+3\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "c0108",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"+3\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "c0109",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"+3\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:3"
+  },
+  {
+   "id": "c0110",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.2.3\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0111",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.2.3\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0112",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.2.3\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0113",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.2.3\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:123"
+  },
+  {
+   "id": "c0114",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.2.3\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0115",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,2,3\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:123"
+  },
+  {
+   "id": "c0116",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,2,3\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:123"
+  },
+  {
+   "id": "c0117",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,2,3\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:123"
+  },
+  {
+   "id": "c0118",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,2,3\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0119",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,2,3\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0120",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\".5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0121",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\".5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0122",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\".5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0123",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\".5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0124",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\".5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0125",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\",5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0126",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\",5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0127",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\",5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0128",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\",5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0129",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\",5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0130",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5.\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "c0131",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5.\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "c0132",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5.\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "c0133",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5.\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "c0134",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5.\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0135",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"NaN\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:NaN"
+  },
+  {
+   "id": "c0136",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"NaN\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:NaN"
+  },
+  {
+   "id": "c0137",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"NaN\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:NaN"
+  },
+  {
+   "id": "c0138",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"NaN\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:NaN"
+  },
+  {
+   "id": "c0139",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"NaN\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:NaN"
+  },
+  {
+   "id": "c0140",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Infinity\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0141",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Infinity\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0142",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Infinity\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0143",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Infinity\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0144",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Infinity\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0145",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5-\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0146",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5-\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0147",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5-\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0148",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5-\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0149",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5-\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "c0150",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1'234.5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0151",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1'234.5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0152",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1'234.5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0153",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1'234.5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0154",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1'234.5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0155",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2.5\"}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "c0156",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2.5\"}}), {{\"a\", Int64.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "c0157",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2.5\"}}), {{\"a\", Int64.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "c0158",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2.5\"}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:25"
+  },
+  {
+   "id": "c0159",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2.5\"}}), {{\"a\", Int64.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0160",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2,5\"}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:25"
+  },
+  {
+   "id": "c0161",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2,5\"}}), {{\"a\", Int64.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:25"
+  },
+  {
+   "id": "c0162",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2,5\"}}), {{\"a\", Int64.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:25"
+  },
+  {
+   "id": "c0163",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2,5\"}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "c0164",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2,5\"}}), {{\"a\", Int64.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "c0165",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"3.5\"}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:4"
+  },
+  {
+   "id": "c0166",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"3.5\"}}), {{\"a\", Int64.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:4"
+  },
+  {
+   "id": "c0167",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"3.5\"}}), {{\"a\", Int64.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:4"
+  },
+  {
+   "id": "c0168",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"3.5\"}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:35"
+  },
+  {
+   "id": "c0169",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"3.5\"}}), {{\"a\", Int64.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0170",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-2,5\"}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:-25"
+  },
+  {
+   "id": "c0171",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-2,5\"}}), {{\"a\", Int64.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:-25"
+  },
+  {
+   "id": "c0172",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-2,5\"}}), {{\"a\", Int64.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:-25"
+  },
+  {
+   "id": "c0173",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-2,5\"}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:-2"
+  },
+  {
+   "id": "c0174",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-2,5\"}}), {{\"a\", Int64.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:-2"
+  },
+  {
+   "id": "c0175",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,000\"}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1000"
+  },
+  {
+   "id": "c0176",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,000\"}}), {{\"a\", Int64.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:1000"
+  },
+  {
+   "id": "c0177",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,000\"}}), {{\"a\", Int64.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:1000"
+  },
+  {
+   "id": "c0178",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,000\"}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "c0179",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,000\"}}), {{\"a\", Int64.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "c0180",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.000\"}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "c0181",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.000\"}}), {{\"a\", Int64.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "c0182",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.000\"}}), {{\"a\", Int64.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "c0183",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.000\"}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:1000"
+  },
+  {
+   "id": "c0184",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.000\"}}), {{\"a\", Int64.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0185",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12\"}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:12"
+  },
+  {
+   "id": "c0186",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12\"}}), {{\"a\", Int64.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:12"
+  },
+  {
+   "id": "c0187",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12\"}}), {{\"a\", Int64.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:12"
+  },
+  {
+   "id": "c0188",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12\"}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:12"
+  },
+  {
+   "id": "c0189",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12\"}}), {{\"a\", Int64.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:12"
+  },
+  {
+   "id": "c0190",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1e3\"}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1000"
+  },
+  {
+   "id": "c0191",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1e3\"}}), {{\"a\", Int64.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:1000"
+  },
+  {
+   "id": "c0192",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1e3\"}}), {{\"a\", Int64.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:1000"
+  },
+  {
+   "id": "c0193",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1e3\"}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:1000"
+  },
+  {
+   "id": "c0194",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1e3\"}}), {{\"a\", Int64.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:1000"
+  },
+  {
+   "id": "c0195",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "c0196",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Int64.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "c0197",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Int64.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "c0198",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "c0199",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Int64.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "c0200",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0201",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", Int64.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0202",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", Int64.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0203",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0204",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", Int64.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0205",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0206",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", Int64.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0207",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", Int64.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0208",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0209",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", Int64.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0210",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.567\"}}), {{\"a\", Currency.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1234.567"
+  },
+  {
+   "id": "c0211",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.567\"}}), {{\"a\", Percentage.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1234.567"
+  },
+  {
+   "id": "c0212",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.567\"}}), {{\"a\", Currency.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0213",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.567\"}}), {{\"a\", Percentage.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0214",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.567\"}}), {{\"a\", Currency.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0215",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.567\"}}), {{\"a\", Percentage.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0216",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.567\"}}), {{\"a\", Currency.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0217",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.567\"}}), {{\"a\", Percentage.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0218",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.567\"}}), {{\"a\", Currency.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0219",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$1,234.567\"}}), {{\"a\", Percentage.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0220",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,567\"}}), {{\"a\", Currency.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0221",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,567\"}}), {{\"a\", Percentage.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0222",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,567\"}}), {{\"a\", Currency.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0223",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,567\"}}), {{\"a\", Percentage.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0224",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,567\"}}), {{\"a\", Currency.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0225",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,567\"}}), {{\"a\", Percentage.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0226",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,567\"}}), {{\"a\", Currency.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:1234.567"
+  },
+  {
+   "id": "c0227",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,567\"}}), {{\"a\", Percentage.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:1234.567"
+  },
+  {
+   "id": "c0228",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,567\"}}), {{\"a\", Currency.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0229",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,567\"}}), {{\"a\", Percentage.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0230",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Currency.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0231",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Percentage.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0232",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Currency.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0233",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Percentage.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0234",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Currency.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0235",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Percentage.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0236",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Currency.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0237",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Percentage.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0238",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Currency.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0239",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"50%\"}}), {{\"a\", Percentage.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "c0240",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5%\"}}), {{\"a\", Currency.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1.25"
+  },
+  {
+   "id": "c0241",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5%\"}}), {{\"a\", Percentage.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1.25"
+  },
+  {
+   "id": "c0242",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5%\"}}), {{\"a\", Currency.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:1.25"
+  },
+  {
+   "id": "c0243",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5%\"}}), {{\"a\", Percentage.Type}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:1.25"
+  },
+  {
+   "id": "c0244",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5%\"}}), {{\"a\", Currency.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:1.25"
+  },
+  {
+   "id": "c0245",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5%\"}}), {{\"a\", Percentage.Type}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:1.25"
+  },
+  {
+   "id": "c0246",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5%\"}}), {{\"a\", Currency.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:0.125"
+  },
+  {
+   "id": "c0247",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5%\"}}), {{\"a\", Percentage.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:0.125"
+  },
+  {
+   "id": "c0248",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5%\"}}), {{\"a\", Currency.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:0.125"
+  },
+  {
+   "id": "c0249",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5%\"}}), {{\"a\", Percentage.Type}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:0.125"
+  },
+  {
+   "id": "c0250",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-02"
+  },
+  {
+   "id": "c0251",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0252",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0253",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0254",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0255",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-02"
+  },
+  {
+   "id": "c0256",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0257",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0258",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0259",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0260",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0261",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "c0262",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "c0263",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "c0264",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "c0265",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12/31/2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "c0266",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12/31/2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0267",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12/31/2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0268",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12/31/2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0269",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12/31/2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0270",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0271",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0272",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0273",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0274",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0275",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0276",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "c0277",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "c0278",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "c0279",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "c0280",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.2.2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-02"
+  },
+  {
+   "id": "c0281",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.2.2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0282",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.2.2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0283",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.2.2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0284",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.2.2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0285",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31-12-2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0286",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31-12-2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "c0287",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31-12-2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "c0288",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31-12-2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "c0289",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31-12-2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "c0290",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01-02-2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-02"
+  },
+  {
+   "id": "c0291",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01-02-2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0292",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01-02-2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0293",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01-02-2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0294",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01-02-2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0295",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Jan 5, 2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0296",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Jan 5, 2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0297",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Jan 5, 2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0298",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Jan 5, 2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0299",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Jan 5, 2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0300",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 January 2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0301",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 January 2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0302",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 January 2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0303",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 January 2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0304",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 January 2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0305",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 janvier 2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0306",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 janvier 2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0307",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 janvier 2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0308",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 janvier 2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0309",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 janvier 2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0310",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5. Januar 2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0311",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5. Januar 2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0312",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5. Januar 2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0313",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5. Januar 2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0314",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5. Januar 2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0315",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"05/01/24\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-05-01"
+  },
+  {
+   "id": "c0316",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"05/01/24\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0317",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"05/01/24\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0318",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"05/01/24\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0319",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"05/01/24\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0320",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/30\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2030-01-01"
+  },
+  {
+   "id": "c0321",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/30\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2030-01-01"
+  },
+  {
+   "id": "c0322",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/30\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2030-01-01"
+  },
+  {
+   "id": "c0323",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/30\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2030-01-01"
+  },
+  {
+   "id": "c0324",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/30\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2030-01-01"
+  },
+  {
+   "id": "c0325",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/29\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2029-01-01"
+  },
+  {
+   "id": "c0326",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/29\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2029-01-01"
+  },
+  {
+   "id": "c0327",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/29\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2029-01-01"
+  },
+  {
+   "id": "c0328",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/29\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2029-01-01"
+  },
+  {
+   "id": "c0329",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/29\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2029-01-01"
+  },
+  {
+   "id": "c0330",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/50\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:1950-01-01"
+  },
+  {
+   "id": "c0331",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/50\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:1950-01-01"
+  },
+  {
+   "id": "c0332",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/50\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:1950-01-01"
+  },
+  {
+   "id": "c0333",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/50\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:1950-01-01"
+  },
+  {
+   "id": "c0334",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/50\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:1950-01-01"
+  },
+  {
+   "id": "c0335",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"20240131\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0336",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"20240131\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0337",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"20240131\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0338",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"20240131\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0339",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"20240131\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0340",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0341",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0342",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0343",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0344",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0345",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0346",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0347",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0348",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0349",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0350",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"29/02/2023\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0351",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"29/02/2023\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0352",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"29/02/2023\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0353",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"29/02/2023\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0354",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"29/02/2023\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0355",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024/01/31\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0356",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024/01/31\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0357",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024/01/31\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0358",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024/01/31\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0359",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024/01/31\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "c0360",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5-Jan-24\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0361",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5-Jan-24\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0362",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5-Jan-24\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0363",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5-Jan-24\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0364",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5-Jan-24\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0365",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"January 2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-01"
+  },
+  {
+   "id": "c0366",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"January 2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-01"
+  },
+  {
+   "id": "c0367",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"January 2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-01"
+  },
+  {
+   "id": "c0368",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"January 2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-01"
+  },
+  {
+   "id": "c0369",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"January 2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-01"
+  },
+  {
+   "id": "c0370",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2026-01-02"
+  },
+  {
+   "id": "c0371",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2026-02-01"
+  },
+  {
+   "id": "c0372",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2026-02-01"
+  },
+  {
+   "id": "c0373",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2026-02-01"
+  },
+  {
+   "id": "c0374",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2026-02-01"
+  },
+  {
+   "id": "c0375",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Friday, January 5, 2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0376",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Friday, January 5, 2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0377",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Friday, January 5, 2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0378",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Friday, January 5, 2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0379",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Friday, January 5, 2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0380",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-1-5\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0381",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-1-5\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0382",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-1-5\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0383",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-1-5\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0384",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-1-5\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0385",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\" 01/02/2024 \"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-02"
+  },
+  {
+   "id": "c0386",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\" 01/02/2024 \"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0387",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\" 01/02/2024 \"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0388",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\" 01/02/2024 \"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0389",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\" 01/02/2024 \"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-02-01"
+  },
+  {
+   "id": "c0390",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 13:45\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0391",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 13:45\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0392",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 13:45\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0393",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 13:45\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0394",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 13:45\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "c0395",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 13:45\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-02T13:45:00.0000000"
+  },
+  {
+   "id": "c0396",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 13:45\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T13:45:00.0000000"
+  },
+  {
+   "id": "c0397",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 13:45\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T13:45:00.0000000"
+  },
+  {
+   "id": "c0398",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 13:45\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T13:45:00.0000000"
+  },
+  {
+   "id": "c0399",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 13:45\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T13:45:00.0000000"
+  },
+  {
+   "id": "c0400",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 1:45:30 PM\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-02T13:45:30.0000000"
+  },
+  {
+   "id": "c0401",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 1:45:30 PM\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T13:45:30.0000000"
+  },
+  {
+   "id": "c0402",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 1:45:30 PM\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T13:45:30.0000000"
+  },
+  {
+   "id": "c0403",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 1:45:30 PM\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T13:45:30.0000000"
+  },
+  {
+   "id": "c0404",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 1:45:30 PM\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T13:45:30.0000000"
+  },
+  {
+   "id": "c0405",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:20:30.0000000"
+  },
+  {
+   "id": "c0406",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:20:30.0000000"
+  },
+  {
+   "id": "c0407",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:20:30.0000000"
+  },
+  {
+   "id": "c0408",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:20:30.0000000"
+  },
+  {
+   "id": "c0409",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:20:30.0000000"
+  },
+  {
+   "id": "c0410",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024 10:20\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "c0411",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024 10:20\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:00.0000000"
+  },
+  {
+   "id": "c0412",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024 10:20\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:00.0000000"
+  },
+  {
+   "id": "c0413",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024 10:20\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:00.0000000"
+  },
+  {
+   "id": "c0414",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024 10:20\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:00.0000000"
+  },
+  {
+   "id": "c0415",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024 10:20:30\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "c0416",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024 10:20:30\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:30.0000000"
+  },
+  {
+   "id": "c0417",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024 10:20:30\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:30.0000000"
+  },
+  {
+   "id": "c0418",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024 10:20:30\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:30.0000000"
+  },
+  {
+   "id": "c0419",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024 10:20:30\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:30.0000000"
+  },
+  {
+   "id": "c0420",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-02T00:00:00.0000000"
+  },
+  {
+   "id": "c0421",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T00:00:00.0000000"
+  },
+  {
+   "id": "c0422",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T00:00:00.0000000"
+  },
+  {
+   "id": "c0423",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T00:00:00.0000000"
+  },
+  {
+   "id": "c0424",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T00:00:00.0000000"
+  },
+  {
+   "id": "c0425",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31 10:20:30.123\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:20:30.1230000"
+  },
+  {
+   "id": "c0426",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31 10:20:30.123\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:20:30.1230000"
+  },
+  {
+   "id": "c0427",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31 10:20:30.123\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:20:30.1230000"
+  },
+  {
+   "id": "c0428",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31 10:20:30.123\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:20:30.1230000"
+  },
+  {
+   "id": "c0429",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31 10:20:30.123\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:20:30.1230000"
+  },
+  {
+   "id": "c0430",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13:45\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:datetime:2026-12-02T13:45:00.0000000"
+  },
+  {
+   "id": "c0431",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13:45\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:datetime:2026-12-02T13:45:00.0000000"
+  },
+  {
+   "id": "c0432",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13:45\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:datetime:2026-12-02T13:45:00.0000000"
+  },
+  {
+   "id": "c0433",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13:45\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2026-12-02T13:45:00.0000000"
+  },
+  {
+   "id": "c0434",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13:45\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:datetime:2026-12-02T13:45:00.0000000"
+  },
+  {
+   "id": "c0435",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30Z\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T15:50:30.0000000"
+  },
+  {
+   "id": "c0436",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30Z\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T15:50:30.0000000"
+  },
+  {
+   "id": "c0437",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30Z\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T15:50:30.0000000"
+  },
+  {
+   "id": "c0438",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30Z\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T15:50:30.0000000"
+  },
+  {
+   "id": "c0439",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30Z\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T15:50:30.0000000"
+  },
+  {
+   "id": "c0440",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0441",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0442",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0443",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0444",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0445",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13:45\"}}), {{\"a\", type time}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:time:13:45:00.0000000"
+  },
+  {
+   "id": "c0446",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13:45\"}}), {{\"a\", type time}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:time:13:45:00.0000000"
+  },
+  {
+   "id": "c0447",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13:45\"}}), {{\"a\", type time}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:time:13:45:00.0000000"
+  },
+  {
+   "id": "c0448",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13:45\"}}), {{\"a\", type time}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:time:13:45:00.0000000"
+  },
+  {
+   "id": "c0449",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13:45\"}}), {{\"a\", type time}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:time:13:45:00.0000000"
+  },
+  {
+   "id": "c0450",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1:45 PM\"}}), {{\"a\", type time}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:time:13:45:00.0000000"
+  },
+  {
+   "id": "c0451",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1:45 PM\"}}), {{\"a\", type time}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:time:13:45:00.0000000"
+  },
+  {
+   "id": "c0452",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1:45 PM\"}}), {{\"a\", type time}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:time:13:45:00.0000000"
+  },
+  {
+   "id": "c0453",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1:45 PM\"}}), {{\"a\", type time}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:time:13:45:00.0000000"
+  },
+  {
+   "id": "c0454",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1:45 PM\"}}), {{\"a\", type time}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:time:13:45:00.0000000"
+  },
+  {
+   "id": "c0455",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"25:00\"}}), {{\"a\", type time}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't parse the input provided as a Time value."
+  },
+  {
+   "id": "c0456",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"25:00\"}}), {{\"a\", type time}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't parse the input provided as a Time value."
+  },
+  {
+   "id": "c0457",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"25:00\"}}), {{\"a\", type time}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't parse the input provided as a Time value."
+  },
+  {
+   "id": "c0458",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"25:00\"}}), {{\"a\", type time}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't parse the input provided as a Time value."
+  },
+  {
+   "id": "c0459",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"25:00\"}}), {{\"a\", type time}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't parse the input provided as a Time value."
+  },
+  {
+   "id": "c0460",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13.45\"}}), {{\"a\", type time}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't parse the input provided as a Time value."
+  },
+  {
+   "id": "c0461",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13.45\"}}), {{\"a\", type time}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't parse the input provided as a Time value."
+  },
+  {
+   "id": "c0462",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13.45\"}}), {{\"a\", type time}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't parse the input provided as a Time value."
+  },
+  {
+   "id": "c0463",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13.45\"}}), {{\"a\", type time}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't parse the input provided as a Time value."
+  },
+  {
+   "id": "c0464",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"13.45\"}}), {{\"a\", type time}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't parse the input provided as a Time value."
+  },
+  {
+   "id": "c0465",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"true\"}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "c0466",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"true\"}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "c0467",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"true\"}}), {{\"a\", type logical}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "c0468",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"TRUE\"}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "c0469",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"TRUE\"}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "c0470",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"TRUE\"}}), {{\"a\", type logical}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "c0471",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\" true \"}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "c0472",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\" true \"}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "c0473",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\" true \"}}), {{\"a\", type logical}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "c0474",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"false\"}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "c0475",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"false\"}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "c0476",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"false\"}}), {{\"a\", type logical}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "c0477",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"vrai\"}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0478",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"vrai\"}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0479",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"vrai\"}}), {{\"a\", type logical}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0480",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"faux\"}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0481",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"faux\"}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0482",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"faux\"}}), {{\"a\", type logical}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0483",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"wahr\"}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0484",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"wahr\"}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0485",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"wahr\"}}), {{\"a\", type logical}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0486",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"falsch\"}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0487",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"falsch\"}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0488",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"falsch\"}}), {{\"a\", type logical}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0489",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1\"}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0490",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1\"}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0491",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1\"}}), {{\"a\", type logical}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0492",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"0\"}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0493",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"0\"}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0494",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"0\"}}), {{\"a\", type logical}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0495",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"yes\"}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0496",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"yes\"}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0497",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"yes\"}}), {{\"a\", type logical}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:Expression.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0498",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0499",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0500",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"\"}}), {{\"a\", type logical}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0501",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234.5\""
+  },
+  {
+   "id": "c0502",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234.5\""
+  },
+  {
+   "id": "c0503",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234.5\""
+  },
+  {
+   "id": "c0504",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234,5\""
+  },
+  {
+   "id": "c0505",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234,5\""
+  },
+  {
+   "id": "c0507",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{0.1}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"0.1\""
+  },
+  {
+   "id": "c0508",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{0.1}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:text:\"0.1\""
+  },
+  {
+   "id": "c0509",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{0.1}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:text:\"0.1\""
+  },
+  {
+   "id": "c0510",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{0.1}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"0,1\""
+  },
+  {
+   "id": "c0511",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{0.1}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:text:\"0,1\""
+  },
+  {
+   "id": "c0513",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{-1234567.891}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"-1234567.891\""
+  },
+  {
+   "id": "c0514",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{-1234567.891}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:text:\"-1234567.891\""
+  },
+  {
+   "id": "c0515",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{-1234567.891}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:text:\"-1234567.891\""
+  },
+  {
+   "id": "c0516",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{-1234567.891}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"-1234567,891\""
+  },
+  {
+   "id": "c0517",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{-1234567.891}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:text:\"-1234567,891\""
+  },
+  {
+   "id": "c0519",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{5}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"5\""
+  },
+  {
+   "id": "c0520",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{5}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:text:\"5\""
+  },
+  {
+   "id": "c0521",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{5}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:text:\"5\""
+  },
+  {
+   "id": "c0522",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{5}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"5\""
+  },
+  {
+   "id": "c0523",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{5}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:text:\"5\""
+  },
+  {
+   "id": "c0525",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1000000000000}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"1000000000000\""
+  },
+  {
+   "id": "c0526",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1000000000000}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:text:\"1000000000000\""
+  },
+  {
+   "id": "c0527",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1000000000000}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:text:\"1000000000000\""
+  },
+  {
+   "id": "c0528",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1000000000000}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"1000000000000\""
+  },
+  {
+   "id": "c0529",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1000000000000}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:text:\"1000000000000\""
+  },
+  {
+   "id": "c0531",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1/3}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"0.33333333333333331\""
+  },
+  {
+   "id": "c0532",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1/3}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:text:\"0.33333333333333331\""
+  },
+  {
+   "id": "c0533",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1/3}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:text:\"0.33333333333333331\""
+  },
+  {
+   "id": "c0534",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1/3}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"0,33333333333333331\""
+  },
+  {
+   "id": "c0535",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1/3}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:text:\"0,33333333333333331\""
+  },
+  {
+   "id": "c0537",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#date(2024,1,5)}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"1/5/2024\""
+  },
+  {
+   "id": "c0538",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#date(2024,1,5)}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:text:\"05/01/2024\""
+  },
+  {
+   "id": "c0539",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#date(2024,1,5)}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:text:\"05-01-2024\""
+  },
+  {
+   "id": "c0540",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#date(2024,1,5)}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"05.01.2024\""
+  },
+  {
+   "id": "c0541",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#date(2024,1,5)}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:text:\"05/01/2024\""
+  },
+  {
+   "id": "c0543",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetime(2024,1,5,13,45,30)}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"1/5/2024 1:45:30 PM\""
+  },
+  {
+   "id": "c0544",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetime(2024,1,5,13,45,30)}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:text:\"05/01/2024 13:45:30\""
+  },
+  {
+   "id": "c0545",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetime(2024,1,5,13,45,30)}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:text:\"05-01-2024 13:45:30\""
+  },
+  {
+   "id": "c0546",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetime(2024,1,5,13,45,30)}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"05.01.2024 13:45:30\""
+  },
+  {
+   "id": "c0547",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetime(2024,1,5,13,45,30)}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:text:\"05/01/2024 13:45:30\""
+  },
+  {
+   "id": "c0549",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetime(2024,12,31,0,0,0)}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"12/31/2024 12:00:00 AM\""
+  },
+  {
+   "id": "c0550",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetime(2024,12,31,0,0,0)}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:text:\"31/12/2024 00:00:00\""
+  },
+  {
+   "id": "c0551",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetime(2024,12,31,0,0,0)}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:text:\"31-12-2024 00:00:00\""
+  },
+  {
+   "id": "c0552",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetime(2024,12,31,0,0,0)}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"31.12.2024 00:00:00\""
+  },
+  {
+   "id": "c0553",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetime(2024,12,31,0,0,0)}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:text:\"31/12/2024 00:00:00\""
+  },
+  {
+   "id": "c0555",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#time(13,5,0)}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"1:05 PM\""
+  },
+  {
+   "id": "c0556",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#time(13,5,0)}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:text:\"13:05\""
+  },
+  {
+   "id": "c0557",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#time(13,5,0)}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:text:\"13:05\""
+  },
+  {
+   "id": "c0558",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#time(13,5,0)}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"13:05\""
+  },
+  {
+   "id": "c0559",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#time(13,5,0)}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:text:\"13:05\""
+  },
+  {
+   "id": "c0561",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{true}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"true\""
+  },
+  {
+   "id": "c0562",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{true}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:text:\"true\""
+  },
+  {
+   "id": "c0563",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{true}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:text:\"true\""
+  },
+  {
+   "id": "c0564",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{true}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"true\""
+  },
+  {
+   "id": "c0565",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{true}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:text:\"true\""
+  },
+  {
+   "id": "c0567",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{null}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0568",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{null}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0569",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{null}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0570",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{null}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0571",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{null}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0573",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#duration(1,2,3,4)}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"1.02:03:04\""
+  },
+  {
+   "id": "c0574",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#duration(1,2,3,4)}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:text:\"1.02:03:04\""
+  },
+  {
+   "id": "c0575",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#duration(1,2,3,4)}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:text:\"1.02:03:04\""
+  },
+  {
+   "id": "c0576",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#duration(1,2,3,4)}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"1.02:03:04\""
+  },
+  {
+   "id": "c0577",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#duration(1,2,3,4)}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:text:\"1.02:03:04\""
+  },
+  {
+   "id": "c0579",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetimezone(2024,1,5,13,45,30,4,0)}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"1/5/2024 1:45:30 PM +04:00\""
+  },
+  {
+   "id": "c0580",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetimezone(2024,1,5,13,45,30,4,0)}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:text:\"05/01/2024 13:45:30 +04:00\""
+  },
+  {
+   "id": "c0581",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetimezone(2024,1,5,13,45,30,4,0)}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:text:\"05-01-2024 13:45:30 +04:00\""
+  },
+  {
+   "id": "c0582",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetimezone(2024,1,5,13,45,30,4,0)}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"05.01.2024 13:45:30 +04:00\""
+  },
+  {
+   "id": "c0583",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetimezone(2024,1,5,13,45,30,4,0)}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:text:\"05/01/2024 13:45:30 +04:00\""
+  },
+  {
+   "id": "c0585",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type text}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"abc\""
+  },
+  {
+   "id": "c0586",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type text}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:text:\"abc\""
+  },
+  {
+   "id": "c0587",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type text}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:text:\"abc\""
+  },
+  {
+   "id": "c0588",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type text}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"abc\""
+  },
+  {
+   "id": "c0589",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"abc\"}}), {{\"a\", type text}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:text:\"abc\""
+  },
+  {
+   "id": "c0591",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{45296}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0592",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{45296}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0593",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{45296.5}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-05T12:00:00.0000000"
+  },
+  {
+   "id": "c0594",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{45296.5}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-05T12:00:00.0000000"
+  },
+  {
+   "id": "c0595",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#date(2024,1,5)}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:45296"
+  },
+  {
+   "id": "c0596",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#date(2024,1,5)}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:45296"
+  },
+  {
+   "id": "c0597",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetime(2024,1,5,12,0,0)}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:45296.5"
+  },
+  {
+   "id": "c0598",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetime(2024,1,5,12,0,0)}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:45296.5"
+  },
+  {
+   "id": "c0599",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetime(2024,1,5,13,45,30)}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0600",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#datetime(2024,1,5,13,45,30)}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-05"
+  },
+  {
+   "id": "c0601",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#date(2024,1,5)}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-05T00:00:00.0000000"
+  },
+  {
+   "id": "c0602",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#date(2024,1,5)}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-05T00:00:00.0000000"
+  },
+  {
+   "id": "c0603",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{true}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "c0604",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{true}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "c0605",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{0}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "c0606",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{0}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:false"
+  },
+  {
+   "id": "c0607",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{2}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "c0608",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{2}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:true"
+  },
+  {
+   "id": "c0609",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{2.5}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "c0610",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{2.5}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:2"
+  },
+  {
+   "id": "c0611",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{3.5}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:4"
+  },
+  {
+   "id": "c0612",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{3.5}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:4"
+  },
+  {
+   "id": "c0613",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{-2.5}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:-2"
+  },
+  {
+   "id": "c0614",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{-2.5}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:-2"
+  },
+  {
+   "id": "c0615",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{null}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0616",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{null}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:null"
+  },
+  {
+   "id": "c0617",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#date(2024,1,5)}}), {{\"a\", type logical}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0618",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#date(2024,1,5)}}), {{\"a\", type logical}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Logical."
+  },
+  {
+   "id": "c0619",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#date(2024,1,5)}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:45296"
+  },
+  {
+   "id": "c0620",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{#date(2024,1,5)}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:45296"
+  },
+  {
+   "id": "c0621",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{true}}), {{\"a\", Int64.Type}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "c0622",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{true}}), {{\"a\", Int64.Type}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:1"
+  },
+  {
+   "id": "c0623",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type any}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:1234.5"
+  },
+  {
+   "id": "c0624",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type any}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:1234.5"
+  },
+  {
+   "id": "c0625",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5\"}}), {{\"a\", type any}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:text:\"12,5\""
+  },
+  {
+   "id": "c0626",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12,5\"}}), {{\"a\", type any}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:text:\"12,5\""
+  },
+  {
+   "id": "c0627",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"xx-XX\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0629",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"xx-XX\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234.5\""
+  },
+  {
+   "id": "c0630",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"en-ZZ\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0632",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"en-ZZ\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234.5\""
+  },
+  {
+   "id": "c0633",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"zz\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0635",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"zz\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234.5\""
+  },
+  {
+   "id": "c0636",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0638",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234.5\""
+  },
+  {
+   "id": "c0639",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"EN-us\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0641",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"EN-us\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234.5\""
+  },
+  {
+   "id": "c0642",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"en\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0644",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"en\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234.5\""
+  },
+  {
+   "id": "c0645",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"de\"){0}[a]",
+   "power_bi_answer": "V:number:1234.5"
+  },
+  {
+   "id": "c0647",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"de\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234,5\""
+  },
+  {
+   "id": "c0648",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"en_US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0650",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"en_US\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234.5\""
+  },
+  {
+   "id": "c0651",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"de-DE \"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: The specified culture is not supported."
+  },
+  {
+   "id": "c0653",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"de-DE \"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: The specified culture is not supported."
+  },
+  {
+   "id": "c0654",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"not a culture\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: The specified culture is not supported."
+  },
+  {
+   "id": "c0656",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"not a culture\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: The specified culture is not supported."
+  },
+  {
+   "id": "c0666",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"fr-CH\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0668",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"fr-CH\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234,5\""
+  },
+  {
+   "id": "c0669",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"de-CH\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0671",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"de-CH\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234.5\""
+  },
+  {
+   "id": "c0672",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"ar-AE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0674",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"ar-AE\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234.5\""
+  },
+  {
+   "id": "c0675",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"en-AE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0677",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"en-AE\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234.5\""
+  },
+  {
+   "id": "c0678",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.234,5\"}}), {{\"a\", type number}}, \"ja-JP\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "c0680",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{1234.5}}), {{\"a\", type text}}, \"ja-JP\"){0}[a]",
+   "power_bi_answer": "V:text:\"1234.5\""
+  },
+  {
+   "id": "c0685",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,5\"}}), {{\"a\", type nullable number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:1.5"
+  },
+  {
+   "id": "d0000",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"- 5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0001",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"- 5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0002",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"- 5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0003",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"- 5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0004",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"- 5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0005",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 %\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:0.05"
+  },
+  {
+   "id": "d0006",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 %\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:0.05"
+  },
+  {
+   "id": "d0007",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 %\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:0.05"
+  },
+  {
+   "id": "d0008",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 %\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:0.05"
+  },
+  {
+   "id": "d0009",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 %\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:0.05"
+  },
+  {
+   "id": "d0010",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"%50\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "d0011",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"%50\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "d0012",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"%50\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "d0013",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"%50\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "d0014",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"%50\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:0.5"
+  },
+  {
+   "id": "d0015",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$ 5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0016",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$ 5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0017",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$ 5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0018",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$ 5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0019",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$ 5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0020",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-$5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "d0021",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-$5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0022",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-$5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0023",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-$5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0024",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-$5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0025",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"($5)\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "d0026",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"($5)\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0027",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"($5)\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0028",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"($5)\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0029",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"($5)\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0030",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$-5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:-5"
+  },
+  {
+   "id": "d0031",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$-5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0032",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$-5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0033",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$-5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0034",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"$-5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0035",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(20AC)5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0036",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(20AC)5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0037",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(20AC)5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0038",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(20AC)5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0039",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(20AC)5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0040",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5#(20AC)\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0041",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5#(20AC)\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0042",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5#(20AC)\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0043",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5#(20AC)\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0044",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5#(20AC)\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0045",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 #(20AC)\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0046",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 #(20AC)\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0047",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 #(20AC)\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0048",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 #(20AC)\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0049",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5 #(20AC)\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0050",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-1.234,5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0051",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-1.234,5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0052",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-1.234,5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0053",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-1.234,5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:-1234.5"
+  },
+  {
+   "id": "d0054",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-1.234,5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0055",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-1#(202F)234,5 #(20AC)\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0056",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-1#(202F)234,5 #(20AC)\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0057",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-1#(202F)234,5 #(20AC)\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0058",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-1#(202F)234,5 #(20AC)\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0059",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-1#(202F)234,5 #(20AC)\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:-1234.5"
+  },
+  {
+   "id": "d0060",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"CHF 5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0061",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"CHF 5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0062",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"CHF 5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0063",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"CHF 5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0064",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"CHF 5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0065",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(00A3)1,234\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0066",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(00A3)1,234\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:1234"
+  },
+  {
+   "id": "d0067",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(00A3)1,234\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0068",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(00A3)1,234\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0069",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(00A3)1,234\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0070",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,234%\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:12.34"
+  },
+  {
+   "id": "d0071",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,234%\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:12.34"
+  },
+  {
+   "id": "d0072",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,234%\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:12.34"
+  },
+  {
+   "id": "d0073",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,234%\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:0.01234"
+  },
+  {
+   "id": "d0074",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1,234%\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:0.01234"
+  },
+  {
+   "id": "d0075",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"--5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0076",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"--5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0077",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"--5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0078",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"--5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0079",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"--5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0080",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(0009)5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0081",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(0009)5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0082",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(0009)5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0083",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(0009)5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0084",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(0009)5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0085",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5#(00A0)\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0086",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5#(00A0)\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0087",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5#(00A0)\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0088",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5#(00A0)\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0089",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5#(00A0)\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:5"
+  },
+  {
+   "id": "d0090",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(2212)5\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0091",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(2212)5\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0092",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(2212)5\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0093",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(2212)5\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0094",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"#(2212)5\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0095",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-0\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "d0096",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-0\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "d0097",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-0\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "d0098",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-0\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "d0099",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"-0\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "d0100",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1 000\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0101",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1 000\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0102",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1 000\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0103",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1 000\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0104",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1 000\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0105",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1_000\"}}), {{\"a\", type number}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0106",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1_000\"}}), {{\"a\", type number}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0107",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1_000\"}}), {{\"a\", type number}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0108",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1_000\"}}), {{\"a\", type number}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0109",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1_000\"}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+  },
+  {
+   "id": "d0110",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 d#(00E9)cembre 2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0111",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 d#(00E9)cembre 2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0112",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 d#(00E9)cembre 2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0113",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 d#(00E9)cembre 2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0114",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 d#(00E9)cembre 2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0115",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 Dezember 2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0116",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 Dezember 2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0117",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 Dezember 2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0118",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 Dezember 2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0119",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 Dezember 2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0120",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 Dec 2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0121",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 Dec 2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0122",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 Dec 2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0123",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 Dec 2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0124",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 Dec 2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0125",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Dec 31 2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0126",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Dec 31 2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0127",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Dec 31 2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0128",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Dec 31 2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0129",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Dec 31 2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0130",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 December 2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0131",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 December 2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0132",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 December 2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0133",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 December 2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0134",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 December 2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0135",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.Dez.2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0136",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.Dez.2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0137",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.Dez.2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0138",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.Dez.2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-12-31"
+  },
+  {
+   "id": "d0139",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.Dez.2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0140",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024.01.31\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "d0141",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024.01.31\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "d0142",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024.01.31\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "d0143",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024.01.31\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "d0144",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024.01.31\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "d0145",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 01 2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0146",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 01 2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "d0147",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 01 2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "d0148",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 01 2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "d0149",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31 01 2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "d0150",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.31.2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-31"
+  },
+  {
+   "id": "d0151",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.31.2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0152",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.31.2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0153",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.31.2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0154",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1.31.2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0155",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-13-01\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0156",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-13-01\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0157",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-13-01\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0158",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-13-01\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0159",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-13-01\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0160",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"00/01/2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0161",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"00/01/2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0162",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"00/01/2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0163",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"00/01/2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0164",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"00/01/2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0165",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/00/2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0166",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/00/2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0167",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/00/2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0168",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/00/2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0169",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/00/2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0170",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/0001\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:0001-01-01"
+  },
+  {
+   "id": "d0171",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/0001\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:0001-01-01"
+  },
+  {
+   "id": "d0172",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/0001\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:0001-01-01"
+  },
+  {
+   "id": "d0173",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/0001\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:0001-01-01"
+  },
+  {
+   "id": "d0174",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/0001\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:0001-01-01"
+  },
+  {
+   "id": "d0175",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/9999\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0176",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/9999\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:9999-12-31"
+  },
+  {
+   "id": "d0177",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/9999\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:9999-12-31"
+  },
+  {
+   "id": "d0178",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/9999\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:9999-12-31"
+  },
+  {
+   "id": "d0179",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/9999\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:9999-12-31"
+  },
+  {
+   "id": "d0180",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/99\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:1999-01-01"
+  },
+  {
+   "id": "d0181",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/99\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:1999-01-01"
+  },
+  {
+   "id": "d0182",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/99\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:1999-01-01"
+  },
+  {
+   "id": "d0183",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/99\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:1999-01-01"
+  },
+  {
+   "id": "d0184",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/99\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:1999-01-01"
+  },
+  {
+   "id": "d0185",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/00\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2000-01-01"
+  },
+  {
+   "id": "d0186",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/00\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2000-01-01"
+  },
+  {
+   "id": "d0187",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/00\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2000-01-01"
+  },
+  {
+   "id": "d0188",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/00\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2000-01-01"
+  },
+  {
+   "id": "d0189",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/1/00\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2000-01-01"
+  },
+  {
+   "id": "d0190",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12-Mar\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2026-03-12"
+  },
+  {
+   "id": "d0191",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12-Mar\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2026-03-12"
+  },
+  {
+   "id": "d0192",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12-Mar\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2026-03-12"
+  },
+  {
+   "id": "d0193",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12-Mar\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2026-03-12"
+  },
+  {
+   "id": "d0194",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"12-Mar\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2026-03-12"
+  },
+  {
+   "id": "d0195",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Mar-12\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2026-03-12"
+  },
+  {
+   "id": "d0196",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Mar-12\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2012-03-01"
+  },
+  {
+   "id": "d0197",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Mar-12\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2012-03-01"
+  },
+  {
+   "id": "d0198",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Mar-12\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2012-03-01"
+  },
+  {
+   "id": "d0199",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"Mar-12\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2012-03-01"
+  },
+  {
+   "id": "d0200",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-01"
+  },
+  {
+   "id": "d0201",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-01"
+  },
+  {
+   "id": "d0202",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-01"
+  },
+  {
+   "id": "d0203",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-01"
+  },
+  {
+   "id": "d0204",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2024-01-01"
+  },
+  {
+   "id": "d0205",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"45296\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0206",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"45296\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0207",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"45296\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0208",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"45296\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0209",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"45296\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0210",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5/6\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:date:2026-05-06"
+  },
+  {
+   "id": "d0211",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5/6\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:date:2026-06-05"
+  },
+  {
+   "id": "d0212",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5/6\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:date:2026-06-05"
+  },
+  {
+   "id": "d0213",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5/6\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:date:2026-06-05"
+  },
+  {
+   "id": "d0214",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"5/6\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:date:2026-06-05"
+  },
+  {
+   "id": "d0215",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 00:00:00\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0216",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 00:00:00\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0217",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 00:00:00\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0218",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 00:00:00\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0219",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"01/02/2024 00:00:00\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0220",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T00:00:00\"}}), {{\"a\", type date}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0221",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T00:00:00\"}}), {{\"a\", type date}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0222",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T00:00:00\"}}), {{\"a\", type date}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0223",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T00:00:00\"}}), {{\"a\", type date}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0224",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T00:00:00\"}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value."
+  },
+  {
+   "id": "d0225",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30+05:30\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0226",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30+05:30\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0227",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30+05:30\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0228",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30+05:30\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0229",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10:20:30+05:30\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0230",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 24:00\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0231",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 24:00\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0232",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 24:00\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0233",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 24:00\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0234",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 24:00\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0235",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 13:45 PM\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-02T13:45:00.0000000"
+  },
+  {
+   "id": "d0236",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 13:45 PM\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T13:45:00.0000000"
+  },
+  {
+   "id": "d0237",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 13:45 PM\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T13:45:00.0000000"
+  },
+  {
+   "id": "d0238",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 13:45 PM\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T13:45:00.0000000"
+  },
+  {
+   "id": "d0239",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 13:45 PM\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T13:45:00.0000000"
+  },
+  {
+   "id": "d0240",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024 10:20 AM\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0241",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024 10:20 AM\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:00.0000000"
+  },
+  {
+   "id": "d0242",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024 10:20 AM\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:00.0000000"
+  },
+  {
+   "id": "d0243",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024 10:20 AM\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:00.0000000"
+  },
+  {
+   "id": "d0244",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31/12/2024 10:20 AM\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:00.0000000"
+  },
+  {
+   "id": "d0245",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:00:00.0000000"
+  },
+  {
+   "id": "d0246",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:00:00.0000000"
+  },
+  {
+   "id": "d0247",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:00:00.0000000"
+  },
+  {
+   "id": "d0248",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:00:00.0000000"
+  },
+  {
+   "id": "d0249",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31T10\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-31T10:00:00.0000000"
+  },
+  {
+   "id": "d0250",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024, 10:20\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0251",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024, 10:20\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:00.0000000"
+  },
+  {
+   "id": "d0252",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024, 10:20\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:00.0000000"
+  },
+  {
+   "id": "d0253",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024, 10:20\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:00.0000000"
+  },
+  {
+   "id": "d0254",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"31.12.2024, 10:20\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-12-31T10:20:00.0000000"
+  },
+  {
+   "id": "d0255",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31 24:00:00\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0256",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31 24:00:00\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0257",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31 24:00:00\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0258",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31 24:00:00\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0259",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"2024-01-31 24:00:00\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "ERR:DataFormat.Error: We couldn't parse the input provided as a DateTime value."
+  },
+  {
+   "id": "d0260",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 10:20:30.5\"}}), {{\"a\", type datetime}}, \"en-US\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-01-02T10:20:30.5000000"
+  },
+  {
+   "id": "d0261",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 10:20:30.5\"}}), {{\"a\", type datetime}}, \"en-GB\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T10:20:30.5000000"
+  },
+  {
+   "id": "d0262",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 10:20:30.5\"}}), {{\"a\", type datetime}}, \"en-IN\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T10:20:30.5000000"
+  },
+  {
+   "id": "d0263",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 10:20:30.5\"}}), {{\"a\", type datetime}}, \"de-DE\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T10:20:30.5000000"
+  },
+  {
+   "id": "d0264",
+   "expression": "Table.TransformColumnTypes(#table({\"a\"},{{\"1/2/2024 10:20:30.5\"}}), {{\"a\", type datetime}}, \"fr-FR\"){0}[a]",
+   "power_bi_answer": "V:datetime:2024-02-01T10:20:30.5000000"
+  }
+ ]
+}

@@ -37,6 +37,13 @@ def _assert_hand_rows(dataset: dict, item: dict, expected: list[list[str | None]
     assert code == 0
 
 
+def _assert_locale_rows(dataset: dict, item: dict, expected: list[list[str | None]]) -> None:
+    """LOC1a: the engine returns `expected` (measured Power BI rules); the tool refuses the step by name."""
+    assert _engine_rows(dataset, item) == expected
+    row = _by_id(_run_items(dataset, [item]), item["id"])
+    assert row["status"] == "refused" and "not mirrored" in (row["refusal_reason"] or ""), row
+
+
 def _assert_named_refusal(dataset: dict, item: dict, reason_part: str) -> None:
     """The engine accepts the step, the tool refuses by name (a named limit, not a hidden skip)."""
     data = _run_items(dataset, [item])
@@ -52,6 +59,7 @@ def _assert_mutant_differs_and_exits_1(dataset: dict, item: dict, mutant: str) -
     assert _by_id(data, item["id"])["status"] == "differs", f"{mutant} survived"
     code, msgs = evaluate_exit_policy(data, {"classes": []})
     assert code == 1 and any("unclassified differences" in m for m in msgs)
+
 
 
 # ------------------------------------------------------------------ hand-checked rows (6 to 10 rows each)
@@ -277,30 +285,31 @@ def _locale(column: str, target: str, culture: str = "en-US") -> dict:
 
 
 LOCALE_NUMBERS = _col(["1,000", "12,345.50", "-1,234,567", "1,0000", "+1,000", "1.", " 007 ", "1,000,000.25", "1,000.", "2.5"])
+# LOC1a: the engine follows Power BI's measured rules (group separator anywhere, leading plus, trailing point).
 LOCALE_DECIMAL_OUT = _col_out([
-    "1000", "12345.50", "-1234567", _err_us("1,0000", 4, "n", "decimal_number"), _err_us("+1,000", 5, "n", "decimal_number"),
-    "1", "7", "1000000.25", _err_us("1,000.", 9, "n", "decimal_number"), "2.5",
+    "1000", "12345.50", "-1234567", "10000", "1000",
+    "1", "7", "1000000.25", "1000", "2.5",
 ])
 LOCALE_WHOLE_OUT = _col_out([
-    "1000", "12346", "-1234567", _err_us("1,0000", 4, "n", "whole_number"), _err_us("+1,000", 5, "n", "whole_number"),
-    "1", "7", "1000000", _err_us("1,000.", 9, "n", "whole_number"), "2",
+    "1000", "12346", "-1234567", "10000", "1000",
+    "1", "7", "1000000", "1000", "2",
 ])
 
 
 def test_locale_en_us_decimal_and_whole_hand_checked() -> None:
-    _assert_hand_rows(LOCALE_NUMBERS, _locale("n", "decimal_number"), LOCALE_DECIMAL_OUT)
-    _assert_hand_rows(LOCALE_NUMBERS, _locale("n", "whole_number"), LOCALE_WHOLE_OUT)
+    _assert_locale_rows(LOCALE_NUMBERS, _locale("n", "decimal_number"), LOCALE_DECIMAL_OUT)
+    _assert_locale_rows(LOCALE_NUMBERS, _locale("n", "whole_number"), LOCALE_WHOLE_OUT)
 
 
 def test_locale_culture_is_canonicalised_before_the_message() -> None:
     # "en_us" is the engine's canonical en-US: the same rows, with the canonical name in the error text.
-    _assert_hand_rows(LOCALE_NUMBERS, _locale("n", "decimal_number", "en_us"), LOCALE_DECIMAL_OUT)
+    _assert_locale_rows(LOCALE_NUMBERS, _locale("n", "decimal_number", "en_us"), LOCALE_DECIMAL_OUT)
 
 
 def test_locale_padded_column_name_is_stripped_by_the_engine() -> None:
     t = _col(["1,000"])
     t["headers"] = [" n ", "k"]
-    _assert_hand_rows(t, _locale(" n ", "decimal_number"), _col_out(["1000"]))
+    _assert_locale_rows(t, _locale(" n ", "decimal_number"), _col_out(["1000"]))
 
 
 def test_locale_shapes_and_culture_errors_use_the_engine_text() -> None:
@@ -317,9 +326,24 @@ def test_locale_shapes_and_culture_errors_use_the_engine_text() -> None:
 def test_locale_other_cultures_and_types_are_named_refusals() -> None:
     t = _col(["1", "2"])
     _assert_named_refusal(t, _locale("n", "decimal_number", "de-DE"), "en-US only")
-    _assert_named_refusal(t, _locale("n", "date", "en-US"), "numbers only")
+    # LOC1a: for a date target both sides refuse: the tool by name, the engine with its own unsupported-conversion
+    # error for the unmeasured text "1". The tool then reports the matching refusals as "same".
+    item = _locale("n", "date", "en-US")
+    row = _by_id(_run_items(t, [item]), item["id"])
+    assert row["status"] == "same" and row["refusal"] and "numbers only" in row["refusal_reason"], row
+    with pytest.raises(AssertionError, match="Value '1' for date is not supported by this engine yet"):
+        _engine_rows(t, item)
     t_exp = _col(["1e3", "2"])
-    _assert_named_refusal(t_exp, _locale("n", "decimal_number"), "Exponent or underscore")
+    # LOC1a: the mirror refuses this step by name before its exponent check (the engine accepts "1e3" under measured rules).
+    _assert_named_refusal(t_exp, _locale("n", "decimal_number"), "not mirrored")
+
+
+def _assert_locale_mutant_refused(dataset: dict, item: dict, mutant: str = "mutant_locale_keeps_commas") -> None:
+    # LOC1a: the tool no longer compares this step: clean and mutant runs are both named refusals.
+    clean, data = run_pq_step_diff_many(0, 42, [{}, {mutant: True}], dataset=dataset, items=[item])
+    for run in (clean, data):
+        row = _by_id(run, item["id"])
+        assert row["status"] == "refused" and "not mirrored" in (row["refusal_reason"] or ""), row
 
 
 LOCALE_MUTANTS = [
@@ -330,8 +354,8 @@ LOCALE_MUTANTS = [
 
 
 @pytest.mark.parametrize("mutant,dataset,target", LOCALE_MUTANTS, ids=[m for m, _, _ in LOCALE_MUTANTS])
-def test_locale_mutant_differs_and_exits_1(mutant: str, dataset: dict, target: str) -> None:
-    _assert_mutant_differs_and_exits_1(dataset, _locale("n", target), mutant)
+def test_locale_mutant_refused_by_name(mutant: str, dataset: dict, target: str) -> None:
+    _assert_locale_mutant_refused(dataset, _locale("n", target))
 
 
 @pytest.mark.parametrize("rows,seed", [(50, 42), (400, 1), (2000, 7)])
@@ -343,10 +367,12 @@ def test_d1b_locale_tool_level_mutants_exit_1_on_generated_data(rows: int, seed:
     refusals = [r["id"] for r in clean_run["results"] if r["refusal"]]
     code, _ = evaluate_exit_policy(clean_run, {"classes": [], "refused": refusals})
     assert code == 0, f"clean D1b locale run failed at {rows}/{seed}"
-    assert all(_by_id(clean_run, i)["status"] == "same" for i in ids), f"locale clean not same at {rows}/{seed}"
+    assert all(_by_id(clean_run, i)["status"] == "refused" for i in ids), f"locale clean not refused at {rows}/{seed}"
+    # LOC1a: every mutant run is also refused by name, so none can exit 1 on these steps any more.
     for mutant, data in zip(mutants, mutant_runs):
+        assert all(_by_id(data, i)["status"] == "refused" for i in ids), f"{mutant} compared at {rows}/{seed}"
         code, _ = evaluate_exit_policy(data, {"classes": [], "refused": refusals})
-        assert code == 1, f"{mutant} did not exit 1 at {rows}/{seed}"
+        assert code == 0, f"{mutant} exit at {rows}/{seed}"
 
 
 # ------------------------------------------------------------------ sparse rows (Part A step 5) and pass-through (step 6)
@@ -425,7 +451,7 @@ def test_convert_extra_mutant_differs_and_exits_1(mutant: str, dataset: dict, ta
 
 def test_locale_no_grouping_regex_mutant_differs_and_exits_1() -> None:
     dataset = _col(["1,00", "1,000", "2"])
-    _assert_mutant_differs_and_exits_1(dataset, _locale("n", "decimal_number"), "mutant_locale_no_grouping_regex")
+    _assert_locale_mutant_refused(dataset, _locale("n", "decimal_number"), "mutant_locale_no_grouping_regex")
 
 
 def test_sparse_extra_mutants_differ_and_exit_1() -> None:

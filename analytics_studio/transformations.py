@@ -4043,6 +4043,8 @@ def _convert_column_using_locale(
             converted_values.append(
                 _convert_value_using_locale(value, target_type, locale)
             )
+        except UnsupportedTextConversion:
+            raise
         except (DecimalException, IndexError, OverflowError, ValueError):
             converted_values.append(PowerQueryCellError(
                 reason="DataFormat.Error",
@@ -4081,9 +4083,320 @@ def _int64_number_text(number: Decimal) -> str:
     return str(int(rounded))
 
 
+# --- Text to number, logical, date, datetime and time (LOC1: measured Power BI answers) ---
+# Five cultures are measured (en-US, en-GB, en-IN, de-DE, fr-FR). Plain Changed Type reads text as en-US, as the
+# Power BI answers do. A text shape the answers do not settle is refused (UnsupportedTextConversion); a value Power BI
+# rejects is a cell error (plain ValueError inside the converter, a DataFormat.Error cell in the column).
+
+
+class UnsupportedTextConversion(TransformationError):
+    """Text the Power BI answers do not settle. The whole Changed Type step is refused, never guessed."""
+
+
+def _refuse_text(text: str, target_type: str) -> UnsupportedTextConversion:
+    return UnsupportedTextConversion(
+        f"Value {_conversion_diagnostic_value(text)} for {target_type} is not supported by this engine yet."
+    )
+
+
+_EN_MONTH_NAMES = ("january", "february", "march", "april", "may", "june", "july", "august", "september",
+                   "october", "november", "december")
+_EN_MONTH_ABBREVIATIONS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_DE_MONTH_NAMES = ("januar", "februar", "märz", "april", "mai", "juni", "juli", "august", "september", "oktober",
+                   "november", "dezember")
+_DE_MONTH_ABBREVIATIONS = ("jan", "feb", "mär", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "dez")
+_FR_MONTH_NAMES = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+                   "novembre", "décembre")
+_FR_MONTH_ABBREVIATIONS = ("janv", "févr", "mars", "avr", "mai", "juin", "juil", "août", "sept", "oct", "nov", "déc")
+_EN_WEEKDAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6,
+                "mon": 0, "tue": 1, "tues": 1, "wed": 2, "thu": 3, "thur": 3, "thurs": 3, "fri": 4, "sat": 5,
+                "sun": 6}
+# Two-digit years Power BI answered: 30 is 2030, 50 is 1950. Other two-digit years are unmeasured: refused.
+_MEASURED_TWO_DIGIT_YEARS = {"00": 2000, "24": 2024, "29": 2029, "30": 2030, "50": 1950, "99": 1999}
+_TEXT_TIME_PATTERN = r"[0-9]{1,2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?:\s*(?:AM|PM))?"
+_TEXT_DATETIME_RE = re.compile(
+    rf"(?:(?P<date>.+?)(?:\s*,\s*|\s+|(?<=[0-9])(?-i:T)))?(?P<time>{_TEXT_TIME_PATTERN})"
+    r"(?P<zone>Z|[+-][0-9]{2}(?::?[0-9]{2})?)?",
+    re.IGNORECASE,
+)
+_TEXT_ISO_HOUR_RE = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2})(?-i:T)([0-9]{2})")
+_TEXT_TIME_PARTS_RE = re.compile(
+    r"([0-9]{1,2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]+))?)?(?:\s*(AM|PM))?", re.IGNORECASE
+)
+_TEXT_YMD_RE = re.compile(r"([0-9]{4})([-/.])([0-9]{1,2})\2([0-9]{1,2})")
+_TEXT_YMD8_RE = re.compile(r"([0-9]{4})([0-9]{2})([0-9]{2})")
+_TEXT_DMY_RE = re.compile(r"([0-9]{1,2})([-/. ])([0-9]{1,2})\2([0-9]{2}|[0-9]{4})")
+
+
+@dataclasses.dataclass(frozen=True)
+class _TextCulture:
+    day_first: bool
+    decimal: str
+    group: str
+    currency: str
+    month_words: tuple[tuple[str, int], ...]
+
+
+def _month_word_table(*name_lists: tuple[str, ...]) -> tuple[tuple[str, int], ...]:
+    words: dict[str, int] = {}
+    for names in name_lists:
+        for number, name in enumerate(names, 1):
+            words.setdefault(name.casefold(), number)
+    return tuple(sorted(words.items(), key=lambda item: -len(item[0])))
+
+
+_TEXT_CULTURES = {
+    "en_US": _TextCulture(False, ".", ",", "$", _month_word_table(_EN_MONTH_NAMES, _EN_MONTH_ABBREVIATIONS)),
+    "en_GB": _TextCulture(True, ".", ",", "£", _month_word_table(_EN_MONTH_NAMES, _EN_MONTH_ABBREVIATIONS)),
+    "en_IN": _TextCulture(True, ".", ",", "₹", _month_word_table(_EN_MONTH_NAMES, _EN_MONTH_ABBREVIATIONS)),
+    "de_DE": _TextCulture(True, ",", ".", "€", _month_word_table(
+        _EN_MONTH_NAMES, _EN_MONTH_ABBREVIATIONS, _DE_MONTH_NAMES, _DE_MONTH_ABBREVIATIONS)),
+    "fr_FR": _TextCulture(True, ",", " ", "€", _month_word_table(
+        _EN_MONTH_NAMES, _EN_MONTH_ABBREVIATIONS, _FR_MONTH_NAMES, _FR_MONTH_ABBREVIATIONS)),
+}
+
+
+def _text_number(text: str, culture: _TextCulture, target_type: str) -> Decimal | float:
+    """Text to a number as Power BI reads it. Raises ValueError for an error cell, refusal for unmeasured text."""
+    value = unicodedata.normalize("NFC", text).strip()
+    if value == "NaN":
+        raise _refuse_text(text, target_type)
+    if value == "Infinity":
+        raise ValueError
+    negative = False
+    if len(value) >= 2 and value[0] == "(" and value[-1] == ")":
+        negative, value = True, value[1:-1]
+    if value.count(culture.currency) > 1 or value.count("%") > 1:
+        raise ValueError
+    # Measured symbols sit before or after the digits only; a symbol between digits is unmeasured.
+    symbols = f"[{re.escape(culture.currency)}%]"
+    if re.search(rf"[0-9].*{symbols}.*[0-9]", value, re.DOTALL):
+        raise _refuse_text(text, target_type)
+    percent = "%" in value
+    value = value.replace(culture.currency, "", 1).replace("%", "", 1).strip()
+    leading = value[:1] if value[:1] in ("+", "-") else ""
+    trailing = value[-1:] if value[-1:] in ("+", "-") else ""
+    if int(negative) + bool(leading) + bool(trailing) > 1:
+        raise ValueError
+    value = value[len(leading):len(value) - len(trailing)] if trailing else value[len(leading):]
+    if leading == "-" or trailing == "-":
+        negative = True
+    if re.search(r"nan|inf", value, re.IGNORECASE):
+        raise _refuse_text(text, target_type)
+    match = re.fullmatch(r"([^eE]*)(?:[eE]([+-]?[0-9]+))?", value)
+    if match is None:
+        raise ValueError
+    mantissa, exponent = match.group(1), match.group(2) or "0"
+    if mantissa.count(culture.decimal) > 1:
+        raise ValueError
+    whole, _, fraction = mantissa.partition(culture.decimal)
+    group = re.escape(culture.group)
+    if whole and not re.fullmatch(rf"[0-9]+(?:{group}[0-9]+)*{group}?", whole):
+        raise ValueError
+    if fraction and not re.fullmatch(r"[0-9]+", fraction):
+        raise ValueError
+    digits = whole.replace(culture.group, "")
+    if not digits and not fraction:
+        raise ValueError
+    body = digits or "0"
+    if fraction:
+        body = f"{body}.{fraction}"
+    number = Decimal(f"{body}e{exponent}")
+    if percent:
+        number = number / 100
+    return -number if negative else number
+
+
+def _text_year(year_text: str, text: str) -> int:
+    if len(year_text) == 4:
+        return int(year_text)
+    if year_text in _MEASURED_TWO_DIGIT_YEARS:
+        return _MEASURED_TWO_DIGIT_YEARS[year_text]
+    raise _refuse_text(text, "date")
+
+
+def _checked_date(year: int, month: int, day: int) -> date:
+    try:
+        return date(year, month, day)
+    except ValueError as exc:
+        raise ValueError from exc
+
+
+def _text_date_parts(
+    date_text: str, culture: _TextCulture, text: str, *, timed: bool, year_only: bool
+) -> date:
+    # year_only: a date-only target, where "2024" and "January 2024" are measured; timed: a time part follows.
+    """Date part of measured text. Raises ValueError for an invalid calendar date, refusal otherwise."""
+    value = date_text.strip()
+    match = _TEXT_YMD_RE.fullmatch(value)
+    if match:
+        return _checked_date(int(match[1]), int(match[3]), int(match[4]))
+    match = _TEXT_YMD8_RE.fullmatch(value)
+    if match and year_only:
+        return _checked_date(int(match[1]), int(match[2]), int(match[3]))
+    match = _TEXT_DMY_RE.fullmatch(value)
+    if match:
+        first, second = int(match[1]), int(match[3])
+        year = _text_year(match[4], text)
+        day, month = (first, second) if culture.day_first else (second, first)
+        return _checked_date(year, month, day)
+    if year_only and not timed and re.fullmatch(r"[0-9]{4}", value):
+        return date(int(value), 1, 1)
+    words = "|".join(re.escape(word) for word, _number in culture.month_words)
+    english_days = "|".join(sorted((re.escape(name) for name in _EN_WEEKDAYS), key=len, reverse=True))
+    named = re.fullmatch(
+        rf"(?:(?P<wd>{english_days})\.?,?\s+)?(?:"
+        rf"(?P<dm_day>[0-9]{{1,2}})(?:\.\s*|[\s\-]+)(?P<dm_mon>{words})(?:\.\s*|[\s,\-]+)(?P<dm_year>[0-9]{{2}}|[0-9]{{4}})"
+        rf"|(?P<md_mon>{words})(?:\.\s*|[\s\-]+)(?P<md_day>[0-9]{{1,2}}),?\s+(?P<md_year>[0-9]{{2}}|[0-9]{{4}})"
+        rf"|(?P<my_mon>{words})(?:\.\s*|[\s,\-]+)(?P<my_year>[0-9]{{4}})"
+        r")",
+        value,
+        flags=re.IGNORECASE,
+    )
+    if named and timed:
+        raise _refuse_text(text, "datetime")
+    if named:
+        lookup = dict(culture.month_words)
+        if named.group("dm_day"):
+            month, day, year_text = named["dm_mon"], int(named["dm_day"]), named["dm_year"]
+        elif named.group("md_day"):
+            month, day, year_text = named["md_mon"], int(named["md_day"]), named["md_year"]
+        else:
+            if not year_only:
+                raise _refuse_text(text, "datetime")
+            month, day, year_text = named["my_mon"], 1, named["my_year"]
+        # IGNORECASE also matches letters such as dotless i that casefold does not map back to the word.
+        number = lookup.get(month.casefold())
+        if number is None:
+            raise _refuse_text(text, "date")
+        if named.group("wd"):
+            weekday = _EN_WEEKDAYS.get(named["wd"].casefold())
+            year = _text_year(year_text, text)
+            if _checked_date(year, number, day).weekday() != weekday:
+                raise _refuse_text(text, "date")
+            return date(year, number, day)
+        return _checked_date(_text_year(year_text, text), number, day)
+    if not re.search(r"[0-9]", value) and not re.search(
+        rf"(?i)\b(?:{words}|{english_days})\b", value
+    ):
+        raise ValueError
+    raise _refuse_text(text, "date")
+
+
+def _text_clock(time_text: str, text: str) -> time:
+    match = _TEXT_TIME_PARTS_RE.fullmatch(time_text.strip())
+    if match is None:
+        raise _refuse_text(text, "time")
+    hour, minute, second = int(match[1]), int(match[2]), int(match[3] or 0)
+    fraction = match[4] or ""
+    if len(fraction) > 6:
+        raise _refuse_text(text, "time")
+    microsecond = int(fraction.ljust(6, "0"))
+    period = (match[5] or "").upper()
+    if period:
+        if 1 <= hour <= 12:
+            hour = hour % 12 + (12 if period == "PM" else 0)
+        elif not (period == "PM" and 13 <= hour <= 23):
+            raise _refuse_text(text, "time")
+    elif hour > 23:
+        raise ValueError
+    if minute > 59 or second > 59:
+        raise _refuse_text(text, "time")
+    return time(hour, minute, second, microsecond)
+
+
+def _text_temporal(text: str, culture: _TextCulture, target_type: str) -> date | datetime | time:
+    """Text to date, datetime or time for the five measured cultures."""
+    value = unicodedata.normalize("NFC", text).strip()
+    if target_type == "time":
+        if ":" not in value:
+            if re.search(r"(?i)[0-9]\s*[ap]\.?m\.?$", value):
+                raise _refuse_text(text, target_type)  # an hour with AM/PM and no minutes is unmeasured
+            raise ValueError
+        return _text_clock(value, text)
+    match = _TEXT_DATETIME_RE.fullmatch(value)
+    iso_hour = _TEXT_ISO_HOUR_RE.fullmatch(value)
+    if iso_hour:
+        date_text, time_text, zone = iso_hour.group(1), f"{iso_hour.group(2)}:00", None
+    elif match:
+        date_text, time_text, zone = match["date"], match["time"], match["zone"]
+    else:
+        date_text, time_text, zone = value, None, None
+    if zone is not None:
+        raise _refuse_text(text, target_type)
+    if time_text is None:
+        if target_type == "datetime" and ":" in value:
+            raise _refuse_text(text, target_type)
+        return _text_date_parts(date_text, culture, text, timed=False, year_only=target_type == "date")
+    if date_text is None:
+        raise _refuse_text(text, target_type)
+    if target_type == "date":
+        if re.fullmatch(r"[0-9-/. ]+", date_text.strip()) or _TEXT_YMD_RE.fullmatch(date_text.strip()):
+            raise ValueError
+        raise _refuse_text(text, target_type)
+    parsed_date = _text_date_parts(date_text, culture, text, timed=True, year_only=False)
+    parsed = datetime.combine(parsed_date, _text_clock(time_text, text))
+    return parsed
+
+
+def _measured_text_to_type(text: str, target_type: str, culture: _TextCulture) -> Any:
+    if _convert_null_cell(text, target_type):
+        return None
+    if target_type in {"whole_number", "decimal_number"}:
+        number = _text_number(text, culture, target_type)
+        if isinstance(number, float):
+            return number
+        if target_type == "whole_number":
+            return int(_int64_number_text(number))
+        return Decimal(_decimal_number_text(number))
+    if target_type in {"date", "datetime", "time"}:
+        return _text_temporal(text, culture, target_type)
+    raise ValueError
+
+
+def _measured_non_text_to_type(value: Any, target_type: str) -> Any:
+    if isinstance(value, bool):
+        raise _refuse_text(str(value), target_type)
+    if target_type in {"whole_number", "decimal_number"} and isinstance(value, (int, float, Decimal)):
+        number = Decimal(str(value))
+        if not number.is_finite():
+            raise ValueError
+        if target_type == "whole_number":
+            return int(_int64_number_text(number))
+        return Decimal(_decimal_number_text(number))
+    if target_type == "date" and isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    if target_type == "datetime" and isinstance(value, datetime):
+        return value
+    if target_type == "time" and isinstance(value, time):
+        return value
+    raise _refuse_text(cell_to_text(value), target_type)
+
+
+_UNMEASURED_CULTURE_ZONE_RE = re.compile(r"[0-9]{1,2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?\s*(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)$")
+_UNMEASURED_CULTURE_TWO_DIGIT_YEAR_RE = re.compile(
+    r"(?<![0-9])[0-9]{1,2}[/. \-][0-9]{1,2}[/. \-][0-9]{2}(?![0-9])"
+    r"|(?<![0-9])[0-9]{1,2}[\s.\-]+[A-Za-z.]+[\s.,\-]+[0-9]{2}(?![0-9])"
+)
+
+
 def _convert_value_using_locale(value: Any, target_type: str, locale: Locale) -> Any:
+    """Locale-aware conversion. Measured cultures follow the Power BI answers; other cultures keep the old reader."""
     if is_cell_error(value) or value is None:
         return value
+    culture = _TEXT_CULTURES.get(str(locale))
+    if culture is None:
+        if isinstance(value, str) and (
+            _UNMEASURED_CULTURE_ZONE_RE.search(value.strip()) or _UNMEASURED_CULTURE_TWO_DIGIT_YEAR_RE.search(value)
+        ):
+            raise _refuse_text(value, target_type)
+        return _legacy_convert_value_using_locale(value, target_type, locale)
+    if isinstance(value, str):
+        return _measured_text_to_type(value, target_type, culture)
+    return _measured_non_text_to_type(value, target_type)
+
+
+def _legacy_convert_value_using_locale(value: Any, target_type: str, locale: Locale) -> Any:
     source = cell_to_text(value)
     if source == "":
         raise ValueError

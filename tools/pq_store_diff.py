@@ -84,10 +84,19 @@ class Refusal:
     (0, clause) validation, (1, clause, sub-step) preparation, (2, row, clause) row scan.
     """
 
-    def __init__(self, reason: str, expected_error: str | None = None, rank: tuple[int, ...] | None = None):
+    def __init__(
+        self,
+        reason: str,
+        expected_error: str | None = None,
+        rank: tuple[int, ...] | None = None,
+        locale_step: bool = False,
+    ):
         self.reason = reason
         self.expected_error = expected_error
         self.rank = rank if rank is not None else (9,)
+        # locale_step: a convert_type_using_locale refusal. The engine may refuse such a step itself with its
+        # "is not supported by this engine yet" error (for example a date text); that also counts as a match.
+        self.locale_step = locale_step
 
     def __repr__(self) -> str:
         return f"Refusal({self.reason!r}, expected_error={self.expected_error!r})"
@@ -96,9 +105,15 @@ class Refusal:
         return f"REFUSED: {self.reason}"
 
 
+ENGINE_UNSUPPORTED_TEXT = "is not supported by this engine yet"
+
+
 def refusal_matches_engine_error(refusal: Refusal, engine_err: str) -> bool:
-    """Check if refusal matches expected engine error substring."""
-    return bool(refusal.expected_error) and refusal.expected_error in engine_err
+    """Check if refusal matches expected engine error substring. A locale-step refusal also matches the engine's
+    own unsupported-conversion refusal; any other engine error stays a mismatch."""
+    if bool(refusal.expected_error) and refusal.expected_error in engine_err:
+        return True
+    return refusal.locale_step and ENGINE_UNSUPPORTED_TEXT in engine_err
 
 
 def normalize_cell(val: Any) -> str | None:
@@ -3331,9 +3346,16 @@ def _map_convert_type_using_locale(
         message = f"Column {column!r} does not exist."
         return Refusal(message, expected_error=message)
     if culture != "en-US":
-        return Refusal(f"convert_type_using_locale with culture {culture} is not mapped (en-US only).")
+        return Refusal(
+            f"convert_type_using_locale with culture {culture} is not mapped (en-US only).", locale_step=True
+        )
     if step["type"] not in {"whole_number", "decimal_number"}:
-        return Refusal(f"convert_type_using_locale to {step['type']} with en-US is not mapped (numbers only).")
+        return Refusal(
+            f"convert_type_using_locale to {step['type']} with en-US is not mapped (numbers only).", locale_step=True
+        )
+    # LOC1a: the engine follows measured Power BI rules (group separator anywhere, plus sign, trailing point), not the
+    # Babel grammar this mirror encodes. The store path does not run this step; the cases below are kept, not mirrored.
+    return Refusal("convert_type_using_locale is not mirrored: the engine follows measured Power BI rules.", locale_step=True)
     if store is None or col_meta is None or column not in col_meta or "_cv_rn" in headers:
         return Refusal("convert_type_using_locale needs the column facts of the store.")
     facts = _convert_column_facts(store, table_name, column)
