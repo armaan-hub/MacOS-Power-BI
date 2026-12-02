@@ -2690,29 +2690,40 @@ def _from_columns(lists: MValue, columns: MValue) -> MValue:
     kinds = [_list_column_kind(item) for item in _items(lists)]
     cols = [_items(item) for item in _items(lists)]
     if not cols:
-        return V.Table((), ())
+        # Empty lists keep the empty table only for null, number 0 or an empty table type; with any other columns
+        # Power BI's answer (a count mismatch or a conversion error) is not measured.
+        if isinstance(columns, V.Null) or (isinstance(columns, V.Number) and columns.value == 0):
+            return V.Table((), ())
+        if isinstance(columns, V.TypeValue) and columns.name == "table" and columns.fields == () and not columns.keys:
+            return V.Table((), ())
+        raise _unsupported("empty lists with columns for Table.FromColumns")
     height = max(len(col) for col in cols)
     if len(cols[0]) != height:
         raise _unsupported("first column shorter than a later column")
-    # The count error (Expression.Error, text and parameters) is noted only for the table-type and number forms.
-    counted = isinstance(columns, (V.TypeValue, V.Number))
+    typed_or_counted = isinstance(columns, (V.TypeValue, V.Number))
+    if typed_or_counted and any(len(col) != height for col in cols):
+        raise _unsupported("ragged lists with a table type or a number for Table.FromColumns")
     if isinstance(columns, V.TypeValue):
         # A table type is used as given: its names and column types (no check of the lists against them).
         if columns.name != "table" or columns.keys:
             raise _unsupported("columns argument of Table.FromColumns")
         spec = _literal_columns(columns)
         names, kinds = [name for name, _kind in spec], [kind for _name, kind in spec]
+        if len(names) != len(cols):
+            raise _unsupported("count mismatch between columns and lists")
     elif isinstance(columns, V.Number):
         names = [f"Column{k}" for k in range(1, _count(columns) + 1)]
-    else:
-        # HEAD's names path, unchanged: null (generated names) or a list of names.
-        names = [f"Column{k}" for k in range(1, len(cols) + 1)] if isinstance(columns, V.Null) else _names(columns)
-    if len(names) != len(cols):
-        if not counted:
+        if len(names) != len(cols):
+            raise _unsupported("count mismatch between columns and lists")
+    elif isinstance(columns, V.Null):
+        names = [f"Column{k}" for k in range(1, len(cols) + 1)]
+    elif isinstance(columns, V.List) and all(isinstance(item, V.Text) for item in _items(columns)):
+        # HEAD's names path, unchanged.
+        names = _names(columns)
+        if len(names) != len(cols):
             raise _unsupported("column names that differ in number from the columns")
-        msg = f"The count of 'columns' ({len(names)}) doesn't match that of 'columnNames' ({len(cols)})."
-        raise MError("Expression.Error", msg, fmt="The count of 'columns' (#{0}) doesn't match that of "
-                     "'columnNames' (#{1}).", params=(V.Number(float(len(names))), V.Number(float(len(cols)))))
+    else:
+        raise _unsupported("columns argument of Table.FromColumns")
     _no_repeat(names)
     rows = tuple(tuple(col[r] if r < len(col) else V.Null() for col in cols) for r in range(height))
     return V.Table(tuple(zip(names, kinds)), rows)

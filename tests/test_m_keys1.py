@@ -124,14 +124,38 @@ def test_from_columns_names_list_unchanged() -> None:
     _assert_script_equal('Table.ColumnNames(Table.FromColumns({{1},{2}}, {"X", "Y"}))', '{"X", "Y"}')
 
 
-def test_from_columns_count_mismatch_gives_count_error() -> None:
-    expr = ('let r = try Table.FromColumns({{1},{2}}, type table [A=number]) in '
-            'if r[HasError] then {r[Error][Reason], r[Error][Message], r[Error][Message.Format], '
-            'r[Error][Message.Parameters]} else {"no error"}')
-    assert _text(expr) == ('V:list:[text:"Expression.Error",'
-                           'text:"The count of \'columns\' (1) doesn\'t match that of \'columnNames\' (2).",'
-                           'text:"The count of \'columns\' (#{0}) doesn\'t match that of \'columnNames\' (#{1}).",'
-                           'list:[number:1,number:2]]')
+def test_from_columns_empty_lists_with_null_or_zero_keep_empty_table() -> None:
+    assert _text("Table.ColumnNames(Table.FromColumns({}, null))") == "V:list:[]"
+    assert _text("Table.ColumnNames(Table.FromColumns({}, 0))") == "V:list:[]"
+    assert _text("Table.ColumnNames(Table.FromColumns({}, type table []))") == "V:list:[]"
+
+
+def test_from_columns_empty_lists_with_other_columns_refuse() -> None:
+    _assert_refused("Table.FromColumns({}, type table [A=number])")
+    _assert_refused("Table.FromColumns({}, 2)")
+    _assert_refused('Table.FromColumns({}, {"a"})')
+
+
+def test_from_columns_count_mismatch_table_type_refuses() -> None:
+    _assert_refused("Table.FromColumns({{1},{2}}, type table [A=number])")
+
+
+def test_from_columns_count_mismatch_number_refuses() -> None:
+    _assert_refused("Table.FromColumns({{1},{2}}, 3)")
+
+
+def test_from_columns_ragged_table_type_refuses() -> None:
+    _assert_refused('Table.FromColumns({{1,2},{"a"}}, type table [A=number, B=text])')
+
+
+def test_from_columns_ragged_number_refuses() -> None:
+    _assert_refused('Table.FromColumns({{1,2},{"a"}}, 2)')
+
+
+@pytest.mark.parametrize("columns", ["true", '[a=1]', '{1, "a"}', "{null, \"a\"}", "{type number, \"a\"}",
+                                     '{{"a"}, {"b"}}'])
+def test_from_columns_bad_columns_refuse(columns: str) -> None:
+    _assert_refused(f"Table.FromColumns({{{{1}}, {{2}}}}, {columns})")
 
 
 def test_from_columns_keyed_table_type_refuses() -> None:
