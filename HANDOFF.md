@@ -1,3 +1,5 @@
+**Status 2026-12-02 (very late): HYG3 merged (gate PASS). Next optional hygiene: test_store_pq_plan_writer.py::test_cancel_mid_flight_interrupts_and_store_stays_usable (same fix style). Everything else waits for a live Power BI round (user must open Power BI Desktop on the guest). Plan 13.30.**
+
 **Status 2026-12-02 (HYG3, branch hygiene3, uncommitted, scratch clone d56_repo, on HEAD 484c227, per Team-Planner): test_gap_interrupt_stops_a_long_duckdb_scan no longer uses a 0.3 s threading.Timer; the spy sets the cancel event just before the first read_csv query, so the production watcher interrupts the running scan. Test file only (analytics_studio unchanged). 20/20 idle, 20/20 under six burners with -n 4 on the full file; mutant without src_conn.interrupt() fails. Full file 167 passed, 1 skipped; pyflakes clean.**
 
 **Status 2026-12-02 (late night): HYG2 merged (gate PASS; 575 measures equal, 831,798 saved answers DIFF 0). Open: HYG3 (make test_gap_interrupt_stops_a_long_duckdb_scan deterministic); everything else waits for a live Power BI round (user must open Power BI Desktop on the guest). See plan 13.29.**
