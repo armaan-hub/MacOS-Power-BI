@@ -26,8 +26,10 @@ PROBES = json.loads((Path(__file__).parent / "pq_lastn_answers.json").read_text(
 # id -> reason. The engine builds list literal items eagerly (the same general gap as t064 in the small-functions
 # tests), so List.LastN cannot skip an item that raises. Power BI keeps the item lazy and returns {3}.
 KNOWN_GAPS = {
-    "F-f228": "List literal items are built eagerly: try List.LastN({1,error \"x\",3},1) gives the error record here; "
-              "Power BI gives the record with HasError false and Value {3} (general list-literal gap).",
+    "F-f228": "List literal items are built eagerly: an item that raises is now a refused engine gap (LAZY1a), so the "
+              "probe is refused; Power BI gives the record with HasError false and Value {3} (general list-literal gap).",
+    "F-f229": "LAZY1a: the list literal with an item that raises is an engine gap, so the probe is refused (the gap has "
+              "no message text, so this classifier does not count it as refused); Power BI gives the error x.",
 }
 
 

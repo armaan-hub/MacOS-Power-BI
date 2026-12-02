@@ -19,7 +19,7 @@ from .parser import parse
 from .pbi_library_names import PBI_LIBRARY_NAMES
 from .stdlib import GLOBALS
 from .table_fns import combine_tables, project_table, table_field, table_item
-from .values import MError, MValue, Thunk, force, note_engine_gap
+from .values import MError, MValue, Thunk, engine_gap_count, force, note_engine_gap
 
 
 class Env:
@@ -672,11 +672,19 @@ def evaluate(node: A.Node, env: Env) -> MValue:
         return V.Record(tuple((field.name, scope.vars[field.name]) for field in node.fields))
     if isinstance(node, A.ListExpr):
         items: list = []
+        gaps_before = engine_gap_count()
         for item in node.items:
             if isinstance(item, A.ListRange):
                 items += _range_items(evaluate(item.start, env), evaluate(item.end, env))
             else:
-                items.append(evaluate(item, env))
+                try:
+                    items.append(evaluate(item, env))
+                except MError:
+                    # Power BI builds list literals lazily; this engine builds them eagerly. An item that raises
+                    # would be hidden by try ... otherwise, so refuse (engine gap) instead of storing a value.
+                    if engine_gap_count() == gaps_before:
+                        note_engine_gap()
+                    raise
         return V.List(tuple(items), None, True)
     if isinstance(node, A.UnaryOp):
         return _unary(node.op, evaluate(node.operand, env))
