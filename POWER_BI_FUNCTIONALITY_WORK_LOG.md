@@ -3300,3 +3300,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-02 night: first live check against Power BI Desktop of the day. The argument-count table and the spatial-text fixes passed on hundreds of new expressions (98.4% and 99.8% exact); the spatial fixes are now part of the tool. The check also found that Expression.Evaluate gave library functions to text that Power BI does not give them to, and that the table-key functions differ in a few error details; fixes are in progress.
 
 2026-12-02 night: Expression.Evaluate now behaves like Power BI about which names the evaluated text can see (a text with no environment cannot call library functions). All 575 measures still equal Power BI and all 831,798 saved answers still match.
+
+2026-12-02 late: List.LastN and Table.LastN now give the same errors as Power BI, and Table.Join accepts JoinAlgorithm.Dynamic. Checked on 241 live Power BI answers; all 575 measures still equal Power BI.
