@@ -592,9 +592,11 @@ class TransformationTests(unittest.TestCase):
             "culture": "de-DE",
         }])
         errors = [row["Amount"] for row in result.rows if is_cell_error(row["Amount"])]
-        self.assertEqual([error.row for error in errors], [2, 3, 4])
+        self.assertEqual([error.row for error in errors], [2, 3])
         self.assertTrue(all(error.culture == "de-DE" for error in errors))
-        self.assertEqual([error.value for error in errors], ["bad", "2,x", ""])
+        self.assertEqual([error.value for error in errors], ["bad", "2,x"])
+        # LOC1a: Power BI's saved answer for "" to number in de-DE is null (tests/pq_change_type_answers.json c0098).
+        self.assertIsNone(result.rows[3]["Amount"])
         self.assertTrue(all("de-DE" in error.message for error in errors))
 
     def test_each_conversion_error_is_bounded_and_keeps_its_source_value(self) -> None:

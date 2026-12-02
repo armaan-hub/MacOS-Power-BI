@@ -95,7 +95,8 @@ def test_f2_mutant_l03_locale_plain_plus() -> None:
     }
     clean_res = _run_items(t, [item])
     row = _by_id(clean_res, "l03_item")
-    assert row["status"] == "same"
+    # LOC1a: the tool refuses this locale step by name (not mirrored); the engine still reads "+5" as 5.
+    assert row["status"] == "refused" and "not mirrored" in (row["refusal_reason"] or ""), row
     assert _engine_rows(t, item)[0] == ["5"]
 
 
