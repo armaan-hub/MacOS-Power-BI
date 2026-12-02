@@ -12,6 +12,7 @@ only where the spec shows it (a column that is not in the table). A case whose a
 
 from __future__ import annotations
 
+import base64
 import math
 from functools import cmp_to_key
 from typing import Callable, Optional
@@ -19,7 +20,7 @@ from typing import Callable, Optional
 from . import ast as A
 from . import column_types
 from . import values as V
-from .canonical import number_text
+from .canonical import duration_text, number_text
 from .list_fns import _hash_key, _order, compare, last_n_count
 from .record_fns import MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL, _exists, _missing, _missing_option
 from .return_types import RETURN_TYPES
@@ -676,24 +677,135 @@ def _demote_headers(table: MValue) -> MValue:
     return V.Table(columns, (header,) + t.rows, meta=meta_rec)
 
 
+# Culture name -> (date style, decimal separator), the measured cultures only; "" is the invariant culture.
+_PROMOTE_STYLES = {
+    "en-US": ("us", "."), "en-GB": ("gb", "."), "en-IN": ("in", "."), "de-DE": ("de", ","), "fr-FR": ("fr", ","),
+    "": ("inv", "."),
+}
+
+
+def _promote_style(culture: str) -> tuple:
+    style = _PROMOTE_STYLES.get(culture)
+    if style is None:
+        raise _unsupported("PromoteHeaders culture")
+    return style
+
+
+def _promote_number(x: float, scalars: bool, sep: str) -> str:
+    if math.isnan(x):
+        return "NaN"
+    if math.isinf(x):
+        return ("-" if x < 0 else "") + ("\u221e" if scalars else "Infinity")
+    magnitude = abs(x)
+    if magnitude >= 1e16 or (magnitude >= 1e15 and x != math.floor(x)):
+        raise _unsupported("PromoteHeaders number of this size")
+    text = number_text(x)
+    if "E" in text and "." in text:
+        raise _unsupported("PromoteHeaders number in exponent form with a fraction")
+    return text.replace(".", sep)
+
+
+def _promote_date(day, style: str) -> str:
+    dd, mm, yyyy = f"{day.day:02d}", f"{day.month:02d}", f"{day.year:04d}"
+    if style == "us":
+        return f"{day.month}/{day.day}/{yyyy}"
+    if style == "inv":
+        return f"{mm}/{dd}/{yyyy}"
+    if style == "in":
+        return f"{dd}-{mm}-{yyyy}"
+    if style == "de":
+        return f"{dd}.{mm}.{yyyy}"
+    return f"{dd}/{mm}/{yyyy}"
+
+
+def _promote_clock(ticks: int, style: str, seconds: bool) -> str:
+    rest = ticks % V.TICKS_PER_DAY
+    hours, rest = divmod(rest, V.TICKS_PER_HOUR)
+    minutes, rest = divmod(rest, V.TICKS_PER_MINUTE)
+    tail = f":{rest // V.TICKS_PER_SECOND:02d}" if seconds else ""  # a fraction of a second is not written
+    if style == "us":
+        return f"{hours % 12 or 12}:{minutes:02d}{tail} {'AM' if hours < 12 else 'PM'}"
+    return f"{hours:02d}:{minutes:02d}{tail}"
+
+
+def _promote_cell(value: MValue, culture: str, scalars: bool):
+    """Column name text of a header cell, or None when the cell becomes Column{i}."""
+    if isinstance(value, V.Text):
+        return value.value
+    if isinstance(value, V.Number):
+        if value.exact is not None:
+            raise _unsupported("PromoteHeaders number with exact literal text")
+        return _promote_number(value.value, scalars, _promote_style(culture)[1])
+    if not scalars:
+        return None
+    if isinstance(value, V.Logical):
+        return "true" if value.value else "false"
+    if isinstance(value, V.Binary):
+        if value.bad:
+            raise _unsupported("PromoteHeaders binary that Power BI cannot serialize")
+        return base64.b64encode(value.value).decode("ascii")
+    if isinstance(value, V.Duration):
+        return duration_text(value.ticks)
+    if isinstance(value, (V.Date, V.Time, V.DateTime, V.DateTimeZone)):
+        style = _promote_style(culture)[0]
+        if isinstance(value, V.Date):
+            return _promote_date(value.value, style)
+        if isinstance(value, V.Time):
+            return _promote_clock(value.ticks, style, False)
+        text = f"{_promote_date(V.ticks_to_date(value.ticks), style)} {_promote_clock(value.ticks, style, True)}"
+        if isinstance(value, V.DateTimeZone):
+            minutes = value.offset_minutes
+            hours, rest = divmod(abs(minutes), 60)
+            text += f" {'-' if minutes < 0 else '+'}{hours:02d}:{rest:02d}"
+        return text
+    return None  # null, record, list, table, function, type: Column{i}
+
+
+def _promote_options(options: MValue) -> tuple:
+    """(PromoteAllScalars, Culture) of the options argument; null options and unknown fields are ignored."""
+    if isinstance(options, V.Null):
+        return False, "en-US"
+    if not isinstance(options, V.Record):
+        raise V.convert_error(options, V.TypeValue("record"))
+    scalars, culture = False, "en-US"
+    flag = options.get("PromoteAllScalars")
+    if flag is not None:
+        if not isinstance(flag, V.Logical):
+            raise V.convert_error(flag, V.TypeValue("logical"))
+        scalars = flag.value
+    name = options.get("Culture")
+    if name is not None:
+        if not isinstance(name, V.Text):
+            raise V.convert_error(name, V.TypeValue("text"))
+        culture = name.value
+    return scalars, culture
+
+
+def _promote_unique_names(names: list) -> list:
+    """Left to right, case-sensitive. A taken name becomes name_k; k is one counter for the whole table."""
+    taken: set = set()
+    counter = 0
+    out = []
+    for name in names:
+        candidate = name
+        while candidate in taken:
+            counter += 1
+            candidate = f"{name}_{counter}"
+        taken.add(candidate)
+        out.append(candidate)
+    return out
+
+
 def _promote_headers(table: MValue, options: MValue) -> MValue:
-    _no_option(options, "PromoteHeaders option")
+    scalars, culture = _promote_options(options)
     t = _table(table)
     if not t.rows:
         return V.Table(t.columns, ())
     names = []
     for i, cell in enumerate(t.rows[0]):
-        value = V.force(cell)
-        if isinstance(value, V.Null):
-            names.append(f"Column{i + 1}")
-        elif isinstance(value, V.Text):
-            names.append(value.value)
-        elif isinstance(value, V.Number) and math.isfinite(value.value) and value.value == math.floor(value.value) \
-                and abs(value.value) < 2 ** 53:
-            names.append(number_text(value.value))
-        else:
-            raise _unsupported("header that is not text")
-    _unique_or_refuse(names)
+        text = _promote_cell(V.force(cell), culture, scalars)
+        names.append(f"Column{i + 1}" if text is None else text)
+    names = _promote_unique_names(names)
     columns = tuple((name, kind) for name, (_, kind) in zip(names, t.columns))
     meta_rec = V.Record((("ShouldInferTableType", V.Null()),))
     return V.Table(columns, t.rows[1:], meta=meta_rec)
