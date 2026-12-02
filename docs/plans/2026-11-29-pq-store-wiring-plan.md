@@ -464,3 +464,11 @@ Team-Thinker TASK 111 (no Power BI needed): REA can settle declared argument cou
 MA7c 180cbba (branch ma7-shared-leaks, tests only): kills mutant M4 (argument-index rule); M2 (shadow check removed) gives the same refusal on every probe tried and differs only in the gap count, so it is recorded as equivalent in outcome. MA7d (brief MA7d): `#"#shared"` and a user binding named `#shared` refuse until measured.
 
 Storage: pbi_scratch cut from 217.6 GB to 3.6 GB (359 folders deleted after a scan of 1.05M files against git; 27,377 unique small files archived in /Users/armaan/pbi_archive, 422 MB). gridcraft/target (11 GB, ignored build output) deleted; the project folder is 1.4 GB.
+
+## 13.26 MA7b, MA7c, MA7d merged (TASK 113; gate PASS) (2026-12-02)
+
+Commits MA7b f03c770, MA7c 180cbba, MA7d 263130c (merge 7711e1b). Gate: 61,755 tests passed, 575 measures equal to Power BI, 831,798 saved answers DIFF 0. Whole-value uses of `#shared` refuse; the quoted name `#"#shared"` and a let or parameter binding named `#shared` refuse (Power BI answer not measured). Team-Thinker TASK 113 (393 probes, no Power BI): 327 refused, 66 stored, 0 crashes, 0 bypass; about 3% of the 66 stored rows may differ in Power BI (guess). The 66 rows with the engine value are in docs/pending/ma7_stored_unmeasured.json for the live round. Mutant M2 (shadow check) is equivalent in outcome (same refusals, different gap count).
+
+Static evidence (TASK 112, installed Power BI files read with IL tools, no Power BI running): `#shared` is its own node, `#"#shared"` an ordinary unbound name, `let #shared = 1` "Invalid identifier."; Type.ReplaceTableKeys/AddTableKey/TableKeys shapes and two error texts; List.LastN argument errors; 11 more SIG1 rows confirmed. SF2 (sf2-table-keys 390bef7, TASK 114 verdict MERGE NOW) and SF3c (754e716) are still off main.
+
+Found, not yet fixed (pre-existing; need a live answer first): type equality `type table [ID=number] = type table [ID=number]` and `Type.Is(t,t)` store false (Power BI very likely true); `Table.TransformColumnTypes` on a keyed table's key column drops the key; `Table.FromColumns` with a table type stores a conversion error.
