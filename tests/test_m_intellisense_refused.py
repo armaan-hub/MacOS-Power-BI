@@ -38,7 +38,7 @@ OLD_CLOCK_LIBRARY_NAMES = sorted((CLOCK_SET & set(PBI_LIBRARY_NAMES)) - MA1_CLOC
 IMPLEMENTABLE = (
     "Diagnostics.Trace", "Function.InvokeWithErrorContext", "Geography.FromWellKnownText", "Geography.ToWellKnownText",
     "GeographyPoint.From", "Geometry.FromWellKnownText", "Geometry.ToWellKnownText", "GeometryPoint.From",
-    "Table.FilterWithDataTable", "Table.WithErrorContext", "Type.ReplaceTableKeys", "Variable.Value",
+    "Table.FilterWithDataTable", "Table.WithErrorContext", "Variable.Value",
     "Variable.ValueOrDefault", "Xml.Document", "Xml.Tables",
 )
 SAMPLES = ("Text.Upper", "List.Sum", "Table.SelectRows", "Date.AddDays", "Number.Round")

@@ -757,6 +757,9 @@ def _value_type(value: MValue) -> MValue:
     if cached is not None:
         return cached
     if isinstance(value, V.Table):
+        if value.keys:
+            # Power BI's Value.Type of a keyed table is not measured: refuse, never drop the keys.
+            raise _unsupported("Value.Type of a table with keys")
         # Power BI answer check 2026-11-17: Value.Type of a table is its table type with each column's type.
         # The same table value gives the same type value (Power BI answer check 2026-11-18: identity), so the
         # type is kept on the table.
@@ -1097,15 +1100,82 @@ def _function_parameters(t: MValue) -> MValue:
     return V.Record(tuple(out))
 
 
+def _key_table_type(table_type: MValue, what: str) -> V.TypeValue:
+    if not isinstance(table_type, V.TypeValue) or table_type.name != "table" or table_type.fields is None:
+        raise _unsupported(f"{what} of a type that is not a table type")
+    return table_type
+
+
+def _key_names(t: V.TypeValue, items: tuple) -> tuple:
+    """Column names of one key. Each must be a column of the table type; a non-text item, an empty list and a
+    repeated column are not measured (refused)."""
+    if not items:
+        raise _unsupported("table key with an empty column list")
+    table_names = [field_name for field_name, _type, _optional in t.fields]
+    names: list = []
+    for item in items:
+        forced = V.force(item)
+        if not isinstance(forced, V.Text):
+            raise _unsupported("table key with a column that is not text")
+        if forced.value not in table_names:
+            raise MError("Expression.Error", f"The column '{forced.value}' of the table wasn't found.",
+                         detail=V.Text(forced.value))
+        if forced.value in names:
+            raise _unsupported("table key with a repeated column")
+        names.append(forced.value)
+    return tuple(names)
+
+
+def _check_key_set(keys: list) -> None:
+    """Two primary keys give the measured primary-key error. A column in two keys is not measured (refused)."""
+    if sum(1 for _names, primary in keys if primary) > 1:
+        raise MError("Expression.Error", "A primary key already exists on the given table type.")
+    used: set = set()
+    for names, _primary in keys:
+        for name in names:
+            if name in used:
+                raise _unsupported("table keys sharing a column")
+            used.add(name)
+
+
 def _add_table_key(table_type: MValue, columns: MValue, is_primary: MValue) -> MValue:
-    t = _type_arg(table_type)
-    if t.name != "table":
-        raise _unsupported("Type.AddTableKey of a type that is not a table type")
+    t = _key_table_type(table_type, "Type.AddTableKey")
     if not isinstance(columns, V.List):
-        raise V.convert_error(columns, V.TypeValue("list"))
+        raise _unsupported("Type.AddTableKey with columns that is not a list")
+    names = _key_names(t, columns.items)
+    if isinstance(is_primary, V.Null):
+        raise _unsupported("Type.AddTableKey with null isPrimary")
     if not isinstance(is_primary, V.Logical):
         raise V.convert_error(is_primary, V.TypeValue("logical"))
-    return t
+    if not is_primary.value and any(primary for _n, primary in t.keys):
+        raise _unsupported("Type.AddTableKey of a non-primary key on a type with a primary key")
+    new_keys = tuple(t.keys) + ((names, is_primary.value),)
+    _check_key_set(list(new_keys))
+    return _dc_replace(t, keys=new_keys)
+
+
+def _replace_table_keys(table_type: MValue, keys: MValue) -> MValue:
+    t = _key_table_type(table_type, "Type.ReplaceTableKeys")
+    if not isinstance(keys, V.List):
+        raise _unsupported("Type.ReplaceTableKeys with keys that is not a list")
+    new_keys = []
+    for item in keys.items:
+        record = V.force(item)
+        if not isinstance(record, V.Record):
+            raise _unsupported("Type.ReplaceTableKeys with a key that is not a record")
+        columns_val = record.get("Columns")
+        primary_val = record.get("Primary")
+        if columns_val is None or primary_val is None:
+            raise _unsupported("Type.ReplaceTableKeys with a key record without Columns or Primary")
+        columns = V.force(columns_val)
+        primary = V.force(primary_val)
+        if not isinstance(columns, V.List):
+            raise _unsupported("Type.ReplaceTableKeys with Columns that is not a list")
+        if not isinstance(primary, V.Logical):
+            raise _unsupported("Type.ReplaceTableKeys with Primary that is not logical")
+        new_keys.append((_key_names(t, columns.items), primary.value))
+    _check_key_set(new_keys)
+    return _dc_replace(t, keys=tuple(new_keys))
 
 
 def _for_function(signature: MValue, min_count: MValue) -> MValue:
@@ -1294,7 +1364,9 @@ def _table_keys(t: MValue) -> MValue:
     x = _type_arg(t)
     if x.name != "table" or x.fields is None:
         raise _unsupported("Type.TableKeys of a type that is not a table type")
-    return V.List(())
+    return V.List(tuple(
+        V.Record((("Columns", V.List(tuple(V.Text(name) for name in names))), ("Primary", V.Logical(primary))))
+        for names, primary in x.keys))
 
 
 def _type_table_partition_key(t: MValue) -> MValue:
@@ -2455,6 +2527,7 @@ _MORE_GLOBALS: dict = {
     "Uri.BuildQueryString": _native((("query", False),), _uri_build_query),
     "Uri.Parts": _native((("url", False),), _uri_parts),
     "Type.AddTableKey": _native((("tableType", False), ("columns", False), ("isPrimary", False)), _add_table_key),
+    "Type.ReplaceTableKeys": _native((("tableType", False), ("keys", False)), _replace_table_keys),
     "Type.ForFunction": _native((("signature", False), ("minCount", False)), _for_function),
     **_TYPE_CONSTANTS,
 }

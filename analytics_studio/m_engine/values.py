@@ -247,6 +247,8 @@ class TypeValue(MValue):
     facets: Optional[tuple] = None  # Type.ReplaceFacets: the ten facet values in Type.Facets order
     raw_fields: Optional["Record"] = None  # Type.ForRecord: the field record as given (read back unchanged)
     library_name: Optional[str] = None  # library function name if created from Value.Type of a library function
+    # table types: the keys set by Type.AddTableKey / Type.ReplaceTableKeys, ((column names, primary), ...) in key order
+    keys: tuple = field(default=(), compare=False)
 
 
 # ---- names used in messages and type checks -------------------------------
