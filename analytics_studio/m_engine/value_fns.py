@@ -767,6 +767,13 @@ def _value_type(value: MValue) -> MValue:
                                                    for name, kind in value.columns))
         object.__setattr__(value, "_type_value", cached)
         return cached
+    if isinstance(value, V.Record) and value.fields:
+        # Power BI answer check (TASK 117 round H): each record value has its own type identity. Two equal record
+        # literals give two types that are not equal; the same record value gives the same type (see equals).
+        cached = V.TypeValue("record")
+        object.__setattr__(cached, "_identity", True)
+        object.__setattr__(value, "_type_value", cached)
+        return cached
     if isinstance(value, V.Number) and value.subtype is not None:
         # Power BI's Value.Type of an Int64 cell is not a value this engine has measured (the saved answer for
         # Value.Type([Units]) = Int64.Type is false, the plain number type gives true): refuse, never guess.
@@ -787,7 +794,10 @@ def _value_type(value: MValue) -> MValue:
             params = tuple((spec.name, spec.type_ if spec.type_ is not None else V.TypeValue("any"), spec.optional)
                            for spec in value.params)
             ret = value.return_type
-            return V.TypeValue("function", signature=(params, ret))
+            # Power BI answer check (TASK 117 round H): the same function value gives the same type value.
+            cached = V.TypeValue("function", signature=(params, ret))
+            object.__setattr__(value, "_type_value", cached)
+            return cached
     return V.TypeValue(V.kind_of(value))
 
 
@@ -1375,7 +1385,13 @@ def _table_row(t: MValue) -> MValue:
     x = _type_arg(t)
     if x.name != "table" or x.fields is None:
         raise _unsupported("Type.TableRow of a type that is not a table type")
-    return V.TypeValue("record", fields=x.fields)
+    # Power BI answer check (TASK 117 round H): one table type gives one row type (Type.TableRow of the same type
+    # value is equal to itself); two separate table types give two row types that are not equal.
+    cached = x.__dict__.get("_row_type")
+    if cached is None:
+        cached = V.TypeValue("record", fields=x.fields)
+        object.__setattr__(x, "_row_type", cached)
+    return cached
 
 
 def _table_column(t: MValue, name: MValue) -> MValue:

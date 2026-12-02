@@ -97,6 +97,20 @@ def _not_found_field(name: str, record: V.Record) -> MError:
                   fmt="The field '#{0}' of the record wasn't found.", params=(V.Text(name),), code="10071")
 
 
+def _lazy_list(node: A.ListExpr, env) -> V.List:
+    """A list literal whose items are thunks: an item that raises is raised only when it is read (see the
+    Table.FromColumns argument in the Invocation branch). Nested list literals are lazy too."""
+    items: list = []
+    for item in node.items:
+        if isinstance(item, A.ListRange):
+            items += _range_items(evaluate(item.start, env), evaluate(item.end, env))
+        elif isinstance(item, A.ListExpr):
+            items.append(Thunk(lambda item=item: _lazy_list(item, env)))
+        else:
+            items.append(Thunk(lambda item=item: evaluate(item, env)))
+    return V.List(tuple(items), None, True)
+
+
 def error_record(err: MError) -> V.Record:
     """The record that ``try`` puts in its Error field."""
     message = V.Text(err.message) if err.message is not None else V.Null()
@@ -284,7 +298,8 @@ def equals(a: MValue, b: MValue) -> bool:
         # Power BI answer check 2026-11-18: a constructed type (type table [a = number], type {number},
         # type [a = number], a function type) is equal only to the same value; a primitive type (with its
         # nullability and facet label) compares by value
-        if _is_constructed_type(a) or _is_constructed_type(b):
+        if _is_constructed_type(a) or _is_constructed_type(b) or a.__dict__.get("_identity") \
+                or b.__dict__.get("_identity"):
             return a is b
         return a.name == b.name and a.nullable == b.nullable and a.label == b.label
     return a is b
@@ -685,7 +700,13 @@ def evaluate(node: A.Node, env: Env) -> MValue:
         fn = evaluate(node.target, env)
         quiet_first = (bool(node.args) and _is_shared_name(node.args[0]) and isinstance(node.target, A.Identifier)
                        and node.target.name in _SHARED_ALLOWED_FIRST and fn is GLOBALS.get(node.target.name))
+        # Table.FromColumns: the lists written as its first argument keep their items lazy (measured: an error item
+        # is raised only when that cell is read), so the table function can see the count before any cell is read.
+        lazy_lists = (bool(node.args) and isinstance(node.args[0], A.ListExpr)
+                      and isinstance(node.target, A.Identifier) and node.target.name == "Table.FromColumns"
+                      and fn is GLOBALS.get("Table.FromColumns"))
         items = [Thunk(lambda arg=arg, i=i: (_shared_or_value(arg, env) if quiet_first and i == 0
+                                             else _lazy_list(arg, env) if lazy_lists and i == 0
                                              else evaluate(arg, env)))
                  for i, arg in enumerate(node.args)]
         return apply_function(fn, items)

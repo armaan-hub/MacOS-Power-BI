@@ -130,22 +130,28 @@ def test_from_columns_empty_lists_with_null_or_zero_keep_empty_table() -> None:
     assert _text("Table.ColumnNames(Table.FromColumns({}, type table []))") == "V:list:[]"
 
 
-def test_from_columns_empty_lists_with_other_columns_refuse() -> None:
-    _assert_refused("Table.FromColumns({}, type table [A=number])")
-    _assert_refused("Table.FromColumns({}, 2)")
+def test_from_columns_empty_lists_with_other_columns_count_error() -> None:
+    # Power BI answer check (TASK 117 round E): the count error, lists first, then the type fields or the number.
+    assert _text("Table.ColumnNames(Table.FromColumns({}, type table [A=number]))") == (
+        "ERR:Expression.Error: The count of 'columns' (0) doesn't match that of 'columnNames' (1).")
+    assert _text("Table.ColumnNames(Table.FromColumns({}, 2))") == (
+        "ERR:Expression.Error: The count of 'columns' (0) doesn't match that of 'columnNames' (2).")
     _assert_refused('Table.FromColumns({}, {"a"})')
 
 
-def test_from_columns_count_mismatch_table_type_refuses() -> None:
-    _assert_refused("Table.FromColumns({{1},{2}}, type table [A=number])")
+def test_from_columns_count_mismatch_table_type_is_power_bi_error() -> None:
+    assert _text("Table.ColumnNames(Table.FromColumns({{1},{2}}, type table [A=number]))") == (
+        "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (1).")
 
 
-def test_from_columns_count_mismatch_number_refuses() -> None:
-    _assert_refused("Table.FromColumns({{1},{2}}, 3)")
+def test_from_columns_count_mismatch_number_is_power_bi_error() -> None:
+    assert _text("Table.ColumnNames(Table.FromColumns({{1},{2}}, 3))") == (
+        "ERR:Expression.Error: The count of 'columns' (2) doesn't match that of 'columnNames' (3).")
 
 
-def test_from_columns_ragged_table_type_refuses() -> None:
-    _assert_refused('Table.FromColumns({{1,2},{"a"}}, type table [A=number, B=text])')
+def test_from_columns_ragged_table_type_has_longest_row_count() -> None:
+    # Power BI answer check (TASK 117 round E): ragged lists with a table type; the row count is the longest list.
+    assert _text('Table.RowCount(Table.FromColumns({{1,2},{"a"}}, type table [A=number, B=text]))') == "V:number:2"
 
 
 def test_from_columns_ragged_number_refuses() -> None:
