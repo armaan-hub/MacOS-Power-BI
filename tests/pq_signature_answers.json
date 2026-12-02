@@ -1,0 +1,675 @@
+{
+ "source": "Power BI answers from Team-Thinker TASK 107 (m_t107x), y0 batches: sigcall and sigcallF rows; functions from sig_res.json key mism (Type.FunctionRequiredParameters, parameter count)",
+ "functions": [
+  {
+   "name": "Text.ToBinary",
+   "min": 1,
+   "max": 3,
+   "engine_before_min": 1,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Number.Mod",
+   "min": 2,
+   "max": 3,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Number.IntegerDivide",
+   "min": 2,
+   "max": 3,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Currency.From",
+   "min": 1,
+   "max": 3,
+   "engine_before_min": 1,
+   "engine_before_max": 2
+  },
+  {
+   "name": "List.RemoveItems",
+   "min": 2,
+   "max": 2,
+   "engine_before_min": 2,
+   "engine_before_max": 3
+  },
+  {
+   "name": "List.TransformMany",
+   "min": 3,
+   "max": 3,
+   "engine_before_min": 2,
+   "engine_before_max": 3
+  },
+  {
+   "name": "List.Skip",
+   "min": 1,
+   "max": 2,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "List.RemoveFirstN",
+   "min": 1,
+   "max": 2,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "List.LastN",
+   "min": 1,
+   "max": 2,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "List.RemoveLastN",
+   "min": 1,
+   "max": 2,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "List.MaxN",
+   "min": 2,
+   "max": 4,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "List.MinN",
+   "min": 2,
+   "max": 4,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "List.Min",
+   "min": 1,
+   "max": 4,
+   "engine_before_min": 1,
+   "engine_before_max": 2
+  },
+  {
+   "name": "List.Max",
+   "min": 1,
+   "max": 4,
+   "engine_before_min": 1,
+   "engine_before_max": 2
+  },
+  {
+   "name": "List.Median",
+   "min": 1,
+   "max": 2,
+   "engine_before_min": 1,
+   "engine_before_max": 1
+  },
+  {
+   "name": "List.Product",
+   "min": 1,
+   "max": 2,
+   "engine_before_min": 1,
+   "engine_before_max": 1
+  },
+  {
+   "name": "Record.FromList",
+   "min": 2,
+   "max": 2,
+   "engine_before_min": 2,
+   "engine_before_max": 3
+  },
+  {
+   "name": "Record.FromTable",
+   "min": 1,
+   "max": 1,
+   "engine_before_min": 1,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Date.ToText",
+   "min": 1,
+   "max": 3,
+   "engine_before_min": 1,
+   "engine_before_max": 2
+  },
+  {
+   "name": "DateTime.ToText",
+   "min": 1,
+   "max": 3,
+   "engine_before_min": 1,
+   "engine_before_max": 2
+  },
+  {
+   "name": "DateTimeZone.ToText",
+   "min": 1,
+   "max": 3,
+   "engine_before_min": 1,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Time.ToText",
+   "min": 1,
+   "max": 3,
+   "engine_before_min": 1,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Duration.ToText",
+   "min": 1,
+   "max": 2,
+   "engine_before_min": 1,
+   "engine_before_max": 1
+  },
+  {
+   "name": "Duration.FromText",
+   "min": 1,
+   "max": 1,
+   "engine_before_min": 1,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Duration.From",
+   "min": 1,
+   "max": 1,
+   "engine_before_min": 1,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Table.Contains",
+   "min": 2,
+   "max": 3,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Table.ContainsAny",
+   "min": 2,
+   "max": 3,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Table.Transpose",
+   "min": 1,
+   "max": 2,
+   "engine_before_min": 1,
+   "engine_before_max": 1
+  },
+  {
+   "name": "Table.Buffer",
+   "min": 1,
+   "max": 2,
+   "engine_before_min": 1,
+   "engine_before_max": 1
+  },
+  {
+   "name": "Table.ReplaceValue",
+   "min": 5,
+   "max": 5,
+   "engine_before_min": 4,
+   "engine_before_max": 5
+  },
+  {
+   "name": "Table.Combine",
+   "min": 1,
+   "max": 2,
+   "engine_before_min": 1,
+   "engine_before_max": 1
+  },
+  {
+   "name": "Table.Join",
+   "min": 4,
+   "max": 7,
+   "engine_before_min": 4,
+   "engine_before_max": 5
+  },
+  {
+   "name": "Table.NestedJoin",
+   "min": 5,
+   "max": 7,
+   "engine_before_min": 5,
+   "engine_before_max": 6
+  },
+  {
+   "name": "Table.FromList",
+   "min": 1,
+   "max": 5,
+   "engine_before_min": 1,
+   "engine_before_max": 4
+  },
+  {
+   "name": "Table.Profile",
+   "min": 1,
+   "max": 2,
+   "engine_before_min": 1,
+   "engine_before_max": 1
+  },
+  {
+   "name": "Table.FromPartitions",
+   "min": 2,
+   "max": 3,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Table.TransformColumnNames",
+   "min": 2,
+   "max": 3,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Table.ContainsAll",
+   "min": 2,
+   "max": 3,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Table.CombineColumnsToRecord",
+   "min": 3,
+   "max": 4,
+   "engine_before_min": 3,
+   "engine_before_max": 3
+  },
+  {
+   "name": "Value.Add",
+   "min": 2,
+   "max": 3,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Value.Subtract",
+   "min": 2,
+   "max": 3,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Value.Multiply",
+   "min": 2,
+   "max": 3,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Value.Divide",
+   "min": 2,
+   "max": 3,
+   "engine_before_min": 2,
+   "engine_before_max": 2
+  },
+  {
+   "name": "Value.RemoveMetadata",
+   "min": 1,
+   "max": 2,
+   "engine_before_min": 1,
+   "engine_before_max": 1
+  }
+ ],
+ "rows": [
+  {
+   "id": "y0051",
+   "label": "sigcall",
+   "expr": "try List.Skip({1,2,3}) otherwise \"ERR\"",
+   "answer": "V:list:[number:2,number:3]"
+  },
+  {
+   "id": "y0052",
+   "label": "sigcallF",
+   "expr": "let e=(try List.Skip({1,2,3}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0053",
+   "label": "sigcall",
+   "expr": "try List.LastN({1,2,3}) otherwise \"ERR\"",
+   "answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "y0054",
+   "label": "sigcallF",
+   "expr": "let e=(try List.LastN({1,2,3}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We expected a CountOrCondition value.\",\"D\"=list:[number:1,number:2,number:3],\"MF\"=text:\"We expected a CountOrCondition value.\",\"MP\"=null,\"C\"=text:\"10013\"]"
+  },
+  {
+   "id": "y0055",
+   "label": "sigcall",
+   "expr": "try List.RemoveFirstN({1,2,3}) otherwise \"ERR\"",
+   "answer": "V:list:[number:2,number:3]"
+  },
+  {
+   "id": "y0056",
+   "label": "sigcallF",
+   "expr": "let e=(try List.RemoveFirstN({1,2,3}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0057",
+   "label": "sigcall",
+   "expr": "try List.RemoveLastN({1,2,3}) otherwise \"ERR\"",
+   "answer": "V:list:[number:1,number:2]"
+  },
+  {
+   "id": "y0058",
+   "label": "sigcallF",
+   "expr": "let e=(try List.RemoveLastN({1,2,3}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0059",
+   "label": "sigcall",
+   "expr": "try Number.Mod(5,3,0) otherwise \"ERR\"",
+   "answer": "V:number:2"
+  },
+  {
+   "id": "y0060",
+   "label": "sigcallF",
+   "expr": "let e=(try Number.Mod(5,3,0))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0061",
+   "label": "sigcall",
+   "expr": "try Number.IntegerDivide(7,2,0) otherwise \"ERR\"",
+   "answer": "V:number:3"
+  },
+  {
+   "id": "y0062",
+   "label": "sigcallF",
+   "expr": "let e=(try Number.IntegerDivide(7,2,0))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0063",
+   "label": "sigcall",
+   "expr": "try List.Min({1,2},null,null,null) otherwise \"ERR\"",
+   "answer": "V:number:1"
+  },
+  {
+   "id": "y0064",
+   "label": "sigcallF",
+   "expr": "let e=(try List.Min({1,2},null,null,null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0065",
+   "label": "sigcall",
+   "expr": "try List.Median({1,2,3},0) otherwise \"ERR\"",
+   "answer": "V:number:2"
+  },
+  {
+   "id": "y0066",
+   "label": "sigcallF",
+   "expr": "let e=(try List.Median({1,2,3},0))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0067",
+   "label": "sigcall",
+   "expr": "try List.Product({1,2},0) otherwise \"ERR\"",
+   "answer": "V:number:2"
+  },
+  {
+   "id": "y0068",
+   "label": "sigcallF",
+   "expr": "let e=(try List.Product({1,2},0))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0069",
+   "label": "sigcall",
+   "expr": "try Table.Buffer(#table({\"a\"},{{1}}),null) otherwise \"ERR\"",
+   "answer": "V:table:cols=[\"a\":\"any\"];rows=[list:[number:1]]"
+  },
+  {
+   "id": "y0070",
+   "label": "sigcallF",
+   "expr": "let e=(try Table.Buffer(#table({\"a\"},{{1}}),null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0071",
+   "label": "sigcall",
+   "expr": "try Duration.ToText(#duration(1,0,0,0),null) otherwise \"ERR\"",
+   "answer": "V:text:\"1.00:00:00\""
+  },
+  {
+   "id": "y0072",
+   "label": "sigcallF",
+   "expr": "let e=(try Duration.ToText(#duration(1,0,0,0),null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0073",
+   "label": "sigcall",
+   "expr": "try Table.Transpose(#table({\"a\"},{{1}}),null) otherwise \"ERR\"",
+   "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[number:1]]"
+  },
+  {
+   "id": "y0074",
+   "label": "sigcallF",
+   "expr": "let e=(try Table.Transpose(#table({\"a\"},{{1}}),null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0075",
+   "label": "sigcall",
+   "expr": "try Table.Combine({#table({\"a\"},{{1}})},null) otherwise \"ERR\"",
+   "answer": "V:table:cols=[\"a\":\"any\"];rows=[list:[number:1]]"
+  },
+  {
+   "id": "y0076",
+   "label": "sigcallF",
+   "expr": "let e=(try Table.Combine({#table({\"a\"},{{1}})},null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0077",
+   "label": "sigcall",
+   "expr": "try Value.Add(1,2,null) otherwise \"ERR\"",
+   "answer": "V:number:3"
+  },
+  {
+   "id": "y0078",
+   "label": "sigcallF",
+   "expr": "let e=(try Value.Add(1,2,null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0079",
+   "label": "sigcall",
+   "expr": "try Value.RemoveMetadata(1,null) otherwise \"ERR\"",
+   "answer": "V:number:1"
+  },
+  {
+   "id": "y0080",
+   "label": "sigcallF",
+   "expr": "let e=(try Value.RemoveMetadata(1,null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0081",
+   "label": "sigcall",
+   "expr": "try Date.ToText(#date(2024,1,2),null,null) otherwise \"ERR\"",
+   "answer": "V:text:\"1/2/2024\""
+  },
+  {
+   "id": "y0082",
+   "label": "sigcallF",
+   "expr": "let e=(try Date.ToText(#date(2024,1,2),null,null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0083",
+   "label": "sigcall",
+   "expr": "try DateTime.ToText(#datetime(2024,1,2,0,0,0),null,null) otherwise \"ERR\"",
+   "answer": "V:text:\"1/2/2024 12:00:00 AM\""
+  },
+  {
+   "id": "y0084",
+   "label": "sigcallF",
+   "expr": "let e=(try DateTime.ToText(#datetime(2024,1,2,0,0,0),null,null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0085",
+   "label": "sigcall",
+   "expr": "try Time.ToText(#time(1,2,3),null,null) otherwise \"ERR\"",
+   "answer": "V:text:\"1:02 AM\""
+  },
+  {
+   "id": "y0086",
+   "label": "sigcallF",
+   "expr": "let e=(try Time.ToText(#time(1,2,3),null,null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0087",
+   "label": "sigcall",
+   "expr": "try List.MaxN({3,1,2},2,null,null) otherwise \"ERR\"",
+   "answer": "V:list:[number:3,number:2]"
+  },
+  {
+   "id": "y0088",
+   "label": "sigcallF",
+   "expr": "let e=(try List.MaxN({3,1,2},2,null,null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0089",
+   "label": "sigcall",
+   "expr": "try Table.Contains(#table({\"a\"},{{1}}),[a=1],null) otherwise \"ERR\"",
+   "answer": "V:true"
+  },
+  {
+   "id": "y0090",
+   "label": "sigcallF",
+   "expr": "let e=(try Table.Contains(#table({\"a\"},{{1}}),[a=1],null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0091",
+   "label": "sigcall",
+   "expr": "try Table.Profile(#table({\"a\"},{{1}}),null) otherwise \"ERR\"",
+   "answer": "V:table:cols=[\"Column\":\"text\",\"Min\":\"any\",\"Max\":\"any\",\"Average\":\"any\",\"StandardDeviation\":\"number\",\"Count\":\"number\",\"NullCount\":\"any\",\"DistinctCount\":\"any\"];rows=[list:[text:\"a\",null,null,null,null,number:1,number:0,null]]"
+  },
+  {
+   "id": "y0092",
+   "label": "sigcallF",
+   "expr": "let e=(try Table.Profile(#table({\"a\"},{{1}}),null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0093",
+   "label": "sigcall",
+   "expr": "try Text.ToBinary(\"a\",null,null) otherwise \"ERR\"",
+   "answer": "V:binary:YQ=="
+  },
+  {
+   "id": "y0094",
+   "label": "sigcallF",
+   "expr": "let e=(try Text.ToBinary(\"a\",null,null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0095",
+   "label": "sigcall",
+   "expr": "try Currency.From(1,null,null) otherwise \"ERR\"",
+   "answer": "V:number:1"
+  },
+  {
+   "id": "y0096",
+   "label": "sigcallF",
+   "expr": "let e=(try Currency.From(1,null,null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0097",
+   "label": "sigcall",
+   "expr": "try Table.ReplaceValue(#table({\"a\"},{{1}}),1,2,Replacer.ReplaceValue,{\"a\"}) otherwise \"ERR\"",
+   "answer": "V:table:cols=[\"a\":\"any\"];rows=[list:[number:2]]"
+  },
+  {
+   "id": "y0098",
+   "label": "sigcallF",
+   "expr": "let e=(try Table.ReplaceValue(#table({\"a\"},{{1}}),1,2,Replacer.ReplaceValue,{\"a\"}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "UNREPRESENTABLE"
+  },
+  {
+   "id": "y0099",
+   "label": "sigcall",
+   "expr": "try Record.FromTable(#table({\"Name\",\"Value\"},{{\"a\",1}}),null) otherwise \"ERR\"",
+   "answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "y0100",
+   "label": "sigcallF",
+   "expr": "let e=(try Record.FromTable(#table({\"Name\",\"Value\"},{{\"a\",1}}),null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"2 arguments were passed to a function which expects 1.\",\"D\"=record:[\"Pattern\"=null,\"Arguments\"=list:[table:cols=[\"Name\":\"any\",\"Value\":\"any\"];rows=[list:[text:\"a\",number:1]],null]],\"MF\"=text:\"#{0} arguments were passed to a function which expects #{1}.\",\"MP\"=list:[number:2,number:1],\"C\"=text:\"10065\"]"
+  },
+  {
+   "id": "y0101",
+   "label": "sigcall",
+   "expr": "try Record.FromList({1},{\"a\"},null) otherwise \"ERR\"",
+   "answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "y0102",
+   "label": "sigcallF",
+   "expr": "let e=(try Record.FromList({1},{\"a\"},null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"3 arguments were passed to a function which expects 2.\",\"D\"=record:[\"Pattern\"=null,\"Arguments\"=list:[list:[number:1],list:[text:\"a\"],null]],\"MF\"=text:\"#{0} arguments were passed to a function which expects #{1}.\",\"MP\"=list:[number:3,number:2],\"C\"=text:\"10065\"]"
+  },
+  {
+   "id": "y0103",
+   "label": "sigcall",
+   "expr": "try Duration.FromText(\"1.00:00:00\",null) otherwise \"ERR\"",
+   "answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "y0104",
+   "label": "sigcallF",
+   "expr": "let e=(try Duration.FromText(\"1.00:00:00\",null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"2 arguments were passed to a function which expects 1.\",\"D\"=record:[\"Pattern\"=null,\"Arguments\"=list:[text:\"1.00:00:00\",null]],\"MF\"=text:\"#{0} arguments were passed to a function which expects #{1}.\",\"MP\"=list:[number:2,number:1],\"C\"=text:\"10065\"]"
+  },
+  {
+   "id": "y0105",
+   "label": "sigcall",
+   "expr": "try List.RemoveItems({1,2},{1},null) otherwise \"ERR\"",
+   "answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "y0106",
+   "label": "sigcallF",
+   "expr": "let e=(try List.RemoveItems({1,2},{1},null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"3 arguments were passed to a function which expects 2.\",\"D\"=record:[\"Pattern\"=null,\"Arguments\"=list:[list:[number:1,number:2],list:[number:1],null]],\"MF\"=text:\"#{0} arguments were passed to a function which expects #{1}.\",\"MP\"=list:[number:3,number:2],\"C\"=text:\"10065\"]"
+  },
+  {
+   "id": "y0107",
+   "label": "sigcall",
+   "expr": "try Table.FromList({1},null,null,null,null) otherwise \"ERR\"",
+   "answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "y0108",
+   "label": "sigcallF",
+   "expr": "let e=(try Table.FromList({1},null,null,null,null))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"We cannot convert the value 1 to type Text.\",\"D\"=record:[\"Value\"=number:1,\"Type\"=type],\"MF\"=text:\"We cannot convert the value #{0} to type #{1}.\",\"MP\"=list:[text:\"1\",text:\"Text\"],\"C\"=text:\"10277\"]"
+  },
+  {
+   "id": "y0109",
+   "label": "sigcall",
+   "expr": "try List.TransformMany({1},each {1}) otherwise \"ERR\"",
+   "answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "y0110",
+   "label": "sigcallF",
+   "expr": "let e=(try List.TransformMany({1},each {1}))[Error] in [R=e[Reason],M=e[Message],D=e[Detail],MF=e[#\"Message.Format\"],MP=e[#\"Message.Parameters\"],C=e[ErrorCode]]",
+   "answer": "V:record:[\"R\"=text:\"Expression.Error\",\"M\"=text:\"2 arguments were passed to a function which expects 3.\",\"D\"=record:[\"Pattern\"=null,\"Arguments\"=list:[list:[number:1],function]],\"MF\"=text:\"#{0} arguments were passed to a function which expects #{1}.\",\"MP\"=list:[number:2,number:3],\"C\"=text:\"10065\"]"
+  }
+ ]
+}
