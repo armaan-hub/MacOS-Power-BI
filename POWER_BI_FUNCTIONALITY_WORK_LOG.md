@@ -3292,3 +3292,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-02: three more Power Query type functions work like Power BI (Type.ReplaceTableKeys, Type.AddTableKey, Type.TableKeys), so a table type can now carry keys. Cases whose Power BI answer is not known yet stop with a clear message. All 575 measures still equal Power BI and all 831,798 saved answers still match.
 
 2026-12-02 evening: Table.RemoveRowsWithErrors and Table.FromColumns were checked against how Power BI is built. Cases whose Power BI answer is not known yet now stop with a clear message instead of guessing; a draft change that would have been wrong was caught by the saved Power BI answers and removed. All 575 measures still equal Power BI and all 831,798 saved answers still match.
+
+2026-12-02 night: several tests that failed at random on a busy machine were rewritten to give the same answer every time, and one error message about undo was made clearer. No change to what any Power BI feature returns.
