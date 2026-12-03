@@ -1243,6 +1243,7 @@ def _list_random(count: MValue, seed: MValue = V.Null()) -> MValue:
         gen = _NetRandom(int(seed.value))
         return V.List(tuple(V.Number(gen.Sample()) for _ in range(c)))
     import random
+    V.note_volatile_call()  # FB3: an unseeded draw differs between runs (a seeded one is repeatable)
     return V.List(tuple(V.Number(random.random()) for _ in range(c)))
 
 

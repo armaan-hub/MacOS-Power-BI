@@ -49,7 +49,8 @@ from analytics_studio.transformations import (
     validate_steps,
 )
 from analytics_studio.power_query_step_names import assign_step_names
-from analytics_studio.power_query_values import PowerQueryCellError, cell_key
+from analytics_studio.power_query_values import PowerQueryCellError
+from analytics_studio.m_engine.values import volatile_call_count
 from analytics_studio.query_engine import QueryError, append_candidates
 
 
@@ -4599,16 +4600,6 @@ def _error_text(exc: Exception) -> str:
     return message
 
 
-def _same_table(left: ImportCandidate, right: ImportCandidate) -> bool:
-    """Two runs of one script give the same headers and cells (cell_key keeps type, Null and errors apart)."""
-    if left.headers != right.headers or len(left.rows) != len(right.rows):
-        return False
-    return all(
-        all(cell_key(row_a.get(name)) == cell_key(row_b.get(name)) for name in left.headers)
-        for row_a, row_b in zip(left.rows, right.rows)
-    )
-
-
 class PowerQueryMEditorDialog(QDialog):
     """Edit and preview a safe linear subset of Power Query M."""
 
@@ -5108,19 +5099,19 @@ class PowerQueryMEditorDialog(QDialog):
                         "Table.Combine is available only for a saved Append query."
                     )
                 source_candidate = self._source_candidate
+            volatile_before = volatile_call_count()
             candidate = apply_transformations(
                 source_candidate, steps, parameters=self._parameters,
                 initial_types=self._source_column_types,
             )
+            volatile_moved = volatile_call_count() != volatile_before  # FB3: the one evaluation drew a random value
         except (PowerQueryMScriptError, TransformationError) as exc:
             if self._fallback_errors:  # the engine refused the script step: show the translator's error (FB1)
                 self._set_status(_error_text(self._fallback_errors[0]), ok=False)
                 return
             self._set_status(self._refusal_text(exc, script), ok=False)
             return
-        if any(step.get("op") == "m_script" for step in steps) and not self._script_runs_again(
-            steps, source_candidate, candidate
-        ):
+        if volatile_moved:
             self._set_status(VOLATILE_SCRIPT_REFUSAL, ok=False)  # FB3: the commit could not reproduce this table
             return
         self._steps = steps
@@ -5143,18 +5134,6 @@ class PowerQueryMEditorDialog(QDialog):
                 )
         self._set_status(status, ok=True)
         self.done_button.setEnabled(True)
-
-    def _script_runs_again(
-        self, steps: list[dict[str, Any]], source_candidate: ImportCandidate, candidate: ImportCandidate
-    ) -> bool:
-        """FB3: a second run of the script step gives the table the first run gave (the commit runs it again)."""
-        try:
-            again = apply_transformations(
-                source_candidate, steps, parameters=self._parameters, initial_types=self._source_column_types,
-            )
-        except (PowerQueryMScriptError, TransformationError):
-            return False
-        return _same_table(candidate, again)
 
     def _refused_by_done_check(self) -> bool:
         """Whole-query Done: the owner's check runs before the dialog closes; a refusal keeps the editor open."""

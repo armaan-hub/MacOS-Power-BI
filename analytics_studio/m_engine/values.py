@@ -60,6 +60,20 @@ def engine_gap_count() -> int:
     return getattr(_GAPS, "count", 0)
 
 
+_VOLATILE = threading.local()
+
+
+def note_volatile_call() -> None:
+    """Count one call whose answer can differ between two runs of the same script (Number.Random, Text.NewGuid,
+    an unseeded List.Random, ...). The Advanced Editor compares ``volatile_call_count`` before and after its one
+    evaluation: a script that moved the count is refused, because the commit could not reproduce its table (FB3)."""
+    _VOLATILE.count = getattr(_VOLATILE, "count", 0) + 1
+
+
+def volatile_call_count() -> int:
+    return getattr(_VOLATILE, "count", 0)
+
+
 def last_engine_gap_message() -> Optional[str]:
     """The text of the most recent engine gap noted on this thread, or None when it had none."""
     return getattr(_GAPS, "message", None)

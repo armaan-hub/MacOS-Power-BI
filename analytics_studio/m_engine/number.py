@@ -528,6 +528,7 @@ def _atan2_of(y: MValue, x: MValue) -> MValue:
 
 
 def _random() -> MValue:
+    V.note_volatile_call()  # FB3: an answer that differs between runs
     return V.Number(random.random())
 
 
@@ -535,7 +536,10 @@ def _random_between(low: MValue, high: MValue) -> MValue:
     if isinstance(low, V.Null) or isinstance(high, V.Null):
         return V.Null()
     a, b = _num(low), _num(high)
-    return V.Number(random.uniform(a, b) if a != b else a)
+    if a == b:
+        return V.Number(a)  # no random draw: the same answer on every run
+    V.note_volatile_call()  # FB3: an answer that differs between runs
+    return V.Number(random.uniform(a, b))
 
 
 # ---- integers: strict conversions (bitwise, factorial, combinatorics) ----------

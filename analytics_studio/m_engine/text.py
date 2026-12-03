@@ -962,6 +962,7 @@ def _infer_number_type(value: MValue, culture: MValue = V.Null()) -> MValue:
 
 
 def _new_guid() -> MValue:
+    V.note_volatile_call()  # FB3: a new GUID on every run
     return V.Text(str(uuid.uuid4()))
 
 

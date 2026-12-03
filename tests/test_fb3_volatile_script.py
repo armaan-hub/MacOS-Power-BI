@@ -148,15 +148,14 @@ class MainWindowVolatileStepTests(Fb3Base):
         self.assertEqual([step["op"] for step in steps], ["m_script"])
         self.assertEqual([float(row["V"]) for row in controller._rows], [12.0, 7.5, 3.0])
 
-    def test_volatile_value_that_repeats_is_applied_not_lost(self) -> None:
-        # The engine's random source fixed to one value: two runs agree, so the step is stored and commit matches.
+    def test_a_random_draw_that_repeats_is_still_refused(self) -> None:
+        # The rule is the draw, not the value: the engine's random source fixed to 0.5 still counts as a volatile call.
         controller = self.controller("repeats.ini")
         script = step_script(controller._active_model_table_name(), "Number.Random()", "number")
         with patch("analytics_studio.m_engine.number.random.random", return_value=0.5):
             returned, seen = self.run_main_window_editor(controller, script)
-        self.assertTrue(returned)
-        self.assertEqual(self.source_record(controller)["transform_steps"][0]["script"], script)
-        self.assertEqual({row["V"] for row in controller._rows}, {0.5})
+        self.assert_refused_and_kept(returned, seen, script, VOLATILE_REFUSAL)
+        self.assertEqual(self.source_record(controller).get("transform_steps", []), [])
 
     def test_stored_volatile_script_step_still_opens_and_keeps_its_text(self) -> None:
         controller = self.controller("stored.ini")
@@ -187,6 +186,67 @@ class MainWindowVolatileStepTests(Fb3Base):
         query = next(item for item in controller._project["data_sources"] if item.get("name") == "Rand")
         self.assertEqual(query.get("kind"), "m_query")
         self.assertEqual(len(query.get("transform_steps", [])), 0)
+        self.assertEqual(len(controller._rows), 2)
+
+
+def custom_step(query: str, expression: str, column_type: str) -> str:
+    return step_script(query, expression, column_type)
+
+
+class EngineVolatileCallTests(Fb3Base):
+    """The counter covers every non-repeatable call: sampling inside a filter, rounding, text, aliases, unseeded and
+    seeded List.Random, and a script query that is kept and refreshed."""
+
+    def refused(self, name: str, script_for) -> None:
+        controller = self.controller(f"{name}.ini")
+        script = script_for(controller._active_model_table_name())
+        returned, seen = self.run_main_window_editor(controller, script)
+        self.assert_refused_and_kept(returned, seen, script, VOLATILE_REFUSAL)
+        self.assertEqual(self.source_record(controller).get("transform_steps", []), [])
+
+    def test_sampling_filter_is_refused_on_every_try(self) -> None:
+        controller = self.controller("filter.ini")
+        query = controller._active_model_table_name()
+        script = (
+            f'let\n    Source = #"{query}",\n'
+            '    Filtered = Table.SelectRows(Source, each Number.Random() < 0.95)\nin\n    Filtered'
+        )
+        for attempt in range(20):
+            with self.subTest(attempt=attempt):
+                returned, seen = self.run_main_window_editor(controller, script)
+                self.assert_refused_and_kept(returned, seen, script, VOLATILE_REFUSAL)
+        self.assertEqual(self.source_record(controller).get("transform_steps", []), [])
+
+    def test_rounded_random_is_refused(self) -> None:
+        self.refused("round", lambda q: step_script(q, "Number.Round(Number.Random())", "number"))
+
+    def test_custom_column_with_text_from_random_is_refused(self) -> None:
+        self.refused("textfrom", lambda q: step_script(q, "Text.From(Number.Random())", "text"))
+
+    def test_alias_of_number_random_is_refused(self) -> None:
+        self.refused("alias", lambda q: step_script(q, "let f = Number.Random in f()", "number"))
+
+    def test_unseeded_list_random_is_refused(self) -> None:
+        self.refused("listrandom", lambda q: step_script(q, "List.First(List.Random(1))", "number"))
+
+    def test_seeded_list_random_is_accepted(self) -> None:
+        controller = self.controller("seeded.ini")
+        query = controller._active_model_table_name()
+        script = step_script(query, "List.First(List.Random(1, 7))", "number")
+        returned, seen = self.run_main_window_editor(controller, script)
+        self.assertTrue(returned, seen)
+        self.assertEqual(self.source_record(controller)["transform_steps"][0]["op"], "m_script")
+        values = {row["V"] for row in controller._rows}
+        self.assertEqual(len(values), 1)  # the seed repeats the same value on every run
+
+    def test_script_query_with_number_random_is_created_and_refreshed(self) -> None:
+        controller = self.controller("query_refresh.ini")
+        script = "let S = #table(type table [A = number], {{Number.Random()}, {Number.Random()}}) in S"
+        self.assertTrue(controller.create_query_from_script("Rand", script), controller.statusMessage)
+        controller.refresh_all_sources()
+        query = next(item for item in controller._project["data_sources"] if item.get("name") == "Rand")
+        self.assertEqual(query.get("kind"), "m_query")
+        self.assertEqual(query.get("m_script"), script)
         self.assertEqual(len(controller._rows), 2)
 
 
