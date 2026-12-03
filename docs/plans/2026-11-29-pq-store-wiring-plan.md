@@ -695,3 +695,13 @@ The generated M for equals / not-equals on number, logical and date columns now 
 Gate: 66,397 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Known differences (the step compares CSV text cells as exact strings): "2.50", "02", a leading space or "TRUE" can match differently from the M; the same for a hand-typed typed literal in a query with applied steps, and for pasted generated script. Values over 15 digits and non-canonical stored values keep the old text literal. Real fix (compare by column type) needs Power BI answers.
+
+## 13.57 FB4 merged (review PASS, gate PASS) (2026-12-04)
+
+When the translator and the engine both refuse a pasted step, the editor now shows both reasons. Status text is plain text; engine messages carry no Python type names.
+
+Gate: 66,404 passed, 3 skipped, 46 xfailed, 1 failed only beside other tests and passed alone (test_store_pq_plan_writer::test_cancel_mid_flight_interrupts_and_store_stays_usable); real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Follow-ups: script-step and Blank Query modes show the engine message uncapped; one type name remains in evaluator.py's answer text.
+
+CALC1 is stopped for a user decision (calculated columns in append and merge outputs).

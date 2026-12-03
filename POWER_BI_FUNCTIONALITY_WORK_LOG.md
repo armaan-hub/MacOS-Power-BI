@@ -3336,3 +3336,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-04: Custom Column now refuses a formula that produces random values, instead of failing when applied or saving a step whose values change on each reopen.
 
 2026-12-04: The Power Query text for an exact filter on a number, date or true/false column now means the same as the filter. Columns still holding raw CSV text can differ for values written in unusual ways, such as 2.50 or 02.
+
+2026-12-04: When a pasted step is refused, the Advanced Editor now also says why the query engine could not run it.
