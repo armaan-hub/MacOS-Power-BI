@@ -98,5 +98,53 @@ class NormalScriptStepsUnchangedTests(unittest.TestCase):
         self.assertEqual(types, {"Name": "text", "Qty": "whole_number", "Label": "text"})
 
 
+
+CONTAINS_COLUMN1_SCRIPT = (
+    'let Source = #"Sales", C = List.Contains(Table.ColumnNames(Source), "Column1"), '
+    'R = Table.AddColumn(Source, "k", each "07", if C then type text else Int64.Type) in R'
+)
+LABEL_SCRIPT = 'let Source = #"Sales", T = Table.AddColumn(Source, "Label", each [Name] & "!", type text) in T'
+SCRIPT_STEP = {"op": "m_script", "script": CONTAINS_COLUMN1_SCRIPT, "source_binding": "Source"}
+NAME_CHANGING_PREFIXES = [[{"op": "demote_headers"}], [{"op": "transpose_table"}], [{"op": "promote_headers"}]]
+
+
+def run_steps(steps):
+    return apply_transformations(two_row_candidate(), steps, initial_types=INITIAL_TYPES)
+
+
+class ScriptAfterUnknownNamesRefusedTests(unittest.TestCase):
+    """A script step after a step that changes the column names is refused: the names are not known in advance."""
+
+    def test_each_name_changing_prefix_refuses_the_script_step(self) -> None:
+        for prefix in NAME_CHANGING_PREFIXES:
+            with self.subTest(prefix=prefix[0]["op"]):
+                with self.assertRaises(TransformationError) as ctx:
+                    run_steps(prefix + [SCRIPT_STEP])
+                self.assertIn("column names are not known in advance", str(ctx.exception))
+
+
+class ScriptAfterKnownNamesUnchangedTests(unittest.TestCase):
+    """A script step after a step that keeps the column names known, and a single script step, are unchanged."""
+
+    def test_script_after_a_rename_runs_with_the_renamed_columns(self) -> None:
+        result = run_steps([
+            {"op": "rename_column", "column": "Qty", "new_name": "Count"},
+            {"op": "m_script", "script": LABEL_SCRIPT, "source_binding": "Source"},
+        ])
+        self.assertEqual(result.headers, ["Name", "Count", "Label"])
+        self.assertEqual(
+            [[row[header] for header in result.headers] for row in result.rows],
+            [["alpha", 1, "alpha!"], ["beta", 2, "beta!"]],
+        )
+
+    def test_single_script_step_is_unchanged(self) -> None:
+        result = run_steps([{"op": "m_script", "script": LABEL_SCRIPT, "source_binding": "Source"}])
+        self.assertEqual(result.headers, ["Name", "Qty", "Label"])
+        self.assertEqual(
+            [[row[header] for header in result.headers] for row in result.rows],
+            [["alpha", 1, "alpha!"], ["beta", 2, "beta!"]],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

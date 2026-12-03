@@ -145,6 +145,13 @@ def run_m_script(candidate: Any, script: str, source_binding: str, column_types:
     from analytics_studio.transformations import TransformationError, _typed_rows_for_formula
 
     headers = list(candidate.headers)
+    # The column types are followed from the steps before; they name the columns the engine expects. A step that
+    # changes the names (demote, transpose, promote) leaves them unknown here, so the script could read other names.
+    if list(column_types) != headers:
+        raise TransformationError(
+            "A script step cannot follow a step whose column names are not known in advance. "
+            "This is not supported by this engine yet."
+        )
     typed = _typed_rows_for_formula(candidate.rows, {header: column_types.get(header, "text") for header in headers})
     kinds = [_kind_of_app_type(column_types.get(header, "text")) for header in headers]
     rows = [tuple(_typed_cell(row.get(header)) for header in headers) for row in typed]
