@@ -573,3 +573,11 @@ One Applied Steps list shows every binding of a script when `in` is the last bin
 Gate: 66,011 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Open: type icons on script step rows show text for every column; Insert Step After can reuse a script step's name pattern; the Advanced Editor is read only for every script step; the formula bar of an ordinary step after a script shows an internal message.
+
+## 13.42 B1c merged (review PASS, gate PASS) (2026-12-03)
+
+Script step rows show column type icons; ordinary step names cannot repeat a script step name.
+
+Gate: 66,014 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Next: B2a, editable Advanced Editor when the query is exactly one script step. Measured cause of the read-only editor: the compatibility check runs under a probe query name. Queries mixing script and ordinary steps stay read only: ordinary steps before a script render wrongly, and steps after it are absorbed on Done.
