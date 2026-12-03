@@ -1063,6 +1063,42 @@ def _canonical_m_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return canonical
 
 
+def canonical_step_op(step: dict[str, Any]) -> str:
+    """The op a step is compared by after an edit: equivalent spellings (sort_rows, sort_rows_by_columns) are one op."""
+    try:
+        canonical = _canonical_m_steps([step])
+    except (PowerQueryMScriptError, TransformationError, ValueError, KeyError):
+        canonical = []
+    return str(canonical[0]["op"]) if canonical else str(step.get("op"))
+
+
+def carry_metadata_after_edit(
+    old_steps: list[dict[str, Any]],
+    old_metadata: list[dict[str, str]],
+    old_bindings: list[str],
+    new_steps: list[dict[str, Any]],
+    new_bindings: list[str],
+) -> list[dict[str, str]]:
+    """Names and descriptions after an accepted editor text. The one rule both Advanced Editor entry points use.
+
+    Metadata is padded to the old step count first. Steps follow by binding identity (carry_step_metadata), compared
+    by canonical op, so a re-parse that spells a step differently keeps its name. Without binding identity, names
+    stay by position only when the steps are the same.
+    """
+    from analytics_studio.power_query_step_names import carry_step_metadata
+    from analytics_studio.transformations import validate_applied_step_metadata
+
+    padded = [dict(item) for item in old_metadata[: len(old_steps)]]
+    padded += [{} for _ in range(len(old_steps) - len(padded))]
+    old_ops = [canonical_step_op(step) for step in old_steps]
+    new_ops = [canonical_step_op(step) for step in new_steps]
+    if len(old_bindings) != len(old_steps) or len(new_bindings) != len(new_steps):
+        carried = padded[: len(new_steps)] if old_ops == new_ops else [{} for _ in new_steps]
+    else:
+        carried = carry_step_metadata(old_bindings, old_ops, padded, new_bindings, new_ops)
+    return validate_applied_step_metadata(carried, len(new_steps))
+
+
 def m_script_matches_steps(
     script: str,
     query_name: str,
@@ -4767,6 +4803,17 @@ class PowerQueryMEditorDialog(QDialog):
             self.done_button.setEnabled(False)
             return None
 
+    def _refusal_text(self, exc: Exception, text: str) -> str:
+        """The refusal for the editor's text. A script step's offset counts the stored text, which is stripped."""
+        offset = getattr(exc, "offset", None)
+        if not self._script_only or offset is None:
+            return _error_text(exc)
+        position = offset + (len(text) - len(text.lstrip()))
+        before = text[:position]
+        line = before.count("\n") + 1
+        column = position - (before.rfind("\n") + 1) + 1
+        return f"{exc} (line {line}, column {column})"
+
     def _preview_query(self) -> None:
         """Parse and evaluate the current text, updating the status and preview."""
         if self._read_only_issues is not None:
@@ -4822,7 +4869,7 @@ class PowerQueryMEditorDialog(QDialog):
                 initial_types=self._source_column_types,
             )
         except (PowerQueryMScriptError, TransformationError) as exc:
-            self._set_status(_error_text(exc), ok=False)
+            self._set_status(self._refusal_text(exc, script), ok=False)
             return
         self._steps = steps
         self._step_bindings = list(self._parsed_bindings)
@@ -4882,6 +4929,7 @@ __all__ = [
     "PowerQueryMScriptError",
     "m_compatibility_issues",
     "m_script_matches_steps",
+    "carry_metadata_after_edit",
     "script_only_query",
     "script_with_source_name",
     "rewrite_m_append_source_names",

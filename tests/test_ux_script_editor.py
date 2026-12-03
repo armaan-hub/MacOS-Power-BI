@@ -300,7 +300,7 @@ class ScriptOnlyDialogTests(_Base):
         self.assertTrue(all(PROBE not in text for text in texts))
 
 
-class ScriptOnlyControllerTests(_Base):
+class _ControllerHelpers(_Base):
     def regions_controller(self) -> StudioController:
         controller = StudioController(self.app, self.settings)
         source = self.root / "regions.csv"
@@ -329,6 +329,7 @@ class ScriptOnlyControllerTests(_Base):
             accepted = controller.power_query_m_editor_dialog()
         return accepted, seen[0]
 
+class ScriptOnlyControllerTests(_ControllerHelpers):
     def create_script_query(self, controller: StudioController) -> None:
         accepted, status = self.controller_edit(controller, REGIONS)
         self.assertTrue(accepted, status)
@@ -444,6 +445,90 @@ class ScriptOnlyControllerTests(_Base):
             controller.power_query_m_editor_dialog()
         self.assertTrue(texts)
         self.assertTrue(all(PROBE not in text for text in texts))
+
+
+SORT_AMOUNT = {"op": "sort_rows", "column": "Amount", "direction": "asc"}
+FILTER_AMOUNT_3 = {"op": "filter_rows", "column": "Amount", "operator": "equals", "value": "3"}
+REGION_SORT = {"op": "sort_rows", "column": "Revenue", "direction": "asc"}
+REGION_REMOVE = {"op": "remove_column", "column": "Region"}
+REGION_FILTER_30 = {"op": "filter_rows", "column": "Revenue", "operator": "equals", "value": "30"}
+NAMED = {"name": "Cheapest first", "description": "d"}
+UNBOUND_AFTER_BLANK_LINES = (
+    '\n  \n   let\n    Source = #"Sales",\n    Kept = Table.SelectRows(Source, each [Amount] <> Nope)\nin\n    Kept'
+)
+BOUND_SAME_SPELLING = (
+    'let\n    Source = #"Sales",\n    Inner = let Nope = "x" in Nope,\n'
+    '    Kept = Table.SelectRows(Source, each [Amount] <> Nope)\nin\n    Kept'
+)
+
+
+class OrdinaryMetadataTests(_ControllerHelpers):
+    """Names and descriptions of ordinary steps survive an accepted or unchanged Advanced Editor (both entry points)."""
+
+    def test_dialog_unchanged_done_keeps_names_and_short_metadata(self) -> None:
+        transform = self.transform_dialog([SORT_AMOUNT, REMOVE_REGION, FILTER_AMOUNT_3])
+        transform._step_metadata = [dict(NAMED)]
+        before = copy.deepcopy(transform._steps), copy.deepcopy(transform._step_metadata)
+        self.open_advanced(transform, lambda editor: editor._accept_query())
+        self.assertEqual((transform._steps, transform._step_metadata), before)
+
+    def test_dialog_edited_text_keeps_the_sort_name_when_metadata_is_short(self) -> None:
+        transform = self.transform_dialog([SORT_AMOUNT, REMOVE_REGION, FILTER_AMOUNT_3])
+        transform._step_metadata = [dict(NAMED)]
+
+        def edit(editor: PowerQueryMEditorDialog) -> None:
+            editor.editor.setPlainText(editor.editor.toPlainText().replace('"3"', '"2"'))
+            editor._accept_query()
+
+        self.open_advanced(transform, edit)
+        self.assertEqual(transform._steps[2]["value"], "2")
+        self.assertEqual(transform._step_metadata, [dict(NAMED), {}, {}])
+
+    def test_controller_unchanged_done_keeps_names_and_short_metadata(self) -> None:
+        controller = self.regions_controller()
+        record = self.stored(controller)
+        record["transform_steps"] = [dict(step) for step in (REGION_SORT, REGION_REMOVE, REGION_FILTER_30)]
+        record["step_metadata"] = [dict(NAMED)]
+        before = copy.deepcopy(controller._project)
+        accepted, status = self.controller_edit(controller, None)
+        self.assertTrue(accepted, status)
+        self.assertEqual(controller._project, before)
+
+    def test_controller_edited_text_keeps_names_when_metadata_is_short(self) -> None:
+        controller = self.regions_controller()
+        record = self.stored(controller)
+        record["transform_steps"] = [dict(step) for step in (REGION_SORT, REGION_REMOVE, REGION_FILTER_30)]
+        record["step_metadata"] = [dict(NAMED)]
+        def run(dialog: PowerQueryMEditorDialog) -> QDialog.DialogCode:
+            dialog.editor.setPlainText(dialog.editor.toPlainText().replace('"30"', '"20"'))
+            dialog._accept_query()
+            return QDialog.DialogCode.Accepted if dialog.result() else QDialog.DialogCode.Rejected
+
+        with patch.object(PowerQueryMEditorDialog, "exec", new=run):
+            self.assertTrue(controller.power_query_m_editor_dialog())
+        self.assertEqual(self.stored(controller)["step_metadata"], [dict(NAMED), {}, {}])
+        self.assertEqual(self.stored(controller)["transform_steps"][2]["value"], "20")
+
+
+class UnboundPositionTests(_Base):
+    def test_position_is_the_unbound_name_on_the_original_text(self) -> None:
+        dialog = self.editor(UNBOUND_AFTER_BLANK_LINES)
+        index = UNBOUND_AFTER_BLANK_LINES.index("Nope")
+        line = UNBOUND_AFTER_BLANK_LINES[:index].count("\n") + 1
+        column = index - (UNBOUND_AFTER_BLANK_LINES.rfind("\n", 0, index) + 1) + 1
+        self.assertEqual(line, 5)
+        self.assertIn("refers to Nope", dialog.status_label.text())
+        self.assertTrue(dialog.status_label.text().endswith(f"(line {line}, column {column})"),
+                        dialog.status_label.text())
+
+    def test_position_ignores_a_bound_name_with_the_same_spelling(self) -> None:
+        dialog = self.editor(BOUND_SAME_SPELLING)
+        index = BOUND_SAME_SPELLING.rindex("Nope")
+        line = BOUND_SAME_SPELLING[:index].count("\n") + 1
+        column = index - (BOUND_SAME_SPELLING.rfind("\n", 0, index) + 1) + 1
+        self.assertEqual(line, 4)
+        self.assertTrue(dialog.status_label.text().endswith(f"(line {line}, column {column})"),
+                        dialog.status_label.text())
 
 
 class CarryMetadataTests(unittest.TestCase):

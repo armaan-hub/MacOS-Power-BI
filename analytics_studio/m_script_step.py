@@ -17,11 +17,16 @@ the script on the same columns with no rows, because the engine's column types d
 from __future__ import annotations
 
 import datetime as _dt
-from dataclasses import fields, is_dataclass
 from decimal import Decimal
 from typing import Any
 
-from analytics_studio.m_custom_column import MStorageRefused, cell_to_m, m_to_cell, unbound_names
+from analytics_studio.m_custom_column import (
+    MStorageRefused,
+    cell_to_m,
+    m_to_cell,
+    unbound_identifiers,
+    unbound_names,
+)
 from analytics_studio.m_engine import ast as A
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
@@ -104,29 +109,30 @@ def _script_bindings(script: str, source_binding: str) -> tuple[A.LetExpr, A.Let
     # try ... otherwise hides, so the step is refused before it runs (the source binding's own expression is not run).
     unbound = unbound_names(rest, {source_binding})
     if unbound:
-        raise _with_position(unbound_refusal(unbound), script, _identifier_offset(rest, unbound[0]))
+        raise _with_position(unbound_refusal(unbound), script, _unbound_offset(rest, {source_binding}, unbound[0]))
     return node, rest
 
 
-def _identifier_offset(node: Any, name: str) -> int:
-    """The smallest source offset of an identifier called ``name`` in ``node`` (-1 when the parser gave none)."""
-    best = -1
-    stack: list[Any] = [node]
-    while stack:
-        item = stack.pop()
-        if isinstance(item, A.Identifier):
-            if item.name == name and item.at >= 0 and (best < 0 or item.at < best):
-                best = item.at
-        elif isinstance(item, (list, tuple)):
-            stack.extend(item)
-        elif is_dataclass(item) and not isinstance(item, type):
-            stack.extend(getattr(item, field.name) for field in fields(item))
-    return best
+def _unbound_offset(node: Any, scope: set[str], name: str) -> int:
+    """The smallest source offset of an occurrence of ``name`` that the script reads unbound (-1 when unknown).
+
+    Only the unbound occurrences count: a bound name with the same spelling (a let name, a lambda parameter, a record
+    field) elsewhere in the script is not the one the message is about.
+    """
+    offsets = [
+        identifier.at for identifier in unbound_identifiers(node, scope)
+        if identifier.name == name and identifier.at >= 0
+    ]
+    return min(offsets, default=-1)
 
 
 def _with_position(error: Exception, script: str, offset: int) -> Exception:
-    """Attach the 1-based line and column of ``offset`` in ``script`` to the refusal (no-op when unknown)."""
+    """Attach the offset, and the 1-based line and column of ``offset`` in ``script``, to the refusal.
+
+    ``offset`` indexes the text the step runs (the stored script), so the editor maps it to its own text.
+    """
     if offset >= 0:
+        error.offset = offset  # type: ignore[attr-defined]
         before = script[:offset]
         error.line = before.count("\n") + 1  # type: ignore[attr-defined]
         error.column = offset - (before.rfind("\n") + 1) + 1  # type: ignore[attr-defined]

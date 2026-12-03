@@ -236,18 +236,23 @@ def _identifier_names(node: Any) -> Iterator[str]:
 
 
 def unbound_names(node: Any, scope: Iterable[str] = ()) -> tuple[str, ...]:
-    """The sorted names the formula reads that nothing in scope binds, that are not a Power Query library name
-    (GLOBALS or PBI_LIBRARY_NAMES) and that are not ``_`` or ``#shared``. A let name is in scope in its own let
+    """The sorted names of ``unbound_identifiers`` (see there)."""
+    return tuple(sorted({identifier.name for identifier in unbound_identifiers(node, scope)}))
+
+
+def unbound_identifiers(node: Any, scope: Iterable[str] = ()) -> tuple[A.Identifier, ...]:
+    """The identifier nodes (each with its own source offset) the formula reads that nothing in scope binds, that
+    are not a Power Query library name (GLOBALS or PBI_LIBRARY_NAMES) and that are not ``_`` or ``#shared``. A let name is in scope in its own let
     (also in its initializer, so ``@x`` works), a lambda parameter in its body, a record field in the other fields.
     A name bound only in an inner scope does not excuse the same name outside it."""
-    found: set[str] = set()
+    found: list[A.Identifier] = []
     stack: list[tuple[Any, frozenset[str]]] = [(node, frozenset(scope))]
     while stack:
         item, inner = stack.pop()
         if isinstance(item, A.Identifier):
             if item.name not in inner and item.name not in GLOBALS and item.name not in PBI_LIBRARY_NAMES \
                     and item.name not in ("_", "#shared"):
-                found.add(item.name)
+                found.append(item)
         elif isinstance(item, A.LetExpr):
             inner = inner | {binding.name for binding in item.bindings}
             stack.extend((binding.value, inner) for binding in item.bindings)
@@ -262,7 +267,7 @@ def unbound_names(node: Any, scope: Iterable[str] = ()) -> tuple[str, ...]:
             stack.extend((child, inner) for child in item)
         elif is_dataclass(item) and not isinstance(item, type):
             stack.extend((getattr(item, field.name), inner) for field in fields(item))
-    return tuple(sorted(found))
+    return tuple(found)
 
 
 def _bound_names(node: Any) -> Iterator[str]:

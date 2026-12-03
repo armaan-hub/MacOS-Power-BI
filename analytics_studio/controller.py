@@ -102,6 +102,7 @@ from analytics_studio.power_query_m import (
     PowerQueryMEditorDialog,
     m_compatibility_issues,
     m_script_matches_steps,
+    carry_metadata_after_edit,
     script_only_query,
 )
 from analytics_studio.measure_dialog import MeasureDialog
@@ -161,7 +162,6 @@ from analytics_studio.relationships import (
 )
 from analytics_studio.web_import import read_web_source
 from analytics_studio.web_import_dialog import WebImportDialog
-from analytics_studio.power_query_step_names import carry_step_metadata
 from analytics_studio.transformations import (
     SUPPORTED_COLUMN_TYPES,
     SUPPORTED_MODEL_COLUMN_TYPES,
@@ -171,7 +171,6 @@ from analytics_studio.transformations import (
     column_types_after_steps,
     count_conversion_errors,
     infer_column_types,
-    validate_applied_step_metadata,
     validate_steps,
 )
 
@@ -13154,17 +13153,15 @@ class StudioController(QObject):
             return False
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None:
             return False
+        if not dialog.is_edited() and not script_only_query(steps):
+            return True  # unchanged text on a query that is not one script step: nothing to commit
         new_steps = dialog.steps or []
-        # Names and descriptions follow each step by its binding identity, not by position.
-        carried_metadata = validate_applied_step_metadata(
-            carry_step_metadata(
-                dialog.initial_step_bindings,
-                [str(step.get("op")) for step in steps],
-                source.get("step_metadata", []),
-                dialog.step_bindings or [],
-                [str(step.get("op")) for step in new_steps],
-            ),
-            len(new_steps),
+        carried_metadata = carry_metadata_after_edit(
+            steps,
+            source.get("step_metadata", []),
+            dialog.initial_step_bindings,
+            new_steps,
+            dialog.step_bindings or [],
         )
         return self._commit_transform_steps(
             source["id"], new_steps, dialog.candidate,

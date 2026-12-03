@@ -82,7 +82,6 @@ from analytics_studio.import_preview_dialog import ImportPreviewTableModel
 from analytics_studio.inline_data import parse_pasted_table, source_from_candidate
 from analytics_studio.power_query_step_names import (
     assign_step_names,
-    carry_step_metadata,
     is_known_power_bi_step,
 )
 from analytics_studio.power_query_m import (
@@ -93,6 +92,7 @@ from analytics_studio.power_query_m import (
     parse_m_script,
     replace_step_expression_in_m,
     rewrite_m_append_source_names,
+    carry_metadata_after_edit,
     script_only_query,
     step_expression_to_m,
     steps_to_m_script,
@@ -13501,6 +13501,8 @@ class TransformDataDialog(QDialog):
             return
         if issues or dialog.candidate is None or dialog.steps is None:
             return
+        if not dialog.is_edited() and not script_only_query(self._steps):
+            return  # unchanged text: no step rewrite and no name change
         if source_query_names is not None:
             source_candidate = dialog.source_candidate
             if source_candidate is None:
@@ -13520,15 +13522,12 @@ class TransformDataDialog(QDialog):
                 if source_query_names is not None:
                     state["m_script_source_names"] = list(source_query_names)
             state["preview_candidate"] = dialog.candidate
-        self._step_metadata = validate_applied_step_metadata(
-            carry_step_metadata(
-                dialog.initial_step_bindings,
-                [str(step.get("op")) for step in previous_steps],
-                previous_metadata,
-                dialog.step_bindings or [],
-                [str(step.get("op")) for step in self._steps],
-            ),
-            len(self._steps),
+        self._step_metadata = carry_metadata_after_edit(
+            previous_steps,
+            previous_metadata,
+            dialog.initial_step_bindings,
+            self._steps,
+            dialog.step_bindings or [],
         )
         self._preview_candidate = dialog.candidate
         self._render_steps()
