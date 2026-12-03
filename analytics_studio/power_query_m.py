@@ -4491,6 +4491,7 @@ def _m_field(value: str) -> str:
 
 
 SCRIPT_STEP_BINDING = "Source"  # the name a script-only query's step is followed by (see carry_step_metadata)
+BLANK_QUERY_TEMPLATE = 'let\n    Source = ""\nin\n    Source'  # Get Data > Other > Blank Query starts here
 
 
 def _error_text(exc: Exception) -> str:
@@ -4522,12 +4523,15 @@ class PowerQueryMEditorDialog(QDialog):
         *,
         read_only_issues: list[dict[str, Any]] | None = None,
         script_only: bool = False,
+        whole_query: bool = False,
     ) -> None:
         super().__init__(parent)
         apply_light_dialog_theme(self)
         self._read_only_issues = read_only_issues
         # One script step: Done checks the text as a script (no translator); see _script_only_steps.
         self._script_only = bool(script_only)
+        # Whole-query mode (Blank Query): the text is the whole query, run by m_query_source.evaluate_m_query.
+        self._whole_query = bool(whole_query)
         self._source_candidate = source_candidate
         self._query_name = query_name
         self._source_column_types = {
@@ -4600,13 +4604,21 @@ class PowerQueryMEditorDialog(QDialog):
                 " This Append query starts with Table.Combine over its two saved source queries; "
                 "use Home → Append Queries to change those inputs."
             )
+        if self._whole_query:
+            self.help_label.setText("This query cannot read files or other queries yet.")
+            help_text = (
+                "A query script: a let ... in expression that returns a table. "
+                "It cannot read files or other queries yet."
+            )
         self.help_label.setToolTip(help_text)
         header.addWidget(self.help_label)
         layout.addLayout(header)
 
         self.editor = MCodeEditor()
         self.editor.setObjectName("powerQueryMEditor")
-        if self._read_only_issues is not None:
+        if self._whole_query:
+            initial_script = initial_script if isinstance(initial_script, str) else ""
+        elif self._read_only_issues is not None:
             issue_steps = [
                 int(issue["step"]) for issue in self._read_only_issues
                 if isinstance(issue, dict) and "step" in issue
@@ -4702,7 +4714,7 @@ class PowerQueryMEditorDialog(QDialog):
 
         self._evaluation_timer = QTimer(self)
         self._evaluation_timer.setSingleShot(True)
-        self._evaluation_timer.setInterval(300)
+        self._evaluation_timer.setInterval(600 if self._whole_query else 300)
         self._evaluation_timer.timeout.connect(self._preview_query)
         self.editor.textChanged.connect(self._on_text_changed)
         if self._read_only_issues is not None:
@@ -4784,6 +4796,9 @@ class PowerQueryMEditorDialog(QDialog):
         self._evaluation_timer.stop()
         self._clear_result()
         self.done_button.setEnabled(False)
+        if self._whole_query:
+            self._evaluation_timer.start()  # evaluated after a pause, never on each keystroke
+            return
         if self._rows_deferred:
             if self._parse_current() is not None:
                 self._evaluation_timer.start()
@@ -4828,6 +4843,26 @@ class PowerQueryMEditorDialog(QDialog):
         column = position - (before.rfind("\n") + 1) + 1
         return f"{exc} (line {line}, column {column})"
 
+    def _preview_whole_query(self, script: str) -> None:
+        """Whole-query mode: the text is the query. It runs in the query engine, with no step translator."""
+        from analytics_studio.m_query_source import evaluate_m_query
+
+        try:
+            candidate = evaluate_m_query(script, self._source_candidate.source_id or "blank-query", self._query_name)
+        except TransformationError as exc:
+            self._set_status(_error_text(exc), ok=False)
+            return
+        self._steps = []
+        self._step_bindings = []
+        self._candidate = candidate
+        self._preview_source_candidate = self._source_candidate
+        self._previewed_script = script
+        model = self.preview.model()
+        if isinstance(model, ImportPreviewTableModel):
+            model.set_candidate(candidate)
+        self._set_status("✓ The query returns a table.", ok=True)
+        self.done_button.setEnabled(True)
+
     def _preview_query(self) -> None:
         """Parse and evaluate the current text, updating the status and preview."""
         if self._read_only_issues is not None:
@@ -4836,6 +4871,9 @@ class PowerQueryMEditorDialog(QDialog):
         script = self.editor.toPlainText()
         self._clear_result()
         self.done_button.setEnabled(False)
+        if self._whole_query:
+            self._preview_whole_query(script)
+            return
         parsed = self._parse_current()
         if parsed is None:
             return

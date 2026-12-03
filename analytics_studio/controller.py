@@ -100,6 +100,7 @@ from analytics_studio.local_table_dialogs import (
     TransformDataDialog,
 )
 from analytics_studio.power_query_m import (
+    BLANK_QUERY_TEMPLATE,
     PowerQueryMEditorDialog,
     m_compatibility_issues,
     m_script_matches_steps,
@@ -7109,6 +7110,8 @@ class StudioController(QObject):
         if not source["implemented"]:
             self._set_status(f"{source['name']} is cataloged; its connector is not implemented.")
             return False
+        if source_id == "other_blank_query":
+            return self.blank_query_dialog()
         source_kind = {
             "file_text_csv": "csv",
             "file_excel_workbook": "excel",
@@ -12548,6 +12551,36 @@ class StudioController(QObject):
         self._set_status(f"Loaded {table_name} · {self._active_row_count():,} rows")
         self.activeSourceReady.emit()
         return True
+
+    def _next_blank_query_name(self) -> str:
+        """The first free QueryN over the table names and the query names."""
+        used = {
+            str(table.get("name", "")).casefold()
+            for table in self._project.get("model", {}).get("tables", [])
+        }
+        for item in self._project.get("data_sources", []):
+            used.update(str(item.get(key) or "").casefold() for key in ("name", "query_name"))
+        number = 1
+        while f"query{number}" in used:
+            number += 1
+        return f"Query{number}"
+
+    def blank_query_dialog(self) -> bool:
+        """Get Data > Other > Blank Query: write a query script; Done creates the table QueryN."""
+        if self._store_tables_loaded():
+            self._set_status(self._large_data_refusal("Import"))
+            return False
+        name = self._next_blank_query_name()
+        empty = ImportCandidate(
+            kind="m_query", headers=[], rows=[], options={"name": name}, notices=[],
+            source_id="blank-query", column_types={},
+        )
+        dialog = PowerQueryMEditorDialog(
+            empty, [], name, initial_script=BLANK_QUERY_TEMPLATE, whole_query=True,
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None or dialog.script is None:
+            return False
+        return self.create_query_from_script(name, dialog.script)
 
     def append_queries_dialog(self) -> bool:
         """Create a saved append query from two loaded tables."""

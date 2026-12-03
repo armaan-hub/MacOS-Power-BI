@@ -112,7 +112,7 @@ def _entry(category: str, name: str) -> dict[str, object]:
         "Text/CSV", "Excel Workbook", "XML", "JSON", "Folder", "Parquet",
     }) or (category == "Database" and name == "SQLite database") or (
         category == "Microsoft" and name == "SQL Server"
-    ) or (category == "Other" and name in {"OData Feed", "Web"})
+    ) or (category == "Other" and name in {"OData Feed", "Web", "Blank Query"})
     return {
         "id": f"{category_key}_{name_key}",
         "name": name,
