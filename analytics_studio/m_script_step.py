@@ -145,12 +145,27 @@ def run_m_script(candidate: Any, script: str, source_binding: str, column_types:
     from analytics_studio.transformations import TransformationError, _typed_rows_for_formula
 
     headers = list(candidate.headers)
+    # The column types are followed from the steps before; they name the columns the engine expects. A step that
+    # changes the names (demote, transpose, promote) leaves them unknown here, so the script could read other names.
+    if list(column_types) != headers:
+        raise TransformationError(
+            "A script step cannot follow a step whose column names are not known in advance. "
+            "This is not supported by this engine yet."
+        )
     typed = _typed_rows_for_formula(candidate.rows, {header: column_types.get(header, "text") for header in headers})
     kinds = [_kind_of_app_type(column_types.get(header, "text")) for header in headers]
     rows = [tuple(_typed_cell(row.get(header)) for header in headers) for row in typed]
     table = _run(script, source_binding, headers, kinds, rows)
     out_headers = [name for name, _ in table.columns]
     out_types = [_app_type_of_kind(kind) for _, kind in table.columns]
+    # The table type is also read with no rows (output_types, used to type the step afterwards). When the data run
+    # and the zero-row run disagree, the script's columns depend on the data: that is refused, never stored.
+    zero_row_table = _run(script, source_binding, headers, kinds, [])
+    zero_row_columns = [(name, _app_type_of_kind(kind)) for name, kind in zero_row_table.columns]
+    if list(zip(out_headers, out_types)) != zero_row_columns:
+        raise TransformationError(
+            "The M script's column names or types depend on the data. This is not supported by this engine yet."
+        )
     # Table rows are lazy: the cells (and any try/otherwise around an engine gap) are evaluated here, after _run
     # returned. An engine gap hit in a cell must refuse the step, so the counter is compared after the cells too.
     gaps_before_rows = V.engine_gap_count()
