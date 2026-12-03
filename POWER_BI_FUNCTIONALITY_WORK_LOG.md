@@ -3312,3 +3312,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-03: "Change type with locale" now converts dates and numbers as Power BI does, or stops with a message instead of storing a wrong value. All 575 measures still equal Power BI.
 
 2026-12-03: "Use first row as headers" now accepts Power BI's options, and a pasted script whose column types depend on the data is refused instead of storing a wrong value. All 575 measures still equal Power BI.
+
+2026-12-03: Applied Steps now shows each step of a pasted script, and you can look at the table at any step. Steps cannot yet be deleted, renamed or moved. All 575 measures still equal Power BI.

@@ -565,3 +565,11 @@ Gate: 65,970 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798
 For B1b-2: Power BI shows one step per binding only when `in` is the bare name of the last binding; otherwise one step for the whole query (static read of its code and a 2021 Microsoft staff answer; the editor window was not looked at). Script rows get no delete, rename, move or gear yet; "Delete Until End" is the removal path.
 
 Existing defects: the Advanced Editor is read only for a script step; the gear on a script step opens a blank window (fixed in B1b-2).
+
+## 13.41 B1b-2 merged (review PASS, gate PASS) (2026-12-03)
+
+One Applied Steps list shows every binding of a script when `in` is the last binding. View only: preview, column names and quality, formula bar read only. Removal path: "Delete Until End" on the second row. The first review failed (the editor stayed disabled after one click on a script row; no column names); fixed in a02288d.
+
+Gate: 66,011 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Open: type icons on script step rows show text for every column; Insert Step After can reuse a script step's name pattern; the Advanced Editor is read only for every script step; the formula bar of an ordinary step after a script shows an internal message.
