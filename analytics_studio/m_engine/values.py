@@ -33,6 +33,8 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
+from . import budget as B
+
 TICKS_PER_SECOND = 10_000_000
 TICKS_PER_MINUTE = 60 * TICKS_PER_SECOND
 TICKS_PER_HOUR = 60 * TICKS_PER_MINUTE
@@ -130,6 +132,9 @@ class Text(MValue):
     value: str
     meta: Optional["Record"] = None
 
+    def __post_init__(self) -> None:
+        B.chars(len(self.value))  # LIM1: work budget
+
 
 @dataclass(frozen=True, eq=False)
 class Date(MValue):
@@ -171,6 +176,9 @@ class Binary(MValue):
     # measured (#binary, Text.ToBinary, Binary.FromText, a Binary.Combine that keeps a whole first chunk).
     solid: bool = field(default=False, compare=False)
 
+    def __post_init__(self) -> None:
+        B.chars(len(self.value))  # LIM1: work budget
+
 
 @dataclass(frozen=True, eq=False)
 class List(MValue):
@@ -181,6 +189,9 @@ class List(MValue):
     # ``item_kind``. Any other list has an item type this engine does not track.
     literal: bool = False
     item_kind: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        B.items(len(self.items))  # LIM1: work budget (no-op outside a budget)
 
 
 @dataclass(frozen=True, eq=False)
@@ -218,6 +229,9 @@ class Table(MValue):
     meta: Optional["Record"] = None
     keys: Optional[tuple] = None  # tuple of Record (Columns, Primary)
     keys_unmeasured: bool = False
+
+    def __post_init__(self) -> None:
+        B.items(len(self.rows))  # LIM1: work budget
 
 
 @dataclass(frozen=True, eq=False)

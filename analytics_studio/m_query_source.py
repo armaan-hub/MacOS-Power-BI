@@ -14,6 +14,7 @@ from __future__ import annotations
 from analytics_studio.file_import import MAX_CELLS, MAX_DATA_ROWS, ImportCandidate
 from analytics_studio.m_custom_column import unbound_identifiers, unbound_names
 from analytics_studio.m_engine import ast as A
+from analytics_studio.m_engine import budget as B
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import evaluate, root_env
 from analytics_studio.m_engine.lexer import MSyntaxError
@@ -96,12 +97,16 @@ def evaluate_m_query(script: str, source_id: str, name: str) -> ImportCandidate:
             f"A query script must be text of at most {MAX_M_SCRIPT_LENGTH:,} characters with no null characters."
         )
     node = _checked_let(script)
-    table = _evaluate_table(node, script)
-    # Rows are read only up to the limit: one row past the row or cell limit is enough for _check_candidate_limits
-    # to refuse the table, so a huge table is never read to the end.
-    column_count = max(1, len(table.columns))
-    max_rows = min(MAX_DATA_ROWS, MAX_CELLS // column_count) + 1
-    headers, app_types, rows = stored_table(table, max_rows=max_rows)
+    try:
+        with B.limit():  # LIM1: a query has no input rows; its evaluation and its stored rows share one budget
+            table = _evaluate_table(node, script)
+            # Rows are read only up to the limit: one row past the row or cell limit is enough for _check_candidate_limits
+            # to refuse the table, so a huge table is never read to the end.
+            column_count = max(1, len(table.columns))
+            max_rows = min(MAX_DATA_ROWS, MAX_CELLS // column_count) + 1
+            headers, app_types, rows = stored_table(table, max_rows=max_rows)
+    except B.EvaluationLimit as stop:
+        raise _refuse(B.refusal_text(stop)) from None
     _check_candidate_limits(headers, rows)
     return ImportCandidate(
         kind="m_query",

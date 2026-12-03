@@ -1357,6 +1357,13 @@ Task 134 dax-collate-124, on branch `antigravity/dax-collate-124` in worktree `/
 
 ## Entries (newest first, keep each to a few lines)
 
+### 2026-12-03 Claude coder (LIM1 M evaluation work budget built, ready for review)
+Task: LIM1 (brief `/Users/armaan/pbi_scratch/briefs/LIM1.md`, base main 0b3aa51). Branch `lim1-budget` in `/Users/armaan/pbi_scratch/d75_repo`. Uncommitted; nothing committed, pushed or staged.
+Built: new `analytics_studio/m_engine/budget.py` (deterministic step, list item, text character budget; clock backstop 60 s; `EvaluationLimit(BaseException)`). Charges in `values.py`, `evaluator.py`, `list_fns.py`, `table_fns.py`, `text.py`, `value_fns.py`, `transformations.py`. Entry points: `m_query_source.evaluate_m_query`, `m_script_step.run_m_script` and `output_types`, `m_script_view.preview_step`, custom column in `transformations.py`. Production about 250 lines added.
+Tests: `tests/test_m_budget.py` (19 tests, small limits, injected clock), `tests/m_budget_plugin.py` (autouse default budget for the child run), `tests/m_budget_corpus.py` (copy of the corpus scripts, read-only source).
+Results: `tests/test_m_*.py -n 4`: 39618 passed, 1 skipped, 17 xfailed. Six mutants all caught. Default budget over saved answers: largest steps 310,016, items 1,113,624, characters 60,000,042; corpus 52 of 56 run as before. Engine tests 16.8 s before, 17.2 s after (about +2 %).
+Remaining gaps: one long library call is not interrupted; the app is still blocked while a query runs; DAX has no such limit; records are not counted; `Text.SplitAny` has no item pre-check.
+
 ### 2026-11-09 Antigravity (Task 112 m-residual-102 built, ready for review)
 Task: Task 112 (Iteration 201) m-residual-102 (M engine remaining refusals outside Table family).
 Branch: `antigravity/m-residual-102` in `/Users/armaan/Power BI tool-task112`. Working tree clean: no (uncommitted changes ready for review).

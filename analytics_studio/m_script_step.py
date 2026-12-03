@@ -30,6 +30,7 @@ from analytics_studio.m_custom_column import (
     unbound_names,
 )
 from analytics_studio.m_engine import ast as A
+from analytics_studio.m_engine import budget as B
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
 from analytics_studio.m_engine.lexer import MSyntaxError
@@ -182,7 +183,11 @@ def _run(script: str, source_binding: str, headers: list[str], kinds: list[str],
 def output_types(headers: list[str], column_types: dict[str, str], script: str, source_binding: str) -> dict[str, str]:
     """The app types of the script's output columns, from the engine's table type (no rows are read)."""
     kinds = [_kind_of_app_type(column_types.get(header, "text")) for header in headers]
-    table = _run(script, source_binding, headers, kinds, [])
+    try:
+        with B.limit():  # LIM1: no rows are read here
+            table = _run(script, source_binding, headers, kinds, [])
+    except B.EvaluationLimit as stop:
+        raise _refuse(B.refusal_text(stop)) from None
     return {name: _app_type_of_kind(kind) for name, kind in table.columns}
 
 
@@ -257,10 +262,14 @@ def run_m_script(candidate: Any, script: str, source_binding: str, column_types:
     from analytics_studio.file_import import ImportCandidate
 
     headers, kinds, rows = input_rows(candidate, column_types)
-    table = _run(script, source_binding, headers, kinds, rows)
-    out_headers, _, out_rows = stored_table(
-        table, zero_row=lambda: _run(script, source_binding, headers, kinds, [])
-    )
+    try:
+        with B.limit(input_rows=len(rows)):  # LIM1: one budget for the data run, the zero-row run and the cells
+            table = _run(script, source_binding, headers, kinds, rows)
+            out_headers, _, out_rows = stored_table(
+                table, zero_row=lambda: _run(script, source_binding, headers, kinds, [])
+            )
+    except B.EvaluationLimit as stop:
+        raise _refuse(B.refusal_text(stop)) from None
     return ImportCandidate(
         kind=candidate.kind,
         headers=out_headers,

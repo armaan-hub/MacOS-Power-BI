@@ -19,6 +19,7 @@ from typing import Callable, Optional
 
 from . import ast as A
 from . import column_types
+from . import budget as B
 from . import values as V
 from .canonical import duration_text, number_text
 from .list_fns import _hash_key, _order, compare, last_n_count
@@ -906,6 +907,7 @@ def _repeat(table: MValue, count: MValue) -> MValue:
     n = _count(count)
     if len(t.rows) * n > _MAX_ROWS:
         raise _unsupported("repeat of this size")
+    B.will_items(len(t.rows) * n)
     return V.Table(t.columns, t.rows * n)
 
 

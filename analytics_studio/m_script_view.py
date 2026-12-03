@@ -22,6 +22,7 @@ from typing import Any
 
 from analytics_studio.m_custom_column import MStorageRefused, _identifier_names, m_to_cell, unbound_names
 from analytics_studio.m_engine import ast as A
+from analytics_studio.m_engine import budget as B
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
 from analytics_studio.m_script_step import _app_type_of_kind, _gap_text, input_rows, parse_script, unbound_refusal
@@ -172,30 +173,34 @@ def preview_step(candidate: Any, script: str, source_binding: str, column_types:
     if unbound:
         raise unbound_refusal(unbound)
     headers, kinds, rows = input_rows(candidate, column_types)
-    scope = Env({source_binding: V.Table(tuple(zip(headers, kinds)), tuple(rows))}, root_env())
-    gaps_before = V.engine_gap_count()
     try:
-        value = V.force(evaluate(whole, scope))
-    except V.MError as err:
-        if V.engine_gap_count() != gaps_before:
-            raise TransformationError(_gap_text()) from err
-        raise TransformationError(err.message or err.reason) from err
-    except TransformationError:
-        raise
-    except RecursionError as exc:
-        raise TransformationError("The M script is nested too deeply for this engine.") from exc
-    except Exception as exc:  # noqa: BLE001 - an engine bug is a refusal, never a shown value
-        raise TransformationError(f"Internal evaluation error ({type(exc).__name__}).") from exc
-    try:
-        shape, out_headers, out_rows = _shape_of(value)
-    except TransformationError:
-        raise
-    except RecursionError as exc:
-        raise TransformationError("The M script is nested too deeply for this engine.") from exc
-    except Exception as exc:  # noqa: BLE001 - an engine bug is a refusal, never a shown value
-        raise TransformationError(f"Internal evaluation error ({type(exc).__name__}).") from exc
-    # A gap noted anywhere in the run (a try may have hidden it, a lazy cell may have raised it) refuses the preview.
-    if V.engine_gap_count() != gaps_before:
-        raise TransformationError(_gap_text())
-    return ScriptPreview(headers=out_headers, rows=out_rows, shape=shape,
-                         column_types=_preview_column_types(value, out_headers))
+        with B.limit(input_rows=len(rows)):  # LIM1: the evaluation and the preview cells share one budget
+            scope = Env({source_binding: V.Table(tuple(zip(headers, kinds)), tuple(rows))}, root_env())
+            gaps_before = V.engine_gap_count()
+            try:
+                value = V.force(evaluate(whole, scope))
+            except V.MError as err:
+                if V.engine_gap_count() != gaps_before:
+                    raise TransformationError(_gap_text()) from err
+                raise TransformationError(err.message or err.reason) from err
+            except TransformationError:
+                raise
+            except RecursionError as exc:
+                raise TransformationError("The M script is nested too deeply for this engine.") from exc
+            except Exception as exc:  # noqa: BLE001 - an engine bug is a refusal, never a shown value
+                raise TransformationError(f"Internal evaluation error ({type(exc).__name__}).") from exc
+            try:
+                shape, out_headers, out_rows = _shape_of(value)
+            except TransformationError:
+                raise
+            except RecursionError as exc:
+                raise TransformationError("The M script is nested too deeply for this engine.") from exc
+            except Exception as exc:  # noqa: BLE001 - an engine bug is a refusal, never a shown value
+                raise TransformationError(f"Internal evaluation error ({type(exc).__name__}).") from exc
+            # A gap noted anywhere in the run (a try may have hidden it, a lazy cell may have raised it) refuses the preview.
+            if V.engine_gap_count() != gaps_before:
+                raise TransformationError(_gap_text())
+            return ScriptPreview(headers=out_headers, rows=out_rows, shape=shape,
+                                 column_types=_preview_column_types(value, out_headers))
+    except B.EvaluationLimit as stop:
+        raise TransformationError(B.refusal_text(stop)) from None

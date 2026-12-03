@@ -19,6 +19,7 @@ import unicodedata
 import uuid
 from typing import Callable
 
+from . import budget as B
 from . import values as V
 from .values import MError, MValue
 
@@ -441,6 +442,7 @@ def _text_repeat(value: MValue, count: MValue) -> MValue:
     units = _units(_text(value))
     if len(units) * n > MAX_REPEAT_UNITS:
         raise _unpinned("Text.Repeat result this large")
+    B.will_chars(len(units) * n)
     return V.Text(_from_units(units * n))
 
 
@@ -527,7 +529,9 @@ def _text_split(value: MValue, delimiter: MValue) -> MValue:
     delim = _units(_text(delimiter))
     if not delim:
         return V.List((V.Text(hay),))
-    return V.List(tuple(V.Text(_from_units(part)) for part in _units(hay).split(delim)))
+    parts = _units(hay)
+    B.will_items(parts.count(delim) + 1)  # the split list has one item per separator plus one; refuse before building it
+    return V.List(tuple(V.Text(_from_units(part)) for part in parts.split(delim)))
 
 
 def _text_split_any(value: MValue, separators: MValue) -> MValue:

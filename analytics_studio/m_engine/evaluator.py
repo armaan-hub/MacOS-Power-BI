@@ -12,6 +12,7 @@ import sys
 from typing import Any, Optional
 
 from . import ast as A
+from . import budget as B
 from . import values as V
 from .canonical import to_canonical
 from .lexer import MSyntaxError
@@ -460,12 +461,17 @@ def concat(a: MValue, b: MValue) -> MValue:
     if isinstance(a, V.Null) or isinstance(b, V.Null):
         return _null_operand("&", a, b, _NULL_ARITHMETIC["&"])
     if isinstance(a, V.Text) and (isinstance(b, V.Text) or isinstance(b, V.Null)):
-        return V.Null() if isinstance(b, V.Null) else V.Text(a.value + b.value)
+        if isinstance(b, V.Null):
+            return V.Null()
+        B.will_chars(len(a.value) + len(b.value))
+        return V.Text(a.value + b.value)
     if isinstance(a, V.Null) and isinstance(b, V.Text):
         return V.Null()
     if isinstance(a, V.List) and isinstance(b, V.List):
+        B.will_items(len(a.items) + len(b.items))
         return V.List(a.items + b.items, None, True)
     if isinstance(a, V.Table) and isinstance(b, V.Table):
+        B.will_items(len(a.rows) + len(b.rows))
         return combine_tables([a, b])
     if isinstance(a, V.Record) and isinstance(b, V.Record):
         merged = list(a.fields)
@@ -614,6 +620,7 @@ def _range_items(start: MValue, end: MValue) -> list:
         raise V.operator_error("..", start, end)
     if high - low >= _MAX_RANGE_ITEMS:
         raise MError("Expression.Error", "The list range is too large for this engine.")
+    B.will_items(max(0, high - low + 1))
     return [make(k) for k in range(low, high + 1)]
 
 
@@ -642,6 +649,7 @@ def _shared_or_value(node: A.Node, env: Env) -> MValue:
 
 
 def evaluate(node: A.Node, env: Env) -> MValue:
+    B.step()
     if isinstance(node, A.NumberLiteral):
         return V.number_from_literal(node.text)
     if isinstance(node, A.TextLiteral):
@@ -657,6 +665,10 @@ def evaluate(node: A.Node, env: Env) -> MValue:
             note_engine_gap(_SHARED_QUOTED_GAP)
             raise MError("Expression.Error", _SHARED_QUOTED_GAP)
         value = env.lookup(node.name, node.inclusive)
+        if isinstance(value, V.List):
+            B.step(len(value.items) // 10)  # a re-read of a big list is work too; without this a loop never stops
+        elif isinstance(value, V.Table):
+            B.step(len(value.rows) // 10)
         if isinstance(value, V.Record):
             value.escape("A whole-value use")  # #shared as a whole value: a gap unless the caller allows it
         return value

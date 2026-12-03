@@ -22,6 +22,7 @@ import math
 from functools import cmp_to_key
 from typing import Callable
 
+from . import budget as B
 from . import values as V
 from .canonical import number_text_of
 from .text import _ALL, _FIRST, _occurrence, _text, _text_replace, _units
@@ -425,6 +426,7 @@ def _numbers(start: MValue, count: MValue, increment: MValue) -> MValue:
     if total < 0:
         raise MError("Expression.Error", COUNT_MESSAGE)
     _bounded(total)
+    B.will_items(total)
     step = 1.0 if isinstance(increment, V.Null) else _number(increment)
     return V.List(tuple(V.Number(first + i * step) for i in range(total)))
 
@@ -702,6 +704,7 @@ def _combine(lists: MValue) -> MValue:
     for raw in _items(lists):
         value = V.force(raw)
         if isinstance(value, V.List):
+            B.will_items(len(out) + len(value.items))
             out.extend(value.items)
         else:
             out.append(_deferred(V.convert_error(value, V.TypeValue("list"))))
@@ -722,6 +725,7 @@ def _repeat(lst: MValue, count: MValue) -> MValue:
         raise _unsupported("List.Repeat with a negative count")
     items = _items(lst)
     _bounded(len(items) * times)
+    B.will_items(len(items) * times)
     return V.List(tuple(items * times))
 
 

@@ -199,6 +199,7 @@ from analytics_studio.power_query_expression import (
     expression_value_to_text,
     referenced_columns,
 )
+from analytics_studio.m_engine import budget as B
 from analytics_studio.m_custom_column import (
     MFormulaRefused,
     MStorageRefused,
@@ -3023,7 +3024,11 @@ def _add_custom_column(
     m_values: list[Any] | None = None
     if m_formula is not None:
         try:
-            m_values = [evaluate_m_formula(m_formula, typed) for typed in typed_rows]
+            with B.limit(input_rows=len(typed_rows)):  # LIM1: one budget for the whole row loop
+                m_values = [evaluate_m_formula(m_formula, typed) for typed in typed_rows]
+        except B.EvaluationLimit as stop:
+            # Not MFormulaRefused: that falls back to the small evaluator, which could give a different value
+            raise TransformationError(B.refusal_text(stop)) from None
         except MStorageRefused as exc:
             # The engine has Power BI's answer but a cell cannot hold it, or a cell cannot be read as its type:
             # the other evaluator would differ, so the step is refused.

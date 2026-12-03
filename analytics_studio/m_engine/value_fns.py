@@ -22,6 +22,7 @@ import math
 from dataclasses import replace as _dc_replace
 from typing import Callable, Optional
 
+from . import budget as B
 from . import values as V
 from .number import _decimal_of as _number_decimal_of
 from .text import _from_units, _fold, _is_space, _units, COMPARER_ORDINAL, COMPARER_ORDINAL_IGNORE_CASE
@@ -1898,6 +1899,7 @@ def _binary_combine(binaries: MValue) -> MValue:
     for cell in items:
         if not isinstance(cell, V.Binary) or cell.bad:
             raise _unsupported("Binary.Combine of a value that is not a binary")
+        B.will_chars(len(out) + len(cell.value))
         out += cell.value
     # Power BI detects a byte-order mark depending on how the binary is chunked: a first chunk shorter than the
     # mark hides it. Only a combine whose first chunk is solid and (with 2+ items) at least 4 bytes is solid.
