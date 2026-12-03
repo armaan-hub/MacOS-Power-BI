@@ -74,8 +74,8 @@ def _kind_of_app_type(app_type: str) -> str:
     return kind
 
 
-def _script_bindings(script: str, source_binding: str) -> tuple[A.LetExpr, A.LetExpr]:
-    """The parsed script and the let expression that runs its bindings after the source binding."""
+def parse_script(script: str, source_binding: str) -> A.LetExpr:
+    """The parsed let expression of the script. Parse and source-binding checks only; names are not checked here."""
     try:
         node = parse(script)
     except MSyntaxError as exc:
@@ -84,13 +84,24 @@ def _script_bindings(script: str, source_binding: str) -> tuple[A.LetExpr, A.Let
         raise _refuse("The M script must be a let expression.")
     if node.bindings[0].name != source_binding:
         raise _refuse(f"The first binding of the M script must be {source_binding}.")
+    return node
+
+
+def unbound_refusal(unbound: tuple[str, ...]) -> Exception:
+    """The refusal for a name the script reads that nothing in the script binds (the first one named)."""
+    return _refuse(f"The M script refers to {unbound[0]}, which is not bound in the script. "
+                   "A script step cannot read other queries or parameters; this is not supported by this engine yet.")
+
+
+def _script_bindings(script: str, source_binding: str) -> tuple[A.LetExpr, A.LetExpr]:
+    """The parsed script and the let expression that runs its bindings after the source binding."""
+    node = parse_script(script, source_binding)
     rest = A.LetExpr(bindings=tuple(node.bindings[1:]), body=node.body)
     # The engine sees only the source and the script's own names. Any other name would read as an error that a
     # try ... otherwise hides, so the step is refused before it runs (the source binding's own expression is not run).
     unbound = unbound_names(rest, {source_binding})
     if unbound:
-        raise _refuse(f"The M script refers to {unbound[0]}, which is not bound in the script. "
-                      "A script step cannot read other queries or parameters; this is not supported by this engine yet.")
+        raise unbound_refusal(unbound)
     return node, rest
 
 

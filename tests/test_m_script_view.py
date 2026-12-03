@@ -13,7 +13,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.m_script_step import run_m_script
-from analytics_studio.m_script_view import PREVIEW_LIMIT, ScriptPreview, preview_step, step_names
+from analytics_studio.m_script_view import (
+    PREVIEW_LIMIT,
+    ScriptPreview,
+    binding_expression,
+    preview_step,
+    step_names,
+)
 from analytics_studio.power_query_values import PowerQueryCellError
 from analytics_studio.transformations import TransformationError
 
@@ -169,6 +175,97 @@ class PreviewLimitAndAgreementTests(unittest.TestCase):
         preview = _preview(script, "Sorted")
         self.assertEqual(preview.headers, stored.headers)
         self.assertEqual(preview.rows, stored.rows)
+
+
+class ReachableBindingTests(unittest.TestCase):
+    """A step is checked and run only with the bindings it reaches; a bad name elsewhere does not refuse it."""
+
+    def test_later_binding_with_unknown_name_does_not_refuse_earlier_steps(self):
+        script = (
+            'let Source = Source, Good = Table.SelectRows(Source, each [Units] > 1), '
+            'Bad = Table.AddColumn(Source, "X", each NoSuchName) in Good'
+        )
+        self.assertEqual(len(_preview(script, "Source").rows), 5)
+        self.assertEqual(len(_preview(script, "Good").rows), 4)
+
+    def test_the_bad_step_and_any_step_reaching_it_are_refused(self):
+        script = (
+            'let Source = Source, Good = Table.SelectRows(Source, each [Units] > 1), '
+            'Bad = Table.AddColumn(Source, "X", each NoSuchName), Last = Table.FirstN(Bad, 2) in Last'
+        )
+        for name in ("Bad", "Last"):
+            with self.subTest(name=name), self.assertRaises(TransformationError) as ctx:
+                _preview(script, name)
+            self.assertIn("NoSuchName", str(ctx.exception))
+        self.assertEqual(len(_preview(script, "Good").rows), 4)
+
+    def test_misspelled_library_function_in_unreached_binding_does_not_refuse_others(self):
+        script = 'let Source = Source, Good = Table.FirstN(Source, 2), Typo = Table.SelcetRows(Source, each true) in Good'
+        self.assertEqual(len(_preview(script, "Good").rows), 2)
+        with self.assertRaises(TransformationError):
+            _preview(script, "Typo")
+
+    def test_another_query_name_is_refused_only_where_reached(self):
+        script = 'let Source = Source, Good = Table.FirstN(Source, 2), Other = Sales in Good'
+        self.assertEqual(len(_preview(script, "Good").rows), 2)
+        with self.assertRaises(TransformationError) as ctx:
+            _preview(script, "Other")
+        self.assertIn("Sales", str(ctx.exception))
+
+    def test_bad_name_hidden_by_try_in_a_reachable_binding_is_refused(self):
+        script = (
+            'let Source = Source, Marked = Table.AddColumn(Source, "X", each try NoSuchName otherwise 0), '
+            "Last = Table.FirstN(Marked, 1) in Last"
+        )
+        with self.assertRaises(TransformationError):
+            _preview(script, "Last")
+        with self.assertRaises(TransformationError):
+            _preview(script, "Marked")
+        self.assertEqual(len(_preview(script, "Source").rows), 5)
+
+    def test_step_names_does_not_refuse_an_unbound_name(self):
+        script = 'let Source = Source, Other = Sales, Good = Table.FirstN(Source, 2) in Good'
+        self.assertEqual(step_names(script, "Source"), ["Source", "Other", "Good"])
+
+    def test_syntax_error_refuses_everything(self):
+        script = "let Source = Source, Good = ( in Good"
+        with self.assertRaises(TransformationError):
+            step_names(script, "Source")
+        with self.assertRaises(TransformationError):
+            _preview(script, "Source")
+        with self.assertRaises(TransformationError):
+            binding_expression(script, "Source", "Source")
+
+
+class BindingExpressionTests(unittest.TestCase):
+    SCRIPT = (
+        "let\n"
+        "    Source = Source,  // the input rows\n"
+        '    #"Changed Type" = Table.SelectRows(\n'
+        "        Source,\n"
+        "        each [Units] > 1 // keep big ones\n"
+        "    ),\n"
+        '    Last = Table.FirstN(#"Changed Type", 2)\n'
+        "in\n"
+        "    Last"
+    )
+
+    @staticmethod
+    def _lines(text: str) -> str:
+        return "\n".join(line.rstrip() for line in text.split("\n"))
+
+    def test_plain_binding_expression(self):
+        self.assertEqual(binding_expression(self.SCRIPT, "Source", "Source"), "Source")
+        self.assertEqual(binding_expression(self.SCRIPT, "Source", "Last"), 'Table.FirstN(#"Changed Type", 2)')
+
+    def test_quoted_multi_line_expression_without_comments(self):
+        text = binding_expression(self.SCRIPT, "Source", "Changed Type")
+        self.assertNotIn("//", text)
+        self.assertEqual(self._lines(text), "Table.SelectRows(\n        Source,\n        each [Units] > 1\n    )")
+
+    def test_unknown_name_is_refused(self):
+        with self.assertRaises(TransformationError):
+            binding_expression(self.SCRIPT, "Source", "Missing")
 
 
 if __name__ == "__main__":

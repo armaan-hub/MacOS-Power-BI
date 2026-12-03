@@ -1,12 +1,17 @@
 """Step preview for a whole ``let ... in`` script step (Applied Steps for scripts, backend only).
 
 ``step_names`` lists the bindings of a script in written order. ``preview_step`` shows the value of one binding: the
-whole script runs with the source bound to the input table and ``in <name>`` as the body, so a binding may read a
-later one. The result is display only (a ``ScriptPreview``, never an ``ImportCandidate``), so it cannot be stored.
+bindings it reaches (the binding itself and every binding its value names, directly or through others) run with the
+source bound to the input table and ``in <name>`` as the body, so a binding may read a later one. Bindings the
+requested one does not reach are not checked or run, so a bad name in them does not refuse an earlier step.
+``binding_expression`` gives one binding's expression text as written.
 
-Exact or refused, as the step itself: an error of the whole value, an engine gap anywhere (also one hidden by
-``try``, or in a lazy cell or item) raises ``TransformationError``. A genuine M error in a cell shows as a
-``PowerQueryCellError``. At most the first ``PREVIEW_LIMIT`` rows or items are read.
+The result is display only (a ``ScriptPreview``, never an ``ImportCandidate``), so it cannot be stored.
+
+Exact or refused, as the step itself: a syntax error refuses everything; an error of the whole value, an engine gap
+anywhere (also one hidden by ``try``, or in a lazy cell or item), or a name the reached bindings read that nothing in
+the script binds raises ``TransformationError``. A genuine M error in a cell shows as a ``PowerQueryCellError``. At
+most the first ``PREVIEW_LIMIT`` rows or items are read.
 """
 
 from __future__ import annotations
@@ -14,11 +19,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from analytics_studio.m_custom_column import MStorageRefused, m_to_cell
+from analytics_studio.m_custom_column import MStorageRefused, _identifier_names, m_to_cell, unbound_names
 from analytics_studio.m_engine import ast as A
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
-from analytics_studio.m_script_step import _gap_text, _script_bindings, input_rows
+from analytics_studio.m_script_step import _gap_text, input_rows, parse_script, unbound_refusal
 from analytics_studio.power_query_values import PowerQueryCellError
 from analytics_studio.transformations import TransformationError
 
@@ -41,9 +46,34 @@ class ScriptPreview:
 
 
 def step_names(script: str, source_binding: str) -> list[str]:
-    """Every binding name of the script in written order (the source first), unquoted."""
-    node, _ = _script_bindings(script, source_binding)
+    """Every binding name of the script in written order (the source first), unquoted. Parse only."""
+    node = parse_script(script, source_binding)
     return [binding.name for binding in node.bindings]
+
+
+def binding_expression(script: str, source_binding: str, name: str) -> str:
+    """The expression of binding ``name`` as the script writes it (its text after ``=``, comments removed).
+
+    The text comes from ``power_query_m._script_binding_texts`` (the editor's own split of the bindings). Its items are
+    matched by position to the parsed bindings, and the written name is matched before the ``=``.
+    """
+    from analytics_studio.power_query_m import PowerQueryMScriptError, _script_binding_texts
+
+    node = parse_script(script, source_binding)
+    names = [binding.name for binding in node.bindings]
+    if name not in names:
+        raise TransformationError(f"The M script has no step named {name}.")
+    try:
+        texts = _script_binding_texts(script)
+    except PowerQueryMScriptError as exc:
+        raise TransformationError(f"The M script's bindings cannot be read: {exc}") from exc
+    if len(texts) != len(names):
+        raise TransformationError("The M script's bindings cannot be read. This is not supported by this engine yet.")
+    text = texts[names.index(name)]
+    for written in (name, '#"' + name.replace('"', '""') + '"'):
+        if text.startswith(written) and text[len(written):].lstrip().startswith("="):
+            return text[len(written):].lstrip()[1:].strip()
+    raise TransformationError(f"The text of step {name} cannot be read. This is not supported by this engine yet.")
 
 
 def _cell(item: Any) -> Any:
@@ -77,15 +107,35 @@ def _shape_of(value: V.MValue) -> tuple[str, list[str], list[dict]]:
     return "value", ["Value"], [{"Value": _cell(value)}]
 
 
+def _reached(node: A.LetExpr, name: str) -> A.LetExpr:
+    """The let that evaluates ``name``: every binding it reaches, in written order, with ``in name`` as the body."""
+    wanted = {name}
+    grew = True
+    while grew:
+        grew = False
+        for binding in node.bindings[1:]:
+            if binding.name in wanted:
+                for identifier in _identifier_names(binding.value):
+                    if identifier not in wanted:
+                        wanted.add(identifier)
+                        grew = True
+    bindings = tuple(binding for binding in node.bindings[1:] if binding.name in wanted)
+    return A.LetExpr(bindings=bindings, body=A.Identifier(name=name))
+
+
 def preview_step(candidate: Any, script: str, source_binding: str, column_types: dict[str, str],
                  name: str) -> ScriptPreview:
     """The value of binding ``name`` of the script, run on the candidate. Raises TransformationError when refused."""
-    node, rest = _script_bindings(script, source_binding)
+    node = parse_script(script, source_binding)
     if name not in [binding.name for binding in node.bindings]:
         raise TransformationError(f"The M script has no step named {name}.")
+    whole = _reached(node, name)
+    # Only the bindings this step reaches are checked: a bad name in a later, unreached binding is not this step's.
+    unbound = unbound_names(whole, {source_binding})
+    if unbound:
+        raise unbound_refusal(unbound)
     headers, kinds, rows = input_rows(candidate, column_types)
     scope = Env({source_binding: V.Table(tuple(zip(headers, kinds)), tuple(rows))}, root_env())
-    whole = A.LetExpr(bindings=rest.bindings, body=A.Identifier(name=name))
     gaps_before = V.engine_gap_count()
     try:
         value = V.force(evaluate(whole, scope))
