@@ -124,8 +124,13 @@ def parse_m_query_script(
     script_fallback: ScriptFallbackMode = "legacy",
     applied_steps: list[dict[str, Any]] | None = None,
     script_fallback_error: list[PowerQueryMScriptError] | None = None,
+    typed_row_literals: bool = True,
 ) -> tuple[list[str] | None, list[dict[str, Any]]]:
     """Parse a local query (errors carry ``line``/``column`` when locatable).
+
+    ``typed_row_literals`` (default on, for every round trip and formula bar) lets an equals / not-equals row filter read
+    a negative number or a typed #date / #datetime / #time. The Advanced Editor turns it off for a query with no applied
+    steps, so such text runs as a script step as it did before.
 
     ``step_bindings`` (an out-list) receives the let-binding name each returned step came
     from, so callers can follow a step by identity.  See ``_parse_m_query_script`` for the
@@ -150,6 +155,7 @@ def parse_m_query_script(
             initial_column_types=initial_column_types,
             trace=trace,
             step_bindings=step_bindings,
+            typed_row_literals=typed_row_literals,
         )
     except PowerQueryMScriptError as exc:
         where = trace[0] if trace else None
@@ -388,6 +394,7 @@ def _parse_m_query_script(
     initial_column_types: dict[str, str] | None = None,
     trace: list[tuple[Any, ...]] | None = None,
     step_bindings: list[str] | None = None,
+    typed_row_literals: bool = True,
 ) -> tuple[list[str] | None, list[dict[str, Any]]]:
     """Parse a local query and return optional Append source names plus its steps.
 
@@ -518,6 +525,7 @@ def _parse_m_query_script(
             parameter_names=known_parameters,
             query_functions=known_functions,
             sparse_boundary_helper=sparse_boundary_helper,
+            typed_row_literals=typed_row_literals,
         )
         parsed_steps.extend(produced)
         parsed_bindings.extend([name] * len(produced))
@@ -1594,6 +1602,7 @@ def _parse_table_call(
     parameter_names: set[str] | None = None,
     query_functions: list[dict[str, Any]] | None = None,
     sparse_boundary_helper: str | None = None,
+    typed_row_literals: bool = True,
 ) -> list[dict[str, Any]]:
     if rhs.strip().casefold().startswith("let"):
         earliest_latest = _parse_is_earliest_latest_m(rhs, previous_name)
@@ -1700,6 +1709,7 @@ def _parse_table_call(
             return [{"op": "remove_blank_rows"}]
         return _parse_row_filter(
             predicate, parameter_names=parameter_names, column_types=input_column_types,
+            typed_row_literals=typed_row_literals,
         )
     if function == "Table.AddColumn":
         if len(args) not in {2, 3}:
@@ -2394,6 +2404,7 @@ def _parse_row_filter(
     *,
     parameter_names: set[str] | None = None,
     column_types: dict[str, str] | None = None,
+    typed_row_literals: bool = True,
 ) -> list[dict[str, Any]]:
     date_filter = _parse_m_date_row_filter(expression)
     if date_filter is not None:
@@ -2402,7 +2413,7 @@ def _parse_row_filter(
         tree = compile_expression(
             _decode_m_expression_literals(expression),
             allowed_symbols=parameter_names,
-            allow_m_literals=True,
+            allow_m_literals=typed_row_literals,
         )
     except ExpressionError as exc:
         raise PowerQueryMScriptError(f"Unsupported row filter: {exc}") from exc
@@ -2414,7 +2425,7 @@ def _parse_row_filter(
             "operator": operator, "value": "",
         }]
     if tree[0] != "binary" or tree[1] not in {"and", "or"}:
-        column, operator, value = _parse_row_predicate_tree(tree, column_types)
+        column, operator, value = _parse_row_predicate_tree(tree, column_types, typed_row_literals)
         reference = (
             {"parameter": value[1]}
             if isinstance(value, tuple) and value[:1] == ("parameter",)
@@ -2431,7 +2442,7 @@ def _parse_row_filter(
             )
         group_clauses = _flatten_boolean_tree(group, "and")
         for clause_index, predicate in enumerate(group_clauses):
-            column, operator, value = _parse_row_predicate_tree(predicate, column_types)
+            column, operator, value = _parse_row_predicate_tree(predicate, column_types, typed_row_literals)
             clause_value = (
                 {"parameter": value[1]}
                 if isinstance(value, tuple) and value[:1] == ("parameter",)
@@ -2470,7 +2481,9 @@ def _contains_boolean_tree(tree: tuple[Any, ...], operator: str) -> bool:
 
 
 def _parse_row_predicate_tree(
-    tree: tuple[Any, ...], column_types: dict[str, str] | None = None
+    tree: tuple[Any, ...],
+    column_types: dict[str, str] | None = None,
+    typed_row_literals: bool = True,
 ) -> tuple[str, str, Any]:
     operators = {
         "=": "equals", "<>": "not_equals", ">": "greater_than",
@@ -2510,7 +2523,9 @@ def _parse_row_predicate_tree(
         if left_field is not None and right_field is None:
             right = _gate_typed_row_literal(
                 right, left_field, column_types,
+                operator=operator,
                 numeric_guard=_number_from_field(left) is not None,
+                typed_row_literals=typed_row_literals,
             )
         if left_field is not None and right_field is None and right[0] in {"literal", "symbol"}:
             if right[0] == "symbol":
@@ -2604,24 +2619,32 @@ def _gate_typed_row_literal(
     column: str,
     column_types: dict[str, str] | None,
     *,
+    operator: str,
     numeric_guard: bool,
+    typed_row_literals: bool = True,
 ) -> tuple[Any, ...]:
-    """Accept a negative number or a typed #date / #datetime / #time only where its column type makes it meaningful.
-
-    A negative number needs a numeric column (or a Number.From guard). A typed date literal needs the column of the
-    same kind. Any other use is refused, so text columns accept exactly what they accepted before.
+    """Accept a negative number or a typed #date / #datetime / #time only in an equals / not-equals row filter on a
+    plain column of the matching type, and only while ``typed_row_literals`` is on. Every other use is refused, so
+    ordered operators, Number.From guards and text columns behave as they did before the literals were accepted.
     """
-    column_type = (column_types or {}).get(column)
     if tree[0] == "unary" and tree[1] == "-" and tree[2][0] == "literal" and isinstance(tree[2][1], Decimal):
-        if numeric_guard or column_type in _TYPED_FILTER_NUMERIC_TYPES:
+        kind = "number"
+    elif tree[0] == "literal" and isinstance(tree[1], (date, time)):
+        kind = "datetime" if isinstance(tree[1], datetime) else "date" if isinstance(tree[1], date) else "time"
+    else:
+        return tree
+    if not typed_row_literals or operator not in {"equals", "not_equals"} or numeric_guard:
+        raise PowerQueryMScriptError(
+            "A negative number or a typed date literal is read only in an equals or not-equals row filter."
+        )
+    column_type = (column_types or {}).get(column)
+    if kind == "number":
+        if column_type in _TYPED_FILTER_NUMERIC_TYPES:
             return ("literal", tree[2][1].copy_negate())
         raise PowerQueryMScriptError("A negative number in a row filter needs a numeric column.")
-    if tree[0] == "literal" and isinstance(tree[1], (date, time)):
-        kind = "datetime" if isinstance(tree[1], datetime) else "date" if isinstance(tree[1], date) else "time"
-        if column_type == kind:
-            return tree
-        raise PowerQueryMScriptError(f"A #{kind} literal in a row filter needs a {kind} column.")
-    return tree
+    if column_type == kind:
+        return tree
+    raise PowerQueryMScriptError(f"A #{kind} literal in a row filter needs a {kind} column.")
 
 
 def _number_from_field(tree: tuple[Any, ...]) -> str | None:
@@ -5063,6 +5086,8 @@ class PowerQueryMEditorDialog(QDialog):
                 script_fallback="never" if self._source_query_names is not None else "widened",
                 applied_steps=self._applied_steps,
                 script_fallback_error=self._fallback_errors,
+                # FB2a: a query with no applied steps runs a typed literal as a script step, as on main
+                typed_row_literals=bool(self._applied_steps),
             )
         except (PowerQueryMScriptError, TransformationError) as exc:
             self._set_status(_error_text(exc), ok=False)

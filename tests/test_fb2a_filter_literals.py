@@ -24,6 +24,7 @@ from analytics_studio.local_table_dialogs import TransformDataDialog
 from analytics_studio.m_query_source import evaluate_m_query
 from analytics_studio.power_query_m import (
     PowerQueryMEditorDialog,
+    PowerQueryMScriptError,
     canonical_step_content,
     m_script_matches_steps,
     parse_m_query_script,
@@ -357,10 +358,14 @@ def test_negative_number_parses_on_numeric_column():
     assert steps[-1] == filter_step("N", "equals", "-2.5")
 
 
-def test_greater_than_negative_number_round_trips_on_number_column():
+def test_greater_than_negative_number_is_refused_as_on_main():
+    # Review F1: ordered operators keep main's behaviour; a negative ordered comparison is not read back as a step.
     step = filter_step("N", "greater_than", "-3")
     script = steps_to_m_script([step], "Q", initial_column_types=NUMBER_TYPES)
-    assert m_script_matches_steps(script, "Q", [step], initial_column_types=NUMBER_TYPES)
+    assert "Number.From([N]) > -3))" in script
+    assert not m_script_matches_steps(script, "Q", [step], initial_column_types=NUMBER_TYPES)
+    with pytest.raises(PowerQueryMScriptError):
+        parse_m_query_script(script, "Q", initial_column_types=NUMBER_TYPES, script_fallback="never")
 
 
 def test_parameter_comparison_is_unchanged():
@@ -480,3 +485,143 @@ class FormulaBarEnterTests(unittest.TestCase):
                 self.assertEqual([canonical_step_content(s) for s in dialog._steps], before, index)
         warned.assert_not_called()
         failed.assert_not_called()
+
+
+# ---- Review of 5d9e76c (F1-F3): ordered operators and no-steps editor behave as on main ----------------------
+
+REVIEW_TYPES = {"Id": "text", "N": "decimal_number", "D": "date", "DT": "datetime", "TM": "time"}
+REVIEW_ROWS = [
+    {"Id": "a", "N": "-2.50", "D": "2024-01-31", "DT": "2024-01-31 10:00:00", "TM": "10:00:00"},
+    {"Id": "b", "N": "-2.5", "D": "2024-02-01", "DT": "2024-02-01 00:00:00", "TM": "09:00:00"},
+    {"Id": "c", "N": "2.5", "D": "2023-12-31", "DT": "2024-01-31 10:00:00.000", "TM": "10:00"},
+    {"Id": "d", "N": "-0", "D": "", "DT": "", "TM": ""},
+    {"Id": "e", "N": "0", "D": "2024-01-01", "DT": "2024-01-01 00:00:00", "TM": "23:59:59"},
+    {"Id": "f", "N": "3", "D": "2024-02-29", "DT": "2024-02-29 12:00:00", "TM": "09:00:00"},
+]
+
+# F1: scripts that must parse exactly as on main (ordered operators, ranges, and/or mixes)
+F1_BODIES = [
+    "[D] >= #date(2024, 1, 31)",
+    "[D] <= #date(2024, 1, 31)",
+    "[D] > #date(2024, 1, 1) or [D] < #date(2023, 1, 1)",
+    "[D] >= #date(2024, 1, 1) and [D] <= #date(2024, 2, 1)",
+    "#date(2024, 1, 31) < [D]",
+    "[D] > #date(2024, 1, 1) and [N] > 1",
+    "[DT] >= #datetime(2024, 1, 31, 10, 0, 0)",
+    "[TM] > #time(9, 0, 0)",
+    "[N] >= -2.5",
+    "[N] < -2.5 or [N] = 3",
+]
+
+# F2: hand-typed equals / not-equals with the new literals (non-canonical CSV cells)
+F2_BODIES = [
+    "[N] = -2.5",
+    "[N] <> -2.5",
+    "[N] = -0",
+    "[N] = -2.5 or [N] = 3",
+    "[D] = #date(2024, 1, 31)",
+    "[D] <> #date(2024, 1, 31)",
+    "[DT] = #datetime(2024, 1, 31, 10, 0, 0)",
+    "[TM] = #time(10, 0, 0)",
+]
+
+
+def review_script(body: str) -> str:
+    return 'let\n    Source = #"Sheet_1",\n    A = Table.SelectRows(Source, each %s)\nin\n    A' % body
+
+
+def review_candidate() -> ImportCandidate:
+    return ImportCandidate("inline", list(REVIEW_TYPES), [dict(r) for r in REVIEW_ROWS], {}, [])
+
+
+def main_rows(body: str) -> list[str]:
+    """Main's result: the script runs in the engine as one script step, the way a refused script does."""
+    from analytics_studio.power_query_m import _script_only_steps
+
+    steps = _script_only_steps(review_script(body), "Sheet_1")
+    result = apply_transformations(review_candidate(), steps, initial_types=REVIEW_TYPES)
+    return [row["Id"] for row in result.rows]
+
+
+def editor_rows(body: str) -> list[str]:
+    """The rows the real Advanced Editor produces for the script on a query with no applied steps (Done clicked)."""
+    dialog = PowerQueryMEditorDialog(review_candidate(), [], "Sheet_1", source_column_types=REVIEW_TYPES)
+    try:
+        dialog.editor.setPlainText(review_script(body))
+        dialog._accept_query()
+        assert dialog.result() == QDialog.DialogCode.Accepted, body
+        return [row["Id"] for row in dialog.candidate.rows]
+    finally:
+        dialog.deleteLater()
+
+
+class NoStepsEditorMatchesMainTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication(["FB2a tests"])
+
+    def tearDown(self) -> None:
+        for widget in list(QApplication.topLevelWidgets()):
+            if isinstance(widget, QDialog) and widget.isVisible():
+                widget.reject()
+        self.app.processEvents()
+
+    def check(self, body: str) -> None:
+        with patch.object(QMessageBox, "warning") as warned, patch.object(QMessageBox, "critical") as failed:
+            got = editor_rows(body)
+        warned.assert_not_called()
+        failed.assert_not_called()
+        self.assertEqual(got, main_rows(body), body)
+
+    def test_f1_ordered_and_range_scripts_match_main_rows(self) -> None:
+        for body in F1_BODIES:
+            with self.subTest(body=body):
+                self.check(body)
+
+    def test_f2_hand_typed_new_literals_match_main_rows_without_applied_steps(self) -> None:
+        for body in F2_BODIES:
+            with self.subTest(body=body):
+                self.check(body)
+
+
+# ---- Review F1 / F3: translator-level behaviour for each mode -----------------------------------------------
+
+@pytest.mark.parametrize("body", F1_BODIES)
+def test_f1_bodies_parse_or_refuse_as_on_main(body):
+    """Parses only where main parses (the date pairs and single ordered date filters); otherwise refused."""
+    script = review_script(body)
+    refused_on_main = body not in {
+        "[D] >= #date(2024, 1, 1) and [D] <= #date(2024, 2, 1)",
+    }
+    if refused_on_main:
+        with pytest.raises(PowerQueryMScriptError):
+            parse_m_query_script(script, "Sheet_1", initial_column_types=REVIEW_TYPES, script_fallback="never")
+    else:
+        steps = parse_m_query_script(script, "Sheet_1", initial_column_types=REVIEW_TYPES, script_fallback="never")[1]
+        assert steps[0]["op"] == "filter_rows_advanced"
+
+
+def test_typed_literals_read_for_equals_and_not_equals_when_on():
+    script = review_script("[D] = #date(2024, 1, 31)")
+    steps = parse_m_query_script(script, "Sheet_1", initial_column_types=REVIEW_TYPES, script_fallback="never")[1]
+    assert steps == [{"op": "filter_rows", "column": "D", "operator": "equals", "value": "2024-01-31"}]
+
+
+@pytest.mark.parametrize("body", F2_BODIES)
+def test_f2_typed_literals_refused_when_the_query_has_no_applied_steps(body):
+    script = review_script(body)
+    with pytest.raises(PowerQueryMScriptError):
+        parse_m_query_script(
+            script, "Sheet_1", initial_column_types=REVIEW_TYPES,
+            script_fallback="never", typed_row_literals=False,
+        )
+
+
+def test_known_difference_with_applied_steps_reads_hand_typed_literal_as_a_step():
+    # Known difference (not fixed here): with applied steps the literal reads as an equals step that compares strings.
+    script = review_script("[N] = -2.5")
+    steps = parse_m_query_script(
+        script, "Sheet_1", initial_column_types=REVIEW_TYPES,
+        script_fallback="gated", applied_steps=[filter_step("N", "equals", "2.5")],
+    )[1]
+    assert steps == [{"op": "filter_rows", "column": "N", "operator": "equals", "value": "-2.5"}]

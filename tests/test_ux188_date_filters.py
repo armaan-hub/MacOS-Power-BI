@@ -7,7 +7,13 @@ from unittest.mock import patch
 from PySide6.QtWidgets import QApplication, QDialog
 
 from analytics_studio.file_import import ImportCandidate
-from analytics_studio.power_query_m import PowerQueryMScriptError, m_compatibility_issues, parse_m_script, steps_to_m_script
+from analytics_studio.power_query_m import (
+    PowerQueryMScriptError,
+    m_compatibility_issues,
+    parse_m_query_script,
+    parse_m_script,
+    steps_to_m_script,
+)
 from analytics_studio.transformations import (
     TransformationError,
     apply_transformations,
@@ -307,6 +313,11 @@ class TestDateFiltersFollowUp(unittest.TestCase):
         csv_text = ImportCandidate("inline", ["D"], [{"D": "2026-08-01"}, {"D": "2026-08-02"}], {}, [])
         kept_text = apply_transformations(csv_text, steps, initial_types={"D": "date"}).rows
         self.assertEqual([row["D"] for row in kept_text], ["2026-08-01"])
+        # Mode with no applied steps (Advanced Editor, typed_row_literals off): the translator refuses, so the
+        # text runs as one script step through the engine, as on main.
+        with self.assertRaises(PowerQueryMScriptError):
+            parse_m_query_script(m, "Sales", initial_column_types={"D": "date"},
+                                 script_fallback="never", typed_row_literals=False)
 
     def test_equals_with_date_literal_on_text_column_is_refused(self) -> None:
         m = (
