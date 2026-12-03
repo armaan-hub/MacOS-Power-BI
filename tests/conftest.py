@@ -34,14 +34,17 @@ def _close_modal_windows_left_open():
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtWidgets import QApplication
 
-    if QApplication.instance() is None:
+    app = QApplication.instance()
+    if app is None:
         return
+    # hide(), never close(): close() runs closeEvent, and an edited Advanced Editor then opens its "Discard changes?"
+    # box, which blocks this teardown for ever. hide() runs no close handler and drops the window from the modal stack.
     for _ in range(10):
-        QApplication.processEvents()
-        modal = QGuiApplication.modalWindow()
+        app.processEvents()
+        modal = QApplication.activeModalWidget() or QGuiApplication.modalWindow()
         if modal is None:
             break
-        modal.close()
+        modal.hide()
 
 
 def pytest_sessionfinish(session, exitstatus) -> None:

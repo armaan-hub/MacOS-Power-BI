@@ -284,6 +284,8 @@ class StoreRequestManager(QObject):
         if self._closed:
             return
         self._closed = True
+        for task in list(self._tasks.values()):  # every flag first, as in cancel_all: a queued request started mid-loop sees it
+            task.cancel_event.set()
         for request_id in list(self._tasks):
             self._cancel_task(request_id, deliver=False)
         if self._hook_registered:

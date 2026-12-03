@@ -249,6 +249,31 @@ def test_queued_requests_never_run_when_cancel_all_stalls_midway(manager: StoreR
     assert lease_count(ps) == 0
 
 
+def test_close_with_a_stall_midway_never_runs_a_queued_request(manager: StoreRequestManager, ps: Any,
+                                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    """close() cancels every request, and the cancel loop stalls after the first one. The worker finishes the
+    interrupted running request and starts the queued ones: none of them may run. Flags first, as in cancel_all."""
+    original = StoreRequestManager._cancel_task
+    calls = {"n": 0}
+
+    def stalled_after_first(self: StoreRequestManager, request_id: int, *, deliver: bool) -> None:
+        original(self, request_id, deliver=deliver)
+        calls["n"] += 1
+        if calls["n"] == 1:
+            time.sleep(0.3)  # the GUI thread is stalled inside the close loop
+
+    monkeypatch.setattr(StoreRequestManager, "_cancel_task", stalled_after_first)
+    started, outcome, ran = threading.Event(), [], []
+    manager.submit(("card", "running"), "k", stoppable_work(started, outcome))
+    wait_or_fail(started, "the running query")
+    for index in range(3):
+        manager.submit(("card", f"queued{index}"), "k", value_work(index, ran))
+    manager.close(wait=True)
+    assert ran == [], "a queued request must never run once close() has started"
+    assert outcome == ["interrupted"]
+    assert lease_count(ps) == 0
+
+
 def test_queued_requests_are_canceled_at_once_and_not_when_the_worker_frees_up(manager: StoreRequestManager) -> None:
     receiver = Receiver(manager)
     blocker = Blocker()
