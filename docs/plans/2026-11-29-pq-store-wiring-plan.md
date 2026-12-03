@@ -545,3 +545,13 @@ Cost of S0: some scripts that loaded before (including ones using `Table.Transpo
 Gate: 65,863 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Next: Option B, full Applied Steps for scripts (`docs/superpowers/specs/2026-12-03-applied-steps-for-scripts-design.md`). Review finding: real Power BI queries start with a file, Enter Data or another query, and all four starts tried are refused at the first line.
+
+## 13.39 B1a merged (gate PASS) (2026-12-03)
+
+`analytics_studio/m_script_view.py`: step names, preview of any one binding, and a binding's text. Display only; the editor does not use it yet. A bad name in a later binding no longer blocks earlier previews.
+
+Gate: 65,892 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Decision: one Applied Steps list, as Power BI has, not a second list. B1b-1 separates list row from step index with tests first; B1b-2 adds the binding rows and locks step actions on them.
+
+Open: a script that doubles a list, text or table in a loop can use many gigabytes in preview or load (engine-wide, from review; needs a size cap). Open before B1b-2: which row stands for the script step when `in` is not the last binding.
