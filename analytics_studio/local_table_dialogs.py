@@ -13116,6 +13116,9 @@ class TransformDataDialog(QDialog):
                 initial_column_types=self._query_states.get(
                     self._active_query_id, {}
                 ).get("source_column_types", {}),
+                # the query has applied steps here: a script fallback only when they are the one script step (FB1)
+                script_fallback="gated",
+                applied_steps=self._steps,
             )
             selected_table_index = sum(
                 step["op"] != "m_sparse_boundary_helper"

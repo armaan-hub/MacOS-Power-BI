@@ -12,7 +12,7 @@ from datetime import date, datetime
 import re
 import unicodedata
 from decimal import Decimal, DecimalException
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
@@ -49,6 +49,7 @@ from analytics_studio.transformations import (
     validate_steps,
 )
 from analytics_studio.power_query_step_names import assign_step_names
+from analytics_studio.power_query_values import PowerQueryCellError
 from analytics_studio.query_engine import QueryError, append_candidates
 
 
@@ -96,6 +97,8 @@ def parse_m_script(
     parameter_names: set[str] | None = None,
     query_functions: list[dict[str, Any]] | None = None,
     initial_column_types: dict[str, str] | None = None,
+    script_fallback: ScriptFallbackMode = "legacy",
+    applied_steps: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Translate a linear supported M query into replayable local steps."""
     return parse_m_query_script(
@@ -104,6 +107,8 @@ def parse_m_script(
         parameter_names=parameter_names,
         query_functions=query_functions,
         initial_column_types=initial_column_types,
+        script_fallback=script_fallback,
+        applied_steps=applied_steps,
     )[1]
 
 
@@ -115,12 +120,26 @@ def parse_m_query_script(
     query_functions: list[dict[str, Any]] | None = None,
     initial_column_types: dict[str, str] | None = None,
     step_bindings: list[str] | None = None,
+    script_fallback: ScriptFallbackMode = "legacy",
+    applied_steps: list[dict[str, Any]] | None = None,
+    script_fallback_error: list[PowerQueryMScriptError] | None = None,
 ) -> tuple[list[str] | None, list[dict[str, Any]]]:
     """Parse a local query (errors carry ``line``/``column`` when locatable).
 
     ``step_bindings`` (an out-list) receives the let-binding name each returned step came
     from, so callers can follow a step by identity.  See ``_parse_m_query_script`` for the
-    supported form."""
+    supported form.
+
+    ``script_fallback`` says when a script the translator refuses may run as one ``m_script`` step (see
+    ``ScriptFallbackMode``). The default ``"legacy"`` is the behaviour every caller without an editor had before.
+    ``applied_steps`` are the query's steps the edit would replace: under ``"gated"`` and ``"widened"`` a fallback
+    runs only when they are none or exactly one script step. ``script_fallback_error`` (an out-list) receives the
+    translator's error when a fallback is returned, so the caller can show it if the engine then refuses the script.
+    """
+    if script_fallback not in _SCRIPT_FALLBACK_MODES:
+        raise ValueError(f"Unknown script fallback mode: {script_fallback!r}")
+    if script_fallback in ("gated", "widened") and applied_steps is None:
+        raise ValueError("A gated script fallback needs the query's applied steps.")
     trace: list[tuple[Any, ...]] = [("start",)]
     try:
         return _parse_m_query_script(
@@ -133,14 +152,45 @@ def parse_m_query_script(
         )
     except PowerQueryMScriptError as exc:
         where = trace[0] if trace else None
-        fallback = _m_script_fallback(script, query_name, where, parameter_names, query_functions)
-        if fallback is not None:
-            if step_bindings is not None:
-                step_bindings[:] = []
-            return None, fallback
         if exc.line is None and where is not None and isinstance(script, str):
             exc.line, exc.column = _locate_m_error(script, where)
+        fallback = None
+        if script_fallback != "never":
+            fallback = _m_script_fallback(
+                script, query_name, where, parameter_names, query_functions,
+                widen=script_fallback == "widened",
+            )
+        if fallback is not None:
+            if not _script_fallback_allowed(script_fallback, applied_steps):
+                raise _refused_script_fallback(exc) from exc
+            if step_bindings is not None:
+                step_bindings[:] = []
+            if script_fallback_error is not None:
+                script_fallback_error[:] = [exc]
+            return None, fallback
         raise
+
+
+ScriptFallbackMode = Literal["legacy", "gated", "widened", "never"]
+_SCRIPT_FALLBACK_MODES = frozenset({"legacy", "gated", "widened", "never"})
+# Appended to the translator's error when a script the translator refuses would have run, but the query has steps.
+APPLIED_STEPS_REFUSAL = "Delete the applied steps to run this text as one script."
+
+
+def _script_fallback_allowed(mode: str, applied_steps: list[dict[str, Any]] | None) -> bool:
+    """The gate: a query with applied steps gets no script step, unless its only step is the script step."""
+    if mode == "legacy":
+        return True
+    if mode == "never":
+        return False
+    return not applied_steps or script_only_query(applied_steps)
+
+
+def _refused_script_fallback(exc: PowerQueryMScriptError) -> PowerQueryMScriptError:
+    """The translator's error, with its line and column, and the note that applied steps block the script."""
+    refused = PowerQueryMScriptError(f"{exc} {APPLIED_STEPS_REFUSAL}")
+    refused.line, refused.column = exc.line, exc.column
+    return refused
 
 
 def _m_script_fallback(
@@ -149,13 +199,17 @@ def _m_script_fallback(
     where: tuple[Any, ...] | None,
     parameter_names: set[str] | None,
     query_functions: list[dict[str, Any]] | None,
+    *,
+    widen: bool = False,
 ) -> list[dict[str, Any]] | None:
     """The one ``m_script`` step that runs a whole script the step editor cannot map (Task 111, m-script-101).
 
     Only a script whose Source is the current query, whose failure is at a later binding, and that the M engine
     can parse gets it. Scripts with Power Query functions or parameters are not run this way.
     """
-    if where is None or where[0] != "binding" or where[1] < 1:
+    if where is None or where[0] not in ("binding", "validated") or where[1] < 1:
+        return None
+    if where[0] == "validated" and not widen:  # a type-check refusal runs as a script only in the widened editor
         return None
     if query_functions or parameter_names or not isinstance(script, str):
         return None
@@ -172,7 +226,9 @@ def _m_script_fallback(
     failing = texts[where[1]]
     equals_at = _find_top_level_character(failing, "=")
     call = _LIBRARY_CALL.match(failing[equals_at + 1:].strip()) if equals_at >= 0 else None
-    if call is None or call.group(1) in _EDITOR_MAPPED_FUNCTIONS:
+    if call is None or (call.group(1) in _EDITOR_MAPPED_FUNCTIONS and not widen):
+        return None
+    if where[0] == "validated" and call.group(1) not in _EDITOR_MAPPED_FUNCTIONS:
         return None
     if call.group(1) not in PBI_LIBRARY_NAMES:  # not a Power Query library function: an error in the script itself
         return None
@@ -241,6 +297,31 @@ def _parse_query_reference_or_none(script: str, source_name: str) -> str | None:
         return _parse_query_reference(first[0][equals_at + 1:].strip())
     except PowerQueryMScriptError:
         return None
+
+
+def _failing_step_binding(
+    parsed_steps: list[dict[str, Any]],
+    positions: list[int],
+    parameter_names: set[str],
+    query_functions: list[dict[str, Any]],
+    initial_column_types: dict[str, str] | None,
+) -> int | None:
+    """The binding index of the first step whose type check fails: the shortest prefix that the check refuses.
+
+    A step's check depends only on the steps before it, so the first refused prefix ends at the failing step."""
+    for count in range(1, len(parsed_steps) + 1):
+        try:
+            prefix = validate_steps(parsed_steps[:count])
+            _validate_m_text_inputs(
+                prefix,
+                m_script_custom_types=True,
+                parameter_names=parameter_names,
+                query_functions=query_functions,
+                initial_column_types=initial_column_types,
+            )
+        except (PowerQueryMScriptError, TransformationError):
+            return positions[count - 1] if count - 1 < len(positions) else None
+    return None
 
 
 def _m_script_parts(script: str) -> tuple[str | None, list[str], str]:
@@ -336,6 +417,7 @@ def _parse_m_query_script(
 
     parsed_steps: list[dict[str, Any]] = []
     parsed_bindings: list[str] = []
+    parsed_positions: list[int] = []  # the binding index (Source first) each parsed step came from
     known_parameters = set(parameter_names or set())
     from analytics_studio.query_functions import (
         QueryFunctionError,
@@ -412,6 +494,7 @@ def _parse_m_query_script(
             sparse_boundary_helper = name
             parsed_steps.append({"op": "m_sparse_boundary_helper", "name": name})
             parsed_bindings.append(name)
+            parsed_positions.append(index)
             continue
         if "=>" in rhs:
             raise PowerQueryMScriptError(
@@ -435,6 +518,7 @@ def _parse_m_query_script(
         )
         parsed_steps.extend(produced)
         parsed_bindings.extend([name] * len(produced))
+        parsed_positions.extend([index] * len(produced))
         previous_name = name
 
     if trace is not None:
@@ -445,13 +529,21 @@ def _parse_m_query_script(
         trace[:] = []
     try:
         validated_steps = validate_steps(parsed_steps)
-        _validate_m_text_inputs(
-            validated_steps,
-            m_script_custom_types=True,
-            parameter_names=known_parameters,
-            query_functions=known_functions,
-            initial_column_types=initial_column_types,
-        )
+        try:
+            _validate_m_text_inputs(
+                validated_steps,
+                m_script_custom_types=True,
+                parameter_names=known_parameters,
+                query_functions=known_functions,
+                initial_column_types=initial_column_types,
+            )
+        except PowerQueryMScriptError:
+            if trace is not None:  # the binding that failed, for the widened editor fallback only (FB1 B)
+                failing = _failing_step_binding(parsed_steps, parsed_positions, known_parameters, known_functions,
+                                                initial_column_types)
+                if failing is not None:
+                    trace[:] = [("validated", failing)]
+            raise
         from analytics_studio.query_functions import function_references
         referenced = function_references(validated_steps, known_functions)
         missing_bindings = referenced - declared_functions
@@ -4588,6 +4680,10 @@ class PowerQueryMEditorDialog(QDialog):
         self._steps: list[dict[str, Any]] | None = None
         self._step_bindings: list[str] = []
         self._parsed_bindings: list[str] = []
+        # The query's applied steps: a script fallback runs only with none, or with the one script step (FB1)
+        self._applied_steps: list[dict[str, Any]] = list(steps)
+        # The translator's error when the text became a fallback script step; shown if the engine refuses it (FB1)
+        self._fallback_errors: list[PowerQueryMScriptError] = []
         self._candidate: ImportCandidate | None = None
         self._preview_source_candidate: ImportCandidate | None = None
         self._previewed_script: str | None = None
@@ -4838,6 +4934,7 @@ class PowerQueryMEditorDialog(QDialog):
         if self._read_only_issues is not None:
             return None
         self._parsed_bindings = []
+        self._fallback_errors = []
         if self._script_only:
             try:
                 steps = _script_only_steps(self.editor.toPlainText(), self._query_name)
@@ -4854,6 +4951,10 @@ class PowerQueryMEditorDialog(QDialog):
                 query_functions=self._query_functions,
                 initial_column_types=self._source_column_types,
                 step_bindings=self._parsed_bindings,
+                # An Append query never gets a script step; any other query may, with mapped functions too (FB1 B)
+                script_fallback="never" if self._source_query_names is not None else "widened",
+                applied_steps=self._applied_steps,
+                script_fallback_error=self._fallback_errors,
             )
         except (PowerQueryMScriptError, TransformationError) as exc:
             self._set_status(_error_text(exc), ok=False)
@@ -5000,6 +5101,9 @@ class PowerQueryMEditorDialog(QDialog):
                 initial_types=self._source_column_types,
             )
         except (PowerQueryMScriptError, TransformationError) as exc:
+            if self._fallback_errors:  # the engine refused the script step: show the translator's error (FB1)
+                self._set_status(_error_text(self._fallback_errors[0]), ok=False)
+                return
             self._set_status(self._refusal_text(exc, script), ok=False)
             return
         self._steps = steps
@@ -5010,7 +5114,17 @@ class PowerQueryMEditorDialog(QDialog):
         model = self.preview.model()
         if isinstance(model, ImportPreviewTableModel):
             model.set_candidate(candidate)
-        self._set_status("✓ No syntax errors have been detected.", ok=True)
+        status = "✓ No syntax errors have been detected."
+        if any(step.get("op") == "m_script" for step in steps):
+            errors = sum(
+                isinstance(value, PowerQueryCellError)
+                for row in candidate.rows for value in row.values()
+            )
+            if errors:
+                status += (
+                    f" {errors} cell has an error." if errors == 1 else f" {errors} cells have errors."
+                )
+        self._set_status(status, ok=True)
         self.done_button.setEnabled(True)
 
     def _refused_by_done_check(self) -> bool:

@@ -274,7 +274,9 @@ class EditorWindowTests(AdvancedEditorBase):
         dialog.editor.setPlainText(
             'let\n    Source = #"Sheet_1",\n'
             '    A = Table.RemoveColumns(Source, {"Column2"}),\n'
-            '    B = Table.RemoveColumns(Source, {"Column3"})\nin\n    B'
+            '    B = Table.RemoveColumns(Source, {"Nope"})\nin\n    B'  # FB1: a non-linear script the engine can run is
+            # accepted by the widened fallback; a missing column makes the engine refuse it, so the translator's
+            # line 4 error stays on screen
         )
         self.assertFalse(dialog.done_button.isEnabled())
         self.assertIn("line 4", dialog.status_label.text().lower())
