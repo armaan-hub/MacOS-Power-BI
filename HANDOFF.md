@@ -1357,6 +1357,12 @@ Task 134 dax-collate-124, on branch `antigravity/dax-collate-124` in worktree `/
 
 ## Entries (newest first, keep each to a few lines)
 
+### 2026-12-03 Claude coder (LIM1 review fixes: input not charged, column cache, text pre-checks, record fields)
+Task: LIM1 review round 2 (coordinator verdict FAIL on e4c4768). Branch `lim1-budget` in `/Users/armaan/pbi_scratch/d75_repo`, changes uncommitted.
+Changed: identifier reads no longer charge steps; a read over `BIG_READ` (10,000) checks the clock. Column lists cached per table object (`table_fns.table_field`). Input text size grows the character limit (`B.text_chars`). Pre-checks for text pad, combine, replace, insert, replace-range. Record fields count as items. Hot paths test an engaged count first (no-budget overhead about 1 %).
+Tests: `tests/test_m_budget.py` (30 tests, scaled limits). Five mutants (r1 to r5) each fail a test. Engine tests: 39630 passed.
+Open: custom column with a budget is about 19 % slower in my measurement; per-value charges account for about 6 points of it. Records and texts are charged per constructor.
+
 ### 2026-12-03 Claude coder (LIM1 M evaluation work budget built, ready for review)
 Task: LIM1 (brief `/Users/armaan/pbi_scratch/briefs/LIM1.md`, base main 0b3aa51). Branch `lim1-budget` in `/Users/armaan/pbi_scratch/d75_repo`. Uncommitted; nothing committed, pushed or staged.
 Built: new `analytics_studio/m_engine/budget.py` (deterministic step, list item, text character budget; clock backstop 60 s; `EvaluationLimit(BaseException)`). Charges in `values.py`, `evaluator.py`, `list_fns.py`, `table_fns.py`, `text.py`, `value_fns.py`, `transformations.py`. Entry points: `m_query_source.evaluate_m_query`, `m_script_step.run_m_script` and `output_types`, `m_script_view.preview_step`, custom column in `transformations.py`. Production about 250 lines added.

@@ -404,6 +404,7 @@ def _text_insert(value: MValue, offset: MValue, new: MValue) -> MValue:
     units = _units(_text(value))
     if not 0 <= position <= len(units):
         raise _range_error("offset")
+    B.will_chars(len(units) + len(addition))  # LIM1: before the insert
     return V.Text(_from_units(units[:position] + addition + units[position:]))
 
 
@@ -417,6 +418,7 @@ def _text_replace_range(value: MValue, offset: MValue, count: MValue, new: MValu
         raise _range_error("offset")
     if length < 0:
         raise _range_error("count")
+    B.will_chars(len(units) + len(addition))  # LIM1: before the replace-range
     return V.Text(_from_units(units[:position] + addition + units[position + length:]))
 
 
@@ -456,6 +458,7 @@ def _pad(value: MValue, width: MValue, pad: MValue, left: bool) -> MValue:
         raise _range_error("count")
     fill = " " if isinstance(pad, V.Null) else _single(pad)
     units = _units(_text(value))
+    B.will_chars(max(target, len(units)))  # LIM1: the padded length is known: refuse before building it
     missing = max(0, target - len(units))
     padding = fill * missing
     return V.Text(_from_units(padding + units if left else units + padding))
@@ -554,6 +557,7 @@ def _text_combine(values: MValue, separator: MValue = V.Null()) -> MValue:
     glue = "" if isinstance(separator, V.Null) else _units(_text(separator))
     items = [V.force(item) for item in values.items]
     parts = [_units(_text(item)) for item in items if not isinstance(item, V.Null)]  # measured: nulls are skipped
+    B.will_chars(sum(len(part) for part in parts) + len(glue) * max(0, len(parts) - 1))  # LIM1: before the join
     return V.Text(_from_units(glue.join(parts)))
 
 
@@ -564,7 +568,9 @@ def _text_replace(value: MValue, old: MValue, new: MValue) -> MValue:
         return V.Null()
     if not needle:
         return V.Text(_from_units(_units(_text(value))))  # measured: an empty search text changes nothing
-    return V.Text(_from_units(_units(_text(value)).replace(needle, replacement)))
+    units = _units(_text(value))
+    B.will_chars(len(units) + units.count(needle) * (len(replacement) - len(needle)))  # LIM1: before the replace
+    return V.Text(_from_units(units.replace(needle, replacement)))
 
 
 def _text_remove(value: MValue, chars: MValue) -> MValue:

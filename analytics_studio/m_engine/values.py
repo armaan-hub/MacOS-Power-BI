@@ -35,6 +35,9 @@ from typing import Any, Callable, Optional
 
 from . import budget as B
 
+_budget_local = B.local  # LIM1: work budget; the constructors test it before they call it
+_budget_engaged = B.ENGAGED
+
 TICKS_PER_SECOND = 10_000_000
 TICKS_PER_MINUTE = 60 * TICKS_PER_SECOND
 TICKS_PER_HOUR = 60 * TICKS_PER_MINUTE
@@ -133,7 +136,8 @@ class Text(MValue):
     meta: Optional["Record"] = None
 
     def __post_init__(self) -> None:
-        B.chars(len(self.value))  # LIM1: work budget
+        if _budget_engaged[0] and _budget_local.budget is not None:
+            _budget_local.budget.chars_add(len(self.value))  # LIM1: work budget
 
 
 @dataclass(frozen=True, eq=False)
@@ -177,7 +181,8 @@ class Binary(MValue):
     solid: bool = field(default=False, compare=False)
 
     def __post_init__(self) -> None:
-        B.chars(len(self.value))  # LIM1: work budget
+        if _budget_engaged[0] and _budget_local.budget is not None:
+            _budget_local.budget.chars_add(len(self.value))  # LIM1: work budget
 
 
 @dataclass(frozen=True, eq=False)
@@ -191,13 +196,18 @@ class List(MValue):
     item_kind: Optional[str] = None
 
     def __post_init__(self) -> None:
-        B.items(len(self.items))  # LIM1: work budget (no-op outside a budget)
+        if _budget_engaged[0] and _budget_local.budget is not None:
+            _budget_local.budget.items_add(len(self.items))  # LIM1: work budget
 
 
 @dataclass(frozen=True, eq=False)
 class Record(MValue):
     fields: tuple  # ((name, MValue | Thunk), ...) in field order
     meta: Optional["Record"] = None
+
+    def __post_init__(self) -> None:
+        if _budget_engaged[0] and _budget_local.budget is not None:
+            _budget_local.budget.items_add(len(self.fields))  # LIM1: record fields count as items
 
     def names(self) -> tuple:
         return tuple(name for name, _ in self.fields)
@@ -231,7 +241,8 @@ class Table(MValue):
     keys_unmeasured: bool = False
 
     def __post_init__(self) -> None:
-        B.items(len(self.rows))  # LIM1: work budget
+        if _budget_engaged[0] and _budget_local.budget is not None:
+            _budget_local.budget.items_add(len(self.rows))  # LIM1: work budget
 
 
 @dataclass(frozen=True, eq=False)

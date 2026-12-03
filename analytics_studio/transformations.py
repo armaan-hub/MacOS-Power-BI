@@ -3024,7 +3024,7 @@ def _add_custom_column(
     m_values: list[Any] | None = None
     if m_formula is not None:
         try:
-            with B.limit(input_rows=len(typed_rows)):  # LIM1: one budget for the whole row loop
+            with B.limit(input_rows=len(typed_rows), input_chars=B.text_chars(candidate.rows)):  # LIM1: one budget for the whole row loop
                 m_values = [evaluate_m_formula(m_formula, typed) for typed in typed_rows]
         except B.EvaluationLimit as stop:
             # Not MFormulaRefused: that falls back to the small evaluator, which could give a different value

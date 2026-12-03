@@ -14,6 +14,9 @@ from typing import Any, Optional
 from . import ast as A
 from . import budget as B
 from . import values as V
+
+_budget_local = B.local  # LIM1: the hot paths test the engaged count, then the budget, before calling the budget
+_budget_engaged = B.ENGAGED
 from .canonical import to_canonical
 from .lexer import MSyntaxError
 from .parser import parse
@@ -649,7 +652,12 @@ def _shared_or_value(node: A.Node, env: Env) -> MValue:
 
 
 def evaluate(node: A.Node, env: Env) -> MValue:
-    B.step()
+    if _budget_engaged[0]:  # LIM1: one step per evaluation; the checks inline keep the hot path cheap
+        budget = _budget_local.budget
+        if budget is not None:
+            budget.steps += 1
+            if budget.steps >= budget.trip:
+                budget.trip_hit(budget.steps)
     if isinstance(node, A.NumberLiteral):
         return V.number_from_literal(node.text)
     if isinstance(node, A.TextLiteral):
@@ -665,10 +673,9 @@ def evaluate(node: A.Node, env: Env) -> MValue:
             note_engine_gap(_SHARED_QUOTED_GAP)
             raise MError("Expression.Error", _SHARED_QUOTED_GAP)
         value = env.lookup(node.name, node.inclusive)
-        if isinstance(value, V.List):
-            B.step(len(value.items) // 10)  # a re-read of a big list is work too; without this a loop never stops
-        elif isinstance(value, V.Table):
-            B.step(len(value.rows) // 10)
+        if _budget_engaged[0] and _budget_local.budget is not None and isinstance(value, (V.List, V.Table)):
+            # a read of a big list or table checks the clock (a loop that only re-reads one big list is stopped)
+            B.read(len(value.items) if isinstance(value, V.List) else len(value.rows))
         if isinstance(value, V.Record):
             value.escape("A whole-value use")  # #shared as a whole value: a gap unless the caller allows it
         return value

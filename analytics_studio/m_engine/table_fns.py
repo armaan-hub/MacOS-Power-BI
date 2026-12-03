@@ -17,6 +17,8 @@ import math
 from functools import cmp_to_key
 from typing import Callable, Optional
 
+import weakref
+
 from . import ast as A
 from . import column_types
 from . import budget as B
@@ -3004,12 +3006,23 @@ def _columns_of_type(table: MValue, types: MValue) -> MValue:
 
 # ---- cell access used by the evaluator ----------------------------------------
 
+# LIM1: the column lists of a table, built once per table object. A table never changes, so a cached list is the list
+# that would be built again; the key is the table object itself (weakly held), so another table never gets it.
+_COLUMN_LISTS: "weakref.WeakKeyDictionary[V.Table, dict]" = weakref.WeakKeyDictionary()
+
+
 def table_field(table: V.Table, name: str, optional: bool) -> MValue:
     """``table[name]``: the column as a list."""
     if optional:
         raise _unsupported("optional column access on a table")
     i = _index(table, name)
-    return V.List(tuple(row[i] for row in table.rows))
+    columns = _COLUMN_LISTS.get(table)
+    if columns is None:
+        columns = _COLUMN_LISTS[table] = {}
+    column = columns.get(name)
+    if column is None:
+        column = columns[name] = V.List(tuple(row[i] for row in table.rows))
+    return column
 
 
 def table_item(table: V.Table, index: MValue, optional: bool) -> MValue:

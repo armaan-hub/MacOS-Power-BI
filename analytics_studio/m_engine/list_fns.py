@@ -1068,6 +1068,7 @@ def _series(start: MValue, count: MValue, step: MValue, kind: str) -> MValue:
     if total < 0:
         raise MError("Expression.Error", COUNT_MESSAGE)
     _bounded(total)
+    B.will_items(total)  # LIM1: before the loop builds the dates
     if V.kind_of(start) != kind:
         raise V.convert_error(start, V.TypeValue(kind))
     if V.kind_of(step) != "duration":
@@ -1115,6 +1116,7 @@ def _datetime_zones(start: MValue, count: MValue, step: MValue) -> MValue:
         raise MError("Expression.Error", COUNT_MESSAGE)
     total = int(math.ceil(x))
     _bounded(total)
+    B.will_items(total)  # LIM1: before the loop builds the values
     if not isinstance(start, V.DateTimeZone):
         raise V.convert_error(start, V.TypeValue("datetimezone"))
     if not isinstance(step, V.Duration):

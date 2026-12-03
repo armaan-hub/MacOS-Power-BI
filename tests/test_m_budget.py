@@ -21,6 +21,8 @@ import pytest
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.m_engine import budget as B
 from analytics_studio.m_engine import text as TEXT
+from analytics_studio.m_engine.evaluator import evaluate, root_env
+from analytics_studio.m_engine.parser import parse
 from analytics_studio.m_query_source import evaluate_m_query
 from analytics_studio.m_script_step import output_types, run_m_script
 from analytics_studio.m_script_view import preview_step
@@ -137,13 +139,108 @@ def test_lazy_output_cells_are_inside_the_script_step_budget(small_limits):
     assert not B.active()
 
 
-def test_rereading_a_big_list_costs_steps(monkeypatch):
-    # one list of 10,000 items built once; each of 20 reads of it costs 1,000 steps (len // 10)
-    monkeypatch.setattr(B, "STEP_BASE", 5_000)
-    script = "let L = {1..10000}, x = List.Accumulate({1..20}, 0, (s, c) => s + List.Count(L)) in x"
+def test_reading_a_big_table_per_row_is_not_charged_as_steps(monkeypatch):
+    # Table.RowCount(Source) per row reads the 3,000-row table 3,000 times. A charge of len // 10 per read would be
+    # 900,000 steps; the limit here is 100,000 + 200 x 3,000 = 700,000.
+    monkeypatch.setattr(B, "STEP_BASE", 100_000)
+    script = 'let Source = #"Sales", Out = Table.AddColumn(Source, "n", each Table.RowCount(Source)) in Out'
+    result = run_m_script(sales_candidate(3000), script, "Source", {"a": "text"})
+    assert len(result.rows) == 3000
+    assert {row["n"] for row in result.rows} == {3000}
+
+
+def test_big_read_checks_the_clock(monkeypatch):
+    monkeypatch.setattr(B, "BIG_READ", 50)  # a scaled-down "10,000 items"
+    readings = iter([0.0] + [61.0] * 1000)  # the deadline is read at the start; the next read is past 60 s
+    node = parse("let L = {1..100}, x = List.Accumulate({1..20}, 0, (s, c) => s + List.Count(L)) in x")
+    with pytest.raises(B.EvaluationLimit) as info:
+        with B.limit(clock=lambda: next(readings), steps=10**9):
+            evaluate(node, root_env())
+    assert info.value.limit == "time"
+    assert not B.active()
+
+
+def test_small_reads_do_not_check_the_clock(monkeypatch):
+    readings = iter([0.0] + [61.0] * 1000)  # every later reading is past the deadline
+    node = parse("let L = {1..20}, x = List.Accumulate({1..20}, 0, (s, c) => s + List.Count(L)) in x")
+    with B.limit(clock=lambda: next(readings)):
+        value = evaluate(node, root_env())
+    assert value.value == 400  # 20 reads of a 20-item list: nothing past BIG_READ, so the clock is never read
+
+
+def test_column_list_is_built_once_per_table(monkeypatch):
+    # 300 rows, each reading the 300-row column: 90,000 items if every read builds the list again.
+    # The limit here is 2,000 + 100 x 300 = 32,000 items.
+    monkeypatch.setattr(B, "ITEM_BASE", 2_000)
+    script = 'let Source = #"Sales", Out = Table.AddColumn(Source, "n", each List.Count(Source[a])) in Out'
+    result = run_m_script(sales_candidate(300), script, "Source", {"a": "text"})
+    assert {row["n"] for row in result.rows} == {300}
+
+
+def test_column_list_cache_never_serves_another_table(monkeypatch):
+    monkeypatch.setattr(B, "ITEM_BASE", 2_000)
+    script = ('let Source = #"Sales", Kept = Table.SelectRows(Source, each [a] <> "0"), '
+              'Out = Table.AddColumn(Source, "n", each List.Count(Kept[a])) in Out')
+    result = run_m_script(sales_candidate(300), script, "Source", {"a": "text"})
+    assert {row["n"] for row in result.rows} == {299}
+
+
+def test_input_text_does_not_count_against_the_character_limit(monkeypatch):
+    # 300 rows of 300 characters: 90,000 characters of input and 90,000 of output. The limit is scaled to 1,000
+    # characters with no per-row allowance, so it passes only because the input text size is allowed for.
+    monkeypatch.setattr(B, "CHAR_BASE", 1_000)
+    monkeypatch.setattr(B, "CHAR_PER_ROW", 0)
+    candidate = ImportCandidate(kind="csv", headers=["a"], rows=[{"a": "x" * 300} for _ in range(300)],
+                                options={"name": "Sales"}, notices=[], column_types={"a": "text"})
+    script = 'let Source = #"Sales", Out = Table.AddColumn(Source, "b", each Text.Upper([a])) in Out'
+    result = run_m_script(candidate, script, "Source", {"a": "text"})
+    assert {row["b"] for row in result.rows} == {"X" * 300}
+
+
+def test_custom_column_over_input_text_is_not_refused(monkeypatch):
+    monkeypatch.setattr(B, "CHAR_BASE", 1_000)
+    monkeypatch.setattr(B, "CHAR_PER_ROW", 0)
+    candidate = ImportCandidate(kind="csv", headers=["a"], rows=[{"a": "x" * 300} for _ in range(300)],
+                                options={"name": "Sales"}, notices=[], column_types={"a": "text"})
+    out = _add_custom_column(candidate, "one", "1", column_types={"a": "text"})
+    assert len(out.rows) == 300
+
+
+@pytest.mark.parametrize("label, expression", [
+    ("pad start", 'Text.PadStart("a", 5000)'),  # 5,000 characters
+    ("pad end", 'Text.PadEnd("a", 5000)'),
+    ("combine", 'Text.Combine({"a", "b", "c"}, "' + "-" * 1200 + '")'),  # 2,403 characters
+    ("replace", '"' + "a" * 300 + '", "a", "' + "b" * 100 + '"'),  # 30,000 characters
+], ids=["pad start", "pad end", "combine", "replace"])
+def test_text_functions_refuse_before_building_the_result(monkeypatch, label, expression):
+    monkeypatch.setattr(B, "CHAR_BASE", 2_000)
+    monkeypatch.setattr(B, "CHAR_PER_ROW", 0)
+    if label == "replace":
+        expression = "Text.Replace(" + expression + ")"
+    built = []
+    real = TEXT._from_units
+
+    def spy(units):
+        built.append(len(units))
+        return real(units)
+
+    monkeypatch.setattr(TEXT, "_from_units", spy)
     with pytest.raises(TransformationError) as info:
-        evaluate_m_query(script, "src", "Q")
-    assert "(steps limit)" in str(info.value)
+        evaluate_m_query(f"let x = #table({{\"a\"}}, {{{{{expression}}}}}) in x", "src", "Q")
+    assert "(text size limit)" in str(info.value)
+    assert built == [], f"{label}: a result was built before the refusal"
+
+
+def test_records_count_their_fields_as_items(monkeypatch):
+    # 100 records of 5 fields. Without the fields: 100 + 100 items = 200 and the limit of 400 passes.
+    # With them: 700 items, refused. The 10-record version passes with the same limit.
+    monkeypatch.setattr(B, "ITEM_BASE", 400)
+    many = 'let L = List.Transform({1..100}, each [a=1,b=2,c=3,d=4,e=5]) in #table({"a"}, {{List.Count(L)}})'
+    few = 'let L = List.Transform({1..10}, each [a=1,b=2,c=3,d=4,e=5]) in #table({"a"}, {{List.Count(L)}})'
+    with pytest.raises(TransformationError) as info:
+        evaluate_m_query(many, "src", "Q")
+    assert "(list size limit)" in str(info.value)
+    assert len(evaluate_m_query(few, "src", "Q").rows) == 1
 
 
 # 4. a project holding a runaway query opens; the other table loads; save keeps the script

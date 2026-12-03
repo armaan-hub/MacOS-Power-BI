@@ -174,7 +174,7 @@ def preview_step(candidate: Any, script: str, source_binding: str, column_types:
         raise unbound_refusal(unbound)
     headers, kinds, rows = input_rows(candidate, column_types)
     try:
-        with B.limit(input_rows=len(rows)):  # LIM1: the evaluation and the preview cells share one budget
+        with B.limit(input_rows=len(rows), input_chars=B.text_chars(candidate.rows)):  # LIM1: the evaluation and the preview cells share one budget
             scope = Env({source_binding: V.Table(tuple(zip(headers, kinds)), tuple(rows))}, root_env())
             gaps_before = V.engine_gap_count()
             try:
