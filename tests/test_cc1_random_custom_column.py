@@ -188,5 +188,81 @@ class FormulaBarEditTests(Cc1Base):
         dialog.deleteLater()
 
 
+class RandomStepPresentTests(Cc1Base):
+    """A random step already in the list must not refuse other steps: only the step being added or edited is checked."""
+
+    def steps_with_random(self) -> list[dict]:
+        return [
+            {"op": "add_custom_column", "name": "Draw", "expression": "Number.Random()", "output_type": "decimal_number"},
+            {"op": "add_custom_column", "name": "Size", "expression": "[Units] * 2", "output_type": "decimal_number"},
+        ]
+
+    def test_stable_add_is_accepted_when_a_random_step_is_present(self) -> None:
+        dialog = self.dialog(self.steps_with_random())
+        returned, seen = self.launch(dialog, "Tag", 'if [Units] > 1 then "many" else "one"')
+        self.assertTrue(returned, seen)
+        self.assertEqual(len(dialog._steps), 3)
+        self.assertEqual(dialog._steps[-1]["name"], "Tag")
+        dialog.deleteLater()
+
+    def test_stable_edit_of_another_step_is_accepted_when_a_random_step_is_present(self) -> None:
+        dialog = self.dialog(self.steps_with_random())
+        dialog._select_step_row(1)
+        returned, seen = self.launch(dialog, "Size", "[Units] + 1", editing_index=1)
+        self.assertTrue(returned, seen)
+        self.assertEqual(dialog._steps[1]["expression"], "[Units] + 1")
+        self.assertEqual(dialog._steps[0]["expression"], "Number.Random()")
+        dialog.deleteLater()
+
+    def test_stable_update_button_is_accepted_when_a_random_step_is_present(self) -> None:
+        dialog = self.dialog(self.steps_with_random())
+        dialog._select_step_row(1)
+        self.assertTrue(dialog.update_button.isEnabled())
+        dialog.custom_expression_edit.setPlainText("[Units] + 3")
+        dialog.update_button.click()
+        self.assertEqual(dialog._steps[1]["expression"], "[Units] + 3")
+        self.assertEqual(dialog._steps[0]["expression"], "Number.Random()")
+        dialog.deleteLater()
+
+    def test_random_update_button_is_refused_and_not_stored(self) -> None:
+        dialog = self.dialog(self.steps_with_random())
+        dialog._select_step_row(1)
+        self.assertTrue(dialog.update_button.isEnabled())
+        before = deepcopy(dialog._steps)
+        dialog.custom_expression_edit.setPlainText('if Number.Random() < 0.95 then "a" else "b"')
+        dialog.update_button.click()
+        self.assertEqual(dialog._steps, before, "the Update button stored a random draw")
+        self.assertEqual(dialog.error_label.text(), VOLATILE_REFUSAL)
+        dialog.deleteLater()
+
+    def test_random_add_after_a_random_step_is_still_refused(self) -> None:
+        dialog = self.dialog(self.steps_with_random())
+        before = deepcopy(dialog._steps)
+        returned, seen = self.launch(dialog, "Pick", "Number.Random()")
+        self.assertFalse(returned)
+        self.assertEqual(seen["error"], VOLATILE_REFUSAL)
+        self.assertEqual(dialog._steps, before)
+        dialog.deleteLater()
+
+    def test_stable_formula_bar_edit_is_accepted_when_a_random_step_is_present(self) -> None:
+        # The stable step comes first: the M text of a step after a Number.Random column has no inferred type (an
+        # existing limit of the formula bar), so the bar shows this step only when it sits before the random one.
+        steps = [
+            {"op": "add_custom_column", "name": "Label", "expression": "[Product]", "output_type": "text"},
+            {"op": "add_custom_column", "name": "Draw", "expression": "Number.Random()", "output_type": "decimal_number"},
+        ]
+        dialog = self.dialog(steps)
+        dialog._select_step_row(0)
+        dialog._refresh_formula_bar()
+        text = dialog.formula_bar.text()
+        self.assertIn("[Product]", text)
+        dialog.formula_bar.setText(text.replace("[Product]", "Text.Upper([Product])"))
+        dialog._apply_formula_bar()
+        self.assertEqual(dialog._steps[0]["expression"], "Text.Upper([Product])")
+        self.assertEqual(dialog._steps[1]["expression"], "Number.Random()")
+        self.assertEqual(dialog.error_label.text(), "")
+        dialog.deleteLater()
+
+
 if __name__ == "__main__":
     unittest.main()

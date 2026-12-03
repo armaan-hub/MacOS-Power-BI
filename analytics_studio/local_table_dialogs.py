@@ -8320,28 +8320,42 @@ class TransformDataDialog(QDialog):
         }
         next_steps = deepcopy(self._steps)
         if editing_index is None:
-            next_steps.insert(self._insert_position(), step)
+            position = self._insert_position()
+            next_steps.insert(position, step)
         else:
             if not 0 <= editing_index < len(next_steps):
                 return "The selected custom-column step is no longer available."
+            position = editing_index
             old_step = next_steps[editing_index]
             if "output_type" in old_step:
                 step["output_type"] = old_step["output_type"]
             next_steps[editing_index] = step
         try:
             validated = validate_steps(next_steps)
-            volatile_before = volatile_call_count()
             apply_transformations(
                 self._source_candidate,
                 validated,
                 parameters=self._parameter_values(),
                 initial_types=self._active_source_types(),
             )
-            if volatile_call_count() != volatile_before:  # CC1: a draw that would differ on the next run
+            if self._steps_draw_random(validated, position, position + 1):  # CC1: this step itself draws
                 return VOLATILE_SCRIPT_REFUSAL
         except (TransformationError, ValueError) as exc:
             return str(exc)
         return None
+
+    def _steps_draw_random(self, steps: list[dict[str, Any]], start: int, end: int) -> bool:
+        """CC1: True when the steps in [start, end) make a random draw (Number.Random, Text.NewGuid).
+
+        The volatile-call count of steps[:end] less that of steps[:start] is the draws of that range, so a random
+        step elsewhere in the list (already stored) does not refuse an unrelated step."""
+        options = {"parameters": self._parameter_values(), "initial_types": self._active_source_types()}
+        before = volatile_call_count()
+        apply_transformations(self._source_candidate, steps[:start], **options)
+        middle = volatile_call_count()
+        apply_transformations(self._source_candidate, steps[:end], **options)
+        after = volatile_call_count()
+        return (after - middle) != (middle - before)
 
     def _launch_custom_column_dialog(
         self,
@@ -12163,6 +12177,10 @@ class TransformDataDialog(QDialog):
                 parameters=self._parameter_values(),
                 initial_types=self._active_source_types(),
             )
+            if next_steps[index].get("op") == "add_custom_column" and self._steps_draw_random(
+                next_steps, index, index + 1
+            ):  # CC1: the Update button must not store a random draw
+                raise TransformationError(VOLATILE_SCRIPT_REFUSAL)
         except TransformationError as exc:
             self._show_error(str(exc))
             return False
@@ -13169,13 +13187,12 @@ class TransformDataDialog(QDialog):
             next_metadata = validate_applied_step_metadata(
                 next_metadata, len(next_steps)
             )
-            volatile_before = volatile_call_count()
             transformed = apply_transformations(
                 self._source_candidate, next_steps,
                 parameters=self._parameter_values(),
                 initial_types=self._active_source_types(),
             )
-            if volatile_call_count() != volatile_before:  # CC1: a formula-bar edit must not store a random draw
+            if self._steps_draw_random(next_steps, index, index + len(edited_steps)):  # CC1: the edited steps draw
                 raise TransformationError(VOLATILE_SCRIPT_REFUSAL)
         except (PowerQueryMScriptError, TransformationError, ValueError) as exc:
             self._show_error(str(exc))
