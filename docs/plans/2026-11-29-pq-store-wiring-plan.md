@@ -637,3 +637,11 @@ A pasted query may read a CSV file: `Csv.Document(File.Contents("path"), [..])`.
 Gate: 66,201 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Follow-ups: the label says "one chosen CSV file" although several files and .txt/.tsv work; a pick made during the 600 ms debounce after a path change is dropped; picking an unreadable file keeps the earlier preview and Done enabled (saved data still matches the shown rows); a hand-edited project can make open read any .csv/.txt/.tsv path (ask before reading outside the project folder). CSV quoting, byte-order marks and locale behaviour are not measured against Power BI.
+
+## 13.50 S2b-1 merged (review PASS, gate PASS) (2026-12-03)
+
+Session plumbing for a changed script query; no new screen yet. A script query is now evaluated only on open or Refresh; the Power Query window, type changes and calculated columns use the loaded rows. This fixes: with a query using `Number.Random()`, renaming another query failed at Apply and lost the session. The first review failed (a calculated column reread the file but the cache kept the old rows); fixed and re-reviewed.
+
+Gate: 66,215 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Follow-ups: the Power Query window gives no sign that a file query's rows may be older than the file; a query that failed at open can evaluate when the editor opens while the main table still says failed; changing both parents of an append in one session would be refused at commit (S2b-2 refuses it earlier).
