@@ -2312,7 +2312,7 @@ in
             dialog.query_list.setCurrentRow(rows_by_id[query_id])
             self.assertEqual(
                 dialog._preview_candidate.rows,
-                [{"Region": " North "}, {"Region": "West"}],
+                [{"Region": "North"}, {"Region": "West"}],
             )
             dialog._accept_candidate()
             return QDialog.DialogCode.Accepted

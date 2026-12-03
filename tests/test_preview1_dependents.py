@@ -1,0 +1,528 @@
+"""PREVIEW1: the Power Query window replays saved dependents after a parent step (no UI, no Power BI, no re-read).
+
+Each sequence runs through the real TransformDataDialog session and Close & Apply. The window rows, the committed rows
+and the rows after save and reopen must agree. Tiny in-memory tables, plus one 5,000-row timing that prints its number.
+"""
+
+from __future__ import annotations
+
+import copy
+import sys
+import tempfile
+import time
+import unittest
+from decimal import Decimal
+from pathlib import Path
+from unittest.mock import patch
+
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication, QDialog
+
+from analytics_studio.controller import StudioController
+from analytics_studio.file_import import parse_file
+from analytics_studio.local_table_dialogs import ManageQueryParametersDialog, TransformDataDialog
+from analytics_studio.query_engine import append_candidates, merge_candidates
+from analytics_studio.transformations import apply_transformations
+
+MIN_PARAMETER = {"name": "Min", "type": "whole_number", "current_value": "3"}
+FILTER_BY_MIN = {"op": "filter_rows", "column": "A", "operator": "greater_than", "parameter": "Min"}
+LESS_THAN_5 = {"op": "filter_rows", "column": "A", "operator": "less_than", "value": "5"}
+GREATER_THAN_4 = {"op": "filter_rows", "column": "A", "operator": "greater_than", "value": "4"}
+OTHER_FILTER = {"op": "filter_rows", "column": "B", "operator": "greater_than", "value": "5"}
+REMOVE_B = {"op": "remove_column", "column": "B"}
+DOUBLE_A = {
+    "op": "add_custom_column", "name": "Doubled", "expression": "DoubleAmount([A])",
+    "output_type": "decimal_number",
+}
+DOUBLE_FUNCTION = {
+    "name": "DoubleAmount", "parameter": "Value", "parameter_type": "decimal_number",
+    "return_type": "decimal_number", "expression": "Value * 2",
+}
+PARENT_KEY = {"left_keys": ["A"], "right_keys": ["A"], "join_kind": "left_outer", "right_name": "Lookup"}
+
+
+def numbers_script(values: str) -> str:
+    rows = ", ".join("{" + value.strip() + "}" for value in values.split(","))
+    return f"let S = #table(type table [A = number], {{{rows}}}) in S"
+
+
+def two_column_script() -> str:
+    return "let S = #table(type table [A = number, B = number], {{1, 1}, {2, 8}, {3, 9}, {4, 2}}) in S"
+
+
+class Preview1DependentTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication(["Analytics Studio tests"])
+
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_dir.name)
+        self.warned: list[str] = []
+        for target in ("analytics_studio.controller.QMessageBox", "analytics_studio.local_table_dialogs.QMessageBox"):
+            patcher = patch(target)  # a modal message box must never block a test run
+            box = patcher.start()
+            box.warning.side_effect = lambda *args: self.warned.append(str(args[-1]))
+            self.addCleanup(patcher.stop)
+        timer_patcher = patch("analytics_studio.controller.QTimer")
+        timer_patcher.start()
+        self.addCleanup(timer_patcher.stop)
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
+
+    # ---- fixture helpers ----
+
+    def controller(self, name: str = "settings.ini") -> StudioController:
+        return StudioController(self.app, QSettings(str(self.root / name), QSettings.Format.IniFormat))
+
+    def source_id(self, controller: StudioController, name: str) -> str:
+        return next(
+            str(item["id"]) for item in controller._project["data_sources"]
+            if str(item.get("query_name", item.get("name", ""))) == name
+        )
+
+    def source_record(self, controller: StudioController, name: str) -> dict:
+        return next(
+            item for item in controller._project["data_sources"]
+            if str(item.get("query_name", item.get("name", ""))) == name
+        )
+
+    def rows(self, controller: StudioController, source_id: str) -> list:
+        return [dict(row) for row in controller._loaded_candidates[source_id].rows]
+
+    def values(self, rows: list, column: str = "A") -> list[int]:
+        return [int(Decimal(str(row[column]))) for row in rows]
+
+    def window(self, dialog: TransformDataDialog, query_id: str) -> list:
+        return [dict(row) for row in dialog._query_states[query_id]["preview_candidate"].rows]
+
+    def assert_window(self, dialog: TransformDataDialog, ids: dict[str, str], expected: dict[str, list[int]],
+                      label: str, column: str = "A") -> None:
+        for name, want in expected.items():
+            self.assertEqual(self.values(self.window(dialog, ids[name]), column), want, f"{label}: window {name}")
+
+    def run_session(self, controller: StudioController, action, *, expect_apply: bool = True) -> bool:
+        with patch.object(TransformDataDialog, "exec", new=action):
+            ok = controller.transform_data_dialog()
+        if expect_apply and not ok:
+            self.fail(f"apply refused: {controller.statusMessage} | dialog warnings: {self.warned}")
+        return ok
+
+    def save_and_reopen(self, controller: StudioController, name: str) -> StudioController:
+        path = self.root / name
+        self.assertTrue(controller._save_to(path), controller.statusMessage)
+        reopened = self.controller("reopened-" + name + ".ini")
+        self.assertTrue(reopened.open_project_path(path), reopened.statusMessage)
+        return reopened
+
+    def assert_committed_and_reopened(self, controller: StudioController, ids: dict[str, str],
+                                      expected: dict[str, list[int]], name: str, column: str = "A") -> None:
+        for label, want in expected.items():
+            self.assertEqual(self.values(self.rows(controller, ids[label]), column), want, f"committed {label}")
+        reopened = self.save_and_reopen(controller, name)
+        for label, want in expected.items():
+            self.assertEqual(self.values(self.rows(reopened, ids[label]), column), want, f"reopened {label}")
+
+    def stage_parameters(self, dialog: TransformDataDialog, parameters: list[dict]) -> None:
+        def manager_apply(manager: ManageQueryParametersDialog):
+            manager._parameters = copy.deepcopy(parameters)
+            manager._accept_parameters()
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(ManageQueryParametersDialog, "exec", new=manager_apply):
+            dialog._manage_query_parameters()
+
+    def set_steps(self, dialog: TransformDataDialog, query_id: str, steps: list[dict]) -> None:
+        dialog.query_list.setCurrentRow(dialog._query_order.index(query_id))
+        dialog._steps = copy.deepcopy(steps)
+        dialog._step_metadata = [{} for _ in steps]
+        dialog._preview_candidate = apply_transformations(
+            dialog._source_candidate, dialog._steps, parameters=dialog._parameter_values(),
+        )
+        dialog._render_steps()
+        dialog._refresh_preview()
+        dialog._save_active_query_state()
+
+    def then(self, *steps):
+        """Build a session action from ordered steps; each step is a callable taking the dialog."""
+        def action(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            for step in steps:
+                step(dialog)
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+        return action
+
+    def parent_step(self, query_id: str, steps: list[dict]):
+        return lambda dialog: self.set_steps(dialog, query_id, steps)
+
+    def set_min(self, value: str):
+        return lambda dialog: self.stage_parameters(dialog, [{**MIN_PARAMETER, "current_value": value}])
+
+    def make_chain(self, controller: StudioController) -> dict[str, str]:
+        """P = numbers 1..6. R = reference of P. R2 = reference of R. Other = 20. Ap = append(P, Other).
+        Lookup = 2, 9. Mg = left outer merge of P with Lookup on A. No steps anywhere."""
+        self.assertTrue(controller.create_query_from_script("P", numbers_script("1, 2, 3, 4, 5, 6")), controller.statusMessage)
+        p_id = self.source_id(controller, "P")
+        self.assertTrue(controller.create_query_from_script("Other", numbers_script("20")), controller.statusMessage)
+        other_id = self.source_id(controller, "Other")
+        self.assertTrue(controller.create_query_from_script("Lookup", numbers_script("2, 9")), controller.statusMessage)
+        lookup_id = self.source_id(controller, "Lookup")
+        self.assertTrue(controller._create_saved_query(
+            "R", [p_id], controller._loaded_candidates[p_id],
+            {"operation": "reference", "source_ids": [p_id]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        r_id = self.source_id(controller, "R")
+        self.assertTrue(controller._create_saved_query(
+            "R2", [r_id], controller._loaded_candidates[r_id],
+            {"operation": "reference", "source_ids": [r_id]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        r2_id = self.source_id(controller, "R2")
+        appended = append_candidates([controller._loaded_candidates[p_id], controller._loaded_candidates[other_id]])
+        self.assertTrue(controller._create_saved_query(
+            "Ap", [p_id, other_id], appended,
+            {"operation": "append", "source_ids": [p_id, other_id]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        ap_id = self.source_id(controller, "Ap")
+        merged = merge_candidates(
+            controller._loaded_candidates[p_id], controller._loaded_candidates[lookup_id],
+            left_keys=["A"], right_keys=["A"], join_kind="left_outer", right_name="Lookup",
+        )
+        self.assertTrue(controller._create_saved_query(
+            "Mg", [p_id, lookup_id], merged,
+            {"operation": "merge", "source_ids": [p_id, lookup_id], **PARENT_KEY},
+            {"A": "decimal_number"},
+        ), controller.statusMessage)
+        mg_id = self.source_id(controller, "Mg")
+        return {"P": p_id, "R": r_id, "R2": r2_id, "Ap": ap_id, "Mg": mg_id, "Other": other_id, "Lookup": lookup_id}
+
+    def make_parameter_chain(self, controller: StudioController) -> dict[str, str]:
+        """P = numbers 1..6 filtered by Min (3) = [4, 5, 6]. R = reference of P, no steps. Min is a project parameter."""
+        self.assertTrue(controller.create_query_from_script("P", numbers_script("1, 2, 3, 4, 5, 6")), controller.statusMessage)
+        p_id = self.source_id(controller, "P")
+
+        def setup(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.stage_parameters(dialog, [MIN_PARAMETER])
+            self.set_steps(dialog, p_id, [FILTER_BY_MIN])
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, setup), controller.statusMessage)
+        self.assertTrue(controller._create_saved_query(
+            "R", [p_id], controller._loaded_candidates[p_id],
+            {"operation": "reference", "source_ids": [p_id]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        return {"P": p_id, "R": self.source_id(controller, "R")}
+
+    # ---- add then remove a parent step; chain, append and merge follow ----
+
+    def test_add_then_remove_parent_step_follows_in_window_and_applies(self) -> None:
+        controller = self.controller()
+        ids = self.make_chain(controller)
+        everything = {"P": [1, 2, 3, 4, 5, 6], "R": [1, 2, 3, 4, 5, 6], "R2": [1, 2, 3, 4, 5, 6],
+                      "Ap": [1, 2, 3, 4, 5, 6, 20], "Mg": [1, 2, 3, 4, 5, 6]}
+        added = {"P": [1, 2, 3, 4], "R": [1, 2, 3, 4], "R2": [1, 2, 3, 4], "Ap": [1, 2, 3, 4, 20], "Mg": [1, 2, 3, 4]}
+
+        def add_then_remove(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, ids["P"], [LESS_THAN_5])
+            self.assert_window(dialog, ids, added, "added")
+            self.set_steps(dialog, ids["P"], [])
+            self.assert_window(dialog, ids, everything, "removed")
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, add_then_remove), controller.statusMessage)
+        self.assert_committed_and_reopened(controller, ids, everything, "add-remove.aproj")
+
+    def test_parent_step_follows_through_chain_append_and_merge(self) -> None:
+        controller = self.controller()
+        ids = self.make_chain(controller)
+        expected = {"P": [1, 2, 3, 4], "R": [1, 2, 3, 4], "R2": [1, 2, 3, 4], "Ap": [1, 2, 3, 4, 20], "Mg": [1, 2, 3, 4]}
+
+        def step(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, ids["P"], [LESS_THAN_5])
+            self.assert_window(dialog, ids, expected, "step")
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, step), controller.statusMessage)
+        self.assert_committed_and_reopened(controller, ids, expected, "chain-step.aproj")
+
+    def test_parent_script_edit_then_parent_step_follows_in_window_and_applies(self) -> None:
+        controller = self.controller()
+        ids = self.make_chain(controller)
+        new_script = numbers_script("1, 2, 3, 4, 5, 6, 7")
+
+        def edit_script_then_step(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            dialog.query_list.setCurrentRow(dialog._query_order.index(ids["P"]))
+            state = dialog._query_states[ids["P"]]
+            state["m_script"] = new_script
+            state["source_record"]["m_script"] = new_script
+            state["is_script_changed"] = True
+            from analytics_studio.m_query_source import evaluate_m_query
+            from analytics_studio.transformations import source_column_types
+            candidate = evaluate_m_query(new_script, ids["P"], str(state["name"]))
+            candidate.set_source_identity(ids["P"])
+            state["source_candidate"] = candidate
+            state["source_column_types"] = source_column_types(candidate)
+            dialog._source_candidate = candidate
+            self.set_steps(dialog, ids["P"], [GREATER_THAN_4])
+            self.assert_window(dialog, ids, {"P": [5, 6, 7], "R": [5, 6, 7], "R2": [5, 6, 7]}, "script edit then step")
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, edit_script_then_step), controller.statusMessage)
+        self.assert_committed_and_reopened(
+            controller, ids, {"P": [5, 6, 7], "R": [5, 6, 7], "R2": [5, 6, 7]}, "script-then-step.aproj",
+        )
+
+    # ---- excluded from report refresh: the excluded query and its descendants keep today's rows ----
+
+    def test_excluded_child_and_grandchild_keep_their_rows(self) -> None:
+        controller = self.controller()
+        ids = self.make_chain(controller)
+        self.assertTrue(controller._create_saved_query(
+            "X", [ids["P"]], controller._loaded_candidates[ids["P"]],
+            {"operation": "reference", "source_ids": [ids["P"]]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        ids["X"] = self.source_id(controller, "X")
+        self.assertTrue(controller._create_saved_query(
+            "G", [ids["X"]], controller._loaded_candidates[ids["X"]],
+            {"operation": "reference", "source_ids": [ids["X"]]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        ids["G"] = self.source_id(controller, "G")
+        self.source_record(controller, "X")["include_in_report_refresh"] = False
+        frozen = [1, 2, 3, 4, 5, 6]
+
+        def step(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, ids["P"], [LESS_THAN_5])
+            self.assert_window(dialog, ids, {"P": [1, 2, 3, 4], "X": frozen, "G": frozen}, "excluded")
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, step), controller.statusMessage)
+        for label, want in {"P": [1, 2, 3, 4], "X": frozen, "G": frozen}.items():
+            self.assertEqual(self.values(self.rows(controller, ids[label])), want, f"committed {label}")
+
+    @unittest.expectedFailure  # Pre-existing, not PREVIEW1: after save and reopen an excluded query recomputes from its parent.
+    def test_excluded_child_reopen_keeps_committed_rows_known_gap(self) -> None:
+        controller = self.controller()
+        ids = self.make_chain(controller)
+        self.assertTrue(controller._create_saved_query(
+            "X", [ids["P"]], controller._loaded_candidates[ids["P"]],
+            {"operation": "reference", "source_ids": [ids["P"]]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        ids["X"] = self.source_id(controller, "X")
+        self.source_record(controller, "X")["include_in_report_refresh"] = False
+
+        def step(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, ids["P"], [LESS_THAN_5])
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, step), controller.statusMessage)
+        self.assert_committed_and_reopened(controller, ids, {"X": [1, 2, 3, 4, 5, 6]}, "excluded-reopen.aproj")
+
+    # ---- a broken dependent blocks Apply and says how to get out; reverting the parent step clears it ----
+
+    def make_two_column_chain(self, controller: StudioController) -> dict[str, str]:
+        self.assertTrue(controller.create_query_from_script("P", two_column_script()), controller.statusMessage)
+        p_id = self.source_id(controller, "P")
+        self.assertTrue(controller._create_saved_query(
+            "R", [p_id], controller._loaded_candidates[p_id],
+            {"operation": "reference", "source_ids": [p_id]}, {"A": "decimal_number", "B": "decimal_number"},
+        ), controller.statusMessage)
+        r_id = self.source_id(controller, "R")
+
+        def setup(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, r_id, [OTHER_FILTER])
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, setup), controller.statusMessage)
+        return {"P": p_id, "R": r_id}
+
+    def test_broken_child_shows_error_blocks_apply_then_revert_clears_it(self) -> None:
+        controller = self.controller()
+        ids = self.make_two_column_chain(controller)
+        before = self.rows(controller, ids["R"])
+        seen: dict[str, str] = {}
+
+        def break_then_revert(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, ids["P"], [REMOVE_B])
+            seen["error"] = str(dialog._query_states[ids["R"]].get("preview_error", ""))
+            self.assertTrue(seen["error"], "the broken dependent must show its error")
+            self.assertIn("Undo", seen["error"])
+            self.assertEqual(self.window(dialog, ids["R"]), [])
+            dialog._accept_candidate()
+            self.assertIsNone(dialog._accepted_queries)
+            self.set_steps(dialog, ids["P"], [])
+            self.assertNotIn("preview_error", dialog._query_states[ids["R"]])
+            self.assert_window(dialog, ids, {"P": [1, 2, 3, 4], "R": [2, 3]}, "reverted")
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, break_then_revert), controller.statusMessage)
+        self.assert_committed_and_reopened(controller, ids, {"P": [1, 2, 3, 4], "R": [2, 3]}, "broken-revert.aproj")
+        self.assertEqual(before, [{"A": Decimal("2"), "B": Decimal("8")}, {"A": Decimal("3"), "B": Decimal("9")}])
+
+    def test_broken_child_left_in_place_refuses_apply_and_keeps_project(self) -> None:
+        controller = self.controller()
+        ids = self.make_two_column_chain(controller)
+        before = self.rows(controller, ids["R"])
+
+        def break_and_apply(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, ids["P"], [REMOVE_B])
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        ok = self.run_session(controller, break_and_apply, expect_apply=False)
+        self.assertFalse(ok)
+        self.assertEqual(self.rows(controller, ids["R"]), before)
+
+    # ---- parameter and parent step, both orders: the window follows both ----
+
+    def test_parameter_and_parent_step_both_orders_window_matches_committed(self) -> None:
+        for order in ("change-first", "step-first"):
+            controller = self.controller(f"both-{order}.ini")
+            ids = self.make_parameter_chain(controller)
+            step = self.parent_step(ids["P"], [FILTER_BY_MIN, LESS_THAN_5])
+            change = self.set_min("2")
+            if order == "change-first":
+                def action(dialog: TransformDataDialog, change=change, step=step) -> QDialog.DialogCode:
+                    change(dialog)
+                    self.assert_window(dialog, ids, {"P": [3, 4, 5, 6], "R": [3, 4, 5, 6]}, "change")
+                    step(dialog)
+                    self.assert_window(dialog, ids, {"P": [3, 4], "R": [3, 4]}, "change then step")
+                    dialog._accept_candidate()
+                    return QDialog.DialogCode.Accepted
+            else:
+                def action(dialog: TransformDataDialog, change=change, step=step) -> QDialog.DialogCode:
+                    step(dialog)
+                    self.assert_window(dialog, ids, {"P": [4], "R": [4]}, "step")
+                    change(dialog)
+                    self.assert_window(dialog, ids, {"P": [3, 4], "R": [3, 4]}, "step then change")
+                    dialog._accept_candidate()
+                    return QDialog.DialogCode.Accepted
+            self.assertTrue(self.run_session(controller, action), f"{order}: {controller.statusMessage}")
+            self.assert_committed_and_reopened(controller, ids, {"P": [3, 4], "R": [3, 4]}, f"both-{order}.aproj")
+
+    # ---- a reference whose own step calls a query function ----
+
+    def test_function_affected_reference_follows_parent_step(self) -> None:
+        controller = self.controller()
+        controller._project["query_functions"] = [dict(DOUBLE_FUNCTION)]
+        self.assertTrue(controller.create_query_from_script("P", numbers_script("1, 2, 3, 4, 5, 6")), controller.statusMessage)
+        p_id = self.source_id(controller, "P")
+        self.assertTrue(controller._create_saved_query(
+            "R", [p_id], controller._loaded_candidates[p_id],
+            {"operation": "reference", "source_ids": [p_id]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        r_id = self.source_id(controller, "R")
+        ids = {"P": p_id, "R": r_id}
+
+        def setup(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, r_id, [DOUBLE_A])
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, setup), controller.statusMessage)
+
+        def step(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, p_id, [LESS_THAN_5])
+            self.assert_window(dialog, ids, {"P": [1, 2, 3, 4]}, "function step")
+            self.assertEqual(self.values(self.window(dialog, r_id), "Doubled"), [2, 4, 6, 8])
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, step), controller.statusMessage)
+        reopened = self.save_and_reopen(controller, "function.aproj")
+        self.assertEqual(self.values(self.rows(controller, p_id)), [1, 2, 3, 4])
+        self.assertEqual(self.values(self.rows(controller, r_id), "Doubled"), [2, 4, 6, 8])
+        self.assertEqual(self.values(self.rows(reopened, r_id), "Doubled"), [2, 4, 6, 8])
+
+    # ---- no recompute on a plain switch or a save with nothing changed upstream ----
+
+    def test_plain_switch_and_save_do_not_recompute_dependents(self) -> None:
+        controller = self.controller()
+        ids = self.make_chain(controller)
+
+        def step_then_switch(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, ids["P"], [LESS_THAN_5])
+            with patch("analytics_studio.local_table_dialogs.apply_transformations",
+                       wraps=apply_transformations) as spy:
+                for name in ("R", "P", "Ap", "P", "Mg", "R2", "P"):
+                    dialog.query_list.setCurrentRow(dialog._query_order.index(ids[name]))
+                    dialog._save_active_query_state()
+                    dialog._save_active_query_state()
+                calls = spy.call_count
+            self.assertEqual(calls, 0, "a plain switch or save with nothing changed upstream must not recompute")
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, step_then_switch), controller.statusMessage)
+        self.assert_committed_and_reopened(
+            controller, ids, {"P": [1, 2, 3, 4], "R": [1, 2, 3, 4], "R2": [1, 2, 3, 4]}, "no-recompute.aproj",
+        )
+
+    # ---- 5,000 rows with three dependents: window == committed == reopened, and the time ----
+
+    def test_five_thousand_rows_three_dependents_timing(self) -> None:
+        controller = self.controller()
+        csv_path = self.root / "numbers5000.csv"
+        csv_path.write_text("A\n" + "".join(f"{number}\n" for number in range(1, 5001)), encoding="utf-8")
+        self.assertTrue(controller._commit_import(csv_path, parse_file(csv_path)), controller.statusMessage)
+        root_id = str(controller._active_source_id)
+        self.assertTrue(controller._create_saved_query(
+            "P", [root_id], controller._loaded_candidates[root_id],
+            {"operation": "reference", "source_ids": [root_id]}, {"A": "whole_number"},
+        ), controller.statusMessage)
+        p_id = self.source_id(controller, "P")
+        self.assertTrue(controller.create_query_from_script("Other", numbers_script("20")), controller.statusMessage)
+        other_id = self.source_id(controller, "Other")
+        self.assertTrue(controller.create_query_from_script("Lookup", numbers_script("2, 9")), controller.statusMessage)
+        lookup_id = self.source_id(controller, "Lookup")
+        self.assertTrue(controller._create_saved_query(
+            "R", [p_id], controller._loaded_candidates[p_id],
+            {"operation": "reference", "source_ids": [p_id]}, {"A": "whole_number"},
+        ), controller.statusMessage)
+        r_id = self.source_id(controller, "R")
+        appended = append_candidates([controller._loaded_candidates[p_id], controller._loaded_candidates[other_id]])
+        self.assertTrue(controller._create_saved_query(
+            "Ap", [p_id, other_id], appended,
+            {"operation": "append", "source_ids": [p_id, other_id]}, {"A": "whole_number"},
+        ), controller.statusMessage)
+        ap_id = self.source_id(controller, "Ap")
+        merged = merge_candidates(
+            controller._loaded_candidates[p_id], controller._loaded_candidates[lookup_id],
+            left_keys=["A"], right_keys=["A"], join_kind="left_outer", right_name="Lookup",
+        )
+        self.assertTrue(controller._create_saved_query(
+            "Mg", [p_id, lookup_id], merged,
+            {"operation": "merge", "source_ids": [p_id, lookup_id], **PARENT_KEY},
+            {"A": "whole_number"},
+        ), controller.statusMessage)
+        mg_id = self.source_id(controller, "Mg")
+        ids = {"P": p_id, "R": r_id, "Ap": ap_id, "Mg": mg_id}
+        timing: dict[str, float] = {}
+        big_filter = {"op": "filter_rows", "column": "A", "operator": "less_than", "value": "2501"}
+
+        def step(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            started = time.perf_counter()
+            self.set_steps(dialog, p_id, [big_filter])
+            timing["seconds"] = time.perf_counter() - started
+            self.assertEqual(len(self.window(dialog, r_id)), 2500)
+            self.assertEqual(len(self.window(dialog, ap_id)), 2501)
+            self.assertEqual(len(self.window(dialog, mg_id)), 2500)
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, step), controller.statusMessage)
+        print(f"PREVIEW1 timing 5000 rows, 3 dependents: {timing['seconds']:.3f} s", file=sys.stderr)
+        self.assertEqual(len(self.rows(controller, r_id)), 2500)
+        self.assertEqual(len(self.rows(controller, ap_id)), 2501)
+        self.assertEqual(len(self.rows(controller, mg_id)), 2500)
+
+
+if __name__ == "__main__":
+    unittest.main()

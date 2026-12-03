@@ -4800,6 +4800,7 @@ class TransformDataDialog(QDialog):
         self._accepted_parameters: list[dict[str, str]] | None = None
         self._accepted_functions: list[dict[str, str]] | None = None
         self._query_states: dict[str, dict[str, Any]] = {}
+        self._replay_keys: dict[str, dict[str, Any]] = {}
         self._query_order: list[str] = []
         if queries:
             for query in queries:
@@ -4915,6 +4916,10 @@ class TransformDataDialog(QDialog):
         self._accepted_steps: list[dict[str, Any]] | None = None
         self._accepted_queries: dict[str, dict[str, Any]] | None = None
         self._preview_candidate = active_query["preview_candidate"]
+        # The session-open replay keys: a plain switch or save recomputes nothing until a parent or step changes (PREVIEW1).
+        for query_id, query in self._query_states.items():
+            if query.get("query_definition", {}).get("operation") in {"reference", "append", "merge"}:
+                self._replay_keys[query_id] = self._replay_key(query)
         self.setObjectName("powerQueryEditorDialog")
         self.setWindowTitle(f"{fallback_name} - Power Query Editor")
         screen = self.screen() or QApplication.primaryScreen()
@@ -8965,80 +8970,148 @@ class TransformDataDialog(QDialog):
         query.pop("m_script_source_names", None)
 
     def _refresh_staged_query_dependencies(self) -> None:
-        """Keep dependent M sources and newly staged previews aligned with edits."""
+        """Keep dependent M sources and dependent previews aligned with edits (PREVIEW1).
+
+        Reference, append and merge queries, new or saved, replay from their parents' current previews, parents first.
+        A dependent replays only when its replay key changed: a parent preview that is not the one the key was taken
+        from, its own steps, its parent column types, the functions, or the parameter values.
+        """
         for query_id in self._query_order:
             query = self._query_states.get(query_id, {})
             if not query.get("is_unavailable"):
                 self._rebind_m_script_source_names(query)
-            definition = query.get("query_definition", {})
+        replayed = [query_id for query_id in self._replay_order() if self._replay_dependent(query_id)]
+        if self._active_query_id in replayed:
+            active = self._query_states[self._active_query_id]
+            self._source_candidate = active["source_candidate"]
+            self._preview_candidate = active["preview_candidate"]
+
+    def _replay_order(self) -> list[str]:
+        """Every query id, each parent before its dependents (a cycle is cut, never followed twice)."""
+        order: list[str] = []
+        seen: set[str] = set()
+
+        def visit(query_id: str) -> None:
+            if query_id in seen:
+                return
+            seen.add(query_id)
+            definition = self._query_states.get(query_id, {}).get("query_definition", {})
             source_ids = definition.get("source_ids", [])
-            operation = definition.get("operation")
-            if not query.get("is_new_query") or query.get("is_unavailable") or operation not in {
-                "reference", "append", "merge"
-            }:
-                continue
-            expected_inputs = 1 if operation == "reference" else 2
-            if len(source_ids) != expected_inputs:
-                continue
-            parents = [self._query_states.get(str(source_id)) for source_id in source_ids]
-            if any(parent is None or parent.get("is_unavailable") for parent in parents):
-                continue
-            try:
-                parent_candidates = [
-                    parent.get("preview_candidate") for parent in parents
-                ]
-                if any(
-                    not isinstance(candidate, ImportCandidate)
-                    for candidate in parent_candidates
-                ):
-                    continue
-                if operation == "reference":
-                    raw_candidate = parent_candidates[0]
-                    source_types = dict(parents[0].get("column_types", {}))
-                elif operation == "append":
-                    raw_candidate = append_candidates(
-                        [_query_input(item) for item in parent_candidates]
-                    )
-                    source_types = self._combined_source_types(
-                        operation, source_ids, raw_candidate
-                    )
-                else:
-                    raw_candidate = merge_candidates(
-                        _query_input(parent_candidates[0]),
-                        _query_input(parent_candidates[1]),
-                        left_keys=definition.get("left_keys", []),
-                        right_keys=definition.get("right_keys", []),
-                        join_kind=str(definition.get("join_kind", "")),
-                        right_name=str(definition.get("right_name", "Right")),
-                    )
-                    source_types = self._combined_source_types(
-                        operation, source_ids, raw_candidate
-                    )
-                raw_candidate = _candidate_with_source_id(raw_candidate, query_id)
-                query["source_candidate"] = raw_candidate
-                query["source_column_types"] = source_types
-                preview = apply_transformations(
-                    raw_candidate, query.get("steps", []),
-                    parameters=self._parameter_values(),
-                    initial_types=_step_input_types(source_types),
+            for source_id in source_ids if isinstance(source_ids, list) else []:
+                if str(source_id) in self._query_states:
+                    visit(str(source_id))
+            order.append(query_id)
+
+        for query_id in self._query_order:
+            visit(query_id)
+        return order
+
+    def _replay_key(self, query: dict[str, Any]) -> dict[str, Any]:
+        """What a dependent's rebuilt rows depend on: parent previews (by object), parent types, steps, functions, parameters."""
+        definition = query.get("query_definition", {})
+        source_ids = definition.get("source_ids", [])
+        parents: list[tuple[Any, dict[str, str]]] = []
+        for source_id in source_ids if isinstance(source_ids, list) else []:
+            parent = self._query_states.get(str(source_id), {})
+            parents.append((parent.get("preview_candidate"), dict(parent.get("column_types", {}))))
+        return {
+            "parents": parents,
+            "steps": deepcopy(query.get("steps", [])),
+            "functions": deepcopy(self._query_functions),
+            "parameters": deepcopy(self._parameter_values()),
+            "definition": deepcopy(definition),
+        }
+
+    @staticmethod
+    def _same_replay_key(old: dict[str, Any] | None, new: dict[str, Any]) -> bool:
+        if old is None or len(old["parents"]) != len(new["parents"]):
+            return False
+        for (old_preview, old_types), (new_preview, new_types) in zip(old["parents"], new["parents"]):
+            if old_preview is not new_preview or old_types != new_types:
+                return False
+        return all(old[key] == new[key] for key in ("steps", "functions", "parameters", "definition"))
+
+    def _replay_dependent(self, query_id: str) -> bool:
+        """Rebuild one reference, append or merge from its parents' previews. Returns True when it was rebuilt."""
+        query = self._query_states.get(query_id, {})
+        is_new = bool(query.get("is_new_query"))
+        if (
+            query.get("is_unavailable")
+            or _is_m_query_source(query)
+            or query.get("is_script_changed")
+            or (not is_new and not query.get("include_in_report_refresh", True))
+        ):
+            return False
+        definition = query.get("query_definition", {})
+        operation = definition.get("operation")
+        source_ids = [str(item) for item in definition.get("source_ids", [])]
+        if operation not in {"reference", "append", "merge"}:
+            return False
+        expected_inputs = 1 if operation == "reference" else 2
+        if len(source_ids) != expected_inputs:
+            return False
+        parents = [self._query_states.get(source_id) for source_id in source_ids]
+        if any(
+            parent is None or parent.get("is_unavailable")
+            or not isinstance(parent.get("preview_candidate"), ImportCandidate)
+            for parent in parents
+        ):
+            return False
+        key = self._replay_key(query)
+        if self._same_replay_key(self._replay_keys.get(query_id), key):
+            return False
+        raw_candidate: ImportCandidate | None = None
+        try:
+            parent_candidates = [parent["preview_candidate"] for parent in parents]
+            if operation == "reference":
+                raw_candidate = _query_input(parent_candidates[0])
+                source_types = dict(parents[0].get("column_types", {}))
+            elif operation == "append":
+                raw_candidate = append_candidates([_query_input(item) for item in parent_candidates])
+                source_types = self._combined_source_types(operation, source_ids, raw_candidate)
+            else:
+                raw_candidate = merge_candidates(
+                    _query_input(parent_candidates[0]),
+                    _query_input(parent_candidates[1]),
+                    left_keys=definition.get("left_keys", []),
+                    right_keys=definition.get("right_keys", []),
+                    join_kind=str(definition.get("join_kind", "")),
+                    right_name=str(definition.get("right_name", "Right")),
                 )
-                query["preview_candidate"] = preview
-                query["column_types"] = column_types_after_steps(
-                    raw_candidate.headers,
-                    query.get("steps", []),
-                    output_headers=preview.headers,
-                    initial_types=source_types,
-                )
-                query.pop("preview_error", None)
-            except (QueryError, TransformationError, TypeError, ValueError) as exc:
-                query["preview_error"] = str(exc)
-                query["source_candidate"] = ImportCandidate(
-                    kind="query", headers=[], rows=[], options={}, notices=[]
-                )
-                query["preview_candidate"] = ImportCandidate(
-                    kind="query", headers=[], rows=[], options={}, notices=[]
-                )
-                query["column_types"] = {}
+                source_types = self._combined_source_types(operation, source_ids, raw_candidate)
+            raw_candidate = _candidate_with_source_id(raw_candidate, query_id)
+            preview = apply_transformations(
+                raw_candidate, query.get("steps", []),
+                parameters=self._parameter_values(),
+                initial_types=_step_input_types(source_types),
+            )
+            query["source_candidate"] = raw_candidate
+            query["source_column_types"] = source_types
+            query["preview_candidate"] = preview
+            query["column_types"] = column_types_after_steps(
+                raw_candidate.headers,
+                query.get("steps", []),
+                output_headers=preview.headers,
+                initial_types=source_types,
+            )
+            query.pop("preview_error", None)
+        except (QueryError, TransformationError, TypeError, ValueError) as exc:
+            # Keep the new input so a later revert of the parent step rebuilds from it; show no rows and block Apply.
+            query["source_candidate"] = raw_candidate or ImportCandidate(
+                kind="query", headers=[], rows=[], options={}, notices=[]
+            )
+            query["source_column_types"] = {}
+            query["preview_candidate"] = ImportCandidate(
+                kind="query", headers=[], rows=[], options={}, notices=[]
+            )
+            query["column_types"] = {}
+            parent_names = " and ".join(repr(str(parent.get("name", ""))) for parent in parents)
+            query["preview_error"] = (
+                f"{str(query.get('name', 'This query'))!r} cannot be rebuilt from {parent_names}: {exc} "
+                f"Undo the step on {parent_names} to get out."
+            )
+        self._replay_keys[query_id] = key
+        return True
 
     def _session_combine_sources(
         self,
