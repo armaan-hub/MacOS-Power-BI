@@ -20,6 +20,7 @@ from analytics_studio.controller import StudioController
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.local_table_dialogs import TransformDataDialog
 from analytics_studio.m_query_source import evaluate_m_query
+from analytics_studio.query_engine import append_candidates
 from analytics_studio.transformations import apply_transformations, source_column_types, validate_steps
 
 RANDOM_SCRIPT = 'let S = #table(type table [A = number], {{Number.Random()}}) in S'
@@ -119,6 +120,13 @@ class S2b1SessionTests(unittest.TestCase):
             self.fail(f"apply refused: {controller.statusMessage} | dialog warnings: {self.warned}")
         return ok
 
+    def save_and_reopen(self, controller: StudioController, name: str) -> StudioController:
+        path = self.root / name
+        self.assertTrue(controller._save_to(path), controller.statusMessage)
+        reopened = self.controller("reopened-" + name + ".ini")
+        self.assertTrue(reopened.open_project_path(path), reopened.statusMessage)
+        return reopened
+
     def two_queries(self, controller: StudioController, base_values: str = "1, 2") -> tuple[str, str]:
         self.assertTrue(controller.create_query_from_script("Base", numbers_script(base_values)), controller.statusMessage)
         self.assertTrue(controller.create_query_from_script("Other", TEXT_SCRIPT), controller.statusMessage)
@@ -184,6 +192,7 @@ class S2b1SessionTests(unittest.TestCase):
     def test_identical_output_and_files_only_changes_are_stored(self) -> None:
         controller = self.controller()
         base_id, _other_id = self.two_queries(controller)
+        controller = self.save_and_reopen(controller, "identical.aproj")
         before_rows = self.rows(controller, base_id)
         refactored = "let\n    S = #table(type table [A = number], {{1}, {2}})\nin\n    S"
         self.assertNotEqual(refactored, numbers_script("1, 2"))
@@ -371,6 +380,108 @@ class S2b1SessionTests(unittest.TestCase):
         self.assertEqual(controller._raw_candidates.keys(), before_raw.keys())
         self.assertTrue(all(controller._raw_candidates[key] is before_raw[key] for key in before_raw))
         self.assertEqual(csv.read_bytes(), b"A\n1\n")
+
+    # 9. Calculated columns on a script query keep the rows of its last Refresh or open.
+    def accept_only(self, controller: StudioController, query_id: str):
+        def action(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            dialog.query_list.setCurrentRow(dialog._query_order.index(query_id))
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+        return action
+
+    def add_and_remove_calculated_column(self, controller: StudioController, source_id: str,
+                                         expression: str, values) -> None:
+        """Add, Close & Apply, remove, with the rows checked after every step."""
+        before = values(controller, source_id)
+        self.assertEqual(controller.save_calculated_column("Twice", expression), "")
+        self.assertEqual(values(controller, source_id), before, "after adding the column")
+        self.assertTrue(self.run_session(controller, self.accept_only(controller, source_id)))
+        self.assertEqual(values(controller, source_id), before, "after Close & Apply")
+        plan = controller._plan_calculated_column_change(source_id, "delete", "Twice", None)
+        self.assertIsNotNone(plan)
+        controller._apply_calculated_column_plan(source_id, plan)
+        self.assertEqual(values(controller, source_id), before, "after removing the column")
+        self.assertTrue(self.run_session(controller, self.accept_only(controller, source_id)))
+        self.assertEqual(values(controller, source_id), before, "after the last Close & Apply")
+
+    def test_calculated_column_on_a_csv_script_query_keeps_the_last_refresh_rows(self) -> None:
+        controller = self.controller()
+        csv = self.root / "data.csv"
+        csv.write_text("A\n1\n2\n", encoding="utf-8")
+        script = 'let S = Csv.Document(File.Contents("%s"), [Delimiter=",", Columns=1, Encoding=65001]) in S' % csv
+        self.assertTrue(controller.create_query_from_script("Csv", script, files={str(csv): str(csv)}),
+                        controller.statusMessage)
+        source_id = self.source_id(controller, "Csv")
+        controller._active_source_id = source_id
+        column_values = lambda c, sid: [row["Column1"] for row in self.rows(c, sid)]
+        before = column_values(controller, source_id)
+        csv.write_text("A\n7\n8\n9\n", encoding="utf-8")
+        self.add_and_remove_calculated_column(controller, source_id, "1 + 1", column_values)
+        controller.refresh_all_sources()
+        # This script does not promote headers, so the header line is a data row after Refresh.
+        self.assertEqual([row["Column1"] for row in self.rows(controller, source_id)], ["A", "7", "8", "9"])
+
+    def test_calculated_column_on_a_random_script_query_keeps_its_rows(self) -> None:
+        controller = self.controller()
+        self.assertTrue(controller.create_query_from_script("Rand", RANDOM_SCRIPT), controller.statusMessage)
+        source_id = self.source_id(controller, "Rand")
+        controller._active_source_id = source_id
+        self.add_and_remove_calculated_column(
+            controller, source_id, "[A] * 2", lambda c, sid: [row["A"] for row in self.rows(c, sid)],
+        )
+
+    def test_changing_a_column_type_on_a_random_script_query_keeps_its_rows(self) -> None:
+        controller = self.controller()
+        self.assertTrue(controller.create_query_from_script("Rand", RANDOM_SCRIPT), controller.statusMessage)
+        source_id = self.source_id(controller, "Rand")
+        controller._active_source_id = source_id
+        before = [row["A"] for row in self.rows(controller, source_id)]
+        self.assertTrue(controller.setColumnType("A", "text"), controller.statusMessage)
+        self.assertEqual([row["A"] for row in self.rows(controller, source_id)], [str(value) for value in before])
+
+    # 10. New script on A, Refresh preview, Apply: reference, append and measures follow, also after reopen.
+    def test_new_script_reaches_reference_append_and_measures_after_refresh_apply_save_and_reopen(self) -> None:
+        controller = self.controller()
+        self.assertTrue(controller.create_query_from_script("Alpha", numbers_script("1, 2")), controller.statusMessage)
+        alpha_id = self.source_id(controller, "Alpha")
+        self.assertTrue(controller._create_saved_query(
+            "AlphaRef", [alpha_id], controller._loaded_candidates[alpha_id],
+            {"operation": "reference", "source_ids": [alpha_id]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        self.assertTrue(controller.create_query_from_script("Beta", numbers_script("10")), controller.statusMessage)
+        beta_id = self.source_id(controller, "Beta")
+        combined = append_candidates([controller._loaded_candidates[alpha_id], controller._loaded_candidates[beta_id]])
+        self.assertTrue(controller._create_saved_query(
+            "Both", [alpha_id, beta_id], combined,
+            {"operation": "append", "source_ids": [alpha_id, beta_id]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        both_id = self.source_id(controller, "Both")
+        self.assertTrue(controller.create_measure("AlphaSum", "SUM(Alpha[A])"), controller.statusMessage)
+        self.assertTrue(controller.create_measure("BothSum", "SUM(Both[A])"), controller.statusMessage)
+
+        def edit_alpha(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            dialog.query_list.setCurrentRow(dialog._query_order.index(alpha_id))
+            self.stage_script(controller, dialog, alpha_id, numbers_script("5, 6, 7"))
+            self.refresh_dependents(controller, dialog, alpha_id)
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, edit_alpha))
+
+        def check(c: StudioController) -> None:
+            ids = {"alpha": self.source_id(c, "Alpha"), "ref": self.source_id(c, "AlphaRef"),
+                   "both": self.source_id(c, "Both")}
+            self.assertEqual(self.rows(c, ids["alpha"]), [{"A": 5}, {"A": 6}, {"A": 7}])
+            self.assertEqual(self.rows(c, ids["ref"]), [{"A": 5}, {"A": 6}, {"A": 7}])
+            self.assertEqual(self.rows(c, ids["both"]), [{"A": 5}, {"A": 6}, {"A": 7}, {"A": 10}])
+            self.assertEqual(c._preview_measure_expression("Probe", "[AlphaSum]"), "18")
+            self.assertEqual(c._preview_measure_expression("Probe", "[BothSum]"), "28")
+
+        check(controller)
+        reopened = self.save_and_reopen(controller, "alpha.aproj")
+        check(reopened)
+        reopened.refresh_all_sources()
+        check(reopened)
 
 
 if __name__ == "__main__":

@@ -6081,7 +6081,7 @@ class StudioController(QObject):
             self._set_status("The active table has no data source record.")
             return False
         try:
-            raw_candidate = self._raw_candidate_for_source(source)
+            raw_candidate = self._raw_candidate_for_edit(source)
             existing_steps = list(source.get("transform_steps", []))
             new_type_step = {"op": "convert_type", "column": column, "type": type_name}
             if (
@@ -13235,7 +13235,7 @@ class StudioController(QObject):
             # staged parents and Close & Apply can commit the result safely.
             return self.transform_data_dialog(open_advanced_editor=True)
         try:
-            raw_candidate = self._raw_candidate_for_source(source)
+            raw_candidate = self._raw_candidate_for_edit(source)
             steps = validate_steps(source.get("transform_steps", []))
             source_column_types = (
                 self._query_input_column_types(
@@ -13613,7 +13613,7 @@ class StudioController(QObject):
             current = updated if replaced else [*current, definition]
 
         next_table["calculated_columns"] = validate_calculated_columns(current)
-        raw_candidate = self._raw_candidate_for_source(source)
+        raw_candidate = self._raw_candidate_for_edit(source)
         query_candidate = apply_transformations(
             raw_candidate, source.get("transform_steps", []),
             parameters=parameter_values(self._project.get("query_parameters", []), self._project.get("query_functions", [])),
@@ -15456,6 +15456,13 @@ class StudioController(QObject):
         )
         return candidate
 
+    def _raw_candidate_for_edit(self, source: dict[str, Any]) -> ImportCandidate:
+        """Rows an edit builds on. A script query keeps the rows of its last Refresh or open, so an
+        edit never publishes a second random or file-read result that the commit would then reject."""
+        if source.get("kind") == "m_query":
+            return self._session_raw_candidate_for_source(source)
+        return self._raw_candidate_for_source(source)
+
     def _session_raw_candidate_for_source(
         self, source: dict[str, Any]
     ) -> ImportCandidate:
@@ -15467,7 +15474,9 @@ class StudioController(QObject):
             cached_script = self._raw_candidates.get(source_id)
             if cached_script is not None:
                 return cached_script
-            return self._raw_candidate_for_source(source)
+            evaluated_script = self._raw_candidate_for_source(source)
+            self._raw_candidates[source_id] = evaluated_script
+            return evaluated_script
         if source_id == self._active_source_id or source.get("kind") == "query":
             return self._raw_candidate_for_source(source)
         if source.get("kind") in {"sql_server", "odata", "web"}:
@@ -16201,7 +16210,7 @@ class StudioController(QObject):
                 item for item in self._project["data_sources"]
                 if item.get("id") == source_id
             )
-            raw_candidate = self._raw_candidate_for_source(source)
+            raw_candidate = self._raw_candidate_for_edit(source)
             if previewed_source is not None and not _candidate_snapshot_matches(
                 raw_candidate, previewed_source
             ):
