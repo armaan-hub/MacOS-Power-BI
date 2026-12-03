@@ -500,7 +500,7 @@ class OrdinaryMetadataTests(_ControllerHelpers):
         record["transform_steps"] = [dict(step) for step in (REGION_SORT, REGION_REMOVE, REGION_FILTER_30)]
         record["step_metadata"] = [dict(NAMED)]
         def run(dialog: PowerQueryMEditorDialog) -> QDialog.DialogCode:
-            dialog.editor.setPlainText(dialog.editor.toPlainText().replace('"30"', '"20"'))
+            dialog.editor.setPlainText(dialog.editor.toPlainText().replace('each [Revenue] = 30)', 'each [Revenue] = 20)'))
             dialog._accept_query()
             return QDialog.DialogCode.Accepted if dialog.result() else QDialog.DialogCode.Rejected
 

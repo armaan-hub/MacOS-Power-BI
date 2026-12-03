@@ -8,7 +8,7 @@ executed as Python or sent to an M runtime.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, time
 import re
 import unicodedata
 from decimal import Decimal, DecimalException
@@ -1698,7 +1698,9 @@ def _parse_table_call(
             'notList.IsEmpty(List.RemoveMatchingItems(Record.FieldValues(_),{null,""}))'
         ):
             return [{"op": "remove_blank_rows"}]
-        return _parse_row_filter(predicate, parameter_names=parameter_names)
+        return _parse_row_filter(
+            predicate, parameter_names=parameter_names, column_types=input_column_types,
+        )
     if function == "Table.AddColumn":
         if len(args) not in {2, 3}:
             raise PowerQueryMScriptError("Table.AddColumn accepts a name, each expression, and optional type.")
@@ -2388,7 +2390,10 @@ def _parse_m_date_row_filter(expression: str) -> list[dict[str, Any]] | None:
 
 
 def _parse_row_filter(
-    expression: str, *, parameter_names: set[str] | None = None
+    expression: str,
+    *,
+    parameter_names: set[str] | None = None,
+    column_types: dict[str, str] | None = None,
 ) -> list[dict[str, Any]]:
     date_filter = _parse_m_date_row_filter(expression)
     if date_filter is not None:
@@ -2397,6 +2402,7 @@ def _parse_row_filter(
         tree = compile_expression(
             _decode_m_expression_literals(expression),
             allowed_symbols=parameter_names,
+            allow_m_literals=True,
         )
     except ExpressionError as exc:
         raise PowerQueryMScriptError(f"Unsupported row filter: {exc}") from exc
@@ -2408,7 +2414,7 @@ def _parse_row_filter(
             "operator": operator, "value": "",
         }]
     if tree[0] != "binary" or tree[1] not in {"and", "or"}:
-        column, operator, value = _parse_row_predicate_tree(tree)
+        column, operator, value = _parse_row_predicate_tree(tree, column_types)
         reference = (
             {"parameter": value[1]}
             if isinstance(value, tuple) and value[:1] == ("parameter",)
@@ -2425,7 +2431,7 @@ def _parse_row_filter(
             )
         group_clauses = _flatten_boolean_tree(group, "and")
         for clause_index, predicate in enumerate(group_clauses):
-            column, operator, value = _parse_row_predicate_tree(predicate)
+            column, operator, value = _parse_row_predicate_tree(predicate, column_types)
             clause_value = (
                 {"parameter": value[1]}
                 if isinstance(value, tuple) and value[:1] == ("parameter",)
@@ -2463,7 +2469,9 @@ def _contains_boolean_tree(tree: tuple[Any, ...], operator: str) -> bool:
     return False
 
 
-def _parse_row_predicate_tree(tree: tuple[Any, ...]) -> tuple[str, str, Any]:
+def _parse_row_predicate_tree(
+    tree: tuple[Any, ...], column_types: dict[str, str] | None = None
+) -> tuple[str, str, Any]:
     operators = {
         "=": "equals", "<>": "not_equals", ">": "greater_than",
         ">=": "greater_than_or_equal", "<": "less_than",
@@ -2499,6 +2507,11 @@ def _parse_row_predicate_tree(tree: tuple[Any, ...]) -> tuple[str, str, Any]:
             }.get(operator, operator)
         elif left_field is not None:
             right_field = None
+        if left_field is not None and right_field is None:
+            right = _gate_typed_row_literal(
+                right, left_field, column_types,
+                numeric_guard=_number_from_field(left) is not None,
+            )
         if left_field is not None and right_field is None and right[0] in {"literal", "symbol"}:
             if right[0] == "symbol":
                 if operator not in {"equals", "not_equals", "greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal"}:
@@ -2584,6 +2597,31 @@ def _parse_row_predicate_tree(tree: tuple[Any, ...]) -> tuple[str, str, Any]:
     raise PowerQueryMScriptError(
         "A row filter supports comparisons or Text.Contains/StartsWith/EndsWith predicates."
     )
+
+
+def _gate_typed_row_literal(
+    tree: tuple[Any, ...],
+    column: str,
+    column_types: dict[str, str] | None,
+    *,
+    numeric_guard: bool,
+) -> tuple[Any, ...]:
+    """Accept a negative number or a typed #date / #datetime / #time only where its column type makes it meaningful.
+
+    A negative number needs a numeric column (or a Number.From guard). A typed date literal needs the column of the
+    same kind. Any other use is refused, so text columns accept exactly what they accepted before.
+    """
+    column_type = (column_types or {}).get(column)
+    if tree[0] == "unary" and tree[1] == "-" and tree[2][0] == "literal" and isinstance(tree[2][1], Decimal):
+        if numeric_guard or column_type in _TYPED_FILTER_NUMERIC_TYPES:
+            return ("literal", tree[2][1].copy_negate())
+        raise PowerQueryMScriptError("A negative number in a row filter needs a numeric column.")
+    if tree[0] == "literal" and isinstance(tree[1], (date, time)):
+        kind = "datetime" if isinstance(tree[1], datetime) else "date" if isinstance(tree[1], date) else "time"
+        if column_type == kind:
+            return tree
+        raise PowerQueryMScriptError(f"A #{kind} literal in a row filter needs a {kind} column.")
+    return tree
 
 
 def _number_from_field(tree: tuple[Any, ...]) -> str | None:
@@ -2710,7 +2748,7 @@ def _filter_clause_to_m_predicate(
     comparison_value = (
         clause["parameter"]
         if "parameter" in clause
-        else _m_string(clause["value"])
+        else _equality_literal(clause["value"], col_type, operator)
     )
     comparators = {
         "equals": "=", "not_equals": "<>",
@@ -2751,6 +2789,73 @@ def _filter_clause_to_m_predicate(
     text_call = f"{function}({column}, {_m_string(clause['value'])})"
     branch = f"not {text_call}" if negative else text_call
     return f'(if {column} = null or {column} = "" then {null_result} else {branch})'
+
+
+_TYPED_FILTER_NUMERIC_TYPES = {"whole_number", "decimal_number", "number"}
+_MAX_TYPED_FILTER_DIGITS = 15
+
+
+def _equality_literal(value: str, column_type: str | None, operator: str) -> str:
+    """The M literal for an equals / not-equals value: typed when the column is typed and the literal reads back exactly."""
+    if operator in {"equals", "not_equals"}:
+        typed = _typed_filter_literal(value, column_type)
+        if typed is not None:
+            return typed
+    return _m_string(value)
+
+
+def _typed_filter_literal(value: str, column_type: str | None) -> str | None:
+    """A typed M literal (2.5, true, #date(2026, 1, 31)) for a stored value, or None to keep the text literal.
+
+    A literal is written only when reading it back gives the stored value text exactly, so the M row means what the
+    step compares. Text and unknown columns, values that do not parse and numbers over 15 digits keep the text.
+    """
+    try:
+        candidate = _typed_filter_candidate(value, column_type)
+        if candidate is None:
+            return None
+        read_back = _typed_literal_text(compile_expression(candidate, allow_m_literals=True))
+    except (ExpressionError, PowerQueryMScriptError, DecimalException, ValueError, TypeError):
+        return None
+    return candidate if read_back == value else None
+
+
+def _typed_filter_candidate(value: str, column_type: str | None) -> str | None:
+    if column_type in _TYPED_FILTER_NUMERIC_TYPES:
+        number = Decimal(value)
+        if not number.is_finite():
+            return None
+        significant = "".join(str(digit) for digit in number.as_tuple().digits).lstrip("0")
+        if len(significant) > _MAX_TYPED_FILTER_DIGITS:
+            return None
+        return format(number, "f")
+    if column_type == "boolean":
+        return value if value in {"true", "false"} else None
+    if column_type == "date":
+        day = date.fromisoformat(value)
+        return f"#date({day.year}, {day.month}, {day.day})"
+    if column_type == "datetime":
+        moment = datetime.fromisoformat(value)
+        return (
+            f"#datetime({moment.year}, {moment.month}, {moment.day}, "
+            f"{moment.hour}, {moment.minute}, {moment.second})"
+        )
+    if column_type == "time":
+        clock = time.fromisoformat(value)
+        return f"#time({clock.hour}, {clock.minute}, {clock.second})"
+    return None
+
+
+def _typed_literal_text(tree: tuple[Any, ...]) -> str:
+    """The stored value text that a typed literal tree reads back to, as the row-filter reader gives it."""
+    node = tree
+    if node[0] == "unary" and node[1] == "-" and node[2][0] == "literal" and isinstance(node[2][1], Decimal):
+        node = ("literal", node[2][1].copy_negate())
+    if node[0] != "literal" or node[1] is None:
+        raise PowerQueryMScriptError("A typed literal must be a single value.")
+    if isinstance(node[1], bool):
+        return "true" if node[1] else "false"
+    return expression_value_to_text(node[1])
 
 
 def _m_numeric_literal(value: str) -> str:

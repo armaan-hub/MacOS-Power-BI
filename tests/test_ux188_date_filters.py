@@ -293,11 +293,26 @@ class TestDateFiltersFollowUp(unittest.TestCase):
         with self.assertRaises(TransformationError):
             column_types_after_steps(["D"], steps, initial_types={"D": "date"})
 
-    def test_equals_with_date_literal_stays_unsupported(self) -> None:
+    def test_equals_with_date_literal_parses_to_equals_step(self) -> None:
+        m = (
+            'let\n    Source = #"Sales",\n'
+            '    #"Filtered Rows" = Table.SelectRows(Source, each [D] = #date(2026, 8, 1))\n'
+            'in\n    #"Filtered Rows"'
+        )
+        steps = parse_m_script(m, "Sales", initial_column_types={"D": "date"})
+        self.assertEqual(steps, [{"op": "filter_rows", "column": "D", "operator": "equals", "value": "2026-08-01"}])
+        native = ImportCandidate("inline", ["D"], [{"D": date(2026, 8, 1)}, {"D": date(2026, 8, 2)}], {}, [])
+        kept = apply_transformations(native, steps, initial_types={"D": "date"}).rows
+        self.assertEqual([row["D"] for row in kept], [date(2026, 8, 1)])
+        csv_text = ImportCandidate("inline", ["D"], [{"D": "2026-08-01"}, {"D": "2026-08-02"}], {}, [])
+        kept_text = apply_transformations(csv_text, steps, initial_types={"D": "date"}).rows
+        self.assertEqual([row["D"] for row in kept_text], ["2026-08-01"])
+
+    def test_equals_with_date_literal_on_text_column_is_refused(self) -> None:
         m = (
             'let\n    Source = #"Sales",\n'
             '    #"Filtered Rows" = Table.SelectRows(Source, each [D] = #date(2026, 8, 1))\n'
             'in\n    #"Filtered Rows"'
         )
         with self.assertRaises(PowerQueryMScriptError):
-            parse_m_script(m, "Sales", initial_column_types={"D": "date"})
+            parse_m_script(m, "Sales", initial_column_types={"D": "text"})

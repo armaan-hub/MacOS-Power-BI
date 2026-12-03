@@ -49,6 +49,11 @@ _FUNCTION_ARITY: dict[str, tuple[int, int]] = {
 }
 
 
+_M_TYPED_LITERAL_PATTERN = re.compile(
+    r"#(date|datetime|time)\s*\(\s*(\d+(?:\s*,\s*\d+)*)\s*\)"
+)
+
+
 def compile_expression(
     expression: Any,
     *,
@@ -56,15 +61,20 @@ def compile_expression(
     allow_unknown_symbols: bool = False,
     function_names: set[str] | None = None,
     allow_unknown_functions: bool = False,
+    allow_m_literals: bool = False,
 ) -> tuple[Any, ...]:
-    """Parse one expression and reject syntax outside the supported subset."""
+    """Parse one expression and reject syntax outside the supported subset.
+
+    ``allow_m_literals`` also accepts the typed literals ``#date(y, m, d)``, ``#datetime(y, m, d, h, mi, s)`` and
+    ``#time(h, mi, s)`` as ``("literal", value)`` nodes. Only the row-filter reader turns it on.
+    """
     if not isinstance(expression, str) or not expression.strip():
         raise ExpressionError("Enter a custom-column formula.")
     if len(expression) > MAX_EXPRESSION_LENGTH:
         raise ExpressionError(
             f"A custom-column formula may contain at most {MAX_EXPRESSION_LENGTH:,} characters."
         )
-    tokens = _tokenize(expression)
+    tokens = _tokenize(expression, allow_m_literals=allow_m_literals)
     if len(tokens) > MAX_EXPRESSION_TOKENS:
         raise ExpressionError(
             f"A custom-column formula may contain at most {MAX_EXPRESSION_TOKENS} tokens."
@@ -311,6 +321,9 @@ class _Parser:
         if self._peek("keyword") and self._current()[1] in {"true", "false", "null"}:
             value = self._consume()[1]
             return ("literal", {"true": True, "false": False, "null": None}[value])
+        if self._peek("m_literal"):
+            kind, numbers = self._consume()[1]
+            return ("literal", _m_typed_literal_value(kind, numbers))
         if self._peek("identifier"):
             token = self._consume()
             function = token[1]
@@ -380,8 +393,23 @@ class _Parser:
         return token
 
 
-def _tokenize(expression: str) -> list[tuple[str, str, int]]:
-    tokens: list[tuple[str, str, int]] = []
+def _m_typed_literal_value(kind: str, numbers: str) -> Any:
+    """The value of a typed M literal: a date, a datetime, or a time. Invalid parts raise ExpressionError."""
+    parts = [int(part) for part in re.split(r"\s*,\s*", numbers.strip())]
+    try:
+        if kind == "date" and len(parts) == 3:
+            return date(*parts)
+        if kind == "datetime" and len(parts) == 6:
+            return datetime(*parts)
+        if kind == "time" and len(parts) == 3:
+            return time(*parts)
+    except ValueError as exc:
+        raise ExpressionError(f"Invalid #{kind} literal: {exc}.") from exc
+    raise ExpressionError(f"Invalid #{kind} literal.")
+
+
+def _tokenize(expression: str, *, allow_m_literals: bool = False) -> list[tuple[str, Any, int]]:
+    tokens: list[tuple[str, Any, int]] = []
     position = 0
     while position < len(expression):
         character = expression[position]
@@ -395,6 +423,13 @@ def _tokenize(expression: str) -> list[tuple[str, str, int]]:
         if character == '"':
             token, position = _read_string(expression, position)
             tokens.append(token)
+            continue
+        if character == "#" and allow_m_literals:
+            typed = _M_TYPED_LITERAL_PATTERN.match(expression, position)
+            if typed is None:
+                raise ExpressionError(f"Unsupported character {character!r} at position {position + 1}.")
+            tokens.append(("m_literal", (typed.group(1), typed.group(2)), position))
+            position = typed.end()
             continue
         number = _NUMBER_PATTERN.match(expression, position)
         if number:
