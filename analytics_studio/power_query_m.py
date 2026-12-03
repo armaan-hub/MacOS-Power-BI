@@ -1072,6 +1072,15 @@ def canonical_step_op(step: dict[str, Any]) -> str:
     return str(canonical[0]["op"]) if canonical else str(step.get("op"))
 
 
+def canonical_step_content(step: dict[str, Any]) -> dict[str, Any]:
+    """The whole canonical step, so a step counts as unchanged only when its content is the same (not just its op)."""
+    try:
+        canonical = _canonical_m_steps([step])
+    except (PowerQueryMScriptError, TransformationError, ValueError, KeyError):
+        canonical = []
+    return dict(canonical[0]) if canonical else dict(step)
+
+
 def carry_metadata_after_edit(
     old_steps: list[dict[str, Any]],
     old_metadata: list[dict[str, str]],
@@ -1092,10 +1101,15 @@ def carry_metadata_after_edit(
     padded += [{} for _ in range(len(old_steps) - len(padded))]
     old_ops = [canonical_step_op(step) for step in old_steps]
     new_ops = [canonical_step_op(step) for step in new_steps]
+    old_contents = [canonical_step_content(step) for step in old_steps]
+    new_contents = [canonical_step_content(step) for step in new_steps]
     if len(old_bindings) != len(old_steps) or len(new_bindings) != len(new_steps):
-        carried = padded[: len(new_steps)] if old_ops == new_ops else [{} for _ in new_steps]
+        carried = padded[: len(new_steps)] if old_contents == new_contents else [{} for _ in new_steps]
     else:
-        carried = carry_step_metadata(old_bindings, old_ops, padded, new_bindings, new_ops)
+        carried = carry_step_metadata(
+            old_bindings, old_ops, padded, new_bindings, new_ops,
+            old_contents=old_contents, new_contents=new_contents,
+        )
     return validate_applied_step_metadata(carried, len(new_steps))
 
 

@@ -124,24 +124,33 @@ def carry_step_metadata(
     old_metadata: list[dict[str, str]],
     new_bindings: list[str],
     new_ops: list[str],
+    *,
+    old_contents: list[Any] | None = None,
+    new_contents: list[Any] | None = None,
 ) -> list[dict[str, str]]:
     """Follow custom step names/descriptions through a text edit by step identity.
 
-    ``*_bindings`` hold the let-binding name each step had (one per step).  A step keeps its
-    metadata when its binding name is unchanged; a binding renamed in place (the surrounding
-    steps are unchanged) keeps the description and takes the new name.  A step whose operation
-    changed, or that is new, starts empty.  Nothing is ever carried by position alone.
+    ``*_bindings`` hold the let-binding name each step had (one per step); ``*_contents`` hold each
+    step's canonical content (defaults to the ops). A metadata item moves only when the match is
+    unambiguous: the old content and the new content each occur once. A step that keeps its binding
+    name keeps its metadata when the op is the same and either its content is unchanged or it is
+    edited in place (same step count, same index). A binding renamed in place keeps metadata only
+    when its content is unchanged. Anything else starts empty; nothing is carried by position alone.
     """
     from copy import deepcopy
     from difflib import SequenceMatcher
 
+    old_contents = list(old_ops if old_contents is None else old_contents)
+    new_contents = list(new_ops if new_contents is None else new_contents)
     result: list[dict[str, str]] = [{} for _ in new_ops]
     if (
         len(old_bindings) != len(old_ops)
         or len(new_bindings) != len(new_ops)
         or len(old_metadata) < len(old_ops)
+        or len(old_contents) != len(old_ops)
+        or len(new_contents) != len(new_ops)
     ):
-        if old_ops == new_ops and len(old_metadata) >= len(new_ops):
+        if old_contents == new_contents and len(old_metadata) >= len(new_ops):
             return [deepcopy(item) for item in old_metadata[:len(new_ops)]]  # nothing moved
         return result
     matcher = SequenceMatcher(
@@ -160,6 +169,18 @@ def carry_step_metadata(
         for old_index, new_index, renamed in pairs:
             if old_ops[old_index] != new_ops[new_index]:
                 continue
+            old_content = old_contents[old_index]
+            same_content = old_content == new_contents[new_index]
+            old_matches = sum(1 for item in old_contents if item == old_content)
+            new_matches = sum(1 for item in new_contents if item == old_content)
+            if old_matches != 1 or new_matches != (1 if same_content else 0):
+                continue  # the match is not the only possible one
+            if renamed and not same_content:
+                continue  # a new binding over changed content is a different step
+            if not renamed and not same_content and (
+                len(old_ops) != len(new_ops) or old_index != new_index
+            ):
+                continue  # a changed step that kept its name only counts as an in-place edit
             item = deepcopy(old_metadata[old_index])
             if renamed:
                 item.pop("name", None)
