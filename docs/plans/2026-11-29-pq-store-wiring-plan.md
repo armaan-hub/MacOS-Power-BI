@@ -671,3 +671,11 @@ Gate: 66,280 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798
 Coder count, not re-run by the Planner: 53 of 56 typical steps accepted in the Advanced Editor on a query with no steps (was 35).
 
 Follow-ups: volatile functions inside a fallback script are accepted then fail at commit (FB3); the engine's own reason is hidden when it refuses; the generated M for equals/not-equals is wrong on its own and ordinary steps differ from the engine on several conversions (FB2); test_kpi_visual_lifecycle failed twice in parallel runs outside the gate.
+
+## 13.54 FB3 merged (review PASS, gate PASS) (2026-12-03)
+
+The engine counts random draws; the Advanced Editor refuses a step when the count moves, keeping the typed text. Before, such a script was lost at commit or, with few possible results, stored. A first fix that ran the script twice was replaced after review.
+
+Gate: 66,293 passed, 3 skipped, 46 xfailed, 1 failed only beside other tests and passed alone (test_route_requests::test_cancel_all_with_one_running_and_three_queued); real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Follow-ups: the Custom Column button still accepts Number.Random (CC1); a draw that does not happen on today's rows is not seen; the Delete button on a script row does nothing and shows no message; two order-dependent tests (test_kpi_visual_lifecycle, test_route_requests).
