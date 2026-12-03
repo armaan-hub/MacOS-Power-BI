@@ -1,0 +1,1620 @@
+{
+ "description": "Table.PromoteHeaders probes (TASK ENG1, rows H, I and J of the m_t120x round): options PromoteAllScalars, Culture, duplicate-name numbering, column kinds and error texts. Power BI's measured answers. Skipped (no answer to check, Power BI answer UNREPRESENTABLE, 11 rows): h0068, h0069, h0148, h0149, h0150, h0154, h0155, h0157, h0161, h0162, h0163. Each probe is an M expression: the engine answer must equal the saved Power BI answer or the engine refuses it. Own checks are in tests/test_m_promote_headers_power_bi.py.",
+ "probes": [
+  {
+   "id": "h0000",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"abc\",\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"abc\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0001",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"abc\",\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"abc\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0002",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"\",\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0003",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"\",\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0004",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\" x \",\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\" x \",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0005",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\" x \",\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\" x \",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0006",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"   \",\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"   \",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0007",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"   \",\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"   \",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0008",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0009",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0010",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1.5,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1.5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0011",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1.5,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1.5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0012",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{-2,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"-2\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0013",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{-2,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"-2\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0014",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1/3,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"0.33333333333333331\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0015",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1/3,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"0.33333333333333331\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0016",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{0.1,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"0.1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0017",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{0.1,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"0.1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0018",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{123456789012345,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"123456789012345\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0019",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{123456789012345,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"123456789012345\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0020",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1e10,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"10000000000\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0021",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1e10,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"10000000000\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0022",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{0.0000001,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1E-07\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0023",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{0.0000001,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1E-07\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0024",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#nan,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"NaN\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0025",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#nan,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"NaN\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0026",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#infinity,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Infinity\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0027",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#infinity,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"∞\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0028",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{-#infinity,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"-Infinity\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0029",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{-#infinity,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"-∞\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0030",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{-0.0,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"0\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0031",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{-0.0,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"0\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0032",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{Int64.From(7),\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"7\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0033",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{Int64.From(7),\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"7\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0034",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{Currency.From(1234.5),\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234.5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0035",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{Currency.From(1234.5),\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234.5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0036",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{Percentage.From(0.5),\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"0.5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0037",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{Percentage.From(0.5),\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"0.5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0038",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{true,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0039",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{true,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"true\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0040",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{false,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0041",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{false,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"false\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0042",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{null,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0043",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{null,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0044",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#date(2024,1,5),\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0045",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#date(2024,1,5),\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1/5/2024\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0046",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetime(2024,1,5,13,45,30),\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0047",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetime(2024,1,5,13,45,30),\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1/5/2024 1:45:30 PM\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0048",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetime(2024,12,31,0,0,0.5),\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0049",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetime(2024,12,31,0,0,0.5),\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"12/31/2024 12:00:00 AM\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0050",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetimezone(2024,1,5,13,45,30,4,0),\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0051",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetimezone(2024,1,5,13,45,30,4,0),\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1/5/2024 1:45:30 PM +04:00\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0052",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#time(13,5,9),\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0053",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#time(13,5,9),\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1:05 PM\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0054",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#duration(1,2,3,4),\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0055",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#duration(1,2,3,4),\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1.02:03:04\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0056",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#binary({1,2,3}),\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0057",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#binary({1,2,3}),\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"AQID\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0058",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{[a=1],\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0059",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{[a=1],\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0060",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{{1,2},\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0061",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{{1,2},\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0062",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#table({\"x\"},{{1}}),\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0063",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#table({\"x\"},{{1}}),\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0064",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{each _,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0065",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{each _,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0066",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{type number,\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0067",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{type number,\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0070",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"a#(lf)b\",\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"a\\nb\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0071",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"a#(lf)b\",\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"a\\nb\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0072",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"caf#(00E9)\",\"b\"},{1,2}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"café\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0073",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"caf#(00E9)\",\"b\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"café\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0074",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-US\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0075",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-GB\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0076",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-IN\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0077",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0078",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"fr-FR\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0079",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234,\"b\"},{1,2}}), [Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0080",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234.5,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-US\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234.5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0081",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234.5,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-GB\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234.5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0082",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234.5,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-IN\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234.5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0083",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234.5,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234,5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0084",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234.5,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"fr-FR\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234,5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0085",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234.5,\"b\"},{1,2}}), [Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234,5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0086",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#date(2024,1,5),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-US\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1/5/2024\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0087",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#date(2024,1,5),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-GB\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"05/01/2024\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0088",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#date(2024,1,5),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-IN\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"05-01-2024\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0089",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#date(2024,1,5),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"05.01.2024\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0090",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#date(2024,1,5),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"fr-FR\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"05/01/2024\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0091",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#date(2024,1,5),\"b\"},{1,2}}), [Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0092",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetime(2024,1,5,13,45,30),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-US\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1/5/2024 1:45:30 PM\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0093",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetime(2024,1,5,13,45,30),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-GB\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"05/01/2024 13:45:30\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0094",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetime(2024,1,5,13,45,30),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-IN\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"05-01-2024 13:45:30\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0095",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetime(2024,1,5,13,45,30),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"05.01.2024 13:45:30\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0096",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetime(2024,1,5,13,45,30),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"fr-FR\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"05/01/2024 13:45:30\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0097",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetime(2024,1,5,13,45,30),\"b\"},{1,2}}), [Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0098",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#time(13,5,9),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-US\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1:05 PM\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0099",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#time(13,5,9),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-GB\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"13:05\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0100",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#time(13,5,9),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-IN\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"13:05\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0101",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#time(13,5,9),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"13:05\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0102",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#time(13,5,9),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"fr-FR\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"13:05\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0103",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#time(13,5,9),\"b\"},{1,2}}), [Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0104",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{true,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-US\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"true\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0105",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{true,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-GB\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"true\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0106",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{true,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-IN\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"true\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0107",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{true,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"true\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0108",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{true,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"fr-FR\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"true\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0109",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{true,\"b\"},{1,2}}), [Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0110",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{-0.5,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-US\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"-0.5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0111",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{-0.5,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-GB\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"-0.5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0112",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{-0.5,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-IN\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"-0.5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0113",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{-0.5,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"-0,5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0114",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{-0.5,\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"fr-FR\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"-0,5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0115",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{-0.5,\"b\"},{1,2}}), [Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"-0,5\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0116",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetimezone(2024,1,5,13,45,30,4,0),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-US\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1/5/2024 1:45:30 PM +04:00\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0117",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetimezone(2024,1,5,13,45,30,4,0),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-GB\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"05/01/2024 13:45:30 +04:00\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0118",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetimezone(2024,1,5,13,45,30,4,0),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-IN\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"05-01-2024 13:45:30 +04:00\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0119",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetimezone(2024,1,5,13,45,30,4,0),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"05.01.2024 13:45:30 +04:00\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0120",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetimezone(2024,1,5,13,45,30,4,0),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"fr-FR\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"05/01/2024 13:45:30 +04:00\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0121",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#datetimezone(2024,1,5,13,45,30,4,0),\"b\"},{1,2}}), [Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0122",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#duration(1,2,3,4),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-US\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1.02:03:04\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0123",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#duration(1,2,3,4),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-GB\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1.02:03:04\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0124",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#duration(1,2,3,4),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"en-IN\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1.02:03:04\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0125",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#duration(1,2,3,4),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1.02:03:04\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0126",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#duration(1,2,3,4),\"b\"},{1,2}}), [PromoteAllScalars=true, Culture=\"fr-FR\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1.02:03:04\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0127",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{#duration(1,2,3,4),\"b\"},{1,2}}), [Culture=\"de-DE\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"b\"],number:1]"
+  },
+  {
+   "id": "h0128",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"a\",\"a\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"a\",text:\"a_1\"],number:1]"
+  },
+  {
+   "id": "h0129",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"a\",\"A\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"a\",text:\"A\"],number:1]"
+  },
+  {
+   "id": "h0130",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"\",\"\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"\",text:\"_1\"],number:1]"
+  },
+  {
+   "id": "h0131",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{null,null},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"Column2\"],number:1]"
+  },
+  {
+   "id": "h0132",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{null,\"Column1\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"Column1_1\"],number:1]"
+  },
+  {
+   "id": "h0133",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"Column2\",null},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column2\",text:\"Column2_1\"],number:1]"
+  },
+  {
+   "id": "h0134",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"b\",\"Column1\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"b\",text:\"Column1\"],number:1]"
+  },
+  {
+   "id": "h0135",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\" \",\"  \"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\" \",text:\"  \"],number:1]"
+  },
+  {
+   "id": "h0136",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1,\"1\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1\",text:\"1_1\"],number:1]"
+  },
+  {
+   "id": "h0137",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1,1.0},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1\",text:\"1_1\"],number:1]"
+  },
+  {
+   "id": "h0138",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"\",\"Column1\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"\",text:\"Column1\"],number:1]"
+  },
+  {
+   "id": "h0139",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"a.1\",\"a.1\"},{1,2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"a.1\",text:\"a.1_1\"],number:1]"
+  },
+  {
+   "id": "h0140",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\",\"r\"},{{\"a\",\"a\",\"a\"}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"a\",text:\"a_1\",text:\"a_2\"],number:0]"
+  },
+  {
+   "id": "h0141",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\",\"r\"},{{\"a\",\"a.1\",\"a\"}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"a\",text:\"a.1\",text:\"a_1\"],number:0]"
+  },
+  {
+   "id": "h0142",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\",\"r\"},{{\"a\",\"a\",\"a.1\"}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"a\",text:\"a_1\",text:\"a.1\"],number:0]"
+  },
+  {
+   "id": "h0143",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\",\"r\"},{{\"a.1\",\"a\",\"a\"}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"a.1\",text:\"a\",text:\"a_1\"],number:0]"
+  },
+  {
+   "id": "h0144",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\",\"r\"},{{null,\"Column3\",null}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"Column1\",text:\"Column3\",text:\"Column3_1\"],number:0]"
+  },
+  {
+   "id": "h0145",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\",\"r\"},{{\"a\",\"A\",\"a\"}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"a\",text:\"A\",text:\"a_1\"],number:0]"
+  },
+  {
+   "id": "h0146",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\",\"r\"},{{\"a\",\"a_1\",\"a\"}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"a\",text:\"a_1\",text:\"a_2\"],number:0]"
+  },
+  {
+   "id": "h0147",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234.5,#date(2024,1,5)}}), [PromoteAllScalars=false]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234.5\",text:\"Column2\"],number:0]"
+  },
+  {
+   "id": "h0151",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234.5,#date(2024,1,5)}}), [Foo=1]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234.5\",text:\"Column2\"],number:0]"
+  },
+  {
+   "id": "h0152",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234.5,#date(2024,1,5)}}), [PromoteAllScalars=true, Foo=1]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234.5\",text:\"1/5/2024\"],number:0]"
+  },
+  {
+   "id": "h0153",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234.5,#date(2024,1,5)}}), [promoteallscalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234.5\",text:\"Column2\"],number:0]"
+  },
+  {
+   "id": "h0156",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234.5,#date(2024,1,5)}}), [Culture=\"xx-XX\"]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234.5\",text:\"Column2\"],number:0]"
+  },
+  {
+   "id": "h0158",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234.5,#date(2024,1,5)}}), [Culture=\"\", PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234.5\",text:\"01/05/2024\"],number:0]"
+  },
+  {
+   "id": "h0159",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234.5,#date(2024,1,5)}}), []) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234.5\",text:\"Column2\"],number:0]"
+  },
+  {
+   "id": "h0160",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{1234.5,#date(2024,1,5)}}), null) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"1234.5\",text:\"Column2\"],number:0]"
+  },
+  {
+   "id": "h0164",
+   "expression": "let t = Table.PromoteHeaders(#table(type table [p=text, q=Int64.Type], {{\"x\",1},{\"y\",2}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.Schema(t)[TypeName], t{0}[x], t{0}[1]}",
+   "power_bi_answer": "V:list:[list:[text:\"x\",text:\"1\"],list:[text:\"Text.Type\",text:\"Int64.Type\"],text:\"y\",number:2]"
+  },
+  {
+   "id": "h0165",
+   "expression": "let t = Table.PromoteHeaders(#table(type table [p=text, q=Int64.Type], {{\"x\",1},{\"y\",2}})) in {Table.ColumnNames(t), Table.Schema(t)[TypeName]}",
+   "power_bi_answer": "V:list:[list:[text:\"x\",text:\"1\"],list:[text:\"Text.Type\",text:\"Int64.Type\"]]"
+  },
+  {
+   "id": "h0166",
+   "expression": "let t = Table.PromoteHeaders(Table.DemoteHeaders(#table(type table [Region=text, Qty=Int64.Type], {{\"N\",2}})), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.Schema(t)[TypeName], t{0}[Qty]}",
+   "power_bi_answer": "V:list:[list:[text:\"Region\",text:\"Qty\"],list:[text:\"Any.Type\",text:\"Any.Type\"],number:2]"
+  },
+  {
+   "id": "h0167",
+   "expression": "Table.Schema(Table.DemoteHeaders(#table(type table [Region=text, Qty=Int64.Type], {{\"N\",2}})))[TypeName]",
+   "power_bi_answer": "V:list:[text:\"Any.Type\",text:\"Any.Type\"]"
+  },
+  {
+   "id": "h0168",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"p\",text:\"q\"],number:0]"
+  },
+  {
+   "id": "h0169",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"p\",text:\"q\"],number:0]"
+  },
+  {
+   "id": "h0170",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"x\",\"y\"}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[text:\"x\",text:\"y\"],number:0]"
+  },
+  {
+   "id": "h0171",
+   "expression": "let t = Table.PromoteHeaders(#table({},{{}})) in {Table.ColumnNames(t), Table.RowCount(t)}",
+   "power_bi_answer": "V:list:[list:[],number:0]"
+  },
+  {
+   "id": "h0172",
+   "expression": "let t = Table.PromoteHeaders(#table({\"p\",\"q\"},{{\"x\",\"y\"},{1,error \"e\"}}), [PromoteAllScalars=true]) in {Table.ColumnNames(t), Table.RowCount(t), t{0}[x]}",
+   "power_bi_answer": "V:list:[list:[text:\"x\",text:\"y\"],number:1,number:1]"
+  },
+  {
+   "id": "h0173",
+   "expression": "Table.RowCount(Table.PromoteHeaders(#table({\"p\",\"q\"},{error \"r\"}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "ERR:Expression.Error: r"
+  },
+  {
+   "id": "i0000",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\"},{{\"a\",\"a\",\"a_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"a_1\",text:\"a_1_2\"]"
+  },
+  {
+   "id": "i0001",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\"},{{\"a_1\",\"a\",\"a\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a_1\",text:\"a\",text:\"a_2\"]"
+  },
+  {
+   "id": "i0002",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\"},{{\"a\",\"a\",\"a_1\",\"a_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"a_1\",text:\"a_1_2\",text:\"a_1_3\"]"
+  },
+  {
+   "id": "i0003",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\"},{{\"Column2\",null,null}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column2\",text:\"Column2_1\",text:\"Column3\"]"
+  },
+  {
+   "id": "i0004",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\"},{{null,\"x\",\"Column1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column1\",text:\"x\",text:\"Column1_1\"]"
+  },
+  {
+   "id": "i0005",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\"},{{\"A\",\"a\",\"A\",\"a\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"A\",text:\"a\",text:\"A_1\",text:\"a_2\"]"
+  },
+  {
+   "id": "i0006",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\"},{{\"\",\"\",\"\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"\",text:\"_1\",text:\"_2\"]"
+  },
+  {
+   "id": "i0007",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\"},{{\"a_1\",\"a_1\",\"a\",\"a\",\"a\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a_1\",text:\"a_1_1\",text:\"a\",text:\"a_2\",text:\"a_3\"]"
+  },
+  {
+   "id": "i0008",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\"},{{true,\"true\",1,\"1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"true\",text:\"true_1\",text:\"1\",text:\"1_2\"]"
+  },
+  {
+   "id": "i0009",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), [PromoteAllScalars=null]))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type Logical."
+  },
+  {
+   "id": "i0010",
+   "expression": "Table.RowCount(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), [PromoteAllScalars=null]))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type Logical."
+  },
+  {
+   "id": "i0011",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), [PromoteAllScalars=\"true\"]))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value \"true\" to type Logical."
+  },
+  {
+   "id": "i0012",
+   "expression": "Table.RowCount(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), [PromoteAllScalars=\"true\"]))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value \"true\" to type Logical."
+  },
+  {
+   "id": "i0013",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), [PromoteAllScalars=1]))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type Logical."
+  },
+  {
+   "id": "i0014",
+   "expression": "Table.RowCount(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), [PromoteAllScalars=1]))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type Logical."
+  },
+  {
+   "id": "i0015",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), [Culture=null]))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+  },
+  {
+   "id": "i0016",
+   "expression": "Table.RowCount(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), [Culture=null]))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+  },
+  {
+   "id": "i0017",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), [Culture=\"not a culture\", PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"1.5\"]"
+  },
+  {
+   "id": "i0018",
+   "expression": "Table.RowCount(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), [Culture=\"not a culture\", PromoteAllScalars=true]))",
+   "power_bi_answer": "V:number:0"
+  },
+  {
+   "id": "i0019",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), [Culture=1]))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+  },
+  {
+   "id": "i0020",
+   "expression": "Table.RowCount(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), [Culture=1]))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+  },
+  {
+   "id": "i0021",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), 1))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type Record."
+  },
+  {
+   "id": "i0022",
+   "expression": "Table.RowCount(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), 1))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value 1 to type Record."
+  },
+  {
+   "id": "i0023",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), \"x\"))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Record."
+  },
+  {
+   "id": "i0024",
+   "expression": "Table.RowCount(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), \"x\"))",
+   "power_bi_answer": "ERR:Expression.Error: We cannot convert the value \"x\" to type Record."
+  },
+  {
+   "id": "i0025",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{1.5}}), [], 1))",
+   "power_bi_answer": "ERR:Expression.Error: 3 arguments were passed to a function which expects between 1 and 2."
+  },
+  {
+   "id": "i0026",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\",\"q\"},{{1.5,#date(2024,1,5)}}), [Culture=\"xx-XX\", PromoteAllScalars=true]))",
+   "power_bi_answer": "ERR:DataFormat.Error: The specified culture is not supported."
+  },
+  {
+   "id": "i0027",
+   "expression": "try Table.ColumnNames(Table.PromoteHeaders(#table({\"p\",\"q\"},{{error \"boom\",\"b\"}}), [PromoteAllScalars=true])) otherwise \"ERR\"",
+   "power_bi_answer": "V:text:\"ERR\""
+  },
+  {
+   "id": "i0028",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\",\"q\"},{{error \"boom\",\"b\"}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "ERR:Expression.Error: boom"
+  },
+  {
+   "id": "i0029",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\",\"q\"},{{error \"boom\",\"b\"}}), [PromoteAllScalars=true])){1}",
+   "power_bi_answer": "ERR:Expression.Error: boom"
+  },
+  {
+   "id": "i0030",
+   "expression": "Table.RowCount(Table.PromoteHeaders(#table({\"p\",\"q\"},{{error \"boom\",\"b\"},{1,2}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "ERR:Expression.Error: boom"
+  },
+  {
+   "id": "i0031",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\",\"q\"},{{error \"boom\",\"b\"}}))){0}",
+   "power_bi_answer": "ERR:Expression.Error: boom"
+  },
+  {
+   "id": "i0032",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{1e15}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"1000000000000000\""
+  },
+  {
+   "id": "i0033",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{1e15}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"1000000000000000\""
+  },
+  {
+   "id": "i0034",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{1e15}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"1000000000000000\""
+  },
+  {
+   "id": "i0035",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{1e15}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"1000000000000000\""
+  },
+  {
+   "id": "i0036",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{0.00001}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"1E-05\""
+  },
+  {
+   "id": "i0037",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{0.00001}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"1E-05\""
+  },
+  {
+   "id": "i0038",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{0.00001}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"1E-05\""
+  },
+  {
+   "id": "i0039",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{0.00001}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"1E-05\""
+  },
+  {
+   "id": "i0040",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{0.0001}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"0.0001\""
+  },
+  {
+   "id": "i0041",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{0.0001}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"0,0001\""
+  },
+  {
+   "id": "i0042",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{0.0001}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"0.0001\""
+  },
+  {
+   "id": "i0043",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{0.0001}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"0.0001\""
+  },
+  {
+   "id": "i0044",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{123456.789012345}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"123456.789012345\""
+  },
+  {
+   "id": "i0045",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{123456.789012345}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"123456,789012345\""
+  },
+  {
+   "id": "i0046",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{123456.789012345}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"123456.789012345\""
+  },
+  {
+   "id": "i0047",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{123456.789012345}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"123456.789012345\""
+  },
+  {
+   "id": "i0048",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{100.0}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"100\""
+  },
+  {
+   "id": "i0049",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{100.0}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"100\""
+  },
+  {
+   "id": "i0050",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{100.0}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"100\""
+  },
+  {
+   "id": "i0051",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{100.0}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"100\""
+  },
+  {
+   "id": "i0052",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{-1e-10}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"-1E-10\""
+  },
+  {
+   "id": "i0053",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{-1e-10}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"-1E-10\""
+  },
+  {
+   "id": "i0054",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{-1e-10}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"-1E-10\""
+  },
+  {
+   "id": "i0055",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{-1e-10}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"-1E-10\""
+  },
+  {
+   "id": "i0056",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{0.1+0.2}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"0.30000000000000004\""
+  },
+  {
+   "id": "i0057",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{0.1+0.2}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"0,30000000000000004\""
+  },
+  {
+   "id": "i0058",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{0.1+0.2}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"0.30000000000000004\""
+  },
+  {
+   "id": "i0059",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{0.1+0.2}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"0.30000000000000004\""
+  },
+  {
+   "id": "i0060",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{12345678901234.5}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"12345678901234.5\""
+  },
+  {
+   "id": "i0061",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{12345678901234.5}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"12345678901234,5\""
+  },
+  {
+   "id": "i0062",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{12345678901234.5}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"12345678901234.5\""
+  },
+  {
+   "id": "i0063",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{12345678901234.5}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"12345678901234.5\""
+  },
+  {
+   "id": "i0064",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#date(5,1,5)}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"1/5/0005\""
+  },
+  {
+   "id": "i0065",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#date(5,1,5)}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"05.01.0005\""
+  },
+  {
+   "id": "i0066",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#date(5,1,5)}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"01/05/0005\""
+  },
+  {
+   "id": "i0067",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#date(5,1,5)}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"1/5/0005\""
+  },
+  {
+   "id": "i0068",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetime(2024,1,5,13,45,30.25)}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"1/5/2024 1:45:30 PM\""
+  },
+  {
+   "id": "i0069",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetime(2024,1,5,13,45,30.25)}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"05.01.2024 13:45:30\""
+  },
+  {
+   "id": "i0070",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetime(2024,1,5,13,45,30.25)}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"01/05/2024 13:45:30\""
+  },
+  {
+   "id": "i0071",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetime(2024,1,5,13,45,30.25)}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"1/5/2024 1:45:30 PM\""
+  },
+  {
+   "id": "i0072",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetime(2024,1,5,0,0,0)}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"1/5/2024 12:00:00 AM\""
+  },
+  {
+   "id": "i0073",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetime(2024,1,5,0,0,0)}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"05.01.2024 00:00:00\""
+  },
+  {
+   "id": "i0074",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetime(2024,1,5,0,0,0)}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"01/05/2024 00:00:00\""
+  },
+  {
+   "id": "i0075",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetime(2024,1,5,0,0,0)}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"1/5/2024 12:00:00 AM\""
+  },
+  {
+   "id": "i0076",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#time(0,0,0)}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"12:00 AM\""
+  },
+  {
+   "id": "i0077",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#time(0,0,0)}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"00:00\""
+  },
+  {
+   "id": "i0078",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#time(0,0,0)}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"00:00\""
+  },
+  {
+   "id": "i0079",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#time(0,0,0)}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"12:00 AM\""
+  },
+  {
+   "id": "i0080",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#time(12,0,30)}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"12:00 PM\""
+  },
+  {
+   "id": "i0081",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#time(12,0,30)}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"12:00\""
+  },
+  {
+   "id": "i0082",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#time(12,0,30)}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"12:00\""
+  },
+  {
+   "id": "i0083",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#time(12,0,30)}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"12:00 PM\""
+  },
+  {
+   "id": "i0084",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#duration(-1,-2,0,0)}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"-1.02:00:00\""
+  },
+  {
+   "id": "i0085",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#duration(-1,-2,0,0)}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"-1.02:00:00\""
+  },
+  {
+   "id": "i0086",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#duration(-1,-2,0,0)}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"-1.02:00:00\""
+  },
+  {
+   "id": "i0087",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#duration(-1,-2,0,0)}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"-1.02:00:00\""
+  },
+  {
+   "id": "i0088",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#duration(0,0,0,1.5)}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"00:00:01.5000000\""
+  },
+  {
+   "id": "i0089",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#duration(0,0,0,1.5)}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"00:00:01.5000000\""
+  },
+  {
+   "id": "i0090",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#duration(0,0,0,1.5)}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"00:00:01.5000000\""
+  },
+  {
+   "id": "i0091",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#duration(0,0,0,1.5)}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"00:00:01.5000000\""
+  },
+  {
+   "id": "i0092",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#duration(0,0,0,0)}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"00:00:00\""
+  },
+  {
+   "id": "i0093",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#duration(0,0,0,0)}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"00:00:00\""
+  },
+  {
+   "id": "i0094",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#duration(0,0,0,0)}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"00:00:00\""
+  },
+  {
+   "id": "i0095",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#duration(0,0,0,0)}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"00:00:00\""
+  },
+  {
+   "id": "i0096",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetimezone(2024,1,5,13,45,30,-3,-30)}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"1/5/2024 1:45:30 PM -03:30\""
+  },
+  {
+   "id": "i0097",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetimezone(2024,1,5,13,45,30,-3,-30)}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"05.01.2024 13:45:30 -03:30\""
+  },
+  {
+   "id": "i0098",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetimezone(2024,1,5,13,45,30,-3,-30)}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"01/05/2024 13:45:30 -03:30\""
+  },
+  {
+   "id": "i0099",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetimezone(2024,1,5,13,45,30,-3,-30)}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"1/5/2024 1:45:30 PM -03:30\""
+  },
+  {
+   "id": "i0100",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetimezone(2024,1,5,0,0,0,0,0)}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"1/5/2024 12:00:00 AM +00:00\""
+  },
+  {
+   "id": "i0101",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetimezone(2024,1,5,0,0,0,0,0)}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"05.01.2024 00:00:00 +00:00\""
+  },
+  {
+   "id": "i0102",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetimezone(2024,1,5,0,0,0,0,0)}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"01/05/2024 00:00:00 +00:00\""
+  },
+  {
+   "id": "i0103",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{#datetimezone(2024,1,5,0,0,0,0,0)}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"1/5/2024 12:00:00 AM +00:00\""
+  },
+  {
+   "id": "i0104",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{\"  a  \"}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"  a  \""
+  },
+  {
+   "id": "i0105",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{\"  a  \"}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"  a  \""
+  },
+  {
+   "id": "i0106",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{\"  a  \"}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"  a  \""
+  },
+  {
+   "id": "i0107",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{\"  a  \"}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"  a  \""
+  },
+  {
+   "id": "i0108",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{Text.Repeat(\"x\",300)}}), [PromoteAllScalars=true, Culture=\"en-US\"])){0}",
+   "power_bi_answer": "V:text:\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+  },
+  {
+   "id": "i0109",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{Text.Repeat(\"x\",300)}}), [PromoteAllScalars=true, Culture=\"de-DE\"])){0}",
+   "power_bi_answer": "V:text:\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+  },
+  {
+   "id": "i0110",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{Text.Repeat(\"x\",300)}}), [PromoteAllScalars=true, Culture=\"\"])){0}",
+   "power_bi_answer": "V:text:\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+  },
+  {
+   "id": "i0111",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"p\"},{{Text.Repeat(\"x\",300)}}), [PromoteAllScalars=true])){0}",
+   "power_bi_answer": "V:text:\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\""
+  },
+  {
+   "id": "j00",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\"},{{\"a_1\",\"Column2\",\"A\",\"a\",\"b\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a_1\",text:\"Column2\",text:\"A\",text:\"a\",text:\"b\"]"
+  },
+  {
+   "id": "j01",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"},{{\"b\",\"Column1\",\"_1\",\"a\",\"\",\"a_2\",\"a\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"b\",text:\"Column1\",text:\"_1\",text:\"a\",text:\"\",text:\"a_2\",text:\"a_1\"]"
+  },
+  {
+   "id": "j02",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\"},{{\"Column2\",\"Column2\",\"b\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column2\",text:\"Column2_1\",text:\"b\"]"
+  },
+  {
+   "id": "j03",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\"},{{\"b\",\"\",\"Column2\",\"a\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"b\",text:\"\",text:\"Column2\",text:\"a\"]"
+  },
+  {
+   "id": "j04",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"},{{\"b\",\"a_2\",\"A\",\"A\",\"_1\",\"a\",\"_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"b\",text:\"a_2\",text:\"A\",text:\"A_1\",text:\"_1\",text:\"a\",text:\"_1_2\"]"
+  },
+  {
+   "id": "j05",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"},{{\"Column2\",\"a\",\"a_2\",\"a\",\"\",\"a_1\",\"b_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column2\",text:\"a\",text:\"a_2\",text:\"a_1\",text:\"\",text:\"a_1_2\",text:\"b_1\"]"
+  },
+  {
+   "id": "j06",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\"},{{\"a_1\",\"\",\"b\",\"_1\",\"b_1\",\"\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a_1\",text:\"\",text:\"b\",text:\"_1\",text:\"b_1\",text:\"_2\"]"
+  },
+  {
+   "id": "j07",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\"},{{\"b\",\"_1\",\"_1\",\"A\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"b\",text:\"_1\",text:\"_1_1\",text:\"A\"]"
+  },
+  {
+   "id": "j08",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\"},{{\"Column1\",\"b\",\"\",null}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column1\",text:\"b\",text:\"\",text:\"Column4\"]"
+  },
+  {
+   "id": "j09",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\"},{{\"_1\",\"a\",\"_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"_1\",text:\"a\",text:\"_1_1\"]"
+  },
+  {
+   "id": "j10",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\"},{{\"Column3\",\"A\",\"\",\"Column2\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column3\",text:\"A\",text:\"\",text:\"Column2\"]"
+  },
+  {
+   "id": "j11",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\"},{{\"Column3\",\"_1\",\"Column3\",\"Column1\",\"b_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column3\",text:\"_1\",text:\"Column3_1\",text:\"Column1\",text:\"b_1\"]"
+  },
+  {
+   "id": "j12",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\"},{{\"a_1\",null,\"a_2\",\"b\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a_1\",text:\"Column2\",text:\"a_2\",text:\"b\"]"
+  },
+  {
+   "id": "j13",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"},{{\"b_1\",\"\",\"Column3\",\"Column1\",null,\"Column3\",\"b_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"b_1\",text:\"\",text:\"Column3\",text:\"Column1\",text:\"Column5\",text:\"Column3_1\",text:\"b_1_2\"]"
+  },
+  {
+   "id": "j14",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"},{{\"b\",\"b\",\"\",\"Column2\",\"a_1\",\"Column1\",\"a_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"b\",text:\"b_1\",text:\"\",text:\"Column2\",text:\"a_1\",text:\"Column1\",text:\"a_1_2\"]"
+  },
+  {
+   "id": "j15",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\"},{{\"Column2\",\"a\",\"A\",\"b\",\"\",\"_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column2\",text:\"a\",text:\"A\",text:\"b\",text:\"\",text:\"_1\"]"
+  },
+  {
+   "id": "j16",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\"},{{\"Column1\",null,\"Column1\",\"_1\",\"Column3\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column1\",text:\"Column2\",text:\"Column1_1\",text:\"_1\",text:\"Column3\"]"
+  },
+  {
+   "id": "j17",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"},{{\"Column3\",\"b\",\"b\",\"b_1\",\"Column3\",null,\"A\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column3\",text:\"b\",text:\"b_1\",text:\"b_1_2\",text:\"Column3_3\",text:\"Column6\",text:\"A\"]"
+  },
+  {
+   "id": "j18",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\"},{{\"a\",null,null}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"Column2\",text:\"Column3\"]"
+  },
+  {
+   "id": "j19",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\"},{{\"A\",\"_1\",\"A\",\"Column3\",\"b_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"A\",text:\"_1\",text:\"A_1\",text:\"Column3\",text:\"b_1\"]"
+  },
+  {
+   "id": "j20",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\"},{{\"A\",\"Column1\",\"a\",\"Column3\",\"Column1\",\"a_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"A\",text:\"Column1\",text:\"a\",text:\"Column3\",text:\"Column1_1\",text:\"a_1\"]"
+  },
+  {
+   "id": "j21",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"},{{\"b\",\"Column3\",\"a\",\"a_2\",\"b_1\",\"a_1\",null}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"b\",text:\"Column3\",text:\"a\",text:\"a_2\",text:\"b_1\",text:\"a_1\",text:\"Column7\"]"
+  },
+  {
+   "id": "j22",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\"},{{\"Column2\",\"Column2\",\"Column3\",\"b\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column2\",text:\"Column2_1\",text:\"Column3\",text:\"b\"]"
+  },
+  {
+   "id": "j23",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\"},{{\"Column3\",\"Column2\",\"\",\"b_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column3\",text:\"Column2\",text:\"\",text:\"b_1\"]"
+  },
+  {
+   "id": "j24",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\"},{{\"Column2\",\"\",\"b_1\",null}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column2\",text:\"\",text:\"b_1\",text:\"Column4\"]"
+  },
+  {
+   "id": "j25",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\"},{{\"Column1\",\"A\",\"Column2\",\"a_2\",\"a_1\",\"b\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column1\",text:\"A\",text:\"Column2\",text:\"a_2\",text:\"a_1\",text:\"b\"]"
+  },
+  {
+   "id": "j26",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\"},{{\"a_1\",\"a_2\",\"A\",\"a_2\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a_1\",text:\"a_2\",text:\"A\",text:\"a_2_1\"]"
+  },
+  {
+   "id": "j27",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\"},{{\"Column3\",\"_1\",\"a_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column3\",text:\"_1\",text:\"a_1\"]"
+  },
+  {
+   "id": "j28",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\"},{{\"b_1\",\"a\",\"a_1\",\"Column2\",\"\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"b_1\",text:\"a\",text:\"a_1\",text:\"Column2\",text:\"\"]"
+  },
+  {
+   "id": "j29",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\"},{{\"_1\",\"_1\",\"Column1\",\"a_1\",null}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"_1\",text:\"_1_1\",text:\"Column1\",text:\"a_1\",text:\"Column5\"]"
+  },
+  {
+   "id": "j30",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"},{{\"_1\",\"A\",\"A\",null,\"a\",\"Column3\",\"A\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"_1\",text:\"A\",text:\"A_1\",text:\"Column4\",text:\"a\",text:\"Column3\",text:\"A_2\"]"
+  },
+  {
+   "id": "j31",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"},{{\"Column2\",\"Column2\",\"Column2\",\"Column2\",\"b\",\"Column3\",\"A\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column2\",text:\"Column2_1\",text:\"Column2_2\",text:\"Column2_3\",text:\"b\",text:\"Column3\",text:\"A\"]"
+  },
+  {
+   "id": "j32",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\"},{{\"a\",\"a_2\",\"b\",\"a_2\",\"Column3\",\"a_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"a_2\",text:\"b\",text:\"a_2_1\",text:\"Column3\",text:\"a_1\"]"
+  },
+  {
+   "id": "j33",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\"},{{\"Column1\",\"_1\",\"a\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column1\",text:\"_1\",text:\"a\"]"
+  },
+  {
+   "id": "j34",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\"},{{\"a\",\"_1\",\"a_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"_1\",text:\"a_1\"]"
+  },
+  {
+   "id": "j35",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"},{{\"b\",\"Column1\",\"_1\",\"a\",\"b\",\"a_2\",\"_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"b\",text:\"Column1\",text:\"_1\",text:\"a\",text:\"b_1\",text:\"a_2\",text:\"_1_2\"]"
+  },
+  {
+   "id": "j36",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\"},{{\"a_1\",\"A\",\"b_1\",\"Column1\",\"_1\",\"Column1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a_1\",text:\"A\",text:\"b_1\",text:\"Column1\",text:\"_1\",text:\"Column1_1\"]"
+  },
+  {
+   "id": "j37",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\"},{{\"b\",\"b\",\"Column3\",\"Column3\",\"Column3\",\"Column3\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"b\",text:\"b_1\",text:\"Column3\",text:\"Column3_2\",text:\"Column3_3\",text:\"Column3_4\"]"
+  },
+  {
+   "id": "j38",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\"},{{\"b\",\"a_1\",\"b\",null,\"Column1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"b\",text:\"a_1\",text:\"b_1\",text:\"Column4\",text:\"Column1\"]"
+  },
+  {
+   "id": "j39",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\"},{{\"Column3\",null,\"a_1\",\"\",\"a\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column3\",text:\"Column2\",text:\"a_1\",text:\"\",text:\"a\"]"
+  },
+  {
+   "id": "j40",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\"},{{\"\",\"Column1\",\"a_1\",null}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"\",text:\"Column1\",text:\"a_1\",text:\"Column4\"]"
+  },
+  {
+   "id": "j41",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"},{{\"a\",\"\",\"b_1\",\"A\",\"b\",null,\"b_1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"\",text:\"b_1\",text:\"A\",text:\"b\",text:\"Column6\",text:\"b_1_1\"]"
+  },
+  {
+   "id": "j42",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"},{{\"Column1\",\"a_1\",\"Column1\",\"a_2\",\"\",\"\",\"\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column1\",text:\"a_1\",text:\"Column1_1\",text:\"a_2\",text:\"\",text:\"_2\",text:\"_3\"]"
+  },
+  {
+   "id": "j43",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\"},{{\"A\",\"a_2\",\"_1\",\"a_2\",\"a_2\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"A\",text:\"a_2\",text:\"_1\",text:\"a_2_1\",text:\"a_2_2\"]"
+  },
+  {
+   "id": "j44",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\",\"c5\"},{{null,\"a_2\",\"a_2\",\"\",\"Column3\",\"Column1\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column1\",text:\"a_2\",text:\"a_2_1\",text:\"\",text:\"Column3\",text:\"Column1_2\"]"
+  },
+  {
+   "id": "j45",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\"},{{\"a\",\"b_1\",\"Column3\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a\",text:\"b_1\",text:\"Column3\"]"
+  },
+  {
+   "id": "j46",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\"},{{\"a_2\",null,\"_1\",\"Column1\",\"Column3\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"a_2\",text:\"Column2\",text:\"_1\",text:\"Column1\",text:\"Column3\"]"
+  },
+  {
+   "id": "j47",
+   "expression": "Table.ColumnNames(Table.PromoteHeaders(#table({\"c0\",\"c1\",\"c2\",\"c3\",\"c4\"},{{\"Column1\",\"b\",\"a_2\",\"b\",\"a_2\"}}), [PromoteAllScalars=true]))",
+   "power_bi_answer": "V:list:[text:\"Column1\",text:\"b\",text:\"a_2\",text:\"b_1\",text:\"a_2_2\"]"
+  }
+ ]
+}
