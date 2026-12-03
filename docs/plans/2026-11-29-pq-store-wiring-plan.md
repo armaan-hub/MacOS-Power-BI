@@ -621,3 +621,11 @@ Get Data > Blank Query creates an `m_query` table from a pasted script. Review u
 Gate: 66,166 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Follow-ups: the query runs three times on Done and the preview runs on the screen thread; the editor opens with an error before typing; refusal messages show Python type names; editing the script of a created query is not built (S2b).
+
+## 13.48 S2c merged (review PASS, gate PASS) (2026-12-03)
+
+Blank Query evaluates once for paste and Done, shows no error before typing, and gives plain refusal messages.
+
+Gate: 66,171 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Next: CSV1. By rule it refuses any file with a double quote or a byte-order mark and dates not written yyyy-mm-dd; the real-file share refused is unknown (no sample). Found: `Csv.Document` is not charged to the budget (fixed in CSV1); text conversion assumes en-US everywhere (Power BI behaviour under other locales not checked).
