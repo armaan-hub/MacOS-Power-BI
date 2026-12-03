@@ -3318,3 +3318,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-03: A pasted script can now be edited in the Advanced Editor, with the line and column shown for mistakes. Pressing Done without changes no longer risks your step names. All 575 measures still equal Power BI.
 
 2026-12-03: A query that would run away (too long or too much memory) is now stopped with a message, and the project still opens. All 575 measures still equal Power BI.
+
+2026-12-03: Get Data now has Blank Query: paste an Enter Data or typed-table query from Power BI and it becomes a table. Queries that read files do not work yet. All 575 measures still equal Power BI.

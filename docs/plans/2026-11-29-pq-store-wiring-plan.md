@@ -613,3 +613,11 @@ M evaluation has a budget (steps 60M + 200 per input row; items 12M + 20 per inp
 Gate: 66,156 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Known limits: a per-row `Table.SelectRows` over 2,000 rows is refused (38 s without the budget); a record-heavy runaway may reach about 2 to 3 GB (estimate, not run); one long library call is not interrupted and the app is blocked while it runs; a time-limit refusal depends on the machine; custom column about 7% slower. Lesson: a review probe reached 23 GB on the shared Mac; every size probe now uses small patched limits.
+
+## 13.47 S2a merged (review PASS, gate PASS) (2026-12-03)
+
+Get Data > Blank Query creates an `m_query` table from a pasted script. Review used the exact Enter Data shape and every common type in the real app.
+
+Gate: 66,166 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Follow-ups: the query runs three times on Done and the preview runs on the screen thread; the editor opens with an error before typing; refusal messages show Python type names; editing the script of a created query is not built (S2b).
