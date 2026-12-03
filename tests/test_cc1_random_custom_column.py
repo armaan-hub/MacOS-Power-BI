@@ -266,3 +266,61 @@ class RandomStepPresentTests(Cc1Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DrawCheckOnlyWhenNeededTests(Cc1Base):
+    """The draw check runs only when the counter moved; the normal (nothing random) case runs no extra application."""
+
+    def no_draw_check(self):
+        return patch.object(
+            TransformDataDialog, "_steps_draw_random",
+            side_effect=AssertionError("the draw check ran for a step that draws nothing"),
+        )
+
+    def test_stable_add_runs_no_extra_draw_check(self) -> None:
+        dialog = self.dialog()
+        with self.no_draw_check():
+            returned, seen = self.launch(dialog, "Size", STABLE_FORMULA)
+        self.assertTrue(returned, seen)
+        dialog.deleteLater()
+
+    def test_stable_formula_bar_edit_runs_no_extra_draw_check(self) -> None:
+        dialog = self.dialog([
+            {"op": "add_custom_column", "name": "Label", "expression": "[Product]", "output_type": "text"},
+        ])
+        dialog._select_step_row(0)
+        dialog._refresh_formula_bar()
+        dialog.formula_bar.setText(dialog.formula_bar.text().replace("[Product]", "Text.Upper([Product])"))
+        with self.no_draw_check():
+            dialog._apply_formula_bar()
+        self.assertEqual(dialog._steps[0]["expression"], "Text.Upper([Product])")
+        dialog.deleteLater()
+
+    def test_stable_update_button_runs_no_extra_draw_check(self) -> None:
+        dialog = self.dialog([
+            {"op": "add_custom_column", "name": "Label", "expression": "[Product]", "output_type": "text"},
+        ])
+        dialog._select_step_row(0)
+        dialog.custom_expression_edit.setPlainText("Text.Upper([Product])")
+        with self.no_draw_check():
+            dialog.update_button.click()
+        self.assertEqual(dialog._steps[0]["expression"], "Text.Upper([Product])")
+        dialog.deleteLater()
+
+
+class SparseHelperFormulaBarTests(Cc1Base):
+    """A formula-bar edit after a removed sparse helper must check the edited step at its new index."""
+
+    def test_random_formula_bar_edit_after_sparse_helper_is_refused(self) -> None:
+        steps = [
+            {"op": "m_sparse_boundary_helper", "name": "FilterNullAndWhitespace"},
+            {"op": "remove_sparse_top_rows"},
+        ]
+        dialog = self.dialog(steps)
+        before = deepcopy(dialog._steps)
+        dialog._select_step_row(1)
+        dialog.formula_bar.setText('Table.AddColumn(Source, "R", each Text.From(Number.Random()), type text)')
+        dialog._apply_formula_bar()
+        self.assertEqual(dialog._steps, before, "a random formula after a removed sparse helper was stored")
+        self.assertEqual(dialog.error_label.text(), VOLATILE_REFUSAL)
+        dialog.deleteLater()

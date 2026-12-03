@@ -8332,13 +8332,16 @@ class TransformDataDialog(QDialog):
             next_steps[editing_index] = step
         try:
             validated = validate_steps(next_steps)
+            volatile_before = volatile_call_count()
             apply_transformations(
                 self._source_candidate,
                 validated,
                 parameters=self._parameter_values(),
                 initial_types=self._active_source_types(),
             )
-            if self._steps_draw_random(validated, position, position + 1):  # CC1: this step itself draws
+            if volatile_call_count() != volatile_before and self._steps_draw_random(
+                validated, position, position + 1
+            ):  # CC1: this step itself draws (the check runs only when the counter moved)
                 return VOLATILE_SCRIPT_REFUSAL
         except (TransformationError, ValueError) as exc:
             return str(exc)
@@ -12172,13 +12175,16 @@ class TransformDataDialog(QDialog):
         try:
             next_steps[index] = self._create_step()
             next_steps = validate_steps(next_steps)
+            volatile_before = volatile_call_count()
             transformed = apply_transformations(
                 self._source_candidate, next_steps,
                 parameters=self._parameter_values(),
                 initial_types=self._active_source_types(),
             )
-            if next_steps[index].get("op") == "add_custom_column" and self._steps_draw_random(
-                next_steps, index, index + 1
+            if (
+                next_steps[index].get("op") == "add_custom_column"
+                and volatile_call_count() != volatile_before
+                and self._steps_draw_random(next_steps, index, index + 1)
             ):  # CC1: the Update button must not store a random draw
                 raise TransformationError(VOLATILE_SCRIPT_REFUSAL)
         except TransformationError as exc:
@@ -13172,10 +13178,16 @@ class TransformDataDialog(QDialog):
                 *({} for _ in edited_steps[1:]),
                 *deepcopy(self._step_metadata[index + 1:]),
             ]
+            # CC1: the edited steps' span in the list that is applied (a removed sparse helper shifts it)
+            draw_span = (index, index + len(edited_steps))
             if not any(
                 step["op"] in {"remove_sparse_top_rows", "remove_sparse_bottom_rows"}
                 for step in next_steps
             ):
+                draw_span = tuple(
+                    sum(step["op"] != "m_sparse_boundary_helper" for step in next_steps[:bound])
+                    for bound in draw_span
+                )
                 retained = [
                     (step, metadata)
                     for step, metadata in zip(next_steps, next_metadata)
@@ -13187,13 +13199,14 @@ class TransformDataDialog(QDialog):
             next_metadata = validate_applied_step_metadata(
                 next_metadata, len(next_steps)
             )
+            volatile_before = volatile_call_count()
             transformed = apply_transformations(
                 self._source_candidate, next_steps,
                 parameters=self._parameter_values(),
                 initial_types=self._active_source_types(),
             )
-            if self._steps_draw_random(next_steps, index, index + len(edited_steps)):  # CC1: the edited steps draw
-                raise TransformationError(VOLATILE_SCRIPT_REFUSAL)
+            if volatile_call_count() != volatile_before and self._steps_draw_random(next_steps, *draw_span):
+                raise TransformationError(VOLATILE_SCRIPT_REFUSAL)  # CC1: an edited step draws
         except (PowerQueryMScriptError, TransformationError, ValueError) as exc:
             self._show_error(str(exc))
             return
