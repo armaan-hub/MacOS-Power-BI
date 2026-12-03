@@ -15730,12 +15730,6 @@ class StudioController(QObject):
                     if parents & dependency_ids:
                         dependency_ids.add(source_id)
                         added = True
-            # The other parents of these dependents must come from this session (S2b-2), not the saved outputs.
-            for dependent_id in sorted(dependency_ids):
-                dependent = sources_by_id.get(dependent_id, {})
-                if dependent.get("kind") == "query":
-                    for parent_id in dependent.get("query_definition", {}).get("source_ids", []):
-                        include_dependencies(str(parent_id))
         else:
             for dependency_id in target.get("query_definition", {}).get("source_ids", []):
                 include_dependencies(str(dependency_id))
@@ -15750,6 +15744,29 @@ class StudioController(QObject):
             dict[str, str],
             dict[str, str],
         ]] = {}
+        if is_root_target:
+            # Other parents of these dependents are not re-read: use what this session holds, built the way the commit builds it.
+            others = {
+                str(parent_id)
+                for dependent_id in dependency_ids
+                for parent_id in sources_by_id[dependent_id].get("query_definition", {}).get("source_ids", [])
+                if str(parent_id) not in dependency_ids
+            }
+            saved = {str(item.get("id", "")): item for item in self._project.get("data_sources", [])}
+            for parent_id in others:
+                state = session_queries.get(parent_id, {})
+                raw_item = state.get("source_candidate")
+                if state.get("is_unavailable") or not isinstance(raw_item, ImportCandidate):
+                    continue
+                if parent_id in saved:
+                    item_steps = validate_steps(saved[parent_id].get("transform_steps", []))
+                else:
+                    item_steps = validate_steps(state.get("steps", []))
+                item_types = dict(state.get("source_column_types", {})) or source_types_of_candidate(raw_item)
+                item_out = apply_transformations(raw_item, item_steps, parameters=parameters, initial_types=item_types)
+                item_map = column_types_after_steps(raw_item.headers, item_steps, output_headers=item_out.headers, initial_types=item_types)
+                refreshed_outputs[parent_id] = self._apply_calculated_columns(parent_id, item_out, project=self._project, column_types=item_map)[0]
+                refreshed_types[parent_id] = item_map
         for source in self._source_dependency_order(sources):
             source_id = str(source.get("id", ""))
             if source_id not in dependency_ids:

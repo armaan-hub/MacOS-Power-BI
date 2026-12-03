@@ -691,6 +691,80 @@ class S2b2ScriptEditorTests(unittest.TestCase):
         self.assertTrue(ok, controller.statusMessage)
         self.assertEqual(self.rows(controller, both_id), [{"A": 2}, {"A": 20}])
 
+    # 21. Other parents of an append are not re-read: Beta keeps the rows the session holds.
+    def append_with_beta(self, beta_kind: str) -> tuple[StudioController, str, str, str, list]:
+        controller = self.controller(f"{beta_kind}.ini")
+        alpha_id = self.base_query(controller, "Alpha", "1, 2")
+        if beta_kind == "random":
+            self.assertTrue(controller.create_query_from_script("Beta", RANDOM_SCRIPT), controller.statusMessage)
+            beta_id = self.source_id(controller, "Beta")
+        elif beta_kind == "reference":
+            self.assertTrue(controller.create_query_from_script("Rand", RANDOM_SCRIPT), controller.statusMessage)
+            rand_id = self.source_id(controller, "Rand")
+            self.assertTrue(controller._create_saved_query(
+                "Beta", [rand_id], controller._loaded_candidates[rand_id],
+                {"operation": "reference", "source_ids": [rand_id]}, {"A": "decimal_number"},
+            ), controller.statusMessage)
+            beta_id = self.source_id(controller, "Beta")
+        else:  # "csv" or "missing": a one-column CSV file query
+            path = self.root / f"{beta_kind}.csv"
+            path.write_bytes(b"A\n10\n")
+            script = ('let S = Csv.Document(File.Contents("%s"),[Delimiter=",", Columns=1]), '
+                      'P = Table.PromoteHeaders(S,[PromoteAllScalars=true]), '
+                      'C = Table.TransformColumnTypes(P,{{"A", type number}}) in C') % path
+            self.assertTrue(controller.create_query_from_script("Beta", script, files={str(path): str(path)}),
+                            controller.statusMessage)
+            beta_id = self.source_id(controller, "Beta")
+        combined = append_candidates([controller._loaded_candidates[alpha_id], controller._loaded_candidates[beta_id]])
+        self.assertTrue(controller._create_saved_query(
+            "Both", [alpha_id, beta_id], combined,
+            {"operation": "append", "source_ids": [alpha_id, beta_id]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        both_id = self.source_id(controller, "Both")
+        if beta_kind == "missing":
+            (self.root / "missing.csv").unlink()
+        return controller, alpha_id, beta_id, both_id, self.rows(controller, beta_id)
+
+    def test_append_other_parent_random_keeps_its_rows_after_an_edit_on_the_other_parent(self) -> None:
+        controller, alpha_id, beta_id, both_id, beta_before = self.append_with_beta("random")
+        ok, _seen = self.run_session(controller, alpha_id, script=numbers_script("5, 6"))
+        self.assertTrue(ok, controller.statusMessage)
+        self.assertEqual(self.rows(controller, beta_id), beta_before)
+        self.assertEqual(self.rows(controller, both_id), [{"A": 5}, {"A": 6}] + beta_before)
+
+    def test_append_other_parent_reference_applies_after_an_edit_on_the_other_parent(self) -> None:
+        controller, alpha_id, beta_id, both_id, beta_before = self.append_with_beta("reference")
+        ok, _seen = self.run_session(controller, alpha_id, script=numbers_script("5, 6"))
+        self.assertTrue(ok, controller.statusMessage)
+        self.assertEqual(self.rows(controller, beta_id), beta_before)
+        self.assertEqual(self.rows(controller, both_id), [{"A": 5}, {"A": 6}] + beta_before)
+
+    def test_append_other_parent_csv_changed_on_disk_is_not_re_read_by_an_edit(self) -> None:
+        controller, alpha_id, beta_id, both_id, beta_before = self.append_with_beta("csv")
+        (self.root / "csv.csv").write_bytes(b"A\n99\n")
+        ok, _seen = self.run_session(controller, alpha_id, script=numbers_script("5, 6"))
+        self.assertTrue(ok, controller.statusMessage)
+        self.assertEqual(self.rows(controller, beta_id), beta_before)
+        self.assertEqual(self.rows(controller, both_id), [{"A": 5}, {"A": 6}] + beta_before)
+
+    def test_append_other_parent_with_missing_file_lets_the_edit_apply(self) -> None:
+        controller, alpha_id, beta_id, both_id, beta_before = self.append_with_beta("missing")
+        ok, seen = self.run_session(controller, alpha_id, script=numbers_script("5, 6"))
+        self.assertTrue(ok, controller.statusMessage)
+        self.assertEqual(seen["done_message"], "✓ The query returns a table.")  # Done was not refused
+        self.assertEqual(self.rows(controller, alpha_id), [{"A": 5}, {"A": 6}])
+        self.assertEqual(self.rows(controller, beta_id), beta_before)
+        self.assertEqual(self.rows(controller, both_id), [{"A": 5}, {"A": 6}] + beta_before)
+
+    def test_refresh_preview_of_the_edited_parent_without_an_edit_leaves_the_other_parent(self) -> None:
+        controller, alpha_id, beta_id, both_id, beta_before = self.append_with_beta("random")
+        ok, _seen = self.run_session(
+            controller, alpha_id, entry="none",
+            before_editor=lambda d: self.refresh_query(d, alpha_id),
+        )
+        self.assertTrue(ok, controller.statusMessage)
+        self.assertEqual(self.rows(controller, beta_id), beta_before)
+
 
 if __name__ == "__main__":
     unittest.main()
