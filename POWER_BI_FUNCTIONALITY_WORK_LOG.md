@@ -3328,3 +3328,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-03: You can now open a pasted query in the Advanced Editor and change its script, including which CSV file it reads. Done refuses changes that would remove, rename or retype a column; adding a column is allowed.
 
 2026-12-03: Fixed: changing a query parameter could make Apply fail and lose your Power Query changes when other queries depend on that query. Some rarer combinations still refuse.
+
+2026-12-03: More pasted steps now run in the Advanced Editor when the query has no applied steps yet. Fixed wrong results that could appear when such a step followed a filter on an exact number, date or true/false value; the app now asks you to delete the applied steps first.

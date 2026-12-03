@@ -661,3 +661,13 @@ Changing a parameter under a query with reference, append or merge dependents ap
 Gate: 66,257 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Still refused with session loss, as before (reviewer report): change a parameter, change it back, then add a step on the parent; only the dependent reads the parameter and a step is added on the parent; a parameter read inside a custom function.
+
+## 13.53 FB1 merged (review PASS, gate PASS) (2026-12-03)
+
+Live bug fixed: a script step added after a number, logical or date equals filter ran the app's generated M, which compares with text, and returned the wrong rows (reproduced 3 rows to 0). A script step is now allowed only when the query has no applied steps. For such queries the editor now also hands refused forms of known functions to the engine.
+
+Gate: 66,280 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Coder count, not re-run by the Planner: 53 of 56 typical steps accepted in the Advanced Editor on a query with no steps (was 35).
+
+Follow-ups: volatile functions inside a fallback script are accepted then fail at commit (FB3); the engine's own reason is hidden when it refuses; the generated M for equals/not-equals is wrong on its own and ordinary steps differ from the engine on several conversions (FB2); test_kpi_visual_lifecycle failed twice in parallel runs outside the gate.
