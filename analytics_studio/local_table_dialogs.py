@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import dataclasses
 from copy import copy, deepcopy
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -122,7 +123,11 @@ from analytics_studio.query_engine import (
     append_candidates,
     merge_candidates,
 )
+from analytics_studio.m_script_view import (
+    PREVIEW_LIMIT, binding_expression, preview_step, shows_steps, step_names,
+)
 from analytics_studio.transformations import (
+    script_step_input,
     FILTER_OPERATORS_WITHOUT_VALUE,
     MAX_CONDITIONAL_CLAUSES,
     MAX_FILTER_CLAUSES,
@@ -4366,13 +4371,19 @@ class ManageQueryFunctionsDialog(QDialog):
         super().accept()
 
 
+_BINDING_LOCK_PROPERTY = "bindingLockSavedEnabled"
+BINDING_LOCK_TEXT = (
+    "This row is one binding of a script step. Select the script step or another step first."
+)
+
+
 class TransformDataDialog(QDialog):
     """Build and preview an ordered, replayable local transformation sequence."""
 
     _STEP_OPERATIONS_WITHOUT_SETTINGS = frozenset({
         "promote_headers", "demote_headers", "transpose_table", "remove_blank_rows",
         "remove_rows_with_errors", "keep_rows_with_errors", "remove_sparse_top_rows",
-        "remove_sparse_bottom_rows", "m_sparse_boundary_helper", "count_rows",
+        "remove_sparse_bottom_rows", "m_sparse_boundary_helper", "count_rows", "m_script",
     })
 
     def __init__(
@@ -4988,6 +4999,8 @@ class TransformDataDialog(QDialog):
         self.applied_steps_heading.setObjectName("powerQueryAppliedStepsHeading")
         step_column.addWidget(self.applied_steps_heading)
         self._step_rows: list[int | None] = []
+        self._row_binding: dict[int, tuple[int, str]] = {}
+        self._query_editing_enabled = True
         self.step_list = QListWidget()
         self.step_list.setObjectName("powerQueryAppliedStepsList")
         self.step_list.setMinimumWidth(max(100, round(180 * workspace_scale)))
@@ -5730,7 +5743,7 @@ class TransformDataDialog(QDialog):
         )
         self.add_button.clicked.connect(self._add_or_start_new_step)
         self.update_button.clicked.connect(self._update_selected_step)
-        self.remove_button.clicked.connect(self._remove_step)
+        self.remove_button.clicked.connect(self._remove_step_from_user)
         self.up_button.clicked.connect(lambda: self._move_step(-1))
         self.down_button.clicked.connect(lambda: self._move_step(1))
         self.step_list.currentRowChanged.connect(self._on_step_row_changed)
@@ -7230,6 +7243,9 @@ class TransformDataDialog(QDialog):
         The position is held in ``_insert_at`` until the command finishes (``_finish_insert``).
         """
         self._insert_at = None
+        if self._selected_binding() is not None:
+            self._show_error(BINDING_LOCK_TEXT)
+            return False
         row = self._selected_step_index()
         later = len(self._steps) - 1 - row
         if row < 0 or later <= 0:
@@ -8317,6 +8333,8 @@ class TransformDataDialog(QDialog):
         self._configure_editor()
 
     def _on_operation_combo_activated(self, index: int) -> None:
+        if self._current_binding() is not None:
+            return
         if self.operation_combo.itemData(index) != "add_custom_column":
             return
         self._clear_step_selection()
@@ -9221,12 +9239,38 @@ class TransformDataDialog(QDialog):
         self.query_refresh_included_checkbox.setVisible(is_saved_query)
         self.query_refresh_included_checkbox.setEnabled(is_saved_query)
 
+    def _sync_editor_lock(self) -> None:
+        """The editor follows the query state. On a script binding row its fields are locked; New step stays on.
+
+        The add button sits inside the editor panel (under the step settings panel), so the panel stays enabled, the
+        add button and its ancestors stay enabled, and every other widget in the panel is locked. Each locked widget's
+        own flag is kept in a property and restored when the row is no longer a binding.
+        """
+        self.editor_panel.setEnabled(self._query_editing_enabled)
+        keep: set[QWidget] = {self.add_button}
+        node = self.add_button.parentWidget()
+        while node is not None and node is not self.editor_panel:
+            keep.add(node)
+            node = node.parentWidget()
+        locked = self._current_binding() is not None
+        for child in self.editor_panel.findChildren(QWidget):
+            if child in keep:
+                continue
+            saved = child.property(_BINDING_LOCK_PROPERTY)
+            if locked and saved is None:
+                child.setProperty(_BINDING_LOCK_PROPERTY, child.isEnabled())
+                child.setEnabled(False)
+            elif not locked and saved is not None:
+                child.setEnabled(bool(saved))
+                child.setProperty(_BINDING_LOCK_PROPERTY, None)
+
     def _set_query_editing_enabled(self, enabled: bool) -> None:
         """Keep unavailable query records visible for removal without editing them."""
         self.query_settings_panel.setEnabled(enabled)
         self.ribbon_tabs.setEnabled(enabled)
         self.steps_panel.setEnabled(enabled)
-        self.editor_panel.setEnabled(enabled)
+        self._query_editing_enabled = enabled
+        self._sync_editor_lock()
 
     def _parameter_values(self) -> dict[str, Any]:
         return parameter_values(self._query_parameters, self._query_functions)
@@ -9443,6 +9487,8 @@ class TransformDataDialog(QDialog):
         self.preview_header.set_distribution_visible(visible)
 
     def _show_header_context_menu(self, logical_index: int, pos: QPoint) -> None:
+        if self._selected_binding() is not None:
+            return
         headers = self._selected_preview_candidate().headers
         if logical_index < 0 or logical_index >= len(headers):
             return
@@ -9450,6 +9496,8 @@ class TransformDataDialog(QDialog):
         menu.exec(pos)
 
     def _show_change_type_menu(self, logical_index: int) -> None:
+        if self._selected_binding() is not None:
+            return
         headers = self._selected_preview_candidate().headers
         if logical_index < 0 or logical_index >= len(headers):
             return
@@ -9726,6 +9774,8 @@ class TransformDataDialog(QDialog):
         return menu
 
     def _show_preview_column_menu(self, logical_index: int) -> None:
+        if self._selected_binding() is not None:
+            return
         headers = self._selected_preview_candidate().headers
         if logical_index < 0 or logical_index >= len(headers):
             return
@@ -10180,6 +10230,9 @@ class TransformDataDialog(QDialog):
 
     def _insert_step_after_selection(self, step: dict[str, Any]) -> bool:
         """Validate, apply and insert one step after the selected applied step."""
+        if self._selected_binding() is not None:
+            self._show_error(BINDING_LOCK_TEXT)
+            return False
         selected_index = self._selected_step_index()
         insert_at = (
             selected_index + 1
@@ -10986,9 +11039,44 @@ class TransformDataDialog(QDialog):
     def _step_item(self, index: int) -> QListWidgetItem | None:
         return self.step_list.item(self._row_of_step(index))
 
-    def _append_step_row(self, item: QListWidgetItem, step_index: int | None) -> None:
+    def _append_step_row(
+        self,
+        item: QListWidgetItem,
+        step_index: int | None,
+        binding: tuple[int, str] | None = None,
+    ) -> None:
+        if binding is not None:
+            self._row_binding[len(self._step_rows)] = binding
         self._step_rows.append(step_index)
         self.step_list.addItem(item)
+
+    def _current_row(self) -> int:
+        return self.step_list.currentRow()
+
+    def _current_binding(self) -> tuple[int, str] | None:
+        """(step index, binding name) of the current row when it is a binding row of a script (last row too)."""
+        return self._row_binding.get(self._current_row())
+
+    def _selected_binding(self) -> tuple[int, str] | None:
+        """The binding of a middle row of a script; None for the last row (that row is the step) and other rows."""
+        row = self._current_row()
+        if row not in self._row_binding or self._step_rows[row] is not None:
+            return None
+        return self._row_binding[row]
+
+    def _selected_script_row(self) -> bool:
+        """True when the current row is any binding row of a script step (the last row included)."""
+        return self._current_binding() is not None
+
+    def _is_second_binding_row(self, row: int) -> bool:
+        """True for the row right after the script's source binding: the first step binding."""
+        entry = self._row_binding.get(row)
+        previous = self._row_binding.get(row - 1)
+        return (
+            entry is not None and previous is not None
+            and previous[0] == entry[0] and entry[1] != previous[1]
+            and previous[1] == self._steps[entry[0]]["source_binding"]
+        )
 
     def _on_step_row_changed(self, row: int) -> None:
         self._select_step(self._step_of_row(row))
@@ -11724,6 +11812,8 @@ class TransformDataDialog(QDialog):
         self._update_group_aggregation_controls()
 
     def _add_group_aggregation(self) -> None:
+        if self._current_binding() is not None:
+            return
         group_columns = [
             self.keep_columns_list.item(index).text()
             for index in range(self.keep_columns_list.count())
@@ -11780,6 +11870,8 @@ class TransformDataDialog(QDialog):
         self._clear_error()
 
     def _remove_group_aggregation(self) -> None:
+        if self._current_binding() is not None:
+            return
         selected_aggregate = self.group_aggregations_list.currentRow()
         if selected_aggregate < 0:
             return
@@ -11820,6 +11912,9 @@ class TransformDataDialog(QDialog):
         It goes at the end, or at the pending insert point of a ribbon command run with a middle
         step selected (the whole new list is validated and replayed; a failure changes nothing).
         """
+        if self._selected_binding() is not None:
+            self._show_error(BINDING_LOCK_TEXT)
+            return False
         at = self._insert_position()
         try:
             new_step = step if step is not None else self._create_step()
@@ -11928,6 +12023,12 @@ class TransformDataDialog(QDialog):
         self._save_active_query_state()
         self._clear_error()
 
+    def _remove_step_from_user(self) -> None:
+        """The Delete button and the Delete menu action. A script's binding row is not removed here (Delete Until End)."""
+        if self._selected_script_row():
+            return
+        self._remove_step()
+
     def _remove_step(self) -> None:
         index = self._selected_step_index()
         if index < 0:
@@ -11971,6 +12072,8 @@ class TransformDataDialog(QDialog):
         self._select_step_row(min(index, len(self._steps) - 1))
 
     def _move_step(self, offset: int) -> None:
+        if self._selected_script_row():
+            return
         index = self._selected_step_index()
         target = index + offset
         if index < 0 or target < 0 or target >= len(self._steps):
@@ -11997,6 +12100,8 @@ class TransformDataDialog(QDialog):
         self._select_step_row(target)
 
     def _update_selected_step(self) -> bool:
+        if self._selected_script_row():
+            return False
         index = self._selected_step_index()
         if index < 0 or index >= len(self._steps):
             return False
@@ -12096,6 +12201,28 @@ class TransformDataDialog(QDialog):
         properties_action = menu.addAction("Properties...")
         actions["Properties..."] = properties_action
 
+        if self._selected_script_row():
+            for label in ("Edit Settings…", "Rename…", "Delete", "Move before", "Move after", "Properties..."):
+                actions[label].setEnabled(False)
+            actions["Delete Until End"].setEnabled(
+                self._is_second_binding_row(self._current_row())
+            )
+
+        return menu, actions
+
+    def _build_binding_context_menu(self, row: int) -> tuple[QMenu, dict[str, QAction]]:
+        """Menu of a middle binding row: only Delete Until End, on the second row, is enabled."""
+        menu = QMenu(self.step_list)
+        menu.setToolTipsVisible(True)
+        actions: dict[str, QAction] = {}
+        enabled = {"Delete Until End": self._is_second_binding_row(row)}
+        for label in (
+            "Edit Settings…", "Rename…", "Delete", "Delete Until End",
+            "Insert Step After", "Move before", "Move after", "Properties...",
+        ):
+            action = menu.addAction(label)
+            action.setEnabled(enabled.get(label, False))
+            actions[label] = action
         return menu, actions
 
     def _insert_step_after(self, row: int) -> bool:
@@ -12176,15 +12303,20 @@ class TransformDataDialog(QDialog):
         if item is None:
             return
         self.step_list.setCurrentItem(item)
-        index = self._selected_step_index()
-        menu, actions = self._build_step_context_menu(index)
+        binding = self._selected_binding()
+        if binding is not None:
+            index = binding[0]
+            menu, actions = self._build_binding_context_menu(self._current_row())
+        else:
+            index = self._selected_step_index()
+            menu, actions = self._build_step_context_menu(index)
         selected = menu.exec(self.step_list.mapToGlobal(position))
         if selected is actions.get("Edit Settings…"):
             self._edit_selected_step_settings()
         elif selected is actions.get("Rename…"):
             self._rename_selected_step()
         elif selected is actions.get("Delete"):
-            self._remove_step()
+            self._remove_step_from_user()
         elif selected is actions.get("Delete Until End"):
             self._delete_steps_until_end(index)
         elif selected is actions.get("Insert Step After"):
@@ -12198,6 +12330,8 @@ class TransformDataDialog(QDialog):
 
     def _edit_selected_step_settings(self) -> None:
         """Open the selected step's initialized settings in a modal page."""
+        if self._selected_script_row():
+            return
         index = self._selected_step_index()
         if not 0 <= index < len(self._steps):
             return
@@ -12309,6 +12443,8 @@ class TransformDataDialog(QDialog):
         self._clear_error()
 
     def _rename_selected_step(self) -> None:
+        if self._selected_script_row():
+            return
         index = self._selected_step_index()
         if not 0 <= index < len(self._steps):
             return
@@ -12320,6 +12456,8 @@ class TransformDataDialog(QDialog):
             self._edit_selected_step_metadata(index, name=name)
 
     def _describe_selected_step(self) -> None:
+        if self._selected_script_row():
+            return
         index = self._selected_step_index()
         if not 0 <= index < len(self._steps):
             return
@@ -12359,10 +12497,17 @@ class TransformDataDialog(QDialog):
         return [by_identity.get(id(step)) for step in steps]
 
     def _render_steps(self) -> None:
+        self.step_list.blockSignals(True)
         self.step_list.clear()
+        self.step_list.blockSignals(False)
         self._step_rows = []
+        self._row_binding = {}
+        self._on_step_row_changed(-1)
         applied_names = self._applied_step_names()
         for index, step in enumerate(self._steps):
+            if step["op"] == "m_script" and shows_steps(step["script"], step["source_binding"]):
+                self._append_binding_rows(index, step)
+                continue
             op = (
                 "Count Rows"
                 if step["op"] == "count_rows"
@@ -12554,7 +12699,68 @@ class TransformDataDialog(QDialog):
         self._update_step_controls()
         self._refresh_formula_bar()
 
+    def _append_binding_rows(self, index: int, step: dict[str, Any]) -> None:
+        """One row per binding of a script step that Applied Steps shows as bindings; the last one is the step."""
+        names = step_names(step["script"], step["source_binding"])
+        for name in names[:-1]:
+            self._append_step_row(QListWidgetItem(name), None, (index, name))
+        self._append_step_row(QListWidgetItem(names[-1]), index, (index, names[-1]))
+
+    def _show_binding_formula(self, index: int, name: str) -> None:
+        """Show one binding's expression in the formula bar, read only."""
+        step = self._steps[index]
+        self.formula_bar.setReadOnly(True)
+        self.formula_edit_button.setEnabled(False)
+        self.apply_formula_button.setEnabled(False)
+        self.cancel_formula_button.setEnabled(False)
+        try:
+            expression = binding_expression(step["script"], step["source_binding"], name)
+        except TransformationError as exc:
+            self.formula_bar.clear()
+            self.formula_bar.setPlaceholderText(f"Could not display this M expression: {exc}")
+            return
+        if "\n" in expression or "\r" in expression:
+            self.formula_bar.clear()
+            self.formula_bar.setPlaceholderText(
+                "This M expression spans multiple lines; edit it in Advanced Editor"
+            )
+            self.formula_bar.setEnabled(False)
+            return
+        self.formula_bar.setPlaceholderText("Select an applied step to inspect its M expression")
+        self.formula_bar.setText(expression)
+        self.formula_bar.setEnabled(True)
+
+    def _refresh_binding_preview(self, index: int, name: str) -> None:
+        """Preview one middle binding of a script step: its value from the steps before the script. Display only."""
+        model = self.preview.model()
+        assert isinstance(model, ImportPreviewTableModel)
+        step = self._steps[index]
+        source = self._source_candidate
+        try:
+            table, types = script_step_input(
+                source, self._steps, index, self._parameter_values(), self._active_source_types(),
+            )
+            shown = preview_step(table, step["script"], step["source_binding"], types, name)
+        except TransformationError as exc:
+            model.set_candidate(dataclasses.replace(source, headers=[], rows=[], notices=[]))
+            self.count_label.setText(f"Step {name} cannot be shown")
+            self._show_error(str(exc))
+            self._refresh_column_profiles()
+            return
+        candidate = dataclasses.replace(source, headers=list(shown.headers), rows=list(shown.rows), notices=[])
+        model.set_candidate(candidate)
+        limited = f" · first {PREVIEW_LIMIT:,} rows shown" if len(shown.rows) >= PREVIEW_LIMIT else ""
+        self.count_label.setText(
+            f"{len(candidate.headers):,} columns · {candidate.row_count:,} rows at step {name}{limited}"
+        )
+        self._clear_error()
+        self._refresh_column_profiles()
+
     def _refresh_preview(self) -> None:
+        if self._selected_binding() is not None:
+            index, name = self._selected_binding()
+            self._refresh_binding_preview(index, name)
+            return
         model = self.preview.model()
         assert isinstance(model, ImportPreviewTableModel)
         candidate = self._selected_preview_candidate()
@@ -12685,6 +12891,10 @@ class TransformDataDialog(QDialog):
         self.formula_bar.setReadOnly(False)
         self.formula_edit_button.setEnabled(True)
         self.cancel_formula_button.setEnabled(False)
+        binding = self._current_binding()
+        if binding is not None:
+            self._show_binding_formula(*binding)
+            return
         if index < 0:
             state = self._query_states.get(self._active_query_id, {})
             try:
@@ -12804,6 +13014,8 @@ class TransformDataDialog(QDialog):
         return {"name": name} if name else {}
 
     def _apply_formula_bar(self) -> None:
+        if self._current_binding() is not None:
+            return
         index = self._selected_step_index()
         expression = self.formula_bar.text().strip()
         if not 0 <= index < len(self._steps):
@@ -12900,6 +13112,12 @@ class TransformDataDialog(QDialog):
         self._clear_error()
 
     def _refresh_column_profiles(self, *_args: Any) -> None:
+        if self._selected_binding() is not None:
+            for table in (self.quality_table, self.profile_table, self.schema_table):
+                table.setRowCount(0)
+            self.preview_header.set_profiles([])
+            self.profile_scope_note.setText("")
+            return
         candidate = self._selected_preview_candidate()
         rows = candidate.rows
         if self.profile_scope_combo.currentData() == "preview":
@@ -13078,6 +13296,15 @@ class TransformDataDialog(QDialog):
             and self._steps[index]["op"] not in self._STEP_OPERATIONS_WITHOUT_SETTINGS
             and self.operation_combo.findData(self._steps[index]["op"]) >= 0
         )
+        binding = self._current_binding()
+        if binding is not None:
+            for button in (
+                self.remove_button, self.up_button, self.down_button,
+                self.step_settings_button, self.update_button,
+            ):
+                button.setEnabled(False)
+        self.add_button.setEnabled(self._selected_binding() is None)
+        self._sync_editor_lock()
 
     def _show_error(self, message: str) -> None:
         self.error_label.setStyleSheet("color: #a4262c;")

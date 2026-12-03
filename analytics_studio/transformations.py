@@ -1809,6 +1809,34 @@ _LEADING_ZERO_INTEGER = re.compile(r"^[+-]?0\d+$")
 _WHOLE_NUMBER_TEXT = re.compile(r"^[+-]?\d+$")
 
 
+def script_step_input(
+    candidate: ImportCandidate,
+    steps: Any,
+    index: int,
+    parameters: dict[str, Any] | None,
+    initial_types: dict[str, str] | None,
+) -> tuple[ImportCandidate, dict[str, str]]:
+    """The table and column types step ``index`` receives: the steps before it, run as ``apply_transformations`` runs them.
+
+    The types follow ``column_types_before`` inside ``apply_transformations``, including the inference from the cells
+    when ``initial_types`` is None. Used by the Applied Steps preview of one script binding.
+    """
+    before = list(steps[:index])
+    table = apply_transformations(
+        candidate, before, parameters=parameters, initial_types=initial_types
+    )
+    source_types = (
+        dict(initial_types) if initial_types is not None
+        else infer_column_types(candidate.headers, candidate.rows)
+    )
+    types = column_types_after_steps(
+        candidate.headers,
+        validate_steps(before, allow_unused_sparse_boundary_helper=True),
+        initial_types=source_types,
+    )
+    return table, types
+
+
 def infer_column_types(
     headers: list[str],
     rows: list[dict[str, Any]],

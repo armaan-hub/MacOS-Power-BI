@@ -18,11 +18,12 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QListWidgetItem, QPushButton
+from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QListWidgetItem, QMessageBox, QPushButton
 
 from analytics_studio import local_table_dialogs as ltd
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.local_table_dialogs import TransformDataDialog
+from analytics_studio.transformations import TransformationError
 
 
 def make_source() -> ImportCandidate:
@@ -381,6 +382,7 @@ class StaticRowGuardTests(unittest.TestCase):
         "_step_of_row", "_row_of_step", "_selected_step_index", "_has_step_list_selection",
         "_select_step_row", "_clear_step_selection", "_step_item", "_append_step_row",
         "_on_step_row_changed",
+        "_current_row", "_current_binding", "_selected_binding", "_selected_script_row", "_is_second_binding_row",
     }
 
     def test_raw_row_calls_only_inside_helpers(self) -> None:
@@ -774,3 +776,111 @@ class SpacedGapActionTests(GapActionTests):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------------------
+# B1b-2 gaps (spaced out from B1b-1): formula bar edits, rejected ribbon inserts, Delete Until End, Detect Data
+# Types, a column-menu filter insert and the Clear Sort scope, each with a middle step selected.
+
+
+class StepRowGapTests(unittest.TestCase):
+    """Reuses the setup and helpers of UxStepRowsTests by assignment (the tests of that class are not repeated)."""
+
+    EXPECTED_BASE = UxStepRowsTests.EXPECTED_BASE
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication(["Analytics Studio tests"])
+
+    open_four_steps = UxStepRowsTests.open_four_steps
+    pick = UxStepRowsTests.pick
+    with_prompt = UxStepRowsTests.with_prompt
+    describe = staticmethod(UxStepRowsTests.describe)
+    assert_metadata_aligned = UxStepRowsTests.assert_metadata_aligned
+    open_with_step_one_selected = UxStepRowsTests.open_with_step_one_selected
+
+    def test_formula_bar_edit_changes_only_the_selected_step(self) -> None:
+        original = 'Table.RemoveColumns(#"Removed Columns", {"Column3"})'
+        for label, edited in (
+            ("spaced", 'Table.RemoveColumns( #"Removed Columns" , { "Column3" } )'),
+            ("unspaced", 'Table.RemoveColumns(#"Removed Columns",{"Column3"})'),
+        ):
+            with self.subTest(spacing=label):
+                dialog = self.open_four_steps()
+                select(dialog, 1)
+                self.app.processEvents()
+                self.assertEqual(dialog.formula_bar.text(), original)
+                before = self.describe(dialog)
+                dialog.formula_bar.setText(edited)
+                dialog._apply_formula_bar()
+                self.app.processEvents()
+                self.assertEqual(self.describe(dialog), before)
+                self.assertEqual(selected(dialog), 1)
+                self.assert_metadata_aligned(dialog)
+
+    def test_rejected_ribbon_insert_restores_the_selected_step(self) -> None:
+        actions = {
+            "keep errors": lambda d: d._apply_keep_errors(),
+            "sort": lambda d: d._select_ribbon_sort("asc"),
+            "data type": lambda d: d._select_ribbon_data_type("text"),
+            "direct operation": lambda d: d._select_ribbon_operation("remove_blank_rows"),
+        }
+        for label, action in actions.items():
+            with self.subTest(command=label):
+                dialog = self.open_with_step_one_selected()
+                before = self.describe(dialog)
+                self.pick(dialog, "Amount")
+                with patch.object(ltd, "validate_steps", side_effect=TransformationError("rejected")):
+                    self.with_prompt(lambda: action(dialog))
+                self.app.processEvents()
+                self.assertEqual(self.describe(dialog), before)
+                self.assertEqual(selected(dialog), 1)
+                self.assert_metadata_aligned(dialog)
+
+    def test_delete_until_end_from_a_middle_step_removes_it_and_the_rest(self) -> None:
+        dialog = self.open_four_steps()
+        select(dialog, 1)
+        with patch.object(ltd.QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+            dialog._delete_steps_until_end(1)
+        self.app.processEvents()
+        self.assertEqual(self.describe(dialog), self.EXPECTED_BASE[:1])
+        self.assert_metadata_aligned(dialog)
+
+    def test_detect_data_types_with_a_middle_step_selected_appends_after_it(self) -> None:
+        dialog = self.open_with_step_one_selected()
+        before = self.describe(dialog)
+        prompts = self.with_prompt(dialog._detect_data_types)
+        self.app.processEvents()
+        self.assertEqual(prompts, 1)
+        after = self.describe(dialog)
+        self.assertGreater(len(after), len(before))
+        self.assertEqual(after[:2], before[:2])
+        self.assert_metadata_aligned(dialog)
+
+    def test_column_menu_filter_insert_selects_the_new_step(self) -> None:
+        dialog = self.open_with_step_one_selected()
+        before = self.describe(dialog)
+        # The column-menu filter inserts after the selected step without the Insert prompt (base behaviour).
+        result = dialog._add_filter_by_selected_values("Region", ["East"])
+        self.app.processEvents()
+        self.assertTrue(result)
+        self.assertEqual(dialog._steps[2]["op"], "filter_rows_advanced")
+        after = self.describe(dialog)
+        self.assertEqual(after[:2], before[:2])
+        self.assertEqual(len(after), len(before) + 1)
+        self.assertEqual(selected(dialog), 2)
+        self.assert_metadata_aligned(dialog)
+
+    def test_clear_sort_scope_follows_a_middle_step_selection(self) -> None:
+        dialog = self.open_with_step_one_selected()
+        self.pick(dialog, "Amount")
+        self.with_prompt(lambda: dialog._select_ribbon_sort("asc"))
+        self.app.processEvents()
+        sort_index = next(i for i, step in enumerate(dialog._steps) if step["op"] == "sort_rows")
+        select(dialog, 1)
+        self.app.processEvents()
+        self.assertEqual(dialog._column_sort_step_indexes("Amount"), [])
+        select(dialog, sort_index)
+        self.app.processEvents()
+        self.assertEqual(dialog._column_sort_step_indexes("Amount"), [sort_index])
+

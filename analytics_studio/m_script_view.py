@@ -16,6 +16,7 @@ most the first ``PREVIEW_LIMIT`` rows or items are read.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -74,6 +75,28 @@ def binding_expression(script: str, source_binding: str, name: str) -> str:
         if text.startswith(written) and text[len(written):].lstrip().startswith("="):
             return text[len(written):].lstrip()[1:].strip()
     raise TransformationError(f"The text of step {name} cannot be read. This is not supported by this engine yet.")
+
+
+# Comments that may follow the body name without changing the step (line and block comments).
+_COMMENT = re.compile(r"//[^\r\n]*|/\*.*?\*/", re.DOTALL)
+
+
+def shows_steps(script: str, source_binding: str) -> bool:
+    """True when Applied Steps shows one row per binding: the ``in`` body is a plain name equal to the last binding.
+
+    Only white space and comments may follow that name. Any other body (``@name``, an expression, a parenthesised name)
+    shows the whole script as one step. A parse failure is False.
+    """
+    try:
+        node = parse_script(script, source_binding)
+    except TransformationError:
+        return False
+    body = node.body
+    if not isinstance(body, A.Identifier) or body.inclusive or body.at < 0:
+        return False
+    if body.name != node.bindings[-1].name:
+        return False
+    return not _COMMENT.sub("", script[body.at + body.width:]).strip()
 
 
 def _cell(item: Any) -> Any:
