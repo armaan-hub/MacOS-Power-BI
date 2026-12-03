@@ -679,3 +679,11 @@ The engine counts random draws; the Advanced Editor refuses a step when the coun
 Gate: 66,293 passed, 3 skipped, 46 xfailed, 1 failed only beside other tests and passed alone (test_route_requests::test_cancel_all_with_one_running_and_three_queued); real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Follow-ups: the Custom Column button still accepts Number.Random (CC1); a draw that does not happen on today's rows is not seen; the Delete button on a script row does nothing and shows no message; two order-dependent tests (test_kpi_visual_lifecycle, test_route_requests).
+
+## 13.55 CC1 merged (review PASS, gate PASS) (2026-12-04)
+
+Custom Column (add and edit), the formula bar and Update selected refuse the step that itself draws random values.
+
+Gate: 66,312 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Follow-ups: a draw that does not happen on today's rows is not seen; with a stored volatile step whose draw count varies, an unrelated column can be refused; the new test classes sit below the `unittest.main()` line (pytest runs them).

@@ -3332,3 +3332,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-03: More pasted steps now run in the Advanced Editor when the query has no applied steps yet. Fixed wrong results that could appear when such a step followed a filter on an exact number, date or true/false value; the app now asks you to delete the applied steps first.
 
 2026-12-03: The Advanced Editor now refuses a step that produces random values and keeps your typed text, instead of losing it when applying.
+
+2026-12-04: Custom Column now refuses a formula that produces random values, instead of failing when applied or saving a step whose values change on each reopen.
