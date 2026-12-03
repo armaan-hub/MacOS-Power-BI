@@ -139,9 +139,12 @@ def output_types(headers: list[str], column_types: dict[str, str], script: str, 
     return {name: _app_type_of_kind(kind) for name, kind in table.columns}
 
 
-def run_m_script(candidate: Any, script: str, source_binding: str, column_types: dict[str, str]) -> Any:
-    """The candidate after the script (an ImportCandidate). Raises TransformationError when the step is refused."""
-    from analytics_studio.file_import import ImportCandidate
+def input_rows(candidate: Any, column_types: dict[str, str]) -> tuple[list[str], list[str], list[tuple]]:
+    """The input's headers, their M kinds and its typed cells (one tuple per row) as a script reads them.
+
+    Shared by run_m_script and the step preview (m_script_view). Refuses when the candidate's columns differ from the
+    column types of the steps before, and when a cell does not convert.
+    """
     from analytics_studio.transformations import TransformationError, _typed_rows_for_formula
 
     headers = list(candidate.headers)
@@ -155,6 +158,15 @@ def run_m_script(candidate: Any, script: str, source_binding: str, column_types:
     typed = _typed_rows_for_formula(candidate.rows, {header: column_types.get(header, "text") for header in headers})
     kinds = [_kind_of_app_type(column_types.get(header, "text")) for header in headers]
     rows = [tuple(_typed_cell(row.get(header)) for header in headers) for row in typed]
+    return headers, kinds, rows
+
+
+def run_m_script(candidate: Any, script: str, source_binding: str, column_types: dict[str, str]) -> Any:
+    """The candidate after the script (an ImportCandidate). Raises TransformationError when the step is refused."""
+    from analytics_studio.file_import import ImportCandidate
+    from analytics_studio.transformations import TransformationError
+
+    headers, kinds, rows = input_rows(candidate, column_types)
     table = _run(script, source_binding, headers, kinds, rows)
     out_headers = [name for name, _ in table.columns]
     out_types = [_app_type_of_kind(kind) for _, kind in table.columns]
