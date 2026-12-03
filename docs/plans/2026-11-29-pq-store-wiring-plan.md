@@ -555,3 +555,13 @@ Gate: 65,892 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798
 Decision: one Applied Steps list, as Power BI has, not a second list. B1b-1 separates list row from step index with tests first; B1b-2 adds the binding rows and locks step actions on them.
 
 Open: a script that doubles a list, text or table in a loop can use many gigabytes in preview or load (engine-wide, from review; needs a size cap). Open before B1b-2: which row stands for the script step when `in` is not the last binding.
+
+## 13.40 B1b-1 merged (review PASS, gate PASS) (2026-12-03)
+
+The Power Query editor no longer assumes that a list row is a step. No visible change. A differential run of 1,600 random action snapshots gave identical results before and after. Weak spot: 16 single-site mutants are caught by no test in `tests/test_ux_step_rows.py`.
+
+Gate: 65,970 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+For B1b-2: Power BI shows one step per binding only when `in` is the bare name of the last binding; otherwise one step for the whole query (static read of its code and a 2021 Microsoft staff answer; the editor window was not looked at). Script rows get no delete, rename, move or gear yet; "Delete Until End" is the removal path.
+
+Existing defects: the Advanced Editor is read only for a script step; the gear on a script step opens a blank window (fixed in B1b-2).
