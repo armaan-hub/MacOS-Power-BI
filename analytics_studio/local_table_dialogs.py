@@ -4987,6 +4987,7 @@ class TransformDataDialog(QDialog):
         self.applied_steps_heading = QLabel("▾  APPLIED STEPS")
         self.applied_steps_heading.setObjectName("powerQueryAppliedStepsHeading")
         step_column.addWidget(self.applied_steps_heading)
+        self._step_rows: list[int | None] = []
         self.step_list = QListWidget()
         self.step_list.setObjectName("powerQueryAppliedStepsList")
         self.step_list.setMinimumWidth(max(100, round(180 * workspace_scale)))
@@ -5732,7 +5733,7 @@ class TransformDataDialog(QDialog):
         self.remove_button.clicked.connect(self._remove_step)
         self.up_button.clicked.connect(lambda: self._move_step(-1))
         self.down_button.clicked.connect(lambda: self._move_step(1))
-        self.step_list.currentRowChanged.connect(self._select_step)
+        self.step_list.currentRowChanged.connect(self._on_step_row_changed)
         self.query_list.currentRowChanged.connect(self._switch_query)
         self.conditional_test_value_kind_combo.currentIndexChanged.connect(
             self._configure_conditional_fields
@@ -7229,7 +7230,7 @@ class TransformDataDialog(QDialog):
         The position is held in ``_insert_at`` until the command finishes (``_finish_insert``).
         """
         self._insert_at = None
-        row = self.step_list.currentRow()
+        row = self._selected_step_index()
         later = len(self._steps) - 1 - row
         if row < 0 or later <= 0:
             return True
@@ -7271,7 +7272,7 @@ class TransformDataDialog(QDialog):
 
     def _editor_base_candidate(self) -> ImportCandidate:
         """The table the step form works on: the selected step's input, else the insert point's."""
-        row = self.step_list.currentRow()
+        row = self._selected_step_index()
         if 0 <= row < len(self._steps):
             upto = row
         else:
@@ -7299,9 +7300,8 @@ class TransformDataDialog(QDialog):
         """Keep only rows that contain errors (in selected columns, or in any column if none selected)."""
         if not self._confirm_insert_step():
             return
-        prior_row = self.step_list.currentRow()
-        if prior_row >= 0:
-            self.step_list.setCurrentRow(-1)
+        prior_row = self._selected_step_index()
+        self._clear_step_selection()
         selected = self._selected_preview_columns()
         before = len(self._steps)
         self._apply_direct_operation("keep_rows_with_errors", selected)
@@ -7311,9 +7311,8 @@ class TransformDataDialog(QDialog):
         if not self._confirm_insert_step():
             return
         selected = self._selected_preview_columns()
-        prior_row = self.step_list.currentRow()
-        if prior_row >= 0:
-            self.step_list.setCurrentRow(-1)
+        prior_row = self._selected_step_index()
+        self._clear_step_selection()
         if selected:
             added = self._add_step(
                 {"op": "sort_rows", "column": selected[0], "direction": direction},
@@ -7331,9 +7330,8 @@ class TransformDataDialog(QDialog):
         if not self._confirm_insert_step():
             return
         selected = self._selected_preview_columns()
-        prior_row = self.step_list.currentRow()
-        if prior_row >= 0:
-            self.step_list.setCurrentRow(-1)
+        prior_row = self._selected_step_index()
+        self._clear_step_selection()
         if not selected:
             self._open_operation_dialog(
                 "convert_type", selected, option_value=data_type, prior_row=prior_row
@@ -7361,7 +7359,7 @@ class TransformDataDialog(QDialog):
                 f"The {operation.replace('_', ' ').title()} command is not available in this editor."
             )
             return
-        prior_row = self.step_list.currentRow()
+        prior_row = self._selected_step_index()
         if operation == "keep_columns":
             self._open_choose_columns_dialog(prior_row=prior_row)
             return
@@ -7386,8 +7384,7 @@ class TransformDataDialog(QDialog):
             self._open_add_index_column_dialog(prior_row=prior_row)
             return
         if operation == "add_custom_column":
-            if prior_row >= 0:
-                self.step_list.setCurrentRow(-1)
+            self._clear_step_selection()
             self.operation_combo.setCurrentIndex(operation_index)
             self._configure_editor()
             before = len(self._steps)
@@ -7396,8 +7393,7 @@ class TransformDataDialog(QDialog):
             self._finish_insert(len(self._steps) > before, prior_row)
             return
         selected = self._selected_preview_columns()
-        if prior_row >= 0:
-            self.step_list.setCurrentRow(-1)
+        self._clear_step_selection()
         before = len(self._steps)
         if self._apply_direct_operation(operation, selected):
             self._finish_insert(len(self._steps) > before, prior_row)
@@ -7574,8 +7570,8 @@ class TransformDataDialog(QDialog):
 
     def _reselect_step(self, row: int) -> None:
         """After a cancelled dialog, put the applied-step selection back where it was."""
-        if 0 <= row < len(self._steps) and self.step_list.currentRow() < 0:
-            self.step_list.setCurrentRow(row)
+        if 0 <= row < len(self._steps) and not self._has_step_list_selection():
+            self._select_step_row(row)
             self.step_settings_toggle.setChecked(False)
 
     def _open_choose_columns_dialog(self, *, prior_row: int = -1) -> None:
@@ -7583,8 +7579,7 @@ class TransformDataDialog(QDialog):
         insert_at = self._insert_at
         self._close_operation_dialog()
         self._insert_at = insert_at
-        if self.step_list.currentRow() >= 0:
-            self.step_list.setCurrentRow(-1)
+        self._clear_step_selection()
         try:
             base = self._custom_column_base(None)
         except TransformationError as exc:
@@ -7617,8 +7612,8 @@ class TransformDataDialog(QDialog):
         self._close_operation_dialog()
         self._insert_at = insert_at
         selected = self._selected_preview_columns()
-        if editing_index is None and self.step_list.currentRow() >= 0:
-            self.step_list.setCurrentRow(-1)
+        if editing_index is None:
+            self._clear_step_selection()
         try:
             base = self._custom_column_base(editing_index)
         except TransformationError as exc:
@@ -7652,7 +7647,7 @@ class TransformDataDialog(QDialog):
             if editing_index is None:
                 self._add_step(step, power_bi_name=True)
             else:
-                self.step_list.setCurrentRow(editing_index)
+                self._select_step_row(editing_index)
                 self._replace_selected_step(step)
             self.step_settings_toggle.setChecked(False)
 
@@ -7688,8 +7683,8 @@ class TransformDataDialog(QDialog):
         self._close_operation_dialog()
         self._insert_at = insert_at
         selected = self._selected_preview_columns()
-        if editing_index is None and self.step_list.currentRow() >= 0:
-            self.step_list.setCurrentRow(-1)
+        if editing_index is None:
+            self._clear_step_selection()
         try:
             base = self._custom_column_base(editing_index)
         except TransformationError as exc:
@@ -7715,7 +7710,7 @@ class TransformDataDialog(QDialog):
             if editing_index is None:
                 self._add_step(step, power_bi_name=True)
             else:
-                self.step_list.setCurrentRow(editing_index)
+                self._select_step_row(editing_index)
                 self._replace_selected_step(step)
             self.step_settings_toggle.setChecked(False)
 
@@ -7799,7 +7794,7 @@ class TransformDataDialog(QDialog):
             if editing_index is None:
                 self._add_step(step, power_bi_name=True)
             else:
-                self.step_list.setCurrentRow(editing_index)
+                self._select_step_row(editing_index)
                 self._replace_selected_step(step)
             self.step_settings_toggle.setChecked(False)
 
@@ -7869,7 +7864,7 @@ class TransformDataDialog(QDialog):
             if editing_index is None:
                 self._add_step(step, power_bi_name=True)
             else:
-                self.step_list.setCurrentRow(editing_index)
+                self._select_step_row(editing_index)
                 self._replace_selected_step(step)
             self.step_settings_toggle.setChecked(False)
 
@@ -7956,7 +7951,7 @@ class TransformDataDialog(QDialog):
             if editing_index is None:
                 self._add_step(step, power_bi_name=True)
             else:
-                self.step_list.setCurrentRow(editing_index)
+                self._select_step_row(editing_index)
                 self._replace_selected_step(step)
             self.step_settings_toggle.setChecked(False)
 
@@ -8010,7 +8005,7 @@ class TransformDataDialog(QDialog):
             if editing_index is None:
                 self._add_step(step, power_bi_name=True)
             else:
-                self.step_list.setCurrentRow(editing_index)
+                self._select_step_row(editing_index)
                 self._replace_selected_step(step)
             self.step_settings_toggle.setChecked(False)
 
@@ -8044,9 +8039,8 @@ class TransformDataDialog(QDialog):
         """Add an index column step directly (used by ribbon From 0 / From 1)."""
         if not self._confirm_insert_step():
             return
-        prior_row = self.step_list.currentRow()
-        if prior_row >= 0:
-            self.step_list.setCurrentRow(-1)
+        prior_row = self._selected_step_index()
+        self._clear_step_selection()
         added = self._add_step(
             {
                 "op": "add_index_column",
@@ -8104,9 +8098,8 @@ class TransformDataDialog(QDialog):
             self._insert_at = None
             return
 
-        prior_row = self.step_list.currentRow()
-        if prior_row >= 0:
-            self.step_list.setCurrentRow(-1)
+        prior_row = self._selected_step_index()
+        self._clear_step_selection()
 
         added = self._add_step(step, power_bi_name=True, step_name=step_name)
         self._finish_insert(added, prior_row)
@@ -8121,8 +8114,8 @@ class TransformDataDialog(QDialog):
         self._close_operation_dialog()
         self._insert_at = insert_at
         selected = self._selected_preview_columns()
-        if editing_index is None and self.step_list.currentRow() >= 0:
-            self.step_list.setCurrentRow(-1)
+        if editing_index is None:
+            self._clear_step_selection()
         try:
             base = self._custom_column_base(editing_index)
         except TransformationError as exc:
@@ -8166,7 +8159,7 @@ class TransformDataDialog(QDialog):
             if editing_index is None:
                 self._add_step(step, power_bi_name=True)
             else:
-                self.step_list.setCurrentRow(editing_index)
+                self._select_step_row(editing_index)
                 self._replace_selected_step(step)
             self.step_settings_toggle.setChecked(False)
 
@@ -8196,7 +8189,7 @@ class TransformDataDialog(QDialog):
 
     def _replace_selected_step(self, step: dict[str, Any]) -> bool:
         """Replace the selected applied step with an explicit step (used by dialogs)."""
-        index = self.step_list.currentRow()
+        index = self._selected_step_index()
         if not 0 <= index < len(self._steps):
             return False
         next_steps = deepcopy(self._steps)
@@ -8217,7 +8210,7 @@ class TransformDataDialog(QDialog):
         self._preview_candidate = transformed
         self._render_steps()
         self._refresh_preview()
-        self.step_list.setCurrentRow(index)
+        self._select_step_row(index)
         self._clear_error()
         return True
 
@@ -8305,7 +8298,7 @@ class TransformDataDialog(QDialog):
                 self.custom_output_type_combo,
                 existing.get("output_type", "text"),
             )
-            self.step_list.setCurrentRow(editing_index)
+            self._select_step_row(editing_index)
             self._update_selected_step()
         return True
 
@@ -8326,8 +8319,7 @@ class TransformDataDialog(QDialog):
     def _on_operation_combo_activated(self, index: int) -> None:
         if self.operation_combo.itemData(index) != "add_custom_column":
             return
-        if self.step_list.currentRow() >= 0:
-            self.step_list.setCurrentRow(-1)
+        self._clear_step_selection()
         self.step_settings_toggle.setChecked(True)
         self._configure_editor()
         if not self._launch_custom_column_dialog():
@@ -9745,7 +9737,7 @@ class TransformDataDialog(QDialog):
             handler()
 
     def _preview_column_scope(self) -> range:
-        selected = self.step_list.currentRow()
+        selected = self._selected_step_index()
         if 0 <= selected < len(self._steps):
             return range(selected + 1)
         return range(len(self._steps))
@@ -9983,8 +9975,8 @@ class TransformDataDialog(QDialog):
     def _sort_preview_column(self, column: str, direction: str) -> None:
         if not self._confirm_insert_step():
             return
-        prior_row = self.step_list.currentRow()
-        self.step_list.setCurrentRow(-1)
+        prior_row = self._selected_step_index()
+        self._clear_step_selection()
         operation_index = self.operation_combo.findData("sort_rows")
         if operation_index < 0:
             self._insert_at = None
@@ -10085,7 +10077,7 @@ class TransformDataDialog(QDialog):
         self._render_steps()
         self._refresh_preview()
         self._configure_editor()
-        self.step_list.setCurrentRow(min(indexes[0], self.step_list.count() - 1))
+        self._select_step_row(min(indexes[0], len(self._steps) - 1))
         self._clear_error()
 
     def _apply_column_value_selection(
@@ -10188,7 +10180,7 @@ class TransformDataDialog(QDialog):
 
     def _insert_step_after_selection(self, step: dict[str, Any]) -> bool:
         """Validate, apply and insert one step after the selected applied step."""
-        selected_index = self.step_list.currentRow()
+        selected_index = self._selected_step_index()
         insert_at = (
             selected_index + 1
             if 0 <= selected_index < len(self._steps)
@@ -10221,7 +10213,7 @@ class TransformDataDialog(QDialog):
         self._render_steps()
         self._refresh_preview()
         self._configure_editor()
-        self.step_list.setCurrentRow(insert_at)
+        self._select_step_row(insert_at)
         self._clear_error()
         return True
 
@@ -10291,7 +10283,7 @@ class TransformDataDialog(QDialog):
         if _args:
             self.step_settings_toggle.setChecked(True)
         op = str(self.operation_combo.currentData())
-        selected_index = self.step_list.currentRow()
+        selected_index = self._selected_step_index()
         base_candidate = self._editor_base_candidate()
         self.column_combo.clear()
         self.column_combo.addItems(base_candidate.headers)
@@ -10961,6 +10953,46 @@ class TransformDataDialog(QDialog):
         self.value_edit.setVisible(show_literal)
         self.value_label.setVisible(show_literal)
 
+    def _step_of_row(self, row: int) -> int:
+        """Step index of a list row, or -1 when the row is not a step (or there is no row)."""
+        if 0 <= row < len(self._step_rows):
+            index = self._step_rows[row]
+            if index is not None:
+                return index
+        return -1
+
+    def _row_of_step(self, index: int) -> int:
+        """List row of a step index, or -1 when there is none. Never returns the row of a None entry."""
+        for row, step_index in enumerate(self._step_rows):
+            if step_index == index:
+                return row
+        return -1
+
+    def _selected_step_index(self) -> int:
+        return self._step_of_row(self.step_list.currentRow())
+
+    def _has_step_list_selection(self) -> bool:
+        """True when any list row is selected, step or not."""
+        return self.step_list.currentRow() >= 0
+
+    def _select_step_row(self, index: int) -> None:
+        """Select the row of a step index. An index with no row clears the selection."""
+        self.step_list.setCurrentRow(self._row_of_step(index))
+
+    def _clear_step_selection(self) -> None:
+        if self._has_step_list_selection():
+            self.step_list.setCurrentRow(-1)
+
+    def _step_item(self, index: int) -> QListWidgetItem | None:
+        return self.step_list.item(self._row_of_step(index))
+
+    def _append_step_row(self, item: QListWidgetItem, step_index: int | None) -> None:
+        self._step_rows.append(step_index)
+        self.step_list.addItem(item)
+
+    def _on_step_row_changed(self, row: int) -> None:
+        self._select_step(self._step_of_row(row))
+
     def _select_step(self, index: int) -> None:
         if index < 0 or index >= len(self._steps):
             self._configure_editor()
@@ -11109,8 +11141,8 @@ class TransformDataDialog(QDialog):
         self._refresh_preview()
 
     def _add_or_start_new_step(self) -> None:
-        if self.step_list.currentRow() >= 0:
-            self.step_list.setCurrentRow(-1)
+        if self._has_step_list_selection():
+            self._clear_step_selection()
             self.operation_combo.setCurrentIndex(0)
             self._configure_editor()
             self._clear_error()
@@ -11719,7 +11751,7 @@ class TransformDataDialog(QDialog):
             "columns": group_columns,
             "aggregations": next_aggregations,
         }
-        selected_index = self.step_list.currentRow()
+        selected_index = self._selected_step_index()
         next_steps = deepcopy(self._steps)
         try:
             if 0 <= selected_index < len(next_steps):
@@ -11741,7 +11773,7 @@ class TransformDataDialog(QDialog):
             self._preview_candidate = transformed
             self._render_steps()
             self._refresh_preview()
-            self.step_list.setCurrentRow(selected_index)
+            self._select_step_row(selected_index)
         else:
             self._render_group_aggregations()
         self.group_aggregate_name_edit.clear()
@@ -11753,7 +11785,7 @@ class TransformDataDialog(QDialog):
             return
         next_aggregations = deepcopy(self._group_aggregations)
         next_aggregations.pop(selected_aggregate)
-        selected_step = self.step_list.currentRow()
+        selected_step = self._selected_step_index()
         if 0 <= selected_step < len(self._steps):
             next_steps = deepcopy(self._steps)
             next_steps[selected_step]["aggregations"] = next_aggregations
@@ -11770,7 +11802,7 @@ class TransformDataDialog(QDialog):
             self._preview_candidate = transformed
             self._render_steps()
             self._refresh_preview()
-            self.step_list.setCurrentRow(selected_step)
+            self._select_step_row(selected_step)
         else:
             self._group_aggregations = next_aggregations
             self._render_group_aggregations()
@@ -11822,7 +11854,7 @@ class TransformDataDialog(QDialog):
         self._render_steps()
         self._refresh_preview()
         self._configure_editor()
-        self.step_list.setCurrentRow(at)
+        self._select_step_row(at)
         self._clear_error()
         return True
 
@@ -11892,12 +11924,12 @@ class TransformDataDialog(QDialog):
         self._refresh_preview()
         self._configure_editor()
         if inserting:
-            self.step_list.setCurrentRow(at + len(detected_steps) - 1)
+            self._select_step_row(at + len(detected_steps) - 1)
         self._save_active_query_state()
         self._clear_error()
 
     def _remove_step(self) -> None:
-        index = self.step_list.currentRow()
+        index = self._selected_step_index()
         if index < 0:
             return
         original_steps = deepcopy(self._steps)
@@ -11936,10 +11968,10 @@ class TransformDataDialog(QDialog):
         self._render_steps()
         self._refresh_preview()
         self._configure_editor()
-        self.step_list.setCurrentRow(min(index, self.step_list.count() - 1))
+        self._select_step_row(min(index, len(self._steps) - 1))
 
     def _move_step(self, offset: int) -> None:
-        index = self.step_list.currentRow()
+        index = self._selected_step_index()
         target = index + offset
         if index < 0 or target < 0 or target >= len(self._steps):
             return
@@ -11962,10 +11994,10 @@ class TransformDataDialog(QDialog):
             return
         self._render_steps()
         self._refresh_preview()
-        self.step_list.setCurrentRow(target)
+        self._select_step_row(target)
 
     def _update_selected_step(self) -> bool:
-        index = self.step_list.currentRow()
+        index = self._selected_step_index()
         if index < 0 or index >= len(self._steps):
             return False
         next_steps = deepcopy(self._steps)
@@ -11986,7 +12018,7 @@ class TransformDataDialog(QDialog):
         self._preview_candidate = transformed
         self._render_steps()
         self._refresh_preview()
-        self.step_list.setCurrentRow(index)
+        self._select_step_row(index)
         self._clear_error()
         return True
 
@@ -11999,7 +12031,7 @@ class TransformDataDialog(QDialog):
         if not 0 <= index < len(self._steps):
             return menu, actions
 
-        self.step_list.setCurrentRow(index)
+        self._select_step_row(index)
         step = self._steps[index]
 
         # 1. Edit Settings
@@ -12072,7 +12104,7 @@ class TransformDataDialog(QDialog):
         if self._steps[row]["op"] == "m_sparse_boundary_helper":
             # The sparse helper is a function in Power BI, not a table.
             return False
-        prior_row = self.step_list.currentRow()
+        prior_row = self._selected_step_index()
         self._insert_at = row + 1
         used_names = {
             name.casefold()
@@ -12117,7 +12149,7 @@ class TransformDataDialog(QDialog):
         self._render_steps()
         self._refresh_preview()
         self._configure_editor()
-        self.step_list.setCurrentRow(at)
+        self._select_step_row(at)
         self._clear_error()
         self._finish_insert(True, prior_row)
         return True
@@ -12134,7 +12166,7 @@ class TransformDataDialog(QDialog):
             return
         while len(self._steps) > from_index:
             previous_count = len(self._steps)
-            self.step_list.setCurrentRow(len(self._steps) - 1)
+            self._select_step_row(len(self._steps) - 1)
             self._remove_step()
             if len(self._steps) >= previous_count:
                 break
@@ -12144,7 +12176,7 @@ class TransformDataDialog(QDialog):
         if item is None:
             return
         self.step_list.setCurrentItem(item)
-        index = self.step_list.currentRow()
+        index = self._selected_step_index()
         menu, actions = self._build_step_context_menu(index)
         selected = menu.exec(self.step_list.mapToGlobal(position))
         if selected is actions.get("Edit Settings…"):
@@ -12166,14 +12198,14 @@ class TransformDataDialog(QDialog):
 
     def _edit_selected_step_settings(self) -> None:
         """Open the selected step's initialized settings in a modal page."""
-        index = self.step_list.currentRow()
+        index = self._selected_step_index()
         if not 0 <= index < len(self._steps):
             return
         step = self._steps[index]
         if step["op"] in self._STEP_OPERATIONS_WITHOUT_SETTINGS:
             return
         self._select_step(index)
-        self.step_list.scrollToItem(self.step_list.item(index))
+        self.step_list.scrollToItem(self._step_item(index))
         if step["op"] == "add_custom_column":
             self._launch_custom_column_dialog(index)
             return
@@ -12273,14 +12305,14 @@ class TransformDataDialog(QDialog):
             return
         self._save_active_query_state()
         self._render_steps()
-        self.step_list.setCurrentRow(index)
+        self._select_step_row(index)
         self._clear_error()
 
     def _rename_selected_step(self) -> None:
-        index = self.step_list.currentRow()
+        index = self._selected_step_index()
         if not 0 <= index < len(self._steps):
             return
-        current = self._step_metadata[index].get("name", self.step_list.item(index).text())
+        current = self._step_metadata[index].get("name", self._step_item(index).text())
         name, accepted = QInputDialog.getText(
             self, "Rename Applied Step", "Step name:", QLineEdit.EchoMode.Normal, current
         )
@@ -12288,7 +12320,7 @@ class TransformDataDialog(QDialog):
             self._edit_selected_step_metadata(index, name=name)
 
     def _describe_selected_step(self) -> None:
-        index = self.step_list.currentRow()
+        index = self._selected_step_index()
         if not 0 <= index < len(self._steps):
             return
         current = self._step_metadata[index].get("description", "")
@@ -12328,6 +12360,7 @@ class TransformDataDialog(QDialog):
 
     def _render_steps(self) -> None:
         self.step_list.clear()
+        self._step_rows = []
         applied_names = self._applied_step_names()
         for index, step in enumerate(self._steps):
             op = (
@@ -12514,7 +12547,7 @@ class TransformDataDialog(QDialog):
             item.setToolTip(
                 f"{description}\n\n{default_label}" if description else default_label
             )
-            self.step_list.addItem(item)
+            self._append_step_row(item, index)
         has_steps = bool(self._steps)
         self.step_list.setVisible(has_steps)
         self.steps_empty_label.setVisible(not has_steps)
@@ -12526,7 +12559,7 @@ class TransformDataDialog(QDialog):
         assert isinstance(model, ImportPreviewTableModel)
         candidate = self._selected_preview_candidate()
         model.set_candidate(candidate)
-        selected_step = self.step_list.currentRow()
+        selected_step = self._selected_step_index()
         stage = (
             f"after step {selected_step + 1}"
             if 0 <= selected_step < len(self._steps)
@@ -12608,7 +12641,7 @@ class TransformDataDialog(QDialog):
             self._show_error(f"Could not refresh preview: {exc}")
             return False
 
-        selected_step = self.step_list.currentRow()
+        selected_step = self._selected_step_index()
         for query_id, refreshed in refreshed_queries.items():
             state = self._query_states.get(query_id)
             if state is None:
@@ -12628,8 +12661,8 @@ class TransformDataDialog(QDialog):
         query["column_types"] = result_types
         query["preview_refreshed"] = True
         self._render_steps()
-        if 0 <= selected_step < self.step_list.count():
-            self.step_list.setCurrentRow(selected_step)
+        if 0 <= selected_step < len(self._steps):
+            self._select_step_row(selected_step)
         else:
             self._refresh_preview()
         self._save_active_query_state()
@@ -12638,7 +12671,7 @@ class TransformDataDialog(QDialog):
         return True
 
     def _selected_preview_candidate(self) -> ImportCandidate:
-        selected_step = self.step_list.currentRow()
+        selected_step = self._selected_step_index()
         if 0 <= selected_step < len(self._steps):
             return apply_transformations(
                 self._source_candidate, self._steps[: selected_step + 1],
@@ -12648,7 +12681,7 @@ class TransformDataDialog(QDialog):
         return self._preview_candidate
 
     def _refresh_formula_bar(self) -> None:
-        index = self.step_list.currentRow()
+        index = self._selected_step_index()
         self.formula_bar.setReadOnly(False)
         self.formula_edit_button.setEnabled(True)
         self.cancel_formula_button.setEnabled(False)
@@ -12771,7 +12804,7 @@ class TransformDataDialog(QDialog):
         return {"name": name} if name else {}
 
     def _apply_formula_bar(self) -> None:
-        index = self.step_list.currentRow()
+        index = self._selected_step_index()
         expression = self.formula_bar.text().strip()
         if not 0 <= index < len(self._steps):
             self._show_error("Select an applied step before editing its formula.")
@@ -12863,7 +12896,7 @@ class TransformDataDialog(QDialog):
         self._render_steps()
         self._refresh_preview()
         self._configure_editor()
-        self.step_list.setCurrentRow(min(index, self.step_list.count() - 1))
+        self._select_step_row(min(index, len(self._steps) - 1))
         self._clear_error()
 
     def _refresh_column_profiles(self, *_args: Any) -> None:
@@ -12872,7 +12905,7 @@ class TransformDataDialog(QDialog):
         if self.profile_scope_combo.currentData() == "preview":
             rows = rows[:100]
         row_count = len(rows)
-        selected_step = self.step_list.currentRow()
+        selected_step = self._selected_step_index()
         profile_steps = (
             self._steps[: selected_step + 1]
             if 0 <= selected_step < len(self._steps)
@@ -13021,7 +13054,7 @@ class TransformDataDialog(QDialog):
         )
 
     def _update_step_controls(self) -> None:
-        index = self.step_list.currentRow()
+        index = self._selected_step_index()
         valid = 0 <= index < len(self._steps)
         is_sparse_helper = (
             valid and self._steps[index]["op"] == "m_sparse_boundary_helper"
