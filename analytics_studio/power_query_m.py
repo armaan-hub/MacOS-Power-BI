@@ -49,7 +49,7 @@ from analytics_studio.transformations import (
     validate_steps,
 )
 from analytics_studio.power_query_step_names import assign_step_names
-from analytics_studio.power_query_values import PowerQueryCellError
+from analytics_studio.power_query_values import PowerQueryCellError, cell_key
 from analytics_studio.query_engine import QueryError, append_candidates
 
 
@@ -175,6 +175,8 @@ ScriptFallbackMode = Literal["legacy", "gated", "widened", "never"]
 _SCRIPT_FALLBACK_MODES = frozenset({"legacy", "gated", "widened", "never"})
 # Appended to the translator's error when a script the translator refuses would have run, but the query has steps.
 APPLIED_STEPS_REFUSAL = "Delete the applied steps to run this text as one script."
+# FB3: a script step is applied only when a second run gives the same table (a volatile call differs between runs).
+VOLATILE_SCRIPT_REFUSAL = "This script gives a different result each time it runs. It cannot be used as an applied step."
 
 
 def _script_fallback_allowed(mode: str, applied_steps: list[dict[str, Any]] | None) -> bool:
@@ -4597,6 +4599,16 @@ def _error_text(exc: Exception) -> str:
     return message
 
 
+def _same_table(left: ImportCandidate, right: ImportCandidate) -> bool:
+    """Two runs of one script give the same headers and cells (cell_key keeps type, Null and errors apart)."""
+    if left.headers != right.headers or len(left.rows) != len(right.rows):
+        return False
+    return all(
+        all(cell_key(row_a.get(name)) == cell_key(row_b.get(name)) for name in left.headers)
+        for row_a, row_b in zip(left.rows, right.rows)
+    )
+
+
 class PowerQueryMEditorDialog(QDialog):
     """Edit and preview a safe linear subset of Power Query M."""
 
@@ -5106,6 +5118,11 @@ class PowerQueryMEditorDialog(QDialog):
                 return
             self._set_status(self._refusal_text(exc, script), ok=False)
             return
+        if any(step.get("op") == "m_script" for step in steps) and not self._script_runs_again(
+            steps, source_candidate, candidate
+        ):
+            self._set_status(VOLATILE_SCRIPT_REFUSAL, ok=False)  # FB3: the commit could not reproduce this table
+            return
         self._steps = steps
         self._step_bindings = list(self._parsed_bindings)
         self._candidate = candidate
@@ -5126,6 +5143,18 @@ class PowerQueryMEditorDialog(QDialog):
                 )
         self._set_status(status, ok=True)
         self.done_button.setEnabled(True)
+
+    def _script_runs_again(
+        self, steps: list[dict[str, Any]], source_candidate: ImportCandidate, candidate: ImportCandidate
+    ) -> bool:
+        """FB3: a second run of the script step gives the table the first run gave (the commit runs it again)."""
+        try:
+            again = apply_transformations(
+                source_candidate, steps, parameters=self._parameters, initial_types=self._source_column_types,
+            )
+        except (PowerQueryMScriptError, TransformationError):
+            return False
+        return _same_table(candidate, again)
 
     def _refused_by_done_check(self) -> bool:
         """Whole-query Done: the owner's check runs before the dialog closes; a refusal keeps the editor open."""
