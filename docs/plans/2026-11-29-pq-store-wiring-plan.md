@@ -581,3 +581,11 @@ Script step rows show column type icons; ordinary step names cannot repeat a scr
 Gate: 66,014 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Next: B2a, editable Advanced Editor when the query is exactly one script step. Measured cause of the read-only editor: the compatibility check runs under a probe query name. Queries mixing script and ordinary steps stay read only: ordinary steps before a script render wrongly, and steps after it are absorbed on Done.
+
+## 13.43 B2a merged (review PASS, gate PASS) (2026-12-03)
+
+A query that is exactly one script step is editable in both Advanced Editors. Mixed queries stay read only. On an ordinary query an unchanged Done now commits nothing (the main window no longer re-reads the source on such a Done; use Refresh).
+
+Gate: 66,047 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Open: replacing or renumbering a step by hand in the text can move a description to a neighbouring step. Next after that: the first line of a query (Enter Data, then Excel and CSV files).
