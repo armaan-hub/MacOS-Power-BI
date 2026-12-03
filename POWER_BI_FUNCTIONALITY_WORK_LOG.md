@@ -3324,3 +3324,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-03: A pasted query (Get Data > Blank Query) can now read a CSV file. Press Choose file and pick it; Refresh reads it again. Files with double quotes or a byte-order mark are refused for now, and Excel files are not read yet.
 
 2026-12-03: Fixed: if a pasted query used Number.Random, applying changes in Power Query could fail and lose them. A pasted query's rows now change only when you refresh it or reopen the project.
+
+2026-12-03: You can now open a pasted query in the Advanced Editor and change its script, including which CSV file it reads. Done refuses changes that would remove, rename or retype a column; adding a column is allowed.

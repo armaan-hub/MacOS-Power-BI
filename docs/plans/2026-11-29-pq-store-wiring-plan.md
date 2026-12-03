@@ -645,3 +645,11 @@ Session plumbing for a changed script query; no new screen yet. A script query i
 Gate: 66,215 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Follow-ups: the Power Query window gives no sign that a file query's rows may be older than the file; a query that failed at open can evaluate when the editor opens while the main table still says failed; changing both parents of an append in one session would be refused at commit (S2b-2 refuses it earlier).
+
+## 13.51 S2b-2 merged (review PASS, gate PASS) (2026-12-03)
+
+The Advanced Editor opens and edits an existing script query. Done refuses, with the session intact: a removed, renamed or retyped column (here or in a dependent), a new column that collides with a calculated column or measure name, a broken button step, a relationship key that stops being unique, and a second script edit that feeds the same append or merge before the first is applied. Two reviews failed first (session lost at Apply; then the other append parent was re-read and saved unasked).
+
+Gate: 66,247 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Follow-ups (reviewer reports, not reproduced by the Planner): on main before this slice, an append or merge over a query with a calculated column fails at Refresh All or at Apply after Refresh preview; changing a parameter used by a referenced query loses the session at Apply; saved dependents show stale previews after a step edit; the relationship check at Done ignores a staged step on a dependent; a query that failed to load cannot be repointed to another file.
