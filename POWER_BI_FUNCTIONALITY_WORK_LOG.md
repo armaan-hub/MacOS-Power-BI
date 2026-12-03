@@ -3320,3 +3320,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-03: A query that would run away (too long or too much memory) is now stopped with a message, and the project still opens. All 575 measures still equal Power BI.
 
 2026-12-03: Get Data now has Blank Query: paste an Enter Data or typed-table query from Power BI and it becomes a table. Queries that read files do not work yet. All 575 measures still equal Power BI.
+
+2026-12-03: A pasted query (Get Data > Blank Query) can now read a CSV file. Press Choose file and pick it; Refresh reads it again. Files with double quotes or a byte-order mark are refused for now, and Excel files are not read yet.

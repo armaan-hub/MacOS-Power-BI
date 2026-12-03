@@ -629,3 +629,11 @@ Blank Query evaluates once for paste and Done, shows no error before typing, and
 Gate: 66,171 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Next: CSV1. By rule it refuses any file with a double quote or a byte-order mark and dates not written yyyy-mm-dd; the real-file share refused is unknown (no sample). Found: `Csv.Document` is not charged to the budget (fixed in CSV1); text conversion assumes en-US everywhere (Power BI behaviour under other locales not checked).
+
+## 13.49 CSV1 merged (review PASS, gate PASS) (2026-12-03)
+
+A pasted query may read a CSV file: `Csv.Document(File.Contents("path"), [..])`. The path is only a key; the file is the one the user picks with Choose file. Project format 95. The first review failed (old preview rows stayed after a refused file change, so Done could save them); fixed and re-reviewed. Its Duplicate finding was withdrawn.
+
+Gate: 66,201 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Follow-ups: the label says "one chosen CSV file" although several files and .txt/.tsv work; a pick made during the 600 ms debounce after a path change is dropped; picking an unreadable file keeps the earlier preview and Done enabled (saved data still matches the shown rows); a hand-edited project can make open read any .csv/.txt/.tsv path (ask before reading outside the project folder). CSV quoting, byte-order marks and locale behaviour are not measured against Power BI.
