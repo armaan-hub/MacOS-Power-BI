@@ -605,3 +605,11 @@ Gate: 66,088 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798
 Open: no time or memory limit on a script (LIM1, before the paste screen); the app's sort treats numeric-looking text as numbers (existing; Power BI behaviour not checked); columns `a` and `A` are both accepted.
 
 User decision 2026-12-03: load the first line before more step features. Editing the script of an existing query moves after Excel loading.
+
+## 13.46 LIM1 merged (review PASS, gate PASS) (2026-12-03)
+
+M evaluation has a budget (steps 60M + 200 per input row; items 12M + 20 per input cell; characters 100M + 500 per row + 8 x input; clock 60 s). A limit hit cannot be caught by `try` and refuses; the project still opens.
+
+Gate: 66,156 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Known limits: a per-row `Table.SelectRows` over 2,000 rows is refused (38 s without the budget); a record-heavy runaway may reach about 2 to 3 GB (estimate, not run); one long library call is not interrupted and the app is blocked while it runs; a time-limit refusal depends on the machine; custom column about 7% slower. Lesson: a review probe reached 23 GB on the shared Mac; every size probe now uses small patched limits.
