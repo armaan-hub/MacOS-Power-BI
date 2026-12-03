@@ -540,8 +540,14 @@ def steps_to_m_script(
             raise PowerQueryMScriptError("A script step cannot be combined with sparse-boundary helpers or functions.")
         if len(script_steps) > 1:
             raise PowerQueryMScriptError("A query may hold one script step.")
+        script_position = next(i for i, step in enumerate(validated) if step["op"] == "m_script")
+        if any(step["op"] != "m_sparse_boundary_helper" for step in validated[:script_position]):
+            # the rendered text would not run the steps before it (they are not in the script's bindings)
+            raise PowerQueryMScriptError("A script step that follows other steps cannot be shown as M yet.")
         if len(validated) == 1:
-            return script_steps[0]["script"]  # measured round trip: the editor shows the script as it was typed
+            # measured round trip: the editor shows the script as it was typed, with the current query name
+            only = script_steps[0]
+            return script_with_source_name(only["script"], only["source_binding"], query_name)
     if source_query_names is None:
         source = _m_quoted_name(query_name)
     else:
@@ -656,7 +662,7 @@ def step_expression_to_m(
         raise PowerQueryMScriptError("The selected step has no generated M binding.")
     selected = validated[index]
     if selected["op"] == "m_script":
-        return selected["script"]
+        return script_with_source_name(selected["script"], selected["source_binding"], query_name)
     if selected["op"] == "m_sparse_boundary_helper":
         prefix = validated
     else:
@@ -835,22 +841,119 @@ def _generated_bindings(script: str) -> tuple[list[str], str]:
     return _split_let_bindings(binding_text), output_reference
 
 
+_COMPATIBILITY_PROBE_NAME = "__PowerQueryMCompatibilityProbe__"
+SCRIPT_WITH_OTHER_STEPS_MESSAGE = (
+    "A script step with other steps cannot be edited as M yet. Edit the steps in Applied Steps."
+)
+SCRIPT_SOURCE_MESSAGE = (
+    "The first binding of this script must read the current query (Source = the query name)."
+)
+
+
+def script_only_query(steps: list[dict[str, Any]]) -> bool:
+    """True when the query is exactly one ``m_script`` step whose source binding is ``Source``."""
+    return (
+        isinstance(steps, list)
+        and len(steps) == 1
+        and isinstance(steps[0], dict)
+        and steps[0].get("op") == "m_script"
+        and steps[0].get("source_binding") == "Source"
+    )
+
+
+def _first_source_reference(script: str, source_binding: str) -> tuple[int, int, str] | None:
+    """(start, end, name) of the first binding's expression when it is one plain query reference, else None.
+
+    Offsets index ``script``. Comments are masked for the search only, so a comment beside the reference is kept.
+    """
+    if not isinstance(script, str):
+        return None
+    masked = _mask_line_comments(script)
+    let_position = _find_keyword(masked, "let")
+    if let_position < 0:
+        return None
+    bindings_start = let_position + len("let")
+    in_position = _find_last_keyword(masked[bindings_start:], "in")
+    if in_position < 0:
+        return None
+    bindings = masked[bindings_start:bindings_start + in_position].rstrip().rstrip(",")
+    first_comma = _find_top_level_character(bindings, ",")
+    first_binding = bindings[:first_comma] if first_comma >= 0 else bindings
+    equals = _find_top_level_character(first_binding, "=")
+    if equals < 0 or first_binding[:equals].strip() != source_binding:
+        return None
+    start = bindings_start + equals + 1
+    end = bindings_start + len(first_binding)
+    while start < end and masked[start].isspace():
+        start += 1
+    while end > start and masked[end - 1].isspace():
+        end -= 1
+    reference = masked[start:end]
+    if not reference:
+        return None
+    if _is_regular_identifier(reference):
+        return start, end, reference
+    try:
+        return start, end, _parse_quoted(script[start:end], prefix="#")
+    except PowerQueryMScriptError:
+        return None
+
+
+def script_with_source_name(script: str, source_binding: str, query_name: str) -> str:
+    """The script with its Source reference set to ``query_name``; only that reference changes.
+
+    A script whose first binding is not a plain query reference is returned unchanged.
+    """
+    reference = _first_source_reference(script, source_binding)
+    if reference is None:
+        return script
+    start, end, current = reference
+    if current == query_name:
+        return script
+    return script[:start] + _m_quoted_name(query_name) + script[end:]
+
+
+def _script_only_steps(script_text: str, query_name: str) -> list[dict[str, Any]]:
+    """The one step a script-only query gets from the editor text. Checks only; the caller runs the step."""
+    from analytics_studio.m_script_step import parse_script
+
+    parse_script(script_text, "Source")
+    reference = _first_source_reference(script_text, "Source")
+    if reference is None:
+        raise TransformationError(SCRIPT_SOURCE_MESSAGE)
+    if reference[2] != query_name:
+        raise TransformationError(
+            f"The Source line must read this query ({query_name}), not another query."
+        )
+    return [{"op": "m_script", "script": script_text.strip(), "source_binding": "Source"}]
+
+
 def m_compatibility_issues(
     steps: list[dict[str, Any]],
     *,
     parameter_names: set[str] | None = None,
     query_functions: list[dict[str, Any]] | None = None,
     initial_column_types: dict[str, str] | None = None,
+    query_name: str | None = None,
 ) -> list[dict[str, Any]]:
     """Report every saved step that cannot round-trip through this local M subset.
 
     The emitter and parser are the compatibility contract. The per-step probes
     collect all blockers instead of stopping at the first unsupported operation;
     a final full-sequence round trip catches interactions between supported steps.
+    ``query_name`` is the query's real name (callers pass it); the probe name is internal.
     """
     validated = validate_steps(steps)
     issues: list[dict[str, Any]] = []
-    query_name = "__PowerQueryMCompatibilityProbe__"
+    query_name = query_name or _COMPATIBILITY_PROBE_NAME
+    script_index = next((i for i, step in enumerate(validated, 1) if step["op"] == "m_script"), None)
+    table_steps = [step for step in validated if step["op"] != "m_sparse_boundary_helper"]
+    if script_index is not None and len(table_steps) > 1:
+        return [{"step": script_index, "operation": "m_script", "message": SCRIPT_WITH_OTHER_STEPS_MESSAGE}]
+    if script_only_query(validated):
+        if _first_source_reference(validated[0]["script"], "Source") is None:
+            return [{"step": 1, "operation": "m_script", "message": SCRIPT_SOURCE_MESSAGE}]
+        return []
 
     for index, step in enumerate(validated, 1):
         if step["op"] == "m_sparse_boundary_helper":
@@ -893,7 +996,7 @@ def m_compatibility_issues(
             issues.append({
                 "step": index,
                 "operation": step["op"],
-                "message": str(exc),
+                "message": str(exc).replace(_COMPATIBILITY_PROBE_NAME, "this query"),
             })
 
     if not issues and validated:
@@ -918,7 +1021,7 @@ def m_compatibility_issues(
             issues.append({
                 "step": len(validated),
                 "operation": validated[-1]["op"],
-                "message": str(exc),
+                "message": str(exc).replace(_COMPATIBILITY_PROBE_NAME, "this query"),
             })
     return issues
 
@@ -4337,6 +4440,19 @@ def _m_field(value: str) -> str:
     return "[" + _m_quoted_name(value) + "]"
 
 
+SCRIPT_STEP_BINDING = "Source"  # the name a script-only query's step is followed by (see carry_step_metadata)
+
+
+def _error_text(exc: Exception) -> str:
+    """The message, with " (line L, column C)" when the error has a position."""
+    message = str(exc)
+    line = getattr(exc, "line", None)
+    column = getattr(exc, "column", None)
+    if line is not None and column is not None:
+        message += f" (line {line}, column {column})"
+    return message
+
+
 class PowerQueryMEditorDialog(QDialog):
     """Edit and preview a safe linear subset of Power Query M."""
 
@@ -4355,10 +4471,13 @@ class PowerQueryMEditorDialog(QDialog):
         step_names: list[str | None] | None = None,
         *,
         read_only_issues: list[dict[str, Any]] | None = None,
+        script_only: bool = False,
     ) -> None:
         super().__init__(parent)
         apply_light_dialog_theme(self)
         self._read_only_issues = read_only_issues
+        # One script step: Done checks the text as a script (no translator); see _script_only_steps.
+        self._script_only = bool(script_only)
         self._source_candidate = source_candidate
         self._query_name = query_name
         self._source_column_types = {
@@ -4443,6 +4562,11 @@ class PowerQueryMEditorDialog(QDialog):
                 if isinstance(issue, dict) and "step" in issue
             ]
             first_issue_index = min(issue_steps) - 1 if issue_steps else len(steps)
+            if any(
+                isinstance(issue, dict) and issue.get("operation") == "m_script"
+                for issue in self._read_only_issues
+            ):
+                first_issue_index = 0  # a script with other steps: only the Source line is shown
             first_issue_index = max(0, min(first_issue_index, len(steps)))
             prefix_steps = steps[:first_issue_index]
             prefix_step_names = step_names[:first_issue_index] if step_names is not None else None
@@ -4478,7 +4602,8 @@ class PowerQueryMEditorDialog(QDialog):
                 raise PowerQueryMScriptError(
                     f"The current applied steps cannot be represented in this M subset yet: {exc}"
                 ) from exc
-            if not isinstance(initial_script, str) or not m_script_matches_steps(
+            # A script-only query always shows the stored script with the current query name (not the stored text).
+            if self._script_only or not isinstance(initial_script, str) or not m_script_matches_steps(
                 initial_script, query_name, steps,
                 parameter_names=self._parameter_names,
                 query_functions=self._query_functions,
@@ -4619,8 +4744,17 @@ class PowerQueryMEditorDialog(QDialog):
         """Syntax-check the text; show the error with its line and column."""
         if self._read_only_issues is not None:
             return None
+        self._parsed_bindings = []
+        if self._script_only:
+            try:
+                steps = _script_only_steps(self.editor.toPlainText(), self._query_name)
+            except TransformationError as exc:
+                self._set_status(_error_text(exc), ok=False)
+                self.done_button.setEnabled(False)
+                return None
+            self._parsed_bindings = [SCRIPT_STEP_BINDING]
+            return None, steps
         try:
-            self._parsed_bindings = []
             return parse_m_query_script(
                 self.editor.toPlainText(), self._query_name,
                 parameter_names=self._parameter_names,
@@ -4629,12 +4763,7 @@ class PowerQueryMEditorDialog(QDialog):
                 step_bindings=self._parsed_bindings,
             )
         except (PowerQueryMScriptError, TransformationError) as exc:
-            message = str(exc)
-            line = getattr(exc, "line", None)
-            column = getattr(exc, "column", None)
-            if line is not None and column is not None:
-                message += f" (line {line}, column {column})"
-            self._set_status(message, ok=False)
+            self._set_status(_error_text(exc), ok=False)
             self.done_button.setEnabled(False)
             return None
 
@@ -4693,7 +4822,7 @@ class PowerQueryMEditorDialog(QDialog):
                 initial_types=self._source_column_types,
             )
         except (PowerQueryMScriptError, TransformationError) as exc:
-            self._set_status(str(exc), ok=False)
+            self._set_status(_error_text(exc), ok=False)
             return
         self._steps = steps
         self._step_bindings = list(self._parsed_bindings)
@@ -4753,6 +4882,8 @@ __all__ = [
     "PowerQueryMScriptError",
     "m_compatibility_issues",
     "m_script_matches_steps",
+    "script_only_query",
+    "script_with_source_name",
     "rewrite_m_append_source_names",
     "parse_m_script",
     "parse_m_query_script",

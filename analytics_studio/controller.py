@@ -102,6 +102,7 @@ from analytics_studio.power_query_m import (
     PowerQueryMEditorDialog,
     m_compatibility_issues,
     m_script_matches_steps,
+    script_only_query,
 )
 from analytics_studio.measure_dialog import MeasureDialog
 from analytics_studio.calculated_column_dialog import CalculatedColumnDialog
@@ -160,6 +161,7 @@ from analytics_studio.relationships import (
 )
 from analytics_studio.web_import import read_web_source
 from analytics_studio.web_import_dialog import WebImportDialog
+from analytics_studio.power_query_step_names import carry_step_metadata
 from analytics_studio.transformations import (
     SUPPORTED_COLUMN_TYPES,
     SUPPORTED_MODEL_COLUMN_TYPES,
@@ -169,6 +171,7 @@ from analytics_studio.transformations import (
     column_types_after_steps,
     count_conversion_errors,
     infer_column_types,
+    validate_applied_step_metadata,
     validate_steps,
 )
 
@@ -13113,11 +13116,13 @@ class StudioController(QObject):
                 self._project.get("query_parameters", []),
                 self._project.get("query_functions", []),
             )
+            query_name = self._active_model_table_name()
             issues = m_compatibility_issues(
                 steps,
                 parameter_names=set(current_parameters),
                 query_functions=self._project.get("query_functions", []),
                 initial_column_types=source_column_types,
+                query_name=query_name,
             )
             if issues:
                 details = "; ".join(
@@ -13131,7 +13136,7 @@ class StudioController(QObject):
             dialog = PowerQueryMEditorDialog(
                 raw_candidate,
                 steps,
-                self._active_model_table_name(),
+                query_name,
                 initial_script=source.get("m_script"),
                 parameters=current_parameters,
                 query_functions=self._project.get("query_functions", []),
@@ -13141,6 +13146,7 @@ class StudioController(QObject):
                     for item in source.get("step_metadata", [])
                     if isinstance(item, dict)
                 ],
+                script_only=script_only_query(steps),
             )
         except (OSError, ValueError) as exc:
             self._set_status(f"Could not open Power Query M editor: {exc}")
@@ -13148,10 +13154,23 @@ class StudioController(QObject):
             return False
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None:
             return False
+        new_steps = dialog.steps or []
+        # Names and descriptions follow each step by its binding identity, not by position.
+        carried_metadata = validate_applied_step_metadata(
+            carry_step_metadata(
+                dialog.initial_step_bindings,
+                [str(step.get("op")) for step in steps],
+                source.get("step_metadata", []),
+                dialog.step_bindings or [],
+                [str(step.get("op")) for step in new_steps],
+            ),
+            len(new_steps),
+        )
         return self._commit_transform_steps(
-            source["id"], dialog.steps or [], dialog.candidate,
+            source["id"], new_steps, dialog.candidate,
             previewed_source=raw_candidate,
             m_script=dialog.script,
+            step_metadata=carried_metadata,
         )
 
     @Slot(result=bool)
@@ -16005,6 +16024,7 @@ class StudioController(QObject):
         *,
         previewed_source: ImportCandidate | None = None,
         m_script: str | None = None,
+        step_metadata: list[dict[str, str]] | None = None,
     ) -> bool:
         if self._store_tables_loaded():
             self._set_status(self._large_data_refusal("Power Query transformations"))
@@ -16053,17 +16073,27 @@ class StudioController(QObject):
             table_name = self._active_model_table_name() if source_id == self._active_source_id else str(
                 target.get("query_name", target.get("name", "Table"))
             )
-            if isinstance(m_script, str) and m_script_matches_steps(
-                m_script, table_name, validated_steps,
-                parameter_names=set(parameter_values(
-                    self._project.get("query_parameters", [])
-                )),
-                query_functions=self._project.get("query_functions", []),
-                initial_column_types=source_column_types,
-            ):
+            # A script-only query's text is checked as a script (the step is stored as typed), not by the translator.
+            script_text_matches = (
+                script_only_query(validated_steps)
+                and isinstance(m_script, str)
+                and m_script.strip() == validated_steps[0]["script"]
+            ) or (
+                isinstance(m_script, str) and m_script_matches_steps(
+                    m_script, table_name, validated_steps,
+                    parameter_names=set(parameter_values(
+                        self._project.get("query_parameters", [])
+                    )),
+                    query_functions=self._project.get("query_functions", []),
+                    initial_column_types=source_column_types,
+                )
+            )
+            if script_text_matches:
                 target["m_script"] = m_script
             else:
                 target.pop("m_script", None)
+            if step_metadata is not None:
+                target["step_metadata"] = deepcopy(step_metadata)
             type_map = column_types_after_steps(
                 raw_candidate.headers,
                 validated_steps,

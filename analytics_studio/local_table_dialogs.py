@@ -93,6 +93,7 @@ from analytics_studio.power_query_m import (
     parse_m_script,
     replace_step_expression_in_m,
     rewrite_m_append_source_names,
+    script_only_query,
     step_expression_to_m,
     steps_to_m_script,
 )
@@ -12964,6 +12965,7 @@ class TransformDataDialog(QDialog):
             initial_column_types=self._query_states.get(
                 self._active_query_id, {}
             ).get("source_column_types", {}),
+            query_name=self._query_name,
         )
         if issues:
             issue = issues[0]
@@ -13472,6 +13474,7 @@ class TransformDataDialog(QDialog):
             parameter_names=set(self._parameter_values()),
             query_functions=self._query_functions,
             initial_column_types=active_state.get("source_column_types", {}),
+            query_name=self._query_name,
         )
         try:
             dialog = PowerQueryMEditorDialog(
@@ -13489,6 +13492,7 @@ class TransformDataDialog(QDialog):
                 source_column_types=active_state.get("source_column_types", {}),
                 step_names=self._step_names_for(self._steps),
                 read_only_issues=issues or None,
+                script_only=script_only_query(self._steps),
             )
         except (PowerQueryMScriptError, TransformationError) as exc:
             self._show_error(str(exc))

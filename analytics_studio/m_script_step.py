@@ -17,6 +17,7 @@ the script on the same columns with no rows, because the engine's column types d
 from __future__ import annotations
 
 import datetime as _dt
+from dataclasses import fields, is_dataclass
 from decimal import Decimal
 from typing import Any
 
@@ -79,7 +80,9 @@ def parse_script(script: str, source_binding: str) -> A.LetExpr:
     try:
         node = parse(script)
     except MSyntaxError as exc:
-        raise _refuse(f"The M script has a syntax error: {exc.message}") from exc
+        error = _refuse(f"The M script has a syntax error: {exc.message}")
+        error.line, error.column = exc.line, exc.column  # the editor shows the position
+        raise error from exc
     if not isinstance(node, A.LetExpr) or not node.bindings:
         raise _refuse("The M script must be a let expression.")
     if node.bindings[0].name != source_binding:
@@ -101,8 +104,33 @@ def _script_bindings(script: str, source_binding: str) -> tuple[A.LetExpr, A.Let
     # try ... otherwise hides, so the step is refused before it runs (the source binding's own expression is not run).
     unbound = unbound_names(rest, {source_binding})
     if unbound:
-        raise unbound_refusal(unbound)
+        raise _with_position(unbound_refusal(unbound), script, _identifier_offset(rest, unbound[0]))
     return node, rest
+
+
+def _identifier_offset(node: Any, name: str) -> int:
+    """The smallest source offset of an identifier called ``name`` in ``node`` (-1 when the parser gave none)."""
+    best = -1
+    stack: list[Any] = [node]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, A.Identifier):
+            if item.name == name and item.at >= 0 and (best < 0 or item.at < best):
+                best = item.at
+        elif isinstance(item, (list, tuple)):
+            stack.extend(item)
+        elif is_dataclass(item) and not isinstance(item, type):
+            stack.extend(getattr(item, field.name) for field in fields(item))
+    return best
+
+
+def _with_position(error: Exception, script: str, offset: int) -> Exception:
+    """Attach the 1-based line and column of ``offset`` in ``script`` to the refusal (no-op when unknown)."""
+    if offset >= 0:
+        before = script[:offset]
+        error.line = before.count("\n") + 1  # type: ignore[attr-defined]
+        error.column = offset - (before.rfind("\n") + 1) + 1  # type: ignore[attr-defined]
+    return error
 
 
 def _typed_cell(value: Any) -> V.MValue:
