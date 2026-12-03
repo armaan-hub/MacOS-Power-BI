@@ -4536,6 +4536,8 @@ class PowerQueryMEditorDialog(QDialog):
         # Whole-query mode: the files the script reads, {script path: (Mac path, bytes)}, chosen with the button (CSV1)
         self.query_files: dict[str, tuple[str, bytes]] = {}
         self._file_script_path: str | None = None
+        # The Mac paths the current preview was built from: Done saves exactly these (CSV1)
+        self._previewed_files: dict[str, str] = {}
         self._source_candidate = source_candidate
         self._query_name = query_name
         self._source_column_types = {
@@ -4609,10 +4611,10 @@ class PowerQueryMEditorDialog(QDialog):
                 "use Home → Append Queries to change those inputs."
             )
         if self._whole_query:
-            self.help_label.setText("This query cannot read files or other queries yet.")
+            self.help_label.setText("This query can read one chosen CSV file. It cannot read other queries yet.")
             help_text = (
                 "A query script: a let ... in expression that returns a table. "
-                "It cannot read files or other queries yet."
+                "It can read one CSV file you choose with Choose file...; it cannot read other queries yet."
             )
         self.help_label.setToolTip(help_text)
         header.addWidget(self.help_label)
@@ -4784,6 +4786,7 @@ class PowerQueryMEditorDialog(QDialog):
         self._candidate = None
         self._preview_source_candidate = None
         self._previewed_script = None
+        self._previewed_files = {}
         model = self.preview.model()
         if isinstance(model, ImportPreviewTableModel):
             model.set_candidate(None)
@@ -4869,6 +4872,7 @@ class PowerQueryMEditorDialog(QDialog):
                 script, self._source_candidate.source_id or "blank-query", self._query_name, files=files,
             )
         except FileChoiceNeeded as exc:  # Done stays disabled until the file is chosen; no chooser opens by itself
+            self._clear_result()
             self._file_script_path = exc.script_paths[0]
             self.choose_file_button.setText("Choose file...")
             self.choose_file_button.setVisible(True)
@@ -4876,6 +4880,8 @@ class PowerQueryMEditorDialog(QDialog):
             self._set_status(_error_text(exc), ok=False)
             return
         except TransformationError as exc:
+            self._clear_result()  # a refused file must not leave the old rows behind or Done enabled
+            self.done_button.setEnabled(False)
             self._set_status(_error_text(exc), ok=False)
             return
         reads = script_file_paths(script)
@@ -4888,6 +4894,7 @@ class PowerQueryMEditorDialog(QDialog):
         self._candidate = candidate
         self._preview_source_candidate = self._source_candidate
         self._previewed_script = script
+        self._previewed_files = {script_path: mac for script_path, (mac, _) in self.query_files.items()}
         model = self.preview.model()
         if isinstance(model, ImportPreviewTableModel):
             model.set_candidate(candidate)
@@ -4910,7 +4917,12 @@ class PowerQueryMEditorDialog(QDialog):
             self._set_status(_error_text(exc), ok=False)
             return
         self.query_files[self._file_script_path] = (mac_path, data)
-        self._preview_whole_query(self.editor.toPlainText())
+        self._preview_query()  # clears the old result first, so a refused file never keeps the old rows
+
+    @property
+    def previewed_files(self) -> dict[str, str]:
+        """The Mac path of each file the current preview was built from (empty when there is no preview)."""
+        return dict(self._previewed_files)
 
     def _preview_query(self) -> None:
         """Parse and evaluate the current text, updating the status and preview."""

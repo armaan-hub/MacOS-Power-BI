@@ -6,6 +6,7 @@ Every file in these tests lives in a temporary folder; the file chooser is patch
 from __future__ import annotations
 
 import builtins
+import json
 import os
 import shutil
 import tempfile
@@ -368,6 +369,166 @@ class DialogFlowTests(CsvFileTestCase):
         csv.write_bytes(b"Count,Name\n3,Anna\n5,Eve\n")
         reopened.refresh_all_sources()
         self.assertEqual(len(reopened._loaded_candidates[source_id].rows), 2)
+
+
+class Review2Tests(CsvFileTestCase):
+    """Reviewer fixes: Change file, Refresh, help text, read errors, cell limit, unused entries, bad paths."""
+
+    def make_query(self, controller: StudioController, csv: Path, name: str = "Sales") -> str:
+        self.assertTrue(controller.create_query_from_script(name, head_script(str(csv)), files={str(csv): str(csv)}))
+        return str(controller.activeTableId)
+
+    def make_dialog(self, csv: Path) -> tuple[PowerQueryMEditorDialog, str]:
+        from analytics_studio.file_import import ImportCandidate
+        from analytics_studio.power_query_m import BLANK_QUERY_TEMPLATE
+
+        empty = ImportCandidate(
+            kind="m_query", headers=[], rows=[], options={"name": "Query1"}, notices=[],
+            source_id="blank-query", column_types={},
+        )
+        dialog = PowerQueryMEditorDialog(empty, [], "Query1", initial_script=BLANK_QUERY_TEMPLATE, whole_query=True)
+        script = head_script(str(csv))
+        dialog.editor.setPlainText(script)
+        dialog._preview_whole_query(script)
+        return dialog, script
+
+    def choose(self, dialog: PowerQueryMEditorDialog, path: Path | str) -> None:
+        with patch("analytics_studio.power_query_m.QFileDialog.getOpenFileName", return_value=(str(path), "")):
+            dialog.choose_file_button.click()
+
+    def test_change_file_to_a_refused_file_disables_done_and_keeps_no_old_rows(self) -> None:
+        good = self.write("good.csv", b"Count,Name\n3,Anna\n")
+        quoted = self.write("quoted.csv", b'Count,Name\n3,"Anna"\n')
+        dialog, _ = self.make_dialog(good)
+        self.choose(dialog, good)
+        self.assertTrue(dialog.done_button.isEnabled())
+        self.choose(dialog, quoted)
+        self.assertFalse(dialog.done_button.isEnabled())
+        self.assertIsNone(dialog._candidate)
+        self.assertEqual(dialog.previewed_files, {})
+        self.assertIn("double quote", dialog.status_label.text())
+        dialog._accept_query()  # Done cannot create the table from the old rows
+        self.assertIsNone(dialog._candidate)
+
+    def test_change_file_to_a_conversion_error_disables_done(self) -> None:
+        good = self.write("good2.csv", b"Count,Name\n3,Anna\n")
+        bad = self.write("bad2.csv", b"Count,Name\nabc,Anna\n")
+        dialog, _ = self.make_dialog(good)
+        self.choose(dialog, good)
+        self.choose(dialog, bad)
+        self.assertFalse(dialog.done_button.isEnabled())
+        self.assertIsNone(dialog._candidate)
+        self.assertIn("could not be converted", dialog.status_label.text())
+
+    def test_cancelled_chooser_keeps_the_previous_good_preview(self) -> None:
+        good = self.write("kept.csv", b"Count,Name\n3,Anna\n")
+        dialog, _ = self.make_dialog(good)
+        self.choose(dialog, good)
+        before = dialog.previewed_files
+        self.choose(dialog, "")
+        self.assertTrue(dialog.done_button.isEnabled())
+        self.assertEqual(dialog.previewed_files, before)
+
+    def test_done_saves_the_files_the_preview_was_built_from(self) -> None:
+        first = self.write("first.csv", b"Count,Name\n3,Anna\n")
+        second = self.write("second.csv", b"Count,Name\n5,Eve\n")
+        dialog, script = self.make_dialog(first)
+        self.choose(dialog, first)
+        self.choose(dialog, second)
+        self.assertTrue(dialog.done_button.isEnabled())
+        self.assertEqual(dialog.previewed_files, {str(first): str(second)})
+        controller = self.controller()
+        files = dialog.previewed_files
+        self.assertTrue(controller.create_query_from_script("Query1", script, candidate=dialog.candidate, files=files))
+        source_id = str(controller.activeTableId)
+        self.assertEqual(controller._loaded_candidates[source_id].rows[0]["Name"], "Eve")
+        self.assertEqual(self.source_files(controller, source_id), [str(second.resolve())])
+
+    @staticmethod
+    def source_files(controller: StudioController, source_id: str) -> list[str]:
+        source = next(item for item in controller._project["data_sources"] if item.get("id") == source_id)
+        return [entry["path"] for entry in source.get("files", [])]
+
+    def test_help_label_says_one_chosen_csv_file(self) -> None:
+        good = self.write("help.csv", b"Count,Name\n3,Anna\n")
+        dialog, _ = self.make_dialog(good)
+        text = dialog.help_label.text()
+        self.assertIn("can read one chosen CSV file", text)
+        self.assertIn("cannot read other queries yet", text)
+        self.assertNotIn("cannot read files", text)
+        self.assertIn("Choose file...", dialog.help_label.toolTip())
+
+    def test_refresh_button_is_enabled_for_a_query_that_reads_a_file(self) -> None:
+        csv = self.write("refresh.csv", b"Count,Name\n3,Anna\n")
+        controller = self.controller()
+        self.assertTrue(controller.create_query_from_script("Sales", head_script(str(csv)), files={str(csv): str(csv)}))
+        self.assertTrue(controller.canRefreshSource)
+        csv.write_bytes(b"Count,Name\n3,Anna\n4,Ben\n")
+        controller.refresh_source()
+        self.assertNotIn("holds its own data", controller.statusMessage)
+        source_id = str(controller.activeTableId)
+        self.assertEqual(len(controller._loaded_candidates[source_id].rows), 2)
+
+    def test_a_query_without_files_still_has_nothing_to_refresh(self) -> None:
+        controller = self.controller()
+        self.assertTrue(controller.create_query_from_script("Text", query_text_script()))
+        self.assertFalse(controller.canRefreshSource)
+        controller.refresh_source()
+        self.assertIn("holds its own data", controller.statusMessage)
+
+    def test_unreadable_file_names_the_file(self) -> None:
+        csv = self.write("locked.csv", b"Count,Name\n3,Anna\n")
+        with patch("builtins.open", side_effect=PermissionError(13, "Permission denied")):
+            with self.assertRaisesRegex(TransformationError, "locked.csv"):
+                read_query_file(str(csv))
+
+    def test_nul_in_a_path_is_a_refusal_not_a_crash(self) -> None:
+        with self.assertRaises(TransformationError):
+            read_query_file("bad\x00name.csv")
+
+    def test_cell_pre_check_accepts_exactly_the_limit_with_a_trailing_newline(self) -> None:
+        script = 'let S = Csv.Document(File.Contents("{p}"),[Delimiter=",", Columns=5, Encoding=65001]) in S'
+        # header and two rows with a trailing newline: three line breaks, 3 x 5 = 15 = MAX_CELLS + columns
+        data = b"a,b,c,d,e\n1,2,3,4,5\n6,7,8,9,0\n"
+        path = str(self.write("limit.csv", data))
+        with patch.object(query_source, "MAX_DATA_ROWS", 4), patch.object(query_source, "MAX_CELLS", 10):
+            candidate = evaluate_m_query(script.replace("{p}", path), "src", "Q", files={path: data})
+            self.assertEqual(len(candidate.rows), 3)
+            too_long = b"a,b,c,d,e\n1,2,3,4,5\n6,7,8,9,0\n1,1,1,1,1\n"
+            long_path = str(self.write("limit2.csv", too_long))
+            with self.assertRaisesRegex(TransformationError, "cell import limit"):
+                evaluate_m_query(script.replace("{p}", long_path), "src", "Q", files={long_path: too_long})
+
+    def test_only_files_the_script_reads_are_read_on_refresh(self) -> None:
+        csv = self.write("used.csv", b"Count,Name\n3,Anna\n")
+        controller = self.controller()
+        source_id = self.make_query(controller, csv)
+        source = next(item for item in controller._project["data_sources"] if item.get("id") == source_id)
+        source["files"].append({"script_path": "C:\\unused.csv", "path": str(self.root / "unused-missing.csv")})
+        controller.refresh_all_sources()
+        self.assertEqual(len(controller._loaded_candidates[source_id].rows), 1)
+        self.assertNotIn(source_id, controller._source_load_errors)
+
+    def test_bad_stored_paths_refuse_only_their_query_on_open(self) -> None:
+        csv = self.write("bad_paths/data.csv", b"Count,Name\n3,Anna\n")
+        controller = self.controller()
+        source_id = self.make_query(controller, csv, name="Bad")
+        self.assertTrue(controller.create_query_from_script("Other", query_text_script()))
+        other_id = str(controller.activeTableId)
+        project_path = self.root / "bad.aproj"
+        self.assertTrue(controller._save_to(project_path))
+        document = json.loads(project_path.read_text(encoding="utf-8"))
+        for source in document["data_sources"]:
+            if source["id"] == source_id:
+                source["files"][0]["path"] = "~nosuchuser_csv1/data.csv"
+        project_path.write_text(json.dumps(document), encoding="utf-8")
+        reopened = self.controller("bad_reopen.ini")
+        self.assertTrue(reopened.open_project_path(project_path))
+        self.assertIn(source_id, reopened._source_load_errors)
+        self.assertIn(other_id, reopened._loaded_candidates)
+        resaved = self.root / "bad_resaved.aproj"
+        self.assertTrue(reopened._save_to(resaved))
+        self.assertIn("~nosuchuser_csv1", resaved.read_text(encoding="utf-8"))
 
 
 def query_text_script() -> str:

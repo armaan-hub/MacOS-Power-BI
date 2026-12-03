@@ -3809,12 +3809,23 @@ class StudioController(QObject):
             and not self.activeSourceExcludedFromRefresh
             and (
                 self._active_source_kind in {"query", "sql_server", "odata", "web"}
+                or self._active_query_reads_files()
                 or (
                     self._active_source_path is not None
                     and self._active_source_kind in SUPPORTED_SOURCE_KINDS
                 )
             )
         )
+
+    def _active_query_reads_files(self) -> bool:
+        """True when the active query is a script that reads chosen files, so Refresh reads them again (CSV1)."""
+        if self._active_source_kind != "m_query":
+            return False
+        source = next(
+            (item for item in self._project.get("data_sources", []) if item.get("id") == self._active_source_id),
+            None,
+        )
+        return bool(source and source.get("files"))
 
     @Property(bool, notify=stateChanged)
     def canRefreshAllSources(self) -> bool:  # noqa: N802
@@ -8510,7 +8521,10 @@ class StudioController(QObject):
             if source.get("kind") not in PATHLESS_SOURCE_KINDS:
                 source["path"] = str(resolve_source_path(source["path"], path))
             for entry in source.get("files", []):  # the files a query script reads (CSV1)
-                entry["path"] = str(resolve_source_path(entry["path"], path))
+                try:
+                    entry["path"] = str(resolve_source_path(entry["path"], path))
+                except (RuntimeError, ValueError, OSError):
+                    pass  # kept as stored: the query is refused on its own when its file is read
 
         sources = candidate.get("data_sources", [])
         loaded_candidates: dict[str, ImportCandidate] = {}
@@ -12605,7 +12619,7 @@ class StudioController(QObject):
         )
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None or dialog.script is None:
             return False
-        files = {script_path: mac_path for script_path, (mac_path, _) in dialog.query_files.items()}
+        files = dialog.previewed_files
         return self.create_query_from_script(name, dialog.script, candidate=dialog.candidate, files=files)
 
     def append_queries_dialog(self) -> bool:
@@ -15387,10 +15401,17 @@ class StudioController(QObject):
     def _m_query_file_bytes(self, source: dict[str, Any]) -> dict[str, bytes]:
         """The bytes of the files a query script reads (CSV1). Each stored path is resolved like a source path, then read;
         a missing or refused file raises TransformationError, so the query keeps its previous data."""
-        return {
-            str(entry["script_path"]): read_query_file(str(self._resolved_source_path({"path": entry["path"]})))
-            for entry in source.get("files", [])
-        }
+        used = set(script_file_paths(str(source.get("m_script", ""))))  # only the files the script reads
+        files: dict[str, bytes] = {}
+        for entry in source.get("files", []):
+            if str(entry["script_path"]) not in used:
+                continue
+            try:
+                resolved = self._resolved_source_path({"path": entry["path"]})
+            except (RuntimeError, ValueError, OSError) as exc:
+                raise TransformationError(f"The file for this query cannot be opened: {entry['path']!r}.") from exc
+            files[str(entry["script_path"])] = read_query_file(str(resolved))
+        return files
 
     def _raw_candidate_for_source(self, source: dict[str, Any]) -> ImportCandidate:
         source_id = str(source.get("id", ""))
@@ -19418,7 +19439,10 @@ class StudioController(QObject):
 
         for source in document.get("data_sources", []):  # the files a query script reads (CSV1)
             for entry in source.get("files", []):
-                entry["path"] = self._source_path_for_save(entry["path"], path)
+                try:
+                    entry["path"] = self._source_path_for_save(entry["path"], path)
+                except (RuntimeError, ValueError, OSError):
+                    pass  # saved as stored, so the record and its file survive the save
 
         # Update data_file only for loaded StoreCandidates whose session is _project_store
         # A store source that failed to load keeps its store record UNCHANGED.

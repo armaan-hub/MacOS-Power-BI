@@ -126,7 +126,7 @@ class BlankQueryUiTests(unittest.TestCase):
         self.assertEqual(dialog.editor.toPlainText(), BLANK_QUERY_TEMPLATE)
         self.assertFalse(dialog.done_button.isEnabled())
         self.assertEqual(dialog.windowTitle(), "Advanced Editor")
-        self.assertIn("cannot read files or other queries yet", dialog.help_label.text())
+        self.assertIn("can read one chosen CSV file. It cannot read other queries yet", dialog.help_label.text())
         self.assertEqual(self.table_names(controller), [])
 
     # 2. paste, Done: a table with typed columns and rows

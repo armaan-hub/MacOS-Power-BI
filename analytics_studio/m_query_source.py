@@ -166,7 +166,7 @@ def _check_file_bytes(read: FileRead, data: bytes) -> None:
         raise _refuse(ROW_REFUSAL)
     if data.count(read.delimiter.encode("ascii")) > MAX_CELLS + 1_000:
         raise _refuse(CELL_REFUSAL)
-    if read.columns is not None and (breaks + 1) * read.columns > MAX_CELLS + read.columns:
+    if read.columns is not None and breaks * read.columns > MAX_CELLS + read.columns:
         raise _refuse(CELL_REFUSAL)
 
 
@@ -175,14 +175,19 @@ def read_query_file(path: str) -> bytes:
     symbolic links are resolved) of at most MAX_SOURCE_BYTES is read; nothing else is opened."""
     try:
         resolved = Path(path).resolve(strict=True)
-    except OSError as exc:
+    except FileNotFoundError as exc:
         raise _refuse(f"The file for this query is missing: {path}.") from exc
+    except (OSError, ValueError, RuntimeError) as exc:  # a NUL byte or ~user path, or an unreadable folder
+        raise _refuse(f"The file for this query cannot be opened: {path}.") from exc
     if resolved.suffix.lower() not in QUERY_FILE_SUFFIXES:
         raise _refuse("A query can only read a .csv, .txt or .tsv file.")
-    if not stat.S_ISREG(resolved.stat().st_mode):
-        raise _refuse("A query can only read a regular file.")
-    with open(resolved, "rb") as handle:
-        data = handle.read(MAX_SOURCE_BYTES + 1)
+    try:
+        if not stat.S_ISREG(resolved.stat().st_mode):
+            raise _refuse("A query can only read a regular file.")
+        with open(resolved, "rb") as handle:
+            data = handle.read(MAX_SOURCE_BYTES + 1)
+    except OSError as exc:  # PermissionError and the like name the file, never escape
+        raise _refuse(f"The file for this query could not be read: {path} ({exc.strerror or exc}).") from exc
     if len(data) > MAX_SOURCE_BYTES:
         raise _refuse(f"The file is larger than the {MAX_SOURCE_BYTES // (1024 * 1024)} MiB import limit.")
     return data
