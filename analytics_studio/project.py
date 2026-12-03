@@ -15,7 +15,7 @@ from uuid import uuid4
 
 
 FORMAT_ID = "com.analytics-studio.project"
-FORMAT_VERSION = 93
+FORMAT_VERSION = 94
 MAX_M_SCRIPT_LENGTH = 32_000
 # Large-data store settings on a csv/parquet source (format v85). Local copies:
 # importing analytics_studio.store here would create an import cycle.
@@ -651,6 +651,7 @@ def validate_project(value: Any) -> dict[str, Any]:
     if version < 1:
         raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
     value = deepcopy(value)
+    source_format_version = version  # a query written as a script needs the version that added it (checked per source)
     while version < FORMAT_VERSION:
         if version == 1:
             value = _migrate_v1_to_v2(value)
@@ -836,6 +837,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v91_to_v92(value)
         elif version == 92:
             value = _migrate_v92_to_v93(value)
+        elif version == 93:
+            value = _migrate_v93_to_v94(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -958,6 +961,20 @@ def validate_project(value: Any) -> dict[str, Any]:
                 )
             except InlineDataError as exc:
                 raise ProjectFileError(f"The inline data source {source['id']!r} is invalid: {exc}") from exc
+        elif source["kind"] == "m_query":
+            if source_format_version < 94:
+                raise ProjectFileError(
+                    f"The query {source['id']!r} is written as a script, which needs project format version 94 or later."
+                )
+            if not isinstance(source.get("m_script"), str) or not source["m_script"].strip():
+                raise ProjectFileError(f"The query {source['id']!r} needs a non-empty M script.")
+            if any(key in source for key in (
+                "path", "parser_options", "headers", "rows", "connection", "query_definition", "store",
+            )):
+                raise ProjectFileError(
+                    "A query written as a script must not contain file paths, parser options, rows, a connection, "
+                    "a query definition, or a store."
+                )
         elif source["kind"] == "query":
             if any(key in source for key in ("path", "parser_options", "headers", "rows")):
                 raise ProjectFileError(
@@ -2700,6 +2717,18 @@ def _migrate_v92_to_v93(value: dict[str, Any]) -> dict[str, Any]:
     """
     migrated = deepcopy(value)
     migrated["format_version"] = 93
+    return migrated
+
+
+def _migrate_v93_to_v94(value: dict[str, Any]) -> dict[str, Any]:
+    """Format v94 lets a data source be a query written as a script (kind ``m_query``): its whole table comes from an
+    M script (Enter Data or ``#table``), with no file and no stored rows.
+
+    Nothing existing changes: every v93 record is still valid, so only the version moves. The bump exists so that an
+    older build refuses a newer file with UnsupportedProjectVersion instead of opening it without its script.
+    """
+    migrated = deepcopy(value)
+    migrated["format_version"] = 94
     return migrated
 
 

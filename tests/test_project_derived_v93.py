@@ -45,8 +45,8 @@ def _refused_step(step: dict[str, Any], fragment: str) -> None:
 
 
 def test_the_project_format_is_93() -> None:
-    assert FORMAT_VERSION == 93
-    assert new_project()["format_version"] == 93
+    assert FORMAT_VERSION == 94
+    assert new_project()["format_version"] == 94
 
 
 def test_the_constants_list_the_six_types_and_the_one_not_stored_type() -> None:
@@ -138,7 +138,7 @@ def test_a_v92_project_loads_validates_and_saves_as_93(tmp_path) -> None:
     document = _document(_store(_derived()), version=92)
     before = copy.deepcopy(document)
     migrated = _accepted(document)
-    assert migrated["format_version"] == 93
+    assert migrated["format_version"] == 94
     expected = copy.deepcopy(before)
     expected["format_version"] = 93
     assert migrated == _accepted(expected)
@@ -146,15 +146,15 @@ def test_a_v92_project_loads_validates_and_saves_as_93(tmp_path) -> None:
     path = tmp_path / "old.aproj"
     path.write_text(json.dumps(before), encoding="utf-8")
     loaded, recovered = load_project(path)
-    assert recovered is False and loaded["format_version"] == 93
+    assert recovered is False and loaded["format_version"] == 94
     save_project(path, loaded)
-    assert json.loads(path.read_text(encoding="utf-8"))["format_version"] == 93
+    assert json.loads(path.read_text(encoding="utf-8"))["format_version"] == 94
 
 
 @pytest.mark.parametrize("version", [92, 91, 90, 89, 88, 87, 86])
 def test_every_older_version_walks_all_the_way_to_93(version: int) -> None:
     migrated = _accepted(_document(_store(_derived()), version=version))
-    assert migrated["format_version"] == 93, version
+    assert migrated["format_version"] == 94, version
 
 
 # ------------------------------------------------------------------ files
@@ -165,7 +165,7 @@ def test_a_project_saved_by_this_build_with_a_date_convert_reopens_in_this_build
     path = tmp_path / "typed.aproj"
     save_project(path, _with(steps))
     on_disk = json.loads(path.read_text(encoding="utf-8"))
-    assert on_disk["format_version"] == 93
+    assert on_disk["format_version"] == 94
     loaded, recovered = load_project(path)
     assert recovered is False
     assert loaded["data_sources"][0]["store"]["derived"]["steps"] == steps
@@ -177,7 +177,7 @@ def test_a_build_at_format_92_refuses_a_93_file_and_never_falls_back_to_the_back
     save_project(path, _with(steps))
     save_project(path, _with(steps))  # the second save leaves a good .bak copy
     assert (tmp_path / "typed.aproj.bak").is_file()
-    assert json.loads((tmp_path / "typed.aproj.bak").read_text(encoding="utf-8"))["format_version"] == 93
+    assert json.loads((tmp_path / "typed.aproj.bak").read_text(encoding="utf-8"))["format_version"] == 94
     monkeypatch.setattr(project_module, "FORMAT_VERSION", 92)  # the build before this slice
     try:
         load_project(path)
@@ -189,6 +189,6 @@ def test_a_build_at_format_92_refuses_a_93_file_and_never_falls_back_to_the_back
 
 def test_a_format_94_file_is_refused_by_this_build() -> None:
     document = _with([_step()])
-    document["format_version"] = 94
+    document["format_version"] = 95
     with pytest.raises(UnsupportedProjectVersion):
         project_module.validate_project(document)

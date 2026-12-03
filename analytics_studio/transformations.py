@@ -1391,7 +1391,7 @@ def apply_transformations(
         if source_types is None:
             source_types = (
                 dict(initial_types) if initial_types is not None
-                else infer_column_types(candidate.headers, candidate.rows)
+                else source_column_types(candidate)
             )
         return column_types_after_steps(
             candidate.headers, validated_steps[:step_index], initial_types=source_types
@@ -1784,7 +1784,7 @@ def apply_transformations(
     if any(step["op"] == "m_script" for step in validated_steps):
         final_initial_types = (
             dict(initial_types) if initial_types is not None
-            else infer_column_types(candidate.headers, candidate.rows)
+            else source_column_types(candidate)
         )
     for column, target_type in column_types_after_steps(
         candidate.headers, validated_steps, output_headers=result.headers, initial_types=final_initial_types
@@ -1827,7 +1827,7 @@ def script_step_input(
     )
     source_types = (
         dict(initial_types) if initial_types is not None
-        else infer_column_types(candidate.headers, candidate.rows)
+        else source_column_types(candidate)
     )
     types = column_types_after_steps(
         candidate.headers,
@@ -1835,6 +1835,18 @@ def script_step_input(
         initial_types=source_types,
     )
     return table, types
+
+
+def source_column_types(candidate: Any) -> dict[str, str]:
+    """The column types of a raw source candidate: its own types when it has them, else the guessed types.
+
+    A candidate with ``column_types`` (an M query's engine types) is never guessed from its values: Power BI keeps
+    text as text until a Changed Type step.
+    """
+    column_types = getattr(candidate, "column_types", None)
+    if column_types is not None:
+        return dict(column_types)
+    return infer_column_types(candidate.headers, candidate.rows)
 
 
 def infer_column_types(

@@ -139,7 +139,7 @@ from analytics_studio.transformations import (
     canonical_column_type,
     column_types_after_steps,
     count_conversion_errors,
-    infer_column_types,
+    source_column_types as source_types_of_candidate,
     validate_applied_step_metadata,
     validate_steps,
 )
@@ -3056,6 +3056,12 @@ class _PreviewColumnMenu:
         if handler is None or not action.isEnabled():
             raise AssertionError(f"Menu item {path!r} is not an enabled command.")
         handler()
+
+
+def _is_m_query_source(query: dict[str, Any]) -> bool:
+    """True when the query's table is an M script source (kind m_query): the script is the source, not a step."""
+    record = query.get("source_record")
+    return isinstance(record, dict) and record.get("kind") == "m_query"
 
 
 def _step_input_types(types: dict[str, str] | None) -> dict[str, str] | None:
@@ -7125,7 +7131,7 @@ class TransformDataDialog(QDialog):
             old_source_candidate = query.get("source_candidate")
             if not isinstance(old_source_candidate, ImportCandidate):
                 raise ValueError("The current source preview is unavailable.")
-            source_types = infer_column_types(candidate.headers, candidate.rows)
+            source_types = source_types_of_candidate(candidate)
             if (
                 candidate.headers != old_source_candidate.headers
                 or source_types != dict(query.get("source_column_types", {}))
@@ -8563,7 +8569,7 @@ class TransformDataDialog(QDialog):
                 source_id,
                 preserve_origins=source_kind == "folder",
             )
-            source_types = infer_column_types(candidate.headers, candidate.rows)
+            source_types = source_types_of_candidate(candidate)
             query_id = source_id
             self._query_states[query_id] = {
                 "id": query_id,
@@ -8647,7 +8653,8 @@ class TransformDataDialog(QDialog):
             duplicate["source_record"]["query_name"] = query_name
         # A duplicated query has a different root binding in its M `Source`
         # expression. Regenerate its script from the copied local steps.
-        duplicate.pop("m_script", None)
+        if not _is_m_query_source(duplicate):
+            duplicate.pop("m_script", None)
         duplicate["preview_candidate"] = apply_transformations(
             duplicate["source_candidate"], duplicate["steps"],
             parameters=self._parameter_values(),
@@ -8825,6 +8832,8 @@ class TransformDataDialog(QDialog):
         self._refresh_staged_query_dependencies()
 
     def _rebind_m_script_source_names(self, query: dict[str, Any]) -> None:
+        if _is_m_query_source(query):
+            return  # an M script source keeps its script: it is never rebound or dropped
         saved_m_script = query.get("m_script")
         if not isinstance(saved_m_script, str):
             return
@@ -11972,7 +11981,7 @@ class TransformDataDialog(QDialog):
                 output_headers=base.headers,
                 initial_types=state.get("source_column_types", {}),
             )
-            detected_types = infer_column_types(base.headers, base.rows)
+            detected_types = source_types_of_candidate(base)
             detected_steps = [
                 {"op": "convert_type", "column": column, "type": type_name}
                 for column, type_name in detected_types.items()
@@ -13406,7 +13415,7 @@ class TransformDataDialog(QDialog):
                     "m_script": (
                         query.get("m_script")
                         if isinstance(query.get("m_script"), str)
-                        and m_script_matches_steps(
+                        and (_is_m_query_source(query) or m_script_matches_steps(
                             query["m_script"], query_name, query_steps,
                             parameter_names=set(self._parameter_values()),
                             query_functions=self._query_functions,
@@ -13414,7 +13423,7 @@ class TransformDataDialog(QDialog):
                             initial_column_types=query.get(
                                 "source_column_types", {}
                             ),
-                        )
+                        ))
                         else None
                     ),
                     "candidate": candidate,
@@ -13456,6 +13465,9 @@ class TransformDataDialog(QDialog):
         self._save_active_query_state()
         active_state = self._query_states.get(self._active_query_id)
         if active_state is None or active_state.get("is_unavailable"):
+            return
+        if _is_m_query_source(active_state):
+            self._show_error("Editing this query's script comes next")
             return
         self._query_name = str(active_state.get("name", self._query_name)).strip()
         source_query_names = self._query_source_names(active_state)

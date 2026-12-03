@@ -17,7 +17,9 @@ the script on the same columns with no rows, because the engine's column types d
 from __future__ import annotations
 
 import datetime as _dt
+from collections.abc import Callable
 from decimal import Decimal
+from itertools import islice
 from typing import Any
 
 from analytics_studio.m_custom_column import (
@@ -206,30 +208,36 @@ def input_rows(candidate: Any, column_types: dict[str, str]) -> tuple[list[str],
     return headers, kinds, rows
 
 
-def run_m_script(candidate: Any, script: str, source_binding: str, column_types: dict[str, str]) -> Any:
-    """The candidate after the script (an ImportCandidate). Raises TransformationError when the step is refused."""
-    from analytics_studio.file_import import ImportCandidate
+def stored_table(
+    table: V.Table,
+    zero_row: Callable[[], V.Table] | None = None,
+    max_rows: int | None = None,
+) -> tuple[list[str], list[str], list[dict[str, Any]]]:
+    """The headers, app types and stored rows of an engine result table. Raises TransformationError when refused.
+
+    ``zero_row`` (run_m_script only) runs the script with no rows: its column names and types must match, or the
+    result depends on the data. ``max_rows`` reads at most that many rows (the caller then refuses the size).
+    """
     from analytics_studio.transformations import TransformationError
 
-    headers, kinds, rows = input_rows(candidate, column_types)
-    table = _run(script, source_binding, headers, kinds, rows)
     out_headers = [name for name, _ in table.columns]
     out_types = [_app_type_of_kind(kind) for _, kind in table.columns]
-    # The table type is also read with no rows (output_types, used to type the step afterwards). When the data run
-    # and the zero-row run disagree, the script's columns depend on the data: that is refused, never stored.
-    zero_row_table = _run(script, source_binding, headers, kinds, [])
-    zero_row_columns = [(name, _app_type_of_kind(kind)) for name, kind in zero_row_table.columns]
-    if list(zip(out_headers, out_types)) != zero_row_columns:
-        raise TransformationError(
-            "The M script's column names or types depend on the data. This is not supported by this engine yet."
-        )
+    if zero_row is not None:
+        # The table type is also read with no rows (output_types, used to type the step afterwards). When the data run
+        # and the zero-row run disagree, the script's columns depend on the data: that is refused, never stored.
+        zero_row_columns = [(name, _app_type_of_kind(kind)) for name, kind in zero_row().columns]
+        if list(zip(out_headers, out_types)) != zero_row_columns:
+            raise TransformationError(
+                "The M script's column names or types depend on the data. This is not supported by this engine yet."
+            )
     # Table rows are lazy: the cells (and any try/otherwise around an engine gap) are evaluated here, after _run
     # returned. An engine gap hit in a cell must refuse the step, so the counter is compared after the cells too.
     gaps_before_rows = V.engine_gap_count()
+    source_rows = table.rows if max_rows is None else islice(table.rows, max_rows)
     try:
         out_rows = [
             {name: _stored_cell(cell, app_type) for name, app_type, cell in zip(out_headers, out_types, row)}
-            for row in table.rows
+            for row in source_rows
         ]
     except TransformationError as exc:
         if V.engine_gap_count() != gaps_before_rows and "is not supported by this engine yet" not in str(exc):
@@ -241,6 +249,18 @@ def run_m_script(candidate: Any, script: str, source_binding: str, column_types:
         raise _refuse(f"Internal evaluation error ({type(exc).__name__}).") from exc
     if V.engine_gap_count() != gaps_before_rows:
         raise _refuse(_gap_text())
+    return out_headers, out_types, out_rows
+
+
+def run_m_script(candidate: Any, script: str, source_binding: str, column_types: dict[str, str]) -> Any:
+    """The candidate after the script (an ImportCandidate). Raises TransformationError when the step is refused."""
+    from analytics_studio.file_import import ImportCandidate
+
+    headers, kinds, rows = input_rows(candidate, column_types)
+    table = _run(script, source_binding, headers, kinds, rows)
+    out_headers, _, out_rows = stored_table(
+        table, zero_row=lambda: _run(script, source_binding, headers, kinds, [])
+    )
     return ImportCandidate(
         kind=candidate.kind,
         headers=out_headers,

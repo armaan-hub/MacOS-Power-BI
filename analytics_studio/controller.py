@@ -74,6 +74,7 @@ from analytics_studio.file_import import (
 from analytics_studio.folder_import import parse_folder
 from analytics_studio.folder_import_dialog import FolderImportDialog
 from analytics_studio.inline_data import sample_candidate, source_from_candidate
+from analytics_studio.m_query_source import evaluate_m_query
 from analytics_studio.query_parameters import parameter_references, parameter_values
 from analytics_studio.query_functions import function_references
 from analytics_studio.power_query_values import (
@@ -171,6 +172,7 @@ from analytics_studio.transformations import (
     column_types_after_steps,
     count_conversion_errors,
     infer_column_types,
+    source_column_types as source_types_of_candidate,
     validate_steps,
 )
 
@@ -522,7 +524,7 @@ def _query_deletion_blockers(
                     break
     return list(dict.fromkeys(blockers))
 SUPPORTED_SOURCE_KINDS = {"csv", "excel", "json", "xml", "parquet", "sqlite", "folder", "query", "sql_server", "odata", "web"}
-PATHLESS_SOURCE_KINDS = {"inline", "query", "sql_server", "odata", "web"}
+PATHLESS_SOURCE_KINDS = {"inline", "query", "sql_server", "odata", "web", "m_query"}
 _REPORT_FIELD_ALIASES = {
     "revenue": ("revenue", "sales", "net sales", "sales amount", "sales value", "value", "gross total", "amount", "invoice total", "total sales"),
     "cost": ("cost", "total cost", "cogs", "cost amount"),
@@ -3788,7 +3790,7 @@ class StudioController(QObject):
 
     @Property(str, notify=stateChanged)
     def sourceIconName(self) -> str:  # noqa: N802
-        return "table" if self._active_source_kind in {"inline", "query", "sql_server", "odata", "web"} else (self._active_source_kind or "csv")
+        return "table" if self._active_source_kind in {"inline", "query", "sql_server", "odata", "web", "m_query"} else (self._active_source_kind or "csv")
 
     @Property(QObject, constant=True)
     def formulaBar(self) -> QObject:  # noqa: N802
@@ -8649,6 +8651,8 @@ class StudioController(QObject):
                     raw = self._odata_candidate_for_source(source)
                 elif kind == "web":
                     raw = self._web_candidate_for_source(source)
+                elif kind == "m_query":
+                    raw = self._raw_candidate_for_source(source)
                 elif kind == "folder" and source_path is not None:
                     raw = parse_folder(
                         source_path,
@@ -8681,7 +8685,7 @@ class StudioController(QObject):
                         source, candidate, candidate=raw
                     )
                     if kind == "query"
-                    else infer_column_types(raw.headers, raw.rows)
+                    else source_types_of_candidate(raw)
                 )
                 query_candidate = apply_transformations(
                     raw, source_steps,
@@ -8711,7 +8715,7 @@ class StudioController(QObject):
             except (OSError, KeyError, TypeError, ValueError) as exc:
                 if kind == "inline":
                     message = f"Could not load embedded table {source.get('name', source_id)}: {exc}"
-                elif kind == "query":
+                elif kind in {"query", "m_query"}:
                     message = f"Could not load query {source.get('name', source_id)}: {exc}"
                 elif kind == "sql_server":
                     message = f"Could not load SQL Server table {source.get('name', source_id)}: {exc}"
@@ -12484,6 +12488,64 @@ class StudioController(QObject):
         self.activeSourceReady.emit()
         return True
 
+    def create_query_from_script(self, name: str, script: str) -> bool:
+        """Create a query whose whole table comes from its M script (kind m_query). Nothing changes on a refusal."""
+        from analytics_studio.transformations import TransformationError
+
+        source_name = str(name).strip() or "Query"
+        source_id = str(uuid4())
+        try:
+            parsed = evaluate_m_query(script, source_id, source_name)
+        except TransformationError as exc:
+            self._set_status(f"Could not create query: {exc}")
+            return False
+        table_name = self._unique_table_name(source_name)
+        try:
+            source_record = {
+                "id": source_id,
+                "name": source_name,
+                "query_name": table_name,
+                "kind": "m_query",
+                "m_script": script,
+                "transform_steps": [],
+            }
+            next_project = deepcopy(self._project)
+            next_project["data_sources"] = [*next_project.get("data_sources", []), source_record]
+            next_project["active_source_id"] = source_id
+            table_record = {
+                "id": source_id,
+                "name": table_name,
+                "source_id": source_id,
+                "column_types": dict(parsed.column_types or {}),
+            }
+            next_project.setdefault("model", {})["tables"] = [
+                *next_project.get("model", {}).get("tables", []), table_record,
+            ]
+            next_project = validate_project(next_project)
+        except (ProjectFileError, TypeError, ValueError) as exc:
+            self._set_status(f"Could not create query: {exc}")
+            return False
+
+        self._project = next_project
+        self._active_source_id = source_id
+        self._active_source_path = None
+        self._active_source_kind = "m_query"
+        self._active_parser_options = {}
+        self._raw_candidates[source_id] = parsed
+        self._source_load_errors.pop(source_id, None)
+        self._source_load_errors.pop("__active_selection__", None)
+        self._source_warning = self._compose_source_warning()
+        self._current_region = None
+        self._install_source(None, source_id, parsed)
+        self.setFieldQuery("")
+        self._dirty = True
+        self._refresh_model_view()
+        self._refresh_report()
+        self.stateChanged.emit()
+        self._set_status(f"Loaded {table_name} · {self._active_row_count():,} rows")
+        self.activeSourceReady.emit()
+        return True
+
     def append_queries_dialog(self) -> bool:
         """Create a saved append query from two loaded tables."""
         if self._store_tables_loaded():
@@ -12740,7 +12802,7 @@ class StudioController(QObject):
         })
         if source_path:
             source_record["path"] = str(Path(source_path).expanduser().resolve())
-        source_types = infer_column_types(candidate.headers, candidate.rows)
+        source_types = source_types_of_candidate(candidate)
         staged_query = {
             "id": source_id,
             "name": query_name,
@@ -12874,17 +12936,13 @@ class StudioController(QObject):
                             dependency_types=session_type_maps,
                         )
                         if not source_column_types:
-                            source_column_types = infer_column_types(
-                                query_candidate.headers, query_candidate.rows
-                            )
+                            source_column_types = source_types_of_candidate(query_candidate)
                     else:
                         # Start the session with the same detected types used
                         # by import, project open, and refresh. Otherwise an
                         # unrelated edit in Transform Data turns the preview
                         # type map into all-text and can overwrite the model.
-                        source_column_types = infer_column_types(
-                            query_candidate.headers, query_candidate.rows
-                        )
+                        source_column_types = source_types_of_candidate(query_candidate)
                     transformed = apply_transformations(
                         query_candidate, query_steps,
                         parameters=parameter_values(self._project.get("query_parameters", []), self._project.get("query_functions", [])),
@@ -13089,6 +13147,9 @@ class StudioController(QObject):
         if source is None:
             self._set_status("The active data source record is unavailable.")
             return False
+        if source.get("kind") == "m_query":
+            self._set_status("Editing this query's script comes next")
+            return False
         if (
             source.get("kind") == "query"
             and source.get("query_definition", {}).get("operation") == "append"
@@ -13108,9 +13169,7 @@ class StudioController(QObject):
                 else {}
             )
             if not source_column_types:
-                source_column_types = infer_column_types(
-                    raw_candidate.headers, raw_candidate.rows
-                )
+                source_column_types = source_types_of_candidate(raw_candidate)
             current_parameters = parameter_values(
                 self._project.get("query_parameters", []),
                 self._project.get("query_functions", []),
@@ -13489,7 +13548,7 @@ class StudioController(QObject):
         initial_types = (
             dict(persisted_types)
             if isinstance(persisted_types, dict) and persisted_types
-            else infer_column_types(raw_candidate.headers, raw_candidate.rows)
+            else source_types_of_candidate(raw_candidate)
         )
         base_types = column_types_after_steps(
             raw_candidate.headers,
@@ -14653,7 +14712,7 @@ class StudioController(QObject):
             types = self._query_input_column_types(
                 source, project, candidate=raw, dependency_types=dependency_types
             )
-        return types or infer_column_types(raw.headers, raw.rows)
+        return types or source_types_of_candidate(raw)
 
     @classmethod
     def _query_input_column_types(
@@ -15285,6 +15344,10 @@ class StudioController(QObject):
             candidate = self._odata_candidate_for_source(source)
         elif source.get("kind") == "web":
             candidate = self._web_candidate_for_source(source)
+        elif source.get("kind") == "m_query":
+            candidate = evaluate_m_query(
+                str(source.get("m_script", "")), source_id, str(source.get("name", source_id))
+            )
         else:
             path = self._resolved_source_path(source)
             if source.get("kind") == "folder":
@@ -15440,7 +15503,7 @@ class StudioController(QObject):
             else:
                 source_types = dict(session_state.get("source_column_types", {}))
                 if not source_types:
-                    source_types = infer_column_types(candidate.headers, candidate.rows)
+                    source_types = source_types_of_candidate(candidate)
             return candidate, source_types, {}
 
         dependency_ids: set[str] = set()
@@ -15511,9 +15574,7 @@ class StudioController(QObject):
                 refreshed_outputs[source_id] = cached
                 initial_types = dict(state.get("source_column_types", {}))
                 if not initial_types and isinstance(raw_cached, ImportCandidate):
-                    initial_types = infer_column_types(
-                        raw_cached.headers, raw_cached.rows
-                    )
+                    initial_types = source_types_of_candidate(raw_cached)
                 steps = validate_steps(
                     state.get("steps", source.get("transform_steps", []))
                 )
@@ -15591,9 +15652,9 @@ class StudioController(QObject):
                     dependency_types=refreshed_types,
                 )
                 if not source_types:
-                    source_types = infer_column_types(raw.headers, raw.rows)
+                    source_types = source_types_of_candidate(raw)
             else:
-                source_types = infer_column_types(raw.headers, raw.rows)
+                source_types = source_types_of_candidate(raw)
             transformed = apply_transformations(
                 raw, steps, parameters=parameters, initial_types=source_types
             )
@@ -15644,9 +15705,9 @@ class StudioController(QObject):
                     dependency_types=refreshed_types,
                 )
                 if not source_types:
-                    source_types = infer_column_types(raw_target.headers, raw_target.rows)
+                    source_types = source_types_of_candidate(raw_target)
             else:
-                source_types = infer_column_types(raw_target.headers, raw_target.rows)
+                source_types = source_types_of_candidate(raw_target)
         return raw_target, source_types, refreshed_session_queries
 
     def _sql_server_candidate_for_source(self, source: dict[str, Any]) -> ImportCandidate:
@@ -16048,9 +16109,7 @@ class StudioController(QObject):
                 else {}
             )
             if not source_column_types:
-                source_column_types = infer_column_types(
-                    raw_candidate.headers, raw_candidate.rows
-                )
+                source_column_types = source_types_of_candidate(raw_candidate)
             confirmed = apply_transformations(
                 raw_candidate, validated_steps,
                 parameters=parameter_values(self._project.get("query_parameters", []), self._project.get("query_functions", [])),
@@ -16085,7 +16144,9 @@ class StudioController(QObject):
                     initial_column_types=source_column_types,
                 )
             )
-            if script_text_matches:
+            if target.get("kind") == "m_query":
+                pass  # an M query's script is the source itself: a transform step never replaces or drops it
+            elif script_text_matches:
                 target["m_script"] = m_script
             else:
                 target.pop("m_script", None)
@@ -16767,15 +16828,11 @@ class StudioController(QObject):
                         dependency_types=session_type_maps,
                     )
                     if not initial_types:
-                        initial_types = infer_column_types(
-                            raw_candidate.headers, raw_candidate.rows
-                        )
+                        initial_types = source_types_of_candidate(raw_candidate)
                 else:
                     # Keep commit-time validation aligned with the types shown
                     # in the editor preview for root and combined queries.
-                    initial_types = infer_column_types(
-                        raw_candidate.headers, raw_candidate.rows
-                    )
+                    initial_types = source_types_of_candidate(raw_candidate)
                 transformed = apply_transformations(
                     raw_candidate, validated,
                     parameters=parameter_values(session_project.get("query_parameters", []), session_project.get("query_functions", [])),
@@ -17046,7 +17103,9 @@ class StudioController(QObject):
                         query_reference_name(parent_id)
                         for parent_id in query_definition.get("source_ids", [])
                     ]
-                if (
+                if target.get("kind") == "m_query":
+                    pass  # the script is the source: a session never replaces or drops it
+                elif (
                     isinstance(accepted_m_script, str)
                     and m_script_matches_steps(
                         accepted_m_script, query_name, steps,
@@ -17660,7 +17719,7 @@ class StudioController(QObject):
                         dependency_types=query_type_maps,
                     )
                     if kind == "query"
-                    else infer_column_types(raw.headers, raw.rows)
+                    else source_types_of_candidate(raw)
                 )
                 query_candidate = apply_transformations(
                     raw, source.get("transform_steps", []),
@@ -20787,7 +20846,7 @@ class StudioController(QObject):
         notices = []
         unsupported = sorted(
             {str(item.get("kind", "unknown")) for item in sources
-             if item.get("kind") not in SUPPORTED_SOURCE_KINDS | {"inline"}}
+             if item.get("kind") not in SUPPORTED_SOURCE_KINDS | {"inline", "m_query"}}
         )
         if unsupported:
             notices.append(f"Unsupported source type(s): {', '.join(unsupported)}.")

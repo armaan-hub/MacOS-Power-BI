@@ -111,6 +111,7 @@ class ImportCandidate:
     notices: list[str]
     source_id: str | None = None
     header_row_used: int | None = None
+    column_types: dict[str, str] | None = None  # None: guessed from the values; set by an M query source
 
     def __post_init__(self) -> None:
         if not self.source_id:

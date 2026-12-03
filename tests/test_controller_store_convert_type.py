@@ -465,7 +465,7 @@ def test_a_convert_survives_save_close_reopen_with_the_type_in_every_place(tmp_p
         project_path = tmp_path / "p.npa"
         assert controller._save_to(project_path) is True
         saved = json.loads(project_path.read_text(encoding="utf-8"))
-        assert saved["format_version"] == 93
+        assert saved["format_version"] == 94
         assert saved["data_sources"][0]["store"]["derived"]["steps"] == [step("amount"), step("day")]
         expected = {**TYPED, "amount": "text", "day": "text"}
         assert saved_types(project_path) == (expected, expected)

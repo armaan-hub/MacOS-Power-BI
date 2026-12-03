@@ -52,7 +52,7 @@ from tests.test_controller_store_keep_rows import keep_top, remove_top, reopen
 
 USED_FIXTURES = (FIXTURES, qapp, no_blocking_dialogs)
 COLUMN_OF = {"date": "day", "datetime": "stamp", "whole_number": "whole", "decimal_number": "price", "boolean": "flag"}
-FORMAT = 93
+FORMAT = 94
 
 
 def _step(column: str, type_name: str) -> dict[str, str]:
