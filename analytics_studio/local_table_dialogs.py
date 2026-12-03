@@ -13551,11 +13551,6 @@ class TransformDataDialog(QDialog):
             files_now = {path: files_by_path[path] for path in reads_now if path in files_by_path}
             if script == stored_script and files_now == baseline:
                 return None  # unchanged text and files: nothing is staged, the project stays clean
-            if state.get("is_saved_query") and not state.get("include_in_report_refresh", True):
-                return (
-                    "This query is excluded from report refresh, so its script cannot change here. "
-                    "Enable 'Include in report refresh' in Query Settings first."
-                )
             if self._refresh_candidate_callback is None:
                 return "The queries that read this one cannot be refreshed in this editor session."
             try:
@@ -13606,6 +13601,8 @@ class TransformDataDialog(QDialog):
                     query_id, {**self._query_states, query_id: staged_state}, params,
                 )
             except (OSError, QueryError, TransformationError, TypeError, ValueError) as exc:
+                if "ordered column schema" in str(exc):
+                    return "An append needs the same columns in the same order."
                 return f"The queries that read this one cannot be refreshed with the new script: {exc}"
             for refreshed_id, (new_raw, new_final, new_init, new_final_types) in new_refreshed.items():
                 if refreshed_id not in old_refreshed:

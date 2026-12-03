@@ -15465,8 +15465,17 @@ class StudioController(QObject):
             calculated, _calculated_types = self._apply_calculated_columns(
                 source_id, final_candidate, project=next_project, column_types=final_types,
             )
-            self._validate_loaded_relationship_candidates(next_project, {source_id: calculated})
+            # The downstream queries (with their calculated columns and marked date tables) are checked the way the
+            # commit checks them, so a relationship or date-table refusal is found here, before anything is staged.
+            dependent_candidates, _dependent_types, _dependent_queries = self._rebuild_query_dependents(
+                next_project, {source_id: calculated}, base_query_candidates={source_id: final_candidate},
+            )
+            relationship_candidates = {source_id: calculated}
+            relationship_candidates.update(dependent_candidates)
+            self._validate_loaded_relationship_candidates(next_project, relationship_candidates)
         except (OSError, ProjectFileError, QueryError, TransformationError, TypeError, ValueError) as exc:
+            if "ordered column schema" in str(exc):
+                return "An append needs the same columns in the same order."
             return str(exc)
         return None
 
@@ -15721,6 +15730,12 @@ class StudioController(QObject):
                     if parents & dependency_ids:
                         dependency_ids.add(source_id)
                         added = True
+            # The other parents of these dependents must come from this session (S2b-2), not the saved outputs.
+            for dependent_id in sorted(dependency_ids):
+                dependent = sources_by_id.get(dependent_id, {})
+                if dependent.get("kind") == "query":
+                    for parent_id in dependent.get("query_definition", {}).get("source_ids", []):
+                        include_dependencies(str(parent_id))
         else:
             for dependency_id in target.get("query_definition", {}).get("source_ids", []):
                 include_dependencies(str(dependency_id))

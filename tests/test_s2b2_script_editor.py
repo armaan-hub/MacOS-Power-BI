@@ -147,6 +147,7 @@ class S2b2ScriptEditorTests(unittest.TestCase):
                 before_editor(dialog)
             if entry == "transform":
                 dialog._open_advanced_editor()
+            # entry "none": no editor, only the Transform window's own actions (refreshes, switching)
             while self.queued:
                 self.queued.pop(0)()
             if after_editor is not None:
@@ -165,6 +166,10 @@ class S2b2ScriptEditorTests(unittest.TestCase):
             else:
                 ok = controller.transform_data_dialog()
         return ok, seen
+
+    def refresh_query(self, dialog: TransformDataDialog, query_id: str) -> None:
+        dialog._switch_query(dialog._query_order.index(query_id))
+        self.assertTrue(dialog._refresh_source_preview(), dialog.error_label.text())
 
     def edit_and_apply(self, controller: StudioController, query_id: str, script: str, **kwargs) -> dict:
         ok, seen = self.run_session(controller, query_id, script=script, **kwargs)
@@ -550,6 +555,141 @@ class S2b2ScriptEditorTests(unittest.TestCase):
         self.file_answers.append(str(second))
         self.edit_and_apply(controller, query_id, csv_script(first), editor_edit=lambda e: e._choose_query_file())
         self.assertEqual([row["Name"] for row in self.rows(controller, query_id)], ["Cy"])
+
+
+    # 14. Refresh the other parent of an append after a script edit on the first parent: the session survives.
+    def test_refresh_other_parent_of_append_after_script_edit_keeps_the_session(self) -> None:
+        controller = self.controller()
+        alpha_id, beta_id, both_id = self.append_setup(controller)
+        ok, _seen = self.run_session(
+            controller, alpha_id, script=numbers_script("5, 6, 7"),
+            after_editor=lambda d: self.refresh_query(d, beta_id),
+        )
+        self.assertTrue(ok, controller.statusMessage)
+        self.assertEqual(self.rows(controller, both_id), [{"A": 5}, {"A": 6}, {"A": 7}, {"A": 10}])
+
+    # 15. Refresh the append itself after a script edit on one of its parents: the session survives.
+    def test_refresh_append_after_script_edit_keeps_the_session(self) -> None:
+        controller = self.controller()
+        alpha_id, beta_id, both_id = self.append_setup(controller)
+        ok, _seen = self.run_session(
+            controller, alpha_id, script=numbers_script("5, 6, 7"),
+            after_editor=lambda d: self.refresh_query(d, both_id),
+        )
+        self.assertTrue(ok, controller.statusMessage)
+        self.assertEqual(self.rows(controller, both_id), [{"A": 5}, {"A": 6}, {"A": 7}, {"A": 10}])
+
+    # 16. Refresh both parents and the append with no script edit: Close & Apply still works.
+    def test_refreshing_both_parents_and_the_append_without_an_edit_applies(self) -> None:
+        controller = self.controller()
+        alpha_id, beta_id, both_id = self.append_setup(controller)
+        ok, _seen = self.run_session(
+            controller, alpha_id, entry="none",
+            after_editor=None,
+            before_editor=lambda d: [self.refresh_query(d, q) for q in (alpha_id, beta_id, both_id)],
+        )
+        self.assertTrue(ok, controller.statusMessage)
+        self.assertEqual(self.rows(controller, both_id), [{"A": 1}, {"A": 2}, {"A": 10}])
+
+    def append_setup(self, controller: StudioController) -> tuple[str, str, str]:
+        alpha_id = self.base_query(controller, "Alpha", "1, 2")
+        self.assertTrue(controller.create_query_from_script("Beta", numbers_script("10")), controller.statusMessage)
+        beta_id = self.source_id(controller, "Beta")
+        combined = append_candidates([controller._loaded_candidates[alpha_id], controller._loaded_candidates[beta_id]])
+        self.assertTrue(controller._create_saved_query(
+            "Both", [alpha_id, beta_id], combined,
+            {"operation": "append", "source_ids": [alpha_id, beta_id]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        return alpha_id, beta_id, self.source_id(controller, "Both")
+
+    # 17. A script edit that duplicates the one side of a relationship (a reference) is refused at Done, session intact.
+    def test_script_edit_that_duplicates_a_relationship_key_is_refused_at_done(self) -> None:
+        controller = self.controller()
+        alpha_id = self.base_query(controller, "Alpha", "1, 2")
+        self.assertTrue(controller._create_saved_query(
+            "AlphaRef", [alpha_id], controller._loaded_candidates[alpha_id],
+            {"operation": "reference", "source_ids": [alpha_id]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        ref_id = self.source_id(controller, "AlphaRef")
+        self.assertTrue(controller.create_query_from_script("Other", numbers_script("1, 2")), controller.statusMessage)
+        other_id = self.source_id(controller, "Other")
+        relationship = controller._validate_relationship_candidate([{
+            "relationship_version": 1, "id": "ref-other",
+            "from": "AlphaRef[A]", "to": "Other[A]",
+            "from_table_id": ref_id, "from_column": "A",
+            "to_table_id": other_id, "to_column": "A",
+            "cardinality": "one_to_many", "cross_filter_direction": "single", "is_active": True,
+        }])
+        controller._project["model"]["relationships"] = relationship
+        before = deepcopy(controller._project)
+        ok, seen = self.run_session(controller, alpha_id, script=numbers_script("1, 1"), apply=False)
+        self.assertIn("no longer has unique values", seen["done_message"])
+        self.assertEqual(controller._project, before)
+
+    # 18. A script edit that makes a marked date table's dates repeat is refused at Done, session intact.
+    def test_script_edit_that_repeats_a_marked_date_table_date_is_refused_at_done(self) -> None:
+        controller = self.controller()
+        dates = "let S = #table(type table [A = date], {{#date(2020, 1, 1)}, {#date(2020, 1, 2)}}) in S"
+        self.assertTrue(controller.create_query_from_script("Days", dates), controller.statusMessage)
+        days_id = self.source_id(controller, "Days")
+        self.assertTrue(controller._create_saved_query(
+            "DaysRef", [days_id], controller._loaded_candidates[days_id],
+            {"operation": "reference", "source_ids": [days_id]}, {"A": "date"},
+        ), controller.statusMessage)
+        ref_id = self.source_id(controller, "DaysRef")
+        table = next(t for t in controller._project["model"]["tables"] if t.get("source_id") == ref_id)
+        table["date_column"] = "A"
+        before = deepcopy(controller._project)
+        repeated = "let S = #table(type table [A = date], {{#date(2020, 1, 1)}, {#date(2020, 1, 1)}}) in S"
+        ok, seen = self.run_session(controller, days_id, script=repeated, apply=False)
+        self.assertIn("duplicate dates", seen["done_message"])
+        self.assertEqual(controller._project, before)
+
+    # 19. A script edit that adds a column to an append's parent is refused at Done: the append needs the same columns.
+    def test_adding_a_column_to_an_append_parent_is_refused_with_the_append_message(self) -> None:
+        controller = self.controller()
+        alpha_id, beta_id, both_id = self.append_setup(controller)
+        before = deepcopy(controller._project)
+        ok, seen = self.run_session(
+            controller, alpha_id, script="let S = #table(type table [A = number, B = number], {{1, 2}}) in S",
+            apply=False,
+        )
+        self.assertEqual(seen["done_message"], "An append needs the same columns in the same order.")
+        self.assertEqual(controller._project, before)
+
+    # 20. Two CSV parents of an append, refreshed after their files change on disk, with no script edit: applies.
+    def test_refreshing_both_file_parents_of_an_append_after_file_changes_applies(self) -> None:
+        first = self.root / "fa.csv"
+        second = self.root / "fb.csv"
+        first.write_bytes(b"A\n1\n")
+        second.write_bytes(b"A\n10\n")
+
+        def one_column_csv(path: Path) -> str:
+            return ('let S = Csv.Document(File.Contents("%s"),[Delimiter=",", Columns=1]), '
+                    'P = Table.PromoteHeaders(S,[PromoteAllScalars=true]), '
+                    'C = Table.TransformColumnTypes(P,{{"A", type number}}) in C') % path
+
+        controller = self.controller()
+        self.assertTrue(controller.create_query_from_script(
+            "Alpha", one_column_csv(first), files={str(first): str(first)}), controller.statusMessage)
+        alpha_id = self.source_id(controller, "Alpha")
+        self.assertTrue(controller.create_query_from_script(
+            "Beta", one_column_csv(second), files={str(second): str(second)}), controller.statusMessage)
+        beta_id = self.source_id(controller, "Beta")
+        combined = append_candidates([controller._loaded_candidates[alpha_id], controller._loaded_candidates[beta_id]])
+        self.assertTrue(controller._create_saved_query(
+            "Both", [alpha_id, beta_id], combined,
+            {"operation": "append", "source_ids": [alpha_id, beta_id]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        both_id = self.source_id(controller, "Both")
+        first.write_bytes(b"A\n2\n")
+        second.write_bytes(b"A\n20\n")
+        ok, _seen = self.run_session(
+            controller, alpha_id, entry="none",
+            before_editor=lambda d: (self.refresh_query(d, alpha_id), self.refresh_query(d, beta_id)),
+        )
+        self.assertTrue(ok, controller.statusMessage)
+        self.assertEqual(self.rows(controller, both_id), [{"A": 2}, {"A": 20}])
 
 
 if __name__ == "__main__":

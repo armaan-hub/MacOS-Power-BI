@@ -291,8 +291,12 @@ class ControllerQueryTests(unittest.TestCase):
         self.assertTrue(controller.create_query_from_script("Text", enter_data_script(TEXT_ROWS)))
         before = deepcopy(controller._project)
         from analytics_studio.local_table_dialogs import TransformDataDialog
-        with patch.object(TransformDataDialog, "exec", new=lambda self: QDialog.DialogCode.Rejected):
+        queued: list = []
+        with patch.object(TransformDataDialog, "exec", new=lambda self: QDialog.DialogCode.Rejected), \
+                patch("analytics_studio.controller.QTimer") as timer:
+            timer.singleShot.side_effect = lambda _ms, callback: queued.append(callback)
             self.assertFalse(controller.power_query_m_editor_dialog())  # S2b-2: opens the stored script; Cancel changes nothing
+        self.assertEqual(len(queued), 1)  # the queued editor call never leaks into a later test
         self.assertEqual(controller._project, before)
         self.assertNotEqual(controller._status_message, "Editing this query's script comes next")
 
