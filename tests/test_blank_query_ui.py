@@ -264,5 +264,82 @@ class BlankQueryUiTests(unittest.TestCase):
         self.assertEqual(controller._project, before)
 
 
+    # S2c. one evaluation from paste to create; the template is silent; refusal and refresh wording
+    def test_paste_preview_done_and_create_evaluate_once(self) -> None:
+        import analytics_studio.controller as controller_module
+        import analytics_studio.m_query_source as query_source
+
+        controller = self.controller()
+        original = query_source.evaluate_m_query
+        with patch.object(query_source, "evaluate_m_query", wraps=original) as calls, \
+                patch.object(controller_module, "evaluate_m_query", new=calls):
+            result, _ = self.run_blank(controller, text=GOOD)
+        self.assertTrue(result)
+        self.assertEqual(calls.call_count, 1)
+        rows = controller._loaded_candidates[controller._project["model"]["tables"][-1]["source_id"]].rows
+        self.assertEqual([row["A"] for row in rows], ["x", "y"])
+
+    def test_edit_without_pause_then_done_never_reuses_the_stale_result(self) -> None:
+        controller = self.controller()
+        other = GOOD.replace('"x"', '"z"')
+
+        def fake_exec(dialog):
+            dialog.editor.setPlainText(GOOD)
+            dialog._evaluation_timer.timeout.emit()
+            dialog.editor.setPlainText(other)  # no pause: the GOOD result is stale
+            dialog._accept_query()
+            return dialog.result()
+
+        with patch.object(PowerQueryMEditorDialog, "exec", fake_exec):
+            self.assertTrue(controller.blank_query_dialog())
+        source = controller._project["data_sources"][-1]
+        self.assertEqual(source["m_script"], other)
+        rows = controller._loaded_candidates[source["id"]].rows
+        self.assertEqual([row["A"] for row in rows], ["z", "y"])
+
+    def test_untouched_template_shows_no_status_and_done_stays_disabled(self) -> None:
+        controller = self.controller()
+        result, seen = self.run_blank(controller, text=None, pause=True, action="cancel")
+        self.assertFalse(result)
+        self.assertEqual(seen["status"], "")
+        self.assertFalse(seen["done_enabled"])
+
+    def test_refusal_wording_for_brackets_numbers_files_and_web(self) -> None:
+        import analytics_studio.m_query_source as query_source
+        from analytics_studio.transformations import TransformationError
+
+        cases = {
+            "deep": ("let S = " + "(" * 3000 + "1" + ")" * 3000 + " in S", query_source.READ_TOO_DEEP),
+            "digits": (REFUSALS["5000-digit number"], query_source.READ_NUMBER_TOO_LONG),
+            "File.Contents": (
+                'let S = File.Contents("x") in S',
+                "Reading files from a query is not supported yet (File.Contents). Use Get Data to import the file.",
+            ),
+            "Excel.Workbook": (
+                'let S = Excel.Workbook("x") in S',
+                "Reading files from a query is not supported yet (Excel.Workbook). Use Get Data to import the file.",
+            ),
+            "Web.Contents": (
+                'let S = Web.Contents("http://example.invalid") in S',
+                "Reading from the web inside a query is not supported yet. Use Get Data > Web.",
+            ),
+        }
+        for label, (script, expected) in cases.items():
+            with self.subTest(refusal=label):
+                with self.assertRaises(TransformationError) as caught:
+                    query_source.evaluate_m_query(script, "src", "Bad")
+                self.assertEqual(str(caught.exception), expected)
+        with patch.object(query_source, "unbound_names", side_effect=KeyError("x")):
+            with self.assertRaises(TransformationError) as caught:
+                query_source.evaluate_m_query("let S = 1 in S", "src", "Bad")
+        self.assertEqual(str(caught.exception), query_source.READ_FAILED)
+
+    def test_refresh_on_a_script_query_says_it_holds_its_own_data(self) -> None:
+        controller = self.controller()
+        self.assertTrue(controller.create_query_from_script("Query1", GOOD))
+        controller.refresh_source()
+        self.assertEqual(controller._status_message, "This query holds its own data; there is nothing to refresh.")
+
+
 if __name__ == "__main__":
     unittest.main()

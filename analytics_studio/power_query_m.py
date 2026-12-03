@@ -4847,6 +4847,12 @@ class PowerQueryMEditorDialog(QDialog):
         """Whole-query mode: the text is the query. It runs in the query engine, with no step translator."""
         from analytics_studio.m_query_source import evaluate_m_query
 
+        if script == BLANK_QUERY_TEMPLATE:  # the untouched template: no status, and Done stays disabled
+            self._clear_result()
+            self.status_label.setText("")
+            self.status_label.setVisible(False)
+            self.done_button.setEnabled(False)
+            return
         try:
             candidate = evaluate_m_query(script, self._source_candidate.source_id or "blank-query", self._query_name)
         except TransformationError as exc:
@@ -4936,6 +4942,13 @@ class PowerQueryMEditorDialog(QDialog):
 
     def _accept_query(self) -> None:
         """Done: validate the current text and apply it, or explain why not."""
+        if (
+            self._whole_query
+            and self._candidate is not None
+            and self._previewed_script == self.editor.toPlainText()
+        ):
+            super().accept()  # the text is unchanged since its successful preview: no second evaluation
+            return
         self._preview_query()
         if (
             self._steps is None

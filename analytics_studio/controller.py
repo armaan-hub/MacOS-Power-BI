@@ -12491,8 +12491,11 @@ class StudioController(QObject):
         self.activeSourceReady.emit()
         return True
 
-    def create_query_from_script(self, name: str, script: str) -> bool:
-        """Create a query whose whole table comes from its M script (kind m_query). Nothing changes on a refusal."""
+    def create_query_from_script(self, name: str, script: str, candidate: ImportCandidate | None = None) -> bool:
+        """Create a query whose whole table comes from its M script (kind m_query). Nothing changes on a refusal.
+
+        ``candidate`` is the result the editor already evaluated for this exact ``script``; without it the script runs here.
+        """
         from analytics_studio.transformations import TransformationError
 
         if self._store_tables_loaded():
@@ -12501,7 +12504,11 @@ class StudioController(QObject):
         source_name = str(name).strip() or "Query"
         source_id = str(uuid4())
         try:
-            parsed = evaluate_m_query(script, source_id, source_name)
+            if candidate is None:
+                parsed = evaluate_m_query(script, source_id, source_name)
+            else:
+                parsed = candidate
+                parsed.source_id = source_id
         except TransformationError as exc:
             self._set_status(f"Could not create query: {exc}")
             return False
@@ -12580,7 +12587,7 @@ class StudioController(QObject):
         )
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None or dialog.script is None:
             return False
-        return self.create_query_from_script(name, dialog.script)
+        return self.create_query_from_script(name, dialog.script, candidate=dialog.candidate)
 
     def append_queries_dialog(self) -> bool:
         """Create a saved append query from two loaded tables."""
@@ -17620,7 +17627,11 @@ class StudioController(QObject):
             )
             return
         if not self.canRefreshSource or self._active_source_id is None:
-            self._set_status("The active source cannot be refreshed")
+            self._set_status(
+                "This query holds its own data; there is nothing to refresh."
+                if self._active_source_kind == "m_query"
+                else "The active source cannot be refreshed"
+            )
             return
 
         self._refresh_sources([self._active_source_id], refresh_all=False)

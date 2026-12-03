@@ -23,10 +23,30 @@ from analytics_studio.m_script_step import _gap_text, _with_position, stored_tab
 from analytics_studio.project import MAX_M_SCRIPT_LENGTH
 
 
+READ_TOO_DEEP = "This query has too many brackets inside each other to be read. Simplify it."
+READ_NUMBER_TOO_LONG = "This query contains a number that is too long to be read."
+READ_FAILED = "This query could not be read. Check it for unusual syntax."
+# Missing functions that a script query cannot call yet, with their own refusal text (Csv.Document is in the engine)
+MISSING_FUNCTION_REFUSALS = {
+    "File.Contents": "Reading files from a query is not supported yet (File.Contents). Use Get Data to import the file.",
+    "Excel.Workbook": "Reading files from a query is not supported yet (Excel.Workbook). Use Get Data to import the file.",
+    "Web.Contents": "Reading from the web inside a query is not supported yet. Use Get Data > Web.",
+}
+
+
 def _refuse(message: str) -> Exception:
     from analytics_studio.transformations import TransformationError  # local: transformations imports m_script_step
 
     return TransformationError(message)
+
+
+def _gap_refusal() -> str:
+    """The refusal for the last engine gap; a missing file or web function gets its own wording."""
+    message = _gap_text()
+    for name, text in MISSING_FUNCTION_REFUSALS.items():
+        if message == f"The function {name} is not supported by this engine yet.":
+            return text
+    return message
 
 
 
@@ -50,14 +70,14 @@ def _evaluate_table(node: A.LetExpr, script: str) -> V.Table:
         value = evaluate(node, root_env())
     except V.MError as err:
         if V.engine_gap_count() != gaps_before or "is not supported by this engine yet" in (err.message or ""):
-            raise _refuse(_gap_text() if V.engine_gap_count() != gaps_before else err.message or _gap_text())
+            raise _refuse(_gap_refusal() if V.engine_gap_count() != gaps_before else err.message or _gap_refusal())
         raise _refuse(f"The M script failed: {err.message or err.reason}") from err
     except RecursionError as exc:
         raise _refuse("The M script is nested too deeply for this engine.") from exc
     except Exception as exc:  # noqa: BLE001 - an engine bug is a refusal, never a stored value
         raise _refuse(f"Internal evaluation error ({type(exc).__name__}).") from exc
     if V.engine_gap_count() != gaps_before:
-        raise _refuse(_gap_text())
+        raise _refuse(_gap_refusal())
     if not isinstance(value, V.Table):
         raise _refuse("The M script must return a table.")
     return value
@@ -83,8 +103,12 @@ def _checked_let(script: str) -> A.LetExpr:
             raise _with_position(error, script, min(offsets, default=-1))
     except TransformationError:
         raise
-    except Exception as exc:  # noqa: BLE001 - a reader failure (deep nesting, huge number) is a refusal, never an escape
-        raise _refuse(f"The M script cannot be read by this engine ({type(exc).__name__}).") from exc
+    except RecursionError as exc:
+        raise _refuse(READ_TOO_DEEP) from exc
+    except ValueError as exc:  # Python's limit on the digits of an integer
+        raise _refuse(READ_NUMBER_TOO_LONG) from exc
+    except Exception as exc:  # noqa: BLE001 - a reader failure is a refusal, never an escape
+        raise _refuse(READ_FAILED) from exc
     return node
 
 
