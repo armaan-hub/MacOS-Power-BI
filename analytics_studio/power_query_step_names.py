@@ -118,6 +118,27 @@ def assign_step_names(
     return names
 
 
+def _only_this_step_edited(
+    old_bindings: list[str],
+    old_contents: list[Any],
+    new_bindings: list[str],
+    new_contents: list[Any],
+    old_index: int,
+    new_index: int,
+) -> bool:
+    """True when the edit changed only this step's value: same count and index, every other step unchanged."""
+    if len(old_bindings) != len(new_bindings) or old_index != new_index:
+        return False
+    return all(
+        index == old_index
+        or (
+            old_bindings[index].casefold() == new_bindings[index].casefold()
+            and old_contents[index] == new_contents[index]
+        )
+        for index in range(len(old_bindings))
+    )
+
+
 def carry_step_metadata(
     old_bindings: list[str],
     old_ops: list[str],
@@ -132,10 +153,12 @@ def carry_step_metadata(
 
     ``*_bindings`` hold the let-binding name each step had (one per step); ``*_contents`` hold each
     step's canonical content (defaults to the ops). A metadata item moves only when the match is
-    unambiguous: the old content and the new content each occur once. A step that keeps its binding
-    name keeps its metadata when the op is the same and either its content is unchanged or it is
-    edited in place (same step count, same index). A binding renamed in place keeps metadata only
-    when its content is unchanged. Anything else starts empty; nothing is carried by position alone.
+    unambiguous: the old content and the new content each occur once, except that a kept binding
+    name with identical content in the same number of old and new steps (duplicates) keeps its own
+    metadata. A step that keeps its binding name keeps its metadata when the op is the same and
+    either its content is unchanged or it is the only step edited (same step count and index, every
+    other step unchanged) and the new content is not the content of another old step. A binding renamed in place keeps metadata
+    only when its content is unchanged. Anything else starts empty; nothing is carried by position alone.
     """
     from copy import deepcopy
     from difflib import SequenceMatcher
@@ -173,12 +196,15 @@ def carry_step_metadata(
             same_content = old_content == new_contents[new_index]
             old_matches = sum(1 for item in old_contents if item == old_content)
             new_matches = sum(1 for item in new_contents if item == old_content)
-            if old_matches != 1 or new_matches != (1 if same_content else 0):
+            kept_duplicate = not renamed and same_content and old_matches == new_matches
+            if not kept_duplicate and (old_matches != 1 or new_matches != (1 if same_content else 0)):
                 continue  # the match is not the only possible one
+            if not same_content and new_contents[new_index] in old_contents:
+                continue  # the new content belongs to another old step
             if renamed and not same_content:
                 continue  # a new binding over changed content is a different step
-            if not renamed and not same_content and (
-                len(old_ops) != len(new_ops) or old_index != new_index
+            if not renamed and not same_content and not _only_this_step_edited(
+                old_bindings, old_contents, new_bindings, new_contents, old_index, new_index
             ):
                 continue  # a changed step that kept its name only counts as an in-place edit
             item = deepcopy(old_metadata[old_index])

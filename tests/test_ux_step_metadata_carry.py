@@ -200,5 +200,139 @@ class NoDescriptionDriftTests(unittest.TestCase):
             [{"description": "why"}],
         )
 
+class ReviewFixTests(unittest.TestCase):
+    """Reviewer cases: duplicate steps keep their names; hand renumbering never lands a description on other content."""
+
+    def test_duplicate_steps_keep_names_after_a_trailing_newline(self) -> None:
+        old = script(
+            step_line("Removed Columns", remove("Column2", "Source")),
+            step_line("Removed Columns1", remove("Column2", "#\"Removed Columns\"")),
+            last="Removed Columns1")
+        meta = [{"name": "Trim A", "description": "a"}, {"name": "Trim B", "description": "b"}]
+        self.assertEqual(carry(old, meta, old + "\n"), meta)
+
+    def test_duplicate_steps_keep_names_after_adding_a_step_elsewhere(self) -> None:
+        old = script(
+            step_line("Removed Columns", remove("Column2", "Source")),
+            step_line("Removed Columns1", remove("Column2", "#\"Removed Columns\"")),
+            last="Removed Columns1")
+        new = script(
+            step_line("Extra", remove("Column4", "Source")),
+            step_line("Removed Columns", remove("Column2", "#\"Extra\"")),
+            step_line("Removed Columns1", remove("Column2", "#\"Removed Columns\"")),
+            last="Removed Columns1")
+        meta = [{"name": "Trim A", "description": "a"}, {"name": "Trim B", "description": "b"}]
+        self.assertEqual(carry(old, meta, new), [{}, meta[0], meta[1]])
+
+    def test_delete_a_renumber_add_at_end_never_moves_a_description_to_the_new_step(self) -> None:
+        old = script(
+            step_line("Removed Columns", remove("Column2", "Source")),
+            step_line("Removed Columns1", remove("Column3", "#\"Removed Columns\"")),
+            last="Removed Columns1")
+        new = script(
+            step_line("Removed Columns", remove("Column3", "Source")),
+            step_line("Removed Columns1", remove("Column4", "#\"Removed Columns\"")),
+            last="Removed Columns1")
+        meta = [{"description": "a"}, {"description": "b"}]
+        result = carry(old, meta, new)
+        self.assertEqual(result, [{}, {}])
+        self.assert_no_wrong_landing(old, meta, new, result)
+
+    def test_insert_on_top_renumber_delete_last_never_moves_a_description_to_another_step(self) -> None:
+        old = script(
+            step_line("Removed Columns", remove("Column2", "Source")),
+            step_line("Removed Columns1", remove("Column3", "#\"Removed Columns\"")),
+            last="Removed Columns1")
+        new = script(
+            step_line("Removed Columns", remove("Column4", "Source")),
+            step_line("Removed Columns1", remove("Column2", "#\"Removed Columns\"")),
+            last="Removed Columns1")
+        meta = [{"description": "a"}, {"description": "b"}]
+        result = carry(old, meta, new)
+        self.assertEqual(result, [{}, {}])
+        self.assert_no_wrong_landing(old, meta, new, result)
+
+    def assert_no_wrong_landing(self, old_text, old_meta, new_text, new_meta) -> None:
+        old_steps, new_steps = parsed(old_text), parsed(new_text)
+        old_names, new_names = bindings_of(old_text), bindings_of(new_text)
+        for j, item in enumerate(new_meta):
+            text = item.get("description")
+            if text:
+                i = [k for k, meta in enumerate(old_meta) if meta.get("description") == text][0]
+                self.assertTrue(
+                    canonical_step_content(old_steps[i]) == canonical_step_content(new_steps[j])
+                    or (old_names[i].casefold() == new_names[j].casefold()), (text, j))
+
+
+EXHAUSTIVE_POOL = ["Removed Columns", "Removed Columns1", "Removed Columns2", "Removed Columns3"]
+EXHAUSTIVE_COLUMNS = ["C2", "C3", "C4"]
+
+
+def _content(column: str) -> dict:
+    return {"op": "remove_column", "column": column}
+
+
+def _single_edits(names: list[str], columns: list[str]):
+    """Every one-change edit of a state: delete, insert, rename one step, change one value, renumber all."""
+    count = len(names)
+    for index in range(count):
+        yield names[:index] + names[index + 1:], columns[:index] + columns[index + 1:]
+    for index in range(count + 1):
+        for column in EXHAUSTIVE_COLUMNS:
+            for name in EXHAUSTIVE_POOL:
+                yield names[:index] + [name] + names[index:], columns[:index] + [column] + columns[index:]
+    for index in range(count):
+        for name in EXHAUSTIVE_POOL:
+            yield names[:index] + [name] + names[index + 1:], list(columns)
+    for index in range(count):
+        for column in EXHAUSTIVE_COLUMNS:
+            yield list(names), columns[:index] + [column] + columns[index + 1:]
+    yield EXHAUSTIVE_POOL[:count], list(columns)
+
+
+def exhaustive_cases():
+    """Every old state of 1-3 steps, and every result of up to two edits, with unique names."""
+    import itertools
+
+    for count in (1, 2, 3):
+        for columns in itertools.product(["C2", "C3"], repeat=count):
+            old_names, old_columns = EXHAUSTIVE_POOL[:count], list(columns)
+            for names, cols in _single_edits(old_names, old_columns):
+                for names2, cols2 in [(names, cols)] + list(_single_edits(names, cols)):
+                    if len(set(names2)) == len(names2) and names2:
+                        yield old_names, old_columns, names2, cols2
+
+
+class ExhaustiveNoDriftTests(unittest.TestCase):
+    def test_no_description_lands_on_different_content_over_all_hand_edits(self) -> None:
+        checked = 0
+        for old_names, old_columns, new_names, new_columns in exhaustive_cases():
+            old_meta = [{"description": f"d{i}"} for i in range(len(old_names))]
+            old_contents = [_content(c) for c in old_columns]
+            new_contents = [_content(c) for c in new_columns]
+            result = carry_step_metadata(
+                old_names, ["remove_column"] * len(old_names), old_meta,
+                new_names, ["remove_column"] * len(new_names),
+                old_contents=old_contents, new_contents=new_contents)
+            checked += 1
+            for j, item in enumerate(result):
+                text = item.get("description")
+                if not text:
+                    continue
+                i = [k for k, meta in enumerate(old_meta) if meta["description"] == text][0]
+                same_content = old_contents[i] == new_contents[j]
+                in_place = (
+                    old_names[i].casefold() == new_names[j].casefold() and i == j
+                    and len(old_names) == len(new_names)
+                    and all(
+                        k == i or (old_names[k].casefold() == new_names[k].casefold()
+                                   and old_contents[k] == new_contents[k])
+                        for k in range(len(old_names))))
+                self.assertTrue(same_content or in_place, (old_names, old_columns, new_names, new_columns, text, j))
+                if not same_content:
+                    self.assertNotIn(new_contents[j], old_contents, (old_names, new_names, text, j))
+        self.assertGreaterEqual(checked, 1000)
+
+
 if __name__ == "__main__":
     unittest.main()
