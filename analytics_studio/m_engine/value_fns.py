@@ -1698,7 +1698,9 @@ def _binary_to_text(value: MValue, encoding: MValue) -> MValue:
 
 
 def _binary_to_list(value: MValue) -> MValue:
-    return V.List(tuple(V.Number(float(b)) for b in _binary_of(value).value))
+    data = _binary_of(value).value
+    B.will_items(len(data))  # LIM1: one item per byte; refuse before building them
+    return V.List(tuple(V.Number(float(b)) for b in data))
 
 
 def _binary_from_list(value: MValue) -> MValue:
@@ -2155,11 +2157,21 @@ def _json_text(value: MValue) -> str:
     if isinstance(value, V.Date):
         return '"' + value.value.isoformat() + '"'
     if isinstance(value, V.List):
-        return "[" + ",".join(_json_text(V.force(item)) for item in value.items) + "]"
+        return "[" + _json_join(_json_text(V.force(item)) for item in value.items) + "]"
     if isinstance(value, V.Record):
-        return "{" + ",".join('"' + _plain_ascii(name) + '":' + _json_text(V.force(item))
-                              for name, item in value.fields) + "}"
+        return "{" + _json_join('"' + _plain_ascii(name) + '":' + _json_text(V.force(item))
+                                for name, item in value.fields) + "}"
     raise _unsupported("Json.FromValue of this kind")
+
+
+def _json_join(pieces) -> str:
+    """The pieces joined by commas. LIM1: the length is checked as they are built (one value can repeat many times)."""
+    out, total = [], 0
+    for piece in pieces:
+        total += len(piece) + 1
+        B.will_chars(total)
+        out.append(piece)
+    return ",".join(out)
 
 
 def _plain_ascii(text: str) -> str:
@@ -2194,6 +2206,7 @@ def _lines_from_text(text: MValue, quote: MValue, include_separators: MValue) ->
             in_quote = not in_quote
         elif ch in "\r\n" and not in_quote:
             end = i + 2 if ch == "\r" and source[i + 1:i + 2] == "\n" else i + 1
+            B.will_items(len(lines) + 1)
             lines.append(source[start:end] if keep else source[start:i])
             start = i = end
             continue
@@ -2290,7 +2303,13 @@ def _lines_to_text(lines: MValue, separator: MValue) -> MValue:
     if not isinstance(lines, V.List):
         raise V.convert_error(lines, V.TypeValue("list"))
     sep = "\r\n" if isinstance(separator, V.Null) else _text_arg(separator)
-    return V.Text("".join(_text_arg(V.force(item)) + sep for item in lines.items))
+    texts, total = [], 0
+    for item in lines.items:
+        line = _text_arg(V.force(item))
+        total += len(line) + len(sep)
+        B.will_chars(total)  # LIM1: the length so far, before the join
+        texts.append(line)
+    return V.Text(sep.join(texts) + sep if texts else "")
 
 
 _UNRESERVED = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~"
@@ -2447,12 +2466,14 @@ def _uri_combine(base: MValue, relative: MValue) -> MValue:
 def _uri_build_query(record: MValue) -> MValue:
     if not isinstance(record, V.Record):
         raise V.convert_error(record, V.TypeValue("record"))
-    parts = []
+    parts, total = [], 0
     for name, item in record.fields:
         value = V.force(item)
         if not isinstance(value, V.Text):
             raise _unsupported("query value that is not text")
         parts.append(_escape_data_string(V.Text(name)) + "=" + _escape_data_string(value))
+        total += len(parts[-1]) + 1
+        B.will_chars(total)  # LIM1: before the join
     return V.Text("&".join(parts))
 
 

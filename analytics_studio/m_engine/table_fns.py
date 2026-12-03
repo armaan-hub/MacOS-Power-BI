@@ -17,8 +17,6 @@ import math
 from functools import cmp_to_key
 from typing import Callable, Optional
 
-import weakref
-
 from . import ast as A
 from . import column_types
 from . import budget as B
@@ -939,6 +937,8 @@ def _select_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
         else:
             columns.append((name, "null"))
             picks.append(None)
+    if None in picks:
+        B.will_items(len(t.rows) * len(picks))  # LIM1: rows x names asked for, before the cells are built
     rows = tuple(tuple(row[i] if i is not None else V.Null() for i in picks) for row in t.rows)
     new_keys = None
     if t.keys is not None:
@@ -1375,6 +1375,7 @@ def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MV
     for new in new_names:
         if new != name and new in names:
             raise _exists(new)
+    B.will_items(len(t.rows) * max(1, count))  # LIM1: rows x new columns, before the cells are built
     parts_per_row = [first if (r == 0 and first is not None) else parts_of(row[i]) for r, row in enumerate(t.rows)] \
         if count else [None] * len(t.rows)
     if mode == _EXTRA_ERROR and any(parts is not None and len(parts) > count for parts in parts_per_row):
@@ -1451,6 +1452,7 @@ def _expand_record_column(table: MValue, column: MValue, fields: MValue, new_nam
     rest = [name for j, name in enumerate(names) if j != i]
     _unique_or_refuse(rest + out_names)
     columns = list(t.columns[:i]) + [(name, "any") for name in out_names] + list(t.columns[i + 1:])
+    B.will_items(len(t.rows) * max(1, len(field_names)))  # LIM1: rows x fields, before the cells are built
     rows = []
     for row in t.rows:
         cell = V.force(row[i])
@@ -1512,6 +1514,7 @@ def _expand_table_column(table: MValue, column: MValue, names_arg: MValue, new_a
         if not cell.rows:
             rows.append(before + (V.Null(),) * count + after)
             continue
+        B.will_items((len(rows) + len(cell.rows)) * max(1, count))  # LIM1: before the rows are built
         for nested in cell.rows:
             values = tuple(nested[k] if k is not None else V.Null() for k in picks)
             rows.append(before + values + after)
@@ -1940,6 +1943,7 @@ def _expand_list_column(table: MValue, column: MValue) -> MValue:
             if not cell.items:
                 rows.append(tuple(row[:idx]) + (V.Null(),) + tuple(row[idx + 1:]))
             else:
+                B.will_items(len(rows) + len(cell.items))  # LIM1: before the rows are built
                 for item in cell.items:
                     rows.append(tuple(row[:idx]) + (item,) + tuple(row[idx + 1:]))
         else:
@@ -2511,6 +2515,7 @@ def _pivot(table: MValue, values: MValue, attribute: MValue, value_column: MValu
         groups[key].append(row)
     order = _pivot_row_order(t, others, groups, order)
     columns = tuple(t.columns[j] for j in others) + tuple((p, value_kind) for p in pivots)
+    B.will_items(len(order) * max(1, len(pivots)))  # LIM1: groups x pivot columns, before the cells are built
     rows = []
     for key in order:
         members = groups[key]
@@ -2556,6 +2561,7 @@ def _unpivot_table(t: V.Table, unpivot: list, others: list, attr: str, value_nam
     columns = tuple(t.columns[j] for j in others) + ((attr, "text"), (value_name, value_kind))
     rows = []
     for row in t.rows:
+        B.will_items(len(rows) + len(unpivot))  # LIM1: before the rows are built
         for j in unpivot:
             cell = V.force(row[j])
             if isinstance(cell, V.Null):
@@ -2612,6 +2618,7 @@ def combine_tables(parts: list) -> V.Table:
         base, type_name = next(iter(details))
         nullable = (not full) or any(_parts(kind)[2] for kind in present)
         columns.append((name, _col(type_name, nullable)))
+    B.will_items(sum(len(part.rows) for part in parts))  # LIM1: before the rows are built
     rows = []
     for part in parts:
         current = _names_of(part)
@@ -2874,6 +2881,7 @@ def _from_columns(lists: MValue, columns: MValue) -> MValue:
     else:
         raise _unsupported("columns argument of Table.FromColumns")
     _no_repeat(names)
+    B.will_items(height * len(cols))  # LIM1: rows x columns, before the cells are built
     rows = tuple(tuple(col[r] if r < len(col) else V.Null() for col in cols) for r in range(height))
     return V.Table(tuple(zip(names, kinds)), rows)
 
@@ -3006,19 +3014,17 @@ def _columns_of_type(table: MValue, types: MValue) -> MValue:
 
 # ---- cell access used by the evaluator ----------------------------------------
 
-# LIM1: the column lists of a table, built once per table object. A table never changes, so a cached list is the list
-# that would be built again; the key is the table object itself (weakly held), so another table never gets it.
-_COLUMN_LISTS: "weakref.WeakKeyDictionary[V.Table, dict]" = weakref.WeakKeyDictionary()
-
-
 def table_field(table: V.Table, name: str, optional: bool) -> MValue:
     """``table[name]``: the column as a list."""
     if optional:
         raise _unsupported("optional column access on a table")
     i = _index(table, name)
-    columns = _COLUMN_LISTS.get(table)
+    # LIM1: a column list is built once per table object (a table never changes). The cache is stored on the table,
+    # so it is freed with it: the cached cells can point back at the table, which a global map would keep alive.
+    columns = table.__dict__.get("_column_lists")
     if columns is None:
-        columns = _COLUMN_LISTS[table] = {}
+        columns = {}
+        object.__setattr__(table, "_column_lists", columns)
     column = columns.get(name)
     if column is None:
         column = columns[name] = V.List(tuple(row[i] for row in table.rows))
@@ -3101,13 +3107,15 @@ def _combine_by_delimiter(delimiter: MValue, quote: MValue) -> MValue:
         raise _unsupported("quoteStyle argument that is not a number")
 
     def combine(items: MValue) -> MValue:
-        parts = []
+        parts, total = [], 0
         for item in _items(items):
             text = "" if isinstance(item, V.Null) else _text(item)
             if style == _QUOTE_CSV and any(c in text for c in '"\r\n'):
                 text = '"' + text.replace('"', '""') + '"'
             elif style == _QUOTE_CSV and delim and delim in text:
                 text = '"' + text.replace('"', '""') + '"'
+            total += len(text) + (len(delim) if parts else 0)
+            B.will_chars(total)  # LIM1: before the join
             parts.append(text)
         return V.Text(delim.join(parts))
 

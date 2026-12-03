@@ -307,7 +307,9 @@ def _text_reverse(value: MValue) -> MValue:
 
 
 def _text_to_list(value: MValue) -> MValue:
-    return V.List(tuple(V.Text(_from_units(ch)) for ch in _units(_text(value))))
+    units = _units(_text(value))
+    B.will_items(len(units))  # LIM1: one item per character; refuse before building them
+    return V.List(tuple(V.Text(_from_units(ch)) for ch in units))
 
 
 def _text_lower(value: MValue, culture: MValue = V.Null()) -> MValue:
@@ -540,6 +542,7 @@ def _text_split(value: MValue, delimiter: MValue) -> MValue:
 def _text_split_any(value: MValue, separators: MValue) -> MValue:
     units = _units(_text(value))
     chars = frozenset(_units(_text(separators)))  # measured: the separators are one text, not a list
+    B.will_items(sum(1 for ch in units if ch in chars) + 1)  # LIM1: before the parts are built
     pieces, current = [], []
     for ch in units:
         if ch in chars:
@@ -686,7 +689,7 @@ def _text_format(format_string: MValue, arguments: MValue, culture: MValue = V.N
     template = _text(format_string)
     if not isinstance(arguments, (V.List, V.Record)):
         raise V.generic_error(FORMAT_ARGUMENTS)
-    pieces, last, at = [], 0, 0
+    pieces, last, at, total = [], 0, 0, 0
     while True:
         at = template.find("#", at)
         if at == -1 or at + 1 >= len(template):
@@ -706,9 +709,11 @@ def _text_format(format_string: MValue, arguments: MValue, culture: MValue = V.N
             converted = V.Text("null")
         else:
             converted = _text_from(fetched, culture)
+        total += (at - last) + len(converted.value)
         pieces.append(template[last:at])
         pieces.append(converted.value)
         last = at = end + 1
+    B.will_chars(total + len(template) - last)  # LIM1: the whole length, before the join
     pieces.append(template[last:])
     return V.Text("".join(pieces))
 

@@ -629,7 +629,9 @@ def _transform_many(lst: MValue, selector: MValue, combiner: MValue) -> MValue:
         raise _unsupported("List.TransformMany without a result selector")
     out = []
     for raw in _items(lst):
-        for inner in _items(_apply(selector, raw)):
+        inners = _items(_apply(selector, raw))
+        B.will_items(len(out) + len(inners))  # LIM1: before the results are built
+        for inner in inners:
             out.append(_apply(combiner, raw, inner))
     return V.List(tuple(out))
 
@@ -693,6 +695,7 @@ def _matches_any(lst: MValue, predicate: MValue) -> MValue:
 def _zip(lists: MValue) -> MValue:
     sequences = [_items(group) for group in _values(lists)]
     length = max((len(sequence) for sequence in sequences), default=0)
+    B.will_items(length * (len(sequences) + 1))  # LIM1: the outer list and its inner lists, before they are built
     rows = []
     for position in range(length):
         rows.append(V.List(tuple(seq[position] if position < len(seq) else V.Null() for seq in sequences)))
@@ -1235,6 +1238,7 @@ def _list_random(count: MValue, seed: MValue = V.Null()) -> MValue:
     if c == 0:
         return V.List(())
     c = _bounded(c)
+    B.will_items(c)  # LIM1: before the numbers are built
     if not isinstance(seed, V.Null):
         gen = _NetRandom(int(seed.value))
         return V.List(tuple(V.Number(gen.Sample()) for _ in range(c)))

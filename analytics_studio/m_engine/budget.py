@@ -6,8 +6,24 @@ its limit stops with ``EvaluationLimit``. The counts do not depend on the machin
 answer everywhere. A clock is a backstop only: it is checked every ``CLOCK_EVERY`` steps and on every read of a list
 or table longer than ``BIG_READ``.
 
-Work is charged for work the engine creates, not for input data already in memory. The character limit grows with
-the input text (``input_chars``), so a per-row text function over the input is not refused for the input's size.
+Work is charged for work the engine creates, not for input data already in memory. Each limit is a base plus an
+allowance for the size of the input:
+
+==========  ===========  ==================================================
+counter     base         allowance
+==========  ===========  ==================================================
+steps        60,000,000  200 per input row
+items        12,000,000  20 per input cell (rows x columns)
+characters  100,000,000  500 per input row and 8 per input text character
+==========  ===========  ==================================================
+
+The character allowance per input character lets a per-row text function over long input text (for example the input
+in upper case joined to the input in lower case) pass. The clock backstop is 60 seconds. A script query has no input,
+so it has the base limits only; at 200,000 to 900,000 steps a second the clock is reached before the step limit, and
+that refusal depends on the machine's speed.
+
+Items are list items, table rows and record fields. Table cells are not counted. A function whose result is the product
+of two sizes calls ``will_items`` or ``will_chars`` before or while it builds the result.
 
 ``EvaluationLimit`` is a BaseException on purpose: ``except Exception`` and ``except MError`` do not catch it. Every
 entry point opens a budget and turns it into its own refusal (see ``refusal_text``).
@@ -22,9 +38,9 @@ import time
 from contextlib import contextmanager
 from typing import Any, Callable, Iterable, Iterator, Optional
 
-STEP_BASE, STEP_PER_ROW = 5_000_000, 200
-ITEM_BASE, ITEM_PER_ROW = 4_000_000, 100
-CHAR_BASE, CHAR_PER_ROW = 100_000_000, 500
+STEP_BASE, STEP_PER_ROW = 60_000_000, 200
+ITEM_BASE, ITEM_PER_CELL = 12_000_000, 20
+CHAR_BASE, CHAR_PER_ROW, CHAR_PER_INPUT_CHAR = 100_000_000, 500, 8
 MAX_TEXT_CHARS = 64_000_000  # one text above this size is refused, whatever the total
 SECONDS = 60.0
 CLOCK_EVERY = 1_000  # steps between clock checks
@@ -119,18 +135,18 @@ def active() -> bool:
 @contextmanager
 def limit(input_rows: int = 0, clock: Callable[[], float] = time.monotonic, *, steps: Optional[int] = None,
           items: Optional[int] = None, chars: Optional[int] = None, seconds: Optional[float] = None,
-          input_chars: int = 0) -> Iterator[_Budget]:
+          input_cells: int = 0, input_chars: int = 0) -> Iterator[_Budget]:
     """Open a budget for one run. ``steps``, ``items``, ``chars`` and ``seconds`` replace the base limits (tests use
-    small ones). The per-row allowance is added for ``input_rows``; the character limit also grows by
-    ``input_chars``, the characters of the input text. A nested use keeps the outer budget."""
+    small ones). The allowances grow with ``input_rows`` (steps, characters), ``input_cells`` (items) and
+    ``input_chars``, the characters of the input text (characters). A nested use keeps the outer budget."""
     outer = local.budget
     if outer is not None:
         yield outer
         return
     budget = _Budget(
         (STEP_BASE if steps is None else steps) + STEP_PER_ROW * input_rows,
-        (ITEM_BASE if items is None else items) + ITEM_PER_ROW * input_rows,
-        (CHAR_BASE if chars is None else chars) + CHAR_PER_ROW * input_rows + input_chars,
+        (ITEM_BASE if items is None else items) + ITEM_PER_CELL * input_cells,
+        (CHAR_BASE if chars is None else chars) + CHAR_PER_ROW * input_rows + CHAR_PER_INPUT_CHAR * input_chars,
         SECONDS if seconds is None else seconds,
         clock,
     )

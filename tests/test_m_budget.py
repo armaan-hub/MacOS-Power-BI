@@ -9,10 +9,13 @@ it runs the saved answers and the real-query corpus with the default budget acti
 
 from __future__ import annotations
 
+import gc
 import json
 import os
 import subprocess
 import sys
+import traceback
+import weakref
 from copy import deepcopy
 from pathlib import Path
 
@@ -21,6 +24,7 @@ import pytest
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.m_engine import budget as B
 from analytics_studio.m_engine import text as TEXT
+from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import evaluate, root_env
 from analytics_studio.m_engine.parser import parse
 from analytics_studio.m_query_source import evaluate_m_query
@@ -372,3 +376,169 @@ def test_saved_answer_batteries_fit_the_default_budget(tmp_path):
     assert rows, "no test recorded its counters"
     print("[LIM1] largest counts per test: steps %d, items %d, characters %d over %d tests"
           % (max(r[0] for r in rows), max(r[1] for r in rows), max(r[2] for r in rows), len(rows)))
+
+
+# LIM1 fix: a table and its cached column lists are freed after the run
+@pytest.mark.parametrize("script", [
+    'let Source = #"Sales", A = Table.AddColumn(Source, "b", each [a]), L = List.Count(A[b]), '
+    'Out = Table.AddColumn(A, "n", each L) in Out',
+    'let Source = #"Sales", A = Table.AddColumn(Source, "b", each [a] & "x"), '
+    'Out = Table.AddColumn(Source, "n", each List.Count(A[b])) in Out',
+], ids=["column read twice", "computed column unread"])
+def test_tables_are_freed_after_the_run(monkeypatch, script):
+    refs = []
+    real = V.Table.__post_init__
+
+    def recording(table):
+        refs.append(weakref.ref(table))
+        real(table)
+
+    monkeypatch.setattr(V.Table, "__post_init__", recording)
+    for _ in range(3):
+        assert len(run_m_script(sales_candidate(50), script, "Source", {"a": "text"}).rows) == 50
+    gc.collect()
+    assert refs
+    assert [ref for ref in refs if ref() is not None] == []
+
+
+# LIM1 fix: a result that is the product of two sizes is refused before it is built. The refusal must come from the
+# will_items / will_chars call in the named function, not from the charge made when the finished value is created.
+# All sizes are small: the limit is below the product and above what the inputs need.
+K100 = "K = {1..100}"
+T100 = 'T = Table.FromColumns({{1..100}}, {"k"})'
+ITEM_PRODUCTS = [
+    ("_expand_list_column",
+     f'let {K100}, {T100}, A = Table.AddColumn(T, "l", each K) in Table.ExpandListColumn(A, "l")'),
+    ("_expand_table_column",
+     f'let {T100}, A = Table.AddColumn(T, "t", each T) in Table.ExpandTableColumn(A, "t", {{"k"}}, {{"k2"}})'),
+    ("combine_tables", f"let {T100} in Table.Combine(List.Repeat({{T}}, 100))"),
+    ("_transform_many", f"let {K100} in List.TransformMany(K, each K, (a, b) => b)"),
+    ("_unpivot_table",
+     'let N = List.Transform({1..100}, each "c" & Text.From(_)), T = Table.FromRows(List.Repeat({{1..100}}, 100), N) '
+     'in Table.Unpivot(T, N, "a", "v")'),
+    ("_zip", f"let {K100} in List.Zip(List.Repeat({{K}}, 100))"),
+    ("_from_columns",
+     f'let {K100}, N = List.Transform(K, each "c" & Text.From(_)) in Table.FromColumns(List.Repeat({{K}}, 100), N)'),
+    ("_expand_record_column",
+     f'let {T100}, N = List.Transform({{1..100}}, each "f" & Text.From(_)), R = Record.FromList({{1..100}}, N), '
+     'A = Table.AddColumn(T, "r", each R) in Table.ExpandRecordColumn(A, "r", N)'),
+    ("_split_column",
+     f'let {T100}, A = Table.AddColumn(T, "s", each "a,b"), N = List.Transform({{1..100}}, each "n" & Text.From(_)) '
+     'in Table.SplitColumn(A, "s", Splitter.SplitTextByDelimiter(","), N)'),
+    ("_pivot",
+     'let N = List.Transform({1..100}, each "p" & Text.From(_)), '
+     'T = #table({"g", "a", "v"}, List.Transform({1..100}, each {_, "p" & Text.From(_), _})) '
+     'in Table.Pivot(T, N, "a", "v")'),
+    ("_select_columns",
+     f'let {T100}, N = List.Transform({{1..100}}, each "c" & Text.From(_)) '
+     'in Table.SelectColumns(T, N, MissingField.UseNull)'),
+    ("_table_from_records",
+     'let N = List.Transform({1..100}, each "f" & Text.From(_)), R = Record.FromList({1..100}, N) '
+     'in Table.FromRecords(List.Repeat({R}, 100))'),
+    ("_list_random", "List.Random(10000, 1)"),
+    ("_text_to_list", 'Text.ToList(Text.Repeat("a", 10000))'),
+    ("_text_split_any", 'Text.SplitAny(Text.Repeat(",", 10000), ",;")'),
+    ("_binary_to_list", 'Binary.ToList(Text.ToBinary(Text.Repeat("a", 10000)))'),
+    ("_lines_from_text", 'Lines.FromText(Text.Repeat("#(lf)", 10000))'),
+]
+LONG = 'List.Repeat({Text.Repeat("a", 100)}, 200)'
+CHAR_PRODUCTS = [
+    ("_text_format", 'Text.Format(Text.Repeat("#{0}", 200), {Text.Repeat("b", 100)})'),
+    ("_lines_to_text", f"Lines.ToBinary({LONG})"),
+    ("_lines_to_text", f"Lines.ToText({LONG})"),
+    ("combine", f'Combiner.CombineTextByDelimiter(",")({LONG})'),
+    ("_json_join", f"Json.FromValue({LONG})"),
+    ("_uri_build_query", 'Uri.BuildQueryString(Record.FromList(List.Repeat({Text.Repeat("a", 100)}, 200), '
+     'List.Transform({1..200}, each "q" & Text.From(_))))'),
+]
+
+
+def refusing_frames(expression: str, **limits) -> list:
+    node = parse(expression)
+    with pytest.raises(B.EvaluationLimit) as info:
+        with B.limit(**limits):
+            evaluate(node, root_env())
+    return [frame.name for frame in traceback.extract_tb(info.value.__traceback__)][-4:]
+
+
+@pytest.mark.parametrize("function, expression", ITEM_PRODUCTS, ids=[case[0] for case in ITEM_PRODUCTS])
+def test_item_products_are_refused_before_they_are_built(function, expression):
+    assert refusing_frames(expression, items=5_000) == [function, "will_items", "will_items", "stop"]
+
+
+@pytest.mark.parametrize("function, expression", CHAR_PRODUCTS,
+                         ids=["format", "lines to binary", "lines to text", "combiner", "json", "query string"])
+def test_text_products_are_refused_before_they_are_built(function, expression):
+    assert refusing_frames(expression, chars=5_000) == [function, "will_chars", "will_chars", "stop"]
+
+
+@pytest.mark.parametrize("expression, expected", [
+    ('Lines.ToText({"a", "b"}, ";")', "a;b;"),
+    ('Lines.ToText({}, ";")', ""),
+    ('Text.Format("x#{0}y#{1}", {"A", 2})', "xAy2"),
+    ('Text.FromBinary(Json.FromValue({1, [a = "b"], {}}))', '[1,{"a":"b"},[]]'),
+    ('Combiner.CombineTextByDelimiter(",")({"a", "b,c"})', 'a,"b,c"'),
+])
+def test_checked_text_functions_give_the_same_result(expression, expected):
+    with B.limit():
+        assert evaluate(parse(expression), root_env()).value == expected
+
+
+# LIM1 fix: the limits and their input allowances
+def test_default_limits_grow_with_the_input():
+    with B.limit() as base:
+        assert (base.max_steps, base.max_items, base.max_chars, base.deadline - base.clock() <= 60.0) == \
+            (60_000_000, 12_000_000, 100_000_000, True)
+    with B.limit(input_rows=1_000, input_cells=5_000, input_chars=3_000) as used:
+        assert used.max_steps == 60_000_000 + 200 * 1_000
+        assert used.max_items == 12_000_000 + 20 * 5_000
+        assert used.max_chars == 100_000_000 + 500 * 1_000 + 8 * 3_000
+    assert B.SECONDS == 60.0
+
+
+@pytest.mark.parametrize("entry", ["run", "preview", "custom column"])
+def test_entry_points_pass_the_input_size(monkeypatch, entry):
+    seen = []
+    real = B._Budget.__init__
+
+    def recording(self, max_steps, max_items, max_chars, seconds, clock):
+        seen.append((max_steps, max_items, max_chars))
+        real(self, max_steps, max_items, max_chars, seconds, clock)
+
+    monkeypatch.setattr(B._Budget, "__init__", recording)
+    rows = [{"a": "xyz", "b": "pq"} for _ in range(10)]
+    candidate = ImportCandidate(kind="csv", headers=["a", "b"], rows=rows, options={"name": "Sales"}, notices=[],
+                                column_types={"a": "text", "b": "text"})
+    types = {"a": "text", "b": "text"}
+    script = 'let Source = #"Sales", Out = Table.FirstN(Source, 2) in Out'
+    if entry == "run":
+        run_m_script(candidate, script, "Source", types)
+    elif entry == "preview":
+        preview_step(candidate, script, "Source", types, "Out")
+    else:
+        _add_custom_column(candidate, "one", "1", column_types=types)
+    assert seen[-1] == (60_000_000 + 200 * 10, 12_000_000 + 20 * 20, 100_000_000 + 500 * 10 + 8 * 50)
+
+
+# The review's wide tables, scaled to a tenth of the rows and a tenth of the item base: 10 filter steps each
+@pytest.mark.parametrize("columns, count", [(100, 500), (50, 1_000)], ids=["5000x100 scaled", "10000x50 scaled"])
+def test_wide_table_with_ten_filter_steps_passes(monkeypatch, columns, count):
+    monkeypatch.setattr(B, "ITEM_BASE", B.ITEM_BASE // 10)
+    headers = [f"c{i}" for i in range(columns)]
+    candidate = ImportCandidate(kind="csv", headers=headers, rows=[{h: 1 for h in headers} for _ in range(count)],
+                                options={"name": "Sales"}, notices=[], column_types={})
+    steps = ['A0 = Source'] + [f"A{i} = Table.SelectRows(A{i - 1}, each [c0] >= 0)" for i in range(1, 11)]
+    script = 'let Source = #"Sales", ' + ", ".join(steps) + " in A10"
+    result = run_m_script(candidate, script, "Source", {h: "whole_number" for h in headers})
+    assert len(result.rows) == count
+
+
+def test_upper_joined_to_lower_of_the_input_passes(monkeypatch):
+    # Only the allowance per input character is left (no base, no per-row part): 100 rows of 300 characters
+    monkeypatch.setattr(B, "CHAR_BASE", 0)
+    monkeypatch.setattr(B, "CHAR_PER_ROW", 0)
+    candidate = ImportCandidate(kind="csv", headers=["a"], rows=[{"a": "x" * 300} for _ in range(100)],
+                                options={"name": "Sales"}, notices=[], column_types={"a": "text"})
+    out = _add_custom_column(candidate, "n", "Text.Length(Text.Upper([a]) & Text.Lower([a]))",
+                             column_types={"a": "text"})
+    assert {row["n"] for row in out.rows} == {"600"}

@@ -263,7 +263,8 @@ def run_m_script(candidate: Any, script: str, source_binding: str, column_types:
 
     headers, kinds, rows = input_rows(candidate, column_types)
     try:
-        with B.limit(input_rows=len(rows), input_chars=B.text_chars(candidate.rows)):  # LIM1: one budget for the data run, the zero-row run and the cells
+        with B.limit(input_rows=len(rows), input_cells=len(rows) * len(headers),
+                     input_chars=B.text_chars(candidate.rows)):  # LIM1: one budget for the data run, the zero-row run and the cells
             table = _run(script, source_binding, headers, kinds, rows)
             out_headers, _, out_rows = stored_table(
                 table, zero_row=lambda: _run(script, source_binding, headers, kinds, [])

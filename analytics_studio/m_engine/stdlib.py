@@ -12,6 +12,7 @@ import math
 import re
 from typing import Callable
 
+from . import budget as B
 from . import values as V
 from .canonical import duration_text, number_text_of
 from .text import TEXT_GLOBALS
@@ -325,6 +326,7 @@ def _table_from_records(records: MValue, columns: MValue = V.Null(), missing: MV
         return V.Thunk(lambda: (_ for _ in ()).throw(MError(
             "Expression.Error", f"The field '{name}' of the record wasn't found.")))
 
+    B.will_items(len(rows) * max(1, len(names)))  # LIM1: rows x columns, before the cells are built
     table_rows = tuple(tuple(cell(row, name) for name in names) for row in rows)
     return V.Table(tuple((name, "any") for name in names), table_rows)
 
