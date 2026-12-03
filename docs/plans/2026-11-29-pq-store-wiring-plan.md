@@ -653,3 +653,11 @@ The Advanced Editor opens and edits an existing script query. Done refuses, with
 Gate: 66,247 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Follow-ups (reviewer reports, not reproduced by the Planner): on main before this slice, an append or merge over a query with a calculated column fails at Refresh All or at Apply after Refresh preview; changing a parameter used by a referenced query loses the session at Apply; saved dependents show stale previews after a step edit; the relationship check at Done ignores a staged step on a dependent; a query that failed to load cannot be repointed to another file.
+
+## 13.52 PARAM1 merged (review PASS, gate PASS) (2026-12-03)
+
+Changing a parameter under a query with reference, append or merge dependents applied with "source changed" and lost the session. Fixed; the first fix could store stale dependent rows and was failed in review.
+
+Gate: 66,257 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Still refused with session loss, as before (reviewer report): change a parameter, change it back, then add a step on the parent; only the dependent reads the parameter and a step is added on the parent; a parameter read inside a custom function.

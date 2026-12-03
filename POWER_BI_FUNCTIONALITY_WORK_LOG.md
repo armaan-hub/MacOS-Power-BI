@@ -3326,3 +3326,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-03: Fixed: if a pasted query used Number.Random, applying changes in Power Query could fail and lose them. A pasted query's rows now change only when you refresh it or reopen the project.
 
 2026-12-03: You can now open a pasted query in the Advanced Editor and change its script, including which CSV file it reads. Done refuses changes that would remove, rename or retype a column; adding a column is allowed.
+
+2026-12-03: Fixed: changing a query parameter could make Apply fail and lose your Power Query changes when other queries depend on that query. Some rarer combinations still refuse.
