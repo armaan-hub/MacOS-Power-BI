@@ -449,11 +449,11 @@ class Review2Tests(CsvFileTestCase):
         source = next(item for item in controller._project["data_sources"] if item.get("id") == source_id)
         return [entry["path"] for entry in source.get("files", [])]
 
-    def test_help_label_says_one_chosen_csv_file(self) -> None:
+    def test_help_label_says_csv_files_you_choose(self) -> None:
         good = self.write("help.csv", b"Count,Name\n3,Anna\n")
         dialog, _ = self.make_dialog(good)
         text = dialog.help_label.text()
-        self.assertIn("can read one chosen CSV file", text)
+        self.assertIn("can read CSV files you choose", text)
         self.assertIn("cannot read other queries yet", text)
         self.assertNotIn("cannot read files", text)
         self.assertIn("Choose file...", dialog.help_label.toolTip())
