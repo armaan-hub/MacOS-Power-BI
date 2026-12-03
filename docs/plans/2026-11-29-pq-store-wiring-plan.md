@@ -527,3 +527,21 @@ User decision: make real Power BI queries run in the app. Probe of 56 typical st
 QREF1: a script step or M formula that reads a name the engine cannot see (another query, a parameter, a misspelling) is refused. Before, such a name inside try stored the fallback (reproduced: a filter removed every row). LAZY1a: a list-literal item that raises is an engine gap, so try cannot store a fallback (TASK 118: 20 dangerous probe rows; 297 saved answers). SF3d: MULTI* spatial writers check member kinds before SRIDs (432 live answers). First gate failed on three QREF1 tests the brief's filter missed; M briefs now run all M tests or the whole suite. Gate PASS: 65,511 passed, 831,798 saved answers DIFF 0.
 
 Open: Change Type stores values that differ from Power BI (TASK 120; LOC1 running). 7 LAZY1a rows (recursion, List.Generate, List.Transform laziness) differ.
+
+## 13.37 LOC1a merged (gate PASS) (2026-12-03)
+
+TASK 120 found the shipped Change Type with Locale step storing values that differ from Power BI (1/1/50 as 2050, wrong-culture dates accepted, fr-FR 1.5 stored). LOC1a 330e461 (merge cd78d33): on 908 saved answers DIFF_value 15 to 0, error-cell-where-Power-BI-has-a-value 198 to 0, value-where-Power-BI-errors 59 to 0; unmeasured shapes refuse the step. A refused step makes its table fail to load on project open (before: loaded, possibly wrong). The first attempt also changed plain Change Type and broke 224 store-equivalence tests; plain Change Type is unchanged and open (LOC1b, needs the store SQL too). The proof tool no longer mirrors the locale step (11 baseline entries). Gate PASS 65,539, saved answers DIFF 0.
+
+Open: LOC1b (plain Change Type: Z times, grouped numbers, two-digit years); unmeasured shapes such as a trailing currency symbol; the refusal message does not name column or row; one-time notice for projects whose values change (approved, not built).
+
+## 13.38 ENG1 and S0/S0b merged (gate PASS) (2026-12-03)
+
+ENG1 5481bea: `Table.PromoteHeaders` options `PromoteAllScalars` and `Culture`; 323 live answers: 307 equal, 8 refused, 8 known gaps (strict xfail), 0 wrong.
+
+S0 132294b, S0b df710e2: a script step took column types from a run with no rows and converted the data to them. A script with a data-dependent type stored integer 7 where Power BI gives text "07". Now refused, also when an earlier step leaves the column names unknown.
+
+Cost of S0: some scripts that loaded before (including ones using `Table.Transpose` or `Table.FromRecords`) are refused, although the review found Power BI loads them. Proper fix later: type the step from the data run. A saved project with such a script opens with that table absent and a message; the script is kept.
+
+Gate: 65,863 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Next: Option B, full Applied Steps for scripts (`docs/superpowers/specs/2026-12-03-applied-steps-for-scripts-design.md`). Review finding: real Power BI queries start with a file, Enter Data or another query, and all four starts tried are refused at the first line.

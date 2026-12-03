@@ -3308,3 +3308,7 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-02 late night: building a table from columns, and comparing two types, now behave as Power BI does (checked on 486 live expressions). New focus: Power Query steps copied from Power BI should run in the app. All 575 measures still equal Power BI.
 
 2026-12-03: three ways the app could store wrong data or give a different spatial error are closed: a step reading another query inside try, a list with a failing item inside try, and mixed spatial shapes. All 575 measures still equal Power BI.
+
+2026-12-03: "Change type with locale" now converts dates and numbers as Power BI does, or stops with a message instead of storing a wrong value. All 575 measures still equal Power BI.
+
+2026-12-03: "Use first row as headers" now accepts Power BI's options, and a pasted script whose column types depend on the data is refused instead of storing a wrong value. All 575 measures still equal Power BI.
