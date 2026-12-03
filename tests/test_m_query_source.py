@@ -290,9 +290,11 @@ class ControllerQueryTests(unittest.TestCase):
         controller = self.controller()
         self.assertTrue(controller.create_query_from_script("Text", enter_data_script(TEXT_ROWS)))
         before = deepcopy(controller._project)
-        self.assertFalse(controller.power_query_m_editor_dialog())
+        from analytics_studio.local_table_dialogs import TransformDataDialog
+        with patch.object(TransformDataDialog, "exec", new=lambda self: QDialog.DialogCode.Rejected):
+            self.assertFalse(controller.power_query_m_editor_dialog())  # S2b-2: opens the stored script; Cancel changes nothing
         self.assertEqual(controller._project, before)
-        self.assertEqual(controller._status_message, "Editing this query's script comes next")
+        self.assertNotEqual(controller._status_message, "Editing this query's script comes next")
 
 
 class ControllerRefreshAndDialogTests(unittest.TestCase):

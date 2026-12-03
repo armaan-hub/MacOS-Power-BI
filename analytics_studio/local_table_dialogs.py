@@ -3064,6 +3064,43 @@ def _is_m_query_source(query: dict[str, Any]) -> bool:
     return isinstance(record, dict) and record.get("kind") == "m_query"
 
 
+def _script_column_refusal(
+    label: str,
+    old_headers: list[str],
+    old_types: dict[str, str],
+    new_headers: list[str],
+    new_types: dict[str, str],
+) -> str | None:
+    """S2b-2 column rule: a script may add or reorder columns; a removed, renamed or retyped column is refused by name."""
+    new_set = set(new_headers)
+    removed = [name for name in old_headers if name not in new_set]
+    retyped = [
+        name for name in old_headers
+        if name in new_set and str(old_types.get(name, "")) != str(new_types.get(name, ""))
+    ]
+    if not removed and not retyped:
+        return None
+    parts = []
+    if removed:
+        parts.append("removes or renames " + ", ".join(repr(name) for name in removed))
+    if retyped:
+        parts.append("changes the type of " + ", ".join(repr(name) for name in retyped))
+    return (
+        f"The edit to {label} {' and '.join(parts)}. Columns may only be added or reordered; "
+        "keep these columns or edit the script to match."
+    )
+
+
+def _query_has_pending_edit(query: dict[str, Any]) -> bool:
+    """True when a query holds an edit or staged change that Close & Apply has not applied yet."""
+    return any(
+        query.get(key) for key in (
+            "is_new_query", "is_new_source", "is_duplicate",
+            "is_source_settings_changed", "is_script_changed",
+        )
+    ) or query.get("steps") != query.get("original_steps")
+
+
 def _step_input_types(types: dict[str, str] | None) -> dict[str, str] | None:
     """The column types a custom-column formula reads cells as: the query's known source types.
 
@@ -4455,6 +4492,10 @@ class TransformDataDialog(QDialog):
                 ]],
             ],
         ] | None = None,
+        script_file_path: Callable[[str], str] | None = None,
+        script_edit_check: Callable[
+            [str, dict[str, Any], ImportCandidate, dict[str, str], list[str]], str | None
+        ] | None = None,
     ) -> None:
         super().__init__(parent)
         apply_light_dialog_theme(self)
@@ -4731,6 +4772,8 @@ class TransformDataDialog(QDialog):
             deepcopy(query_functions or [])
         )
         self._refresh_candidate_callback = refresh_candidate
+        self._script_file_path_callback = script_file_path
+        self._script_edit_check_callback = script_edit_check
         self._new_source_candidate_callback = new_source_candidate
         self._new_folder_source_candidate_callback = new_folder_source_candidate
         self._new_sql_server_source_candidate_callback = new_sql_server_source_candidate
@@ -13463,13 +13506,206 @@ class TransformDataDialog(QDialog):
         self._accepted_functions = deepcopy(self._query_functions)
         super().accept()
 
+    def _open_script_advanced_editor(self, state: dict[str, Any]) -> None:
+        """Advanced Editor for a script query (kind m_query), S2b-2: the stored script and its files, checked at Done."""
+        from analytics_studio.m_query_source import read_query_file, script_file_paths
+
+        def resolved_mac(path: str) -> str:
+            return str(Path(path).expanduser().resolve())
+
+        record = state.get("source_record")
+        stored_script = record.get("m_script") if isinstance(record, dict) else None
+        old_raw = state.get("source_candidate")
+        if not isinstance(record, dict) or not isinstance(stored_script, str) or not isinstance(old_raw, ImportCandidate):
+            self._show_error("The script for this query is unavailable.")
+            return
+        query_id = str(self._active_query_id)
+        query_name = str(record.get("name") or state.get("name") or "Query")
+        reader = self._script_file_path_callback
+        reads_saved = set(script_file_paths(stored_script))
+        # Files load before the editor's first preview. A missing or refused file stays unloaded (the editor offers Choose file).
+        loaded: dict[str, tuple[str, bytes]] = {}
+        baseline: dict[str, str] = {}
+        for entry in record.get("files") or []:
+            if not isinstance(entry, dict):
+                continue
+            script_path = str(entry.get("script_path", ""))
+            stored_path = str(entry.get("path", ""))
+            resolved = stored_path
+            try:
+                resolved = reader(stored_path) if reader is not None else stored_path
+                loaded[script_path] = (resolved, read_query_file(resolved))
+            except (OSError, TransformationError):
+                pass
+            if script_path in reads_saved:
+                baseline[script_path] = resolved_mac(resolved)
+        prepared: dict[str, Any] = {}
+        note = (
+            "Steps added with buttons run after this script. Added columns can change steps such as "
+            "unpivot other columns or remove duplicates."
+        ) if state.get("steps") else None
+
+        def done_check(script: str, candidate: ImportCandidate, chosen_files: dict[str, str]) -> str | None:
+            files_by_path = {path: resolved_mac(mac) for path, mac in chosen_files.items()}
+            reads_now = script_file_paths(script)
+            files_now = {path: files_by_path[path] for path in reads_now if path in files_by_path}
+            if script == stored_script and files_now == baseline:
+                return None  # unchanged text and files: nothing is staged, the project stays clean
+            if state.get("is_saved_query") and not state.get("include_in_report_refresh", True):
+                return (
+                    "This query is excluded from report refresh, so its script cannot change here. "
+                    "Enable 'Include in report refresh' in Query Settings first."
+                )
+            if self._refresh_candidate_callback is None:
+                return "The queries that read this one cannot be refreshed in this editor session."
+            try:
+                raw = candidate
+                raw.set_source_identity(query_id)  # as the controller attaches it to a real evaluation
+                source_types = source_types_of_candidate(raw)
+                steps = validate_steps(state.get("steps", []))
+                preview = apply_transformations(
+                    raw, steps, parameters=self._parameter_values(),
+                    initial_types=_step_input_types(source_types),
+                )
+                result_types = column_types_after_steps(
+                    raw.headers, steps, output_headers=preview.headers, initial_types=source_types,
+                )
+            except (TransformationError, QueryError, TypeError, ValueError) as exc:
+                return f"The steps on this query cannot run on the new script: {exc}"
+            new_record = deepcopy(record)
+            new_record["id"] = query_id  # a duplicate's copy of the record still has the original's id
+            new_record["m_script"] = script
+            new_files = [{"script_path": path, "path": files_by_path[path]} for path in reads_now if path in files_by_path]
+            if new_files:
+                new_record["files"] = new_files
+            else:
+                new_record.pop("files", None)
+            staged_state = {
+                **state, "m_script": script, "source_record": new_record, "is_script_changed": True,
+                "source_candidate": raw, "source_column_types": source_types, "preview_candidate": preview,
+                "column_types": result_types, "steps": steps,
+            }
+            old_final_headers = (
+                list(state["preview_candidate"].headers)
+                if isinstance(state.get("preview_candidate"), ImportCandidate) else []
+            )
+            added = [name for name in preview.headers if name not in set(old_final_headers)]
+            if self._script_edit_check_callback is not None:
+                try:
+                    message = self._script_edit_check_callback(query_id, new_record, preview, result_types, added)
+                except (OSError, TransformationError, TypeError, ValueError) as exc:
+                    message = str(exc)
+                if message:
+                    return message
+            params = self._parameter_values()
+            try:
+                _old_candidate, _old_types, old_refreshed = self._refresh_candidate_callback(
+                    query_id, self._query_states, params,
+                )
+                _new_candidate, _new_types, new_refreshed = self._refresh_candidate_callback(
+                    query_id, {**self._query_states, query_id: staged_state}, params,
+                )
+            except (OSError, QueryError, TransformationError, TypeError, ValueError) as exc:
+                return f"The queries that read this one cannot be refreshed with the new script: {exc}"
+            for refreshed_id, (new_raw, new_final, new_init, new_final_types) in new_refreshed.items():
+                if refreshed_id not in old_refreshed:
+                    continue
+                old_raw_item, old_final, old_init, old_final_types = old_refreshed[refreshed_id]
+                if refreshed_id == query_id:
+                    message = _script_column_refusal(
+                        "this script", list(old_raw_item.headers), old_init, list(new_raw.headers), new_init,
+                    )
+                    if message:
+                        return message
+                    label = "this query"
+                else:
+                    label = f"query {str(self._query_states.get(refreshed_id, {}).get('name', refreshed_id))!r}"
+                message = _script_column_refusal(
+                    label, list(old_final.headers), old_final_types, list(new_final.headers), new_final_types,
+                )
+                if message:
+                    return message
+            parent_conflict = self._script_edit_parent_conflict(query_id)
+            if parent_conflict:
+                return parent_conflict
+            prepared.update(
+                script=script, record=new_record, raw=raw, preview=preview,
+                source_types=source_types, result_types=result_types,
+            )
+            return None
+
+        try:
+            shell = ImportCandidate(
+                kind="m_query", headers=[], rows=[], options={"name": query_name}, notices=[],
+                source_id=query_id, column_types={},
+            )
+            dialog = PowerQueryMEditorDialog(
+                shell, [], query_name, self,
+                initial_script=stored_script, whole_query=True, query_files=loaded,
+                done_check=done_check, note=note,
+            )
+        except (PowerQueryMScriptError, TransformationError) as exc:
+            self._show_error(str(exc))
+            return
+        if dialog.exec() != QDialog.DialogCode.Accepted or not prepared:
+            return
+        if dialog.script != prepared["script"]:
+            return
+        current = self._query_states.get(query_id)
+        if current is None:
+            return
+        previous_states = deepcopy(self._query_states)
+        previous_source = self._source_candidate
+        previous_preview = self._preview_candidate
+        current["m_script"] = prepared["script"]
+        current["source_record"] = prepared["record"]
+        current["source_candidate"] = prepared["raw"]
+        current["source_column_types"] = prepared["source_types"]
+        current["preview_candidate"] = prepared["preview"]
+        current["column_types"] = prepared["result_types"]
+        current["preview_refreshed"] = True
+        current["is_script_changed"] = True
+        self._source_candidate = prepared["raw"]
+        self._preview_candidate = prepared["preview"]
+        if not self._refresh_source_preview():
+            error = self.error_label.text()
+            self._query_states = previous_states
+            self._source_candidate = previous_source
+            self._preview_candidate = previous_preview
+            self._switch_query(self._query_order.index(self._active_query_id), force_reload=True)
+            self._show_error(error)
+            return
+        self._refresh_staged_query_dependencies()
+        self._clear_error()
+
+    def _script_edit_parent_conflict(self, query_id: str) -> str | None:
+        """Refuse a script edit when a query that reads this one also reads another query with pending changes."""
+        dependents: set[str] = set()
+        changed = True
+        while changed:
+            changed = False
+            for other_id, other in self._query_states.items():
+                if other_id in dependents or other_id == query_id:
+                    continue
+                parents = {str(item) for item in other.get("query_definition", {}).get("source_ids", [])}
+                if parents & ({query_id} | dependents):
+                    dependents.add(other_id)
+                    changed = True
+        for dependent_id in dependents:
+            parents = self._query_states[dependent_id].get("query_definition", {}).get("source_ids", [])
+            for parent_id in parents:
+                parent = self._query_states.get(str(parent_id))
+                if str(parent_id) != query_id and parent is not None and _query_has_pending_edit(parent):
+                    return "Apply the other changes first, then edit this script."
+        return None
+
     def _open_advanced_editor(self) -> None:
         self._save_active_query_state()
         active_state = self._query_states.get(self._active_query_id)
         if active_state is None or active_state.get("is_unavailable"):
             return
         if _is_m_query_source(active_state):
-            self._show_error("Editing this query's script comes next")
+            self._open_script_advanced_editor(active_state)
             return
         self._query_name = str(active_state.get("name", self._query_name)).strip()
         source_query_names = self._query_source_names(active_state)

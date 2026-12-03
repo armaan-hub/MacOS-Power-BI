@@ -12,7 +12,7 @@ from datetime import date, datetime
 import re
 import unicodedata
 from decimal import Decimal, DecimalException
-from typing import Any
+from typing import Any, Callable
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
@@ -4525,6 +4525,9 @@ class PowerQueryMEditorDialog(QDialog):
         read_only_issues: list[dict[str, Any]] | None = None,
         script_only: bool = False,
         whole_query: bool = False,
+        query_files: dict[str, tuple[str, bytes]] | None = None,
+        done_check: Callable[[str, ImportCandidate, dict[str, str]], str | None] | None = None,
+        note: str | None = None,
     ) -> None:
         super().__init__(parent)
         apply_light_dialog_theme(self)
@@ -4534,7 +4537,13 @@ class PowerQueryMEditorDialog(QDialog):
         # Whole-query mode (Blank Query): the text is the whole query, run by m_query_source.evaluate_m_query.
         self._whole_query = bool(whole_query)
         # Whole-query mode: the files the script reads, {script path: (Mac path, bytes)}, chosen with the button (CSV1)
-        self.query_files: dict[str, tuple[str, bytes]] = {}
+        # Preloaded before the first preview (S2b-2): {script path: (Mac path, bytes)}, a refused file is simply absent
+        self.query_files: dict[str, tuple[str, bytes]] = {
+            str(script_path): (str(mac_path), data)
+            for script_path, (mac_path, data) in (query_files or {}).items()
+        }
+        # Whole-query Done asks this for a refusal text (S2b-2); None accepts the previewed script
+        self._done_check = done_check
         self._file_script_path: str | None = None
         # The Mac paths the current preview was built from: Done saves exactly these (CSV1)
         self._previewed_files: dict[str, str] = {}
@@ -4611,14 +4620,21 @@ class PowerQueryMEditorDialog(QDialog):
                 "use Home → Append Queries to change those inputs."
             )
         if self._whole_query:
-            self.help_label.setText("This query can read one chosen CSV file. It cannot read other queries yet.")
+            self.help_label.setText("This query can read CSV files you choose. It cannot read other queries yet.")
             help_text = (
                 "A query script: a let ... in expression that returns a table. "
-                "It can read one CSV file you choose with Choose file...; it cannot read other queries yet."
+                "It can read CSV, .txt or .tsv files you choose with Choose file...; it cannot read other queries yet."
             )
         self.help_label.setToolTip(help_text)
         header.addWidget(self.help_label)
         layout.addLayout(header)
+        if note:
+            # One line about button steps that run after the script (S2b-2)
+            self.script_note_label = QLabel(note)
+            self.script_note_label.setObjectName("powerQueryMScriptNote")
+            self.script_note_label.setWordWrap(True)
+            self.script_note_label.setStyleSheet("color: #526477;")
+            layout.addWidget(self.script_note_label)
 
         self.editor = MCodeEditor()
         self.editor.setObjectName("powerQueryMEditor")
@@ -4914,6 +4930,8 @@ class PowerQueryMEditorDialog(QDialog):
         try:
             data = read_query_file(mac_path)
         except TransformationError as exc:
+            self._clear_result()  # a refused file keeps Done disabled (S2b-2)
+            self.done_button.setEnabled(False)
             self._set_status(_error_text(exc), ok=False)
             return
         self.query_files[self._file_script_path] = (mac_path, data)
@@ -4995,6 +5013,16 @@ class PowerQueryMEditorDialog(QDialog):
         self._set_status("✓ No syntax errors have been detected.", ok=True)
         self.done_button.setEnabled(True)
 
+    def _refused_by_done_check(self) -> bool:
+        """Whole-query Done: the owner's check runs before the dialog closes; a refusal keeps the editor open."""
+        if self._done_check is None or self._previewed_script is None or self._candidate is None:
+            return False
+        message = self._done_check(self._previewed_script, self._candidate, self.previewed_files)
+        if not message:
+            return False
+        self._set_status(message, ok=False)
+        return True
+
     def _accept_query(self) -> None:
         """Done: validate the current text and apply it, or explain why not."""
         if (
@@ -5002,7 +5030,8 @@ class PowerQueryMEditorDialog(QDialog):
             and self._candidate is not None
             and self._previewed_script == self.editor.toPlainText()
         ):
-            super().accept()  # the text is unchanged since its successful preview: no second evaluation
+            if not self._refused_by_done_check():
+                super().accept()  # the text is unchanged since its successful preview: no second evaluation
             return
         self._preview_query()
         if (
@@ -5010,6 +5039,8 @@ class PowerQueryMEditorDialog(QDialog):
             or self._candidate is None
             or self._previewed_script != self.editor.toPlainText()
         ):
+            return
+        if self._whole_query and self._refused_by_done_check():
             return
         super().accept()
 

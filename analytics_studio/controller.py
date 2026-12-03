@@ -12909,6 +12909,8 @@ class StudioController(QObject):
                 new_odata_source_candidate=self._new_power_query_odata_candidate,
                 new_web_source_candidate=self._new_power_query_web_candidate,
                 refresh_candidate=self._refresh_transform_query_preview,
+                script_file_path=self._script_query_file_path,
+                script_edit_check=self._script_query_edit_refusal,
             )
         except (OSError, QueryError, ValueError, TypeError) as exc:
             self._set_status(f"Could not open Transform data: {exc}")
@@ -13168,6 +13170,8 @@ class StudioController(QObject):
                 new_odata_source_candidate=self._new_power_query_odata_candidate,
                 new_web_source_candidate=self._new_power_query_web_candidate,
                 refresh_candidate=self._refresh_transform_query_preview,
+                script_file_path=self._script_query_file_path,
+                script_edit_check=self._script_query_edit_refusal,
             )
             if pending_source is not None:
                 query_ids_before = set(dialog._query_states)
@@ -13224,8 +13228,8 @@ class StudioController(QObject):
             self._set_status("The active data source record is unavailable.")
             return False
         if source.get("kind") == "m_query":
-            self._set_status("Editing this query's script comes next")
-            return False
+            # The script is the source: the session opens its stored text in the Advanced Editor (S2b-2)
+            return self.transform_data_dialog(open_advanced_editor=True)
         if (
             source.get("kind") == "query"
             and source.get("query_definition", {}).get("operation") == "append"
@@ -15413,6 +15417,59 @@ class StudioController(QObject):
             files[str(entry["script_path"])] = read_query_file(str(resolved))
         return files
 
+    def _script_query_file_path(self, stored_path: str) -> str:
+        """The Mac path a script query's stored file resolves to (S2b-2). Refused when it cannot be resolved."""
+        try:
+            return str(self._resolved_source_path({"path": stored_path}))
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise TransformationError(f"The file for this query cannot be opened: {stored_path!r}.") from exc
+
+    def _script_query_edit_refusal(
+        self,
+        source_id: str,
+        staged_record: dict[str, Any],
+        final_candidate: ImportCandidate,
+        final_types: dict[str, str],
+        added_columns: list[str],
+    ) -> str | None:
+        """Checks for an edited script at the editor's Done, before anything is staged (S2b-2).
+        Returns the refusal text, or None when the edit may be staged."""
+        next_project = deepcopy(self._project)
+        record = next(
+            (item for item in next_project.get("data_sources", []) if str(item.get("id", "")) == source_id),
+            None,
+        )
+        if record is None:
+            # A staged copy (duplicate) is not in the project yet: check it as the commit will add it
+            record = deepcopy(staged_record)
+            next_project.setdefault("data_sources", []).append(record)
+        record["m_script"] = str(staged_record["m_script"])
+        if staged_record.get("files"):
+            record["files"] = deepcopy(staged_record["files"])
+        else:
+            record.pop("files", None)
+        table = self._model_table_for_source(next_project, source_id) or {}
+        taken = {str(item.get("name", "")).casefold() for item in table.get("calculated_columns", [])}
+        taken.update(
+            str(item.get("name", "")).casefold()
+            for item in next_project.get("model", {}).get("measures", [])
+        )
+        for column in added_columns:
+            if column.casefold() in taken:
+                return (
+                    f"The added column {column!r} has the same name as a calculated column or a measure. "
+                    "Rename it in the script."
+                )
+        try:
+            validate_project(next_project)
+            calculated, _calculated_types = self._apply_calculated_columns(
+                source_id, final_candidate, project=next_project, column_types=final_types,
+            )
+            self._validate_loaded_relationship_candidates(next_project, {source_id: calculated})
+        except (OSError, ProjectFileError, QueryError, TransformationError, TypeError, ValueError) as exc:
+            return str(exc)
+        return None
+
     def _raw_candidate_for_source(self, source: dict[str, Any]) -> ImportCandidate:
         source_id = str(source.get("id", ""))
         if source.get("store"):
@@ -15524,6 +15581,16 @@ class StudioController(QObject):
                     )
                     sources.append(source)
                     sources_by_id[str(source_id)] = source
+                    continue
+                staged_record = query_state.get("source_record")
+                if isinstance(staged_record, dict) and staged_record.get("kind") == "m_query":
+                    # A duplicate of a script query carries its own script and files (S2b-2).
+                    script_source = deepcopy(staged_record)
+                    script_source["id"] = str(source_id)
+                    script_source["name"] = str(query_state.get("name", script_source.get("name", "")))
+                    script_source["transform_steps"] = deepcopy(query_state.get("steps", []))
+                    sources.append(script_source)
+                    sources_by_id[str(source_id)] = script_source
                     continue
                 if not query_state.get("is_new_query"):
                     continue
