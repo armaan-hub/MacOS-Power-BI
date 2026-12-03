@@ -4790,6 +4790,7 @@ class TransformDataDialog(QDialog):
                     "is_source_settings_changed": bool(
                         query.get("is_source_settings_changed", False)
                     ),
+                    "is_script_changed": bool(query.get("is_script_changed", False)),
                     "source_record": deepcopy(query.get("source_record")),
                     "preview_refreshed": False,
                     "is_unavailable": unavailable,
@@ -13438,6 +13439,7 @@ class TransformDataDialog(QDialog):
                     "is_source_settings_changed": bool(
                         query.get("is_source_settings_changed", False)
                     ),
+                    "is_script_changed": bool(query.get("is_script_changed", False)),
                     "source_record": deepcopy(query.get("source_record")),
                     "is_duplicate": bool(query.get("is_duplicate", False)),
                     "preview_refreshed": bool(query.get("preview_refreshed", False)),
@@ -13565,11 +13567,20 @@ class TransformDataDialog(QDialog):
             "functions": deepcopy(self._query_functions),
             "queries": {
                 query_id: {
-                    key: deepcopy(query.get(key))
-                    for key in (
-                        "name", "description", "steps", "step_metadata", "m_script",
-                        "query_group", "load_enabled", "include_in_report_refresh",
-                    )
+                    **{
+                        key: deepcopy(query.get(key))
+                        for key in (
+                            "name", "description", "steps", "step_metadata", "m_script",
+                            "query_group", "load_enabled", "include_in_report_refresh",
+                            "is_script_changed",
+                        )
+                    },
+                    "script_files": deepcopy(
+                        (query.get("source_record") or {}).get("files")
+                    ),
+                    "script_source": deepcopy(
+                        (query.get("source_record") or {}).get("m_script")
+                    ),
                 }
                 for query_id, query in self._query_states.items()
             },
@@ -13580,6 +13591,7 @@ class TransformDataDialog(QDialog):
         if any(
             query.get("is_new_query") or query.get("is_new_source")
             or query.get("is_duplicate") or query.get("is_source_settings_changed")
+            or query.get("is_script_changed")
             for query in self._query_states.values()
         ):
             return True

@@ -15461,6 +15461,13 @@ class StudioController(QObject):
     ) -> ImportCandidate:
         """Refresh local sources, while keeping inactive remote connectors cache-only."""
         source_id = str(source.get("id", ""))
+        if source.get("kind") == "m_query":
+            # A script query is evaluated only on Refresh or project open; an
+            # open Power Query session reuses the rows it already has.
+            cached_script = self._raw_candidates.get(source_id)
+            if cached_script is not None:
+                return cached_script
+            return self._raw_candidate_for_source(source)
         if source_id == self._active_source_id or source.get("kind") == "query":
             return self._raw_candidate_for_source(source)
         if source.get("kind") in {"sql_server", "odata", "web"}:
@@ -15563,6 +15570,13 @@ class StudioController(QObject):
                 else:
                     source["path"] = str(staged_source.get("path", ""))
                 source["parser_options"] = deepcopy(staged_source["parser_options"])
+            if query_state.get("is_script_changed") and source.get("kind") == "m_query":
+                # An open session evaluates the staged script and files, never the saved ones.
+                staged_record = query_state.get("source_record")
+                if not isinstance(staged_record, dict) or not isinstance(staged_record.get("m_script"), str):
+                    raise QueryError("The staged script for this query is unavailable.")
+                source["m_script"] = staged_record["m_script"]
+                source["files"] = deepcopy(staged_record.get("files", []))
         target = sources_by_id.get(str(target_id))
         if target is None:
             raise QueryError("The selected source is no longer available.")
@@ -16522,6 +16536,42 @@ class StudioController(QObject):
                 current_source["path"] = str(Path(staged_path).expanduser().resolve())
             current_source["parser_options"] = deepcopy(staged_source["parser_options"])
             source_settings_change_ids.add(str(source_id))
+        script_change_ids: set[str] = set()
+        for source_id, result in query_results.items():
+            if result.get("is_script_changed") is not True or str(source_id) not in source_by_id:
+                continue
+            current_source = source_by_id[str(source_id)]
+            staged_record = result.get("source_record")
+            candidate = result.get("source_candidate")
+            staged_script = staged_record.get("m_script") if isinstance(staged_record, dict) else None
+            if (
+                current_source.get("kind") != "m_query"
+                or not isinstance(staged_record, dict)
+                or staged_record.get("kind") != "m_query"
+                or str(staged_record.get("id", "")) != str(source_id)
+                or not isinstance(staged_script, str)
+                or not staged_script.strip()
+                or not isinstance(candidate, ImportCandidate)
+            ):
+                self._set_status("The staged script for this query does not match the existing query.")
+                return False
+            staged_files = deepcopy(staged_record.get("files", []))
+            original_record = next(
+                (item for item in self._project.get("data_sources", [])
+                 if str(item.get("id", "")) == str(source_id)),
+                {},
+            )
+            # Compare with the saved project, not the session copy that is being updated here.
+            if (
+                staged_script != original_record.get("m_script")
+                or staged_files != original_record.get("files", [])
+            ):
+                current_source["m_script"] = staged_script
+                if staged_files:
+                    current_source["files"] = staged_files
+                else:
+                    current_source.pop("files", None)
+                script_change_ids.add(str(source_id))
         new_source_ids: set[str] = set()
         reserved_model_names = {
             str(table.get("name", "")).strip().casefold()
@@ -16625,6 +16675,23 @@ class StudioController(QObject):
                 source_record["step_metadata"] = deepcopy(
                     result.get("step_metadata", [])
                 )
+                if source_record.get("kind") == "m_query":
+                    # The copy owns its script and files; the original's saved record is not used.
+                    copy_record = result.get("source_record")
+                    copy_script = result.get("m_script")
+                    if (
+                        not isinstance(copy_record, dict)
+                        or not isinstance(copy_script, str)
+                        or not copy_script.strip()
+                    ):
+                        self._set_status("The duplicated script query is unavailable.")
+                        return False
+                    source_record["m_script"] = copy_script
+                    copy_files = deepcopy(copy_record.get("files", []))
+                    if copy_files:
+                        source_record["files"] = copy_files
+                    else:
+                        source_record.pop("files", None)
                 if source_record.get("kind") == "query":
                     source_record["query_definition"] = definition
                     source_record["load_enabled"] = result.get("load_enabled", True)
@@ -16840,6 +16907,12 @@ class StudioController(QObject):
                             raw_candidate.set_source_identity(source_id)
                     else:
                         raw_candidate = self._session_raw_candidate_for_source(source)
+                elif (
+                    source_id in new_source_ids
+                    and source.get("kind") == "m_query"
+                    and isinstance(result.get("source_candidate"), ImportCandidate)
+                ):
+                    raw_candidate = result["source_candidate"]
                 elif source_id in new_source_ids:
                     duplicate_of_id = str(result.get("duplicate_of_id", ""))
                     raw_candidate = raw_snapshots.get(duplicate_of_id)
@@ -16857,6 +16930,14 @@ class StudioController(QObject):
                     # Explicit Preview refresh captures a remote source snapshot.
                     # Reuse that snapshot through Apply instead of switching back
                     # to the inactive-connector cache and rejecting its own preview.
+                    raw_candidate = result["source_candidate"]
+                elif (
+                    source.get("kind") == "m_query"
+                    and isinstance(result.get("source_candidate"), ImportCandidate)
+                ):
+                    # A script query is evaluated only on Refresh or project open.
+                    # Commit the rows previewed in this session, so a change to
+                    # another query cannot re-run Number.Random() and fail here.
                     raw_candidate = result["source_candidate"]
                 else:
                     raw_candidate = self._session_raw_candidate_for_source(source)
@@ -17291,6 +17372,7 @@ class StudioController(QObject):
                 if (
                     source_id in new_source_ids
                     or source_id in source_settings_change_ids
+                    or source_id in script_change_ids
                     or steps != existing_steps
                     or (output_changed and not is_derived_query)
                     or source_id in parameter_change_sources
