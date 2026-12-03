@@ -3111,6 +3111,21 @@ def _step_input_types(types: dict[str, str] | None) -> dict[str, str] | None:
     return dict(types) if types else None
 
 
+def _query_input(candidate: ImportCandidate) -> ImportCandidate:
+    """Build a parent's input as controller._query_candidate does: kind query, no options or notices, row origins kept."""
+    headers = list(candidate.headers)
+    return ImportCandidate(
+        kind="query",
+        headers=headers,
+        rows=[
+            lineaged_row({header: row.get(header, "") for header in headers}, row)
+            for row in candidate.rows
+        ],
+        options={},
+        notices=[],
+    )
+
+
 def _candidate_with_source_id(
     candidate: ImportCandidate, source_id: str
 ) -> ImportCandidate:
@@ -8981,14 +8996,16 @@ class TransformDataDialog(QDialog):
                     raw_candidate = parent_candidates[0]
                     source_types = dict(parents[0].get("column_types", {}))
                 elif operation == "append":
-                    raw_candidate = append_candidates(parent_candidates)
+                    raw_candidate = append_candidates(
+                        [_query_input(item) for item in parent_candidates]
+                    )
                     source_types = self._combined_source_types(
                         operation, source_ids, raw_candidate
                     )
                 else:
                     raw_candidate = merge_candidates(
-                        parent_candidates[0],
-                        parent_candidates[1],
+                        _query_input(parent_candidates[0]),
+                        _query_input(parent_candidates[1]),
                         left_keys=definition.get("left_keys", []),
                         right_keys=definition.get("right_keys", []),
                         join_kind=str(definition.get("join_kind", "")),
@@ -9385,16 +9402,18 @@ class TransformDataDialog(QDialog):
                     ):
                         parent_candidates = [parent["preview_candidate"] for parent in parents]
                         if operation == "reference":
-                            raw_candidate = parent_candidates[0]
+                            raw_candidate = _query_input(parent_candidates[0])
                             source_types = dict(parents[0].get("column_types", {}))
                         elif operation == "append":
-                            raw_candidate = append_candidates(parent_candidates)
+                            raw_candidate = append_candidates(
+                                [_query_input(item) for item in parent_candidates]
+                            )
                             source_types = self._combined_source_types(
                                 operation, source_ids, raw_candidate
                             )
                         else:
                             raw_candidate = merge_candidates(
-                                parent_candidates[0], parent_candidates[1],
+                                _query_input(parent_candidates[0]), _query_input(parent_candidates[1]),
                                 left_keys=definition.get("left_keys", []),
                                 right_keys=definition.get("right_keys", []),
                                 join_kind=str(definition.get("join_kind", "")),
@@ -9491,18 +9510,20 @@ class TransformDataDialog(QDialog):
                     ):
                         parent_candidates = [parent["preview_candidate"] for parent in parents]
                         if operation == "reference":
-                            query["source_candidate"] = parent_candidates[0]
+                            query["source_candidate"] = _query_input(parent_candidates[0])
                             query["source_column_types"] = dict(
                                 parents[0].get("column_types", {})
                             )
                         elif operation == "append":
-                            query["source_candidate"] = append_candidates(parent_candidates)
+                            query["source_candidate"] = append_candidates(
+                                [_query_input(item) for item in parent_candidates]
+                            )
                             query["source_column_types"] = self._combined_source_types(
                                 operation, source_ids, query["source_candidate"]
                             )
                         else:
                             query["source_candidate"] = merge_candidates(
-                                parent_candidates[0], parent_candidates[1],
+                                _query_input(parent_candidates[0]), _query_input(parent_candidates[1]),
                                 left_keys=definition.get("left_keys", []),
                                 right_keys=definition.get("right_keys", []),
                                 join_kind=str(definition.get("join_kind", "")),

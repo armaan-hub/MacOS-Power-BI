@@ -17124,6 +17124,30 @@ class StudioController(QObject):
                     or is_parameter_dependent_combine
                 )
                 if (
+                    source.get("kind") == "query"
+                    and source_id not in new_source_ids
+                    and isinstance(previewed_source, ImportCandidate)
+                    and not _candidate_snapshot_matches(raw_candidate, previewed_source)
+                ):
+                    # A parent step committed with a parameter change: the window built this
+                    # input from the parents' session results. Accept that input only when it
+                    # matches the preview; the saved-steps rebuild stays the baseline.
+                    session_inputs = dict(baseline_outputs)
+                    for dependency_id in source.get("query_definition", {}).get("source_ids", []):
+                        dependency_result = query_results.get(str(dependency_id))
+                        dependency_preview = (
+                            dependency_result.get("candidate")
+                            if dependency_result is not None
+                            else None
+                        )
+                        if isinstance(dependency_preview, ImportCandidate):
+                            session_inputs[str(dependency_id)] = dependency_preview
+                    session_raw = self._query_candidate(
+                        source, session_inputs, project=session_project
+                    )
+                    if _candidate_snapshot_matches(session_raw, previewed_source):
+                        raw_candidate = session_raw
+                if (
                     not _candidate_snapshot_matches(raw_candidate, previewed_source)
                     and not can_rebuild_from_staged_dependency
                 ):
