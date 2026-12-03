@@ -705,3 +705,11 @@ Gate: 66,404 passed, 3 skipped, 46 xfailed, 1 failed only beside other tests and
 Follow-ups: script-step and Blank Query modes show the engine message uncapped; one type name remains in evaluator.py's answer text.
 
 CALC1 is stopped for a user decision (calculated columns in append and merge outputs).
+
+## 13.58 FLAKY3 merged (review PASS, gate PASS) (2026-12-04)
+
+Test causes: a modal dialog left open by earlier tests swallowed clicks (closed after each test, by hiding); a store cancel test relied on a 10 ms sleep. Product bug found and fixed: cancel-all and close() interrupted the running store request before marking queued ones, so queued requests could run.
+
+Gate: 66,408 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Follow-up: the store interrupt is sent once; one landing before DuckDB starts is lost.
