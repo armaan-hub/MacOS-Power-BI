@@ -171,7 +171,7 @@ class ProjectValidationTests(unittest.TestCase):
         return document
 
     def test_format_version_is_94_and_m_query_round_trips(self) -> None:
-        self.assertEqual(FORMAT_VERSION, 94)
+        self.assertEqual(FORMAT_VERSION, 95)
         document = self.script_project()
         valid = validate_project(document)
         self.assertEqual(validate_project(json.loads(json.dumps(valid))), valid)

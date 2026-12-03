@@ -18,6 +18,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QMessageBox,
@@ -4532,6 +4533,9 @@ class PowerQueryMEditorDialog(QDialog):
         self._script_only = bool(script_only)
         # Whole-query mode (Blank Query): the text is the whole query, run by m_query_source.evaluate_m_query.
         self._whole_query = bool(whole_query)
+        # Whole-query mode: the files the script reads, {script path: (Mac path, bytes)}, chosen with the button (CSV1)
+        self.query_files: dict[str, tuple[str, bytes]] = {}
+        self._file_script_path: str | None = None
         self._source_candidate = source_candidate
         self._query_name = query_name
         self._source_column_types = {
@@ -4707,6 +4711,11 @@ class PowerQueryMEditorDialog(QDialog):
         self.cancel_button = self.buttons.button(QDialogButtonBox.StandardButton.Cancel)
         self.cancel_button.setText("Cancel")
         self.cancel_button.setObjectName("powerQueryMCancelButton")
+        self.choose_file_button = QPushButton("Choose file...", self)
+        self.choose_file_button.setObjectName("chooseQueryFileButton")
+        self.choose_file_button.setVisible(False)
+        self.choose_file_button.clicked.connect(self._choose_query_file)
+        footer.addWidget(self.choose_file_button)
         footer.addWidget(self.buttons)
         layout.addLayout(footer)
         self.done_button.clicked.connect(self._accept_query)
@@ -4845,19 +4854,35 @@ class PowerQueryMEditorDialog(QDialog):
 
     def _preview_whole_query(self, script: str) -> None:
         """Whole-query mode: the text is the query. It runs in the query engine, with no step translator."""
-        from analytics_studio.m_query_source import evaluate_m_query
+        from analytics_studio.m_query_source import FileChoiceNeeded, evaluate_m_query, script_file_paths
 
         if script == BLANK_QUERY_TEMPLATE:  # the untouched template: no status, and Done stays disabled
             self._clear_result()
             self.status_label.setText("")
             self.status_label.setVisible(False)
             self.done_button.setEnabled(False)
+            self.choose_file_button.setVisible(False)
             return
+        files = {script_path: data for script_path, (_, data) in self.query_files.items()}
         try:
-            candidate = evaluate_m_query(script, self._source_candidate.source_id or "blank-query", self._query_name)
+            candidate = evaluate_m_query(
+                script, self._source_candidate.source_id or "blank-query", self._query_name, files=files,
+            )
+        except FileChoiceNeeded as exc:  # Done stays disabled until the file is chosen; no chooser opens by itself
+            self._file_script_path = exc.script_paths[0]
+            self.choose_file_button.setText("Choose file...")
+            self.choose_file_button.setVisible(True)
+            self.done_button.setEnabled(False)
+            self._set_status(_error_text(exc), ok=False)
+            return
         except TransformationError as exc:
             self._set_status(_error_text(exc), ok=False)
             return
+        reads = script_file_paths(script)
+        self._file_script_path = reads[0] if reads else None
+        chosen = self.query_files.get(reads[0]) if reads else None
+        self.choose_file_button.setText("Change file..." if chosen else "Choose file...")
+        self.choose_file_button.setVisible(bool(reads))
         self._steps = []
         self._step_bindings = []
         self._candidate = candidate
@@ -4866,8 +4891,26 @@ class PowerQueryMEditorDialog(QDialog):
         model = self.preview.model()
         if isinstance(model, ImportPreviewTableModel):
             model.set_candidate(candidate)
-        self._set_status("✓ The query returns a table.", ok=True)
+        reads_text = f" It reads {reads[0]} from {chosen[0]}." if chosen else ""
+        self._set_status(f"✓ The query returns a table.{reads_text}", ok=True)
         self.done_button.setEnabled(True)
+
+    def _choose_query_file(self) -> None:
+        """The only place a file chooser opens: the Choose file button. The chosen file is read and the query previewed."""
+        from analytics_studio.m_query_source import read_query_file
+
+        if self._file_script_path is None:
+            return
+        mac_path, _ = QFileDialog.getOpenFileName(self, "Choose file", "", "CSV files (*.csv *.txt *.tsv)")
+        if not mac_path:
+            return
+        try:
+            data = read_query_file(mac_path)
+        except TransformationError as exc:
+            self._set_status(_error_text(exc), ok=False)
+            return
+        self.query_files[self._file_script_path] = (mac_path, data)
+        self._preview_whole_query(self.editor.toPlainText())
 
     def _preview_query(self) -> None:
         """Parse and evaluate the current text, updating the status and preview."""

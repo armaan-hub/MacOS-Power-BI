@@ -4,6 +4,7 @@ from . import values as V
 from .values import MValue, MError, TypeValue
 from .table_fns import _unsupported, _type_spec, _col, _PRIMITIVES
 from .csv_codepages import CODEPAGES
+from . import budget as B
 
 _KNOWN_FIELDS = ('Delimiter', 'Columns', 'Encoding', 'CsvStyle', 'QuoteStyle', 'ExtraValues')
 _VALID_ENCODING_IDS = frozenset([
@@ -284,6 +285,7 @@ def _csv_document(source: MValue, columns: Optional[MValue] = None, delimiter: O
         norm = text_str.replace('\r\n', '\n').replace('\r', '\n')
         if norm.endswith('\n'):
             norm = norm[:-1]
+        B.will_items(norm.count('\n'))  # LIM1: the row split is charged before it is built
         rows_data = norm.split('\n')
 
     # Determine final n columns and names/types
@@ -321,6 +323,7 @@ def _csv_document(source: MValue, columns: Optional[MValue] = None, delimiter: O
                 raise _unsupported("Csv.Document with rows that have more values than columns (ExtraValues.Error)")
 
     # Build rows
+    B.items(len(rows_data) * max(n, 1))  # LIM1: the rows are charged before they are built
     out_rows = []
     for r_str in rows_data:
         fields = _split_row(r_str, delim_str)

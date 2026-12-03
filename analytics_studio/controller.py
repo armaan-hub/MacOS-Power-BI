@@ -74,7 +74,7 @@ from analytics_studio.file_import import (
 from analytics_studio.folder_import import parse_folder
 from analytics_studio.folder_import_dialog import FolderImportDialog
 from analytics_studio.inline_data import sample_candidate, source_from_candidate
-from analytics_studio.m_query_source import evaluate_m_query
+from analytics_studio.m_query_source import evaluate_m_query, read_query_file, script_file_paths
 from analytics_studio.query_parameters import parameter_references, parameter_values
 from analytics_studio.query_functions import function_references
 from analytics_studio.power_query_values import (
@@ -8509,6 +8509,8 @@ class StudioController(QObject):
         for source in candidate.get("data_sources", []):
             if source.get("kind") not in PATHLESS_SOURCE_KINDS:
                 source["path"] = str(resolve_source_path(source["path"], path))
+            for entry in source.get("files", []):  # the files a query script reads (CSV1)
+                entry["path"] = str(resolve_source_path(entry["path"], path))
 
         sources = candidate.get("data_sources", [])
         loaded_candidates: dict[str, ImportCandidate] = {}
@@ -12491,10 +12493,13 @@ class StudioController(QObject):
         self.activeSourceReady.emit()
         return True
 
-    def create_query_from_script(self, name: str, script: str, candidate: ImportCandidate | None = None) -> bool:
+    def create_query_from_script(
+        self, name: str, script: str, candidate: ImportCandidate | None = None, files: dict[str, str] | None = None,
+    ) -> bool:
         """Create a query whose whole table comes from its M script (kind m_query). Nothing changes on a refusal.
 
         ``candidate`` is the result the editor already evaluated for this exact ``script``; without it the script runs here.
+        ``files`` maps each script path to the file the user chose on this Mac; only the paths the script reads are stored.
         """
         from analytics_studio.transformations import TransformationError
 
@@ -12504,8 +12509,16 @@ class StudioController(QObject):
         source_name = str(name).strip() or "Query"
         source_id = str(uuid4())
         try:
+            chosen = {
+                script_path: files[script_path]
+                for script_path in script_file_paths(script) if files and script_path in files
+            }
             if candidate is None:
-                parsed = evaluate_m_query(script, source_id, source_name)
+                bytes_by_path = {
+                    script_path: read_query_file(str(Path(mac_path).expanduser().resolve()))
+                    for script_path, mac_path in chosen.items()
+                }
+                parsed = evaluate_m_query(script, source_id, source_name, files=bytes_by_path)
             else:
                 parsed = candidate
                 parsed.source_id = source_id
@@ -12522,6 +12535,11 @@ class StudioController(QObject):
                 "m_script": script,
                 "transform_steps": [],
             }
+            if chosen:
+                source_record["files"] = [
+                    {"script_path": script_path, "path": str(Path(mac_path).expanduser().resolve())}
+                    for script_path, mac_path in chosen.items()
+                ]
             next_project = deepcopy(self._project)
             next_project["data_sources"] = [*next_project.get("data_sources", []), source_record]
             next_project["active_source_id"] = source_id
@@ -12587,7 +12605,8 @@ class StudioController(QObject):
         )
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None or dialog.script is None:
             return False
-        return self.create_query_from_script(name, dialog.script, candidate=dialog.candidate)
+        files = {script_path: mac_path for script_path, (mac_path, _) in dialog.query_files.items()}
+        return self.create_query_from_script(name, dialog.script, candidate=dialog.candidate, files=files)
 
     def append_queries_dialog(self) -> bool:
         """Create a saved append query from two loaded tables."""
@@ -15365,6 +15384,14 @@ class StudioController(QObject):
         candidates.update(overrides or {})
         return candidates
 
+    def _m_query_file_bytes(self, source: dict[str, Any]) -> dict[str, bytes]:
+        """The bytes of the files a query script reads (CSV1). Each stored path is resolved like a source path, then read;
+        a missing or refused file raises TransformationError, so the query keeps its previous data."""
+        return {
+            str(entry["script_path"]): read_query_file(str(self._resolved_source_path({"path": entry["path"]})))
+            for entry in source.get("files", [])
+        }
+
     def _raw_candidate_for_source(self, source: dict[str, Any]) -> ImportCandidate:
         source_id = str(source.get("id", ""))
         if source.get("store"):
@@ -15389,7 +15416,8 @@ class StudioController(QObject):
             candidate = self._web_candidate_for_source(source)
         elif source.get("kind") == "m_query":
             candidate = evaluate_m_query(
-                str(source.get("m_script", "")), source_id, str(source.get("name", source_id))
+                str(source.get("m_script", "")), source_id, str(source.get("name", source_id)),
+                files=self._m_query_file_bytes(source),
             )
         else:
             path = self._resolved_source_path(source)
@@ -15963,6 +15991,8 @@ class StudioController(QObject):
             return cls._source_refresh_included(source)
         if kind in {"sql_server", "odata", "web"}:
             return True
+        if kind == "m_query":
+            return bool(source.get("files"))  # a query with chosen files refreshes from them (CSV1)
         return kind in SUPPORTED_SOURCE_KINDS - {"inline", "query"} and bool(
             source.get("path")
         )
@@ -19385,6 +19415,10 @@ class StudioController(QObject):
             for source in document.get("data_sources", []):
                 if source.get("kind") not in PATHLESS_SOURCE_KINDS:
                     source["path"] = self._source_path_for_save(source["path"], path)
+
+        for source in document.get("data_sources", []):  # the files a query script reads (CSV1)
+            for entry in source.get("files", []):
+                entry["path"] = self._source_path_for_save(entry["path"], path)
 
         # Update data_file only for loaded StoreCandidates whose session is _project_store
         # A store source that failed to load keeps its store record UNCHANGED.

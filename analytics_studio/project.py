@@ -15,7 +15,7 @@ from uuid import uuid4
 
 
 FORMAT_ID = "com.analytics-studio.project"
-FORMAT_VERSION = 94
+FORMAT_VERSION = 95
 MAX_M_SCRIPT_LENGTH = 32_000
 # Large-data store settings on a csv/parquet source (format v85). Local copies:
 # importing analytics_studio.store here would create an import cycle.
@@ -839,6 +839,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v92_to_v93(value)
         elif version == 93:
             value = _migrate_v93_to_v94(value)
+        elif version == 94:
+            value = _migrate_v94_to_v95(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -948,6 +950,8 @@ def validate_project(value: Any) -> dict[str, Any]:
                 source["description"] = description.strip()
             else:
                 source.pop("description", None)
+        if "files" in source and source["kind"] != "m_query":
+            raise ProjectFileError("Only a query written as a script may list the files it reads.")
         if source["kind"] == "inline":
             if "path" in source:
                 raise ProjectFileError("An inline data source must not contain a file path.")
@@ -975,6 +979,12 @@ def validate_project(value: Any) -> dict[str, Any]:
                     "A query written as a script must not contain file paths, parser options, rows, a connection, "
                     "a query definition, or a store."
                 )
+            if "files" in source:
+                if source_format_version < 95:
+                    raise ProjectFileError(
+                        f"The query {source['id']!r} reads files, which needs project format version 95 or later."
+                    )
+                _check_query_files(source)
         elif source["kind"] == "query":
             if any(key in source for key in ("path", "parser_options", "headers", "rows")):
                 raise ProjectFileError(
@@ -2717,6 +2727,37 @@ def _migrate_v92_to_v93(value: dict[str, Any]) -> dict[str, Any]:
     """
     migrated = deepcopy(value)
     migrated["format_version"] = 93
+    return migrated
+
+
+def _check_query_files(source: dict[str, Any]) -> None:
+    """The files a query script reads (CSV1): at most 8 entries, each exactly ``script_path`` and ``path``, both text of
+    at most 1,024 characters, with each script path listed once."""
+    files = source["files"]
+    if not isinstance(files, list) or len(files) > 8:
+        raise ProjectFileError(f"The query {source['id']!r} must list at most 8 files it reads.")
+    seen: set[str] = set()
+    for entry in files:
+        if not isinstance(entry, dict) or set(entry) != {"script_path", "path"}:
+            raise ProjectFileError(f"A file entry of the query {source['id']!r} must hold a script_path and a path.")
+        for key in ("script_path", "path"):
+            if not isinstance(entry[key], str) or not entry[key] or len(entry[key]) > 1024:
+                raise ProjectFileError(
+                    f"A file entry of the query {source['id']!r} needs a {key} of 1 to 1,024 characters."
+                )
+        if entry["script_path"] in seen:
+            raise ProjectFileError(f"The query {source['id']!r} lists the script path {entry['script_path']!r} twice.")
+        seen.add(entry["script_path"])
+
+
+def _migrate_v94_to_v95(value: dict[str, Any]) -> dict[str, Any]:
+    """Format v95 lets a query written as a script list the files it reads (``files``: script path and chosen path).
+
+    Nothing existing changes: every v94 record is still valid, so only the version moves. The bump exists so that an
+    older build refuses a newer file with UnsupportedProjectVersion instead of opening the query without its files.
+    """
+    migrated = deepcopy(value)
+    migrated["format_version"] = 95
     return migrated
 
 

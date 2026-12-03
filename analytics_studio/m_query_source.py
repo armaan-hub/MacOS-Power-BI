@@ -1,7 +1,9 @@
 """A query whose whole table comes from its own M script (S1): Enter Data and ``#table`` heads, no file and no stored rows.
 
-The script is a whole ``let ... in`` expression. It runs on the M engine with the root environment only: no file,
-folder, web or database function is provided, and a name the script reads that nothing binds is refused before the run.
+The script is a whole ``let ... in`` expression. It runs on the M engine with the root environment only: no folder,
+web or database function is provided, and a name the script reads that nothing binds is refused before the run. The one
+file function is ``File.Contents`` in the exact shape ``Csv.Document(File.Contents("path"), [Delimiter=",", ...])``: the
+app reads the file the user chose (``read_query_file``), the engine only receives those bytes (CSV1).
 The table type the engine gives the result is the column types of the source (``ImportCandidate.column_types``); they
 are never guessed from the values, so text stays text until a Changed Type step.
 
@@ -11,16 +13,23 @@ nothing is stored. Engine gaps are counted before the run and after every cell i
 
 from __future__ import annotations
 
-from analytics_studio.file_import import MAX_CELLS, MAX_DATA_ROWS, ImportCandidate
+import dataclasses
+import stat
+from dataclasses import dataclass
+from pathlib import Path
+
+from analytics_studio.file_import import MAX_CELLS, MAX_DATA_ROWS, MAX_SOURCE_BYTES, ImportCandidate
 from analytics_studio.m_custom_column import unbound_identifiers, unbound_names
 from analytics_studio.m_engine import ast as A
 from analytics_studio.m_engine import budget as B
 from analytics_studio.m_engine import values as V
-from analytics_studio.m_engine.evaluator import evaluate, root_env
+from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
 from analytics_studio.m_engine.lexer import MSyntaxError
 from analytics_studio.m_engine.parser import parse
 from analytics_studio.m_script_step import _gap_text, _with_position, stored_table
+from analytics_studio.power_query_values import PowerQueryCellError
 from analytics_studio.project import MAX_M_SCRIPT_LENGTH
+from analytics_studio.transformations import TransformationError
 
 
 READ_TOO_DEEP = "This query has too many brackets inside each other to be read. Simplify it."
@@ -34,10 +43,173 @@ MISSING_FUNCTION_REFUSALS = {
 }
 
 
-def _refuse(message: str) -> Exception:
-    from analytics_studio.transformations import TransformationError  # local: transformations imports m_script_step
+class FileChoiceNeeded(TransformationError):
+    """A query reads a file the user has not chosen yet. ``script_paths``: those script paths, in script order."""
 
+    def __init__(self, script_paths: list[str]):
+        self.script_paths = tuple(script_paths)
+        super().__init__(f"This query reads {self.script_paths[0]}. Choose that file on this Mac.")
+
+
+FILE_SHAPE_REFUSAL = 'Reading a file is only supported as Csv.Document(File.Contents("path"), [Delimiter=",", Encoding=65001]).'
+QUOTE_REFUSAL = "This CSV file contains a double quote. A query cannot read quoted CSV files yet. Use Get Data > Text/CSV."
+BOM_REFUSAL = (
+    "This file starts with a byte-order mark. A query cannot read it yet. Save it as UTF-8 without BOM, "
+    "or use Get Data > Text/CSV."
+)
+ROW_REFUSAL = f"The table exceeds the {MAX_DATA_ROWS:,}-row import limit."
+CELL_REFUSAL = f"The table exceeds the {MAX_CELLS:,}-cell import limit."
+QUERY_FILE_SUFFIXES = (".csv", ".txt", ".tsv")
+_FILE_NAMES = ("File.Contents", "Csv.Document")
+_DELIMITERS = (",", ";", "\t", "|")
+_RECORD_FIELDS = ("Delimiter", "Columns", "Encoding", "QuoteStyle")
+_MAX_COLUMNS_READ = 512
+
+
+@dataclass(frozen=True)
+class FileRead:
+    """One accepted ``Csv.Document(File.Contents("path"), [...])`` read: the path and the options the pre-checks use."""
+
+    script_path: str
+    delimiter: str
+    columns: int | None
+
+
+def _refuse(message: str) -> Exception:
     return TransformationError(message)
+
+
+def _is_name(node: object, name: str) -> bool:
+    return isinstance(node, A.Identifier) and node.name == name and not node.quoted
+
+
+def _walk(item: object):
+    """Every AST node under ``item``, parents first and in source order (dataclass fields and tuples)."""
+    if isinstance(item, (tuple, list)):
+        for child in item:
+            yield from _walk(child)
+    elif dataclasses.is_dataclass(item) and not isinstance(item, type):
+        yield item
+        for field_ in dataclasses.fields(item):
+            yield from _walk(getattr(item, field_.name))
+
+
+def _file_read(call: A.Invocation) -> FileRead:
+    """The read of a ``Csv.Document`` call, if it has exactly the accepted shape; otherwise a refusal."""
+    if len(call.args) != 2:
+        raise _refuse(FILE_SHAPE_REFUSAL)
+    contents, options = call.args
+    if not (
+        isinstance(contents, A.Invocation) and _is_name(contents.target, "File.Contents")
+        and len(contents.args) == 1 and isinstance(contents.args[0], A.TextLiteral) and contents.args[0].value
+    ) or not isinstance(options, A.RecordExpr):
+        raise _refuse(FILE_SHAPE_REFUSAL)
+    fields: dict[str, A.Node] = {}
+    for field_ in options.fields:
+        if field_.name in fields or field_.name not in _RECORD_FIELDS:
+            raise _refuse(FILE_SHAPE_REFUSAL)
+        fields[field_.name] = field_.value
+    delimiter = fields.get("Delimiter")
+    if not (isinstance(delimiter, A.TextLiteral) and delimiter.value in _DELIMITERS):
+        raise _refuse(FILE_SHAPE_REFUSAL)
+    columns = None
+    if "Columns" in fields:
+        count = fields["Columns"]
+        if not (isinstance(count, A.NumberLiteral) and isinstance(count.value, int) and 1 <= count.value <= _MAX_COLUMNS_READ):
+            raise _refuse(FILE_SHAPE_REFUSAL)
+        columns = count.value
+    if "Encoding" in fields:
+        encoding = fields["Encoding"]
+        if not (isinstance(encoding, A.NumberLiteral) and encoding.value in (65001, 1252)):
+            raise _refuse(FILE_SHAPE_REFUSAL)
+    if "QuoteStyle" in fields:
+        quote = fields["QuoteStyle"]
+        if not (isinstance(quote, A.Identifier) and not quote.quoted and quote.name in ("QuoteStyle.None", "QuoteStyle.Csv")):
+            raise _refuse(FILE_SHAPE_REFUSAL)
+    return FileRead(contents.args[0].value, delimiter.value, columns)
+
+
+def scan_file_reads(node: A.Node) -> list[FileRead]:
+    """The file reads of a script, in source order. A script that uses File.Contents may read only the accepted shape:
+    any other use of File.Contents or Csv.Document, and any name bound to either, is refused. Scripts with Excel.Workbook
+    or Web.Contents keep their own refusals (no file is read)."""
+    try:
+        nodes = list(_walk(node))
+    except RecursionError as exc:
+        raise _refuse(READ_TOO_DEEP) from exc
+    names = {item.name for item in nodes if isinstance(item, A.Identifier)}
+    if "Excel.Workbook" in names or "Web.Contents" in names or "File.Contents" not in names:
+        return []
+    reads: list[FileRead] = []
+    accepted: set[int] = set()
+    for item in nodes:
+        if isinstance(item, A.Invocation) and _is_name(item.target, "Csv.Document"):
+            reads.append(_file_read(item))
+            accepted.update((id(item.target), id(item.args[0].target)))
+    for item in nodes:
+        if isinstance(item, A.Identifier) and item.name in _FILE_NAMES and id(item) not in accepted:
+            raise _refuse(FILE_SHAPE_REFUSAL)
+        if isinstance(item, (A.LetBinding, A.Param, A.RecordField)) and item.name in _FILE_NAMES:
+            raise _refuse(FILE_SHAPE_REFUSAL)
+    return reads
+
+
+def script_file_paths(script: str) -> tuple[str, ...]:
+    """The script paths a query script reads, in order and each once (empty for a script that reads no file)."""
+    return tuple(dict.fromkeys(read.script_path for read in scan_file_reads(_checked_let(script))))
+
+
+def _check_file_bytes(read: FileRead, data: bytes) -> None:
+    """The row and cell limits, checked on the bytes before any row is read."""
+    breaks = data.count(b"\n") + data.count(b"\r") - data.count(b"\r\n")
+    if breaks > MAX_DATA_ROWS + 1:
+        raise _refuse(ROW_REFUSAL)
+    if data.count(read.delimiter.encode("ascii")) > MAX_CELLS + 1_000:
+        raise _refuse(CELL_REFUSAL)
+    if read.columns is not None and (breaks + 1) * read.columns > MAX_CELLS + read.columns:
+        raise _refuse(CELL_REFUSAL)
+
+
+def read_query_file(path: str) -> bytes:
+    """The bytes of a file the user chose for a query. Only a regular file with a .csv, .txt or .tsv suffix (after
+    symbolic links are resolved) of at most MAX_SOURCE_BYTES is read; nothing else is opened."""
+    try:
+        resolved = Path(path).resolve(strict=True)
+    except OSError as exc:
+        raise _refuse(f"The file for this query is missing: {path}.") from exc
+    if resolved.suffix.lower() not in QUERY_FILE_SUFFIXES:
+        raise _refuse("A query can only read a .csv, .txt or .tsv file.")
+    if not stat.S_ISREG(resolved.stat().st_mode):
+        raise _refuse("A query can only read a regular file.")
+    with open(resolved, "rb") as handle:
+        data = handle.read(MAX_SOURCE_BYTES + 1)
+    if len(data) > MAX_SOURCE_BYTES:
+        raise _refuse(f"The file is larger than the {MAX_SOURCE_BYTES // (1024 * 1024)} MiB import limit.")
+    return data
+
+
+def _file_function(files: dict[str, bytes]) -> V.Function:
+    """``File.Contents`` for the engine: it returns bytes the app already read, and opens nothing itself."""
+
+    def contents(bound: list) -> V.MValue:
+        path = V.force(bound[0]).value
+        if path not in files:
+            raise V.generic_error("The file for this query was not chosen.")
+        return V.Binary(files[path])  # solid=False: the byte-order-mark refusal stays on
+
+    return V.Function((V.ParamSpec("path"),), contents)
+
+
+def _refuse_unconverted(headers: list[str], rows: list[dict]) -> None:
+    """A file value that the engine could not convert is refused, never shown as a blank cell."""
+    bad = [(header, index) for index, row in enumerate(rows, 1) for header in headers
+           if isinstance(row.get(header), PowerQueryCellError)]
+    if bad:
+        header, index = bad[0]
+        raise _refuse(
+            f"{len(bad)} values could not be converted (first: column {header}, row {index}). "
+            "Change that column's type in the script."
+        )
 
 
 def _gap_refusal() -> str:
@@ -46,8 +218,11 @@ def _gap_refusal() -> str:
     for name, text in MISSING_FUNCTION_REFUSALS.items():
         if message == f"The function {name} is not supported by this engine yet.":
             return text
+    if "Csv.Document over text that contains a double quote" in message:
+        return QUOTE_REFUSAL
+    if "Csv.Document over a binary whose chunking" in message:
+        return BOM_REFUSAL
     return message
-
 
 
 def _parse_let(script: str) -> A.LetExpr:
@@ -63,11 +238,13 @@ def _parse_let(script: str) -> A.LetExpr:
     return node
 
 
-def _evaluate_table(node: A.LetExpr, script: str) -> V.Table:
-    """The engine's table for the script. Any engine gap, error or non-table result refuses the query."""
+def _evaluate_table(node: A.LetExpr, script: str, files: dict[str, bytes] | None = None) -> V.Table:
+    """The engine's table for the script. Any engine gap, error or non-table result refuses the query. ``files``
+    (script path to bytes) binds File.Contents; without it the script runs with the root environment only."""
     gaps_before = V.engine_gap_count()
+    scope = root_env() if files is None else Env({"File.Contents": _file_function(files)}, root_env())
     try:
-        value = evaluate(node, root_env())
+        value = evaluate(node, scope)
     except V.MError as err:
         if V.engine_gap_count() != gaps_before or "is not supported by this engine yet" in (err.message or ""):
             raise _refuse(_gap_refusal() if V.engine_gap_count() != gaps_before else err.message or _gap_refusal())
@@ -85,8 +262,6 @@ def _evaluate_table(node: A.LetExpr, script: str) -> V.Table:
 
 def _checked_let(script: str) -> A.LetExpr:
     """The parsed let expression, with every name bound. Any failure of the reader is a refusal, never an escape."""
-    from analytics_studio.transformations import TransformationError  # local: see _refuse
-
     try:
         node = _parse_let(script)
         unbound = unbound_names(node, ())
@@ -112,8 +287,10 @@ def _checked_let(script: str) -> A.LetExpr:
     return node
 
 
-def evaluate_m_query(script: str, source_id: str, name: str) -> ImportCandidate:
-    """The table a query script returns, as a candidate of kind ``m_query``. Raises TransformationError when refused."""
+def evaluate_m_query(script: str, source_id: str, name: str, files: dict[str, bytes] | None = None) -> ImportCandidate:
+    """The table a query script returns, as a candidate of kind ``m_query``. Raises TransformationError when refused.
+    ``files`` maps each script path the script reads to the bytes the user chose; an unmapped path raises FileChoiceNeeded
+    before anything is evaluated."""
     from analytics_studio.transformations import _check_candidate_limits
 
     if not isinstance(script, str) or len(script) > MAX_M_SCRIPT_LENGTH or "\0" in script:
@@ -121,9 +298,19 @@ def evaluate_m_query(script: str, source_id: str, name: str) -> ImportCandidate:
             f"A query script must be text of at most {MAX_M_SCRIPT_LENGTH:,} characters with no null characters."
         )
     node = _checked_let(script)
+    reads = scan_file_reads(node)  # every path is checked before evaluation, so try ... otherwise cannot hide it
+    mapping = {} if files is None else files
+    unmapped: list[str] = []
+    for read in reads:
+        if read.script_path not in mapping and read.script_path not in unmapped:
+            unmapped.append(read.script_path)
+    if unmapped:
+        raise FileChoiceNeeded(unmapped)
+    for read in reads:
+        _check_file_bytes(read, mapping[read.script_path])
     try:
         with B.limit():  # LIM1: a query has no input rows; its evaluation and its stored rows share one budget
-            table = _evaluate_table(node, script)
+            table = _evaluate_table(node, script, mapping if reads else None)
             # Rows are read only up to the limit: one row past the row or cell limit is enough for _check_candidate_limits
             # to refuse the table, so a huge table is never read to the end.
             column_count = max(1, len(table.columns))
@@ -131,6 +318,8 @@ def evaluate_m_query(script: str, source_id: str, name: str) -> ImportCandidate:
             headers, app_types, rows = stored_table(table, max_rows=max_rows)
     except B.EvaluationLimit as stop:
         raise _refuse(B.refusal_text(stop)) from None
+    if reads:
+        _refuse_unconverted(headers, rows)
     _check_candidate_limits(headers, rows)
     return ImportCandidate(
         kind="m_query",
