@@ -26,7 +26,7 @@ from analytics_studio.file_import import parse_file
 from analytics_studio.power_query_m import PowerQueryMEditorDialog
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.local_table_dialogs import BINDING_LOCK_TEXT, TransformDataDialog
-from analytics_studio.m_script_view import shows_steps, step_names
+from analytics_studio.m_script_view import binding_expression, shows_steps, step_names
 
 SCRIPT_TWO = (
     'let Source = #"Sales", T = Table.AddColumn(Source, "Label", each [Region] & "!", type text), '
@@ -251,8 +251,8 @@ class ScriptRowsTests(unittest.TestCase):
                        dialog.step_settings_button, dialog.update_button):
             self.assertFalse(button.isEnabled(), button.objectName())
         self.assertTrue(dialog.add_button.isEnabled())
-        self.assertFalse(dialog.formula_bar_row.isEnabled())
-        self.assertFalse(dialog.operation_combo.isEnabled())
+        self.assertFalse(dialog.apply_formula_button.isEnabled())
+        self.assertFalse(dialog.formula_edit_button.isEnabled())
         self.assertTrue(dialog.formula_bar.isReadOnly())
         self.assertFalse(dialog.apply_formula_button.isEnabled())
         self.assertEqual(dialog.formula_bar.text(), 'Table.SelectRows(T, each [Amount] <> "2")')
@@ -349,11 +349,11 @@ class ScriptRowsTests(unittest.TestCase):
         self.select_row(dialog, 2)
         self.assertFalse(dialog.remove_button.isEnabled())
         self.assertFalse(dialog.add_button.isEnabled())
-        self.assertFalse(dialog.formula_bar_row.isEnabled())
-        self.assertFalse(dialog.operation_combo.isEnabled())
+        self.assertTrue(dialog.formula_bar.isReadOnly())
+        self.assertFalse(dialog.apply_formula_button.isEnabled())
         self.select_row(dialog, 0)
         self.assertTrue(dialog.remove_button.isEnabled())
-        self.assertTrue(dialog.formula_bar_row.isEnabled())
+        self.assertFalse(dialog.formula_bar.isReadOnly())
         self.assertTrue(dialog.operation_combo.isEnabled())
         self.assertTrue(dialog.add_button.isEnabled())
 
@@ -367,7 +367,7 @@ class ScriptRowsTests(unittest.TestCase):
         self.assertTrue(dialog._refresh_source_preview())
         self.app.processEvents()
         self.assertEqual(dialog._selected_binding(), None)
-        self.assertTrue(dialog.formula_bar_row.isEnabled())
+        self.assertFalse(dialog.formula_bar.isReadOnly())
         self.assertTrue(dialog.operation_combo.isEnabled())
 
     # 9. Save and reopen: no new project keys
@@ -403,12 +403,12 @@ class ScriptRowsTests(unittest.TestCase):
         dialog = self.open_dialog(queries[0]["steps"], queries=queries, active_query_id="a")
         self.select_row(dialog, 2)
         self.assertEqual(dialog._selected_binding(), (1, "T"))
-        self.assertFalse(dialog.formula_bar_row.isEnabled())
+        self.assertTrue(dialog.formula_bar.isReadOnly())
         dialog._switch_query(1)
         self.app.processEvents()
         self.assertEqual(dialog._active_query_id, "b")
         self.assertIsNone(dialog._selected_binding())
-        self.assertTrue(dialog.formula_bar_row.isEnabled())
+        self.assertFalse(dialog.formula_bar.isReadOnly())
         dialog._switch_query(0)
         self.app.processEvents()
         self.assertEqual(dialog._active_query_id, "a")
@@ -424,6 +424,122 @@ class ScriptRowsTests(unittest.TestCase):
             self.select_row(dialog, 2)
         self.assertEqual(dialog.preview.model().rowCount(), 2)
         self.assertIn("first 2 rows shown", dialog.count_label.text())
+
+    # Review fix 1: the preview and the editor stay live; only the step-changing actions are guarded
+
+    def assert_preview_and_editor_live(self, dialog: TransformDataDialog, label: str) -> None:
+        self.assertTrue(dialog.preview.isEnabled(), label)
+        self.assertTrue(dialog.preview.horizontalHeader().isEnabled(), label)
+        self.assertTrue(dialog.preview.verticalScrollBar().isEnabled(), label)
+        self.assertTrue(dialog.preview.horizontalScrollBar().isEnabled(), label)
+        self.assertTrue(dialog.operation_combo.view().isEnabled(), label)
+        self.assertTrue(dialog.editor_panel.isEnabled(), label)
+
+    def test_preview_and_editor_stay_enabled_after_binding_rows_and_nothing_selected(self) -> None:
+        dialog = self.open_dialog([REMOVE_2, script_step(SCRIPT_TWO), REMOVE_3])
+        for row in (2, 3, 1, 4, 0, -1):
+            self.select_row(dialog, row)
+            self.assert_preview_and_editor_live(dialog, f"row {row}")
+        self.select_row(dialog, 2)
+        self.assertEqual(dialog._selected_binding(), (1, "T"))
+        self.assertTrue(dialog.preview.isEnabled())
+
+    def test_preview_and_editor_stay_enabled_in_a_query_without_a_script(self) -> None:
+        source = make_source()
+        queries = [
+            {"id": "a", "name": "Sheet_1", "candidate": source,
+             "steps": [REMOVE_2, script_step(SCRIPT_TWO)]},
+            {"id": "b", "name": "Other", "candidate": source, "steps": [REMOVE_3]},
+        ]
+        dialog = self.open_dialog(queries[0]["steps"], queries=queries, active_query_id="a")
+        self.select_row(dialog, 2)
+        dialog._switch_query(1)
+        self.app.processEvents()
+        self.assertEqual(dialog._active_query_id, "b")
+        self.assert_preview_and_editor_live(dialog, "other query, binding row gone")
+        self.select_row(dialog, 0)
+        self.assert_preview_and_editor_live(dialog, "other query, ordinary step")
+
+    # Review fix 2: a middle binding row has its column names in the header and profiles
+
+    def test_middle_binding_row_header_names_come_from_its_own_table(self) -> None:
+        dialog = self.open_dialog([REMOVE_2, script_step(SCRIPT_TWO), REMOVE_3])
+        self.select_row(dialog, 2)
+        names = [profile["name"] for profile in dialog.preview_header._profiles]
+        self.assertEqual(names, ["Column1", "Column3", "Amount", "Region", "Label"])
+        self.assertEqual(dialog.quality_table.rowCount(), 5)
+        self.assertEqual(dialog.profile_table.rowCount(), 5)
+        self.assertTrue(dialog.quality_table.item(4, 1).text().startswith("100.0%"))
+
+    # Review fix 3: a ribbon step after a script never takes a binding name
+
+    def test_ribbon_step_after_a_script_ending_in_a_binding_name_gets_a_suffix(self) -> None:
+        script = (
+            'let Source = #"Sales", #"Sorted Rows" = Table.ReverseRows(Source) in #"Sorted Rows"'
+        )
+        dialog = self.open_dialog([script_step(script)])
+        self.assertEqual(row_texts(dialog), ["Source", "Sorted Rows"])
+        self.pick(dialog, "Amount")
+        dialog._select_ribbon_sort("asc")
+        self.app.processEvents()
+        self.assertEqual([step["op"] for step in dialog._steps], ["m_script", "sort_rows"])
+        self.assertEqual(dialog._applied_step_names()[1], "Sorted Rows1")
+        self.assertEqual(row_texts(dialog)[-1], "Sorted Rows1")
+        self.assertEqual(row_texts(dialog)[-2], "Sorted Rows")
+
+    # Review fix 4: the last binding row's count label names the step
+
+    def test_last_binding_row_count_label_says_at_step(self) -> None:
+        dialog = self.open_dialog([REMOVE_2, script_step(SCRIPT_TWO)])
+        self.select_row(dialog, 3)
+        self.assertIn("at step U", dialog.count_label.text())
+        self.assertNotIn("after step", dialog.count_label.text())
+
+    # Review fix 5: a multi-line expression is shown on the one-line formula bar
+
+    def test_multi_line_binding_shows_its_expression_read_only(self) -> None:
+        script = (
+            'let Source = #"Sales",\n    T = Table.SelectRows(Source,\n'
+            '        each [Amount] <> "2"),\n    U = Table.ReverseRows(T)\nin U'
+        )
+        dialog = self.open_dialog([script_step(script)])
+        self.select_row(dialog, 1)
+        self.assertTrue(dialog.formula_bar.isReadOnly())
+        self.assertTrue(dialog.formula_bar.isEnabled())
+        self.assertNotIn("\n", dialog.formula_bar.text())
+        self.assertEqual(dialog.formula_bar.text(), ltd._flatten_outside_text(
+            binding_expression(script, "Source", "T")))
+        self.assertIn('each [Amount] <> "2")', dialog.formula_bar.text())
+
+    def test_flatten_keeps_text_literals_and_refuses_a_line_break_inside_one(self) -> None:
+        self.assertEqual(ltd._flatten_outside_text('a\n  b "q  z" c'), 'a   b "q  z" c')
+        self.assertIsNone(ltd._flatten_outside_text('a "x\ny" b'))
+        self.assertEqual(ltd._flatten_outside_text('"a""b"\nc'), '"a""b" c')
+
+    # Review fix 6: Delete Until End from the second binding row matches a query with no steps
+
+    def test_delete_until_end_from_second_row_matches_a_query_with_no_steps(self) -> None:
+        empty = self.open_dialog([])
+        self.assertEqual(empty.step_list.count(), 0)
+        self.assertTrue(empty.steps_empty_label.isVisible())
+
+        dialog = self.open_dialog([script_step(SCRIPT_TWO)])
+        self.select_row(dialog, 1)
+        self.assertTrue(dialog._is_second_binding_row(1))
+        with patch.object(ltd.QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+            dialog._delete_steps_until_end(dialog._row_binding[1][0])
+        self.app.processEvents()
+        self.assertEqual(dialog._steps, [])
+        self.assertEqual(dialog.step_list.count(), empty.step_list.count())
+        self.assertEqual(dialog.steps_empty_label.isVisible(), empty.steps_empty_label.isVisible())
+
+    def test_delete_until_end_from_second_row_keeps_the_earlier_steps_only(self) -> None:
+        dialog = self.open_dialog([REMOVE_2, script_step(SCRIPT_TWO)])
+        self.select_row(dialog, 2)
+        with patch.object(ltd.QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+            dialog._delete_steps_until_end(dialog._row_binding[2][0])
+        self.app.processEvents()
+        self.assertEqual(row_texts(dialog), ["Removed Columns"])
 
 
 class ScriptSaveReopenTests(unittest.TestCase):

@@ -4371,7 +4371,22 @@ class ManageQueryFunctionsDialog(QDialog):
         super().accept()
 
 
-_BINDING_LOCK_PROPERTY = "bindingLockSavedEnabled"
+def _flatten_outside_text(expression: str) -> str | None:
+    """The expression on one line: line breaks outside text literals become spaces. None if a text literal spans lines."""
+    out: list[str] = []
+    in_text = False
+    for char in expression:
+        if char == '"':
+            in_text = not in_text
+        if char in "\r\n":
+            if in_text:
+                return None
+            out.append(" ")
+            continue
+        out.append(char)
+    return "".join(out)
+
+
 BINDING_LOCK_TEXT = (
     "This row is one binding of a script step. Select the script step or another step first."
 )
@@ -5000,7 +5015,7 @@ class TransformDataDialog(QDialog):
         step_column.addWidget(self.applied_steps_heading)
         self._step_rows: list[int | None] = []
         self._row_binding: dict[int, tuple[int, str]] = {}
-        self._query_editing_enabled = True
+        self._binding_display: ImportCandidate | None = None
         self.step_list = QListWidget()
         self.step_list.setObjectName("powerQueryAppliedStepsList")
         self.step_list.setMinimumWidth(max(100, round(180 * workspace_scale)))
@@ -9239,38 +9254,12 @@ class TransformDataDialog(QDialog):
         self.query_refresh_included_checkbox.setVisible(is_saved_query)
         self.query_refresh_included_checkbox.setEnabled(is_saved_query)
 
-    def _sync_editor_lock(self) -> None:
-        """The editor follows the query state. On a script binding row its fields are locked; New step stays on.
-
-        The add button sits inside the editor panel (under the step settings panel), so the panel stays enabled, the
-        add button and its ancestors stay enabled, and every other widget in the panel is locked. Each locked widget's
-        own flag is kept in a property and restored when the row is no longer a binding.
-        """
-        self.editor_panel.setEnabled(self._query_editing_enabled)
-        keep: set[QWidget] = {self.add_button}
-        node = self.add_button.parentWidget()
-        while node is not None and node is not self.editor_panel:
-            keep.add(node)
-            node = node.parentWidget()
-        locked = self._current_binding() is not None
-        for child in self.editor_panel.findChildren(QWidget):
-            if child in keep:
-                continue
-            saved = child.property(_BINDING_LOCK_PROPERTY)
-            if locked and saved is None:
-                child.setProperty(_BINDING_LOCK_PROPERTY, child.isEnabled())
-                child.setEnabled(False)
-            elif not locked and saved is not None:
-                child.setEnabled(bool(saved))
-                child.setProperty(_BINDING_LOCK_PROPERTY, None)
-
     def _set_query_editing_enabled(self, enabled: bool) -> None:
         """Keep unavailable query records visible for removal without editing them."""
         self.query_settings_panel.setEnabled(enabled)
         self.ribbon_tabs.setEnabled(enabled)
         self.steps_panel.setEnabled(enabled)
-        self._query_editing_enabled = enabled
-        self._sync_editor_lock()
+        self.editor_panel.setEnabled(enabled)
 
     def _parameter_values(self) -> dict[str, Any]:
         return parameter_values(self._query_parameters, self._query_functions)
@@ -12481,9 +12470,17 @@ class TransformDataDialog(QDialog):
                 if index < len(self._step_metadata) else ""
                 for index in table_indexes
             ],
-            reserved=["Source"],
+            reserved=["Source", *self._script_binding_names()],
         )
         return dict(zip(table_indexes, names))
+
+    def _script_binding_names(self) -> list[str]:
+        """Binding names of the script steps shown as rows. A generated step name must not take one (Power BI adds a suffix)."""
+        names: list[str] = []
+        for step in self._steps:
+            if step["op"] == "m_script" and shows_steps(step["script"], step["source_binding"]):
+                names.extend(step_names(step["script"], step["source_binding"]))
+        return names
 
     def _step_names_for(self, steps: list[dict[str, Any]]) -> list[str | None]:
         """Applied-step names for ``steps`` (a slice of ``self._steps``), by identity."""
@@ -12719,15 +12716,16 @@ class TransformDataDialog(QDialog):
             self.formula_bar.clear()
             self.formula_bar.setPlaceholderText(f"Could not display this M expression: {exc}")
             return
-        if "\n" in expression or "\r" in expression:
+        flat = _flatten_outside_text(expression)
+        if flat is None:
             self.formula_bar.clear()
             self.formula_bar.setPlaceholderText(
-                "This M expression spans multiple lines; edit it in Advanced Editor"
+                "A text value in this expression spans lines; the formula bar is single line. Use Advanced Editor"
             )
             self.formula_bar.setEnabled(False)
             return
         self.formula_bar.setPlaceholderText("Select an applied step to inspect its M expression")
-        self.formula_bar.setText(expression)
+        self.formula_bar.setText(flat)
         self.formula_bar.setEnabled(True)
 
     def _refresh_binding_preview(self, index: int, name: str) -> None:
@@ -12743,12 +12741,14 @@ class TransformDataDialog(QDialog):
             shown = preview_step(table, step["script"], step["source_binding"], types, name)
         except TransformationError as exc:
             model.set_candidate(dataclasses.replace(source, headers=[], rows=[], notices=[]))
+            self._binding_display = None
             self.count_label.setText(f"Step {name} cannot be shown")
             self._show_error(str(exc))
             self._refresh_column_profiles()
             return
         candidate = dataclasses.replace(source, headers=list(shown.headers), rows=list(shown.rows), notices=[])
         model.set_candidate(candidate)
+        self._binding_display = candidate
         limited = f" · first {PREVIEW_LIMIT:,} rows shown" if len(shown.rows) >= PREVIEW_LIMIT else ""
         self.count_label.setText(
             f"{len(candidate.headers):,} columns · {candidate.row_count:,} rows at step {name}{limited}"
@@ -12766,8 +12766,11 @@ class TransformDataDialog(QDialog):
         candidate = self._selected_preview_candidate()
         model.set_candidate(candidate)
         selected_step = self._selected_step_index()
+        binding = self._current_binding()
         stage = (
-            f"after step {selected_step + 1}"
+            f"at step {binding[1]}"
+            if binding is not None
+            else f"after step {selected_step + 1}"
             if 0 <= selected_step < len(self._steps)
             else "after all steps"
         )
@@ -13112,20 +13115,24 @@ class TransformDataDialog(QDialog):
         self._clear_error()
 
     def _refresh_column_profiles(self, *_args: Any) -> None:
-        if self._selected_binding() is not None:
+        binding_row = self._selected_binding() is not None
+        # A middle binding row profiles its own displayed table (display only); no step applies to it.
+        candidate = self._binding_display if binding_row else self._selected_preview_candidate()
+        if candidate is None:
             for table in (self.quality_table, self.profile_table, self.schema_table):
                 table.setRowCount(0)
             self.preview_header.set_profiles([])
             self.profile_scope_note.setText("")
             return
-        candidate = self._selected_preview_candidate()
         rows = candidate.rows
         if self.profile_scope_combo.currentData() == "preview":
             rows = rows[:100]
         row_count = len(rows)
         selected_step = self._selected_step_index()
         profile_steps = (
-            self._steps[: selected_step + 1]
+            []
+            if binding_row
+            else self._steps[: selected_step + 1]
             if 0 <= selected_step < len(self._steps)
             else self._steps
         )
@@ -13138,7 +13145,7 @@ class TransformDataDialog(QDialog):
                     clause["column"] for clause in step["clauses"]
                 )
         try:
-            type_map = column_types_after_steps(
+            type_map = {} if binding_row else column_types_after_steps(
                 self._source_candidate.headers,
                 profile_steps,
                 output_headers=candidate.headers,
@@ -13304,7 +13311,6 @@ class TransformDataDialog(QDialog):
             ):
                 button.setEnabled(False)
         self.add_button.setEnabled(self._selected_binding() is None)
-        self._sync_editor_lock()
 
     def _show_error(self, message: str) -> None:
         self.error_label.setStyleSheet("color: #a4262c;")
