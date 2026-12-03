@@ -5016,6 +5016,7 @@ class TransformDataDialog(QDialog):
         self._step_rows: list[int | None] = []
         self._row_binding: dict[int, tuple[int, str]] = {}
         self._binding_display: ImportCandidate | None = None
+        self._binding_types: dict[str, str] = {}
         self.step_list = QListWidget()
         self.step_list.setObjectName("powerQueryAppliedStepsList")
         self.step_list.setMinimumWidth(max(100, round(180 * workspace_scale)))
@@ -12230,6 +12231,7 @@ class TransformDataDialog(QDialog):
             custom_name = str(meta.get("name", "")).strip()
             if custom_name:
                 used_names.add(custom_name.casefold())
+        used_names.update(name.casefold() for name in self._script_binding_names())
         n = 1
         while f"custom{n}" in used_names:
             n += 1
@@ -12411,6 +12413,11 @@ class TransformDataDialog(QDialog):
         metadata = deepcopy(self._step_metadata)
         while len(metadata) < len(self._steps):
             metadata.append({})
+        if name is not None and name.strip():
+            # A script step's binding names are taken: a step named the same would be a duplicate binding.
+            if name.strip().casefold() in {binding.casefold() for binding in self._script_binding_names()}:
+                self._show_error(f"The name {name.strip()} is already used by a script step binding.")
+                return
         if name is not None:
             if name.strip():
                 metadata[index]["name"] = name.strip()
@@ -12742,6 +12749,7 @@ class TransformDataDialog(QDialog):
         except TransformationError as exc:
             model.set_candidate(dataclasses.replace(source, headers=[], rows=[], notices=[]))
             self._binding_display = None
+            self._binding_types = {}
             self.count_label.setText(f"Step {name} cannot be shown")
             self._show_error(str(exc))
             self._refresh_column_profiles()
@@ -12749,7 +12757,8 @@ class TransformDataDialog(QDialog):
         candidate = dataclasses.replace(source, headers=list(shown.headers), rows=list(shown.rows), notices=[])
         model.set_candidate(candidate)
         self._binding_display = candidate
-        limited = f" · first {PREVIEW_LIMIT:,} rows shown" if len(shown.rows) >= PREVIEW_LIMIT else ""
+        self._binding_types = dict(shown.column_types)
+        limited =f" · first {PREVIEW_LIMIT:,} rows shown" if len(shown.rows) >= PREVIEW_LIMIT else ""
         self.count_label.setText(
             f"{len(candidate.headers):,} columns · {candidate.row_count:,} rows at step {name}{limited}"
         )
@@ -13145,7 +13154,7 @@ class TransformDataDialog(QDialog):
                     clause["column"] for clause in step["clauses"]
                 )
         try:
-            type_map = {} if binding_row else column_types_after_steps(
+            type_map = dict(self._binding_types) if binding_row else column_types_after_steps(
                 self._source_candidate.headers,
                 profile_steps,
                 output_headers=candidate.headers,

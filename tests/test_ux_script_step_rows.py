@@ -174,6 +174,46 @@ class ScriptRowsTests(unittest.TestCase):
         self.select_row(dialog, 2)
         self.assertEqual(grid_values(dialog)[0][-1], "007!")
 
+    # B1c: column types on script binding rows, and binding names reserved for generated step names
+
+    SCRIPT_TYPED = (
+        'let Source = #"Sales", T = Table.TransformColumnTypes(Source, {{"Amount", Int64.Type}, {"Day", type date}}), '
+        'U = Table.SelectRows(T, each [Amount] <> "2") in U'
+    )
+    SCRIPT_CUSTOM1 = 'let Source = #"Sales", Custom1 = Table.SelectRows(Source, each [Amount] <> "2") in Custom1'
+
+    def day_source(self) -> ImportCandidate:
+        # Leading zeros and empty cells keep the source columns text (a date-looking or plain number would be detected).
+        rows = [{"Day": "", "Amount": f"00{i}"} for i in range(1, 4)]
+        return ImportCandidate("inline", ["Day", "Amount"], rows, {}, [])
+
+    def header_types(self, dialog: TransformDataDialog) -> dict[str, str]:
+        return {profile["name"]: profile["type"] for profile in dialog.preview_header._profiles}
+
+    def test_changed_type_binding_row_shows_column_types_and_the_row_before_stays_text(self) -> None:
+        dialog = self.open_dialog([script_step(self.SCRIPT_TYPED)], source=self.day_source())
+        self.assertEqual(row_texts(dialog), ["Source", "T", "U"])
+        self.select_row(dialog, 0)
+        self.assertEqual(self.header_types(dialog), {"Day": "text", "Amount": "text"})
+        self.select_row(dialog, 1)
+        self.assertEqual(self.header_types(dialog), {"Day": "date", "Amount": "whole_number"})
+        self.select_row(dialog, 2)
+        self.assertEqual(self.header_types(dialog), {"Day": "date", "Amount": "whole_number"})
+
+    def test_insert_after_skips_binding_names_and_later_inserts_keep_counting(self) -> None:
+        dialog = self.open_dialog([script_step(self.SCRIPT_CUSTOM1)])
+        self.assertEqual(row_texts(dialog), ["Source", "Custom1"])
+        self.assertTrue(dialog._insert_step_after(0))
+        self.assertTrue(dialog._insert_step_after(0))
+        self.assertEqual([meta.get("name") for meta in dialog._step_metadata[1:]], ["Custom3", "Custom2"])
+
+    def test_rename_to_a_binding_name_is_refused_and_other_names_still_work(self) -> None:
+        dialog = self.open_dialog([REMOVE_2, script_step(self.SCRIPT_CUSTOM1)])
+        dialog._edit_selected_step_metadata(0, name="custom1")
+        self.assertIsNone(dialog._step_metadata[0].get("name"))
+        dialog._edit_selected_step_metadata(0, name="Mine")
+        self.assertEqual(dialog._step_metadata[0].get("name"), "Mine")
+
     # 3. Middle binding rows: every locked action changes nothing
 
     def test_middle_binding_actions_change_nothing(self) -> None:

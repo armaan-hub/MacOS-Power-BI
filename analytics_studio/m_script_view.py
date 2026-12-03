@@ -17,14 +17,14 @@ most the first ``PREVIEW_LIMIT`` rows or items are read.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from analytics_studio.m_custom_column import MStorageRefused, _identifier_names, m_to_cell, unbound_names
 from analytics_studio.m_engine import ast as A
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
-from analytics_studio.m_script_step import _gap_text, input_rows, parse_script, unbound_refusal
+from analytics_studio.m_script_step import _app_type_of_kind, _gap_text, input_rows, parse_script, unbound_refusal
 from analytics_studio.power_query_values import PowerQueryCellError
 from analytics_studio.transformations import TransformationError
 
@@ -44,6 +44,8 @@ class ScriptPreview:
     headers: list[str]
     rows: list[dict]
     shape: str
+    # Header to app type name ("any" for a kind the app cannot store, and for every header of a non-table shape).
+    column_types: dict[str, str] = field(default_factory=dict)
 
 
 def step_names(script: str, source_binding: str) -> list[str]:
@@ -146,6 +148,18 @@ def _reached(node: A.LetExpr, name: str) -> A.LetExpr:
     return A.LetExpr(bindings=bindings, body=A.Identifier(name=name))
 
 
+def _preview_column_types(value: V.MValue, headers: list[str]) -> dict[str, str]:
+    """Header to app type name, from the table's M kinds. A kind the app cannot store gives "any", never a refusal."""
+    kinds = dict(value.columns) if isinstance(value, V.Table) else {}
+    types: dict[str, str] = {}
+    for header in headers:
+        try:
+            types[header] = _app_type_of_kind(kinds[header])
+        except (KeyError, TransformationError):
+            types[header] = "any"
+    return types
+
+
 def preview_step(candidate: Any, script: str, source_binding: str, column_types: dict[str, str],
                  name: str) -> ScriptPreview:
     """The value of binding ``name`` of the script, run on the candidate. Raises TransformationError when refused."""
@@ -183,4 +197,5 @@ def preview_step(candidate: Any, script: str, source_binding: str, column_types:
     # A gap noted anywhere in the run (a try may have hidden it, a lazy cell may have raised it) refuses the preview.
     if V.engine_gap_count() != gaps_before:
         raise TransformationError(_gap_text())
-    return ScriptPreview(headers=out_headers, rows=out_rows, shape=shape)
+    return ScriptPreview(headers=out_headers, rows=out_rows, shape=shape,
+                         column_types=_preview_column_types(value, out_headers))
