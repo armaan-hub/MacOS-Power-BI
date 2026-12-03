@@ -4718,6 +4718,23 @@ SCRIPT_STEP_BINDING = "Source"  # the name a script-only query's step is followe
 BLANK_QUERY_TEMPLATE = 'let\n    Source = ""\nin\n    Source'  # Get Data > Other > Blank Query starts here
 
 
+ENGINE_REFUSAL_CAP = 300  # FB4: the engine's refusal shown after the translator's, in characters (ellipsis included)
+
+
+def _engine_refusal_text(exc: Exception) -> str:
+    """The engine's refusal as one plain line: whitespace and newlines collapsed, capped with an ellipsis (FB4)."""
+    text = " ".join(str(exc).split()) or "The query engine gave no reason."
+    text = re.sub(r"\b(decimal|whole)_number\b", r"\1 number", text)  # FB4: the type in words, shown here only
+    if len(text) > ENGINE_REFUSAL_CAP:
+        text = text[:ENGINE_REFUSAL_CAP - 1].rstrip() + "…"
+    return text
+
+
+def _fallback_refusal_text(translator: Exception, engine: Exception) -> str:
+    """The translator's message (with line and column), then the engine's reason when it also refused the script (FB4)."""
+    return f"{_error_text(translator)}\nThe query engine also refused it: {_engine_refusal_text(engine)}"
+
+
 def _error_text(exc: Exception) -> str:
     """The message, with " (line L, column C)" when the error has a position."""
     message = str(exc)
@@ -4931,6 +4948,7 @@ class PowerQueryMEditorDialog(QDialog):
         self.status_label = QLabel()
         self.status_label.setObjectName("powerQueryMStatus")
         self.status_label.setWordWrap(True)
+        self.status_label.setTextFormat(Qt.TextFormat.PlainText)  # FB4: engine and data text never render as HTML
         self.error_label = self.status_label  # historical name used by callers
         layout.addWidget(self.status_label)
 
@@ -5236,8 +5254,8 @@ class PowerQueryMEditorDialog(QDialog):
             )
             volatile_moved = volatile_call_count() != volatile_before  # FB3: the one evaluation drew a random value
         except (PowerQueryMScriptError, TransformationError) as exc:
-            if self._fallback_errors:  # the engine refused the script step: show the translator's error (FB1)
-                self._set_status(_error_text(self._fallback_errors[0]), ok=False)
+            if self._fallback_errors:  # the engine refused the script step: the translator's error and the engine's (FB1, FB4)
+                self._set_status(_fallback_refusal_text(self._fallback_errors[0], exc), ok=False)
                 return
             self._set_status(self._refusal_text(exc, script), ok=False)
             return

@@ -770,7 +770,7 @@ def evaluate(node: A.Node, env: Env) -> MValue:
         raise error_from_value(evaluate(node.operand, env))
     if isinstance(node, A.TryExpr):
         return _try(node, env)
-    raise MError("Expression.Error", f"unsupported expression {type(node).__name__}")
+    raise MError("Expression.Error", "unsupported expression: this form cannot be evaluated by this engine")
 
 
 def _binary(node: A.BinaryOp, env: Env) -> MValue:

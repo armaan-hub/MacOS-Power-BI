@@ -123,7 +123,7 @@ def evaluate_m_formula(compiled: CompiledMFormula, row: dict[str, Any]) -> Any:
     except RecursionError as exc:
         raise MFormulaRefused("The evaluation is nested too deeply for this engine.") from exc
     except Exception as exc:  # noqa: BLE001 - an engine bug is a refusal, never a stored value
-        raise MFormulaRefused(f"Internal evaluation error ({type(exc).__name__}).") from exc
+        raise MFormulaRefused("Internal evaluation error.") from exc
     if V.engine_gap_count() != gaps_before:
         # An engine gap was hit and hidden by try ... otherwise (or a similar catch): the value is a guess.
         raise MFormulaRefused(_gap_text())
@@ -182,7 +182,7 @@ def cell_to_m(value: Any) -> Any:
     if isinstance(value, _dt.time):
         _refuse_zone(value)
         return V.Time(_ticks_of_day(value))
-    raise MFormulaRefused(f"The cell type {type(value).__name__} is not supported by custom columns.")
+    raise MFormulaRefused("A cell of this type is not supported by custom columns.")
 
 
 def m_to_cell(value: Any) -> Any:
@@ -209,8 +209,9 @@ def m_to_cell(value: Any) -> Any:
         except (ValueError, OverflowError) as exc:
             raise MStorageRefused("The datetime is outside the supported range.") from exc
         return _dt.datetime.combine(day, _time_of_ticks(rest))
-    kind = V.kind_of(value) if isinstance(value, V.MValue) else type(value).__name__
-    raise MStorageRefused(f"A {kind} value cannot be stored in a custom column.")
+    if isinstance(value, V.MValue):
+        raise MStorageRefused(f"A {V.kind_of(value)} value cannot be stored in a custom column.")
+    raise MStorageRefused("This value cannot be stored in a custom column.")
 
 
 # ---- helpers -----------------------------------------------------------------

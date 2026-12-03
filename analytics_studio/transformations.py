@@ -3602,7 +3602,7 @@ def _check_candidate_limits(headers: Any, rows: Any) -> None:
         if any(not is_supported_cell_value(value) for value in row.values()):
             raise TransformationError(
                 f"Import candidate row {row_index} contains an unsupported cell value "
-                f"of type {type(invalid_value).__name__}."
+                "of a kind this app cannot store."
             )
 
 

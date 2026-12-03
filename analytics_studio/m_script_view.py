@@ -189,7 +189,7 @@ def preview_step(candidate: Any, script: str, source_binding: str, column_types:
             except RecursionError as exc:
                 raise TransformationError("The M script is nested too deeply for this engine.") from exc
             except Exception as exc:  # noqa: BLE001 - an engine bug is a refusal, never a shown value
-                raise TransformationError(f"Internal evaluation error ({type(exc).__name__}).") from exc
+                raise TransformationError("Internal evaluation error.") from exc
             try:
                 shape, out_headers, out_rows = _shape_of(value)
             except TransformationError:
@@ -197,7 +197,7 @@ def preview_step(candidate: Any, script: str, source_binding: str, column_types:
             except RecursionError as exc:
                 raise TransformationError("The M script is nested too deeply for this engine.") from exc
             except Exception as exc:  # noqa: BLE001 - an engine bug is a refusal, never a shown value
-                raise TransformationError(f"Internal evaluation error ({type(exc).__name__}).") from exc
+                raise TransformationError("Internal evaluation error.") from exc
             # A gap noted anywhere in the run (a try may have hidden it, a lazy cell may have raised it) refuses the preview.
             if V.engine_gap_count() != gaps_before:
                 raise TransformationError(_gap_text())

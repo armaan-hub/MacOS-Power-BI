@@ -257,7 +257,7 @@ def _evaluate_table(node: A.LetExpr, script: str, files: dict[str, bytes] | None
     except RecursionError as exc:
         raise _refuse("The M script is nested too deeply for this engine.") from exc
     except Exception as exc:  # noqa: BLE001 - an engine bug is a refusal, never a stored value
-        raise _refuse(f"Internal evaluation error ({type(exc).__name__}).") from exc
+        raise _refuse("Internal evaluation error.") from exc
     if V.engine_gap_count() != gaps_before:
         raise _refuse(_gap_refusal())
     if not isinstance(value, V.Table):
