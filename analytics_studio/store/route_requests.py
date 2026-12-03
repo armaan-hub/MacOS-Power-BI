@@ -193,7 +193,10 @@ class StoreRequestManager(QObject):
 
         Only task state is touched (no manager dictionary): the GUI thread owns those.
         """
-        for task in list(self._tasks.values()):
+        tasks = list(self._tasks.values())
+        for task in tasks:  # every flag first: a queued request the worker starts must already see it
+            task.cancel_event.set()
+        for task in tasks:
             task.cancel()
 
     # -- state ------------------------------------------------------------------------------------------------
@@ -240,9 +243,9 @@ class StoreRequestManager(QObject):
         slot = task.slot
         if not deliver and self._by_slot.get(slot) == request_id:
             del self._by_slot[slot]
+        task.cancel_event.set()  # the flag before the pool is touched: a worker that starts it now stops at once
         if self._pool.tryTake(task):
             # It never started: no lease, no query. Finish it here.
-            task.cancel_event.set()
             task.emit_once(canceled_answer())
             return
         task.cancel()
@@ -262,9 +265,10 @@ class StoreRequestManager(QObject):
         wait=True can block up to 2 s + 5 s, and only when a query ignores the interrupt (an interrupted query ends in
         milliseconds).
         """
-        for request_id, task in list(self._tasks.items()):
-            if task.slot in keep:
-                continue
+        targets = [(request_id, task) for request_id, task in list(self._tasks.items()) if task.slot not in keep]
+        for _request_id, task in targets:  # every flag before any interrupt or pool take: no queued request can start
+            task.cancel_event.set()
+        for request_id, _task in targets:
             self._cancel_task(request_id, deliver=deliver)
         if wait:
             self._wait_for_pool()

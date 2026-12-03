@@ -218,6 +218,37 @@ def test_cancel_all_with_one_running_and_three_queued(manager: StoreRequestManag
     assert lease_count(ps) == 0
 
 
+def test_queued_requests_never_run_when_cancel_all_stalls_midway(manager: StoreRequestManager, ps: Any,
+                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    """The cancel loop stops after the first request (a GUI-thread stall). The worker then finishes the running
+    request, which was interrupted first, and starts the queued ones. None of them may run: cancel_all must mark
+    every request canceled before it interrupts any running one. No timing is asserted; the stall is the hook."""
+    original = StoreRequestManager._cancel_task
+    calls = {"n": 0}
+
+    def stalled_after_first(self: StoreRequestManager, request_id: int, *, deliver: bool) -> None:
+        original(self, request_id, deliver=deliver)
+        calls["n"] += 1
+        if calls["n"] == 1:
+            time.sleep(0.3)  # the GUI thread is stalled inside the cancel loop
+
+    monkeypatch.setattr(StoreRequestManager, "_cancel_task", stalled_after_first)
+    receiver = Receiver(manager)
+    started, outcome, ran = threading.Event(), [], []
+    manager.submit(("card", "running"), "k", stoppable_work(started, outcome))
+    wait_or_fail(started, "the running query")
+    for index in range(3):
+        manager.submit(("card", f"queued{index}"), "k", value_work(index, ran))
+    manager.cancel_all()
+    idle(manager)
+    assert ran == [], "a queued request that cancel_all reached must never run, even when the loop stalls"
+    assert outcome == ["interrupted"]
+    assert len(receiver.finished) == 4
+    assert all(isinstance(answer, dax_route.RouteRefusal) and answer.code == dax_route.CODE_CANCELED
+               for answer in receiver.answers())
+    assert lease_count(ps) == 0
+
+
 def test_queued_requests_are_canceled_at_once_and_not_when_the_worker_frees_up(manager: StoreRequestManager) -> None:
     receiver = Receiver(manager)
     blocker = Blocker()
