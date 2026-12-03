@@ -595,3 +595,13 @@ Open: replacing or renumbering a step by hand in the text can move a description
 A step name or description is carried to another step only when the match is the only possible one; otherwise it is dropped. Gate: 66,061 passed (`tests/test_route_requests.py::test_cancel_all_with_one_running_and_three_queued` failed beside others and passed alone), 575 measures equal, 831,798 saved answers DIFF 0.
 
 Found: Excel import drops the time of day from date-and-time cells (brief XL1; Power BI values not yet measured). A parser-only fix would blank saved columns that have a Changed Type to date, so that conversion must be added in the same change. Next stage design: run real query first lines on the M engine (brief S1).
+
+## 13.45 S1 merged (review PASS, gate PASS) (2026-12-03)
+
+New source kind `m_query` (project format 93 to 94): the whole table comes from the script, with column types from the engine, never guessed. No file, folder, network or database access from a script (review found none). No dialog yet; both script editors refuse this kind. Older copies of the app cannot open a format 94 project.
+
+Gate: 66,088 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Open: no time or memory limit on a script (LIM1, before the paste screen); the app's sort treats numeric-looking text as numbers (existing; Power BI behaviour not checked); columns `a` and `A` are both accepted.
+
+User decision 2026-12-03: load the first line before more step features. Editing the script of an existing query moves after Excel loading.
