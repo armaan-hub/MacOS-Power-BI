@@ -16935,6 +16935,35 @@ class StudioController(QObject):
             if not added_ids:
                 break
             function_affected_query_ids.update(added_ids)
+        # A changed parameter reaches a query's rows only through the steps
+        # that read it. Its reference, append and merge dependents then take
+        # the session preview of their parents, as after a function edit.
+        parameter_affected_query_ids = {
+            str(query_id)
+            for query_id, result in query_results.items()
+            if parameter_references(
+                result.get("steps", []),
+                function_names={
+                    item["name"]
+                    for item in session_project.get("query_functions", [])
+                },
+            ) & changed_parameter_names
+        }
+        while True:
+            downstream_ids = {
+                str(query_id)
+                for query_id, result in query_results.items()
+                if any(
+                    str(parent_id) in parameter_affected_query_ids
+                    for parent_id in result.get("query_definition", {}).get(
+                        "source_ids", []
+                    )
+                )
+            }
+            added_ids = downstream_ids - parameter_affected_query_ids
+            if not added_ids:
+                break
+            parameter_affected_query_ids.update(added_ids)
         for source in self._source_dependency_order(session_project.get("data_sources", [])):
             source_id = str(source.get("id", ""))
             if source_id not in query_results:
@@ -17063,6 +17092,7 @@ class StudioController(QObject):
                     source.get("query_definition", {}).get("operation") == "reference"
                     and any(
                         str(parent_id) in function_affected_query_ids
+                        or str(parent_id) in parameter_affected_query_ids
                         for parent_id in source.get("query_definition", {}).get(
                             "source_ids", []
                         )
