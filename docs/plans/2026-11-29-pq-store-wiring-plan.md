@@ -687,3 +687,11 @@ Custom Column (add and edit), the formula bar and Update selected refuse the ste
 Gate: 66,312 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Follow-ups: a draw that does not happen on today's rows is not seen; with a stored volatile step whose draw count varies, an unrelated column can be refused; the new test classes sit below the `unittest.main()` line (pytest runs them).
+
+## 13.56 FB2a merged (review PASS, gate PASS) (2026-12-04)
+
+The generated M for equals / not-equals on number, logical and date columns now uses typed literals, so it means what a typed column means. Stored script text is not rewritten. Hand-typed typed literals in a query with no applied steps still run in the engine.
+
+Gate: 66,397 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Known differences (the step compares CSV text cells as exact strings): "2.50", "02", a leading space or "TRUE" can match differently from the M; the same for a hand-typed typed literal in a query with applied steps, and for pasted generated script. Values over 15 digits and non-canonical stored values keep the old text literal. Real fix (compare by column type) needs Power BI answers.
