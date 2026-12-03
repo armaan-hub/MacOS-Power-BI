@@ -589,3 +589,9 @@ A query that is exactly one script step is editable in both Advanced Editors. Mi
 Gate: 66,047 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Open: replacing or renumbering a step by hand in the text can move a description to a neighbouring step. Next after that: the first line of a query (Enter Data, then Excel and CSV files).
+
+## 13.44 B2c merged (review PASS, gate PASS) (2026-12-03)
+
+A step name or description is carried to another step only when the match is the only possible one; otherwise it is dropped. Gate: 66,061 passed (`tests/test_route_requests.py::test_cancel_all_with_one_running_and_three_queued` failed beside others and passed alone), 575 measures equal, 831,798 saved answers DIFF 0.
+
+Found: Excel import drops the time of day from date-and-time cells (brief XL1; Power BI values not yet measured). A parser-only fix would blank saved columns that have a Changed Type to date, so that conversion must be added in the same change. Next stage design: run real query first lines on the M engine (brief S1).
