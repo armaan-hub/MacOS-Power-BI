@@ -11,6 +11,7 @@ import atexit
 import os
 import sys
 
+import pytest
 from PySide6 import QtCore  # noqa: F401  (imported first so PySide's own exit cleanup is registered before ours and runs after it)
 
 # A bare StudioController() reaps stale project stores in the real application-data folder.  Switch that off for the
@@ -19,6 +20,28 @@ from PySide6 import QtCore  # noqa: F401  (imported first so PySide's own exit c
 os.environ["ANALYTICS_STUDIO_NO_REAP"] = "1"
 
 _status: dict[str, int | None] = {"code": None}
+
+
+@pytest.fixture(autouse=True)
+def _close_modal_windows_left_open():
+    """Close application-modal windows a test left open, so the next test in the same worker starts clean.
+
+    While an application-modal window is shown, Qt drops every mouse event sent to any other window. Many Power Query
+    tests open the operation dialog (application modal) and never close it; a later test that clicks in its own window
+    (for example the KPI cross-filter click) then sees no reaction. This runs after each test's own fixtures.
+    """
+    yield
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtWidgets import QApplication
+
+    if QApplication.instance() is None:
+        return
+    for _ in range(10):
+        QApplication.processEvents()
+        modal = QGuiApplication.modalWindow()
+        if modal is None:
+            break
+        modal.close()
 
 
 def pytest_sessionfinish(session, exitstatus) -> None:

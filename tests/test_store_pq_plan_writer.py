@@ -7,7 +7,6 @@ supposed to raise are caught with expect_raises, which fails by assertion when n
 from __future__ import annotations
 
 import threading
-import time
 from typing import Any, Callable
 
 from analytics_studio.file_import import ImportCancelledError
@@ -204,25 +203,44 @@ def test_pre_cancelled_event_raises_and_leaves_no_table(tmp_path):
     assert tables(st) == ["t"]
 
 
+class _ReportsCreate:
+    """Forwards every call to the real DuckDB connection; sets `created` when the CREATE is handed to DuckDB."""
+
+    def __init__(self, conn: Any, created: threading.Event) -> None:
+        self._conn = conn
+        self._created = created
+
+    def execute(self, sql: str, *args: Any, **kwargs: Any) -> Any:
+        if sql.startswith("CREATE TABLE"):
+            self._created.set()
+        return self._conn.execute(sql, *args, **kwargs)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._conn, name)
+
+
 def test_cancel_mid_flight_interrupts_and_store_stays_usable(tmp_path):
     st = small_store(tmp_path)
     st.create_table("big_source", [("a", "text")])
     st._conn.execute('INSERT INTO "big_source" SELECT CAST(i AS VARCHAR), i AS "__rn" FROM range(30000000) r(i)')
     cancel = threading.Event()
-    started = threading.Event()
+    created = threading.Event()
+    real_conn = st._conn
+    st._conn = _ReportsCreate(real_conn, created)  # sync point: the CREATE is about to run on DuckDB
 
     def trigger() -> None:
-        started.wait()
-        time.sleep(0.01)  # lets the CREATE start; not asserted on
+        # Cancel only once the CREATE has been handed to DuckDB, so the watcher interrupts the statement itself.
+        # The wait is a hang guard, not a timing assumption: no sleep, and no cancel before the CREATE starts.
+        created.wait(30)
         cancel.set()
 
     th = threading.Thread(target=trigger)
     th.start()
     long_sql = 'SELECT a, row_number() OVER (ORDER BY a) - 1 AS "__rn" FROM "big_source"'
-    started.set()
     exc = expect_raises(ImportCancelledError, lambda: st.create_table_as_select(
         "d_mid", long_sql, expected_headers=["a"], cancel_event=cancel))
     th.join()
+    st._conn = real_conn
     # The raise came from a real interrupt of the running statement: somewhere in the cause chain is
     # DuckDB's own interrupt error. If the watcher did not interrupt, the CREATE would run to the end and
     # the late cancel check would raise a cancel error with no DuckDB error behind it.
