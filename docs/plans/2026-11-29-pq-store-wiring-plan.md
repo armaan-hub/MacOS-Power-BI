@@ -713,3 +713,11 @@ Test causes: a modal dialog left open by earlier tests swallowed clicks (closed 
 Gate: 66,408 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Follow-up: the store interrupt is sent once; one landing before DuckDB starts is lost.
+
+## 13.59 PARAM2 merged (review PASS, gate PASS) (2026-12-04)
+
+A parameter change combined with a step on a parent or on a reference now applies. One earlier reported case (parameter read inside a custom function) did not exist.
+
+Gate: 66,422 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Follow-ups: after a parent step the window shows stale rows for dependents while Apply stores the rebuilt rows (PREVIEW1); a query excluded from report refresh stores what the window showed, which depends on the order of edits; parent step plus child step in one session is still refused.
