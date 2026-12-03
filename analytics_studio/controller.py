@@ -17107,9 +17107,21 @@ class StudioController(QObject):
                     # Reference Query so Apply persists the same rows the user
                     # just reviewed.
                     raw_candidate = previewed_source
+                # An append or merge over a parameter-affected parent is rebuilt
+                # from the committed parents below, as a reference is.
+                is_parameter_dependent_combine = (
+                    source.get("query_definition", {}).get("operation") in {"append", "merge"}
+                    and any(
+                        str(parent_id) in parameter_affected_query_ids
+                        for parent_id in source.get("query_definition", {}).get(
+                            "source_ids", []
+                        )
+                    )
+                )
                 can_rebuild_from_staged_dependency = (
                     is_staged_reference_or_duplicate
                     or is_function_dependent_reference
+                    or is_parameter_dependent_combine
                 )
                 if (
                     not _candidate_snapshot_matches(raw_candidate, previewed_source)
@@ -17519,6 +17531,20 @@ class StudioController(QObject):
                     changes[source_id] = (current_source, result, steps)
                     base_candidates[source_id] = calculated_candidate
                     base_query_candidates[source_id] = transformed
+
+            # A dependent whose own steps did not change is rebuilt from the committed parent, never from its preview.
+            for derived_id in list(changes):
+                derived_source, _derived_result, derived_steps = changes[derived_id]
+                if (
+                    derived_source.get("kind") == "query"
+                    and derived_id not in new_source_ids
+                    and self._source_refresh_included(derived_source)
+                    and derived_steps == validate_steps(derived_source.get("transform_steps", []))
+                    and any(depends_on(derived_id, other) for other in changes if other != derived_id)
+                ):
+                    changes.pop(derived_id)
+                    base_candidates.pop(derived_id, None)
+                    base_query_candidates.pop(derived_id, None)
 
             affected_sqlite_source_ids = set(source_settings_change_ids)
             affected_sqlite_source_ids.update(
