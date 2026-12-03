@@ -96,7 +96,9 @@ from analytics_studio.power_query_m import (
     script_only_query,
     step_expression_to_m,
     steps_to_m_script,
+    VOLATILE_SCRIPT_REFUSAL,
 )
+from analytics_studio.m_engine.values import volatile_call_count
 from analytics_studio.power_query_values import cell_key, cell_to_text, is_cell_error
 from analytics_studio.query_dependencies_dialog import QueryDependenciesDialog
 from analytics_studio.query_parameters import (
@@ -8328,12 +8330,15 @@ class TransformDataDialog(QDialog):
             next_steps[editing_index] = step
         try:
             validated = validate_steps(next_steps)
+            volatile_before = volatile_call_count()
             apply_transformations(
                 self._source_candidate,
                 validated,
                 parameters=self._parameter_values(),
                 initial_types=self._active_source_types(),
             )
+            if volatile_call_count() != volatile_before:  # CC1: a draw that would differ on the next run
+                return VOLATILE_SCRIPT_REFUSAL
         except (TransformationError, ValueError) as exc:
             return str(exc)
         return None
@@ -13164,11 +13169,14 @@ class TransformDataDialog(QDialog):
             next_metadata = validate_applied_step_metadata(
                 next_metadata, len(next_steps)
             )
+            volatile_before = volatile_call_count()
             transformed = apply_transformations(
                 self._source_candidate, next_steps,
                 parameters=self._parameter_values(),
                 initial_types=self._active_source_types(),
             )
+            if volatile_call_count() != volatile_before:  # CC1: a formula-bar edit must not store a random draw
+                raise TransformationError(VOLATILE_SCRIPT_REFUSAL)
         except (PowerQueryMScriptError, TransformationError, ValueError) as exc:
             self._show_error(str(exc))
             return
