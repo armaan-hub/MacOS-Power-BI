@@ -28,6 +28,7 @@ def _refuse(message: str) -> Exception:
     return TransformationError(message)
 
 
+
 def _parse_let(script: str) -> A.LetExpr:
     """The parsed let expression. A syntax error carries its line and column; a non-let script is refused."""
     try:
@@ -61,6 +62,31 @@ def _evaluate_table(node: A.LetExpr, script: str) -> V.Table:
     return value
 
 
+def _checked_let(script: str) -> A.LetExpr:
+    """The parsed let expression, with every name bound. Any failure of the reader is a refusal, never an escape."""
+    from analytics_studio.transformations import TransformationError  # local: see _refuse
+
+    try:
+        node = _parse_let(script)
+        unbound = unbound_names(node, ())
+        if unbound:
+            # the offset is that of the first unbound occurrence, so the editor can show where the name is read
+            offsets = [
+                identifier.at for identifier in unbound_identifiers(node, ())
+                if identifier.name == unbound[0] and identifier.at >= 0
+            ]
+            error = _refuse(
+                f"The M script refers to {unbound[0]}. A query written as a script cannot read other queries or "
+                "parameters yet."
+            )
+            raise _with_position(error, script, min(offsets, default=-1))
+    except TransformationError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - a reader failure (deep nesting, huge number) is a refusal, never an escape
+        raise _refuse(f"The M script cannot be read by this engine ({type(exc).__name__}).") from exc
+    return node
+
+
 def evaluate_m_query(script: str, source_id: str, name: str) -> ImportCandidate:
     """The table a query script returns, as a candidate of kind ``m_query``. Raises TransformationError when refused."""
     from analytics_studio.transformations import _check_candidate_limits
@@ -69,19 +95,7 @@ def evaluate_m_query(script: str, source_id: str, name: str) -> ImportCandidate:
         raise _refuse(
             f"A query script must be text of at most {MAX_M_SCRIPT_LENGTH:,} characters with no null characters."
         )
-    node = _parse_let(script)
-    unbound = unbound_names(node, ())
-    if unbound:
-        # the offset is that of the first unbound occurrence, so the editor can show where the name is read
-        offsets = [
-            identifier.at for identifier in unbound_identifiers(node, ())
-            if identifier.name == unbound[0] and identifier.at >= 0
-        ]
-        error = _refuse(
-            f"The M script refers to {unbound[0]}. A query written as a script cannot read other queries or "
-            "parameters yet."
-        )
-        raise _with_position(error, script, min(offsets, default=-1))
+    node = _checked_let(script)
     table = _evaluate_table(node, script)
     # Rows are read only up to the limit: one row past the row or cell limit is enough for _check_candidate_limits
     # to refuse the table, so a huge table is never read to the end.

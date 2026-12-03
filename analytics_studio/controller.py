@@ -12492,6 +12492,9 @@ class StudioController(QObject):
         """Create a query whose whole table comes from its M script (kind m_query). Nothing changes on a refusal."""
         from analytics_studio.transformations import TransformationError
 
+        if self._store_tables_loaded():
+            self._set_status(self._large_data_refusal("Import"))
+            return False
         source_name = str(name).strip() or "Query"
         source_id = str(uuid4())
         try:
@@ -17681,7 +17684,7 @@ class StudioController(QObject):
                         source, {**refreshed, **query_candidates},
                         project=self._project,
                     )
-                elif kind == "inline":
+                elif kind in {"inline", "m_query"}:
                     raw = self._raw_candidate_for_source(source)
                 elif kind == "sql_server":
                     raw = self._sql_server_candidate_for_source(source)
