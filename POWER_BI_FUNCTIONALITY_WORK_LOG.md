@@ -3356,3 +3356,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-04: The full test run now removes its own temporary files from the disk.
 
 2026-12-05: Appending or merging tables that have calculated columns no longer empties the new query after reopening. The new query leaves those columns out; projects already saved with the fault are repaired when opened.
+
+2026-12-05: A calculated table built on a calculated column now opens and refreshes correctly. Changes to that column which would break the table are refused with a message.

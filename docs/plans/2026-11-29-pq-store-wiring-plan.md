@@ -753,3 +753,7 @@ Test and tool temp data is removed after gate runs (6666440). Gate: 66,781 passe
 ## 13.66 CALC1 merged (review PASS, gate PASS) (2026-12-05)
 
 Append and merge queries no longer take calculated columns; saved projects with the fault are repaired on open (4e85770). Plan review changed the repair; review FAIL twice on the repair, then PASS. Gate: 66,817 passed, 3 skipped, 46 xfailed; saved answers DIFF 0. Next: CALC2 (calculated table over a calculated column).
+
+## 13.67 CALC2a merged (review PASS, gate PASS) (2026-12-05)
+
+Calculated tables read the model version of their input on every rebuild; deleting, renaming or retyping a calculated column they use is refused; a saved type step that would blank every value takes the input's type with a warning (e2dd000). Review FAIL once on the fix round. Gate: 66,854 passed, 3 skipped, 46 xfailed; saved answers DIFF 0. Next: AXIS2.
