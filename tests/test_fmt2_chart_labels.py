@@ -319,11 +319,12 @@ def test_treemap_tiles_use_the_item_text(qapp_fixture) -> None:
         view.close()
 
 
-def test_a_clamped_funnel_value_keeps_the_raw_label_and_the_other_keeps_its_text(qapp_fixture) -> None:
+def test_a_clamped_funnel_value_is_not_mislabelled_and_a_zero_width_segment_draws_no_number(qapp_fixture) -> None:
     series = _cats("A", "B", values=[-5, 10], texts=["-5.00", "10.00"])
     view, root = _paint("funnel", {"series": series})
     try:
-        assert _drawn(root) == ["0", "10.00"]
+        # A is clamped to a zero-width segment: its number would not fit, so no number (never "-5.00" or a wrong "0")
+        assert _drawn(root) == ["10.00"]
     finally:
         view.close()
 
@@ -473,5 +474,83 @@ def test_clicks_near_the_far_end_of_the_longest_and_shortest_bars_select_their_r
         before = len(clicked)
         click(shortest_end + 8, row_b_y)  # empty space past the shortest bar: no row selected
         assert len(clicked) == before, clicked
+    finally:
+        view.close()
+
+
+# ----------------------------------------------------------------- whole numbers only: stacked and funnel segments
+
+def _named(root: QObject, name: str) -> list[str]:
+    value = root.property(name)
+    if hasattr(value, "toVariant"):
+        value = value.toVariant()
+    return [str(x) for x in (value or [])]
+
+
+def _stacked_rows(count: int, total: float, p_text: str, q_text: str) -> list[dict]:
+    rows = []
+    for index in range(count):
+        rows.append({"label": f"R{index}", "value": total, "segments": [
+            {"label": "p", "value": total / 3, "text": p_text},
+            {"label": "q", "value": total * 2 / 3, "text": q_text},
+        ]})
+    return rows
+
+
+def test_a_stacked_column_segment_too_wide_for_its_bar_is_not_drawn(qapp_fixture) -> None:
+    # 14 columns in a 420 px chart: each bar is about 14 px wide, far narrower than the formatted number
+    series = _stacked_rows(14, 30, "12,345,678,901.00", "98,765,432,109.00")
+    view, root = _paint("stackedColumn", {"series": series}, 420, 300)
+    try:
+        assert _drawn(root) == []
+    finally:
+        view.close()
+
+
+def test_unformatted_stacked_column_labels_are_unchanged(qapp_fixture) -> None:
+    series = [{"label": f"R{i}", "value": 30, "segments": [
+        {"label": "p", "value": 10}, {"label": "q", "value": 20}]} for i in range(14)]
+    view, root = _paint("stackedColumn", {"series": series}, 420, 300)
+    try:
+        assert len(_drawn(root)) == 28  # every segment is labelled, squeezed as before
+    finally:
+        view.close()
+
+
+def test_a_stacked_column_segment_that_fits_is_drawn_whole(qapp_fixture) -> None:
+    series = _stacked_rows(2, 30, "10.00", "20.00")
+    view, root = _paint("stackedColumn", {"series": series}, 420, 300)
+    try:
+        assert sorted(_drawn(root)) == ["10.00", "10.00", "20.00", "20.00"]
+    finally:
+        view.close()
+
+
+def test_a_stacked_bar_segment_too_wide_for_its_bar_is_not_drawn_and_a_fitting_one_is(qapp_fixture) -> None:
+    # Row A: the 9% segment is about 31 px long, too short for the formatted number; the rest fit
+    series = [
+        {"label": "A", "value": 100, "segments": [
+            {"label": "p", "value": 9, "text": "123,456,789.00"}, {"label": "q", "value": 91, "text": "91.00"}]},
+        {"label": "B", "value": 100, "segments": [
+            {"label": "p", "value": 60, "text": "60.00"}, {"label": "q", "value": 40, "text": "40.00"}]},
+    ]
+    view, root = _paint("stackedBar", {"series": series}, 420, 300)
+    try:
+        assert sorted(_drawn(root)) == ["40.00", "60.00", "91.00"]
+    finally:
+        view.close()
+
+
+def test_a_funnel_number_too_wide_for_its_segment_is_not_drawn_and_the_name_is_kept(qapp_fixture) -> None:
+    # C's segment is about 20 px wide at its text line: the name fits, the 19-digit number does not
+    series = [
+        {"label": "A", "value": 1000, "text": "1,000.00"},
+        {"label": "B", "value": 58, "text": "58.00"},
+        {"label": "C", "value": 58, "text": "1,234,567,890,123.00"},
+    ]
+    view, root = _paint("funnel", {"series": series}, 420, 300)
+    try:
+        assert _named(root, "lastDrawnFunnelLabels") == ["A  1,000.00", "B  58.00", "C"]
+        assert _drawn(root) == ["1,000.00", "58.00"]  # the skipped number is not recorded as drawn
     finally:
         view.close()

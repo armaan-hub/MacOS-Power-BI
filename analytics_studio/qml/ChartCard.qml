@@ -612,6 +612,14 @@ Rectangle {
     function barPadLeft() {
         return (root.showYAxis ? 38 : 8) + root.axisTitleLeftPad
     }
+    // FMT2 whole-number rule: a formatted label is shown whole or not at all (Canvas maxWidth would squeeze it).
+    function isFormattedItem(item) {
+        return item !== undefined && item !== null && item.text !== undefined && item.text !== null
+    }
+    function wholeLabelFits(ctx, text, centreX, maxWidth, canvasWidth) {
+        const labelWidth = ctx.measureText(text).width
+        return labelWidth <= maxWidth && centreX - labelWidth / 2 >= 0 && centreX + labelWidth / 2 <= canvasWidth
+    }
     function barPadBottom() {
         return (root.showXAxis ? 25 : 8) + root.axisTitleBottomPad
     }
@@ -1515,11 +1523,24 @@ Rectangle {
                         ctx.textAlign = "center"
                         ctx.textBaseline = "middle"
                         const measureSegment = function(text) { return ctx.measureText(text).width }
-                        const tail = root.showDataLabels ? "  " + root.noteLabel(root.labelFor(value, values[i])) : ""
-                        const name = root.fitText(root.axisLabel(values[i].label),
-                            Math.max(0, (topWidth + bottomWidth) / 2 - measureSegment(tail)), measureSegment)
-                        ctx.fillText(name + tail, padLeft + plotW / 2, top + segmentHeight / 2)
-                        root.lastDrawnFunnelLabels = root.lastDrawnFunnelLabels.concat([name + tail])
+                        const midWidth = (topWidth + bottomWidth) / 2
+                        const centreX = padLeft + plotW / 2
+                        const numberText = root.showDataLabels ? root.labelFor(value, values[i]) : ""
+                        // FMT2 whole-number rule: a formatted number is drawn only when it fits the segment at the text line;
+                        // otherwise the category name alone is drawn and the number is not recorded.
+                        const numberShown = !root.showDataLabels || !root.isFormattedItem(values[i])
+                            || root.wholeLabelFits(ctx, numberText, centreX, midWidth, width)
+                        if (numberShown) {
+                            const tail = root.showDataLabels ? "  " + root.noteLabel(numberText) : ""
+                            const name = root.fitText(root.axisLabel(values[i].label),
+                                Math.max(0, midWidth - measureSegment(tail)), measureSegment)
+                            ctx.fillText(name + tail, centreX, top + segmentHeight / 2)
+                            root.lastDrawnFunnelLabels = root.lastDrawnFunnelLabels.concat([name + tail])
+                        } else {
+                            const name = root.fitText(root.axisLabel(values[i].label), midWidth, measureSegment)
+                            ctx.fillText(name, centreX, top + segmentHeight / 2)
+                            root.lastDrawnFunnelLabels = root.lastDrawnFunnelLabels.concat([name])
+                        }
                     }
                 } else if (root.chartType === "ribbon") {
                     const step = plotW / values.length
@@ -1825,7 +1846,15 @@ Rectangle {
                                 if (root.showDataLabels && barW >= 26) {
                                     ctx.fillStyle = "#ffffff"
                                     ctx.textAlign = "center"
-                                    ctx.fillText(root.noteLabel(hundredPercent ? root.valueLabel(value) + "%" : root.labelFor(value, segments[j])), padLeft + start + barW / 2, y + barH / 2, barW - 4)
+                                    const segmentText = hundredPercent ? root.valueLabel(value) + "%" : root.labelFor(value, segments[j])
+                                    const segmentX = padLeft + start + barW / 2
+                                    if (!hundredPercent && root.isFormattedItem(segments[j])) {
+                                        // FMT2 whole-number rule: drawn only when it fits the segment and the canvas
+                                        if (root.wholeLabelFits(ctx, segmentText, segmentX, barW - 4, width))
+                                            ctx.fillText(root.noteLabel(segmentText), segmentX, y + barH / 2)
+                                    } else {
+                                        ctx.fillText(root.noteLabel(segmentText), segmentX, y + barH / 2, barW - 4)
+                                    }
                                     ctx.textAlign = "right"
                                 }
                                 cumulative += hundredPercent ? value : rawValue
@@ -1870,7 +1899,14 @@ Rectangle {
                                     ctx.font = "10px sans-serif"
                                     ctx.textAlign = "center"
                                     ctx.textBaseline = "middle"
-                                    ctx.fillText(root.noteLabel(hundredPercent ? root.valueLabel(value) + "%" : root.labelFor(value, segments[j])), x + barW / 2, y + segmentHeight / 2, barW - 3)
+                                    const segmentText = hundredPercent ? root.valueLabel(value) + "%" : root.labelFor(value, segments[j])
+                                    if (!hundredPercent && root.isFormattedItem(segments[j])) {
+                                        // FMT2 whole-number rule: drawn only when it fits the segment and the canvas
+                                        if (root.wholeLabelFits(ctx, segmentText, x + barW / 2, barW - 3, width))
+                                            ctx.fillText(root.noteLabel(segmentText), x + barW / 2, y + segmentHeight / 2)
+                                    } else {
+                                        ctx.fillText(root.noteLabel(segmentText), x + barW / 2, y + segmentHeight / 2, barW - 3)
+                                    }
                                 }
                                 cumulative += hundredPercent ? value : rawValue
                             }
