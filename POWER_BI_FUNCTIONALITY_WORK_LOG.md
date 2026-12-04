@@ -3350,3 +3350,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-04: You can now set a number format on a measure (whole number, decimal, percentage, decimal places, thousands separator). It applies to cards, tables, matrix and measure lists, not yet to chart labels.
 
 2026-12-04: Chart, gauge and KPI numbers now follow the measure's number format; a number that does not fit is left out rather than cut.
+
+2026-12-04: Fixed chart clicks: negative bars could not be selected, and with the Y axis hidden a click could select the neighbouring column.

@@ -741,3 +741,7 @@ Measure number formats, display only (8d86b73, 9e3c3e1, 16dfae4, 01b181f). Plan 
 ## 13.63 FMT2 merged (review PASS, gate PASS) (2026-12-04)
 
 Chart, gauge and KPI value labels use the measure format (2e6fae5, a6db3f9, c6d1b40, 5f121d5). Review stopped clipped digits on bar and funnel charts. Gate: 66,609 passed, 3 skipped, 46 xfailed; saved answers DIFF 0. Next: mixed-sign bar click fault; long decimals on share labels; number formats on import; AXIS2.
+
+## 13.64 CLICK1 merged (review PASS, gate PASS) (2026-12-04)
+
+Chart click faults fixed (ebeeea7, 7d1db0a). Review FAIL once (paint changed for all-negative bars, dense charts harder to click). Gate: 66,775 passed, 3 skipped, 46 xfailed; saved answers DIFF 0. Next: CLICK2.
