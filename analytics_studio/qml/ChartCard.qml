@@ -612,6 +612,39 @@ Rectangle {
     function barPadLeft() {
         return (root.showYAxis ? 38 : 8) + root.axisTitleLeftPad
     }
+    // AXIS2: side category labels (bar, stacked bar, 100% bar). Need = widest raw category label in the paint font,
+    // rounded up, + 8 px gap + the axis title pad (the label draws in left - axis title pad - 8, so it can be whole).
+    function sideLabelNeed() {
+        const values = root.series || []
+        let widest = 0
+        for (let i = 0; i < values.length; ++i)
+            widest = Math.max(widest, root.barLabelWidth(String(values[i].label || "")))
+        return Math.ceil(widest) + 8 + root.axisTitleLeftPad
+    }
+    function isSideLabelType() {
+        return root.chartType === "bar" || root.chartType === "stackedBar" || root.chartType === "bar100"
+    }
+    // AXIS2: label column left pad. Base first (38 / 8 plus axis title pad; stacked keeps 38), then the right pad
+    // from that base (barPadRight is unchanged), then widen to the labels: never below base, never over 35% of the
+    // width, and the plot keeps at least 40% of the width. A bar with the Y axis hidden draws no labels: base only.
+    function sideBarPadLeft(canvasWidth) {
+        const stacked = root.chartType !== "bar"
+        const base = stacked ? 38 + root.axisTitleLeftPad : root.barPadLeft()
+        if (!stacked && !root.showYAxis)
+            return base
+        const right = stacked ? 8 : root.barPadRight(root.series || [], canvasWidth)
+        return Math.max(base, Math.min(root.sideLabelNeed(), 0.35 * canvasWidth, 0.6 * canvasWidth - right))
+    }
+    // AXIS2: the side label text as drawn: raw category text, fitted with a trailing ellipsis into the label width.
+    function sideLabelTexts(left) {
+        const drawWidth = left - root.axisTitleLeftPad - 8
+        const measure = function(text) { return root.barLabelWidth(text) }
+        const texts = []
+        const values = root.series || []
+        for (let i = 0; i < values.length; ++i)
+            texts.push(root.fitText(String(values[i].label || ""), drawWidth, measure))
+        return texts
+    }
     // FMT2 whole-number rule: a formatted label is shown whole or not at all (Canvas maxWidth would squeeze it).
     function isFormattedItem(item) {
         return item !== undefined && item !== null && item.text !== undefined && item.text !== null
@@ -639,7 +672,9 @@ Rectangle {
             || root.chartType === "area" || root.chartType === "lineClusteredColumn"
             || root.chartType === "bar"
     }
-    function paintPadLeft() {
+    function paintPadLeft(canvasWidth) {
+        if (root.isSideLabelType())
+            return root.sideBarPadLeft(canvasWidth)  // AXIS2: bar and stacked bars share the click test's left
         return (root.chartType === "bar" ? (root.showYAxis ? 38 : 8)
             : (root.isValueAxisFamily() ? (root.hasLeftValueAxis ? 38 : 8) : 38)) + root.axisTitleLeftPad
     }
@@ -884,8 +919,9 @@ Rectangle {
                 const ctx = getContext("2d")
                 ctx.clearRect(0, 0, width, height)
                 root.lastDrawnValueLabels = []  // FMT2: before every early return below
+                root.lastDrawnAxisLabels = []  // AXIS2: side labels record what they draw below
                 // Task 193 fix: only the value-axis chart family changes padding; other types keep 38 / 25
-                const padLeft = root.paintPadLeft()  // CLICK1: shared with the click test
+                const padLeft = root.paintPadLeft(width)  // CLICK1: shared with the click test
                 const padRight = root.chartType === "bar" ? root.barPadRight(root.series || [], width) : 8
                 const padTop = root.chartPadTop()
                 const padBottom = root.paintPadBottom()  // CLICK1: shared with the click test
@@ -991,11 +1027,16 @@ Rectangle {
                     ctx.font = "10px sans-serif"
                     ctx.textAlign = "center"
                     ctx.textBaseline = "top"
+                    let lastTickRight = -Infinity  // AXIS2: a tick that would overlap the one before it is skipped
                     for (let g = 0; g < valueTicks.length; ++g) {
                         const frac = (valueTicks[g] - tickMin) / tickSpan
                         const gx = padLeft + plotW * frac
                         const lbl = root.axisValueLabel(valueTicks[g], valueAxisUnit, valueAxisStep)
+                        const halfTick = root.barLabelWidth(lbl) / 2
+                        if (gx - halfTick < lastTickRight)
+                            continue
                         ctx.fillText(lbl, gx, padTop + plotH + 5)
+                        lastTickRight = gx + halfTick
                     }
                 }
 
@@ -1199,9 +1240,14 @@ Rectangle {
                         ctx.textAlign = "center"
                         ctx.textBaseline = "top"
                         const count = Math.min(trend.length, Math.max(1, Math.floor((plotRight - plotLeft) / 48)))
+                        // AXIS2: fitText at the label slot spacing (52 px at most); short labels draw as before
+                        const slotSpacing = count > 1 ? (plotRight - plotLeft) / (count - 1) : 52
+                        const trendMaxWidth = Math.min(52, slotSpacing - 4)
+                        const trendMeasure = function(text) { return ctx.measureText(text).width }
                         for (let slot = 0; slot < count; ++slot) {
                             const index = count === 1 ? trend.length - 1 : Math.round(slot * (trend.length - 1) / (count - 1))
-                            ctx.fillText(String(trend[index].label || "").slice(0, 7), xFor(index), plotBottom + 4, 52)
+                            const trendText = root.fitText(String(trend[index].label || ""), trendMaxWidth, trendMeasure)
+                            ctx.fillText(trendText, xFor(index), plotBottom + 4, trendMaxWidth)
                         }
                     }
                 } else if (root.chartType === "filledMap" || root.chartType === "shapeMap") {
@@ -1852,7 +1898,8 @@ Rectangle {
                     const horizontal = root.chartType === "stackedBar" || root.chartType === "bar100"
                     const hundredPercent = root.isHundredPercent()
                     const scaleValue = hundredPercent ? 100 : maxValue
-                    root.drawStackLegend(ctx, width, values, padLeft)
+                    // AXIS2: the legend stays at the base 38 when the side labels widen the plot
+                    root.drawStackLegend(ctx, width, values, horizontal ? 38 + root.axisTitleLeftPad : padLeft)
 
                     if (horizontal) {
                         const step = plotH / values.length
@@ -1860,6 +1907,8 @@ Rectangle {
                         ctx.font = "10px sans-serif"
                         ctx.textAlign = "right"
                         ctx.textBaseline = "middle"
+                        const sideTexts = root.sideLabelTexts(padLeft)  // AXIS2
+                        const sideDrawn = []
                         for (let i = 0; i < values.length; ++i) {
                             const y = padTop + i * step + step * 0.18
                             const barH = Math.max(3, step * 0.64)
@@ -1903,9 +1952,12 @@ Rectangle {
                             if (i % labelStride === 0) {
                                 ctx.textAlign = "right"
                                 ctx.fillStyle = "#647382"
-                                ctx.fillText(String(values[i].label || "").slice(0, 7), padLeft - 5, y + barH / 2, padLeft - 8)
+                                ctx.fillText(sideTexts[i], padLeft - 5, y + barH / 2, padLeft - 8 - root.axisTitleLeftPad)
+                                if (sideTexts[i] !== "")
+                                    sideDrawn.push(sideTexts[i])
                             }
                         }
+                        root.lastDrawnAxisLabels = sideDrawn
                     } else {
                         const step = plotW / values.length
                         const showLabel = []
@@ -2055,8 +2107,9 @@ Rectangle {
                     ctx.textAlign = "right"
                     ctx.textBaseline = "middle"
                     const labelStride = Math.max(1, Math.ceil(12 / step))
+                    const sideTexts = root.showYAxis ? root.sideLabelTexts(padLeft) : []  // AXIS2
+                    const sideDrawn = []
                     for (let i = 0; i < values.length; ++i) {
-                        const label = String(values[i].label || "").slice(0, 7)
                         const y = padTop + i * step + step * 0.2
                         const barH = Math.max(3, step * 0.58)
                         const barW = plotW * (Number(values[i].value) || 0) / maxValue
@@ -2076,7 +2129,9 @@ Rectangle {
                         if (root.showYAxis && i % labelStride === 0) {
                             ctx.textAlign = "right"
                             ctx.fillStyle = "#647382"
-                            ctx.fillText(label, padLeft - 5, y + barH / 2, padLeft - 8)
+                            ctx.fillText(sideTexts[i], padLeft - 5, y + barH / 2, padLeft - 8 - root.axisTitleLeftPad)
+                            if (sideTexts[i] !== "")
+                                sideDrawn.push(sideTexts[i])
                         }
                         if (root.showDataLabels && root.barLabelsFormatted(values)) {
                             // FMT2 clip fix: never squeezed; a label that cannot fit before the canvas edge is not drawn
@@ -2100,6 +2155,7 @@ Rectangle {
                             )
                         }
                     }
+                    root.lastDrawnAxisLabels = sideDrawn  // AXIS2
                 } else if (root.chartType === "area") {
                     const step = plotW / values.length
                     const points = []
@@ -2469,8 +2525,8 @@ Rectangle {
                         index = candidate
                 }
             } else if (root.chartType === "stackedBar" || root.chartType === "bar100") {
-                const plotLeft = 38
-                const plotWidth = Math.max(1, chart.width - 46)
+                const plotLeft = root.sideBarPadLeft(chart.width)  // AXIS2: same left as the paint
+                const plotWidth = Math.max(12, chart.width - plotLeft - 8)
                 const plotTop = root.showLegend ? Math.max(27, root.showDataLabels ? 20 : 0) : (root.showDataLabels ? 20 : 9)
                 const plotHeight = Math.max(1, chart.height - plotTop - 25)
                 const step = plotHeight / values.length
@@ -2518,7 +2574,7 @@ Rectangle {
                 }
             } else if (root.chartType === "bar") {
                 // FMT2 clip fix: the same padding as the paint (left, right, top and bottom)
-                const plotLeft = root.barPadLeft()
+                const plotLeft = root.sideBarPadLeft(chart.width)  // AXIS2: same left as the paint
                 const plotWidth = Math.max(12, chart.width - plotLeft - root.barPadRight(root.series || [], chart.width))
                 const plotTop = root.chartPadTop()
                 const plotHeight = Math.max(12, chart.height - plotTop - root.barPadBottom())
@@ -2565,7 +2621,7 @@ Rectangle {
             } else {
                 // CLICK1: column, line, area and combo use the paint's padding (value-axis family); others keep 38 / 9 / 25
                 const family = root.isValueAxisFamily()
-                const plotLeft = family ? root.paintPadLeft() : 38
+                const plotLeft = family ? root.paintPadLeft(chart.width) : 38
                 const plotWidth = family ? Math.max(12, chart.width - plotLeft - 8) : Math.max(1, chart.width - 46)
                 const plotTop = family ? root.chartPadTop() : 9
                 const plotHeight = family ? Math.max(12, chart.height - plotTop - root.paintPadBottom())
