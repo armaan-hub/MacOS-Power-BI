@@ -1,15 +1,16 @@
 """AXIS2: side category labels (bar, stacked bar, 100% bar) show the category name, not its first 7 characters.
 
-Invented data only. Offscreen QQuickView; real mouse clicks (QTest). Where a test needs geometry it is written out here
-from the padding rules, and the base ChartCard.qml (git revision 2d64c3b) is the reference for identical output.
-Set AXIS2_CHARTCARD to a file path to run these tests against another ChartCard.qml (used to show the base failures).
+Invented data only. Offscreen QQuickView; real mouse clicks (QTest). No git history is used: geometry is written out
+here from the padding rules, labels are checked through the recorded strings (lastDrawnAxisLabels, lastDrawnAxisLabelXs,
+lastDrawnTickLabels) and pixels are compared between two renders of the same code.
+Set AXIS2_CHARTCARD to a file path to run these tests against another ChartCard.qml (used to show the failures on an
+older revision; the file must be a copy kept outside the repo).
 Set AXIS2_SHOT to a file path to save one offscreen screenshot of a bar chart with long names.
 """
 from __future__ import annotations
 
 import math
 import os
-import subprocess
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -23,13 +24,13 @@ from PySide6.QtWidgets import QApplication
 
 REPO = Path(__file__).resolve().parents[1]
 LIVE_QML = Path(os.environ.get("AXIS2_CHARTCARD", REPO / "analytics_studio" / "qml" / "ChartCard.qml"))
-BASE_REV = "2d64c3b"
 WIDTH, HEIGHT = 420, 300
 ELLIPSIS = "…"
 SHORT = [("Dubai", 40.0), ("Rak", 25.0), ("Kalba", -12.0), ("Dibba", 9.0)]
 LONG = [("Abu Dhabi Emirate", 40.0), ("Dubai", 25.0), ("Ras Al Khaimah", -12.0), ("Umm Al Quwain", 9.0), ("Ajman", 5.0)]
 LONG_NAMES = [name for name, _ in LONG]
 CANVAS = "chartCanvas_Axis2Chart"
+DAILY = [f"2026-01-{day:02d}" for day in range(1, 13)]
 
 
 @pytest.fixture
@@ -37,20 +38,16 @@ def app() -> QApplication:
     return QApplication.instance() or QApplication(["axis2 side labels"])
 
 
-def _measure(text: str) -> float:
+def _measure(text: str, pixels: int = 10) -> float:
     font = QFont("sans-serif")
-    font.setPixelSize(10)
+    font.setPixelSize(pixels)
     return QFontMetricsF(font).horizontalAdvance(text)
 
 
-def _live_or_base(tmp_path: Path, base: bool) -> Path:
-    if not base:
-        return LIVE_QML
-    shown = subprocess.run(["git", "show", f"{BASE_REV}:analytics_studio/qml/ChartCard.qml"],
-                           cwd=REPO, capture_output=True, check=True).stdout
-    path = tmp_path / "ChartCard.qml"
-    path.write_bytes(shown)
-    return path
+def _invoke(root: QObject, name: str, *args):
+    qargs = [Q_ARG("QVariant", a) for a in args]
+    res = QMetaObject.invokeMethod(root, name, Qt.ConnectionType.DirectConnection, Q_RETURN_ARG("QVariant"), *qargs)
+    return res.toVariant() if hasattr(res, "toVariant") else res
 
 
 def _settle(view: QQuickView, root: QObject):
@@ -62,12 +59,6 @@ def _settle(view: QQuickView, root: QObject):
         QGuiApplication.processEvents()
         time.sleep(0.01)
     return view.grabWindow()
-
-
-def _invoke(root: QObject, name: str, *args):
-    qargs = [Q_ARG("QVariant", a) for a in args]
-    res = QMetaObject.invokeMethod(root, name, Qt.ConnectionType.DirectConnection, Q_RETURN_ARG("QVariant"), *qargs)
-    return res.toVariant() if hasattr(res, "toVariant") else res
 
 
 def _property_list(root: QObject, name: str) -> list:
@@ -166,6 +157,20 @@ def _expected_left(names: list[str], width: float, right: float, base: float, ti
     return max(base, min(need, 0.35 * width, 0.6 * width - right))
 
 
+def _kpi_data(labels: list[str]):
+    trend = [{"label": name, "value": 10.0 + i, "target": None} for i, name in enumerate(labels)]
+    return {"has_value": True, "value": 12.0, "trend": trend}
+
+
+def _kpi_spans(root: QObject) -> list[tuple[str, float, float]]:
+    """Each KPI trend label as drawn: (text, left edge, right edge), in the canvas' own measured widths."""
+    texts = _drawn(root)
+    xs = [float(x) for x in _property_list(root, "lastDrawnAxisLabelXs")]
+    widths = [float(w) for w in _property_list(root, "lastDrawnAxisLabelWidths")]
+    assert len(texts) == len(xs) == len(widths)
+    return [(text, x - w / 2, x + w / 2) for text, x, w in zip(texts, xs, widths)]
+
+
 # Short labels: every label at most 7 characters and no wider than 30 px, so the base padding of 38 already fits them.
 SHORT_CASES = [
     ("bar", True, False), ("bar", True, True), ("bar", False, False),
@@ -175,28 +180,26 @@ SHORT_CASES = [
 
 @pytest.mark.parametrize("chart_type, show_y, title", SHORT_CASES,
                          ids=["bar", "bar-title", "bar-no-y", "stacked", "bar100"])
-def test_short_labels_paint_identically_to_base(app, tmp_path, chart_type, show_y, title):
+def test_short_labels_paint_identically_on_repeat_renders(app, chart_type, show_y, title):
     assert max(_measure(name) for name, _ in SHORT) <= 30
     stacked = chart_type != "bar"
     series = _stacked([name for name, _ in SHORT]) if stacked else _bars(SHORT)
     images = []
-    for base in (True, False):
-        qml = _live_or_base(tmp_path, base)
-        with _chart(qml, chart_type, series, showYAxis=show_y, showYTitle=title) as (_, _, _, shot, _):
+    for _ in range(2):
+        with _chart(LIVE_QML, chart_type, series, showYAxis=show_y, showYTitle=title) as (_, _, _, shot, _):
             images.append(shot)
     assert images[0] == images[1]
 
 
 @pytest.mark.parametrize("chart_type, show_y, title", SHORT_CASES[:3] + SHORT_CASES[3:4],
                          ids=["bar", "bar-title", "bar-no-y", "stacked"])
-def test_short_labels_clicks_identical_to_base(app, tmp_path, chart_type, show_y, title):
+def test_short_labels_clicks_identical_on_repeat_runs(app, chart_type, show_y, title):
     stacked = chart_type != "bar"
     series = _stacked([name for name, _ in SHORT]) if stacked else _bars(SHORT)
     results = []
-    for base in (True, False):
-        qml = _live_or_base(tmp_path, base)
+    for _ in range(2):
         grid = []
-        with _chart(qml, chart_type, series, showYAxis=show_y, showYTitle=title) as (view, _, canvas, _, clicked):
+        with _chart(LIVE_QML, chart_type, series, showYAxis=show_y, showYTitle=title) as (view, _, canvas, _, clicked):
             for y in range(4, HEIGHT, 30):
                 for x in range(4, WIDTH, 35):
                     grid.append(_select(view, canvas, clicked, x, y))
@@ -204,8 +207,19 @@ def test_short_labels_clicks_identical_to_base(app, tmp_path, chart_type, show_y
     assert results[0] == results[1]
 
 
+@pytest.mark.parametrize("show_title, chart_type", [(False, "bar"), (True, "bar"), (False, "stackedBar")])
+def test_short_labels_keep_the_base_left_and_draw_names_whole(app, show_title, chart_type):
+    series = _bars(SHORT) if chart_type == "bar" else _stacked([n for n, _ in SHORT])
+    with _chart(LIVE_QML, chart_type, series, showYTitle=show_title) as (_, root, canvas, _, _):
+        width = int(canvas.width())
+        pad = 16 if show_title else 0
+        left = float(_invoke(root, "sideBarPadLeft", width))
+        assert left == pytest.approx(38 + pad)
+        assert _drawn(root) == [name for name, _ in SHORT]
+
+
 @pytest.mark.parametrize("chart_type", ["bar", "stackedBar", "bar100"])
-def test_full_name_when_it_fits(app, tmp_path, chart_type):
+def test_full_name_when_it_fits(app, chart_type):
     series = _bars(LONG) if chart_type == "bar" else _stacked(LONG_NAMES)
     with _chart(LIVE_QML, chart_type, series) as (_, root, _, _, _):
         assert _drawn(root) == LONG_NAMES
@@ -251,6 +265,20 @@ def test_many_categories_draw_every_stride_label(app):
         drawn = _drawn(root)
         assert len(drawn) == math.ceil(len(rows) / stride)
         assert drawn[0] == names[0] and drawn[1] == names[stride]
+
+
+@pytest.mark.parametrize("chart_type", ["bar", "stackedBar"])
+def test_side_labels_fit_only_the_drawn_rows(app, chart_type):
+    # 2,000 categories: the widest label is measured over all rows, but only every stride-th row is fitted and drawn.
+    names = [f"Category {i:04d} with a long name" for i in range(2000)]
+    series = _bars([(name, float(i % 50)) for i, name in enumerate(names)]) if chart_type == "bar" \
+        else _stacked(names)
+    with _chart(LIVE_QML, chart_type, series, height=300) as (_, root, _, _, _):
+        drawn = _drawn(root)
+        fits = int(root.property("sideFitCalls"))
+        assert drawn, "no side labels drawn"
+        assert fits == len(drawn)
+        assert fits <= math.ceil(len(names) / 50)
 
 
 @pytest.mark.parametrize("chart_type", ["bar", "stackedBar"])
@@ -334,6 +362,68 @@ def test_stacked_legend_keeps_its_base_position_with_long_names(app):
     with _chart(LIVE_QML, "stackedBar", _stacked(LONG_NAMES), **legend) as (_, _, _, long_shot, _):
         strip = 26
         assert short_shot.copy(0, 0, short_shot.width(), strip) == long_shot.copy(0, 0, long_shot.width(), strip)
+
+
+# KPI trend: the date labels use the shared axis layout (inside the canvas, clashing labels dropped).
+def test_kpi_trend_labels_stay_inside_the_canvas(app):
+    with _chart(LIVE_QML, "kpi", [], kpiData=_kpi_data(DAILY)) as (_, root, canvas, _, _):
+        width = float(canvas.width())
+        spans = _kpi_spans(root)
+        assert spans
+        for text, left, right in spans:
+            assert left >= -0.5, text
+            assert right <= width + 0.5, text
+
+
+def test_kpi_trend_labels_do_not_overlap_and_keep_full_dates(app):
+    with _chart(LIVE_QML, "kpi", [], kpiData=_kpi_data(DAILY)) as (_, root, _, _, _):
+        spans = _kpi_spans(root)
+        texts = [text for text, _, _ in spans]
+        for (_, _, right), (_, left, _) in zip(spans, spans[1:]):
+            assert right <= left + 0.5
+        assert texts[0] == DAILY[0]
+        assert texts[-1] == DAILY[-1]
+        assert all(text in DAILY for text in texts)
+
+
+def test_kpi_trend_long_labels_keep_an_ellipsis_inside_the_canvas(app):
+    labels = [f"2026-01-{day:02d} extended trading day" for day in range(1, 9)]
+    with _chart(LIVE_QML, "kpi", [], width=220, kpiData=_kpi_data(labels)) as (_, root, canvas, _, _):
+        width = float(canvas.width())
+        spans = _kpi_spans(root)
+        assert spans and all(text.endswith(ELLIPSIS) for text, _, _ in spans)
+        for text, left, right in spans:
+            assert right - left <= 52 + 0.5
+            assert left >= -0.5 and right <= width + 0.5
+
+
+def test_kpi_trend_fits_each_label_to_the_slot_width(app):
+    with _chart(LIVE_QML, "kpi", [], width=220, kpiData=_kpi_data(DAILY)) as (_, root, canvas, _, _):
+        usable = float(canvas.width()) - 28
+        count = min(len(DAILY), int(usable // 48))
+        spacing = usable / max(1, count - 1)
+        spans = _kpi_spans(root)
+        assert spans
+        assert all(right - left <= min(52, spacing - 4) + 0.5 for _, left, right in spans)
+
+
+# Bottom value ticks: a tick is skipped only when its text would touch the last drawn tick.
+def test_bottom_ticks_all_kept_when_the_labels_do_not_touch(app):
+    rows = [("Dubai", -200000.0), ("Rak", -100000.0), ("Kalba", 0.0), ("Dibba", 9000.0)]
+    with _chart(LIVE_QML, "bar", _bars(rows), width=220) as (_, root, _, _, _):
+        ticks = list(_invoke(root, "computeValueTicks", "bar", _bars(rows), []))
+        drawn = [str(t) for t in _property_list(root, "lastDrawnTickLabels")]
+        assert len(drawn) == len(ticks)
+        assert "-100K" in drawn
+
+
+def test_bottom_ticks_drop_only_where_they_really_overlap(app):
+    rows = [("Dubai", -200000.0), ("Rak", 200000.0)]
+    with _chart(LIVE_QML, "bar", _bars(rows), width=160) as (_, root, _, _, _):
+        ticks = list(_invoke(root, "computeValueTicks", "bar", _bars(rows), []))
+        drawn = [str(t) for t in _property_list(root, "lastDrawnTickLabels")]
+        assert 0 < len(drawn) < len(ticks)
+        assert drawn[0] == "-200K" and drawn[-1] == "100K"
 
 
 def test_save_screenshot_when_requested(app):

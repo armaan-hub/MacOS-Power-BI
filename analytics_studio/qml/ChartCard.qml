@@ -43,6 +43,10 @@ Rectangle {
     property string seriesLabel: ""
     property string categoryLabel: ""
     property var lastDrawnAxisLabels: []
+    property var lastDrawnAxisLabelXs: []  // AXIS2 KPI: centre x of each trend label drawn, same order as lastDrawnAxisLabels
+    property var lastDrawnAxisLabelWidths: []  // AXIS2 KPI: canvas width of each trend label drawn (same order)
+    property var lastDrawnTickLabels: []  // AXIS2: bottom value tick labels drawn (ticks skipped for overlap are absent)
+    property int sideFitCalls: 0  // AXIS2: side label fits in the last paint (one per drawn row only)
     property var lastAxisTextBaselines: []
     property var lastDrawnFunnelLabels: []
     property var lastDrawnValueLabels: []  // FMT2: each value label number as drawn (axis ticks excluded)
@@ -636,14 +640,12 @@ Rectangle {
         return Math.max(base, Math.min(root.sideLabelNeed(), 0.35 * canvasWidth, 0.6 * canvasWidth - right))
     }
     // AXIS2: the side label text as drawn: raw category text, fitted with a trailing ellipsis into the label width.
-    function sideLabelTexts(left) {
+    // Called only for rows that are drawn (label stride), so sideFitCalls counts the drawn rows.
+    function sideLabelText(text, left) {
+        root.sideFitCalls = root.sideFitCalls + 1
         const drawWidth = left - root.axisTitleLeftPad - 8
         const measure = function(text) { return root.barLabelWidth(text) }
-        const texts = []
-        const values = root.series || []
-        for (let i = 0; i < values.length; ++i)
-            texts.push(root.fitText(String(values[i].label || ""), drawWidth, measure))
-        return texts
+        return root.fitText(String(text === undefined || text === null ? "" : text), drawWidth, measure)
     }
     // FMT2 whole-number rule: a formatted label is shown whole or not at all (Canvas maxWidth would squeeze it).
     function isFormattedItem(item) {
@@ -920,6 +922,10 @@ Rectangle {
                 ctx.clearRect(0, 0, width, height)
                 root.lastDrawnValueLabels = []  // FMT2: before every early return below
                 root.lastDrawnAxisLabels = []  // AXIS2: side labels record what they draw below
+                root.lastDrawnAxisLabelXs = []  // AXIS2: KPI trend label centres
+                root.lastDrawnAxisLabelWidths = []  // AXIS2: KPI trend label widths as laid out
+                root.lastDrawnTickLabels = []  // AXIS2: bottom value ticks drawn
+                root.sideFitCalls = 0  // AXIS2: side label fits in this paint
                 // Task 193 fix: only the value-axis chart family changes padding; other types keep 38 / 25
                 const padLeft = root.paintPadLeft(width)  // CLICK1: shared with the click test
                 const padRight = root.chartType === "bar" ? root.barPadRight(root.series || [], width) : 8
@@ -1027,15 +1033,17 @@ Rectangle {
                     ctx.font = "10px sans-serif"
                     ctx.textAlign = "center"
                     ctx.textBaseline = "top"
-                    let lastTickRight = -Infinity  // AXIS2: a tick that would overlap the one before it is skipped
+                    // AXIS2: a tick is skipped only when its text would touch the last drawn tick (measured with the paint font)
+                    let lastTickRight = -Infinity
                     for (let g = 0; g < valueTicks.length; ++g) {
                         const frac = (valueTicks[g] - tickMin) / tickSpan
                         const gx = padLeft + plotW * frac
                         const lbl = root.axisValueLabel(valueTicks[g], valueAxisUnit, valueAxisStep)
-                        const halfTick = root.barLabelWidth(lbl) / 2
+                        const halfTick = ctx.measureText(lbl).width / 2
                         if (gx - halfTick < lastTickRight)
                             continue
                         ctx.fillText(lbl, gx, padTop + plotH + 5)
+                        root.lastDrawnTickLabels = root.lastDrawnTickLabels.concat([lbl])
                         lastTickRight = gx + halfTick
                     }
                 }
@@ -1244,11 +1252,23 @@ Rectangle {
                         const slotSpacing = count > 1 ? (plotRight - plotLeft) / (count - 1) : 52
                         const trendMaxWidth = Math.min(52, slotSpacing - 4)
                         const trendMeasure = function(text) { return ctx.measureText(text).width }
+                        const slotTexts = []
+                        const slotWidths = []
+                        const slotCentres = []
                         for (let slot = 0; slot < count; ++slot) {
                             const index = count === 1 ? trend.length - 1 : Math.round(slot * (trend.length - 1) / (count - 1))
                             const trendText = root.fitText(String(trend[index].label || ""), trendMaxWidth, trendMeasure)
-                            ctx.fillText(trendText, xFor(index), plotBottom + 4, trendMaxWidth)
+                            slotTexts.push(trendText)
+                            slotWidths.push(trendMeasure(trendText))
+                            slotCentres.push(xFor(index))
                         }
+                        // AXIS2: the shared axis layout keeps every label inside the canvas and drops clashing labels
+                        const trendLayout = root.layoutAxisLabels(slotTexts, slotWidths, slotCentres, width)
+                        root.lastDrawnAxisLabels = trendLayout.map(function(item) { return item.text })
+                        root.lastDrawnAxisLabelXs = trendLayout.map(function(item) { return item.x })
+                        root.lastDrawnAxisLabelWidths = trendLayout.map(function(item) { return trendMeasure(item.text) })
+                        for (let k = 0; k < trendLayout.length; ++k)
+                            ctx.fillText(trendLayout[k].text, trendLayout[k].x, plotBottom + 4)
                     }
                 } else if (root.chartType === "filledMap" || root.chartType === "shapeMap") {
                     const layout = root.shapeMapLayout(root.shapeRegions || [], width, height)
@@ -1907,7 +1927,6 @@ Rectangle {
                         ctx.font = "10px sans-serif"
                         ctx.textAlign = "right"
                         ctx.textBaseline = "middle"
-                        const sideTexts = root.sideLabelTexts(padLeft)  // AXIS2
                         const sideDrawn = []
                         for (let i = 0; i < values.length; ++i) {
                             const y = padTop + i * step + step * 0.18
@@ -1950,11 +1969,12 @@ Rectangle {
                                 cumulative += hundredPercent ? value : rawValue
                             }
                             if (i % labelStride === 0) {
+                                const sideText = root.sideLabelText(String(values[i].label || ""), padLeft)  // AXIS2: drawn rows only
                                 ctx.textAlign = "right"
                                 ctx.fillStyle = "#647382"
-                                ctx.fillText(sideTexts[i], padLeft - 5, y + barH / 2, padLeft - 8 - root.axisTitleLeftPad)
-                                if (sideTexts[i] !== "")
-                                    sideDrawn.push(sideTexts[i])
+                                ctx.fillText(sideText, padLeft - 5, y + barH / 2, padLeft - 8 - root.axisTitleLeftPad)
+                                if (sideText !== "")
+                                    sideDrawn.push(sideText)
                             }
                         }
                         root.lastDrawnAxisLabels = sideDrawn
@@ -2107,7 +2127,6 @@ Rectangle {
                     ctx.textAlign = "right"
                     ctx.textBaseline = "middle"
                     const labelStride = Math.max(1, Math.ceil(12 / step))
-                    const sideTexts = root.showYAxis ? root.sideLabelTexts(padLeft) : []  // AXIS2
                     const sideDrawn = []
                     for (let i = 0; i < values.length; ++i) {
                         const y = padTop + i * step + step * 0.2
@@ -2127,11 +2146,12 @@ Rectangle {
                             )
                         }
                         if (root.showYAxis && i % labelStride === 0) {
+                            const sideText = root.sideLabelText(String(values[i].label || ""), padLeft)  // AXIS2: drawn rows only
                             ctx.textAlign = "right"
                             ctx.fillStyle = "#647382"
-                            ctx.fillText(sideTexts[i], padLeft - 5, y + barH / 2, padLeft - 8 - root.axisTitleLeftPad)
-                            if (sideTexts[i] !== "")
-                                sideDrawn.push(sideTexts[i])
+                            ctx.fillText(sideText, padLeft - 5, y + barH / 2, padLeft - 8 - root.axisTitleLeftPad)
+                            if (sideText !== "")
+                                sideDrawn.push(sideText)
                         }
                         if (root.showDataLabels && root.barLabelsFormatted(values)) {
                             // FMT2 clip fix: never squeezed; a label that cannot fit before the canvas edge is not drawn
