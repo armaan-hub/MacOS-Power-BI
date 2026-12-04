@@ -11,8 +11,8 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QMetaObject, QObject, QSettings, QUrl, Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QMetaObject, QObject, QPointF, QSettings, QUrl, Qt
+from PySide6.QtGui import QFont, QFontMetricsF, QGuiApplication
 from PySide6.QtQuick import QQuickItem, QQuickView
 from PySide6.QtWidgets import QApplication
 
@@ -552,5 +552,75 @@ def test_a_funnel_number_too_wide_for_its_segment_is_not_drawn_and_the_name_is_k
     try:
         assert _named(root, "lastDrawnFunnelLabels") == ["A  1,000.00", "B  58.00", "C"]
         assert _drawn(root) == ["1,000.00", "58.00"]  # the skipped number is not recorded as drawn
+    finally:
+        view.close()
+
+
+def _inside_funnel_check(series: list[dict], width: int, height: int) -> int:
+    """Checks every drawn formatted number against the segment as painted; returns how many were drawn."""
+    view, root = _paint("funnel", {"series": series}, width, height)
+    try:
+        image = view.grabWindow()
+        ratio = image.devicePixelRatio()
+        canvas = _canvas(root)
+        origin = canvas.mapToScene(QPointF(0, 0))
+        lines = _named(root, "lastDrawnFunnelLabels")
+        recorded = _drawn(root)
+        font = QFont()  # resolve "sans-serif" the way the Canvas does
+        font.setStyleHint(QFont.StyleHint.SansSerif)
+        font.setFamily(font.defaultFamily())
+        font.setPixelSize(10)
+        metrics = QFontMetricsF(font)
+        # the funnel's layout in ChartCard.onPaint: pads 38 / 8 / 20 / 25
+        plot_w, plot_h = canvas.width() - 46, canvas.height() - 45
+        step = plot_h / len(series)
+        segment_h = max(5, step * 0.76)
+        centre = 38 + plot_w / 2
+        biggest = max(item["value"] for item in series)
+        shown = []
+        for index, (item, line) in enumerate(zip(series, lines)):
+            number = item["text"]
+            if number not in line:
+                assert not any(c.isdigit() for c in line), line  # never a shortened number
+                continue
+            assert line == number or line.endswith("  " + number), line
+            shown.append(number)
+            right = centre + metrics.horizontalAdvance(line) / 2
+            left = right - metrics.horizontalAdvance(number)
+            top = 20 + index * step + (step - segment_h) / 2
+            top_w = plot_w * series[max(index - 1, 0)]["value"] / biggest
+            bottom_w = plot_w * item["value"] / biggest
+            for offset in (-4, 2):  # near the top and bottom ink rows of the 10px digits
+                y = top + segment_h / 2 + offset
+                half = (top_w + (bottom_w - top_w) * (y - top) / segment_h) / 2
+                where = (width, height, line, offset)
+                assert centre - half <= left and right <= centre + half, where
+                for x in (left - 0.5, right + 0.5):  # painted pixels beside the number are the segment, not the page
+                    colour = image.pixelColor(int((origin.x() + x) * ratio), int((origin.y() + y) * ratio))
+                    assert min(colour.red(), colour.green(), colour.blue()) < 200, where
+        assert recorded == shown
+        return len(shown)
+    finally:
+        view.close()
+
+
+@pytest.mark.parametrize("width,height", [(160, 200), (160, 360), (240, 200), (320, 240), (640, 360)])
+@pytest.mark.parametrize("scale", [1, 1000, 1_000_000])
+@pytest.mark.parametrize("values", [[1000, 810, 540, 270], [810, 540, 270], [270, 540, 810, 1000]])
+def test_a_formatted_funnel_number_is_painted_wholly_inside_its_segment(
+        qapp_fixture, width: int, height: int, scale: int, values: list[int]) -> None:
+    series = [{"label": name, "value": value * scale, "text": f"{value * scale:,.2f}"}
+              for name, value in zip(["North", "South", "East", "West"], values)]
+    drawn = _inside_funnel_check(series, width, height)
+    if width >= 320 and scale == 1:
+        assert drawn == len(series)  # not passing by drawing nothing
+
+
+def test_a_funnel_segment_lower_than_the_text_draws_no_formatted_number(qapp_fixture) -> None:
+    series = [{"label": f"R{i}", "value": 100, "text": "100.00"} for i in range(20)]
+    view, root = _paint("funnel", {"series": series}, 420, 200)
+    try:
+        assert _drawn(root) == []
+        assert _named(root, "lastDrawnFunnelLabels") == [f"R{i}" for i in range(20)]
     finally:
         view.close()

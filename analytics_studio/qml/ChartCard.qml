@@ -620,6 +620,16 @@ Rectangle {
         const labelWidth = ctx.measureText(text).width
         return labelWidth <= maxWidth && centreX - labelWidth / 2 >= 0 && centreX + labelWidth / 2 <= canvasWidth
     }
+    // Width a centred funnel line may use: the trapezoid's narrower width at the top and bottom of 10px text,
+    // less 2px each side. 0 when the segment is lower than the text.
+    function funnelInnerWidth(topWidth, bottomWidth, segmentHeight) {
+        const textHalf = 5
+        if (segmentHeight < textHalf * 2)
+            return 0
+        const slope = (bottomWidth - topWidth) / segmentHeight
+        const middle = (topWidth + bottomWidth) / 2
+        return Math.max(0, middle - Math.abs(slope) * textHalf - 4)
+    }
     function barPadBottom() {
         return (root.showXAxis ? 25 : 8) + root.axisTitleBottomPad
     }
@@ -1526,20 +1536,28 @@ Rectangle {
                         const midWidth = (topWidth + bottomWidth) / 2
                         const centreX = padLeft + plotW / 2
                         const numberText = root.showDataLabels ? root.labelFor(value, values[i]) : ""
-                        // FMT2 whole-number rule: a formatted number is drawn only when it fits the segment at the text line;
-                        // otherwise the category name alone is drawn and the number is not recorded.
-                        const numberShown = !root.showDataLabels || !root.isFormattedItem(values[i])
-                            || root.wholeLabelFits(ctx, numberText, centreX, midWidth, width)
-                        if (numberShown) {
+                        if (root.showDataLabels && root.isFormattedItem(values[i])) {
+                            // FMT2 whole-number rule: a formatted number is drawn only when all of it is inside the
+                            // segment: beside the (shortened) name, else centred alone, else the name alone.
+                            const inner = root.funnelInnerWidth(topWidth, bottomWidth, segmentHeight)
+                            const numberShown = measureSegment(numberText) <= inner
+                            let line = ""
+                            if (numberShown) {
+                                const tail = "  " + root.noteLabel(numberText)
+                                const name = root.fitText(root.axisLabel(values[i].label),
+                                    Math.max(0, inner - measureSegment(tail)), measureSegment)
+                                line = name !== "" && measureSegment(name + tail) <= inner ? name + tail : numberText
+                            } else {
+                                line = root.fitText(root.axisLabel(values[i].label), midWidth, measureSegment)
+                            }
+                            ctx.fillText(line, centreX, top + segmentHeight / 2)
+                            root.lastDrawnFunnelLabels = root.lastDrawnFunnelLabels.concat([line])
+                        } else {
                             const tail = root.showDataLabels ? "  " + root.noteLabel(numberText) : ""
                             const name = root.fitText(root.axisLabel(values[i].label),
                                 Math.max(0, midWidth - measureSegment(tail)), measureSegment)
                             ctx.fillText(name + tail, centreX, top + segmentHeight / 2)
                             root.lastDrawnFunnelLabels = root.lastDrawnFunnelLabels.concat([name + tail])
-                        } else {
-                            const name = root.fitText(root.axisLabel(values[i].label), midWidth, measureSegment)
-                            ctx.fillText(name, centreX, top + segmentHeight / 2)
-                            root.lastDrawnFunnelLabels = root.lastDrawnFunnelLabels.concat([name])
                         }
                     }
                 } else if (root.chartType === "ribbon") {
