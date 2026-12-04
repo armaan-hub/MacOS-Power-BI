@@ -8741,6 +8741,8 @@ class StudioController(QObject):
                         source,
                         {**loaded_candidates, **query_candidates},
                         project=candidate,
+                        model_inputs=loaded_candidates,
+                        model_input_errors=load_errors,
                     )
                 elif kind == "sql_server":
                     raw = self._sql_server_candidate_for_source(source)
@@ -13110,6 +13112,9 @@ class StudioController(QObject):
         try:
             session_queries = []
             session_outputs = dict(self._loaded_candidates)
+            # CALC2: the model version of each query in this session (what a calculated table reads).
+            session_models: dict[str, ImportCandidate] = dict(self._loaded_candidates)
+            session_model_errors: dict[str, str] = {}
             session_type_maps: dict[str, dict[str, str]] = {}
             active_raw_candidate: ImportCandidate | None = None
             active_steps: list[dict[str, Any]] = []
@@ -13120,6 +13125,8 @@ class StudioController(QObject):
                 if not query_id:
                     continue
                 session_outputs.pop(query_id, None)
+                session_models.pop(query_id, None)
+                session_model_errors.pop(query_id, None)
                 query_candidate: ImportCandidate | None = None
                 source_column_types: dict[str, str] = {}
                 query_steps = validate_steps(
@@ -13140,10 +13147,15 @@ class StudioController(QObject):
                                 query_source,
                                 self._loaded_candidates,
                                 project=self._project,
+                                model_inputs=self._loaded_candidates,
                             )
                     elif query_source.get("kind") == "query":
                         query_candidate = self._query_candidate(
-                            query_source, session_outputs, project=self._project
+                            query_source,
+                            session_outputs,
+                            project=self._project,
+                            model_inputs=session_models,
+                            model_input_errors=session_model_errors,
                         )
                     else:
                         query_candidate = self._session_raw_candidate_for_source(query_source)
@@ -13188,8 +13200,15 @@ class StudioController(QObject):
                     session_type_maps[query_id] = dict(type_map)
                     if frozen_query:
                         session_output = self._loaded_candidates[query_id]
+                        session_models[query_id] = session_output
                     else:
                         session_output, _calculated_types = self._apply_calculated_columns(
+                            query_id,
+                            transformed,
+                            project=self._project,
+                            column_types=type_map,
+                        )
+                        session_models[query_id] = self._model_candidate_of_query(
                             query_id,
                             transformed,
                             project=self._project,
@@ -13198,6 +13217,7 @@ class StudioController(QObject):
                 except (OSError, QueryError, TransformationError, TypeError, ValueError) as exc:
                     if query_id == self._active_source_id:
                         raise
+                    session_model_errors[query_id] = f"It could not be evaluated: {exc}"
                     table = self._model_table_for_source(self._project, query_id)
                     query_name = (
                         str(table.get("name", ""))
@@ -15129,6 +15149,29 @@ class StudioController(QObject):
             validate_date_table_rows(candidate.rows, str(date_column), column_type)
         return candidate, type_map
 
+    def _model_candidate_of_query(
+        self,
+        source_id: str,
+        candidate: ImportCandidate,
+        *,
+        project: dict[str, Any] | None = None,
+        column_types: dict[str, str] | None = None,
+    ) -> ImportCandidate:
+        """CALC2: the model version of a query output built from its pre-calculation candidate: format errors
+        blank, text normalised as the model loads them, calculated columns applied. This is what a calculated
+        table reads, and what the model holds after the query loads. A large-data candidate is never iterated or
+        blanked here; a calculated table that reads one is refused by _query_candidate."""
+        mod = sys.modules.get("analytics_studio.store.candidate")
+        if mod is not None and isinstance(candidate, getattr(mod, "StoreCandidate", ())):
+            return candidate
+        model, _types = self._apply_calculated_columns(
+            source_id,
+            _model_candidate_with_format_errors_as_blank(candidate),
+            project=project,
+            column_types=column_types,
+        )
+        return model
+
     def _measure_table_context(
         self,
         filter_rows_by_table: dict[str, list[dict[str, Any]]] | None = None,
@@ -15663,7 +15706,8 @@ class StudioController(QObject):
                 )
         try:
             validate_project(next_project)
-            calculated, _calculated_types = self._apply_calculated_columns(
+            # CALC2: dependent calculated tables read the model version, as the commit loads it.
+            calculated = self._model_candidate_of_query(
                 source_id, final_candidate, project=next_project, column_types=final_types,
             )
             # The downstream queries (with their calculated columns and marked date tables) are checked the way the
@@ -15694,7 +15738,10 @@ class StudioController(QObject):
             candidate = ImportCandidate("inline", headers, rows, {"name": source["name"]}, [])
         elif source.get("kind") == "query":
             return self._query_candidate(
-                source, self._query_input_candidates(), project=self._project
+                source,
+                self._query_input_candidates(),
+                project=self._project,
+                model_inputs=self._loaded_candidates,
             )
         elif source.get("kind") == "sql_server":
             candidate = self._sql_server_candidate_for_source(source)
@@ -15886,7 +15933,10 @@ class StudioController(QObject):
                 candidate = self._raw_candidates.get(str(target_id))
             if candidate is None:
                 candidate = self._query_candidate(
-                    target, self._loaded_candidates, project=self._project
+                    target,
+                    self._loaded_candidates,
+                    project=self._project,
+                    model_inputs=self._loaded_candidates,
                 )
             if target.get("query_definition", {}).get("operation") == "reference":
                 source_types = dict(session_state.get("source_column_types", {}))
@@ -15938,6 +15988,10 @@ class StudioController(QObject):
         refreshed_outputs: dict[str, ImportCandidate] = (
             dict(self._loaded_candidates) if is_root_target else {}
         )
+        # CALC2: the model version of each output above (what a calculated table reads).
+        refreshed_models: dict[str, ImportCandidate] = (
+            dict(self._loaded_candidates) if is_root_target else {}
+        )
         refreshed_types: dict[str, dict[str, str]] = {}
         refreshed_session_queries: dict[str, tuple[
             ImportCandidate,
@@ -15967,6 +16021,7 @@ class StudioController(QObject):
                 item_out = apply_transformations(raw_item, item_steps, parameters=parameters, initial_types=item_types)
                 item_map = column_types_after_steps(raw_item.headers, item_steps, output_headers=item_out.headers, initial_types=item_types)
                 refreshed_outputs[parent_id] = self._apply_calculated_columns(parent_id, item_out, project=self._project, column_types=item_map)[0]
+                refreshed_models[parent_id] = self._model_candidate_of_query(parent_id, item_out, project=self._project, column_types=item_map)
                 refreshed_types[parent_id] = item_map
         for source in self._source_dependency_order(sources):
             source_id = str(source.get("id", ""))
@@ -16015,11 +16070,16 @@ class StudioController(QObject):
                     # still need the same transformed result in both the parent
                     # preview and any dependent query preview.
                     refreshed_outputs[source_id] = cached_output
+                    refreshed_models[source_id] = self._model_candidate_of_query(
+                        source_id, preview, project=self._project, column_types=result_types,
+                    )
                     refreshed_session_queries[source_id] = (
                         raw_cached, preview, initial_types, result_types
                     )
                 else:
                     refreshed_outputs[source_id] = cached
+                    if source_id in self._loaded_candidates:
+                        refreshed_models[source_id] = self._loaded_candidates[source_id]
                 table = self._model_table_for_source(self._project, source_id) or {}
                 calculated = {
                     str(item.get("name", ""))
@@ -16038,7 +16098,10 @@ class StudioController(QObject):
 
             if source.get("kind") == "query":
                 raw = self._query_candidate(
-                    source, refreshed_outputs, project=self._project
+                    source,
+                    refreshed_outputs,
+                    project=self._project,
+                    model_inputs=refreshed_models,
                 )
             else:
                 raw = self._raw_candidate_for_source(source)
@@ -16089,6 +16152,12 @@ class StudioController(QObject):
                 column_types=type_map,
             )
             refreshed_outputs[source_id] = output
+            refreshed_models[source_id] = self._model_candidate_of_query(
+                source_id,
+                transformed,
+                project=self._project,
+                column_types=type_map,
+            )
             refreshed_types[source_id] = type_map
 
         if is_root_target:
@@ -16099,7 +16168,10 @@ class StudioController(QObject):
             source_types = refreshed_target[2]
         else:
             raw_target = self._query_candidate(
-                target, refreshed_outputs, project=self._project
+                target,
+                refreshed_outputs,
+                project=self._project,
+                model_inputs=refreshed_models,
             )
             definition = target.get("query_definition", {})
             dependencies = [str(item) for item in definition.get("source_ids", [])]
@@ -16212,11 +16284,17 @@ class StudioController(QObject):
         candidates: dict[str, ImportCandidate],
         *,
         project: dict[str, Any] | None = None,
+        model_inputs: dict[str, ImportCandidate] | None = None,
+        model_input_errors: dict[str, str] | None = None,
     ) -> ImportCandidate:
+        """Evaluate a saved query. A calculated table (CALC2) reads ``model_inputs`` only: the model version of
+        its input (format errors blank, calculated columns applied). Every caller of a calculated table must pass
+        it; a missing one raises. ``model_input_errors`` says why an input has no model version."""
         mod = sys.modules.get("analytics_studio.store.candidate")
+        pool = list(candidates.values()) + list((model_inputs or {}).values())
         if mod is not None:
             candidate_cls = getattr(mod, "StoreCandidate", None)
-            if candidate_cls is not None and any(isinstance(c, candidate_cls) for c in candidates.values()):
+            if candidate_cls is not None and any(isinstance(c, candidate_cls) for c in pool):
                 raise QueryError(
                     StudioController._large_data_refusal(
                         None, "Power Query transformations"
@@ -16224,13 +16302,30 @@ class StudioController(QObject):
                 )
         definition = source.get("query_definition", {})
         source_ids = definition.get("source_ids", [])
-        try:
-            inputs = [candidates[source_id] for source_id in source_ids]
-        except KeyError as exc:
-            raise QueryError(
-                f"Query source {exc.args[0]!r} is not currently available."
-            ) from exc
         operation = definition.get("operation")
+        if operation == "calculated_table":
+            if model_inputs is None:
+                raise QueryError(
+                    f"Calculated table {source.get('name', source.get('id', ''))!r} was evaluated without its "
+                    "model inputs. This is a bug: report it."
+                )
+            inputs = []
+            for source_id in source_ids:
+                if str(source_id) not in model_inputs:
+                    input_name = StudioController._source_name_in(project, str(source_id))
+                    reason = (model_input_errors or {}).get(str(source_id), "It has no model version.")
+                    raise QueryError(
+                        f"Calculated table {source.get('name', source.get('id', ''))!r} is not available: "
+                        f"its input {input_name!r} is not available. {reason}"
+                    )
+                inputs.append(model_inputs[str(source_id)])
+        else:
+            try:
+                inputs = [candidates[source_id] for source_id in source_ids]
+            except KeyError as exc:
+                raise QueryError(
+                    f"Query source {exc.args[0]!r} is not currently available."
+                ) from exc
         if operation in {"append", "merge"}:
             # Calculated columns are model columns, not part of an append or merge (CALC1).
             inputs = [without_calculated_columns(item) for item in inputs]
@@ -16314,6 +16409,14 @@ class StudioController(QObject):
             raise QueryError(f"Unsupported saved query operation: {operation!r}.")
         result.source_id = str(source.get("id", "")) or result.source_id
         return result
+
+    @staticmethod
+    def _source_name_in(project: dict[str, Any] | None, source_id: str) -> str:
+        """The name of a saved source for a message (CALC2); the id when the project does not have it."""
+        for item in (project or {}).get("data_sources", []):
+            if str(item.get("id", "")) == source_id:
+                return str(item.get("name", source_id))
+        return source_id
 
     @staticmethod
     def _calculated_names_of_source(project: dict[str, Any], source_id: str) -> list[str]:
@@ -16545,7 +16648,12 @@ class StudioController(QObject):
                 continue
             if not all(item in candidates for item in dependencies):
                 continue
-            raw = self._query_candidate(source, candidates, project=project)
+            raw = self._query_candidate(
+                source,
+                candidates,
+                project=project,
+                model_inputs={**self._loaded_candidates, **updates},
+            )
             input_types = self._query_input_column_types(
                 source,
                 project,
@@ -17225,6 +17333,8 @@ class StudioController(QObject):
             return False
         validated_results: dict[str, tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]], ImportCandidate, ImportCandidate]] = {}
         baseline_outputs = dict(self._loaded_candidates)
+        # CALC2: the model version of each baseline output (what a calculated table reads at commit).
+        baseline_models = dict(self._loaded_candidates)
         raw_snapshots: dict[str, ImportCandidate] = {}
         session_type_maps: dict[str, dict[str, str]] = {}
         staged_reference_sources = {
@@ -17328,7 +17438,10 @@ class StudioController(QObject):
                     raw_candidate = self._raw_candidates.get(source_id)
                     if raw_candidate is None:
                         raw_candidate = self._query_candidate(
-                            source, self._loaded_candidates, project=self._project
+                            source,
+                            self._loaded_candidates,
+                            project=self._project,
+                            model_inputs=self._loaded_candidates,
                         )
                 elif source.get("kind") == "query":
                     definition = source.get("query_definition", {})
@@ -17358,7 +17471,10 @@ class StudioController(QObject):
                         )
                     else:
                         raw_candidate = self._query_candidate(
-                            source, baseline_outputs, project=session_project
+                            source,
+                            baseline_outputs,
+                            project=session_project,
+                            model_inputs=baseline_models,
                         )
                 elif source_id in new_source_ids and result.get("is_new_source"):
                     if source.get("kind") in {"sql_server", "odata", "web"}:
@@ -17473,6 +17589,9 @@ class StudioController(QObject):
                     # input from the parents' session results. Accept that input only when it
                     # matches the preview; the saved-steps rebuild stays the baseline.
                     session_inputs = dict(baseline_outputs)
+                    # CALC2: the session preview has no calculated columns, so each parent's model version is
+                    # built from its preview, as the commit builds it from the parent's own steps.
+                    session_models = dict(baseline_models)
                     for dependency_id in source.get("query_definition", {}).get("source_ids", []):
                         dependency_result = query_results.get(str(dependency_id))
                         dependency_preview = (
@@ -17482,8 +17601,14 @@ class StudioController(QObject):
                         )
                         if isinstance(dependency_preview, ImportCandidate):
                             session_inputs[str(dependency_id)] = dependency_preview
+                            session_models[str(dependency_id)] = self._model_candidate_of_query(
+                                str(dependency_id), dependency_preview, project=session_project,
+                            )
                     session_raw = self._query_candidate(
-                        source, session_inputs, project=session_project
+                        source,
+                        session_inputs,
+                        project=session_project,
+                        model_inputs=session_models,
                     )
                     if _candidate_snapshot_matches(session_raw, previewed_source):
                         raw_candidate = session_raw
@@ -17600,12 +17725,19 @@ class StudioController(QObject):
                     # An untouched excluded query remains frozen at its last
                     # evaluated output, even when an upstream source changed.
                     baseline_output = self._loaded_candidates[source_id]
+                    baseline_model = baseline_output
                 elif frozen_query:
                     # A user-edited excluded query replays from its cached raw
                     # input, but still does not re-read its external source.
                     baseline_output = staged_output
+                    baseline_model = self._model_candidate_of_query(
+                        source_id, transformed, project=session_project, column_types=result_types,
+                    )
                 elif source_id in staged_reference_sources or source_id in new_source_ids:
                     baseline_output = staged_output
+                    baseline_model = self._model_candidate_of_query(
+                        source_id, transformed, project=session_project, column_types=result_types,
+                    )
                 else:
                     baseline_steps = existing_steps
                     baseline_transformed = apply_transformations(
@@ -17625,7 +17757,14 @@ class StudioController(QObject):
                         project=session_project,
                         column_types=baseline_types,
                     )
+                    baseline_model = self._model_candidate_of_query(
+                        source_id,
+                        baseline_transformed,
+                        project=session_project,
+                        column_types=baseline_types,
+                    )
                 baseline_outputs[source_id] = baseline_output
+                baseline_models[source_id] = baseline_model
             except (OSError, QueryError, TransformationError, TypeError, ValueError) as exc:
                 self._set_status(f"Could not validate the preview for {source.get('name', source_id)!r}: {exc}")
                 return False
@@ -18388,6 +18527,7 @@ class StudioController(QObject):
                     raw = self._query_candidate(
                         source, {**refreshed, **query_candidates},
                         project=self._project,
+                        model_inputs=refreshed,
                     )
                 elif kind in {"inline", "m_query"}:
                     raw = self._raw_candidate_for_source(source)
