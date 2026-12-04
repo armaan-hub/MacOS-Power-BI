@@ -834,619 +834,627 @@ def run_comparison(
     analytics_studio.store.dax_sql.plan_measure and compared with the engine value (tolerance 0).
     """
     overrides = overrides or {}
-    temp_dir = tempfile.mkdtemp()
-    t_path = Path(temp_dir)
-    csv_file = t_path / "t.csv"
-    pq_file = t_path / "t.parquet"
-    db_file = t_path / "store.db"
+    with tempfile.TemporaryDirectory(prefix="store_engine_diff_") as temp_dir:
+        store = None
+        cA = None
+        try:
+            t_path = Path(temp_dir)
+            csv_file = t_path / "t.csv"
+            pq_file = t_path / "t.parquet"
+            db_file = t_path / "store.db"
 
-    t0 = time.time()
-    gen_meta = generate_dataset(csv_file, pq_file, rows=rows, seed=seed)
-    headers = gen_meta["headers"]
+            t0 = time.time()
+            gen_meta = generate_dataset(csv_file, pq_file, rows=rows, seed=seed)
+            headers = gen_meta["headers"]
 
-    # 1. Setup DuckStore
-    store = DuckStore(str(db_file))
-    import_csv_to_store(store, "t_csv", csv_file, {})
-    if not skip_parquet:
-        import_parquet_to_store(store, "t_pq", pq_file, {})
+            # 1. Setup DuckStore
+            store = DuckStore(str(db_file))
+            import_csv_to_store(store, "t_csv", csv_file, {})
+            if not skip_parquet:
+                import_parquet_to_store(store, "t_pq", pq_file, {})
 
-    # F7: Inspect store metadata for max decimals and digits
-    col_meta = column_decimal_meta(store, "t_csv", ["d", "w", "big", "num_dups"])
-    decimal_scales: dict[str, int] = {col: m.scale for col, m in col_meta.items()}
-    max_digits_map: dict[str, int] = {col: m.digits for col, m in col_meta.items()}
+            # F7: Inspect store metadata for max decimals and digits
+            col_meta = column_decimal_meta(store, "t_csv", ["d", "w", "big", "num_dups"])
+            decimal_scales: dict[str, int] = {col: m.scale for col, m in col_meta.items()}
+            max_digits_map: dict[str, int] = {col: m.digits for col, m in col_meta.items()}
 
-    store_meta = {"decimal_scales": decimal_scales, "max_digits": max_digits_map}
-    plan_meta: dict[tuple[str, str], ColumnMeta] = {("t", col): m for col, m in col_meta.items()}
+            store_meta = {"decimal_scales": decimal_scales, "max_digits": max_digits_map}
+            plan_meta: dict[tuple[str, str], ColumnMeta] = {("t", col): m for col, m in col_meta.items()}
 
-    # 2. Evaluate on Engine
-    cA = StudioController()
-    cA._effective_app_data_dir = lambda: str(t_path / "app_data")
-    assert cA._commit_import(csv_file, parse_file(csv_file))
-    ctx = cA._measure_table_context()
-    aid = cA._active_model_table_id()
-    tname = cA._active_model_table_name()
-    cand_rows = cA._loaded_candidates[cA._active_source_id].rows
-    cand_headers = cA._headers
-    model_types = cA._project["model"]["tables"][0]["column_types"]
+            # 2. Evaluate on Engine
+            cA = StudioController()
+            cA._effective_app_data_dir = lambda: str(t_path / "app_data")
+            assert cA._commit_import(csv_file, parse_file(csv_file))
+            ctx = cA._measure_table_context()
+            aid = cA._active_model_table_id()
+            tname = cA._active_model_table_name()
+            cand_rows = cA._loaded_candidates[cA._active_source_id].rows
+            cand_headers = cA._headers
+            model_types = cA._project["model"]["tables"][0]["column_types"]
 
-    all_formulas = build_formula_catalog(headers)
-    if formula_filter:
-        filter_set = set(formula_filter)
-        formulas = [f for f in all_formulas if f["id"] in filter_set or f["shape"] in filter_set]
-    else:
-        formulas = [f for f in all_formulas if f["id"] != "forced_wrong_formula"]
-
-    if skip_group_by:
-        formulas = [f for f in formulas if not f.get("group_col")]
-
-    # Pre-fetch engine group keys in dictionary order
-    engine_group_keys: dict[str, list[str]] = {}
-    if not skip_group_by:
-        for g_col in ["cat", "t", "dt", "flag"]:
-            try:
-                tocsv_dax = f"TOCSV(VALUES({tname}[{g_col}]), 100000)"
-                m_gk = normalize_measure(f"M_GK_{g_col}", tocsv_dax, home_table_id=aid)
-                gk_res = evaluate_measures(
-                    [m_gk],
-                    cand_rows,
-                    cand_headers,
-                    tname,
-                    measure_names=[f"M_GK_{g_col}"],
-                    table_context=ctx,
-                    relationships=[],
-                    filter_table_ids=[],
-                    active_table_id=aid,
-                )[f"M_GK_{g_col}"]
-                lines = gk_res.split("\n")[1:] if gk_res else []
-                # Keep unique keys preserving order
-                seen_k = set()
-                dedup_keys = []
-                for k in lines:
-                    if k not in seen_k:
-                        seen_k.add(k)
-                        dedup_keys.append(k)
-                engine_group_keys[g_col] = dedup_keys
-            except Exception:
-                engine_group_keys[g_col] = []
-
-    results: list[dict[str, Any]] = []
-
-    for f_item in formulas:
-        f_id = f_item["id"]
-        dax_expr = f_item["dax"]
-        shape = f_item["shape"]
-        g_col = f_item.get("group_col")
-
-        # A: Engine evaluation
-        engine_err = None
-        engine_val = None
-        engine_text = ""
-        engine_kv_exact: list[tuple[str, Any]] | None = None
-
-        if g_col:
-            # F5 / Work item G: Group-by evaluation using engine key order
-            try:
-                g_target = f_item.get("col")
-                g_agg = f_item["agg"]
-                val_expr = f"COUNTROWS({tname})" if g_agg == "COUNTROWS" else f"{g_agg}({tname}[{g_target}])"
-                e_keys = engine_group_keys.get(g_col, [])
-                pairs: list[str] = []
-                engine_kv_exact = []
-                for k in e_keys:
-                    if k == "":
-                        filter_part = f"ISBLANK({tname}[{g_col}])" if g_col in ("dt", "flag") else f'{tname}[{g_col}] = ""'
-                    elif g_col == "flag":
-                        filter_part = f"{tname}[{g_col}] = {k}()"
-                    elif g_col == "dt":
-                        # format is m/d/yyyy
-                        parts = k.split("/")
-                        filter_part = f"{tname}[{g_col}] = DATE({parts[2]}, {int(parts[0])}, {int(parts[1])})"
-                    else:
-                        filter_part = f'{tname}[{g_col}] = "{k}"'
-
-                    calc_dax = f"CALCULATE({val_expr}, {filter_part})"
-                    m = normalize_measure("M", calc_dax, home_table_id=aid)
-                    k_val = evaluate_measures(
-                        [m],
-                        cand_rows,
-                        cand_headers,
-                        tname,
-                        measure_names=["M"],
-                        table_context=ctx,
-                        relationships=[],
-                        filter_table_ids=[],
-                        active_table_id=aid,
-                    )["M"]
-                    disp_str = format_report_value(k)
-                    val_str = format_report_value(k_val)
-                    pairs.append(f"{disp_str}:{val_str}")
-                    engine_kv_exact.append((disp_str, k_val))
-
-                engine_val = ";".join(pairs)
-                engine_text = engine_val
-            except Exception as exc:
-                engine_err = str(exc)
-                engine_text = f"ERR:{engine_err[:60]}"
-        else:
-            try:
-                expr = dax_expr.replace("t[", f"{tname}[").replace("(t)", f"({tname})").replace("(t,", f"({tname},")
-                m = normalize_measure("M", expr, home_table_id=aid)
-                res = evaluate_measures(
-                    [m],
-                    cand_rows,
-                    cand_headers,
-                    tname,
-                    measure_names=["M"],
-                    table_context=ctx,
-                    relationships=[],
-                    filter_table_ids=[],
-                    active_table_id=aid,
-                )["M"]
-                engine_val = res
-                if overrides.get("forced_wrong_value") and f_id == "forced_wrong_formula":
-                    engine_val = Decimal("10.123456")
-                if overrides.get("forced_equal_value") and f_id == "forced_wrong_formula":
-                    engine_val = Decimal("100000000000000.5")
-                engine_text = format_report_value(engine_val)
-            except Exception as exc:
-                engine_err = str(exc)
-                engine_text = f"ERR:{engine_err[:60]}"
-
-        # B: Naive SQL evaluation
-        naive_val = None
-        naive_text = ""
-        naive_err = None
-        if not skip_naive:
-            naive_sql_res = generate_sql(f_item, "t_csv", model_types, mode="naive")
-            if naive_sql_res is None or isinstance(naive_sql_res, Refusal):
-                naive_err = "NOT_SUPPORTED"
-                naive_text = "ERR:NOT_SUPPORTED"
+            all_formulas = build_formula_catalog(headers)
+            if formula_filter:
+                filter_set = set(formula_filter)
+                formulas = [f for f in all_formulas if f["id"] in filter_set or f["shape"] in filter_set]
             else:
-                try:
-                    row_res = store.execute(naive_sql_res)
-                    naive_val = row_res[0][0] if row_res else None
-                    naive_text = format_report_value(naive_val)
-                except Exception as exc:
-                    naive_err = str(exc)
-                    naive_text = f"ERR:{naive_err[:60]}"
+                formulas = [f for f in all_formulas if f["id"] != "forced_wrong_formula"]
 
-        # C: Mapped SQL evaluation (CSV store)
-        mapped_val = None
-        mapped_text = ""
-        mapped_err = None
-        mapped_refusal = None
-        mapped_kv: list[list[str]] | None = None
-        mapped_kv_exact: list[tuple[str, Any]] | None = None
-        mapped_status_reason: str | None = None
+            if skip_group_by:
+                formulas = [f for f in formulas if not f.get("group_col")]
 
-        if g_col:
-            # Group-by mapped execution
-            try:
-                g_target = f_item.get("col")
-                g_agg = f_item["agg"]
-                d_scale = store_meta["decimal_scales"].get(g_target, 4) if g_target else 4
-
-                if g_agg == "COUNTROWS":
-                    val_expr = "COUNT(*)"
-                elif g_agg == "SUM":
-                    if g_target == "w":
-                        if overrides.get("gb_sum_double"):
-                            val_expr = "SUM(TRY_CAST(NULLIF(w, '') AS DOUBLE))"
-                        else:
-                            val_expr = "SUM(TRY_CAST(NULLIF(w, '') AS HUGEINT))"
-                    else:
-                        if overrides.get("gb_sum_double"):
-                            val_expr = f"SUM(TRY_CAST(NULLIF({g_target}, '') AS DOUBLE))"
-                        else:
-                            val_expr = f"SUM(TRY_CAST(NULLIF({g_target}, '') AS DECIMAL(38, {d_scale})))"
-                elif g_agg == "AVERAGE":
-                    if overrides.get("gb_avg_float"):
-                        val_expr = f"AVG(TRY_CAST(NULLIF({g_target}, '') AS DOUBLE))"
-                    else:
-                        avg_scale = 3 if overrides.get("gb_avg_scale_3") else d_scale
-                        val_expr = f"SUM(TRY_CAST(NULLIF({g_target}, '') AS DECIMAL(38, {avg_scale}))), COUNT(TRY_CAST(NULLIF({g_target}, '') AS DECIMAL(38, {avg_scale})))"
-                elif g_agg == "DISTINCTCOUNT":
-                    if overrides.get("gb_distinct_no_blank_add"):
-                        val_expr = f"COUNT(DISTINCT NULLIF({g_target}, ''))"
-                    else:
-                        val_expr = f"COUNT(DISTINCT NULLIF({g_target}, '')) + MAX(CASE WHEN COALESCE({g_target}, '') = '' THEN 1 ELSE 0 END)"
-                elif g_agg == "MIN":
-                    val_expr = f"MIN(TRY_CAST(NULLIF({g_target}, '') AS DATE))"
-
-                if g_col == "cat":
-                    q = f"SELECT cat as k, {val_expr}, MIN(rowid) as first_rn FROM \"t_csv\" GROUP BY cat ORDER BY first_rn"
-                elif g_col == "t":
-                    fold_t = fold_sql("t")
-                    q = f"SELECT {first_spelling_expr_sql('t')} as k, {val_expr}, MIN(rowid) as first_rn FROM \"t_csv\" GROUP BY {fold_t} ORDER BY first_rn"
-                elif g_col == "dt":
-                    q = f"SELECT COALESCE(strftime(TRY_CAST(NULLIF(dt, '') AS DATE), '%-m/%-d/%Y'), '') as k, {val_expr} FROM \"t_csv\" GROUP BY TRY_CAST(NULLIF(dt, '') AS DATE) ORDER BY TRY_CAST(NULLIF(dt, '') AS DATE) NULLS FIRST"
-                elif g_col == "flag":
-                    q = f"SELECT (CASE WHEN UPPER(TRIM(COALESCE(flag, ''))) = 'TRUE' THEN 'TRUE' ELSE 'FALSE' END) as k, {val_expr} FROM \"t_csv\" GROUP BY 1 ORDER BY 1 ASC"
-
-                sql_rows = store.execute(q)
-                sql_keys = []
-                sql_dict = {}
-                for r_tuple in sql_rows:
-                    k_str = str(r_tuple[0] if r_tuple[0] is not None else "")
-                    sql_keys.append(k_str)
-                    if g_agg == "AVERAGE":
-                        if overrides.get("gb_avg_float"):
-                            sql_dict[k_str] = r_tuple[1]
-                        else:
-                            s_part, c_part = r_tuple[1], r_tuple[2]
-                            sql_dict[k_str] = StoreResultLayer.divide(s_part, c_part, overrides=overrides)
-                    else:
-                        sql_dict[k_str] = r_tuple[1]
-
-                e_keys = engine_group_keys.get(g_col, [])
-                if overrides.get("gb_extra_key"):
-                    sql_keys.append("EXTRA_KEY")
-                    sql_dict["EXTRA_KEY"] = 999
-                elif overrides.get("gb_missing_key") and sql_keys:
-                    dropped_k = sql_keys.pop(0)
-                    sql_dict.pop(dropped_k, None)
-                elif overrides.get("gb_reverse_order"):
-                    sql_keys = list(reversed(sql_keys))
-
-                if set(sql_keys) != set(e_keys):
-                    mapped_err = f"Group-by keys mismatch: sql has {len(sql_keys)} keys, engine has {len(e_keys)} keys"
-                    mapped_text = f"ERR:{mapped_err[:60]}"
-                elif sql_keys != e_keys:
-                    mapped_err = "Group-by key ordering mismatch between store and engine"
-                    mapped_text = f"ERR:{mapped_err[:60]}"
-                else:
-                    mapped_kv = [[format_report_value(k), format_report_value(sql_dict[k])] for k in sql_keys]
-                    mapped_kv_exact = [(format_report_value(k), sql_dict[k]) for k in sql_keys]
-                    mapped_val = ";".join(f"{kd}:{vd}" for kd, vd in mapped_kv)
-                    mapped_text = mapped_val
-            except Exception as exc:
-                mapped_err = str(exc)
-                mapped_text = f"ERR:{mapped_err[:60]}"
-        else:
-            mapped_sql_res = generate_sql(
-                f_item,
-                "t_csv",
-                model_types,
-                mode="mapped",
-                is_parquet=False,
-                store_meta=store_meta,
-                overrides=overrides,
-            )
-
-            if isinstance(mapped_sql_res, Refusal):
-                mapped_refusal = mapped_sql_res
-                mapped_text = str(mapped_sql_res)
-            elif mapped_sql_res is None:
-                mapped_refusal = Refusal("Unsupported shape")
-                mapped_text = str(mapped_refusal)
-            elif isinstance(mapped_sql_res, str) and mapped_sql_res.startswith("EXACT_AVERAGE:"):
-                # Work item A2: Exact AVERAGE via sum / count in Python Decimal context
-                _, cast_c, where_part = mapped_sql_res.split(":", 2)
-                try:
-                    q = f"SELECT SUM({cast_c}), COUNT({cast_c}) FROM \"t_csv\" {where_part}"
-                    s_res, c_res = store.execute(q)[0]
-                    mapped_val = StoreResultLayer.divide(s_res, c_res, overrides=overrides)
-                    mapped_text = format_report_value(mapped_val)
-                except Exception as exc:
-                    mapped_err = str(exc)
-                    mapped_text = f"ERR:{mapped_err[:60]}"
-            elif mapped_sql_res == "COMBO_SUM":
-                # Work item A3: Exact combo sums
-                try:
-                    s_w = store.execute('SELECT SUM(TRY_CAST(NULLIF(w, \'\') AS HUGEINT)) FROM "t_csv"')[0][0]
-                    d_sc = store_meta["decimal_scales"].get("d", 4)
-                    s_d = store.execute(f'SELECT SUM(TRY_CAST(NULLIF(d, \'\') AS DECIMAL(38, {d_sc}))) FROM "t_csv"')[0][0]
-                    # Compute in Python Decimal / float arithmetic layer matching engine
-                    f_sum = float(Decimal(str(s_w or 0))) + float(Decimal(str(s_d or 0)))
-                    mapped_val = Decimal(f_sum)
-                    mapped_text = format_report_value(mapped_val)
-                except Exception as exc:
-                    mapped_err = str(exc)
-                    mapped_text = f"ERR:{mapped_err[:60]}"
-            elif mapped_sql_res == "PLUS_SCALAR":
-                try:
-                    s_w = store.execute('SELECT SUM(TRY_CAST(NULLIF(w, \'\') AS HUGEINT)) FROM "t_csv"')[0][0]
-                    f_res = float(Decimal(str(s_w or 0))) + 0.1
-                    mapped_val = Decimal(f_res)
-                    mapped_text = format_report_value(mapped_val)
-                except Exception as exc:
-                    mapped_err = str(exc)
-                    mapped_text = f"ERR:{mapped_err[:60]}"
-            elif mapped_sql_res == "RATIO":
-                try:
-                    d_sc = store_meta["decimal_scales"].get("d", 4)
-                    s_d = store.execute(f'SELECT SUM(TRY_CAST(NULLIF(d, \'\') AS DECIMAL(38, {d_sc}))) FROM "t_csv"')[0][0]
-                    c_d = store.execute('SELECT COUNT(NULLIF(d, \'\')) FROM "t_csv"')[0][0]
-                    mapped_val = StoreResultLayer.divide_ratio(s_d, c_d, overrides=overrides)
-                    mapped_text = format_report_value(mapped_val)
-                except Exception as exc:
-                    mapped_err = str(exc)
-                    mapped_text = f"ERR:{mapped_err[:60]}"
-            elif mapped_sql_res == "COMBO_SUB":
-                try:
-                    s_w, c_w = store.execute('SELECT SUM(TRY_CAST(NULLIF(w, \'\') AS HUGEINT)), COUNT(TRY_CAST(NULLIF(w, \'\') AS HUGEINT)) FROM "t_csv"')[0]
-                    min_w = store.execute('SELECT MIN(TRY_CAST(NULLIF(w, \'\') AS HUGEINT)) FROM "t_csv"')[0][0]
-                    avg_w = StoreResultLayer.divide(s_w, c_w, overrides=overrides)
-                    diff_f = float(avg_w or 0) - float(Decimal(str(min_w or 0)))
-                    mapped_val = Decimal(diff_f)
-                    mapped_text = format_report_value(mapped_val)
-                except Exception as exc:
-                    mapped_err = str(exc)
-                    mapped_text = f"ERR:{mapped_err[:60]}"
-            else:
-                try:
-                    row_res = store.execute(mapped_sql_res)
-                    mapped_val = row_res[0][0] if row_res else None
-                    if overrides.get("forced_wrong_value") and f_id == "forced_wrong_formula":
-                        mapped_val = Decimal("10.123457")
-                    if overrides.get("forced_equal_value") and f_id == "forced_wrong_formula":
-                        mapped_val = Decimal("100000000000000.5")
-                    mapped_text = format_report_value(mapped_val)
-                except Exception as exc:
-                    mapped_err = str(exc)
-                    mapped_text = f"ERR:{mapped_err[:60]}"
-
-        # D: Parquet store evaluation
-        pq_val = None
-        pq_text = ""
-        pq_err = None
-        pq_refusal = None
-        pq_kv: list[list[str]] | None = None
-        pq_kv_exact: list[tuple[str, Any]] | None = None
-
-        if not skip_parquet:
-            if g_col:
-                # Group-by on Parquet
-                try:
-                    g_target = f_item.get("col")
-                    g_agg = f_item["agg"]
-                    d_scale = store_meta["decimal_scales"].get(g_target, 4) if g_target else 4
-
-                    if g_agg == "COUNTROWS":
-                        val_expr = "COUNT(*)"
-                    elif g_agg == "SUM":
-                        if g_target == "w":
-                            val_expr = "SUM(w)"
-                        else:
-                            val_expr = f"SUM(CAST(CAST(d AS VARCHAR) AS DECIMAL(38, {d_scale})))"
-                    elif g_agg == "AVERAGE":
-                        avg_scale = 3 if overrides.get("pq_gb_avg_scale_3") else d_scale
-                        val_expr = f"SUM(CAST(CAST({g_target} AS VARCHAR) AS DECIMAL(38, {avg_scale}))), COUNT(CAST(CAST({g_target} AS VARCHAR) AS DECIMAL(38, {avg_scale})))"
-                    elif g_agg == "DISTINCTCOUNT":
-                        val_expr = f"COUNT(DISTINCT {g_target}) + MAX(CASE WHEN {g_target} IS NULL THEN 1 ELSE 0 END)"
-                    elif g_agg == "MIN":
-                        val_expr = "MIN(dt)"
-
-                    if g_col == "cat":
-                        q = f"SELECT cat as k, {val_expr} FROM \"t_pq\" GROUP BY cat"
-                    elif g_col == "t":
-                        fold_t = fold_sql("t")
-                        q = f"SELECT {first_spelling_expr_sql('t')} as k, {val_expr} FROM \"t_pq\" GROUP BY {fold_t}"
-                    elif g_col == "dt":
-                        q = f"SELECT strftime(TRY_CAST(dt AS DATE), '%-m/%-d/%Y') as k, {val_expr} FROM \"t_pq\" GROUP BY TRY_CAST(dt AS DATE)"
-                    elif g_col == "flag":
-                        q = f"SELECT (CASE WHEN COALESCE(flag, FALSE) THEN 'TRUE' ELSE 'FALSE' END) as k, {val_expr} FROM \"t_pq\" GROUP BY 1"
-
-                    sql_rows = store.execute(q)
-                    sql_dict = {}
-                    for r_tuple in sql_rows:
-                        k_str = str(r_tuple[0] if r_tuple[0] is not None else "")
-                        if g_agg == "AVERAGE":
-                            s_part, c_part = r_tuple[1], r_tuple[2]
-                            sql_dict[k_str] = StoreResultLayer.divide(s_part, c_part, overrides=overrides)
-                        else:
-                            sql_dict[k_str] = r_tuple[1]
-
-                    e_keys = engine_group_keys.get(g_col, [])
-                    pq_kv = [[format_report_value(k), format_report_value(sql_dict.get(k))] for k in e_keys]
-                    pq_kv_exact = [(format_report_value(k), sql_dict.get(k)) for k in e_keys]
-                    pq_val = ";".join(f"{kd}:{vd}" for kd, vd in pq_kv)
-                    pq_text = pq_val
-                except Exception as exc:
-                    pq_err = str(exc)
-                    pq_text = f"ERR:{pq_err[:60]}"
-            else:
-                pq_sql_res = generate_sql(
-                    f_item,
-                    "t_pq",
-                    model_types,
-                    mode="mapped",
-                    is_parquet=True,
-                    store_meta=store_meta,
-                    overrides=overrides,
-                )
-
-                if isinstance(pq_sql_res, Refusal):
-                    pq_refusal = pq_sql_res
-                    pq_text = str(pq_sql_res)
-                elif pq_sql_res is None:
-                    pq_refusal = Refusal("Unsupported shape")
-                    pq_text = str(pq_refusal)
-                elif isinstance(pq_sql_res, str) and pq_sql_res.startswith("EXACT_AVERAGE:"):
-                    _, cast_c, where_part = pq_sql_res.split(":", 2)
+            # Pre-fetch engine group keys in dictionary order
+            engine_group_keys: dict[str, list[str]] = {}
+            if not skip_group_by:
+                for g_col in ["cat", "t", "dt", "flag"]:
                     try:
-                        q = f"SELECT SUM({cast_c}), COUNT({cast_c}) FROM \"t_pq\" {where_part}"
-                        s_res, c_res = store.execute(q)[0]
-                        pq_val = StoreResultLayer.divide(s_res, c_res, overrides=overrides)
-                        pq_text = format_report_value(pq_val)
-                    except Exception as exc:
-                        pq_err = str(exc)
-                        pq_text = f"ERR:{pq_err[:60]}"
-                elif pq_sql_res == "COMBO_SUM":
+                        tocsv_dax = f"TOCSV(VALUES({tname}[{g_col}]), 100000)"
+                        m_gk = normalize_measure(f"M_GK_{g_col}", tocsv_dax, home_table_id=aid)
+                        gk_res = evaluate_measures(
+                            [m_gk],
+                            cand_rows,
+                            cand_headers,
+                            tname,
+                            measure_names=[f"M_GK_{g_col}"],
+                            table_context=ctx,
+                            relationships=[],
+                            filter_table_ids=[],
+                            active_table_id=aid,
+                        )[f"M_GK_{g_col}"]
+                        lines = gk_res.split("\n")[1:] if gk_res else []
+                        # Keep unique keys preserving order
+                        seen_k = set()
+                        dedup_keys = []
+                        for k in lines:
+                            if k not in seen_k:
+                                seen_k.add(k)
+                                dedup_keys.append(k)
+                        engine_group_keys[g_col] = dedup_keys
+                    except Exception:
+                        engine_group_keys[g_col] = []
+
+            results: list[dict[str, Any]] = []
+
+            for f_item in formulas:
+                f_id = f_item["id"]
+                dax_expr = f_item["dax"]
+                shape = f_item["shape"]
+                g_col = f_item.get("group_col")
+
+                # A: Engine evaluation
+                engine_err = None
+                engine_val = None
+                engine_text = ""
+                engine_kv_exact: list[tuple[str, Any]] | None = None
+
+                if g_col:
+                    # F5 / Work item G: Group-by evaluation using engine key order
                     try:
-                        s_w = store.execute('SELECT SUM(w) FROM "t_pq"')[0][0]
-                        d_sc = store_meta["decimal_scales"].get("d", 4)
-                        s_d = store.execute(f'SELECT SUM(CAST(CAST(d AS VARCHAR) AS DECIMAL(38, {d_sc}))) FROM "t_pq"')[0][0]
-                        f_sum = float(Decimal(str(s_w or 0))) + float(Decimal(str(s_d or 0)))
-                        pq_val = Decimal(f_sum)
-                        pq_text = format_report_value(pq_val)
+                        g_target = f_item.get("col")
+                        g_agg = f_item["agg"]
+                        val_expr = f"COUNTROWS({tname})" if g_agg == "COUNTROWS" else f"{g_agg}({tname}[{g_target}])"
+                        e_keys = engine_group_keys.get(g_col, [])
+                        pairs: list[str] = []
+                        engine_kv_exact = []
+                        for k in e_keys:
+                            if k == "":
+                                filter_part = f"ISBLANK({tname}[{g_col}])" if g_col in ("dt", "flag") else f'{tname}[{g_col}] = ""'
+                            elif g_col == "flag":
+                                filter_part = f"{tname}[{g_col}] = {k}()"
+                            elif g_col == "dt":
+                                # format is m/d/yyyy
+                                parts = k.split("/")
+                                filter_part = f"{tname}[{g_col}] = DATE({parts[2]}, {int(parts[0])}, {int(parts[1])})"
+                            else:
+                                filter_part = f'{tname}[{g_col}] = "{k}"'
+
+                            calc_dax = f"CALCULATE({val_expr}, {filter_part})"
+                            m = normalize_measure("M", calc_dax, home_table_id=aid)
+                            k_val = evaluate_measures(
+                                [m],
+                                cand_rows,
+                                cand_headers,
+                                tname,
+                                measure_names=["M"],
+                                table_context=ctx,
+                                relationships=[],
+                                filter_table_ids=[],
+                                active_table_id=aid,
+                            )["M"]
+                            disp_str = format_report_value(k)
+                            val_str = format_report_value(k_val)
+                            pairs.append(f"{disp_str}:{val_str}")
+                            engine_kv_exact.append((disp_str, k_val))
+
+                        engine_val = ";".join(pairs)
+                        engine_text = engine_val
                     except Exception as exc:
-                        pq_err = str(exc)
-                        pq_text = f"ERR:{pq_err[:60]}"
-                elif pq_sql_res == "PLUS_SCALAR":
-                    try:
-                        s_w = store.execute('SELECT SUM(w) FROM "t_pq"')[0][0]
-                        f_res = float(Decimal(str(s_w or 0))) + 0.1
-                        pq_val = Decimal(f_res)
-                        pq_text = format_report_value(pq_val)
-                    except Exception as exc:
-                        pq_err = str(exc)
-                        pq_text = f"ERR:{pq_err[:60]}"
-                elif pq_sql_res == "RATIO":
-                    try:
-                        d_sc = store_meta["decimal_scales"].get("d", 4)
-                        s_d = store.execute(f'SELECT SUM(CAST(CAST(d AS VARCHAR) AS DECIMAL(38, {d_sc}))) FROM "t_pq"')[0][0]
-                        c_d = store.execute('SELECT COUNT(d) FROM "t_pq"')[0][0]
-                        pq_val = StoreResultLayer.divide_ratio(s_d, c_d, overrides=overrides)
-                        pq_text = format_report_value(pq_val)
-                    except Exception as exc:
-                        pq_err = str(exc)
-                        pq_text = f"ERR:{pq_err[:60]}"
-                elif pq_sql_res == "COMBO_SUB":
-                    try:
-                        s_w, c_w = store.execute('SELECT SUM(w), COUNT(w) FROM "t_pq"')[0]
-                        min_w = store.execute('SELECT MIN(w) FROM "t_pq"')[0][0]
-                        avg_w = StoreResultLayer.divide(s_w, c_w, overrides=overrides)
-                        diff_f = float(avg_w or 0) - float(Decimal(str(min_w or 0)))
-                        pq_val = Decimal(diff_f)
-                        pq_text = format_report_value(pq_val)
-                    except Exception as exc:
-                        pq_err = str(exc)
-                        pq_text = f"ERR:{pq_err[:60]}"
+                        engine_err = str(exc)
+                        engine_text = f"ERR:{engine_err[:60]}"
                 else:
                     try:
-                        row_res = store.execute(pq_sql_res)
-                        pq_val = row_res[0][0] if row_res else None
-                        pq_text = format_report_value(pq_val)
+                        expr = dax_expr.replace("t[", f"{tname}[").replace("(t)", f"({tname})").replace("(t,", f"({tname},")
+                        m = normalize_measure("M", expr, home_table_id=aid)
+                        res = evaluate_measures(
+                            [m],
+                            cand_rows,
+                            cand_headers,
+                            tname,
+                            measure_names=["M"],
+                            table_context=ctx,
+                            relationships=[],
+                            filter_table_ids=[],
+                            active_table_id=aid,
+                        )["M"]
+                        engine_val = res
+                        if overrides.get("forced_wrong_value") and f_id == "forced_wrong_formula":
+                            engine_val = Decimal("10.123456")
+                        if overrides.get("forced_equal_value") and f_id == "forced_wrong_formula":
+                            engine_val = Decimal("100000000000000.5")
+                        engine_text = format_report_value(engine_val)
                     except Exception as exc:
-                        pq_err = str(exc)
-                        pq_text = f"ERR:{pq_err[:60]}"
+                        engine_err = str(exc)
+                        engine_text = f"ERR:{engine_err[:60]}"
 
-        # Status classification (Rules F2 & F3)
-        if not skip_naive:
-            if engine_err and naive_err:
-                naive_status = "both-error"
-            elif engine_err:
-                naive_status = "engine-error"
-            elif naive_err:
-                naive_status = "sql-error"
-            elif engine_text == naive_text:
-                naive_status = "same"
-            else:
-                naive_status = "differs"
-        else:
-            naive_status = "skipped"
+                # B: Naive SQL evaluation
+                naive_val = None
+                naive_text = ""
+                naive_err = None
+                if not skip_naive:
+                    naive_sql_res = generate_sql(f_item, "t_csv", model_types, mode="naive")
+                    if naive_sql_res is None or isinstance(naive_sql_res, Refusal):
+                        naive_err = "NOT_SUPPORTED"
+                        naive_text = "ERR:NOT_SUPPORTED"
+                    else:
+                        try:
+                            row_res = store.execute(naive_sql_res)
+                            naive_val = row_res[0][0] if row_res else None
+                            naive_text = format_report_value(naive_val)
+                        except Exception as exc:
+                            naive_err = str(exc)
+                            naive_text = f"ERR:{naive_err[:60]}"
 
-        if engine_err:
-            if mapped_refusal is not None:
-                if refusal_matches_engine_error(mapped_refusal, engine_err):
-                    mapped_status = "same"
+                # C: Mapped SQL evaluation (CSV store)
+                mapped_val = None
+                mapped_text = ""
+                mapped_err = None
+                mapped_refusal = None
+                mapped_kv: list[list[str]] | None = None
+                mapped_kv_exact: list[tuple[str, Any]] | None = None
+                mapped_status_reason: str | None = None
+
+                if g_col:
+                    # Group-by mapped execution
+                    try:
+                        g_target = f_item.get("col")
+                        g_agg = f_item["agg"]
+                        d_scale = store_meta["decimal_scales"].get(g_target, 4) if g_target else 4
+
+                        if g_agg == "COUNTROWS":
+                            val_expr = "COUNT(*)"
+                        elif g_agg == "SUM":
+                            if g_target == "w":
+                                if overrides.get("gb_sum_double"):
+                                    val_expr = "SUM(TRY_CAST(NULLIF(w, '') AS DOUBLE))"
+                                else:
+                                    val_expr = "SUM(TRY_CAST(NULLIF(w, '') AS HUGEINT))"
+                            else:
+                                if overrides.get("gb_sum_double"):
+                                    val_expr = f"SUM(TRY_CAST(NULLIF({g_target}, '') AS DOUBLE))"
+                                else:
+                                    val_expr = f"SUM(TRY_CAST(NULLIF({g_target}, '') AS DECIMAL(38, {d_scale})))"
+                        elif g_agg == "AVERAGE":
+                            if overrides.get("gb_avg_float"):
+                                val_expr = f"AVG(TRY_CAST(NULLIF({g_target}, '') AS DOUBLE))"
+                            else:
+                                avg_scale = 3 if overrides.get("gb_avg_scale_3") else d_scale
+                                val_expr = f"SUM(TRY_CAST(NULLIF({g_target}, '') AS DECIMAL(38, {avg_scale}))), COUNT(TRY_CAST(NULLIF({g_target}, '') AS DECIMAL(38, {avg_scale})))"
+                        elif g_agg == "DISTINCTCOUNT":
+                            if overrides.get("gb_distinct_no_blank_add"):
+                                val_expr = f"COUNT(DISTINCT NULLIF({g_target}, ''))"
+                            else:
+                                val_expr = f"COUNT(DISTINCT NULLIF({g_target}, '')) + MAX(CASE WHEN COALESCE({g_target}, '') = '' THEN 1 ELSE 0 END)"
+                        elif g_agg == "MIN":
+                            val_expr = f"MIN(TRY_CAST(NULLIF({g_target}, '') AS DATE))"
+
+                        if g_col == "cat":
+                            q = f"SELECT cat as k, {val_expr}, MIN(rowid) as first_rn FROM \"t_csv\" GROUP BY cat ORDER BY first_rn"
+                        elif g_col == "t":
+                            fold_t = fold_sql("t")
+                            q = f"SELECT {first_spelling_expr_sql('t')} as k, {val_expr}, MIN(rowid) as first_rn FROM \"t_csv\" GROUP BY {fold_t} ORDER BY first_rn"
+                        elif g_col == "dt":
+                            q = f"SELECT COALESCE(strftime(TRY_CAST(NULLIF(dt, '') AS DATE), '%-m/%-d/%Y'), '') as k, {val_expr} FROM \"t_csv\" GROUP BY TRY_CAST(NULLIF(dt, '') AS DATE) ORDER BY TRY_CAST(NULLIF(dt, '') AS DATE) NULLS FIRST"
+                        elif g_col == "flag":
+                            q = f"SELECT (CASE WHEN UPPER(TRIM(COALESCE(flag, ''))) = 'TRUE' THEN 'TRUE' ELSE 'FALSE' END) as k, {val_expr} FROM \"t_csv\" GROUP BY 1 ORDER BY 1 ASC"
+
+                        sql_rows = store.execute(q)
+                        sql_keys = []
+                        sql_dict = {}
+                        for r_tuple in sql_rows:
+                            k_str = str(r_tuple[0] if r_tuple[0] is not None else "")
+                            sql_keys.append(k_str)
+                            if g_agg == "AVERAGE":
+                                if overrides.get("gb_avg_float"):
+                                    sql_dict[k_str] = r_tuple[1]
+                                else:
+                                    s_part, c_part = r_tuple[1], r_tuple[2]
+                                    sql_dict[k_str] = StoreResultLayer.divide(s_part, c_part, overrides=overrides)
+                            else:
+                                sql_dict[k_str] = r_tuple[1]
+
+                        e_keys = engine_group_keys.get(g_col, [])
+                        if overrides.get("gb_extra_key"):
+                            sql_keys.append("EXTRA_KEY")
+                            sql_dict["EXTRA_KEY"] = 999
+                        elif overrides.get("gb_missing_key") and sql_keys:
+                            dropped_k = sql_keys.pop(0)
+                            sql_dict.pop(dropped_k, None)
+                        elif overrides.get("gb_reverse_order"):
+                            sql_keys = list(reversed(sql_keys))
+
+                        if set(sql_keys) != set(e_keys):
+                            mapped_err = f"Group-by keys mismatch: sql has {len(sql_keys)} keys, engine has {len(e_keys)} keys"
+                            mapped_text = f"ERR:{mapped_err[:60]}"
+                        elif sql_keys != e_keys:
+                            mapped_err = "Group-by key ordering mismatch between store and engine"
+                            mapped_text = f"ERR:{mapped_err[:60]}"
+                        else:
+                            mapped_kv = [[format_report_value(k), format_report_value(sql_dict[k])] for k in sql_keys]
+                            mapped_kv_exact = [(format_report_value(k), sql_dict[k]) for k in sql_keys]
+                            mapped_val = ";".join(f"{kd}:{vd}" for kd, vd in mapped_kv)
+                            mapped_text = mapped_val
+                    except Exception as exc:
+                        mapped_err = str(exc)
+                        mapped_text = f"ERR:{mapped_err[:60]}"
                 else:
-                    mapped_status = "refusal-reason-mismatch"
-            elif mapped_err is not None:
-                mapped_status = "sql-error"
-            else:
-                mapped_status = "differs"
-        else:
-            if mapped_err is not None:
-                mapped_status = "sql-error"
-            elif mapped_refusal is not None:
-                mapped_status = "refused"
-            elif engine_text != mapped_text:
-                mapped_status = "differs"
-            elif not exact_values_agree(engine_val, mapped_val) or not group_values_agree(engine_kv_exact, mapped_kv_exact):
-                mapped_status = "differs"
-                mapped_status_reason = "exact-value"
-            else:
-                mapped_status = "same"
+                    mapped_sql_res = generate_sql(
+                        f_item,
+                        "t_csv",
+                        model_types,
+                        mode="mapped",
+                        is_parquet=False,
+                        store_meta=store_meta,
+                        overrides=overrides,
+                    )
 
-        if skip_parquet:
-            pq_vs_csv_diff = False
-        elif pq_err is None and mapped_err is None:
-            if pq_text != mapped_text:
-                pq_vs_csv_diff = True
-            elif not exact_values_agree(pq_val, mapped_val) or not group_values_agree(pq_kv_exact, mapped_kv_exact):
-                pq_vs_csv_diff = True
-            else:
-                pq_vs_csv_diff = False
-        else:
-            pq_vs_csv_diff = pq_err != mapped_err
+                    if isinstance(mapped_sql_res, Refusal):
+                        mapped_refusal = mapped_sql_res
+                        mapped_text = str(mapped_sql_res)
+                    elif mapped_sql_res is None:
+                        mapped_refusal = Refusal("Unsupported shape")
+                        mapped_text = str(mapped_refusal)
+                    elif isinstance(mapped_sql_res, str) and mapped_sql_res.startswith("EXACT_AVERAGE:"):
+                        # Work item A2: Exact AVERAGE via sum / count in Python Decimal context
+                        _, cast_c, where_part = mapped_sql_res.split(":", 2)
+                        try:
+                            q = f"SELECT SUM({cast_c}), COUNT({cast_c}) FROM \"t_csv\" {where_part}"
+                            s_res, c_res = store.execute(q)[0]
+                            mapped_val = StoreResultLayer.divide(s_res, c_res, overrides=overrides)
+                            mapped_text = format_report_value(mapped_val)
+                        except Exception as exc:
+                            mapped_err = str(exc)
+                            mapped_text = f"ERR:{mapped_err[:60]}"
+                    elif mapped_sql_res == "COMBO_SUM":
+                        # Work item A3: Exact combo sums
+                        try:
+                            s_w = store.execute('SELECT SUM(TRY_CAST(NULLIF(w, \'\') AS HUGEINT)) FROM "t_csv"')[0][0]
+                            d_sc = store_meta["decimal_scales"].get("d", 4)
+                            s_d = store.execute(f'SELECT SUM(TRY_CAST(NULLIF(d, \'\') AS DECIMAL(38, {d_sc}))) FROM "t_csv"')[0][0]
+                            # Compute in Python Decimal / float arithmetic layer matching engine
+                            f_sum = float(Decimal(str(s_w or 0))) + float(Decimal(str(s_d or 0)))
+                            mapped_val = Decimal(f_sum)
+                            mapped_text = format_report_value(mapped_val)
+                        except Exception as exc:
+                            mapped_err = str(exc)
+                            mapped_text = f"ERR:{mapped_err[:60]}"
+                    elif mapped_sql_res == "PLUS_SCALAR":
+                        try:
+                            s_w = store.execute('SELECT SUM(TRY_CAST(NULLIF(w, \'\') AS HUGEINT)) FROM "t_csv"')[0][0]
+                            f_res = float(Decimal(str(s_w or 0))) + 0.1
+                            mapped_val = Decimal(f_res)
+                            mapped_text = format_report_value(mapped_val)
+                        except Exception as exc:
+                            mapped_err = str(exc)
+                            mapped_text = f"ERR:{mapped_err[:60]}"
+                    elif mapped_sql_res == "RATIO":
+                        try:
+                            d_sc = store_meta["decimal_scales"].get("d", 4)
+                            s_d = store.execute(f'SELECT SUM(TRY_CAST(NULLIF(d, \'\') AS DECIMAL(38, {d_sc}))) FROM "t_csv"')[0][0]
+                            c_d = store.execute('SELECT COUNT(NULLIF(d, \'\')) FROM "t_csv"')[0][0]
+                            mapped_val = StoreResultLayer.divide_ratio(s_d, c_d, overrides=overrides)
+                            mapped_text = format_report_value(mapped_val)
+                        except Exception as exc:
+                            mapped_err = str(exc)
+                            mapped_text = f"ERR:{mapped_err[:60]}"
+                    elif mapped_sql_res == "COMBO_SUB":
+                        try:
+                            s_w, c_w = store.execute('SELECT SUM(TRY_CAST(NULLIF(w, \'\') AS HUGEINT)), COUNT(TRY_CAST(NULLIF(w, \'\') AS HUGEINT)) FROM "t_csv"')[0]
+                            min_w = store.execute('SELECT MIN(TRY_CAST(NULLIF(w, \'\') AS HUGEINT)) FROM "t_csv"')[0][0]
+                            avg_w = StoreResultLayer.divide(s_w, c_w, overrides=overrides)
+                            diff_f = float(avg_w or 0) - float(Decimal(str(min_w or 0)))
+                            mapped_val = Decimal(diff_f)
+                            mapped_text = format_report_value(mapped_val)
+                        except Exception as exc:
+                            mapped_err = str(exc)
+                            mapped_text = f"ERR:{mapped_err[:60]}"
+                    else:
+                        try:
+                            row_res = store.execute(mapped_sql_res)
+                            mapped_val = row_res[0][0] if row_res else None
+                            if overrides.get("forced_wrong_value") and f_id == "forced_wrong_formula":
+                                mapped_val = Decimal("10.123457")
+                            if overrides.get("forced_equal_value") and f_id == "forced_wrong_formula":
+                                mapped_val = Decimal("100000000000000.5")
+                            mapped_text = format_report_value(mapped_val)
+                        except Exception as exc:
+                            mapped_err = str(exc)
+                            mapped_text = f"ERR:{mapped_err[:60]}"
 
-        plan_fields: dict[str, Any] = {}
-        if use_plan:
-            plan_fields = evaluate_plan_row(
-                f_item, engine_val, engine_err, store, {"t": model_types}, plan_meta, overrides, engine_kv_exact
-            )
+                # D: Parquet store evaluation
+                pq_val = None
+                pq_text = ""
+                pq_err = None
+                pq_refusal = None
+                pq_kv: list[list[str]] | None = None
+                pq_kv_exact: list[tuple[str, Any]] | None = None
 
-        results.append({
-            "id": f_id,
-            "category": f_item["category"],
-            "shape": shape,
-            "dax": dax_expr,
-            "engine_val": str(engine_val),
-            "engine_text": engine_text,
-            "engine_err": engine_err,
-            "naive_val": str(naive_val),
-            "naive_text": naive_text,
-            "naive_err": naive_err,
-            "naive_status": naive_status,
-            "mapped_val": str(mapped_val),
-            "mapped_text": mapped_text,
-            "mapped_err": mapped_err,
-            "mapped_refusal": str(mapped_refusal) if mapped_refusal else None,
-            "mapped_refusal_obj": mapped_refusal,
-            "mapped_kv": mapped_kv,
-            "pq_kv": pq_kv,
-            "engine_kv_exact": engine_kv_exact,
-            "mapped_kv_exact": mapped_kv_exact,
-            "pq_kv_exact": pq_kv_exact,
-            "mapped_status": mapped_status,
-            "mapped_status_reason": mapped_status_reason,
-            "pq_val": str(pq_val),
-            "pq_text": pq_text,
-            "pq_err": pq_err,
-            "pq_refusal": str(pq_refusal) if pq_refusal else None,
-            "pq_vs_csv_diff": pq_vs_csv_diff,
-            **plan_fields,
-        })
+                if not skip_parquet:
+                    if g_col:
+                        # Group-by on Parquet
+                        try:
+                            g_target = f_item.get("col")
+                            g_agg = f_item["agg"]
+                            d_scale = store_meta["decimal_scales"].get(g_target, 4) if g_target else 4
 
-    perf_metrics: dict[str, Any] = {}
-    if perf_rows > 0:
-        perf_metrics = run_perf_benchmark(t_path, perf_rows, use_plan=use_plan)
+                            if g_agg == "COUNTROWS":
+                                val_expr = "COUNT(*)"
+                            elif g_agg == "SUM":
+                                if g_target == "w":
+                                    val_expr = "SUM(w)"
+                                else:
+                                    val_expr = f"SUM(CAST(CAST(d AS VARCHAR) AS DECIMAL(38, {d_scale})))"
+                            elif g_agg == "AVERAGE":
+                                avg_scale = 3 if overrides.get("pq_gb_avg_scale_3") else d_scale
+                                val_expr = f"SUM(CAST(CAST({g_target} AS VARCHAR) AS DECIMAL(38, {avg_scale}))), COUNT(CAST(CAST({g_target} AS VARCHAR) AS DECIMAL(38, {avg_scale})))"
+                            elif g_agg == "DISTINCTCOUNT":
+                                val_expr = f"COUNT(DISTINCT {g_target}) + MAX(CASE WHEN {g_target} IS NULL THEN 1 ELSE 0 END)"
+                            elif g_agg == "MIN":
+                                val_expr = "MIN(dt)"
 
-    # Classify mapped differences and Parquet differences by data (never by formula-id name)
-    item_by_id = {f["id"]: f for f in formulas}
-    pq_ctx: dict[str, Any] = {
-        "store": store,
-        "store_meta": store_meta,
-        "overrides": overrides,
-        "group_keys": engine_group_keys,
-        "cols": pq.read_table(pq_file).to_pydict() if not skip_parquet else {},
-    }
-    for r in results:
-        f_item = item_by_id[r["id"]]
-        if r["mapped_status"] == "differs" and eval_distinct_numeric_predicate(r, f_item, store, store_meta, overrides):
-            r["mapped_diff_class"] = "distinct_numeric_text_variants"
-        else:
-            r["mapped_diff_class"] = None
+                            if g_col == "cat":
+                                q = f"SELECT cat as k, {val_expr} FROM \"t_pq\" GROUP BY cat"
+                            elif g_col == "t":
+                                fold_t = fold_sql("t")
+                                q = f"SELECT {first_spelling_expr_sql('t')} as k, {val_expr} FROM \"t_pq\" GROUP BY {fold_t}"
+                            elif g_col == "dt":
+                                q = f"SELECT strftime(TRY_CAST(dt AS DATE), '%-m/%-d/%Y') as k, {val_expr} FROM \"t_pq\" GROUP BY TRY_CAST(dt AS DATE)"
+                            elif g_col == "flag":
+                                q = f"SELECT (CASE WHEN COALESCE(flag, FALSE) THEN 'TRUE' ELSE 'FALSE' END) as k, {val_expr} FROM \"t_pq\" GROUP BY 1"
 
-        if r["pq_vs_csv_diff"]:
-            r["pq_diff_class"] = classify_parquet_diff(r, f_item, pq_ctx)
-        else:
-            r["pq_diff_class"] = None
+                            sql_rows = store.execute(q)
+                            sql_dict = {}
+                            for r_tuple in sql_rows:
+                                k_str = str(r_tuple[0] if r_tuple[0] is not None else "")
+                                if g_agg == "AVERAGE":
+                                    s_part, c_part = r_tuple[1], r_tuple[2]
+                                    sql_dict[k_str] = StoreResultLayer.divide(s_part, c_part, overrides=overrides)
+                                else:
+                                    sql_dict[k_str] = r_tuple[1]
 
-    store.close()
-    wall_sec = time.time() - t0
+                            e_keys = engine_group_keys.get(g_col, [])
+                            pq_kv = [[format_report_value(k), format_report_value(sql_dict.get(k))] for k in e_keys]
+                            pq_kv_exact = [(format_report_value(k), sql_dict.get(k)) for k in e_keys]
+                            pq_val = ";".join(f"{kd}:{vd}" for kd, vd in pq_kv)
+                            pq_text = pq_val
+                        except Exception as exc:
+                            pq_err = str(exc)
+                            pq_text = f"ERR:{pq_err[:60]}"
+                    else:
+                        pq_sql_res = generate_sql(
+                            f_item,
+                            "t_pq",
+                            model_types,
+                            mode="mapped",
+                            is_parquet=True,
+                            store_meta=store_meta,
+                            overrides=overrides,
+                        )
 
-    return {
-        "rows": rows,
-        "seed": seed,
-        "wall_sec": wall_sec,
-        "total_formulas": len(results),
-        "decimal_scales": decimal_scales,
-        "results": results,
-        "perf": perf_metrics,
-    }
+                        if isinstance(pq_sql_res, Refusal):
+                            pq_refusal = pq_sql_res
+                            pq_text = str(pq_sql_res)
+                        elif pq_sql_res is None:
+                            pq_refusal = Refusal("Unsupported shape")
+                            pq_text = str(pq_refusal)
+                        elif isinstance(pq_sql_res, str) and pq_sql_res.startswith("EXACT_AVERAGE:"):
+                            _, cast_c, where_part = pq_sql_res.split(":", 2)
+                            try:
+                                q = f"SELECT SUM({cast_c}), COUNT({cast_c}) FROM \"t_pq\" {where_part}"
+                                s_res, c_res = store.execute(q)[0]
+                                pq_val = StoreResultLayer.divide(s_res, c_res, overrides=overrides)
+                                pq_text = format_report_value(pq_val)
+                            except Exception as exc:
+                                pq_err = str(exc)
+                                pq_text = f"ERR:{pq_err[:60]}"
+                        elif pq_sql_res == "COMBO_SUM":
+                            try:
+                                s_w = store.execute('SELECT SUM(w) FROM "t_pq"')[0][0]
+                                d_sc = store_meta["decimal_scales"].get("d", 4)
+                                s_d = store.execute(f'SELECT SUM(CAST(CAST(d AS VARCHAR) AS DECIMAL(38, {d_sc}))) FROM "t_pq"')[0][0]
+                                f_sum = float(Decimal(str(s_w or 0))) + float(Decimal(str(s_d or 0)))
+                                pq_val = Decimal(f_sum)
+                                pq_text = format_report_value(pq_val)
+                            except Exception as exc:
+                                pq_err = str(exc)
+                                pq_text = f"ERR:{pq_err[:60]}"
+                        elif pq_sql_res == "PLUS_SCALAR":
+                            try:
+                                s_w = store.execute('SELECT SUM(w) FROM "t_pq"')[0][0]
+                                f_res = float(Decimal(str(s_w or 0))) + 0.1
+                                pq_val = Decimal(f_res)
+                                pq_text = format_report_value(pq_val)
+                            except Exception as exc:
+                                pq_err = str(exc)
+                                pq_text = f"ERR:{pq_err[:60]}"
+                        elif pq_sql_res == "RATIO":
+                            try:
+                                d_sc = store_meta["decimal_scales"].get("d", 4)
+                                s_d = store.execute(f'SELECT SUM(CAST(CAST(d AS VARCHAR) AS DECIMAL(38, {d_sc}))) FROM "t_pq"')[0][0]
+                                c_d = store.execute('SELECT COUNT(d) FROM "t_pq"')[0][0]
+                                pq_val = StoreResultLayer.divide_ratio(s_d, c_d, overrides=overrides)
+                                pq_text = format_report_value(pq_val)
+                            except Exception as exc:
+                                pq_err = str(exc)
+                                pq_text = f"ERR:{pq_err[:60]}"
+                        elif pq_sql_res == "COMBO_SUB":
+                            try:
+                                s_w, c_w = store.execute('SELECT SUM(w), COUNT(w) FROM "t_pq"')[0]
+                                min_w = store.execute('SELECT MIN(w) FROM "t_pq"')[0][0]
+                                avg_w = StoreResultLayer.divide(s_w, c_w, overrides=overrides)
+                                diff_f = float(avg_w or 0) - float(Decimal(str(min_w or 0)))
+                                pq_val = Decimal(diff_f)
+                                pq_text = format_report_value(pq_val)
+                            except Exception as exc:
+                                pq_err = str(exc)
+                                pq_text = f"ERR:{pq_err[:60]}"
+                        else:
+                            try:
+                                row_res = store.execute(pq_sql_res)
+                                pq_val = row_res[0][0] if row_res else None
+                                pq_text = format_report_value(pq_val)
+                            except Exception as exc:
+                                pq_err = str(exc)
+                                pq_text = f"ERR:{pq_err[:60]}"
+
+                # Status classification (Rules F2 & F3)
+                if not skip_naive:
+                    if engine_err and naive_err:
+                        naive_status = "both-error"
+                    elif engine_err:
+                        naive_status = "engine-error"
+                    elif naive_err:
+                        naive_status = "sql-error"
+                    elif engine_text == naive_text:
+                        naive_status = "same"
+                    else:
+                        naive_status = "differs"
+                else:
+                    naive_status = "skipped"
+
+                if engine_err:
+                    if mapped_refusal is not None:
+                        if refusal_matches_engine_error(mapped_refusal, engine_err):
+                            mapped_status = "same"
+                        else:
+                            mapped_status = "refusal-reason-mismatch"
+                    elif mapped_err is not None:
+                        mapped_status = "sql-error"
+                    else:
+                        mapped_status = "differs"
+                else:
+                    if mapped_err is not None:
+                        mapped_status = "sql-error"
+                    elif mapped_refusal is not None:
+                        mapped_status = "refused"
+                    elif engine_text != mapped_text:
+                        mapped_status = "differs"
+                    elif not exact_values_agree(engine_val, mapped_val) or not group_values_agree(engine_kv_exact, mapped_kv_exact):
+                        mapped_status = "differs"
+                        mapped_status_reason = "exact-value"
+                    else:
+                        mapped_status = "same"
+
+                if skip_parquet:
+                    pq_vs_csv_diff = False
+                elif pq_err is None and mapped_err is None:
+                    if pq_text != mapped_text:
+                        pq_vs_csv_diff = True
+                    elif not exact_values_agree(pq_val, mapped_val) or not group_values_agree(pq_kv_exact, mapped_kv_exact):
+                        pq_vs_csv_diff = True
+                    else:
+                        pq_vs_csv_diff = False
+                else:
+                    pq_vs_csv_diff = pq_err != mapped_err
+
+                plan_fields: dict[str, Any] = {}
+                if use_plan:
+                    plan_fields = evaluate_plan_row(
+                        f_item, engine_val, engine_err, store, {"t": model_types}, plan_meta, overrides, engine_kv_exact
+                    )
+
+                results.append({
+                    "id": f_id,
+                    "category": f_item["category"],
+                    "shape": shape,
+                    "dax": dax_expr,
+                    "engine_val": str(engine_val),
+                    "engine_text": engine_text,
+                    "engine_err": engine_err,
+                    "naive_val": str(naive_val),
+                    "naive_text": naive_text,
+                    "naive_err": naive_err,
+                    "naive_status": naive_status,
+                    "mapped_val": str(mapped_val),
+                    "mapped_text": mapped_text,
+                    "mapped_err": mapped_err,
+                    "mapped_refusal": str(mapped_refusal) if mapped_refusal else None,
+                    "mapped_refusal_obj": mapped_refusal,
+                    "mapped_kv": mapped_kv,
+                    "pq_kv": pq_kv,
+                    "engine_kv_exact": engine_kv_exact,
+                    "mapped_kv_exact": mapped_kv_exact,
+                    "pq_kv_exact": pq_kv_exact,
+                    "mapped_status": mapped_status,
+                    "mapped_status_reason": mapped_status_reason,
+                    "pq_val": str(pq_val),
+                    "pq_text": pq_text,
+                    "pq_err": pq_err,
+                    "pq_refusal": str(pq_refusal) if pq_refusal else None,
+                    "pq_vs_csv_diff": pq_vs_csv_diff,
+                    **plan_fields,
+                })
+
+            perf_metrics: dict[str, Any] = {}
+            if perf_rows > 0:
+                perf_metrics = run_perf_benchmark(t_path, perf_rows, use_plan=use_plan)
+
+            # Classify mapped differences and Parquet differences by data (never by formula-id name)
+            item_by_id = {f["id"]: f for f in formulas}
+            pq_ctx: dict[str, Any] = {
+                "store": store,
+                "store_meta": store_meta,
+                "overrides": overrides,
+                "group_keys": engine_group_keys,
+                "cols": pq.read_table(pq_file).to_pydict() if not skip_parquet else {},
+            }
+            for r in results:
+                f_item = item_by_id[r["id"]]
+                if r["mapped_status"] == "differs" and eval_distinct_numeric_predicate(r, f_item, store, store_meta, overrides):
+                    r["mapped_diff_class"] = "distinct_numeric_text_variants"
+                else:
+                    r["mapped_diff_class"] = None
+
+                if r["pq_vs_csv_diff"]:
+                    r["pq_diff_class"] = classify_parquet_diff(r, f_item, pq_ctx)
+                else:
+                    r["pq_diff_class"] = None
+
+            store.close()
+            wall_sec = time.time() - t0
+
+            return {
+                "rows": rows,
+                "seed": seed,
+                "wall_sec": wall_sec,
+                "total_formulas": len(results),
+                "decimal_scales": decimal_scales,
+                "results": results,
+                "perf": perf_metrics,
+            }
+        finally:
+            if store is not None:
+                store.close()
+            if cA is not None:
+                cA.shutdown_store()
 
 
 # ==============================================================================
@@ -2019,164 +2027,172 @@ def run_sweep(
     `arithmetic=True` adds the arithmetic families (shapes `arith_*`), compared with exact identity.
     """
     overrides = overrides or {}
-    temp_dir = tempfile.mkdtemp()
-    t_path = Path(temp_dir)
-    csv_file = t_path / "t.csv"
-    t0 = time.time()
-    generate_sweep_dataset(csv_file, rows=rows, seed=seed)
-    store = DuckStore(str(t_path / "store.db"))
-    import_csv_to_store(store, "t_csv", csv_file, {})
-    col_meta = column_decimal_meta(store, "t_csv", SWEEP_HEADERS)
-    plan_meta: dict[tuple[str, str], ColumnMeta] = {("t", col): m for col, m in col_meta.items()}
-    controller = StudioController()
-    controller._effective_app_data_dir = lambda: str(t_path / "app_data")
-    assert controller._commit_import(csv_file, parse_file(csv_file))
-    ctx_model = controller._measure_table_context()
-    aid = controller._active_model_table_id()
-    tname = controller._active_model_table_name()
-    cand_rows = controller._loaded_candidates[controller._active_source_id].rows
-    cand_headers = controller._headers
-    model_types = controller._project["model"]["tables"][0]["column_types"]
-    tables = {"t": model_types}
-
-    def engine(dax: str, extra: dict[str, str] | None = None) -> Any:
-        measure = normalize_measure("M", dax, home_table_id=aid)
-        named = [normalize_measure(name, body, home_table_id=aid) for name, body in (extra or {}).items()]
-        return evaluate_measures(
-            [*named, measure], cand_rows, cand_headers, tname, measure_names=["M"], table_context=ctx_model,
-            relationships=[], filter_table_ids=[], active_table_id=aid,
-        )["M"]
-
-    def engine_groups(
-        dax: str, g_col: str, g_type: str, ctx: tuple[str, ...], own: tuple[str, ...] = (),
-        extra: dict[str, str] | None = None,
-    ) -> list[tuple[str, Any]]:
-        keys_dax = f"VALUES(t[{g_col}])"
-        if ctx:
-            keys_dax = f"CALCULATETABLE({keys_dax}, " + ", ".join(ctx) + ")"
-        keys_text = engine(f"TOCSV({keys_dax}, 100000)") or ""
-        head_text, line_sep, rest_text = keys_text.partition("\n")
-        row_count: Any = None
-        if head_text and line_sep and rest_text == "":  # empty table or blank-only key list: COUNTROWS decides
-            counted = engine(with_filter_context("COUNTROWS(t)", ctx))
-            row_count = 0 if counted is None else counted
-        keys = _parse_engine_keys(keys_text, row_count)
-        pairs: list[tuple[str, Any]] = []
-        for key in keys:
-            key_filter = _engine_key_filter(g_col, g_type, key)
-            if own:
-                # the engine shows a blank value for a group with no row under the own filter; the app drops it
-                if not engine(with_filter_context("COUNTROWS(t)", (*own, key_filter, *ctx))):
-                    continue
-            flat = with_filter_context(dax, (key_filter, *ctx))
-            pairs.append((key, engine(flat, extra)))
-        return pairs
-
-    max_digits = {col: m.digits for (_, col), m in plan_meta.items()}
-    results: list[dict[str, Any]] = []
-    for item in build_sweep_catalog(SWEEP_HEADERS, arithmetic=arithmetic):
-        if row_filter is not None and not row_filter(item):
-            continue
-        ctx = tuple(item["filter_context"])
-        group = item["group_by"]
-        extra_measures = item.get("measures") or None
-        record: dict[str, Any] = {
-            "id": item["id"], "shape": item["shape"], "dax": item["dax"], "filter_context": list(ctx),
-            "group_by": group[1] if group else None, "status": "crash", "engine_text": "", "plan_text": "",
-            "reason": None, "error": None,
-        }
-        results.append(record)
+    with tempfile.TemporaryDirectory(prefix="store_engine_diff_") as temp_dir:
+        store = None
+        controller = None
         try:
-            engine_err: str | None = None
-            engine_val: Any = None
-            try:
-                if group:
-                    g_type = SWEEP_COLUMN_TYPES.get(group[1], "")
-                    engine_val = engine_groups(
-                        item["dax"], group[1], g_type, ctx, tuple(item.get("own_predicates", ())), extra_measures
+            t_path = Path(temp_dir)
+            csv_file = t_path / "t.csv"
+            t0 = time.time()
+            generate_sweep_dataset(csv_file, rows=rows, seed=seed)
+            store = DuckStore(str(t_path / "store.db"))
+            import_csv_to_store(store, "t_csv", csv_file, {})
+            col_meta = column_decimal_meta(store, "t_csv", SWEEP_HEADERS)
+            plan_meta: dict[tuple[str, str], ColumnMeta] = {("t", col): m for col, m in col_meta.items()}
+            controller = StudioController()
+            controller._effective_app_data_dir = lambda: str(t_path / "app_data")
+            assert controller._commit_import(csv_file, parse_file(csv_file))
+            ctx_model = controller._measure_table_context()
+            aid = controller._active_model_table_id()
+            tname = controller._active_model_table_name()
+            cand_rows = controller._loaded_candidates[controller._active_source_id].rows
+            cand_headers = controller._headers
+            model_types = controller._project["model"]["tables"][0]["column_types"]
+            tables = {"t": model_types}
+
+            def engine(dax: str, extra: dict[str, str] | None = None) -> Any:
+                measure = normalize_measure("M", dax, home_table_id=aid)
+                named = [normalize_measure(name, body, home_table_id=aid) for name, body in (extra or {}).items()]
+                return evaluate_measures(
+                    [*named, measure], cand_rows, cand_headers, tname, measure_names=["M"], table_context=ctx_model,
+                    relationships=[], filter_table_ids=[], active_table_id=aid,
+                )["M"]
+
+            def engine_groups(
+                dax: str, g_col: str, g_type: str, ctx: tuple[str, ...], own: tuple[str, ...] = (),
+                extra: dict[str, str] | None = None,
+            ) -> list[tuple[str, Any]]:
+                keys_dax = f"VALUES(t[{g_col}])"
+                if ctx:
+                    keys_dax = f"CALCULATETABLE({keys_dax}, " + ", ".join(ctx) + ")"
+                keys_text = engine(f"TOCSV({keys_dax}, 100000)") or ""
+                head_text, line_sep, rest_text = keys_text.partition("\n")
+                row_count: Any = None
+                if head_text and line_sep and rest_text == "":  # empty table or blank-only key list: COUNTROWS decides
+                    counted = engine(with_filter_context("COUNTROWS(t)", ctx))
+                    row_count = 0 if counted is None else counted
+                keys = _parse_engine_keys(keys_text, row_count)
+                pairs: list[tuple[str, Any]] = []
+                for key in keys:
+                    key_filter = _engine_key_filter(g_col, g_type, key)
+                    if own:
+                        # the engine shows a blank value for a group with no row under the own filter; the app drops it
+                        if not engine(with_filter_context("COUNTROWS(t)", (*own, key_filter, *ctx))):
+                            continue
+                    flat = with_filter_context(dax, (key_filter, *ctx))
+                    pairs.append((key, engine(flat, extra)))
+                return pairs
+
+            max_digits = {col: m.digits for (_, col), m in plan_meta.items()}
+            results: list[dict[str, Any]] = []
+            for item in build_sweep_catalog(SWEEP_HEADERS, arithmetic=arithmetic):
+                if row_filter is not None and not row_filter(item):
+                    continue
+                ctx = tuple(item["filter_context"])
+                group = item["group_by"]
+                extra_measures = item.get("measures") or None
+                record: dict[str, Any] = {
+                    "id": item["id"], "shape": item["shape"], "dax": item["dax"], "filter_context": list(ctx),
+                    "group_by": group[1] if group else None, "status": "crash", "engine_text": "", "plan_text": "",
+                    "reason": None, "error": None,
+                }
+                results.append(record)
+                try:
+                    engine_err: str | None = None
+                    engine_val: Any = None
+                    try:
+                        if group:
+                            g_type = SWEEP_COLUMN_TYPES.get(group[1], "")
+                            engine_val = engine_groups(
+                                item["dax"], group[1], g_type, ctx, tuple(item.get("own_predicates", ())), extra_measures
+                            )
+                        else:
+                            engine_val = engine(with_filter_context(item["dax"], ctx), extra_measures)
+                    except Exception as exc:
+                        engine_err = str(exc)
+                    record["engine_text"] = f"ERR:{engine_err[:60]}" if engine_err else _sweep_text(engine_val)
+                    decision = classify_measure(
+                        item["dax"], home_table="t", tables=tables, max_digits=max_digits or None, measures=extra_measures
                     )
-                else:
-                    engine_val = engine(with_filter_context(item["dax"], ctx), extra_measures)
-            except Exception as exc:
-                engine_err = str(exc)
-            record["engine_text"] = f"ERR:{engine_err[:60]}" if engine_err else _sweep_text(engine_val)
-            decision = classify_measure(
-                item["dax"], home_table="t", tables=tables, max_digits=max_digits or None, measures=extra_measures
-            )
-            whitelist_ok = decision.allowed
-            if whitelist_ok and ctx:
-                whitelist_ok = classify_filter_context(
-                    ctx, home_table=decision.table or "t", tables=tables, max_digits=max_digits or None
-                ).allowed
-            kwargs: dict[str, Any] = dict(
-                home_table="t", tables=tables, store_tables={"t": "t_csv"}, column_meta=plan_meta,
-                overrides=overrides, filter_context=ctx, measures=extra_measures,
-            )
-            plan = (
-                plan_group_by(item["dax"], group_by=group, **kwargs) if group else plan_measure(item["dax"], **kwargs)
-            )
-            if isinstance(plan, Refusal):
-                record["reason"] = str(plan)
-                record["status"] = "refused-planner" if whitelist_ok else "refused-whitelist"
-                continue
-            if not whitelist_ok:
-                record["status"] = "differs"
-                record["error"] = "whitelist refused but the planner returned SQL"
-                continue
-            try:
-                plan_val = plan.execute(store)
-            except StoreError as exc:
-                record["status"] = "sql-error"
-                record["error"] = str(exc)[:200]
-                continue
-            if isinstance(plan_val, Refusal):
-                record["reason"] = str(plan_val)
-                record["status"] = "refused-guard"
-                continue
-            if overrides.get("forced_wrong_sweep_row") == item["id"]:
-                if isinstance(plan_val, list):
-                    plan_val = [(k, Decimal("1") if v is None else v + Decimal("0.000001")) for k, v in plan_val]
-                else:
-                    plan_val = Decimal("1") if plan_val is None else plan_val + Decimal("0.000001")
-            record["plan_text"] = _sweep_text(plan_val)
-            if engine_err:
-                record["status"] = "differs"
-                record["error"] = f"engine raised an error but the plan returned a value: {engine_err[:120]}"
-            elif isinstance(plan_val, list):
-                want = engine_val
-                if [k for k, _ in plan_val] != [k for k, _ in want]:
-                    record["status"] = "differs"
-                    record["error"] = "group keys or key order differ: engine %r vs plan %r" % (
-                        [k for k, _ in want][:12], [k for k, _ in plan_val][:12]
+                    whitelist_ok = decision.allowed
+                    if whitelist_ok and ctx:
+                        whitelist_ok = classify_filter_context(
+                            ctx, home_table=decision.table or "t", tables=tables, max_digits=max_digits or None
+                        ).allowed
+                    kwargs: dict[str, Any] = dict(
+                        home_table="t", tables=tables, store_tables={"t": "t_csv"}, column_meta=plan_meta,
+                        overrides=overrides, filter_context=ctx, measures=extra_measures,
                     )
-                elif all(_sweep_same(pv, ev) for (_, pv), (_, ev) in zip(plan_val, want)):
-                    record["status"] = "same"
-                else:
-                    record["status"] = "differs"
-                    bad = next((k, pv, ev) for (k, pv), (_, ev) in zip(plan_val, want) if not _sweep_same(pv, ev))
-                    record["error"] = f"key {bad[0]!r}: engine {format_report_value(bad[2])} vs plan {format_report_value(bad[1])}"
-            elif _sweep_same(plan_val, engine_val):
-                record["status"] = "same"
-            else:
-                record["status"] = "differs"
-                record["error"] = (
-                    f"engine {format_report_value(engine_val)} ({type(engine_val).__name__}) "
-                    f"vs plan {format_report_value(plan_val)} ({type(plan_val).__name__})"
-                )
-        except Exception as exc:  # a planner crash is a failure, never a skip
-            record["status"] = "crash"
-            record["error"] = f"{type(exc).__name__}: {exc}"
-    store.close()
-    counts = {status: sum(1 for r in results if r["status"] == status) for status in SWEEP_STATUSES}
-    families: dict[str, dict[str, int]] = {}
-    for r in results:
-        if r["shape"].startswith("arith_"):
-            bucket = families.setdefault(r["shape"], {status: 0 for status in SWEEP_STATUSES})
-            bucket[r["status"]] += 1
-    return {
-        "rows": rows, "seed": seed, "wall_sec": time.time() - t0, "results": [], "sweep_results": results,
-        "sweep_counts": counts, "sweep_only": True, "arith_families": families,
-    }
+                    plan = (
+                        plan_group_by(item["dax"], group_by=group, **kwargs) if group else plan_measure(item["dax"], **kwargs)
+                    )
+                    if isinstance(plan, Refusal):
+                        record["reason"] = str(plan)
+                        record["status"] = "refused-planner" if whitelist_ok else "refused-whitelist"
+                        continue
+                    if not whitelist_ok:
+                        record["status"] = "differs"
+                        record["error"] = "whitelist refused but the planner returned SQL"
+                        continue
+                    try:
+                        plan_val = plan.execute(store)
+                    except StoreError as exc:
+                        record["status"] = "sql-error"
+                        record["error"] = str(exc)[:200]
+                        continue
+                    if isinstance(plan_val, Refusal):
+                        record["reason"] = str(plan_val)
+                        record["status"] = "refused-guard"
+                        continue
+                    if overrides.get("forced_wrong_sweep_row") == item["id"]:
+                        if isinstance(plan_val, list):
+                            plan_val = [(k, Decimal("1") if v is None else v + Decimal("0.000001")) for k, v in plan_val]
+                        else:
+                            plan_val = Decimal("1") if plan_val is None else plan_val + Decimal("0.000001")
+                    record["plan_text"] = _sweep_text(plan_val)
+                    if engine_err:
+                        record["status"] = "differs"
+                        record["error"] = f"engine raised an error but the plan returned a value: {engine_err[:120]}"
+                    elif isinstance(plan_val, list):
+                        want = engine_val
+                        if [k for k, _ in plan_val] != [k for k, _ in want]:
+                            record["status"] = "differs"
+                            record["error"] = "group keys or key order differ: engine %r vs plan %r" % (
+                                [k for k, _ in want][:12], [k for k, _ in plan_val][:12]
+                            )
+                        elif all(_sweep_same(pv, ev) for (_, pv), (_, ev) in zip(plan_val, want)):
+                            record["status"] = "same"
+                        else:
+                            record["status"] = "differs"
+                            bad = next((k, pv, ev) for (k, pv), (_, ev) in zip(plan_val, want) if not _sweep_same(pv, ev))
+                            record["error"] = f"key {bad[0]!r}: engine {format_report_value(bad[2])} vs plan {format_report_value(bad[1])}"
+                    elif _sweep_same(plan_val, engine_val):
+                        record["status"] = "same"
+                    else:
+                        record["status"] = "differs"
+                        record["error"] = (
+                            f"engine {format_report_value(engine_val)} ({type(engine_val).__name__}) "
+                            f"vs plan {format_report_value(plan_val)} ({type(plan_val).__name__})"
+                        )
+                except Exception as exc:  # a planner crash is a failure, never a skip
+                    record["status"] = "crash"
+                    record["error"] = f"{type(exc).__name__}: {exc}"
+            store.close()
+            counts = {status: sum(1 for r in results if r["status"] == status) for status in SWEEP_STATUSES}
+            families: dict[str, dict[str, int]] = {}
+            for r in results:
+                if r["shape"].startswith("arith_"):
+                    bucket = families.setdefault(r["shape"], {status: 0 for status in SWEEP_STATUSES})
+                    bucket[r["status"]] += 1
+            return {
+                "rows": rows, "seed": seed, "wall_sec": time.time() - t0, "results": [], "sweep_results": results,
+                "sweep_counts": counts, "sweep_only": True, "arith_families": families,
+            }
+        finally:
+            if store is not None:
+                store.close()
+            if controller is not None:
+                controller.shutdown_store()
 
 
 PERF_PLAN_EXPRESSIONS = [

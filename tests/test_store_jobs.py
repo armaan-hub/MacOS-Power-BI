@@ -620,7 +620,7 @@ def test_j1b_chained_job_from_finished_slot_with_binder_not_cancelled(qapp, proj
     assert not project_store.cancel_event.is_set()
 
 
-def test_j2_release_if_not_started_when_pool_cleared(qapp, project_store):
+def test_j2_release_if_not_started_when_pool_cleared(qapp, project_store, tmp_path):
     """J2: release_if_not_started releases store when job was queued in pool and dropped by pool.clear()."""
     pool = QThreadPool()
     pool.setMaxThreadCount(1)
@@ -630,9 +630,8 @@ def test_j2_release_if_not_started_when_pool_cleared(qapp, project_store):
     blocker.start(pool)
 
     # project_store is busy with blocker. Create a second project store to queue a job
-    import tempfile, os
-    tmp = tempfile.mkdtemp()
-    ps2 = ProjectStore.open(os.path.join(tmp, "b.npa.data"))
+    import os
+    ps2 = ProjectStore.open(os.path.join(str(tmp_path), "b.npa.data"))
     try:
         jq = StoreJob(ps2, lambda s, e, p: 1)
         jq.start(pool)

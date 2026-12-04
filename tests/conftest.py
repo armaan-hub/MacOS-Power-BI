@@ -47,6 +47,26 @@ def _close_modal_windows_left_open():
         modal.hide()
 
 
+@pytest.fixture(autouse=True)
+def _app_data_in_test_tmp(tmp_path, monkeypatch):
+    """Keep a bare StudioController's stores (store-tmp/<uuid>) inside this test's tmp_path.
+
+    Without this, a controller with no app_data_dir writes to the user's Application Support folder during tests.
+    A controller given an app_data_dir keeps it; the real application still uses the Qt application-data folder.
+    """
+    from analytics_studio.controller import StudioController
+
+    scratch = str(tmp_path / "app_data")
+    original = StudioController._effective_app_data_dir
+
+    def effective_app_data_dir(self) -> str:
+        if self._app_data_dir is not None:
+            return original(self)
+        return scratch
+
+    monkeypatch.setattr(StudioController, "_effective_app_data_dir", effective_app_data_dir)
+
+
 def pytest_sessionfinish(session, exitstatus) -> None:
     _status["code"] = int(exitstatus)
 

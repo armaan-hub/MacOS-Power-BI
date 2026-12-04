@@ -28,6 +28,7 @@ import json
 import os
 import random
 import re
+import shutil
 import subprocess
 import tempfile
 import sys
@@ -375,11 +376,29 @@ def write_ledger(results: list[dict], baseline: dict, failures: list[str], notes
     LEDGER.write_text("\n".join(lines) + "\n")
 
 
+def _new_run_folder() -> Path:
+    """One folder per gate run for every child's TMPDIR (short name, system temp folder); removed by _remove_run_folder."""
+    return Path(tempfile.mkdtemp(prefix="pbi_gate_"))
+
+
+def _remove_run_folder(folder: Path, children: list) -> None:
+    """Stop the children this run started (if still running), then remove the run folder. Only this run's own folder."""
+    for child in children:
+        if child is not None and child.poll() is None:
+            child.kill()
+            child.wait()
+    shutil.rmtree(folder, ignore_errors=True)
+
+
+def _basetemp_arg(env: dict, name: str) -> list[str]:
+    """--basetemp inside the run folder when the gate gave one (TMPDIR in env); nothing otherwise."""
+    return [f"--basetemp={Path(env['TMPDIR']) / name}"] if env.get("TMPDIR") else []
+
+
 def _start_pytest(env: dict) -> subprocess.Popen:
     """Run the whole suite without stopping at the first failure, spread over CPU cores when pytest-xdist is installed."""
     import importlib.util
-    import os
-    command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rfE"]
+    command = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rfE", *_basetemp_arg(env, "pytest")]
     if importlib.util.find_spec("xdist"):
         workers = int(os.environ.get("PARITY_WORKERS", max(1, min(16, (os.cpu_count() or 2) - 2))))
         command += ["-n", str(workers), "--dist", "worksteal"]
@@ -441,7 +460,8 @@ def _finish_pytest(suite: subprocess.Popen, env: dict) -> list[str]:
     failed = _failed_test_ids(output)
     if not failed:
         return ["pytest suite failed (no test ids found in its output)"]
-    rerun = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rfE", *failed], cwd=ROOT, env=env,
+    rerun = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rfE",
+                            *_basetemp_arg(env, "pytest_rerun"), *failed], cwd=ROOT, env=env,
                            capture_output=True, text=True)
     still = _failed_test_ids(rerun.stdout) if rerun.returncode else []
     flaky = [t for t in failed if t not in still]
@@ -483,15 +503,24 @@ def main() -> int:
 
     # --tests: start the pytest suite and the real-app run in the background now, so they run while the answers replay
     env = {"QT_QPA_PLATFORM": "offscreen", "PYTHONPATH": ".", **{k: v for k, v in __import__("os").environ.items()}}
+    if not args.tests:
+        return _gate(args, baseline, partial, env, None, None)
+    run_folder = _new_run_folder()
+    env["TMPDIR"] = str(run_folder)  # every child (pytest, app smoke) writes its temp files here, and only here
     suite = smoke = None
-    if args.tests:
+    try:
         suite = _start_pytest(env)
         if TABLES["VAT"]["path"].exists():
             log = tempfile.TemporaryFile(mode="w+")
             smoke = subprocess.Popen([sys.executable, "tools/app_smoke.py", str(ROOT / "tools/parity/_smoke")], cwd=ROOT, env=env,
                                      stdout=log, stderr=subprocess.DEVNULL, text=True)
             smoke.log = log
+        return _gate(args, baseline, partial, env, suite, smoke)
+    finally:
+        _remove_run_folder(run_folder, [suite, smoke])
 
+
+def _gate(args, baseline: dict, partial: bool, env: dict, suite, smoke) -> int:
     dax_rows = replay_dax(args.sample, args.seed, args.only)
     table_rows, digests, notes = replay_tables()
     if exit_answers() is None:
@@ -529,7 +558,7 @@ def main() -> int:
     elif args.accept:
         print("not locking: the gate has failures")
 
-    if args.tests:
+    if suite is not None:
         failures += _finish_pytest(suite, env)
         if smoke is not None:
             out = _output(smoke)

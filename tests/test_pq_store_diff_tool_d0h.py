@@ -116,8 +116,18 @@ def test_group_by_first_non_number_is_the_first_in_group_order_not_table_order()
     assert engine in _by_id(data, "bad")["refusal"]
 
 
+_csv_scratch: dict[str, Path] = {}
+_csv_counter = itertools.count()
+
+
+@pytest.fixture(autouse=True)
+def _csv_scratch_in_tmp_path(tmp_path: Path) -> None:
+    """Write the CSV files of each test into that test's own tmp_path (pytest keeps or removes it)."""
+    _csv_scratch["dir"] = tmp_path
+
+
 def _write_csv(table: dict[str, Any]) -> Path:
-    path = Path(tempfile.mkdtemp()) / "t.csv"
+    path = _csv_scratch["dir"] / f"t_{next(_csv_counter)}.csv"
     with open(path, "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(table["headers"])
