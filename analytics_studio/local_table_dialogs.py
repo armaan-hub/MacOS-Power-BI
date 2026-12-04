@@ -4453,6 +4453,41 @@ BINDING_LOCK_TEXT = (
 )
 
 
+PREVIEW_STALE_NOTE_WORDING = (
+    "This preview has not been updated for changes to '{parent}'. "
+    "It may differ from what Close & Apply stores."
+)
+
+
+def _preview_snapshot(state: dict[str, Any]) -> tuple[Any, ...]:
+    """A query's preview as it was at dialog open: the candidate object, its rows, headers and column types."""
+    candidate = state.get("preview_candidate")
+    if not isinstance(candidate, ImportCandidate):
+        return (candidate, None, None, None, None)
+    return (
+        candidate,
+        list(candidate.headers),
+        list(candidate.rows),
+        dict(state.get("column_types", {})),
+        dict(candidate.column_types) if candidate.column_types is not None else None,
+    )
+
+
+def _preview_differs(state: dict[str, Any], snapshot: tuple[Any, ...]) -> bool:
+    """True when the current preview content (headers, rows, column types) differs from the session-open one."""
+    candidate = state.get("preview_candidate")
+    if not isinstance(candidate, ImportCandidate):
+        return candidate is not snapshot[0]
+    if candidate is not snapshot[0] and (
+        list(candidate.headers) != snapshot[1] or list(candidate.rows) != snapshot[2]
+    ):
+        return True
+    if dict(state.get("column_types", {})) != snapshot[3]:
+        return True
+    current_types = dict(candidate.column_types) if candidate.column_types is not None else None
+    return current_types != snapshot[4]
+
+
 class TransformDataDialog(QDialog):
     """Build and preview an ordered, replayable local transformation sequence."""
 
@@ -4902,6 +4937,10 @@ class TransformDataDialog(QDialog):
                 ),
             }
             self._query_order.append(query_id)
+        self._session_open_previews: dict[str, tuple[Any, ...]] = {
+            query_id: _preview_snapshot(state)
+            for query_id, state in self._query_states.items()
+        }
         self._active_query_id = (
             active_query_id if active_query_id in self._query_states
             else self._query_order[0]
@@ -5787,6 +5826,12 @@ class TransformDataDialog(QDialog):
         self.count_label.setObjectName("powerQueryCountLabel")
         self.count_label.setStyleSheet("color: #526477;")
         layout.addWidget(self.count_label)
+        self.preview_stale_note = QLabel()
+        self.preview_stale_note.setObjectName("powerQueryPreviewStaleNote")
+        self.preview_stale_note.setWordWrap(True)
+        self.preview_stale_note.setStyleSheet("color: #8a5a00;")
+        self.preview_stale_note.setVisible(False)
+        layout.addWidget(self.preview_stale_note)
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok,
             parent=self,
@@ -7264,6 +7309,53 @@ class TransformDataDialog(QDialog):
     def _refresh_inclusion_changed(self, _checked: bool) -> None:
         self._save_active_query_state()
         self._update_refresh_preview_button()
+        self._update_preview_stale_note()
+
+    def _changed_parent_name(self) -> str | None:
+        """Nearest ancestor whose preview changed in this session, for a saved reference, append or merge that is
+        included in report refresh. The walk stops at excluded queries. Read only."""
+        query = self._query_states.get(self._active_query_id, {})
+        definition = query.get("query_definition", {})
+        if (
+            query.get("is_unavailable")
+            or not query.get("is_saved_query")
+            or query.get("is_new_query")
+            or definition.get("operation") not in {"reference", "append", "merge"}
+            or not self.query_refresh_included_checkbox.isChecked()
+        ):
+            return None
+        pending = [str(item) for item in definition.get("source_ids", [])]
+        seen = {self._active_query_id}
+        while pending:
+            parent_id = pending.pop(0)
+            if parent_id in seen:
+                continue
+            seen.add(parent_id)
+            parent = self._query_states.get(parent_id)
+            if parent is None:
+                continue
+            if parent.get("is_saved_query") and not parent.get("include_in_report_refresh", True):
+                continue
+            snapshot = self._session_open_previews.get(parent_id)
+            if snapshot is not None and _preview_differs(parent, snapshot):
+                return str(parent.get("name", parent_id))
+            pending.extend(
+                str(item) for item in parent.get("query_definition", {}).get("source_ids", [])
+            )
+        return None
+
+    def _update_preview_stale_note(self, *_args: Any) -> None:
+        """Show or hide the stale-preview note for the active query. Never changes query state."""
+        note = getattr(self, "preview_stale_note", None)
+        if note is None:
+            return
+        parent_name = self._changed_parent_name()
+        if parent_name is None:
+            note.clear()
+            note.setVisible(False)
+            return
+        note.setText(PREVIEW_STALE_NOTE_WORDING.format(parent=parent_name))
+        note.setVisible(True)
 
     # Power BI applies parameterless commands immediately and opens a dialog with
     # OK / Cancel for commands that need input. These sets drive that split.
@@ -9269,6 +9361,7 @@ class TransformDataDialog(QDialog):
         self._clear_error()
         if query.get("preview_error"):
             self._show_error(query["preview_error"])
+        self._update_preview_stale_note()
 
     def _create_reference_query(self) -> None:
         """Stage a query that follows the selected query's current result."""
@@ -12990,6 +13083,7 @@ class TransformDataDialog(QDialog):
         self._save_active_query_state()
         self._clear_error()
         self.count_label.setToolTip("Preview refreshed from the current source data.")
+        self._update_preview_stale_note()
         return True
 
     def _selected_preview_candidate(self) -> ImportCandidate:
