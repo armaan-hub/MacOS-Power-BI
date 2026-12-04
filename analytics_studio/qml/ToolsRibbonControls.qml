@@ -226,9 +226,9 @@ Item {
         ComboBox {
             id: formatBox
             objectName: "measureFormatBox"
-            property string disabledReason: formatting.controlReason
+            property string disabledReason: root.bar ? String(root.bar.formatReason) : ""
             Layout.columnSpan: 5
-            Layout.preferredWidth: 130
+            Layout.preferredWidth: 150
             Layout.preferredHeight: 24
             enabled: formatting.formatOn
             model: ["General", "Whole number", "Decimal number", "Percentage"]
@@ -242,7 +242,9 @@ Item {
                 : formatBox.disabledReason
             background: Rectangle { color: formatBox.enabled ? "#ffffff" : "#f3f5f6"; border.color: "#dfe3e5" }
             onActivated: function(index) {
-                formatting.apply(formatting.choicePattern(index))
+                // Re-picking the shown choice changes nothing (keeps its decimals and separator).
+                if (index !== formatting.choiceIndex)
+                    formatting.apply(formatting.choicePattern(index))
                 formatBox.currentIndex = Qt.binding(function() { return formatting.choiceIndex })
             }
         }
@@ -258,13 +260,40 @@ Item {
             editable: true
             enabled: formatting.formatOn && formatting.hasFormat
             value: formatting.decimalCount
+            // Typed text that is not committed yet belongs to the measure and format it was typed for.
+            // Ribbon buttons take no click focus on macOS, so the box can commit after another measure is shown.
+            property string typedFor: ""
+            readonly property string owner: root.bar ? root.bar.originalName + "\n" + root.bar.formatString : ""
+            function liveOwner() {
+                // Reads the bar directly: bindings may not have caught up when focus leaves the box.
+                return root.bar && root.bar.formatEnabled
+                    ? String(root.bar.originalName) + "\n" + String(root.bar.formatString) : ""
+            }
+            function discardTyped() {
+                typedFor = ""
+                // Not displayText: Qt also updates that while the user types.
+                contentItem.text = Qt.binding(function() {
+                    return decimalBox.textFromValue(decimalBox.value, decimalBox.locale)
+                })
+            }
+            onOwnerChanged: discardTyped()
+            valueFromText: function(text, locale) {
+                const mine = typedFor !== "" && typedFor === liveOwner() && text !== ""
+                Qt.callLater(decimalBox.discardTyped)  // show the saved decimals again
+                return mine ? Number.fromLocaleString(locale, text) : decimalBox.value
+            }
+            Connections {
+                target: decimalBox.contentItem
+                function onTextEdited() { decimalBox.typedFor = decimalBox.liveOwner() }
+            }
             Accessible.name: "Decimal places"
             Accessible.description: formatting.controlReason
             HoverHandler { id: decimalHover }
             ToolTip.visible: decimalHover.hovered && formatting.controlReason !== ""
             ToolTip.text: formatting.controlReason
             onValueModified: {
-                formatting.apply(formatting.pattern(formatting.separatorOn, value, formatting.percentOn))
+                if (formatting.formatOn && formatting.hasFormat)
+                    formatting.apply(formatting.pattern(formatting.separatorOn, value, formatting.percentOn))
                 decimalBox.value = Qt.binding(function() { return formatting.decimalCount })
             }
         }
@@ -305,6 +334,7 @@ Item {
             ToolTip.visible: percentHover.hovered && formatting.controlReason !== ""
             ToolTip.text: formatting.controlReason
             onClicked: {
+                decimalBox.discardTyped()
                 formatting.apply(formatting.pattern(formatting.separatorOn, formatting.decimalCount, !formatting.percentOn))
                 percentButton.checked = Qt.binding(function() { return formatting.percentOn })
             }
@@ -324,6 +354,7 @@ Item {
             ToolTip.visible: separatorHover.hovered && formatting.controlReason !== ""
             ToolTip.text: formatting.controlReason
             onClicked: {
+                decimalBox.discardTyped()
                 formatting.apply(formatting.pattern(!formatting.separatorOn, formatting.decimalCount, formatting.percentOn))
                 separatorButton.checked = Qt.binding(function() { return formatting.separatorOn })
             }

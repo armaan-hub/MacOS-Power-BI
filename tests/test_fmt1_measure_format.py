@@ -18,7 +18,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QObject, QSettings, Qt, QUrl
+from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QPointF, QSettings, Qt, QUrl
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtTest import QTest
@@ -468,7 +468,10 @@ def _pick(ribbon: SimpleNamespace, box: QObject, key: Qt.Key, times: int = 1) ->
 
 def _click(ribbon: SimpleNamespace, name: str) -> None:
     button = _child(ribbon.window, name)
-    button.metaObject().invokeMethod(button, "click")
+    # Always the static call. item.metaObject() leaves a QMetaObject wrapper registered at the QML type's address
+    # while the item's wrapper lives; PySide then hands it back for a later item allocated there, and a later test's
+    # child walk fails with "QMetaObject has no attribute objectName".
+    QMetaObject.invokeMethod(button, "click")
     _pump(ribbon.app)
 
 
@@ -559,3 +562,119 @@ def test_setting_the_same_format_does_not_dirty_the_project(app: QApplication, t
     assert controller.setMeasureFormat("Total", "") is True
     assert controller.setMeasureFormat("Total", "") is True
     assert controller._dirty is True
+
+
+def _type_decimals(ribbon: SimpleNamespace, text: str) -> QObject:
+    """Click into the Decimals box like a user and replace its text without committing it ("" only clears it)."""
+    spin = _child(ribbon.window, "measureDecimalBox")
+    editor = spin.property("contentItem")
+    centre = editor.mapToScene(QPointF(editor.width() / 2, editor.height() / 2)).toPoint()
+    QTest.mouseClick(ribbon.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, centre)
+    _pump(ribbon.app)
+    QTest.keyClick(ribbon.window, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(ribbon.window, Qt.Key.Key_Backspace)
+    for character in text:
+        QTest.keyClick(ribbon.window, character)
+    _pump(ribbon.app)
+    assert editor.property("text") == text
+    return spin
+
+
+def _leave_decimals(ribbon: SimpleNamespace, how: str) -> None:
+    if how == "enter":
+        QTest.keyClick(ribbon.window, Qt.Key.Key_Return)
+    else:
+        _child(ribbon.window, "measureFormatBox").forceActiveFocus()
+    _pump(ribbon.app)
+
+
+def _formats(controller: StudioController) -> dict:
+    return {m["name"]: m.get("format_string") for m in _measures(controller)}
+
+
+def _shown_decimals(spin: QObject) -> str:
+    return spin.property("contentItem").property("text")
+
+
+@pytest.mark.parametrize("how", ["enter", "leave"])
+def test_typed_decimals_are_saved_for_the_shown_measure(ribbon: SimpleNamespace, how: str) -> None:
+    assert ribbon.controller.setMeasureFormat("Total", "#,0.00")
+    _open_saved(ribbon)
+    spin = _type_decimals(ribbon, "5")
+    _leave_decimals(ribbon, how)
+    assert _formats(ribbon.controller)["Total"] == "#,0.00000"
+    assert _shown_decimals(spin) == "5"
+
+
+@pytest.mark.parametrize("switch", ["beginEditMeasure", "beginEditMeasure_no_focus", "previewMeasure"])
+@pytest.mark.parametrize("how", ["enter", "leave"])
+def test_typed_decimals_never_reach_another_measure(ribbon: SimpleNamespace, switch: str, how: str) -> None:
+    controller = ribbon.controller
+    assert controller.create_measure("Other", "SUM([Amount])")
+    assert controller.setMeasureFormat("Total", "#,0.00")
+    assert controller.setMeasureFormat("Other", "#,0.00")  # same decimals: nothing else refreshes the box
+    _open_saved(ribbon)
+    spin = _type_decimals(ribbon, "5")
+    # Ribbon-external buttons take no click focus on macOS, so the box still holds its text when Other is shown.
+    if switch == "previewMeasure":
+        assert controller.formulaBar.previewMeasure("Other")
+    else:
+        assert controller.formulaBar.beginEditMeasure("Other", focus=switch == "beginEditMeasure")
+    _pump(ribbon.app)
+    _leave_decimals(ribbon, how)
+    assert _formats(controller) == {"Total": "#,0.00", "Other": "#,0.00"}
+    assert _shown_decimals(spin) == "2"
+
+
+@pytest.mark.parametrize("button, expected", [
+    ("measureFormatPercentButton", "#,0.00%"),
+    ("measureFormatSeparatorButton", "0.00"),
+])
+def test_pending_decimals_are_dropped_when_a_toggle_is_clicked(
+    ribbon: SimpleNamespace, button: str, expected: str
+) -> None:
+    assert ribbon.controller.setMeasureFormat("Total", "#,0.00")
+    _open_saved(ribbon)
+    spin = _type_decimals(ribbon, "5")
+    _click(ribbon, button)  # no click focus, as on macOS
+    assert _formats(ribbon.controller)["Total"] == expected
+    assert _shown_decimals(spin) == "2"
+    _leave_decimals(ribbon, "leave")
+    assert _formats(ribbon.controller)["Total"] == expected
+
+
+@pytest.mark.parametrize("how", ["enter", "leave"])
+def test_clearing_the_decimals_box_changes_nothing(ribbon: SimpleNamespace, how: str) -> None:
+    assert ribbon.controller.setMeasureFormat("Total", "#,0.000")
+    _open_saved(ribbon)
+    ribbon.controller._dirty = False
+    spin = _type_decimals(ribbon, "")
+    _leave_decimals(ribbon, how)
+    assert _formats(ribbon.controller)["Total"] == "#,0.000"
+    assert _shown_decimals(spin) == "3"
+    assert ribbon.controller._dirty is False
+
+
+def test_format_box_shows_its_longest_choice_and_no_reason_when_enabled(ribbon: SimpleNamespace) -> None:
+    _open_saved(ribbon)
+    box = _child(ribbon.window, "measureFormatBox")
+    assert box.property("enabled") is True
+    assert box.property("disabledReason") == ""
+    assert ribbon.controller.setMeasureFormat("Total", "#,0")
+    _pump(ribbon.app)
+    label = box.property("contentItem")
+    assert box.property("displayText") == "Whole number"
+    room = label.width() - label.property("leftPadding") - label.property("rightPadding")
+    assert label.property("contentWidth") <= room
+
+
+def test_repicking_the_shown_format_changes_nothing(ribbon: SimpleNamespace) -> None:
+    assert ribbon.controller.setMeasureFormat("Total", "#,0.0000")
+    _open_saved(ribbon)
+    ribbon.controller._dirty = False
+    box = _child(ribbon.window, "measureFormatBox")
+    assert box.property("currentIndex") == 2  # Decimal number
+    QMetaObject.invokeMethod(box, "activated", Q_ARG(int, 2))
+    _pump(ribbon.app)
+    assert _measures(ribbon.controller)[0]["format_string"] == "#,0.0000"
+    assert ribbon.controller._dirty is False
