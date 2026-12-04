@@ -43,6 +43,8 @@ Rectangle {
     property string seriesLabel: ""
     property string categoryLabel: ""
     property var lastDrawnAxisLabels: []
+    property var lastAxisTextBaselines: []
+    property var lastDrawnFunnelLabels: []
     readonly property bool axisTitleFamily: chartType === "column" || chartType === "lineClusteredColumn"
             || chartType === "bar" || chartType === "line" || chartType === "area"
     readonly property int axisTitleLeftPad: axisTitleFamily && showYTitle ? 16 : 0
@@ -218,12 +220,28 @@ Rectangle {
         const ellipsis = "…"
         if (measure(ellipsis) > maxWidth)
             return ""
-        for (let keep = full.length - 1; keep >= 0; --keep) {
-            const candidate = full.slice(0, keep) + ellipsis
-            if (measure(candidate) <= maxWidth)
-                return candidate
+        // Binary search for the longest prefix whose prefix + ellipsis fits: about log2(length) measure calls.
+        let fits = 0
+        let fails = full.length
+        while (fails - fits > 1) {
+            const middle = (fits + fails) >> 1
+            if (measure(full.slice(0, middle) + ellipsis) <= maxWidth)
+                fits = middle
+            else
+                fails = middle
         }
-        return ellipsis
+        let keep = fits
+        // Never split a surrogate pair: drop a trailing high surrogate.
+        if (keep > 0 && full.charCodeAt(keep - 1) >= 0xD800 && full.charCodeAt(keep - 1) <= 0xDBFF)
+            keep -= 1
+        return full.slice(0, keep) + ellipsis
+    }
+    // One axis label fill: sets the state it needs (a data label may have left textBaseline "bottom").
+    function drawAxisText(ctx, text, x, y) {
+        ctx.textAlign = "center"
+        ctx.textBaseline = "top"
+        root.lastAxisTextBaselines = root.lastAxisTextBaselines.concat([ctx.textBaseline])
+        ctx.fillText(text, x, y)
     }
     // Picks the axis labels to draw. A label is kept when it starts at least 6 px after the previous kept label ends.
     // The first label is always kept; the last label is kept too, removing earlier kept labels it overlaps.
@@ -270,7 +288,8 @@ Rectangle {
             widths.push(measure(text))
         }
         const layout = root.layoutAxisLabels(texts, widths, centres, canvasWidth)
-        root.lastDrawnAxisLabels = layout.map(function(item) { return item.text })
+        root.lastAxisTextBaselines = []
+        root.lastDrawnAxisLabels = root.showXAxis ? layout.map(function(item) { return item.text }) : []
         return layout
     }
     function highlightedValue(label) {
@@ -1418,6 +1437,7 @@ Rectangle {
                 } else if (root.chartType === "funnel") {
                     const step = plotH / values.length
                     const segmentHeight = Math.max(5, step * 0.76)
+                    root.lastDrawnFunnelLabels = []
                     for (let i = 0; i < values.length; ++i) {
                         const value = Math.max(0, Number(values[i].value) || 0)
                         const previousValue = i === 0
@@ -1448,8 +1468,9 @@ Rectangle {
                         const measureSegment = function(text) { return ctx.measureText(text).width }
                         const tail = root.showDataLabels ? "  " + root.valueLabel(value) : ""
                         const name = root.fitText(root.axisLabel(values[i].label),
-                            Math.max(0, Math.min(topWidth, bottomWidth) - measureSegment(tail)), measureSegment)
+                            Math.max(0, (topWidth + bottomWidth) / 2 - measureSegment(tail)), measureSegment)
                         ctx.fillText(name + tail, padLeft + plotW / 2, top + segmentHeight / 2)
+                        root.lastDrawnFunnelLabels = root.lastDrawnFunnelLabels.concat([name + tail])
                     }
                 } else if (root.chartType === "ribbon") {
                     const step = plotW / values.length
@@ -1553,7 +1574,7 @@ Rectangle {
                     const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
                         values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                     for (let k = 0; k < bottomLabels.length; ++k)
-                        ctx.fillText(bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
+                        root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                 } else if (root.chartType === "waterfall") {
                     let running = 0
                     let minTotal = 0
@@ -1617,7 +1638,7 @@ Rectangle {
                     const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
                         values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                     for (let k = 0; k < bottomLabels.length; ++k)
-                        ctx.fillText(bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
+                        root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                 } else if (root.isStackedArea()) {
                     const hundredPercent = root.isHundredPercent()
                     const scaleValue = hundredPercent ? 100 : maxValue
@@ -1710,7 +1731,7 @@ Rectangle {
                     const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
                         values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                     for (let k = 0; k < bottomLabels.length; ++k)
-                        ctx.fillText(bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
+                        root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                 } else if (root.isStacked()) {
                     const horizontal = root.chartType === "stackedBar" || root.chartType === "bar100"
                     const hundredPercent = root.isHundredPercent()
@@ -1804,7 +1825,7 @@ Rectangle {
                                 ctx.font = "10px sans-serif"
                                 ctx.textAlign = "center"
                                 ctx.textBaseline = "top"
-                                ctx.fillText(showLabel[i].text, showLabel[i].x, padTop + plotH + 5)
+                                root.drawAxisText(ctx, showLabel[i].text, showLabel[i].x, padTop + plotH + 5)
                             }
                         }
                         if (root.chartType === "lineStackedColumn" && values.length) {
@@ -1894,7 +1915,7 @@ Rectangle {
                             values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                         ctx.fillStyle = "#647382"
                         for (let k = 0; k < bottomLabels.length; ++k)
-                            ctx.fillText(bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
+                            root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                     }
                 } else if (root.chartType === "bar") {
                     const step = plotH / values.length
@@ -1984,7 +2005,7 @@ Rectangle {
                             points.map(function(point) { return point.x }), plotW, width)
                         ctx.fillStyle = "#647382"
                         for (let k = 0; k < bottomLabels.length; ++k)
-                            ctx.fillText(bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
+                            root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                     }
                 } else {
                     const step = plotW / values.length
@@ -2016,7 +2037,7 @@ Rectangle {
                         }
                         if (root.showXAxis && showLabel[i]) {
                             ctx.fillStyle = "#647382"
-                            ctx.fillText(showLabel[i].text, showLabel[i].x, padTop + plotH + 5)
+                            root.drawAxisText(ctx, showLabel[i].text, showLabel[i].x, padTop + plotH + 5)
                         }
                         if (root.showDataLabels) {
                             ctx.fillStyle = root.dataLabelColor

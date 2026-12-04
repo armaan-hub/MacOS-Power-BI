@@ -16,8 +16,15 @@ FIT_WRAPPER = b"""
 import QtQml
 QtObject {
     property var chart
+    property int calls: 0
+    function measure(s) { calls += 1; return String(s).length * 6 }
     function fit(text, maxWidth) {
-        return chart.fitText(text, maxWidth, function(s) { return String(s).length * 6 })
+        return chart.fitText(text, maxWidth, measure)
+    }
+    function fitCounted(text, maxWidth) {
+        calls = 0
+        const result = chart.fitText(text, maxWidth, measure)
+        return [result, calls]
     }
 }
 """
@@ -55,7 +62,7 @@ def _invoke(item, method: str, *args):
     return res
 
 
-def _fit(chart_fixture, text, max_width):
+def _wrapper(chart_fixture):
     engine = chart_fixture["engine"]
     wrapper_component = QQmlComponent(engine)
     wrapper_component.setData(QByteArray(FIT_WRAPPER), QUrl())
@@ -63,7 +70,12 @@ def _fit(chart_fixture, text, max_width):
     wrapper = wrapper_component.create()
     assert wrapper is not None
     wrapper.setProperty("chart", chart_fixture["chart"])
-    return _invoke(wrapper, "fit", text, max_width)
+    chart_fixture.setdefault("keep_alive", []).append(wrapper_component)
+    return wrapper
+
+
+def _fit(chart_fixture, text, max_width):
+    return _invoke(_wrapper(chart_fixture), "fit", text, max_width)
 
 
 def _spans(layout, widths_by_index, centres):
@@ -96,6 +108,20 @@ def test_fit_text_cuts_with_longest_prefix_and_ellipsis(chart_fixture):
 
 def test_fit_text_returns_empty_when_ellipsis_does_not_fit(chart_fixture):
     assert _fit(chart_fixture, "Abu Dhabi", 5) == ""
+
+
+def test_fit_text_bounded_measure_calls_on_a_very_long_label(chart_fixture):
+    wrapper = _wrapper(chart_fixture)
+    long_text = "x" * 1000
+    for _ in range(200):
+        result, calls = _invoke(wrapper, "fitCounted", long_text, 120)
+        assert calls <= 15, calls
+    assert result == "x" * 19 + "\u2026"
+
+
+def test_fit_text_never_splits_a_surrogate_pair(chart_fixture):
+    # "ab" + U+1F600 (two UTF-16 units) + "cd": 24 px allows the cut to land inside the pair.
+    assert _fit(chart_fixture, "ab\U0001F600cd", 24) == "ab\u2026"
 
 
 # ---- layoutAxisLabels ----------------------------------------------------
@@ -192,21 +218,22 @@ def _iso_dates(count: int) -> list[str]:
     return [f"2026-{(i % 12) + 1:02d}-{(i * 3) % 27 + 1:02d}" for i in range(count)]
 
 
-def _drawn(root) -> list[str]:
-    value = root.property("lastDrawnAxisLabels")
+def _drawn(root, name: str = "lastDrawnAxisLabels") -> list[str]:
+    value = root.property(name)
     if hasattr(value, "toVariant"):
         value = value.toVariant()
     return [str(x) for x in (value or [])]
 
 
-def _paint_chart(chart_type: str, categories: list[str], extra: dict | None = None):
+def _paint_chart(chart_type: str, categories: list[str], extra: dict | None = None,
+                 width: int = 640, height: int = 360):
     view = QQuickView(QUrl.fromLocalFile(str(QML_FILE)))
     view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
-    view.resize(640, 360)
+    view.resize(width, height)
     root = view.rootObject()
     assert root is not None, [str(e.toString()) for e in view.errors()]
-    root.setProperty("width", 640.0)
-    root.setProperty("height", 360.0)
+    root.setProperty("width", float(width))
+    root.setProperty("height", float(height))
     root.setProperty("chartType", chart_type)
     root.setProperty("showXAxis", True)
     root.setProperty("showYAxis", True)
@@ -288,3 +315,32 @@ def test_many_categories_on_a_column_chart_do_not_overlap(qapp):
     assert 2 <= len(drawn) < len(categories)
     assert drawn[0] == categories[0]
     assert drawn[-1] == categories[-1]
+
+
+def test_column_axis_labels_keep_top_baseline_after_data_labels(qapp):
+    dates = _iso_dates(8)
+    view, root = _paint_chart("column", dates, {"showDataLabels": True}, 560, 300)
+    try:
+        drawn = _drawn(root)
+        baselines = _drawn(root, "lastAxisTextBaselines")
+    finally:
+        view.close()
+    assert len(drawn) >= 2
+    assert baselines == ["top"] * len(drawn), baselines
+
+
+def test_funnel_keeps_a_name_that_fits_the_segment_average(qapp):
+    names = ["Abu Dhabi", "Sharjah", "Dubai", "Ajman"]
+    values = [1234567.25, 640000.5, 210000.75, 9000.0]
+    view, root = _paint_chart("funnel", names, {"showDataLabels": True}, 360, 240)
+    try:
+        root.setProperty("series", [{"label": n, "value": v} for n, v in zip(names, values)])
+        QMetaObject.invokeMethod(root, "update")
+        deadline = time.time() + 1.0
+        while time.time() < deadline:
+            QGuiApplication.processEvents()
+            time.sleep(0.01)
+        drawn = _drawn(root, "lastDrawnFunnelLabels")
+    finally:
+        view.close()
+    assert any(d.startswith("Dubai") and "\u2026" not in d for d in drawn), drawn
