@@ -633,6 +633,32 @@ Rectangle {
     function barPadBottom() {
         return (root.showXAxis ? 25 : 8) + root.axisTitleBottomPad
     }
+    // CLICK1: the value-axis family (column, line, area, combo, bar) paints and hit-tests with these same paddings.
+    function isValueAxisFamily() {
+        return root.chartType === "column" || root.chartType === "line"
+            || root.chartType === "area" || root.chartType === "lineClusteredColumn"
+            || root.chartType === "bar"
+    }
+    function paintPadLeft() {
+        return (root.chartType === "bar" ? (root.showYAxis ? 38 : 8)
+            : (root.isValueAxisFamily() ? (root.hasLeftValueAxis ? 38 : 8) : 38)) + root.axisTitleLeftPad
+    }
+    function paintPadBottom() {
+        return (root.isValueAxisFamily() && !root.showXAxis ? 8 : 25) + root.axisTitleBottomPad
+    }
+    // CLICK1: zero fraction and span of the value scale from its ticks; the bar paint and the bar click test share it.
+    function zeroAndSpan(ticks) {
+        const tickMin = ticks[0]
+        const tickMax = ticks[ticks.length - 1]
+        const span = tickMax - tickMin > 0 ? (tickMax - tickMin) : 1
+        return { zeroFrac: -tickMin / span, span: span }
+    }
+    // CLICK1: a bar's painted extent along the value axis, from the zero line to the bar end.
+    function barSpan(value, plotLeft, plotW, zeroFrac, maxValue) {
+        const base = plotLeft + plotW * zeroFrac
+        const end = base + plotW * value / maxValue
+        return { start: Math.min(base, end), end: Math.max(base, end) }
+    }
     function chartPadTop() {
         return root.hasMultiSeriesLegend() && root.showLegend
             ? Math.max(27, root.showDataLabels ? 20 : 0)
@@ -859,14 +885,10 @@ Rectangle {
                 ctx.clearRect(0, 0, width, height)
                 root.lastDrawnValueLabels = []  // FMT2: before every early return below
                 // Task 193 fix: only the value-axis chart family changes padding; other types keep 38 / 25
-                const padFamily = root.chartType === "column" || root.chartType === "line"
-                    || root.chartType === "area" || root.chartType === "lineClusteredColumn"
-                    || root.chartType === "bar"
-                const padLeft = (root.chartType === "bar" ? (root.showYAxis ? 38 : 8)
-                    : (padFamily ? (root.hasLeftValueAxis ? 38 : 8) : 38)) + root.axisTitleLeftPad
+                const padLeft = root.paintPadLeft()  // CLICK1: shared with the click test
                 const padRight = root.chartType === "bar" ? root.barPadRight(root.series || [], width) : 8
                 const padTop = root.chartPadTop()
-                const padBottom = (padFamily && !root.showXAxis ? 8 : 25) + root.axisTitleBottomPad
+                const padBottom = root.paintPadBottom()  // CLICK1: shared with the click test
                 const plotW = Math.max(12, width - padLeft - padRight)
                 const plotH = Math.max(12, height - padTop - padBottom)
                 if (root.axisTitleFamily && (root.showXTitle || root.showYTitle)) {
@@ -916,8 +938,9 @@ Rectangle {
                 // Task 193 fix: plot span = tick span; zeroFrac is where value 0 sits (0 unless ticks go negative)
                 let zeroFrac = 0
                 if (isValueAxisFamily && valueTicks.length > 0) {
-                    maxValue = tickSpan
-                    zeroFrac = -tickMin / tickSpan
+                    const scale = root.zeroAndSpan(valueTicks)  // CLICK1: same numbers as before, shared with the click test
+                    maxValue = scale.span
+                    zeroFrac = scale.zeroFrac
                 }
 
                 if (root.showGridlines && root.chartType !== "pie" && root.chartType !== "donut"
@@ -2038,8 +2061,9 @@ Rectangle {
                         const barH = Math.max(3, step * 0.58)
                         const barW = plotW * (Number(values[i].value) || 0) / maxValue
                         const barBaseX = padLeft + plotW * zeroFrac
+                        const span = root.barSpan(Number(values[i].value) || 0, padLeft, plotW, zeroFrac, maxValue)  // CLICK1
                         ctx.fillStyle = hasHighlights ? "#d4dce3" : root.seriesColor
-                        ctx.fillRect(Math.min(barBaseX, barBaseX + barW), y, Math.abs(barW), barH)
+                        ctx.fillRect(span.start, y, span.end - span.start, barH)
                         const selectedValue = root.highlightedValue(values[i].label)
                         if (selectedValue !== null) {
                             ctx.fillStyle = color
@@ -2499,24 +2523,42 @@ Rectangle {
                 const plotWidth = Math.max(12, chart.width - plotLeft - root.barPadRight(root.series || [], chart.width))
                 const plotTop = root.chartPadTop()
                 const plotHeight = Math.max(12, chart.height - plotTop - root.barPadBottom())
+                // CLICK1: a click selects a row only on that bar: between the painted zero line and bar end;
+                // a bar under 6 px (zero included) gets a 6 px area centred on its painted position.
                 if (point.x >= plotLeft && point.x < plotLeft + plotWidth
                         && point.y >= plotTop && point.y < plotTop + plotHeight) {
                     const candidate = Math.floor((point.y - plotTop) / (plotHeight / values.length))
-                    let maxValue = 0
-                    for (let i = 0; i < values.length; ++i)
-                        maxValue = Math.max(maxValue, Number(values[i].value) || 0)
-                    maxValue = maxValue || 1
                     if (candidate >= 0 && candidate < values.length) {
-                        const barWidth = plotWidth * (Number(values[candidate].value) || 0) / maxValue
-                        if (point.x <= plotLeft + barWidth)
+                        const ticks = root.computeValueTicks("bar", values, root.lineSeries || [])
+                        let maxValue = 0
+                        for (let i = 0; i < values.length; ++i)
+                            maxValue = Math.max(maxValue, Number(values[i].value) || 0)
+                        let zeroFrac = 0
+                        if (ticks.length > 0) {
+                            const scale = root.zeroAndSpan(ticks)
+                            maxValue = scale.span
+                            zeroFrac = scale.zeroFrac
+                        }
+                        const span = root.barSpan(Number(values[candidate].value) || 0, plotLeft, plotWidth, zeroFrac, maxValue)
+                        let start = span.start
+                        let end = span.end
+                        if (end - start < 6) {
+                            const middle = (start + end) / 2
+                            start = middle - 3
+                            end = middle + 3
+                        }
+                        if (point.x >= start && point.x <= end)
                             index = candidate
                     }
                 }
             } else {
-                const plotLeft = 38
-                const plotWidth = Math.max(1, chart.width - 46)
-                const plotTop = 9
-                const plotHeight = Math.max(1, chart.height - 34)
+                // CLICK1: column, line, area and combo use the paint's padding (value-axis family); others keep 38 / 9 / 25
+                const family = root.isValueAxisFamily()
+                const plotLeft = family ? root.paintPadLeft() : 38
+                const plotWidth = family ? Math.max(12, chart.width - plotLeft - 8) : Math.max(1, chart.width - 46)
+                const plotTop = family ? root.chartPadTop() : 9
+                const plotHeight = family ? Math.max(12, chart.height - plotTop - root.paintPadBottom())
+                    : Math.max(1, chart.height - 34)
                 if (point.x >= plotLeft && point.x < plotLeft + plotWidth
                         && point.y >= plotTop && point.y < plotTop + plotHeight)
                     index = Math.floor((point.x - plotLeft) / (plotWidth / values.length))
