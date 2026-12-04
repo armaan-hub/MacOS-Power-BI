@@ -721,3 +721,11 @@ A parameter change combined with a step on a parent or on a reference now applie
 Gate: 66,422 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Follow-ups: after a parent step the window shows stale rows for dependents while Apply stores the rebuilt rows (PREVIEW1); a query excluded from report refresh stores what the window showed, which depends on the order of edits; parent step plus child step in one session is still refused.
+
+## 13.60 PREVIEW2 merged (review PASS, gate PASS) (2026-12-04)
+
+A read-only note appears when a saved reference, append or merge preview has not been updated for a parent's changes. The live-refresh attempt (PREVIEW1, branch preview1-stale-dependents) was not merged: three reviews found new lost-session or window-versus-stored cases.
+
+Gate: 66,437 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
+
+Open: no note when the excluded query in the chain is the one that changed (nothing stored wrongly); excluded-query behaviour (reported by reviews); an append or merge over a numeric calculated column loads no rows after reopen (reported, waits on CALC1 decision).

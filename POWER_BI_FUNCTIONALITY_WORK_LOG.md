@@ -3342,3 +3342,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-04: Fixed: cancelling background queries could still run the ones that were waiting.
 
 2026-12-04: Fixed more cases where changing a query parameter and editing a related query could lose your Power Query changes.
+
+2026-12-04: The Power Query window now says when a dependent query's preview has not been updated for changes made in the same session.
