@@ -729,3 +729,7 @@ A read-only note appears when a saved reference, append or merge preview has not
 Gate: 66,437 passed, 3 skipped, 46 xfailed; real app 575 measures equal; 831,798 saved answers DIFF 0.
 
 Open: no note when the excluded query in the chain is the one that changed (nothing stored wrongly); excluded-query behaviour (reported by reviews); an append or merge over a numeric calculated column loads no rows after reopen (reported, waits on CALC1 decision).
+
+## 13.61 AXIS1 merged (review PASS, gate PASS) (2026-12-04)
+
+Found while building a report from sample data: `axisLabel` cut every bottom-axis label to 5 characters, so dates read alike. Fixed in 4cab6c0 and 5f3e9df. Review FAIL once (paint freeze on long labels, labels drawn over bars with data labels on, funnel names lost), then PASS. Gate: 66,459 passed, 3 skipped, 46 xfailed; saved answers DIFF 0. Next: AXIS2 (side-bar labels need shared geometry with click hit tests); number formats on import and for measures.
