@@ -15,7 +15,8 @@ from uuid import uuid4
 
 
 FORMAT_ID = "com.analytics-studio.project"
-FORMAT_VERSION = 95
+FORMAT_VERSION = 95  # the version new and unformatted projects are written at
+MAX_FORMAT_VERSION = 96  # the newest version this build reads (FMT1a: a measure number format)
 MAX_M_SCRIPT_LENGTH = 32_000
 # Large-data store settings on a csv/parquet source (format v85). Local copies:
 # importing analytics_studio.store here would create an import cycle.
@@ -644,15 +645,20 @@ def validate_project(value: Any) -> dict[str, Any]:
     version = value.get("format_version")
     if not isinstance(version, int) or isinstance(version, bool):
         raise ProjectFileError("The project has no valid format_version.")
-    if version > FORMAT_VERSION:
+    if version > MAX_FORMAT_VERSION:
         raise UnsupportedProjectVersion(
-            f"This project uses format version {version}; this app supports up to {FORMAT_VERSION}."
+            f"This project uses format version {version}; this app supports up to {MAX_FORMAT_VERSION}."
         )
     if version < 1:
         raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
     value = deepcopy(value)
+    raw_measures = value.get("model", {}).get("measures", []) if isinstance(value.get("model"), dict) else []
+    if version < MAX_FORMAT_VERSION and isinstance(raw_measures, list) and any(
+        isinstance(item, dict) and "format_string" in item for item in raw_measures
+    ):
+        raise ProjectFileError("A measure number format needs format version 96 or later.")
     source_format_version = version  # a query written as a script needs the version that added it (checked per source)
-    while version < FORMAT_VERSION:
+    while version < MAX_FORMAT_VERSION:
         if version == 1:
             value = _migrate_v1_to_v2(value)
         elif version == 2:
@@ -841,10 +847,12 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v93_to_v94(value)
         elif version == 94:
             value = _migrate_v94_to_v95(value)
+        elif version == 95:
+            value = _migrate_v95_to_v96(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
-    if version != FORMAT_VERSION:
+    if version != MAX_FORMAT_VERSION:
         raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
 
     for key in ("project_id", "name", "created_at", "modified_at"):
@@ -1732,6 +1740,11 @@ def validate_project(value: Any) -> dict[str, Any]:
                 f"Measure {measure['name']!r} refers to a missing home table."
             )
 
+    # FMT1a: only a project with a measure number format is written at version 96; the rest stay at 95 so older builds open them.
+    has_format = any(
+        isinstance(item, dict) and "format_string" in item for item in value["model"]["measures"]
+    )
+    value["format_version"] = MAX_FORMAT_VERSION if has_format else FORMAT_VERSION
     return deepcopy(value)
 
 
@@ -2748,6 +2761,13 @@ def _check_query_files(source: dict[str, Any]) -> None:
         if entry["script_path"] in seen:
             raise ProjectFileError(f"The query {source['id']!r} lists the script path {entry['script_path']!r} twice.")
         seen.add(entry["script_path"])
+
+
+def _migrate_v95_to_v96(value: dict[str, Any]) -> dict[str, Any]:
+    """Version 96 lets a saved measure carry ``format_string`` (its number format). Nothing existing changes: only the version moves."""
+    migrated = deepcopy(value)
+    migrated["format_version"] = 96
+    return migrated
 
 
 def _migrate_v94_to_v95(value: dict[str, Any]) -> dict[str, Any]:

@@ -1,0 +1,398 @@
+"""FMT1a: a saved measure can carry a number format (display only).
+
+Invented data only. A format changes the text a card, table, matrix, measure list, preview or status shows.
+It never changes DAX results, chart values, sorting, cross-filters or exports.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from copy import deepcopy
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QApplication
+
+from analytics_studio import dax_dates, dax_format
+from analytics_studio.controller import StudioController, _format_report_number
+from analytics_studio.file_import import parse_file
+from analytics_studio.measures import MeasureError, normalize_measure, validate_measures
+from analytics_studio.project import (
+    FORMAT_VERSION,
+    MAX_FORMAT_VERSION,
+    ProjectFileError,
+    UnsupportedProjectVersion,
+    load_project,
+    new_project,
+    save_project,
+    validate_project,
+)
+
+TOTAL_FORMAT = "#,0.00"
+MEASURE = "__dax_measure__:Total"
+
+
+@pytest.fixture
+def app() -> QApplication:
+    return QApplication.instance() or QApplication(["fmt1 measure format tests"])
+
+
+def _controller(app: QApplication, tmp_path: Path) -> StudioController:
+    csv_path = tmp_path / "sales.csv"
+    csv_path.write_text("Category,Amount,Month\nA,10,Jan\nB,25,Feb\nA,12,Feb\n", encoding="utf-8")
+    controller = StudioController(app, QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat))
+    assert controller._commit_import(csv_path, parse_file(csv_path))
+    assert controller.create_measure("Total", "SUM([Amount])")
+    return controller
+
+
+def _measures(controller: StudioController) -> list[dict]:
+    return controller._project["model"]["measures"]
+
+
+# ----------------------------------------------------------------- the pattern and the field
+
+@pytest.mark.parametrize("text", [
+    "0", "#,0", "0.0", "0.00", "#,0.00", "0%", "#,0%", "0.00%", "#,0.00%",
+    "0.000000000000000", "#,0.000000000000000%",
+])
+def test_patterns_the_app_builds_are_accepted(text: str) -> None:
+    assert dax_format.is_measure_format(text)
+
+
+@pytest.mark.parametrize("text", [
+    "", "#0", "0.", "0.0000000000000000", "0.00E+00", "$#,0", "#,0.00%%", " 0", "0,0",
+    "#,0.0 %", "General Number", "@", "0.00;0.00", None, 5, True,
+])
+def test_other_patterns_are_refused(text: object) -> None:
+    assert not dax_format.is_measure_format(text)
+
+
+def test_normalize_keeps_a_format_and_drops_an_empty_one() -> None:
+    kept = normalize_measure("Share", "1", format_string="#,0.00%")
+    assert kept["format_string"] == "#,0.00%"
+    assert "format_string" not in normalize_measure("Share", "1", format_string="")
+    assert "format_string" not in normalize_measure("Share", "1")
+    with pytest.raises(MeasureError):
+        normalize_measure("Share", "1", format_string="0.0.0")
+
+
+def test_validate_measures_accepts_the_field_and_refuses_a_bad_pattern() -> None:
+    saved = validate_measures([{"name": "Total", "expression": "SUM([Amount])", "format_string": "0.00"}])
+    assert saved[0]["format_string"] == "0.00"
+    with pytest.raises(MeasureError):
+        validate_measures([{"name": "Total", "expression": "1", "format_string": "0.0000000000000000"}])
+
+
+# ----------------------------------------------------------------- the one display helper
+
+def test_general_output_is_unchanged() -> None:
+    assert _format_report_number(Decimal("1234.5")) == "1,234.50"
+    assert _format_report_number(Decimal("10")) == "10"
+    assert _format_report_number(Decimal("0.5")) == "0.50"
+    assert _format_report_number(Decimal("-1234567")) == "-1,234,567"
+    assert _format_report_number(Decimal("NaN")) == "NaN"
+    assert _format_report_number(Decimal("Infinity")) == "Infinity"
+    assert _format_report_number(Decimal("-Infinity")) == "-Infinity"
+    assert _format_report_number(True) == "True"
+    assert _format_report_number("abc") == "abc"
+
+
+def test_formatted_numbers_round_like_dax_format() -> None:
+    assert _format_report_number(Decimal("201") / Decimal("200"), "0.00") == "1.01"
+    # A Double read at 15 significant digits first: 2.4999999999999999 is 2.5 there, so it rounds up to 3.
+    assert _format_report_number(Decimal("2.4999999999999999"), "0") == "3"
+    assert _format_report_number(Decimal("-2.5"), "0") == "-3"
+    assert _format_report_number(Decimal("0.125"), "0.00%") == "12.50%"
+    assert _format_report_number(Decimal("1234567.891"), "#,0") == "1,234,568"
+
+
+def test_an_int64_keeps_every_digit() -> None:
+    assert _format_report_number(Decimal("9223372036854775806"), "#,0") == "9,223,372,036,854,775,806"
+
+
+def test_dates_keep_their_date_text_under_a_format() -> None:
+    day = dax_dates.DaxDateTime(Decimal(46000))
+    assert _format_report_number(day, "#,0") == dax_dates.date_text(day)
+    assert _format_report_number(day, "0.00") == _format_report_number(day)
+
+
+def test_non_finite_values_keep_their_text_under_a_format() -> None:
+    assert _format_report_number(Decimal("NaN"), "0.00") == "NaN"
+    assert _format_report_number(Decimal("-Infinity"), "0.00") == "-Infinity"
+    assert _format_report_number(True, "0.00") == "True"
+    assert _format_report_number("abc", "0.00") == "abc"
+
+
+# ----------------------------------------------------------------- the project file
+
+def test_a_file_without_formats_is_written_as_95_and_one_with_a_format_as_96(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    path = tmp_path / "plain.aproj"
+    save_project(path, controller._project)
+    assert json.loads(path.read_text(encoding="utf-8"))["format_version"] == 95
+
+    assert controller.setMeasureFormat("Total", TOTAL_FORMAT)
+    formatted = tmp_path / "formatted.aproj"
+    save_project(formatted, controller._project)
+    saved = json.loads(formatted.read_text(encoding="utf-8"))
+    assert saved["format_version"] == 96
+    assert saved["model"]["measures"][0]["format_string"] == TOTAL_FORMAT
+
+    assert controller.setMeasureFormat("Total", "")
+    cleared = tmp_path / "cleared.aproj"
+    save_project(cleared, controller._project)
+    assert json.loads(cleared.read_text(encoding="utf-8"))["format_version"] == 95
+
+
+def test_reopen_refresh_rename_and_edit_keep_the_format(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    assert controller.setMeasureFormat("Total", TOTAL_FORMAT)
+    path = tmp_path / "kept.aproj"
+    save_project(path, controller._project)
+
+    loaded, recovered = load_project(path)
+    assert recovered is False
+    assert loaded["model"]["measures"][0]["format_string"] == TOTAL_FORMAT
+
+    assert controller.update_measure("Total", "Grand total", "SUM([Amount])")
+    assert controller._measure_format("Grand total") == TOTAL_FORMAT
+    assert controller.update_measure("Grand total", "Grand total", "SUM([Amount]) + 0")
+    assert controller._measure_format("Grand total") == TOTAL_FORMAT
+
+
+def test_a_95_file_opens_and_a_format_in_a_95_file_is_refused() -> None:
+    document = new_project("plain")
+    document["model"]["measures"] = [{"name": "Total", "expression": "SUM([Amount])"}]
+    document["format_version"] = 95
+    assert validate_project(document)["model"]["measures"][0] == {"name": "Total", "expression": "SUM([Amount])"}
+
+    formatted = deepcopy(document)
+    formatted["model"]["measures"][0]["format_string"] = "0.00"
+    with pytest.raises(ProjectFileError):
+        validate_project(formatted)
+
+
+def test_a_96_file_loads_and_a_97_file_is_too_new() -> None:
+    document = new_project("formatted")
+    document["model"]["measures"] = [{"name": "Total", "expression": "SUM([Amount])", "format_string": "0.00"}]
+    document["format_version"] = 96
+    assert validate_project(document)["model"]["measures"][0]["format_string"] == "0.00"
+
+    document["format_version"] = 97
+    with pytest.raises(UnsupportedProjectVersion):
+        validate_project(document)
+
+
+# ----------------------------------------------------------------- the setter
+
+def test_setter_saves_clears_and_refuses_without_changing_anything(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    before = deepcopy(controller._project)
+    assert controller.setMeasureFormat("Nope", "0") is False
+    assert "no longer exists" in controller.statusMessage
+    assert controller._project == before
+
+    assert controller.setMeasureFormat("Total", "0.0.0") is False
+    assert "format" in controller.statusMessage
+    assert controller._project == before
+
+    controller._dirty = False
+    assert controller.setMeasureFormat("Total", "#,0.00%") is True
+    assert controller._measure_format("Total") == "#,0.00%"
+    assert controller._dirty is True
+
+    assert controller.setMeasureFormat("total", "") is True
+    assert controller._measure_format("Total") is None
+    assert "format_string" not in _measures(controller)[0]
+
+
+# ----------------------------------------------------------------- the surfaces
+
+def test_card_table_matrix_list_and_preview_follow_the_format(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    controller.add_visual("card", "Total card", 14, 14, 120, 80)
+    controller.add_field_to_well("Fields", MEASURE)
+    controller.add_visual("card", "Total KPI", 150, 14, 120, 80)
+    controller.add_visual("table", "Total table", 14, 120, 300, 200)
+    controller.add_field_to_well("Fields", "Category")
+    controller.add_field_to_well("Fields", MEASURE)
+    controller.add_visual("matrix", "Total matrix", 340, 120, 300, 200)
+    controller.add_field_to_well("Rows", "Category")
+    controller.add_field_to_well("Columns", "Month")
+    controller.add_field_to_well("Values", MEASURE)
+    assert controller.visualCardData("Total card")["value"] == "47"
+    assert controller.visualCardData("Total KPI")["value"] == "47"
+
+    assert controller.setMeasureFormat("Total", TOTAL_FORMAT)
+    assert controller.visualCardData("Total card")["value"] == "47.00"
+    assert controller.visualCardData("Total KPI")["value"] == "47.00"
+    assert controller.modelMeasures[0]["value"] == "47.00"
+    table_values = [row["values"] for row in controller.visualTableData("Total table")["rows"]]
+    assert sorted(table_values) == [["A", "22.00"], ["B", "25.00"]]
+    matrix_values = [row["values"] for row in controller.visualMatrixData("Total matrix")["rows"]]
+    assert controller.visualMatrixData("Total matrix")["columns"] == ["Category", "Feb", "Jan"]
+    assert any("12.00" in row and "10.00" in row for row in matrix_values)
+
+    assert controller._preview_measure_expression("Total", "SUM([Amount])", editing_name="Total") == "47.00"
+    assert controller._preview_measure_expression("Fresh", "SUM([Amount])") == "47"
+
+
+def test_status_after_an_edit_shows_the_formatted_value(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    assert controller.setMeasureFormat("Total", TOTAL_FORMAT)
+    assert controller.update_measure("Total", "Total", "SUM([Amount])")
+    assert controller.statusMessage == "Updated measure Total = 47.00"
+
+
+def test_async_report_refresh_applies_the_format(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    assert controller.setMeasureFormat("Total", TOTAL_FORMAT)
+    controller._refresh_report_async()
+    deadline = time.monotonic() + 20.0
+    while controller._measure_values.get("Total") != "47.00" and time.monotonic() < deadline:
+        app.processEvents()
+        time.sleep(0.01)
+    assert controller._measure_values.get("Total") == "47.00"
+
+
+def test_large_store_answers_take_the_format(app: QApplication) -> None:
+    controller = StudioController(app, QSettings(os.devnull, QSettings.Format.IniFormat))
+    answer = SimpleNamespace(value=Decimal("47"))
+    assert controller._store_answer_display(answer, TOTAL_FORMAT) == "47.00"
+    assert controller._store_answer_display(answer, None) == "47"
+    assert controller._store_answer_display(SimpleNamespace(value=None), TOTAL_FORMAT) == "—"
+
+
+# ----------------------------------------------------------------- what must not change
+
+def test_raw_values_charts_and_exports_do_not_change(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    controller.add_visual("bar", "Total bars", 14, 14, 300, 200)
+    controller.add_field_to_well("X-axis", "Category")
+    controller.add_field_to_well("Y-axis", MEASURE)
+    series_before = controller.visualSeries("Total bars")
+    rows_by_table, measure_context, filter_ids = controller._report_filter_context()
+    raw_before = controller._measure_value_for_visual_group(
+        "Total", measure_context, filter_ids, {}, controller._active_model_table_id()
+    )
+
+    export_before = tmp_path / "before.csv"
+    export_after = tmp_path / "after.csv"
+    assert controller.export_data_path(export_before)
+    assert controller.setMeasureFormat("Total", "0")
+    assert controller.export_data_path(export_after)
+
+    assert controller.visualSeries("Total bars") == series_before
+    raw_after = controller._measure_value_for_visual_group(
+        "Total", measure_context, filter_ids, {}, controller._active_model_table_id()
+    )
+    assert raw_after == raw_before and isinstance(raw_after, Decimal)
+    assert export_before.read_bytes() == export_after.read_bytes()
+
+
+def test_the_version_constants_are_95_written_and_96_read() -> None:
+    assert FORMAT_VERSION == 95
+    assert MAX_FORMAT_VERSION == 96
+
+
+# ----------------------------------------------------------------- older build, table rename, page duplicate, store
+
+def test_an_older_build_limit_95_opens_a_plain_project_and_refuses_a_formatted_one(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import analytics_studio.project as project_module
+
+    monkeypatch.setattr(project_module, "FORMAT_VERSION", 95)
+    monkeypatch.setattr(project_module, "MAX_FORMAT_VERSION", 95)
+    plain = new_project("plain")
+    plain["model"]["measures"] = [{"name": "Total", "expression": "SUM([Amount])"}]
+    plain_path = tmp_path / "plain.aproj"
+    save_project(plain_path, plain)
+    loaded, recovered = load_project(plain_path)
+    assert recovered is False
+    assert loaded["format_version"] == 95
+
+    formatted = deepcopy(plain)
+    formatted["format_version"] = 96
+    formatted["model"]["measures"][0]["format_string"] = "0.00"
+    formatted_path = tmp_path / "formatted.aproj"
+    formatted_path.write_text(json.dumps(formatted), encoding="utf-8")
+    with pytest.raises(UnsupportedProjectVersion):
+        load_project(formatted_path)
+
+
+def test_a_table_rename_keeps_the_measure_format() -> None:
+    from analytics_studio.controller import _rename_table_references_in_project
+
+    project = new_project("rename")
+    project["model"]["measures"] = [
+        {"name": "Total", "expression": "SUM(Sales[Amount])", "format_string": "#,0.00"},
+    ]
+    _rename_table_references_in_project(project, "Sales", "Orders")
+    measure = project["model"]["measures"][0]
+    assert measure["expression"] == "SUM('Orders'[Amount])"
+    assert measure["format_string"] == "#,0.00"
+
+
+def test_a_duplicated_page_still_shows_the_format(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    controller.add_visual("card", "Total card", 14, 14, 120, 80)
+    controller.add_field_to_well("Fields", MEASURE)
+    assert controller.setMeasureFormat("Total", TOTAL_FORMAT)
+    source_page_id = controller._active_page_id
+    controller.duplicate_page(source_page_id)
+    assert controller._active_page_id != source_page_id
+    assert controller.visualCardData("Total card")["value"] == "47.00"
+
+
+def _store_and_memory_texts(app: QApplication, tmp_path: Path) -> tuple[dict[str, str], dict[str, str], str]:
+    """The same two measures and formats on a large-table store and in memory: their shown texts."""
+    from tests.test_controller_dax_route_app import _small_rows, make_store_controller
+
+    names = {"Qty Sum": ("SUM(t[qty])", "#,0.00"), "Avg Qty": ("DIVIDE(SUM(t[qty]),7)", "0.000")}
+    store_dir = tmp_path / "store"
+    store_dir.mkdir()
+    store, _ = make_store_controller(store_dir, _small_rows())
+    try:
+        for name, (expression, fmt) in names.items():
+            assert store.create_measure(name, expression)
+            assert store.setMeasureFormat(name, fmt)
+        store_texts = {name: store._measure_values[name] for name in names}
+        listed = {item["name"]: item["value"] for item in store.modelMeasures}
+        assert listed == store_texts
+        preview = store._preview_measure_expression("Qty Sum", names["Qty Sum"][0], editing_name="Qty Sum")
+    finally:
+        store._close_project_store()
+
+    memory_dir = tmp_path / "memory"
+    memory_dir.mkdir()
+    csv_path = memory_dir / "t.csv"
+    csv_path.write_text(
+        "id,region,product,qty,amt,neg,pay,paid\n"
+        + "\n".join(f"{i},East,P01,{i % 7},{i}.50,-1.00,2024-01-01,TRUE" for i in range(1, 801)) + "\n",
+        encoding="utf-8",
+    )
+    twin = StudioController(app, QSettings(str(memory_dir / "settings.ini"), QSettings.Format.IniFormat))
+    assert twin._commit_import(csv_path, parse_file(csv_path))
+    for name, (expression, fmt) in names.items():
+        assert twin.create_measure(name, expression)
+        assert twin.setMeasureFormat(name, fmt)
+    memory_texts = {name: twin._measure_values[name] for name in names}
+    assert preview == store_texts["Qty Sum"]
+    return store_texts, memory_texts, preview
+
+
+def test_store_and_in_memory_measures_with_the_same_format_show_the_same_text(
+    app: QApplication, tmp_path: Path
+) -> None:
+    store_texts, memory_texts, _ = _store_and_memory_texts(app, tmp_path)
+    assert store_texts == memory_texts, (store_texts, memory_texts)

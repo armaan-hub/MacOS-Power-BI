@@ -260,6 +260,7 @@ def test_a_build_at_format_87_refuses_the_file_and_never_falls_back_to_the_backu
     save_project(path, _with(steps))  # the second save leaves a good .bak copy
     assert (tmp_path / "values.aproj.bak").is_file()
     monkeypatch.setattr(project_module, "FORMAT_VERSION", 87)  # the build before this part
+    monkeypatch.setattr(project_module, "MAX_FORMAT_VERSION", 87)  # the same build limit (FMT1a)
     try:
         load_project(path)
     except UnsupportedProjectVersion as exc:

@@ -170,6 +170,7 @@ def test_a_build_at_format_88_refuses_the_file_and_never_falls_back_to_the_backu
     assert (tmp_path / "numbers.aproj.bak").is_file()
     assert json.loads((tmp_path / "numbers.aproj.bak").read_text(encoding="utf-8"))["format_version"] == 95
     monkeypatch.setattr(project_module, "FORMAT_VERSION", 88)  # the build before this part
+    monkeypatch.setattr(project_module, "MAX_FORMAT_VERSION", 88)  # the same build limit (FMT1a)
     try:
         load_project(path)
     except UnsupportedProjectVersion as exc:

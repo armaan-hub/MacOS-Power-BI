@@ -374,7 +374,7 @@ class StoreMigrationTests(unittest.TestCase):
 
     def test_version_above_87_is_still_refused(self) -> None:
         document = _document(_store())
-        document["format_version"] = 96
+        document["format_version"] = 97
         with self.assertRaises(UnsupportedProjectVersion):
             validate_project(document)
 

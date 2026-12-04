@@ -680,7 +680,7 @@ class ProjectMigrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "newer.npa"
             newer = new_project("Written by a newer app")
-            newer["format_version"] = FORMAT_VERSION + 1
+            newer["format_version"] = FORMAT_VERSION + 2
             path.write_text(json.dumps(newer), encoding="utf-8")
             save_project(Path(f"{path}.bak"), new_project("Older backup"))
 

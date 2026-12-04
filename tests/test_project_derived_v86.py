@@ -345,7 +345,7 @@ def test_v84_project_walks_the_whole_chain_to_v87() -> None:
 
 def test_version_88_is_refused_with_the_supports_up_to_87_text() -> None:
     document = _valid_document()
-    document["format_version"] = 96
+    document["format_version"] = 97
     try:
         validate_project(document)
     except UnsupportedProjectVersion as exc:
@@ -413,7 +413,7 @@ def test_a_file_with_format_88_raises_unsupported_and_never_falls_back_to_the_ba
     save_project(path, _document(_store(_derived())))  # the second save leaves a good .bak copy
     assert (tmp_path / "newer.aproj.bak").is_file()
     newer = json.loads(path.read_text(encoding="utf-8"))
-    newer["format_version"] = 96
+    newer["format_version"] = 97
     path.write_text(json.dumps(newer), encoding="utf-8")
     try:
         load_project(path)

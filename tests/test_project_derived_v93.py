@@ -179,6 +179,7 @@ def test_a_build_at_format_92_refuses_a_93_file_and_never_falls_back_to_the_back
     assert (tmp_path / "typed.aproj.bak").is_file()
     assert json.loads((tmp_path / "typed.aproj.bak").read_text(encoding="utf-8"))["format_version"] == 95
     monkeypatch.setattr(project_module, "FORMAT_VERSION", 92)  # the build before this slice
+    monkeypatch.setattr(project_module, "MAX_FORMAT_VERSION", 92)  # the same build limit (FMT1a)
     try:
         load_project(path)
     except UnsupportedProjectVersion as exc:
@@ -189,6 +190,6 @@ def test_a_build_at_format_92_refuses_a_93_file_and_never_falls_back_to_the_back
 
 def test_a_format_94_file_is_refused_by_this_build() -> None:
     document = _with([_step()])
-    document["format_version"] = 96
+    document["format_version"] = 97
     with pytest.raises(UnsupportedProjectVersion):
         project_module.validate_project(document)

@@ -334,3 +334,23 @@ def _scientific(
             mantissa = scaled.scaleb(-exponent)
     sign = "-" if exponent < 0 else ("+" if sign_style == "+" else "")
     return mantissa, f"E{sign}{abs(exponent):0{min_digits}d}"
+
+
+# FMT1a: a measure's saved number format (Display only). Only the patterns the app builds: 0 or #,0, 0 to 15 decimals, optional %.
+_MEASURE_FORMAT = re.compile(r"(?:0|#,0)(?:\.0{1,15})?%?")
+_FIFTEEN_DIGITS = Context(prec=15, rounding=ROUND_HALF_UP, traps=[])
+
+
+def is_measure_format(text: object) -> bool:
+    """True for a saved measure format the app can show: 0 or #,0, then 0 to 15 decimals, then an optional %."""
+    return isinstance(text, str) and _MEASURE_FORMAT.fullmatch(text) is not None
+
+
+def display_measure_number(value: Decimal, format_string: str) -> str:
+    """A finite, non-date number shown under a saved measure format, as FORMAT(value, format_string) would show it.
+
+    A Double (not an exact whole Int64) is read at 15 significant digits first, as FORMAT does; an exact Int64 keeps every digit.
+    """
+    exact = dax_typed.is_int64_form(value)
+    shown = value if exact else _FIFTEEN_DIGITS.plus(value)
+    return format_value(shown, format_string, exact=exact)

@@ -54,6 +54,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QInputDialog, 
 
 from analytics_studio.project import (
     FORMAT_VERSION,
+    MAX_FORMAT_VERSION,
     ProjectFileError,
     REPORT_THEMES,
     load_project,
@@ -110,7 +111,7 @@ from analytics_studio.power_query_m import (
 from analytics_studio.measure_dialog import MeasureDialog
 from analytics_studio.calculated_column_dialog import CalculatedColumnDialog
 from analytics_studio.formula_bar import FormulaBarController
-from analytics_studio import dax_dates
+from analytics_studio import dax_dates, dax_format
 from analytics_studio.measures import (
     MAX_MEASURES,
     MeasureError,
@@ -1508,14 +1509,22 @@ def _report_month(value: Any) -> str | None:
     return None
 
 
-def _format_report_number(value: Decimal | bool | str) -> str:
-    """A measure value as shown on cards, tables and the measure list (text and True/False pass through)."""
+def _format_report_number(value: Decimal | bool | str, format_string: str | None = None) -> str:
+    """A measure value as shown on cards, tables and the measure list (text and True/False pass through).
+
+    ``format_string`` is the measure's saved number format (FMT1a); None is General, the output without it is unchanged.
+    Dates, text, True/False, NaN and infinity keep their output whatever the format.
+    """
     if isinstance(value, bool):
         return "True" if value else "False"
     if isinstance(value, str):
         return value
     if dax_dates.is_date(value):
         return dax_dates.date_text(value)
+    if isinstance(value, (int, float)):
+        value = Decimal(repr(value)) if isinstance(value, float) else Decimal(value)
+    if format_string is not None and value.is_finite():
+        return dax_format.display_measure_number(value, format_string)
     if value.is_nan():
         return "NaN"
     if value.is_infinite():
@@ -2360,9 +2369,25 @@ class StudioController(QObject):
                 f"{name_or_expression} could not be computed ({type(exc).__name__}).", repr(exc), "plan"
             )
 
+    def _measure_format(self, name: str | None) -> str | None:
+        """The saved number format of a measure (None is General), matched by name without case."""
+        if not name:
+            return None
+        key = str(name).casefold()
+        for item in self._project.get("model", {}).get("measures", []):
+            if str(item.get("name", "")).casefold() == key:
+                return item.get("format_string")
+        return None
+
     @staticmethod
     def _store_answer_text(answer: Any) -> str:
         return _format_report_number(answer.value) if answer.value is not None else "—"
+
+    def _store_answer_display(self, answer: Any, format_string: str | None) -> str:
+        """A large-table measure answer as shown: General text, or the measure's saved number format (FMT1a)."""
+        if format_string is not None and answer.value is not None:
+            return _format_report_number(answer.value, format_string)
+        return self._store_answer_text(answer)
 
     def _refresh_store_cards(self) -> None:
         """Card and KPI values of a large-table project (shape S1).
@@ -2386,7 +2411,7 @@ class StudioController(QObject):
             if isinstance(answer, route.RouteRefusal):
                 self._measure_errors[name] = answer.message
             else:
-                text = self._store_answer_text(answer)
+                text = self._store_answer_display(answer, self._measure_format(name))
                 self._measure_values[name] = text
                 self._kpis[name] = text
 
@@ -3137,7 +3162,7 @@ class StudioController(QObject):
             text = rr.CANCELED_TEXT if answer.code == route.CODE_CANCELED else answer.message
             self._measure_errors[name] = text
             return {"text": text, "code": answer.code}
-        text = self._store_answer_text(answer)
+        text = self._store_answer_display(answer, self._measure_format(name))
         self._measure_errors.pop(name, None)
         self._measure_values[name] = text
         self._kpis[name] = text
@@ -3177,7 +3202,7 @@ class StudioController(QObject):
         if isinstance(answer, route.RouteRefusal):
             text = "Cancelled" if answer.code == route.CODE_CANCELED else answer.message
         else:
-            text = self._store_answer_text(answer)
+            text = self._store_answer_display(answer, params.get("format_string"))
         params["on_done"](text)
 
     def _on_store_result(self, slot: Any, key: Any, answer: Any, request_id: int) -> None:
@@ -3288,6 +3313,7 @@ class StudioController(QObject):
             "request_id": request_id, "name": name, "expression": expression, "on_done": on_done,
             "editing_name": editing_name, "home_table_id": home_table_id, "measure_name": measure_name,
             "by_name": by_name,
+            "format_string": self._measure_format(editing_name) if editing_name else None,
         }
         key = self._store_slot_key("preview", measure_name, by_name=by_name)
         snapshot = self._store_snapshot()
@@ -5294,7 +5320,7 @@ class StudioController(QObject):
             for binding in field_bindings:
                 column = _visual_field_column(binding)
                 if _visual_measure_name(column) is not None:
-                    values.append("" if value is None else _format_report_number(value))
+                    values.append("" if value is None else _format_report_number(value, self._measure_format(measures[0])))
                 else:
                     values.append(_report_cell_text(grouped_rows[key].get(column)))
             rows.append({
@@ -5457,7 +5483,7 @@ class StudioController(QObject):
                         "error": f"Measure {measure_name!r} could not be evaluated: {detail}",
                     }
                 row_values.append(
-                    "" if value is None else _format_report_number(value)
+                    "" if value is None else _format_report_number(value, self._measure_format(measure_name))
                 )
 
             category = _report_cell_text(group_values[key][0]) if key else ""
@@ -5625,7 +5651,7 @@ class StudioController(QObject):
                 elif not measure_name and aggregation == "count":
                     values.append(f"{int(grouped[data_key]):,}")
                 else:
-                    values.append(_format_report_number(grouped[data_key]))
+                    values.append(_format_report_number(grouped[data_key], self._measure_format(measure_name) if measure_name else None))
             matrix_rows.append({
                 "values": values,
                 "category": row_displays[row_key],
@@ -5679,7 +5705,7 @@ class StudioController(QObject):
                     measure_name, measure_context, filter_table_ids, {}, bound_table_id
                 )
                 formatted = (
-                    _format_report_number(value) if value is not None else "—"
+                    _format_report_number(value, self._measure_format(measure_name)) if value is not None else "—"
                 )
             except LargeTableError as exc:
                 formatted = str(exc).strip() or "table is stored in the large-data store"
@@ -5705,7 +5731,7 @@ class StudioController(QObject):
                         highlight_filter_ids, {}, bound_table_id,
                     )
                     highlight_value = (
-                        _format_report_number(highlight_measure_value)
+                        _format_report_number(highlight_measure_value, self._measure_format(measure_name))
                         if highlight_measure_value is not None else "—"
                     )
                 except LargeTableError as exc:
@@ -13946,7 +13972,7 @@ class StudioController(QObject):
         value = values.get(inputs["measure"]["name"])
         if value is None:
             return "—"
-        return _format_report_number(value)
+        return _format_report_number(value, self._measure_format(editing_name) if editing_name else None)
 
     def _preview_store_measure(
         self,
@@ -13968,7 +13994,7 @@ class StudioController(QObject):
         answer = self._route_store_measure(measure["name"], measures=by_name, budget_s=route.VALIDATE_BUDGET_S)
         if isinstance(answer, route.RouteRefusal):
             raise MeasureError(answer.message)
-        return self._store_answer_text(answer)
+        return self._store_answer_display(answer, self._measure_format(editing_name) if editing_name else None)
 
     def _preview_measure_expression_async(
         self,
@@ -14024,6 +14050,7 @@ class StudioController(QObject):
         active_table_name_snapshot = str(inputs["active_table_name"])
         active_table_id = inputs["active_table_id"]
         target_name = inputs["measure"]["name"]
+        format_snapshot = self._measure_format(editing_name) if editing_name else None  # the worker never reads project state
 
         if self._preview_cancel_event is not None:
             self._preview_cancel_event.set()
@@ -14050,7 +14077,7 @@ class StudioController(QObject):
             val = values.get(target_name)
             if val is None:
                 return "—"
-            return _format_report_number(val)
+            return _format_report_number(val, format_snapshot)
 
         task = MeasureEvaluationTask(req_id, eval_fn, cancel_event)
         self._preview_tasks[req_id] = task
@@ -14200,6 +14227,7 @@ class StudioController(QObject):
                     current[index].get("home_table_id")
                     if home_table_id is None else home_table_id
                 ),
+                format_string=current[index].get("format_string"),  # an edit keeps the saved number format
             )
             if any(
                 i != index and item["name"].casefold() == measure["name"].casefold()
@@ -14261,6 +14289,45 @@ class StudioController(QObject):
             return True
         value = self._measure_values.get(measure["name"], "—")
         self._set_status(f"Updated measure {measure['name']} = {value}")
+        return True
+
+    def setMeasureFormat(self, name: str, format_string: str) -> bool:  # noqa: N802
+        """Save (a pattern from dax_format.is_measure_format) or clear ("" means General) a measure's number format.
+
+        Display only: the measure's DAX and its results do not change. A refused pattern or an unknown measure changes nothing.
+        """
+        self._cancel_and_wait_worker()
+        clean = "" if format_string is None else str(format_string).strip()
+        try:
+            current = list(self._project.get("model", {}).get("measures", []))
+            index = next((
+                i for i, item in enumerate(current)
+                if str(item["name"]).casefold() == str(name).casefold()
+            ), None)
+            if index is None:
+                raise MeasureError(f"Measure {name!r} no longer exists.")
+            if clean and not dax_format.is_measure_format(clean):
+                raise MeasureError("A measure format must be 0 or #,0, then up to 15 decimals, then an optional %.")
+            measure = deepcopy(current[index])
+            measure.pop("format_string", None)
+            if clean:
+                measure["format_string"] = clean
+            candidate_measures = list(current)
+            candidate_measures[index] = measure
+            next_project = deepcopy(self._project)
+            next_project.setdefault("model", {})["measures"] = candidate_measures
+            next_project["format_version"] = MAX_FORMAT_VERSION  # validate_project writes 95 again when no measure has a format
+            next_project = validate_project(next_project)
+        except (MeasureError, ProjectFileError, TypeError, ValueError) as exc:
+            self._set_status(f"Could not set the format of {name}: {exc}")
+            return False
+        self._project = next_project
+        self._dirty = True
+        self._refresh_report()
+        self.stateChanged.emit()
+        self._set_status(
+            f"Set the format of {measure['name']} to {clean}" if clean else f"Cleared the format of {measure['name']}"
+        )
         return True
 
     def remove_measure(self, name: str) -> bool:
@@ -20192,7 +20259,7 @@ class StudioController(QObject):
                     self._measure_errors[name] = str(exc)
                 else:
                     formatted = (
-                        _format_report_number(value) if value is not None else "—"
+                        _format_report_number(value, self._measure_format(name)) if value is not None else "—"
                     )
                     self._measure_values[name] = formatted
                     self._kpis[name] = formatted
@@ -20238,7 +20305,7 @@ class StudioController(QObject):
                             self._visual_kpis[visual_name] = "—"
                         else:
                             self._visual_kpis[visual_name] = (
-                                _format_report_number(visual_value)
+                                _format_report_number(visual_value, self._measure_format(kpi_name))
                                 if visual_value is not None else "—"
                             )
                     else:
@@ -20371,6 +20438,7 @@ class StudioController(QObject):
         )
 
         measures_snapshot = deepcopy(self._project.get("model", {}).get("measures", []))
+        formats_snapshot = {str(m["name"]): m.get("format_string") for m in measures_snapshot}  # the worker reads this copy only
         relationships_snapshot = deepcopy(self._project.get("model", {}).get("relationships", []))
         headers_snapshot = list(self._headers)
         active_table_name_snapshot = str(self._active_model_table_name())
@@ -20460,7 +20528,7 @@ class StudioController(QObject):
                 except MeasureError as exc:
                     measure_errs[name] = str(exc)
                 else:
-                    fmt = _format_report_number(val) if val is not None else "—"
+                    fmt = _format_report_number(val, formats_snapshot.get(name)) if val is not None else "—"
                     measure_vals[name] = fmt
                     kpis_res[name] = fmt
 
@@ -20493,7 +20561,7 @@ class StudioController(QObject):
                         except MeasureError:
                             visual_kpis_res[v_name] = "—"
                         else:
-                            visual_kpis_res[v_name] = _format_report_number(v_val) if v_val is not None else "—"
+                            visual_kpis_res[v_name] = _format_report_number(v_val, formats_snapshot.get(kpi_n)) if v_val is not None else "—"
                     else:
                         visual_kpis_res[v_name] = standard_kpis(v_rows).get(kpi_n, "—")
 

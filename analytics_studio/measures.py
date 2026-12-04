@@ -8800,6 +8800,7 @@ def normalize_measure(
     display_folder: Any = "",
     is_hidden: Any = False,
     home_table_id: Any = None,
+    format_string: Any = None,
 ) -> dict[str, Any]:
     """Validate a persisted measure and its model metadata."""
     if not isinstance(name, str) or not name.strip():
@@ -8861,6 +8862,12 @@ def normalize_measure(
             result.pop("display_folder")
     if is_hidden:
         result["is_hidden"] = True
+    if format_string is not None and format_string != "":  # "" means General: nothing is stored
+        if not dax_format.is_measure_format(format_string):
+            raise MeasureError(
+                "A measure format must be 0 or #,0, then up to 15 decimals, then an optional %."
+            )
+        result["format_string"] = format_string
     return result
 
 
@@ -8871,7 +8878,7 @@ def validate_measures(value: Any) -> list[dict[str, Any]]:
     names: set[str] = set()
     supported_fields = {
         "name", "expression", "description", "display_folder", "is_hidden",
-        "home_table_id",
+        "home_table_id", "format_string",
     }
     for index, item in enumerate(value, 1):
         if (
@@ -8889,6 +8896,7 @@ def validate_measures(value: Any) -> list[dict[str, Any]]:
             display_folder=item.get("display_folder", ""),
             is_hidden=item.get("is_hidden", False),
             home_table_id=item.get("home_table_id"),
+            format_string=item.get("format_string"),
         )
         key = measure["name"].casefold()
         if key in names:
