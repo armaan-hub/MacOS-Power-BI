@@ -1,0 +1,396 @@
+"""FMT2: chart, gauge and KPI value labels use the measure's number format.
+
+Invented data only. The Python side adds a "text" key (the FMT1 display text of the exact Decimal) to
+each formatted point and segment; the QML side draws it through labelFor only when the number is the
+item's own value. lastDrawnValueLabels records each value label as drawn (axis ticks are not recorded).
+"""
+from __future__ import annotations
+
+import time
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from PySide6.QtCore import QMetaObject, QObject, QSettings, QUrl, Qt
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickItem, QQuickView
+from PySide6.QtWidgets import QApplication
+
+from analytics_studio.controller import StudioController, _chart_value_text
+from analytics_studio.file_import import parse_file
+
+QML_FILE = Path(__file__).resolve().parents[1] / "analytics_studio" / "qml" / "ChartCard.qml"
+TOTAL = "__dax_measure__:Total"
+OTHER = "__dax_measure__:Other"
+FLOOR = "__dax_measure__:Floor"
+TOTAL_FORMAT = "#,0.00"
+WHOLE_FORMAT = "#,0"
+
+
+@pytest.fixture
+def app() -> QApplication:
+    return QApplication.instance() or QApplication(["fmt2 chart labels tests"])
+
+
+def _without_text(series: list[dict]) -> list[dict]:
+    clean = []
+    for item in series:
+        point = {key: value for key, value in item.items() if key != "text"}
+        if "segments" in point:
+            point["segments"] = [{k: v for k, v in s.items() if k != "text"} for s in point["segments"]]
+        clean.append(point)
+    return clean
+
+
+def _texts(series: list[dict]) -> dict[str, str]:
+    return {str(item["label"]): item["text"] for item in series if "text" in item}
+
+
+def _controller(app: QApplication, tmp_path: Path, csv_text: str | None = None) -> StudioController:
+    csv_path = tmp_path / "sales.csv"
+    csv_path.write_text(
+        csv_text or "Category,Amount,Month\nA,10,Jan\nB,25,Feb\nA,12,Feb\n", encoding="utf-8"
+    )
+    controller = StudioController(app, QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat))
+    assert controller._commit_import(csv_path, parse_file(csv_path))
+    assert controller.create_measure("Total", "SUM([Amount])")
+    assert controller.create_measure("Other", "MAX([Amount])")
+    assert controller.create_measure("Floor", "MIN([Amount])")
+    return controller
+
+
+# ----------------------------------------------------------------- the Python series and values
+
+def test_the_display_helper_refuses_guards_and_keeps_int64_digits() -> None:
+    assert _chart_value_text(Decimal("47"), None) is None
+    assert _chart_value_text(True, WHOLE_FORMAT) is None
+    assert _chart_value_text(False, WHOLE_FORMAT) is None
+    assert _chart_value_text("47", WHOLE_FORMAT) is None
+    assert _chart_value_text(None, WHOLE_FORMAT) is None
+    assert _chart_value_text(Decimal("NaN"), WHOLE_FORMAT) is None
+    assert _chart_value_text(Decimal("Infinity"), WHOLE_FORMAT) is None
+    assert _chart_value_text(Decimal("47"), TOTAL_FORMAT) == "47.00"
+    assert _chart_value_text(Decimal("9007199254740993"), WHOLE_FORMAT) == "9,007,199,254,740,993"
+
+
+def test_a_formatted_bar_series_adds_text_and_keeps_every_other_key(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    controller.add_visual("bar", "Total bars", 14, 14, 300, 200)
+    controller.add_field_to_well("X-axis", "Category")
+    controller.add_field_to_well("Y-axis", TOTAL)
+    before = controller.visualSeries("Total bars")
+    assert before and all("text" not in item for item in before)
+    assert controller.setMeasureFormat("Total", TOTAL_FORMAT)
+    after = controller.visualSeries("Total bars")
+    assert _texts(after) == {"A": "22.00", "B": "25.00"}
+    assert _without_text(after) == before
+    assert [list(item) for item in _without_text(after)] == [list(item) for item in before]
+
+
+def test_a_measure_without_a_format_gives_identical_dictionaries(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    controller.add_visual("bar", "Plain bars", 14, 14, 300, 200)
+    controller.add_field_to_well("X-axis", "Category")
+    controller.add_field_to_well("Y-axis", TOTAL)
+    series = controller.visualSeries("Plain bars")
+    assert series == [{"label": "A", "value": 22.0}, {"label": "B", "value": 25.0}]
+    assert controller.setMeasureFormat("Total", TOTAL_FORMAT)
+    assert controller.setMeasureFormat("Total", "")  # cleared again: General, no text key
+    assert controller.visualSeries("Plain bars") == series
+
+
+def test_a_formatted_large_store_free_series_keeps_the_exact_int64_digits(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(
+        app, tmp_path, "Category,Amount,Month\nA,9007199254740993,Jan\nB,1,Feb\n"
+    )
+    controller.add_visual("bar", "Big bars", 14, 14, 300, 200)
+    controller.add_field_to_well("X-axis", "Category")
+    controller.add_field_to_well("Y-axis", TOTAL)
+    assert controller.setMeasureFormat("Total", WHOLE_FORMAT)
+    series = controller.visualSeries("Big bars")
+    assert _texts(series) == {"A": "9,007,199,254,740,993", "B": "1"}
+
+
+def test_stacked_segments_and_totals_carry_text(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    controller.add_visual("stackedColumn", "Stacked", 14, 14, 300, 200)
+    controller.add_field_to_well("X-axis", "Category")
+    controller.add_field_to_well("Legend", "Month")
+    controller.add_field_to_well("Y-axis", TOTAL)
+    before = controller.visualSeries("Stacked")
+    assert controller.setMeasureFormat("Total", TOTAL_FORMAT)
+    after = controller.visualSeries("Stacked")
+    assert _without_text(after) == before
+    by_label = {item["label"]: item for item in after}
+    assert by_label["A"]["text"] == "22.00" and by_label["B"]["text"] == "25.00"
+    segment_texts = {
+        (item["label"], segment["label"]): segment["text"]
+        for item in after for segment in item["segments"]
+    }
+    assert segment_texts == {("A", "Jan"): "10.00", ("A", "Feb"): "12.00", ("B", "Feb"): "25.00"}
+
+
+def test_a_combo_with_two_formats_keeps_each_measure_format(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    controller.add_visual("lineClusteredColumn", "Combo", 14, 14, 300, 200)
+    controller.add_field_to_well("X-axis", "Category")
+    controller.add_field_to_well("Column Y-axis", TOTAL)
+    controller.add_field_to_well("Line Y-axis", OTHER)
+    assert controller.setMeasureFormat("Total", TOTAL_FORMAT)
+    assert controller.setMeasureFormat("Other", WHOLE_FORMAT)
+    assert _texts(controller.visualSeries("Combo")) == {"A": "22.00", "B": "25.00"}
+    assert _texts(controller.visualLineSeries("Combo")) == {"A": "12", "B": "25"}
+
+
+def test_gauge_value_minimum_and_target_text_default_maximum_has_none(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    controller.add_visual("gauge", "Gauge", 14, 14, 300, 200)
+    controller.add_field_to_well("Value", TOTAL)
+    controller.add_field_to_well("Minimum", FLOOR)
+    controller.add_field_to_well("Target", OTHER)
+    assert controller.setMeasureFormat("Total", TOTAL_FORMAT)
+    assert controller.setMeasureFormat("Floor", WHOLE_FORMAT)
+    assert controller.setMeasureFormat("Other", WHOLE_FORMAT)
+    data = controller.visualGaugeData("Gauge")
+    assert data["value"] == 47.0 and data["value_text"] == "47.00"
+    assert data["minimum"] == 10.0 and data["minimum_text"] == "10"
+    assert data["target"] == 25.0 and data["target_text"] == "25"
+    assert data["maximum"] == 47.0 and "maximum_text" not in data  # default maximum: raw label
+
+
+def test_gauge_without_a_format_has_no_text_keys(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    controller.add_visual("gauge", "Plain gauge", 14, 14, 300, 200)
+    controller.add_field_to_well("Value", TOTAL)
+    data = controller.visualGaugeData("Plain gauge")
+    assert data["value"] == 47.0
+    assert not [key for key in data if key.endswith("_text")]
+
+
+def _kpi(controller: StudioController, name: str) -> None:
+    controller.add_visual("kpi", name, 14, 14, 300, 200)
+    controller.add_field_to_well("Indicator", TOTAL)
+    controller.add_field_to_well("Trend axis", "Category")
+    controller.add_field_to_well("Target goals", OTHER)
+
+
+def test_kpi_value_target_and_trend_text_come_from_the_source_items(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    _kpi(controller, "Status")
+    assert controller.setMeasureFormat("Total", TOTAL_FORMAT)
+    assert controller.setMeasureFormat("Other", WHOLE_FORMAT)
+    data = controller.visualKpiData("Status")
+    assert data["has_value"] and data["label"] == "B"
+    assert data["value"] == 25.0 and data["value_text"] == "25.00"
+    assert data["target"] == 25.0 and data["target_text"] == "25"
+    assert [item["label"] for item in data["trend"]] == ["A", "B"]
+    assert [item["text"] for item in data["trend"]] == ["22.00", "25.00"]
+    assert [item["target_text"] for item in data["trend"]] == ["12", "25"]
+
+
+def test_kpi_highlight_text_is_the_highlighted_item_text_not_a_float(
+    app: QApplication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    controller = _controller(app, tmp_path)
+    _kpi(controller, "Status")
+    assert controller.setMeasureFormat("Total", TOTAL_FORMAT)
+    monkeypatch.setattr(controller, "visualHighlightSeries", lambda name: [{"label": "B", "value": 1.0}])
+    data = controller.visualKpiData("Status")
+    assert data["highlight_value"] == 25.0
+    assert data["highlight_text"] == "25.00"
+
+
+# ----------------------------------------------------------------- the QML paint
+
+def _settle(view: QQuickView, root: QObject) -> None:
+    for child in root.findChildren(QQuickItem):
+        QMetaObject.invokeMethod(child, "requestPaint")
+    deadline = time.time() + 1.0
+    while time.time() < deadline:
+        QGuiApplication.processEvents()
+        time.sleep(0.01)
+    view.grabWindow()
+
+
+def _drawn(root: QObject) -> list[str]:
+    value = root.property("lastDrawnValueLabels")
+    if hasattr(value, "toVariant"):
+        value = value.toVariant()
+    return [str(x) for x in (value or [])]
+
+
+def _paint(chart_type: str, props: dict, width: int = 640, height: int = 360):
+    view = QQuickView(QUrl.fromLocalFile(str(QML_FILE)))
+    view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
+    view.resize(width, height)
+    root = view.rootObject()
+    assert root is not None, [str(e.toString()) for e in view.errors()]
+    root.setProperty("width", float(width))
+    root.setProperty("height", float(height))
+    root.setProperty("chartType", chart_type)
+    root.setProperty("showDataLabels", True)
+    root.setProperty("showXAxis", True)
+    root.setProperty("showYAxis", True)
+    for key, value in props.items():
+        root.setProperty(key, value)
+    view.show()
+    _settle(view, root)
+    return view, root
+
+
+def _cats(*names: str, values=None, texts=None) -> list[dict]:
+    rows = []
+    for index, name in enumerate(names):
+        row = {"label": name, "value": values[index]}
+        if texts is not None:
+            row["text"] = texts[index]
+        rows.append(row)
+    return rows
+
+
+@pytest.mark.parametrize("chart_type", ["column", "bar", "line", "area"])
+def test_value_labels_use_the_item_text(qapp_fixture, chart_type: str) -> None:
+    series = _cats("A", "B", values=[1234.5, 7], texts=["1,234.50", "7.00"])
+    view, root = _paint(chart_type, {"series": series})
+    try:
+        assert _drawn(root) == ["1,234.50", "7.00"]
+    finally:
+        view.close()
+
+
+def test_a_chart_without_a_format_keeps_the_raw_labels(qapp_fixture) -> None:
+    series = _cats("A", "B", values=[7, 12])
+    view, root = _paint("column", {"series": series})
+    try:
+        assert _drawn(root) == ["7", "12"]
+    finally:
+        view.close()
+
+
+def test_format_set_then_cleared_repaints_the_raw_label(qapp_fixture) -> None:
+    view, root = _paint("column", {"series": _cats("A", "B", values=[7, 12], texts=["7.00", "12.00"])})
+    try:
+        assert _drawn(root) == ["7.00", "12.00"]
+        root.setProperty("series", _cats("A", "B", values=[7, 12]))
+        _settle(view, root)
+        assert _drawn(root) == ["7", "12"]
+    finally:
+        view.close()
+
+
+def test_stacked_segments_show_their_text_and_totals_are_not_labelled(qapp_fixture) -> None:
+    series = [{
+        "label": "A", "value": 30, "text": "30.00",
+        "segments": [
+            {"label": "p", "value": 10, "text": "10.00"},
+            {"label": "q", "value": 20, "text": "20.00"},
+        ],
+    }]
+    view, root = _paint("stackedColumn", {"series": series})
+    try:
+        assert sorted(_drawn(root)) == ["10.00", "20.00"]
+    finally:
+        view.close()
+
+
+def test_a_hundred_percent_chart_still_shows_shares_and_never_the_raw_value(qapp_fixture) -> None:
+    # Each row totals exactly 100, so a share equals its raw value: labelFor must not run here.
+    series = [
+        {"label": "A", "value": 100, "text": "100.00", "segments": [
+            {"label": "p", "value": 25, "text": "25.00"}, {"label": "q", "value": 75, "text": "75.00"}]},
+        {"label": "B", "value": 100, "text": "100.00", "segments": [
+            {"label": "p", "value": 40, "text": "40.00"}, {"label": "q", "value": 60, "text": "60.00"}]},
+    ]
+    view, root = _paint("column100", {"series": series})
+    try:
+        drawn = _drawn(root)
+        assert sorted(drawn) == ["25%", "40%", "60%", "75%"], drawn
+    finally:
+        view.close()
+
+
+def test_treemap_tiles_use_the_item_text(qapp_fixture) -> None:
+    series = _cats("A", "B", values=[60, 40], texts=["60.00", "40.00"])
+    view, root = _paint("treemap", {"series": series})
+    try:
+        assert sorted(_drawn(root)) == ["40.00", "60.00"]
+    finally:
+        view.close()
+
+
+def test_a_clamped_funnel_value_keeps_the_raw_label_and_the_other_keeps_its_text(qapp_fixture) -> None:
+    series = _cats("A", "B", values=[-5, 10], texts=["-5.00", "10.00"])
+    view, root = _paint("funnel", {"series": series})
+    try:
+        assert _drawn(root) == ["0", "10.00"]
+    finally:
+        view.close()
+
+
+def test_waterfall_deltas_use_the_item_text(qapp_fixture) -> None:
+    series = _cats("A", "B", values=[10, -4], texts=["10.00", "-4.00"])
+    view, root = _paint("waterfall", {"series": series})
+    try:
+        assert _drawn(root) == ["10.00", "-4.00"]
+    finally:
+        view.close()
+
+
+def test_ribbon_segments_use_their_own_text(qapp_fixture) -> None:
+    series = [
+        {"label": "A", "value": 100, "segments": [
+            {"label": "p", "value": 60, "text": "60.00"}, {"label": "q", "value": 40, "text": "40.00"}]},
+        {"label": "B", "value": 100, "segments": [
+            {"label": "p", "value": 60, "text": "60.00"}, {"label": "q", "value": 40, "text": "40.00"}]},
+    ]
+    view, root = _paint("ribbon", {"series": series})
+    try:
+        assert sorted(_drawn(root)) == ["40.00", "40.00", "60.00", "60.00"]
+    finally:
+        view.close()
+
+
+def test_a_combo_draws_each_series_with_its_own_text(qapp_fixture) -> None:
+    columns = _cats("A", "B", values=[12, 25], texts=["12.00", "25.00"])
+    lines = _cats("A", "B", values=[12, 25], texts=["12", "25"])
+    view, root = _paint("lineClusteredColumn", {"series": columns, "lineSeries": lines})
+    try:
+        assert _drawn(root) == ["12.00", "25.00", "12", "25"]
+    finally:
+        view.close()
+
+
+def test_gauge_labels_use_text_and_a_computed_maximum_keeps_the_raw_label(qapp_fixture) -> None:
+    gauge = {
+        "has_value": True, "value": 5, "value_text": "5.00",
+        "minimum": 10, "minimum_text": "10.00", "maximum": 10, "maximum_text": "10.00",
+        "target": None,
+    }
+    view, root = _paint("gauge", {"gaugeData": gauge})
+    try:
+        # maximum is not above minimum, so the drawn maximum is minimum + 1 and keeps the raw label
+        assert _drawn(root) == ["5.00", "10.00", "11"]
+    finally:
+        view.close()
+
+
+def test_kpi_value_target_and_highlight_use_their_text(qapp_fixture) -> None:
+    kpi = {
+        "has_value": True, "field": "F", "label": "B",
+        "value": 25, "value_text": "25.00", "target": 25, "target_text": "25",
+        "highlight_value": 20, "highlight_text": "20.00",
+        "trend": [
+            {"label": "A", "value": 22, "text": "22.00", "target": 12, "target_text": "12"},
+            {"label": "B", "value": 25, "text": "25.00", "target": 25, "target_text": "25"},
+        ],
+    }
+    view, root = _paint("kpi", {"kpiData": kpi})
+    try:
+        assert _drawn(root) == ["25.00", "25", "20.00"]
+    finally:
+        view.close()
+
+
+@pytest.fixture
+def qapp_fixture(app: QApplication) -> QApplication:
+    return app

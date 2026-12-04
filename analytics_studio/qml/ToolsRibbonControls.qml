@@ -238,7 +238,7 @@ Item {
             HoverHandler { id: formatHover }
             ToolTip.visible: formatHover.hovered
             ToolTip.text: formatBox.enabled
-                ? "Applies to cards, tables, matrix and measure lists. Chart labels, gauges and KPI visuals do not use it yet."
+                ? "Applies to cards, tables, matrix, measure lists and chart value labels. Axis numbers, pie shares and large-table charts do not use it."
                 : formatBox.disabledReason
             background: Rectangle { color: formatBox.enabled ? "#ffffff" : "#f3f5f6"; border.color: "#dfe3e5" }
             onActivated: function(index) {

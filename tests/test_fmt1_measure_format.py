@@ -62,6 +62,17 @@ def _measures(controller: StudioController) -> list[dict]:
     return controller._project["model"]["measures"]
 
 
+def _without_text(series: list[dict]) -> list[dict]:
+    """FMT2: a chart series with the "text" keys (point and segment) removed, every other key and order kept."""
+    clean = []
+    for item in series:
+        point = {key: value for key, value in item.items() if key != "text"}
+        if "segments" in point:
+            point["segments"] = [{k: v for k, v in s.items() if k != "text"} for s in point["segments"]]
+        clean.append(point)
+    return clean
+
+
 # ----------------------------------------------------------------- the pattern and the field
 
 @pytest.mark.parametrize("text", [
@@ -295,7 +306,11 @@ def test_raw_values_charts_and_exports_do_not_change(app: QApplication, tmp_path
     assert controller.setMeasureFormat("Total", "0")
     assert controller.export_data_path(export_after)
 
-    assert controller.visualSeries("Total bars") == series_before
+    # FMT2: a formatted measure adds only "text" keys; every other key and the order stay the same.
+    series_after = controller.visualSeries("Total bars")
+    assert _without_text(series_after) == series_before
+    assert [list(item) for item in _without_text(series_after)] == [list(item) for item in series_before]
+    assert all(item.get("text") for item in series_after)
     raw_after = controller._measure_value_for_visual_group(
         "Total", measure_context, filter_ids, {}, controller._active_model_table_id()
     )

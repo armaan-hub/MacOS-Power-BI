@@ -45,6 +45,7 @@ Rectangle {
     property var lastDrawnAxisLabels: []
     property var lastAxisTextBaselines: []
     property var lastDrawnFunnelLabels: []
+    property var lastDrawnValueLabels: []  // FMT2: each value label number as drawn (axis ticks excluded)
     readonly property bool axisTitleFamily: chartType === "column" || chartType === "lineClusteredColumn"
             || chartType === "bar" || chartType === "line" || chartType === "area"
     readonly property int axisTitleLeftPad: axisTitleFamily && showYTitle ? 16 : 0
@@ -522,7 +523,7 @@ Rectangle {
         for (let i = 0; i < (values || []).length; ++i) {
             const value = Math.max(0, Number(values[i].value) || 0)
             if (value > 0)
-                items.push({ label: String(values[i].label || ""), value: value })
+                items.push({ label: String(values[i].label || ""), value: value, text: values[i].text })
         }
         items.sort(function(left, right) {
             return right.value - left.value || left.label.localeCompare(right.label)
@@ -535,6 +536,7 @@ Rectangle {
                 tiles.push({
                     label: group[0].label,
                     value: group[0].value,
+                    text: group[0].text,
                     x: left,
                     y: top,
                     width: groupWidth,
@@ -588,6 +590,18 @@ Rectangle {
     function valueLabel(value) {
         const number = Number(value)
         return isFinite(number) ? number.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(value)
+    }
+    // FMT2: the measure's number format (item.text) only when the number is that item's own value;
+    // clamped or computed numbers keep the raw label.
+    function labelFor(number, item) {
+        if (item && item.text !== undefined && item.text !== null && Number(item.value) === number)
+            return String(item.text)
+        return valueLabel(number)
+    }
+    // FMT2: records a value label as drawn; returns it so it can wrap the fillText argument.
+    function noteLabel(text) {
+        root.lastDrawnValueLabels.push(text)
+        return text
     }
     function pieColor(index) {
         const colors = [String(root.seriesColor), "#70AD47", "#ED7D31", "#8064A2", "#5B9BD5", "#FFC000", "#4472C4", "#A5A5A5"]
@@ -700,7 +714,7 @@ Rectangle {
         : chartType === "filledMap" || chartType === "shapeMap"
             ? ((shapeRegions || []).length + " boundary regions.")
         : chartType === "kpi"
-            ? ((kpiData || {}).has_value ? "Current " + valueLabel(kpiData.value) + "." : "No data is available yet.")
+            ? ((kpiData || {}).has_value ? "Current " + labelFor(kpiData.value, { value: kpiData.value, text: kpiData.value_text }) + "." : "No data is available yet.")
             : chartType === "scatter"
                 ? (scatterPoints.length ? scatterPoints.length + " data points." : "No data is available yet.")
                 : (series.length ? series.length + " categories." : "No data is available yet."))
@@ -789,6 +803,7 @@ Rectangle {
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.clearRect(0, 0, width, height)
+                root.lastDrawnValueLabels = []  // FMT2: before every early return below
                 // Task 193 fix: only the value-axis chart family changes padding; other types keep 38 / 25
                 const padFamily = root.chartType === "column" || root.chartType === "line"
                     || root.chartType === "area" || root.chartType === "lineClusteredColumn"
@@ -999,17 +1014,17 @@ Rectangle {
                     ctx.font = "bold 21px sans-serif"
                     ctx.textAlign = "center"
                     ctx.textBaseline = "middle"
-                    ctx.fillText(root.valueLabel(rawValue), centerX, centerY - radius * 0.28)
+                    ctx.fillText(root.noteLabel(root.labelFor(rawValue, { value: data.value, text: data.value_text })), centerX, centerY - radius * 0.28)
                     ctx.fillStyle = "#647382"
                     ctx.font = "10px sans-serif"
                     ctx.textAlign = "left"
                     ctx.textBaseline = "top"
-                    ctx.fillText(root.valueLabel(minimum), centerX - radius, centerY + 8)
+                    ctx.fillText(root.noteLabel(root.labelFor(minimum, { value: data.minimum, text: data.minimum_text })), centerX - radius, centerY + 8)
                     ctx.textAlign = "right"
-                    ctx.fillText(root.valueLabel(maximum), centerX + radius, centerY + 8)
+                    ctx.fillText(root.noteLabel(root.labelFor(maximum, { value: data.maximum, text: data.maximum_text })), centerX + radius, centerY + 8)
                     if (target !== null && Number.isFinite(target)) {
                         ctx.textAlign = "center"
-                        ctx.fillText("Target " + root.valueLabel(target), centerX, height - 4)
+                        ctx.fillText("Target " + root.noteLabel(root.labelFor(target, { value: data.target, text: data.target_text })), centerX, height - 4)
                     }
                 } else if (root.chartType === "kpi") {
                     const data = root.kpiData || {}
@@ -1054,18 +1069,18 @@ Rectangle {
                     ctx.font = "bold 24px sans-serif"
                     ctx.textAlign = "left"
                     ctx.textBaseline = "top"
-                    ctx.fillText(root.valueLabel(data.value), plotLeft, 6)
+                    ctx.fillText(root.noteLabel(root.labelFor(data.value, { value: data.value, text: data.value_text })), plotLeft, 6)
                     ctx.fillStyle = "#647382"
                     ctx.font = "10px sans-serif"
                     ctx.fillText(String(data.field || "Indicator") + " · " + String(data.label || ""), plotLeft, 39)
                     if (data.target !== null && data.target !== undefined) {
                         ctx.fillStyle = Number(data.value) >= Number(data.target) ? "#21835b" : "#a33b3b"
-                        ctx.fillText("Target " + root.valueLabel(data.target), plotLeft, 55)
+                        ctx.fillText("Target " + root.noteLabel(root.labelFor(data.target, { value: data.target, text: data.target_text })), plotLeft, 55)
                     }
                     if (data.highlight_value !== null && data.highlight_value !== undefined) {
                         ctx.fillStyle = "#C65911"
                         ctx.textAlign = "right"
-                        ctx.fillText("Selected " + root.valueLabel(data.highlight_value), plotRight, 16)
+                        ctx.fillText("Selected " + root.noteLabel(root.labelFor(data.highlight_value, { value: data.highlight_value, text: data.highlight_text })), plotRight, 16)
                     }
                     ctx.strokeStyle = "#e7ebef"
                     ctx.lineWidth = 1
@@ -1346,7 +1361,7 @@ Rectangle {
                             Math.max(0, tile.width - 1), Math.max(0, tile.height - 1))
                         if (tile.width >= 36 && tile.height >= 24) {
                             const label = root.showDataLabels
-                                    ? tile.label + " " + root.valueLabel(tile.value)
+                                    ? tile.label + " " + root.noteLabel(root.labelFor(tile.value, tile))
                                     : tile.label
                             ctx.fillStyle = "#ffffff"
                             ctx.font = "10px sans-serif"
@@ -1414,7 +1429,7 @@ Rectangle {
                         ctx.font = "11px sans-serif"
                         ctx.textAlign = "center"
                         ctx.textBaseline = "middle"
-                        ctx.fillText(root.valueLabel(total), geometry.centerX, geometry.centerY)
+                        ctx.fillText(root.noteLabel(root.valueLabel(total)), geometry.centerX, geometry.centerY)
                     }
                     if (root.showLegend) {
                         const rowHeight = 18
@@ -1466,7 +1481,7 @@ Rectangle {
                         ctx.textAlign = "center"
                         ctx.textBaseline = "middle"
                         const measureSegment = function(text) { return ctx.measureText(text).width }
-                        const tail = root.showDataLabels ? "  " + root.valueLabel(value) : ""
+                        const tail = root.showDataLabels ? "  " + root.noteLabel(root.labelFor(value, values[i])) : ""
                         const name = root.fitText(root.axisLabel(values[i].label),
                             Math.max(0, (topWidth + bottomWidth) / 2 - measureSegment(tail)), measureSegment)
                         ctx.fillText(name + tail, padLeft + plotW / 2, top + segmentHeight / 2)
@@ -1513,6 +1528,7 @@ Rectangle {
                             bottomBySegment[segmentIndex][i] = { x: x, y: bottomY }
                             labelBySegment[segmentIndex][i] = {
                                 x: x, y: (topY + bottomY) / 2, height: height, value: rawValue,
+                                item: segment,  // FMT2: the original segment, so a clamped value keeps the raw label
                             }
                             const highlighted = root.highlightedSegmentValue(values[i].label, segment.label)
                             const highlightedHeight = highlighted === null || rowTotal <= 0
@@ -1565,7 +1581,7 @@ Rectangle {
                             for (let i = 0; i < labelBySegment[j].length; ++i) {
                                 const labelPoint = labelBySegment[j][i]
                                 if (labelPoint.height >= 18)
-                                    ctx.fillText(root.valueLabel(labelPoint.value), labelPoint.x, labelPoint.y)
+                                    ctx.fillText(root.noteLabel(root.labelFor(labelPoint.value, labelPoint.item)), labelPoint.x, labelPoint.y)
                             }
                         }
                     }
@@ -1629,7 +1645,7 @@ Rectangle {
                             ctx.font = "10px sans-serif"
                             ctx.textAlign = "center"
                             ctx.textBaseline = delta >= 0 ? "bottom" : "top"
-                            ctx.fillText(root.valueLabel(delta), x + barW / 2,
+                            ctx.fillText(root.noteLabel(root.labelFor(delta, values[i])), x + barW / 2,
                                 delta >= 0 ? Math.max(10, top - 3) : bottom + 3)
                         }
                     }
@@ -1721,7 +1737,11 @@ Rectangle {
                                 const labelValue = hundredPercent
                                         ? 100 * segmentValue / (Number(values[i].value) || 1)
                                         : segmentValue
-                                ctx.fillText(root.valueLabel(labelValue) + (hundredPercent ? "%" : ""),
+                                // FMT2: a 100% share is never labelFor (its number is not the raw value)
+                                const labelText = hundredPercent
+                                        ? root.valueLabel(labelValue) + "%"
+                                        : root.labelFor(labelValue, (values[i].segments || [])[j])
+                                ctx.fillText(root.noteLabel(labelText),
                                     labelPoints[i].x, labelPoints[i].y)
                             }
                         }
@@ -1771,7 +1791,7 @@ Rectangle {
                                 if (root.showDataLabels && barW >= 26) {
                                     ctx.fillStyle = "#ffffff"
                                     ctx.textAlign = "center"
-                                    ctx.fillText(root.valueLabel(value) + (hundredPercent ? "%" : ""), padLeft + start + barW / 2, y + barH / 2, barW - 4)
+                                    ctx.fillText(root.noteLabel(hundredPercent ? root.valueLabel(value) + "%" : root.labelFor(value, segments[j])), padLeft + start + barW / 2, y + barH / 2, barW - 4)
                                     ctx.textAlign = "right"
                                 }
                                 cumulative += hundredPercent ? value : rawValue
@@ -1816,7 +1836,7 @@ Rectangle {
                                     ctx.font = "10px sans-serif"
                                     ctx.textAlign = "center"
                                     ctx.textBaseline = "middle"
-                                    ctx.fillText(root.valueLabel(value) + (hundredPercent ? "%" : ""), x + barW / 2, y + segmentHeight / 2, barW - 3)
+                                    ctx.fillText(root.noteLabel(hundredPercent ? root.valueLabel(value) + "%" : root.labelFor(value, segments[j])), x + barW / 2, y + segmentHeight / 2, barW - 3)
                                 }
                                 cumulative += hundredPercent ? value : rawValue
                             }
@@ -1842,6 +1862,7 @@ Rectangle {
                                     linePoints.push({
                                         label: values[i].label,
                                         value: Number(matched.value) || 0,
+                                        text: matched.text,
                                         x: padLeft + step * (i + 0.5),
                                     })
                                 }
@@ -1870,7 +1891,7 @@ Rectangle {
                                     ctx.font = "10px sans-serif"
                                     ctx.textAlign = "center"
                                     ctx.textBaseline = "bottom"
-                                    ctx.fillText(root.valueLabel(point.value), point.x, Math.max(10, y - 5))
+                                    ctx.fillText(root.noteLabel(root.labelFor(point.value, point)), point.x, Math.max(10, y - 5))
                                 }
                             }
                         }
@@ -1895,7 +1916,7 @@ Rectangle {
                             ctx.font = "10px sans-serif"
                             ctx.textAlign = "center"
                             ctx.textBaseline = "bottom"
-                            ctx.fillText(root.valueLabel(values[i].value), x, Math.max(10, y - 5))
+                            ctx.fillText(root.noteLabel(root.labelFor(values[i].value, values[i])), x, Math.max(10, y - 5))
                             ctx.fillStyle = hasHighlights ? "#b8c2cc" : color
                         }
                     }
@@ -1951,7 +1972,7 @@ Rectangle {
                             ctx.textAlign = "left"
                             ctx.textBaseline = "middle"
                             ctx.fillText(
-                                root.valueLabel(values[i].value),
+                                root.noteLabel(root.labelFor(values[i].value, values[i])),
                                 Math.min(barBaseX + Math.max(0, barW) + 4, width - padRight + 2),
                                 y + barH / 2,
                                 Math.max(1, width - padRight - Math.min(barBaseX + Math.max(0, barW) + 4, width - padRight + 2))
@@ -1997,7 +2018,7 @@ Rectangle {
                             ctx.font = "10px sans-serif"
                             ctx.textAlign = "center"
                             ctx.textBaseline = "bottom"
-                            ctx.fillText(root.valueLabel(values[i].value), points[i].x, Math.max(10, points[i].y - 5))
+                            ctx.fillText(root.noteLabel(root.labelFor(values[i].value, values[i])), points[i].x, Math.max(10, points[i].y - 5))
                         }
                     }
                     if (root.showXAxis) {
@@ -2043,7 +2064,7 @@ Rectangle {
                             ctx.fillStyle = root.dataLabelColor
                             ctx.textAlign = "center"
                             ctx.textBaseline = "bottom"
-                            ctx.fillText(root.valueLabel(values[i].value), x + barW / 2, Math.max(10, Math.min(barBaseY, barBaseY - barH) - 3))
+                            ctx.fillText(root.noteLabel(root.labelFor(values[i].value, values[i])), x + barW / 2, Math.max(10, Math.min(barBaseY, barBaseY - barH) - 3))
                         }
                     }
                     if ((root.chartType === "lineClusteredColumn" || root.chartType === "lineStackedColumn") && values.length) {
@@ -2060,6 +2081,7 @@ Rectangle {
                                 linePoints.push({
                                     label: values[i].label,
                                     value: Number(matched.value) || 0,
+                                    text: matched.text,
                                     x: padLeft + plotW * (i + 0.5) / values.length,
                                 })
                             }
@@ -2088,7 +2110,7 @@ Rectangle {
                                 ctx.font = "10px sans-serif"
                                 ctx.textAlign = "center"
                                 ctx.textBaseline = "bottom"
-                                ctx.fillText(root.valueLabel(point.value), point.x, Math.max(10, y - 5))
+                                ctx.fillText(root.noteLabel(root.labelFor(point.value, point)), point.x, Math.max(10, y - 5))
                             }
                         }
                     }

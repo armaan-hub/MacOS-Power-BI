@@ -1532,6 +1532,17 @@ def _format_report_number(value: Decimal | bool | str, format_string: str | None
     return f"{value:,.0f}" if value == value.to_integral_value() else f"{value:,.2f}"
 
 
+def _chart_value_text(value: object, format_string: str | None) -> str | None:
+    """FMT2: a chart value label as the measure's number format shows it, from the exact Decimal value.
+
+    None (no ``text`` key) when the measure has no format, or the value is missing, not a finite Decimal
+    (booleans, dates, text, NaN and infinity keep the raw label).
+    """
+    if format_string is None or not isinstance(value, Decimal) or not value.is_finite():
+        return None
+    return _format_report_number(value, format_string)
+
+
 def _require_unique_relationship_values(
     rows: list[dict[str, Any]],
     column: str,
@@ -4580,6 +4591,7 @@ class StudioController(QObject):
                 "target": None, "highlight_value": None, "has_value": False,
             }
         fields = visual.get("fields", {})
+        well_formats: dict[str, str | None] = {}
 
         def aggregate_well(well_name: str) -> Decimal | None:
             bindings = fields.get(well_name, [])
@@ -4596,6 +4608,7 @@ class StudioController(QObject):
                 return None
             measure_name = _visual_measure_name(column)
             if measure_name:
+                well_formats[well_name] = self._measure_format(measure_name)  # FMT2: label text
                 try:
                     return self._measure_value_for_visual_group(
                         measure_name, measure_context, filter_table_ids, {},
@@ -4635,6 +4648,14 @@ class StudioController(QObject):
             "target": float(target) if target is not None else None,
             "has_value": True,
         }
+        for key, well_name, well_value in (
+            ("value", "Value", value), ("minimum", "Minimum", minimum),
+            ("maximum", "Maximum", maximum), ("target", "Target", target),
+        ):
+            # FMT2: a default minimum, maximum or target (no measure bound) keeps the raw label.
+            text = _chart_value_text(well_value, well_formats.get(well_name))
+            if text is not None:
+                result[f"{key}_text"] = text
         if not include_highlights:
             highlight = self.visualGaugeHighlightData(visual_name)
             result["highlight_value"] = highlight.get("value")
@@ -4712,14 +4733,19 @@ class StudioController(QObject):
             value_well="Target goals",
         ) if target_field else []
         targets_by_label = {str(item["label"]): float(item["value"]) for item in targets}
-        trend = [
-            {
+        targets_text_by_label = {str(item["label"]): item["text"] for item in targets if "text" in item}
+        trend: list[dict[str, object]] = []
+        for item in values:
+            point: dict[str, object] = {
                 "label": str(item["label"]),
                 "value": float(item["value"]),
                 "target": targets_by_label.get(str(item["label"])),
             }
-            for item in values
-        ]
+            if "text" in item:  # FMT2: label text from the source item, never from a float
+                point["text"] = item["text"]
+            if str(item["label"]) in targets_text_by_label:
+                point["target_text"] = targets_text_by_label[str(item["label"])]
+            trend.append(point)
         latest = trend[-1]
         result: dict[str, object] = {
             "field": self.visualFieldLabel(indicator_field),
@@ -4731,10 +4757,16 @@ class StudioController(QObject):
             "highlight_value": None,
             "has_value": True,
         }
+        if "text" in latest:
+            result["value_text"] = latest["text"]
+        if "target_text" in latest:
+            result["target_text"] = latest["target_text"]
         if not include_highlights and self.visualHighlightSeries(visual_name):
             highlighted = self.visualKpiData(visual_name, True)
             if highlighted.get("has_value"):
                 result["highlight_value"] = highlighted.get("value")
+                if "value_text" in highlighted:
+                    result["highlight_text"] = highlighted["value_text"]
         return result
 
     @Slot(str, bool, result="QVariantList")
@@ -20810,15 +20842,20 @@ class StudioController(QObject):
                 _report_cell_text(category_values[key]), repr(key),
             ),
         )
+        format_string = self._measure_format(measure_name)  # FMT2: "text" keys only for a formatted measure
         if not stacked or not legend_column:
             series: list[dict[str, object]] = []
             for category in categories:
                 value = grouped_values.get((category, cell_key("")))
                 if value is not None:
-                    series.append({
+                    point: dict[str, object] = {
                         "label": _report_cell_text(category_values[category]),
                         "value": float(value),
-                    })
+                    }
+                    text = _chart_value_text(value, format_string)
+                    if text is not None:
+                        point["text"] = text
+                    series.append(point)
             return series
         legend_keys = {legend for _, legend in groups}
         legend_order = self._active_model_column_sort_order(
@@ -20840,16 +20877,25 @@ class StudioController(QObject):
             ]
             if not present:
                 continue
-            series.append({
+            segments: list[dict[str, object]] = []
+            for legend, value in present:
+                segment: dict[str, object] = {
+                    "label": _report_cell_text(legend_values[legend]), "value": float(value),
+                }
+                segment_text = _chart_value_text(value, format_string)
+                if segment_text is not None:
+                    segment["text"] = segment_text
+                segments.append(segment)
+            total = sum((value for _legend, value in present), Decimal(0))
+            point = {
                 "label": _report_cell_text(category_values[category]),
-                "value": float(sum(
-                    (value for _legend, value in present), Decimal(0)
-                )),
-                "segments": [
-                    {"label": _report_cell_text(legend_values[legend]), "value": float(value)}
-                    for legend, value in present
-                ],
-            })
+                "value": float(total),
+                "segments": segments,
+            }
+            total_text = _chart_value_text(total, format_string)
+            if total_text is not None:
+                point["text"] = total_text
+            series.append(point)
         return series
 
     def _generate_dynamic_visual_series(
