@@ -349,7 +349,7 @@ def test_version_88_is_refused_with_the_supports_up_to_87_text() -> None:
     try:
         validate_project(document)
     except UnsupportedProjectVersion as exc:
-        assert "supports up to 95" in str(exc), str(exc)
+        assert "supports up to 96" in str(exc), str(exc)
         return
     raise AssertionError("format version 88 was accepted")
 
@@ -418,7 +418,7 @@ def test_a_file_with_format_88_raises_unsupported_and_never_falls_back_to_the_ba
     try:
         load_project(path)
     except UnsupportedProjectVersion as exc:
-        assert "supports up to 95" in str(exc), str(exc)
+        assert "supports up to 96" in str(exc), str(exc)
         return
     raise AssertionError("a format 88 file was opened (or fell back to the backup copy)")
 
