@@ -204,7 +204,8 @@ def test_kpi_highlight_text_is_the_highlighted_item_text_not_a_float(
 
 def _settle(view: QQuickView, root: QObject) -> None:
     for child in root.findChildren(QQuickItem):
-        QMetaObject.invokeMethod(child, "requestPaint")
+        if child.objectName().startswith("chartCanvas_"):
+            QMetaObject.invokeMethod(child, "requestPaint")
     deadline = time.time() + 1.0
     while time.time() < deadline:
         QGuiApplication.processEvents()
@@ -394,3 +395,83 @@ def test_kpi_value_target_and_highlight_use_their_text(qapp_fixture) -> None:
 @pytest.fixture
 def qapp_fixture(app: QApplication) -> QApplication:
     return app
+
+
+# ----------------------------------------------------------------- bar labels: no clipping, one padding for paint and clicks
+
+def _invoke_value(root: QObject, name: str, *args):
+    from PySide6.QtCore import Q_ARG, Q_RETURN_ARG, Qt as _Qt
+    qargs = [Q_ARG("QVariant", a) for a in args]
+    res = QMetaObject.invokeMethod(root, name, _Qt.ConnectionType.DirectConnection, Q_RETURN_ARG("QVariant"), *qargs)
+    return res.toVariant() if hasattr(res, "toVariant") else res
+
+
+def test_the_longest_formatted_bar_label_is_not_squeezed(qapp_fixture) -> None:
+    series = _cats("A", "B", values=[30000000, 20000000], texts=["30,000,000.00", "20,000,000.00"])
+    view, root = _paint("bar", {"series": series}, width=420, height=300)
+    try:
+        assert _drawn(root) == ["30,000,000.00", "20,000,000.00"]
+        pad = float(_invoke_value(root, "barPadRight", series, _canvas(root).width()))
+        assert pad >= float(_invoke_value(root, "barLabelWidth", "30,000,000.00")) + 6
+    finally:
+        view.close()
+
+
+def test_a_label_past_the_forty_percent_floor_is_not_drawn_and_the_plot_stays_forty_percent(qapp_fixture) -> None:
+    long_text = "9,999,999,999,999,999.00"
+    series = _cats("A", "B", values=[100, 1], texts=[long_text, "1.00"])
+    view, root = _paint("bar", {"series": series}, width=240, height=200)
+    try:
+        canvas_w = _canvas(root).width()
+        pad = float(_invoke_value(root, "barPadRight", series, canvas_w))
+        assert canvas_w - 38 - pad == pytest.approx(0.4 * canvas_w)  # plot kept at 40% of the width
+        assert _drawn(root) == ["1.00"]  # the long label cannot fit before the edge: not drawn
+    finally:
+        view.close()
+
+
+def _canvas(root: QObject) -> QQuickItem:
+    return next(c for c in root.findChildren(QQuickItem) if c.objectName().startswith("chartCanvas_"))
+
+
+def _categories_clicked(root: QObject) -> list[str]:
+    from PySide6.QtCore import QObject as _QObject
+    seen: list[str] = []
+    _QObject.connect(root, "2categoryRequested(QString)", lambda name: seen.append(str(name)))
+    return seen
+
+
+@pytest.mark.parametrize("formatted", [True, False])
+def test_clicks_near_the_far_end_of_the_longest_and_shortest_bars_select_their_rows(qapp_fixture, formatted: bool) -> None:
+    from PySide6.QtCore import QPoint, QPointF
+    from PySide6.QtTest import QTest
+    texts = ["30,000,000.00", "10,000,000.00"] if formatted else None
+    series = _cats("A", "B", values=[30000000, 10000000], texts=texts)
+    view, root = _paint("bar", {"series": series, "filterOnCategory": True, "visualName": "Bars"}, 420, 300)
+    try:
+        clicked = _categories_clicked(root)
+        canvas = next(c for c in root.findChildren(QQuickItem) if c.objectName() == "chartCanvas_Bars")
+        origin = canvas.mapToScene(QPointF(0, 0))
+        width, height = int(canvas.width()), int(canvas.height())  # the paint and the click use the canvas size
+        pad = float(_invoke_value(root, "barPadRight", series, width))
+        plot_left = 38.0
+        plot_w = width - plot_left - pad
+        plot_top, plot_h = 20.0, height - 20.0 - 25.0
+        step = plot_h / 2
+        row_a_y = plot_top + step * 0.5
+        row_b_y = plot_top + step * 1.5
+        longest_end = plot_left + plot_w  # A is the largest value: its bar ends at the plot's right edge
+        shortest_end = plot_left + plot_w * 10000000 / 30000000
+        def click(x: float, y: float) -> None:
+            QTest.mouseClick(view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                             QPoint(int(origin.x() + x), int(origin.y() + y)))
+            QGuiApplication.processEvents()
+        click(longest_end - 3, row_a_y)
+        assert clicked[-1:] == ["A"], clicked
+        click(shortest_end - 3, row_b_y)
+        assert clicked[-1:] == ["B"], clicked
+        before = len(clicked)
+        click(shortest_end + 8, row_b_y)  # empty space past the shortest bar: no row selected
+        assert len(clicked) == before, clicked
+    finally:
+        view.close()

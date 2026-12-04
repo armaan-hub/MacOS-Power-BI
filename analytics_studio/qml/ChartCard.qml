@@ -603,6 +603,42 @@ Rectangle {
         root.lastDrawnValueLabels.push(text)
         return text
     }
+    // FMT2 clip fix: bar data labels are measured with the paint font; one padding function serves paint and click tests.
+    TextMetrics { id: barLabelMetrics; font.family: "sans-serif"; font.pixelSize: 10 }
+    function barLabelWidth(text) {
+        barLabelMetrics.text = String(text)
+        return barLabelMetrics.width
+    }
+    function barPadLeft() {
+        return (root.showYAxis ? 38 : 8) + root.axisTitleLeftPad
+    }
+    function barPadBottom() {
+        return (root.showXAxis ? 25 : 8) + root.axisTitleBottomPad
+    }
+    function chartPadTop() {
+        return root.hasMultiSeriesLegend() && root.showLegend
+            ? Math.max(27, root.showDataLabels ? 20 : 0)
+            : (root.showDataLabels ? 20 : 9)
+    }
+    function barLabelsFormatted(series) {
+        for (let i = 0; i < (series || []).length; ++i) {
+            if (series[i].text !== undefined && series[i].text !== null)
+                return true
+        }
+        return false
+    }
+    // Unformatted charts keep today's 48 (8 without labels). A formatted chart grows the right padding to its widest
+    // label, never past the 40% plot floor (plot stays >= 40% of the width); labels that still do not fit are not drawn.
+    function barPadRight(series, canvasWidth) {
+        const base = root.showDataLabels ? 48 : 8
+        if (!root.showDataLabels || !root.barLabelsFormatted(series))
+            return base
+        let needed = 0
+        for (let i = 0; i < series.length; ++i)
+            needed = Math.max(needed, root.barLabelWidth(root.labelFor(series[i].value, series[i])) + 6)
+        const floorPad = canvasWidth * 0.6 - root.barPadLeft()
+        return Math.max(base, Math.min(needed, floorPad))
+    }
     function pieColor(index) {
         const colors = [String(root.seriesColor), "#70AD47", "#ED7D31", "#8064A2", "#5B9BD5", "#FFC000", "#4472C4", "#A5A5A5"]
         return colors[index % colors.length]
@@ -810,10 +846,8 @@ Rectangle {
                     || root.chartType === "bar"
                 const padLeft = (root.chartType === "bar" ? (root.showYAxis ? 38 : 8)
                     : (padFamily ? (root.hasLeftValueAxis ? 38 : 8) : 38)) + root.axisTitleLeftPad
-                const padRight = root.showDataLabels && root.chartType === "bar" ? 48 : 8
-                const padTop = root.hasMultiSeriesLegend() && root.showLegend
-                        ? Math.max(27, root.showDataLabels ? 20 : 0)
-                        : (root.showDataLabels ? 20 : 9)
+                const padRight = root.chartType === "bar" ? root.barPadRight(root.series || [], width) : 8
+                const padTop = root.chartPadTop()
                 const padBottom = (padFamily && !root.showXAxis ? 8 : 25) + root.axisTitleBottomPad
                 const plotW = Math.max(12, width - padLeft - padRight)
                 const plotH = Math.max(12, height - padTop - padBottom)
@@ -1967,7 +2001,17 @@ Rectangle {
                             ctx.fillStyle = "#647382"
                             ctx.fillText(label, padLeft - 5, y + barH / 2, padLeft - 8)
                         }
-                        if (root.showDataLabels) {
+                        if (root.showDataLabels && root.barLabelsFormatted(values)) {
+                            // FMT2 clip fix: never squeezed; a label that cannot fit before the canvas edge is not drawn
+                            const barLabelText = root.labelFor(values[i].value, values[i])
+                            const barLabelX = barBaseX + Math.max(0, barW) + 4
+                            if (barLabelX + root.barLabelWidth(barLabelText) <= width - 2) {
+                                ctx.fillStyle = root.dataLabelColor
+                                ctx.textAlign = "left"
+                                ctx.textBaseline = "middle"
+                                ctx.fillText(root.noteLabel(barLabelText), barLabelX, y + barH / 2)
+                            }
+                        } else if (root.showDataLabels) {
                             ctx.fillStyle = root.dataLabelColor
                             ctx.textAlign = "left"
                             ctx.textBaseline = "middle"
@@ -2396,10 +2440,11 @@ Rectangle {
                     }
                 }
             } else if (root.chartType === "bar") {
-                const plotLeft = 38
-                const plotWidth = Math.max(1, chart.width - 46)
-                const plotTop = 9
-                const plotHeight = Math.max(1, chart.height - 34)
+                // FMT2 clip fix: the same padding as the paint (left, right, top and bottom)
+                const plotLeft = root.barPadLeft()
+                const plotWidth = Math.max(12, chart.width - plotLeft - root.barPadRight(root.series || [], chart.width))
+                const plotTop = root.chartPadTop()
+                const plotHeight = Math.max(12, chart.height - plotTop - root.barPadBottom())
                 if (point.x >= plotLeft && point.x < plotLeft + plotWidth
                         && point.y >= plotTop && point.y < plotTop + plotHeight) {
                     const candidate = Math.floor((point.y - plotTop) / (plotHeight / values.length))
