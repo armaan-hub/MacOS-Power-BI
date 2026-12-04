@@ -8601,6 +8601,8 @@ class StudioController(QObject):
         metadata_changed = False
         # CALC1: per query, the calculated-column names an append or merge would have had (repair of old projects).
         phantom_names: dict[str, tuple[str, ...]] = {}
+        # CALC1: per query, the removed names whose saved convert step was dropped (relationships follow after apply).
+        dropped_steps: dict[str, list[str]] = {}
 
         from analytics_studio.store.base import StoreError
         from analytics_studio.store.candidate import StoreCandidate
@@ -8764,11 +8766,11 @@ class StudioController(QObject):
                     )
                 raw_candidates[source_id] = raw
                 if kind == "query":
-                    repair = self._repair_calculated_column_steps(
-                        source, candidate, raw.headers, phantom_names.get(source_id, ()),
+                    dropped = self._drop_removed_convert_steps(
+                        source, raw.headers, phantom_names.get(source_id, ()),
                     )
-                    if repair:
-                        warnings.append(f"{source.get('name', source_id)}: {repair}")
+                    if dropped:
+                        dropped_steps[source_id] = dropped
                         metadata_changed = True
                 source_steps = source.get("transform_steps", [])
                 if kind in {"odata", "web"} and raw.notices:
@@ -8789,6 +8791,18 @@ class StudioController(QObject):
                     initial_types=initial_types,
                 )
                 query_candidates[source_id] = query_candidate
+                if source_id in dropped_steps:
+                    # CALC1: relationships only for dropped names the query no longer has.
+                    inactive = self._deactivate_removed_relationships(
+                        source_id, candidate, dropped_steps[source_id], query_candidate.headers,
+                    )
+                    warnings.append(
+                        f"{source.get('name', source_id)}: "
+                        "removed the saved steps for calculated column(s) "
+                        f"{', '.join(dropped_steps[source_id])}; appended and merged queries do not include "
+                        "calculated columns."
+                        + (f" Set relationship(s) to inactive: {'; '.join(inactive)}." if inactive else "")
+                    )
                 model_candidate = _model_candidate_with_format_errors_as_blank(
                     query_candidate
                 )
@@ -13228,6 +13242,8 @@ class StudioController(QObject):
                     "steps": validate_steps(query_source.get("transform_steps", [])),
                     "step_metadata": deepcopy(query_source.get("step_metadata", [])),
                     "m_script": query_source.get("m_script"),
+                    # CALC1: the editor's combine dialogs name the calculated columns they leave out.
+                    "calculated_columns": self._calculated_names_of_source(self._project, query_id),
                 })
                 if query_id == self._active_source_id:
                     active_raw_candidate = query_candidate
@@ -16342,57 +16358,66 @@ class StudioController(QObject):
         return ()
 
     @staticmethod
-    def _repair_calculated_column_steps(
+    def _drop_removed_convert_steps(
         source: dict[str, Any],
-        project: dict[str, Any],
         raw_headers: list[str],
         phantom: tuple[str, ...],
-    ) -> str:
-        """Repair a query saved before CALC1 (open only); return the sentence for its warning, or "".
+    ) -> list[str]:
+        """Drop saved convert steps on removed calculated-column names (CALC1 repair, open only).
 
-        Drops the leading convert_type steps on a removed calculated-column name, with their step
-        metadata, and sets active relationships on those columns to inactive. Nothing else changes.
+        Only the leading run of convert_type steps is looked at, and only decimal_number or boolean
+        steps, the two types a calculated column gets (measures.py calculated-column evaluation). A
+        missing source column of another type stays an error. Step metadata is dropped at the same
+        indices. Returns the dropped names; nothing changes and [] is returned when nothing is dropped.
         """
-        source_id = str(source.get("id", ""))
-        missing = [name for name in dict.fromkeys(phantom) if name not in raw_headers]
+        missing = {name for name in phantom if name not in raw_headers}
         if not missing:
-            return ""
+            return []
         steps = list(source.get("transform_steps", []))
         drop: set[int] = set()
         for index, step in enumerate(steps):
             if not isinstance(step, dict) or step.get("op") != "convert_type":
                 break
-            if step.get("column") in missing:
+            if step.get("column") in missing and step.get("type") in {"decimal_number", "boolean"}:
                 drop.add(index)
+        if not drop:
+            return []
         dropped = list(dict.fromkeys(str(steps[index]["column"]) for index in sorted(drop)))
-        if drop:
-            source["transform_steps"] = [step for index, step in enumerate(steps) if index not in drop]
-            metadata = source.get("step_metadata")
-            if isinstance(metadata, list) and len(metadata) == len(steps):
-                source["step_metadata"] = [
-                    item for index, item in enumerate(metadata) if index not in drop
-                ]
+        source["transform_steps"] = [step for index, step in enumerate(steps) if index not in drop]
+        metadata = source.get("step_metadata")
+        if isinstance(metadata, list) and len(metadata) == len(steps):
+            source["step_metadata"] = [
+                item for index, item in enumerate(metadata) if index not in drop
+            ]
+        return dropped
+
+    @classmethod
+    def _deactivate_removed_relationships(
+        cls,
+        source_id: str,
+        project: dict[str, Any],
+        dropped: list[str],
+        output_headers: list[str],
+    ) -> list[str]:
+        """Set active relationships on a dropped name to inactive (CALC1 repair); return their labels.
+
+        Never for a name the query still outputs, nor for the query's own calculated column of that name.
+        """
+        own = set(cls._calculated_names_of_source(project, source_id))
+        names = {name for name in dropped if name not in output_headers and name not in own}
+        if not names:
+            return []
         inactive: list[str] = []
         for relationship in project.get("model", {}).get("relationships", []):
             if not isinstance(relationship, dict) or relationship.get("is_active") is not True:
                 continue
             if (
-                (relationship.get("from_table_id") == source_id and relationship.get("from_column") in missing)
-                or (relationship.get("to_table_id") == source_id and relationship.get("to_column") in missing)
+                (relationship.get("from_table_id") == source_id and relationship.get("from_column") in names)
+                or (relationship.get("to_table_id") == source_id and relationship.get("to_column") in names)
             ):
                 relationship["is_active"] = False
                 inactive.append(f"{relationship.get('from', '')} to {relationship.get('to', '')}")
-        if not dropped and not inactive:
-            return ""
-        parts: list[str] = []
-        if dropped:
-            parts.append(
-                "removed the saved steps for calculated column(s) "
-                f"{', '.join(dropped)}; appended and merged queries do not include calculated columns."
-            )
-        if inactive:
-            parts.append(f"set relationship(s) to inactive: {'; '.join(inactive)}.")
-        return " ".join(parts)
+        return inactive
 
     @staticmethod
     def _source_load_enabled(source: dict[str, Any]) -> bool:

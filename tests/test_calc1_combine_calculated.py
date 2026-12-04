@@ -43,6 +43,23 @@ def snapshot(controller: StudioController, source_id: str) -> tuple[list[str], l
     return headers, rows
 
 
+def double_relationship(query_id: str, south_id: str) -> dict:
+    """Active many-to-one relationship from the combined query's Double column to South's id."""
+    return {
+        "relationship_version": 1,
+        "id": "rel-double",
+        "from": "Combined[Double]",
+        "to": "South[id]",
+        "from_table_id": query_id,
+        "from_column": "Double",
+        "to_table_id": south_id,
+        "to_column": "id",
+        "cardinality": "many_to_one",
+        "cross_filter_direction": "single",
+        "is_active": True,
+    }
+
+
 class CalcCombineBase(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -52,12 +69,29 @@ class CalcCombineBase(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.root = Path(self.temp_dir.name)
         self.warnings: list[str] = []
-        patcher = patch(
-            "analytics_studio.controller.QMessageBox.warning",
-            side_effect=lambda *args, **kwargs: self.warnings.append(str(args[2])),
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        # Every modal dialog is patched so no test can block: warnings are kept for assertions; critical,
+        # information and question calls are recorded and fail the test unless it clears them.
+        self.other_dialogs: list[str] = []
+        patchers = [
+            patch(
+                "analytics_studio.controller.QMessageBox.warning",
+                side_effect=lambda *args, **kwargs: self.warnings.append(str(args[2])),
+            ),
+        ]
+        for kind in ("critical", "information", "question"):
+            patchers.append(patch(
+                f"analytics_studio.controller.QMessageBox.{kind}",
+                side_effect=lambda *args, _kind=kind, **kwargs: self.other_dialogs.append(
+                    f"{_kind}: {args[2] if len(args) > 2 else ''}"
+                ),
+            ))
+        for patcher in patchers:
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.addCleanup(self.assert_no_unexpected_dialogs)
+
+    def assert_no_unexpected_dialogs(self) -> None:
+        self.assertEqual(self.other_dialogs, [])
 
     def tearDown(self) -> None:
         self.temp_dir.cleanup()
@@ -355,6 +389,13 @@ class MergeCreationTests(CalcCombineBase):
 
 
 class EditorPathTests(CalcCombineBase):
+    """Power Query editor combines.
+
+    Editor-path tests for the new combines also pass on the pre-fix code, because the editor already left the
+    calculated columns out of the combine; they are regression tests. The note assertions (the status text and the
+    schema-mismatch text) fail on the pre-fix code, because the editor did not name the columns before the fix.
+    """
+
     def test_editor_append_leaves_calculated_columns_out_and_survives_reopen(self) -> None:
         controller = self.controller("editor.ini")
         north = self.import_table(controller, "North.csv", NORTH)
@@ -393,6 +434,100 @@ class EditorPathTests(CalcCombineBase):
         self.assertEqual(snapshot(reopened, query_id), (headers, rows))
         self.assertEqual(self.warnings, [])
 
+    def test_editor_merge_with_calculated_columns_survives_close_and_apply_and_reopen(self) -> None:
+        controller = self.controller("editor-merge.ini")
+        north = self.import_table(controller, "North.csv", NORTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        south = self.import_table(controller, "South.csv", SOUTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        seen: dict[str, str] = {}
+
+        def accept_merge(dialog: MergeQueriesDialog) -> QDialog.DialogCode:
+            dialog.left_combo.setCurrentIndex(dialog.left_combo.findData(north))
+            dialog.right_combo.setCurrentIndex(dialog.right_combo.findData(south))
+            dialog.join_kind_combo.setCurrentIndex(dialog.join_kind_combo.findData("left_outer"))
+            dialog.query_name_edit.setText("Editor merged")
+            dialog._accept_query()
+            seen["note"] = dialog.count_label.text()
+            return QDialog.DialogCode.Accepted
+
+        def accept_editor(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            button = dialog.findChild(QToolButton, "powerQueryMergeQueriesButton")
+            self.assertIsNotNone(button)
+            with patch.object(MergeQueriesDialog, "exec", new=accept_merge):
+                button.click()
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(TransformDataDialog, "exec", new=accept_editor):
+            self.assertTrue(controller.transform_data_dialog(), controller.statusMessage)
+        self.assertIn("Calculated columns are not included: Double.", seen["note"])
+        path = self.root / "editor-merge.npa"
+        reopened = self.reopen(controller, path, "editor-merge-reopened.ini")
+        query_id = self.query_id(reopened, "Editor merged")
+        headers, rows = snapshot(reopened, query_id)
+        self.assertEqual(headers, ["id", "amount", "region", "South.id", "South.amount", "South.region"])
+        self.assertNotIn("Double", headers)
+        self.assertEqual(snapshot(reopened, north)[0], ["id", "amount", "region", "Double"])
+        reopened.refresh_all_sources()
+        self.assertEqual(snapshot(reopened, query_id), (headers, rows))
+        self.assertEqual(self.warnings, [])
+
+    def test_editor_append_dialog_names_the_calculated_columns_it_leaves_out(self) -> None:
+        controller = self.controller("editor-note.ini")
+        north = self.import_table(controller, "North.csv", NORTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        south = self.import_table(controller, "South.csv", SOUTH)
+        seen: dict[str, str] = {}
+
+        def accept_append(dialog: AppendQueriesDialog) -> QDialog.DialogCode:
+            dialog.first_combo.setCurrentIndex(dialog.first_combo.findData(north))
+            dialog.second_combo.setCurrentIndex(dialog.second_combo.findData(south))
+            dialog.query_name_edit.setText("Editor note")
+            dialog._accept_query()
+            seen["note"] = dialog.count_label.text()
+            return QDialog.DialogCode.Accepted
+
+        def accept_editor(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            button = dialog.findChild(QToolButton, "powerQueryAppendQueriesButton")
+            self.assertIsNotNone(button)
+            with patch.object(AppendQueriesDialog, "exec", new=accept_append):
+                button.click()
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(TransformDataDialog, "exec", new=accept_editor):
+            self.assertTrue(controller.transform_data_dialog(), controller.statusMessage)
+        self.assertIn("Calculated columns are not included: Double.", seen["note"])
+        self.assertEqual(self.warnings, [])
+
+    def test_editor_append_schema_mismatch_names_the_calculated_column(self) -> None:
+        controller = self.controller("editor-refused.ini")
+        north = self.import_table(controller, "North.csv", NORTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        other = self.import_table(controller, "Other.csv", "id,score\nO1,5\n")
+        seen: dict[str, str] = {}
+
+        def refuse_append(dialog: AppendQueriesDialog) -> QDialog.DialogCode:
+            dialog.first_combo.setCurrentIndex(dialog.first_combo.findData(north))
+            dialog.second_combo.setCurrentIndex(dialog.second_combo.findData(other))
+            dialog._refresh_preview()
+            seen["error"] = dialog.error_label.text()
+            return QDialog.DialogCode.Rejected
+
+        def accept_editor(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            button = dialog.findChild(QToolButton, "powerQueryAppendQueriesButton")
+            self.assertIsNotNone(button)
+            with patch.object(AppendQueriesDialog, "exec", new=refuse_append):
+                button.click()
+            return QDialog.DialogCode.Rejected
+
+        with patch.object(TransformDataDialog, "exec", new=accept_editor):
+            controller.transform_data_dialog()
+        self.assertIn("different ordered column schema", seen["error"])
+        self.assertIn("Calculated columns are not included: Double.", seen["error"])
+        self.assertEqual(self.warnings, [])
+
 
 class ReferenceAndCalculatedTableTests(CalcCombineBase):
     def test_reference_of_a_table_with_calc_keeps_the_existing_behaviour(self) -> None:
@@ -422,6 +557,40 @@ class ReferenceAndCalculatedTableTests(CalcCombineBase):
         self.assertEqual(headers, ["id", "amount", "region"])
         self.assertEqual(len(rows), 2)
         self.assertEqual(self.warnings, [])
+
+    def test_reference_of_an_append_then_append_keeps_calc_out_of_every_stage(self) -> None:
+        controller = self.controller("ref-append.ini")
+        north = self.import_table(controller, "North.csv", NORTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        south = self.import_table(controller, "South.csv", SOUTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        self.assertTrue(self.append(controller, [north, south], "First"))
+        first_id = self.query_id(controller, "First")
+        reference_id = "ref-of-first"
+        controller._project["data_sources"].append({
+            "id": reference_id,
+            "name": "FirstRef",
+            "kind": "query",
+            "load_enabled": True,
+            "include_in_report_refresh": True,
+            "query_definition": {"operation": "reference", "source_ids": [first_id]},
+            "transform_steps": [],
+        })
+        controller._project["model"]["tables"].append({
+            "id": reference_id,
+            "name": "FirstRef",
+            "source_id": reference_id,
+            "column_types": {"id": "text", "amount": "whole_number", "region": "text"},
+        })
+        # Reopen so the hand-added reference is loaded and listed as an append input (as in a real session).
+        controller = self.reopen(controller, self.root / "ref-append.npa", "ref-append-reopened.ini")
+        self.warnings.clear()
+        west = self.import_table(controller, "West.csv", WEST)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        self.assertTrue(self.append(controller, [reference_id, west], "Second"))
+        self.assert_stages(controller, "Second", ["id", "amount", "region"], [
+            ("N1", "10", "North"), ("N2", "3", "North"), ("S1", "20", "South"), ("W1", "7", "West"),
+        ])
 
 
 class SavedShapeRepairTests(CalcCombineBase):
@@ -563,6 +732,73 @@ class SavedShapeRepairTests(CalcCombineBase):
         source_after = next(item for item in reopened._project["data_sources"] if item["id"] == query_id)
         self.assertEqual(len(source_after["transform_steps"]), 1)
 
+    def test_missing_real_column_with_a_calculated_column_of_the_same_name_stays_an_error(self) -> None:
+        controller = self.controller("real-amount.ini")
+        north = self.import_table(controller, "NorthNoAmount.csv", "id,region\nN1,North\nN2,North\n")
+        self.assertTrue(self.add_calc(controller, "amount", "1 > 0"))
+        south = self.import_table(controller, "SouthNoAmount.csv", "id,region\nS1,South\n")
+        self.assertTrue(self.add_calc(controller, "amount", "1 > 0"))
+        self.assertTrue(self.append(controller, [north, south], "Combined"))
+        self.warnings.clear()
+        query_id = self.query_id(controller, "Combined")
+        source = next(item for item in controller._project["data_sources"] if item["id"] == query_id)
+        source["transform_steps"] = [
+            {"op": "convert_type", "column": "amount", "type": "whole_number"},
+        ] + list(source.get("transform_steps", []))
+        path = self.root / "real-amount.npa"
+        self.assertTrue(controller._save_to(path))
+        reopened = self.controller("real-amount-open.ini")
+        self.assertTrue(reopened.open_project_path(path))
+        self.assertEqual(len(self.warnings), 1)
+        self.assertIn("Could not load query Combined", self.warnings[0])
+        self.assertNotIn("removed the saved steps", self.warnings[0])
+        source_after = next(item for item in reopened._project["data_sources"] if item["id"] == query_id)
+        self.assertEqual(source_after["transform_steps"][0], {"op": "convert_type", "column": "amount", "type": "whole_number"})
+
+    def test_calc_on_both_sources_and_own_calc_on_the_query_keep_relationship_active(self) -> None:
+        controller = self.controller("case-a.ini")
+        north = self.import_table(controller, "North.csv", NORTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        south = self.import_table(controller, "South.csv", SOUTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        self.assertTrue(self.append(controller, [north, south], "Combined"))
+        query_id = self.query_id(controller, "Combined")
+        controller.selectTable(query_id)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 3"))
+        controller._project["model"]["relationships"].append(
+            double_relationship(query_id, self.table_id(controller, "South.csv"))
+        )
+        path = self.root / "case-a.npa"
+        reopened = self.reopen(controller, path, "case-a-open.ini")
+        self.assertEqual(self.warnings, [])
+        self.assertFalse(reopened.dirty)
+        relationships = reopened._project["model"]["relationships"]
+        self.assertIs(relationships[0]["is_active"], True)
+        self.assertEqual(snapshot(reopened, query_id)[0], ["id", "amount", "region", "Double"])
+
+    def test_duplicate_step_that_creates_the_name_keeps_relationship_active(self) -> None:
+        controller = self.controller("case-b.ini")
+        north = self.import_table(controller, "North.csv", NORTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        south = self.import_table(controller, "South.csv", SOUTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        self.assertTrue(self.append(controller, [north, south], "Combined"))
+        query_id = self.query_id(controller, "Combined")
+        source = next(item for item in controller._project["data_sources"] if item["id"] == query_id)
+        source["transform_steps"] = [{"op": "duplicate_column", "column": "amount", "new_name": "Double"}]
+        # The stored column types are what the app keeps after the duplicate step (no re-save is needed).
+        table = next(item for item in controller._project["model"]["tables"] if item["id"] == query_id)
+        table["column_types"] = {**table.get("column_types", {}), "Double": "whole_number"}
+        controller._project["model"]["relationships"].append(
+            double_relationship(query_id, self.table_id(controller, "South.csv"))
+        )
+        path = self.root / "case-b.npa"
+        reopened = self.reopen(controller, path, "case-b-open.ini")
+        self.assertEqual(self.warnings, [])
+        self.assertFalse(reopened.dirty)
+        self.assertIs(reopened._project["model"]["relationships"][0]["is_active"], True)
+        self.assertEqual(snapshot(reopened, query_id)[0], ["id", "amount", "region", "Double"])
+
     def test_merge_keyed_on_a_calculated_column_gives_a_clear_message(self) -> None:
         controller = self.controller("merge-key-broken.ini")
         north = self.import_table(controller, "North.csv", NORTH)
@@ -595,7 +831,7 @@ class SavedShapeRepairTests(CalcCombineBase):
         self.assertIn("'Double' is a calculated column", messages)
         self.assertIn("Appended and merged queries do not include calculated columns", messages)
 
-    def test_measure_and_visual_fields_on_a_removed_column_do_not_crash_open_refresh_or_save(self) -> None:
+    def test_measure_and_visual_on_a_removed_column_do_not_crash_open_refresh_or_save(self) -> None:
         controller = self.controller("measure.ini")
         path = self.root / "measure.npa"
         query_id = self.save_broken_append(controller, path)
@@ -603,14 +839,24 @@ class SavedShapeRepairTests(CalcCombineBase):
         project["model"]["measures"].append(normalize_measure(
             "Double total", "SUM('Combined'[Double])", home_table_id=query_id,
         ))
+        page = controller._active_page()
+        self.assertIsNotNone(page)
+        page.setdefault("visuals", []).append({
+            "id": "v-removed", "title": "Removed column table", "type": "table", "table_id": query_id,
+            "fields": {"Values": ["Double"]},
+        })
         self.assertTrue(controller._save_to(path))
         reopened = self.controller("measure-open.ini")
         self.assertTrue(reopened.open_project_path(path))
+        self.assertEqual(len(self.warnings), 1)  # the open repair only
+        self.warnings.clear()
         reopened.refresh_all_sources()
         self.assertTrue(reopened._save_to(self.root / "measure-saved.npa"))
         final = self.controller("measure-final.ini")
         self.assertTrue(final.open_project_path(self.root / "measure-saved.npa"))
         self.assertEqual(snapshot(final, self.query_id(final, "Combined"))[0], ["id", "amount", "region"])
+        visuals = [item for item in final._active_page()["visuals"] if item.get("id") == "v-removed"]
+        self.assertEqual([item["fields"] for item in visuals], [{"Values": ["Double"]}])
 
 
 class HelperTests(unittest.TestCase):

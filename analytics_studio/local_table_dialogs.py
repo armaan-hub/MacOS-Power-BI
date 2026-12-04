@@ -4943,6 +4943,7 @@ class TransformDataDialog(QDialog):
                     "source_candidate": source_candidate,
                     "source_column_types": dict(query.get("source_column_types", {})),
                     "column_types": dict(query.get("column_types", {})),
+                    "calculated_columns": [str(name) for name in query.get("calculated_columns", ())],  # CALC1
                     "original_steps": deepcopy(query_steps),
                     "steps": deepcopy(query_steps),
                     "step_metadata": step_metadata,
@@ -9200,8 +9201,14 @@ class TransformDataDialog(QDialog):
                 "displayName": str(query.get("display_name", query.get("name", ""))),
                 "headers": list(candidate.headers),
                 "columnTypes": dict(query.get("column_types", {})),
+                # CALC1: names from the project's model table, so the dialog can say what it left out.
+                "calculatedColumns": [str(name) for name in query.get("calculated_columns", ())],
             })
         return tables, candidates
+
+    @staticmethod
+    def _calculated_by_source(tables: list[dict[str, Any]]) -> dict[str, list[str]]:
+        return {str(table["sourceId"]): list(table.get("calculatedColumns", [])) for table in tables}
 
     def _append_queries(self) -> None:
         self._save_active_query_state()
@@ -9209,7 +9216,9 @@ class TransformDataDialog(QDialog):
         if len(tables) < 2:
             self._show_error("Load at least two available queries before appending.")
             return
-        dialog = AppendQueriesDialog(tables, candidates, self)
+        dialog = AppendQueriesDialog(
+            tables, candidates, self, calculated_columns=self._calculated_by_source(tables),
+        )
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None:
             return
         source_ids = dialog.source_ids
@@ -9226,7 +9235,9 @@ class TransformDataDialog(QDialog):
         if len(tables) < 2:
             self._show_error("Load at least two available queries before merging.")
             return
-        dialog = MergeQueriesDialog(tables, candidates, self)
+        dialog = MergeQueriesDialog(
+            tables, candidates, self, calculated_columns=self._calculated_by_source(tables),
+        )
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None:
             return
         definition = dialog.query_definition
