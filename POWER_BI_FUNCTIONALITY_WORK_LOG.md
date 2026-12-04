@@ -3346,3 +3346,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-04: The Power Query window now says when a dependent query's preview has not been updated for changes made in the same session.
 
 2026-12-04: Chart labels along the bottom are no longer cut to 5 characters; dates and names show in full where they fit.
+
+2026-12-04: You can now set a number format on a measure (whole number, decimal, percentage, decimal places, thousands separator). It applies to cards, tables, matrix and measure lists, not yet to chart labels.

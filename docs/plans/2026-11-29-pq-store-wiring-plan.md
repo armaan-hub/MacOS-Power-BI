@@ -733,3 +733,7 @@ Open: no note when the excluded query in the chain is the one that changed (noth
 ## 13.61 AXIS1 merged (review PASS, gate PASS) (2026-12-04)
 
 Found while building a report from sample data: `axisLabel` cut every bottom-axis label to 5 characters, so dates read alike. Fixed in 4cab6c0 and 5f3e9df. Review FAIL once (paint freeze on long labels, labels drawn over bars with data labels on, funnel names lost), then PASS. Gate: 66,459 passed, 3 skipped, 46 xfailed; saved answers DIFF 0. Next: AXIS2 (side-bar labels need shared geometry with click hit tests); number formats on import and for measures.
+
+## 13.62 FMT1 merged (reviews PASS, gate PASS) (2026-12-04)
+
+Measure number formats, display only (8d86b73, 9e3c3e1, 16dfae4, 01b181f). Plan review stopped a rounding bug before coding; ribbon review stopped a decimals value being written to another measure. Gate: 66,529 passed, 3 skipped, 46 xfailed; saved answers DIFF 0. Next: chart/gauge/KPI labels use the format; number formats on import; AXIS2.
