@@ -18,7 +18,10 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QObject, QSettings, Qt, QUrl
+from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQuickControls2 import QQuickStyle
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from analytics_studio import dax_dates, dax_format
@@ -38,6 +41,7 @@ from analytics_studio.project import (
 
 TOTAL_FORMAT = "#,0.00"
 MEASURE = "__dax_measure__:Total"
+QML = Path(__file__).resolve().parents[1] / "analytics_studio" / "qml" / "Main.qml"
 
 
 @pytest.fixture
@@ -396,3 +400,162 @@ def test_store_and_in_memory_measures_with_the_same_format_show_the_same_text(
 ) -> None:
     store_texts, memory_texts, _ = _store_and_memory_texts(app, tmp_path)
     assert store_texts == memory_texts, (store_texts, memory_texts)
+
+
+# ----------------------------------------------------------------- the ribbon's Format controls (real QML, offscreen)
+
+
+def _pump(app: QApplication) -> None:
+    for _ in range(4):
+        app.processEvents()
+        QTest.qWait(10)
+
+
+def _child(window: QObject, name: str) -> QObject:
+    item = window.findChild(QObject, name)
+    if item is None:
+        found: list[QObject] = []
+
+        def walk(parent: QObject) -> None:
+            for candidate in parent.childItems():
+                if candidate.objectName() == name:
+                    found.append(candidate)
+                walk(candidate)
+
+        walk(window.contentItem())
+        item = next((m for m in found if m.isVisible()), found[0] if found else None)
+    assert item is not None, name
+    return item
+
+
+@pytest.fixture
+def ribbon(app: QApplication, tmp_path: Path):
+    controller = _controller(app, tmp_path)
+    QQuickStyle.setStyle("Basic")
+    engine = QQmlEngine()
+    component = QQmlComponent(engine)
+    component.loadUrl(QUrl.fromLocalFile(str(QML)))
+    window = component.createWithInitialProperties({"studioController": controller})
+    assert window is not None, "\n".join(e.toString() for e in component.errors())
+    window.resize(1500, 900)
+    window.show()
+    window.requestActivate()
+    QTest.qWaitForWindowExposed(window)
+    controller.setCurrentView("Data")
+    _pump(app)
+    yield SimpleNamespace(controller=controller, window=window, app=app)
+    controller._dirty = False
+    controller.formulaBar.cancel()
+    window.close()
+    window.deleteLater()
+    component.deleteLater()
+    engine.deleteLater()
+    _pump(app)
+
+
+def _open_saved(ribbon: SimpleNamespace) -> None:
+    ribbon.controller.formulaBar.beginEditMeasure("Total")
+    _pump(ribbon.app)
+
+
+def _pick(ribbon: SimpleNamespace, box: QObject, key: Qt.Key, times: int = 1) -> None:
+    box.forceActiveFocus()
+    _pump(ribbon.app)
+    for _ in range(times):
+        QTest.keyClick(ribbon.window, key)
+        _pump(ribbon.app)
+
+
+def _click(ribbon: SimpleNamespace, name: str) -> None:
+    button = _child(ribbon.window, name)
+    button.metaObject().invokeMethod(button, "click")
+    _pump(ribbon.app)
+
+
+def test_format_box_is_disabled_with_a_reason_for_a_new_measure_and_an_unsaved_edit(ribbon: SimpleNamespace) -> None:
+    ribbon.window.runCommand("data.newMeasure")
+    _pump(ribbon.app)
+    box = _child(ribbon.window, "measureFormatBox")
+    assert not box.property("enabled")
+    assert "save the new measure" in str(box.property("disabledReason")).lower()
+    ribbon.controller.formulaBar.cancel()
+    _pump(ribbon.app)
+
+    _open_saved(ribbon)
+    assert _child(ribbon.window, "measureFormatBox").property("enabled")
+    ribbon.controller.formulaBar.setText("Total = SUM([Amount]) + 1")
+    _pump(ribbon.app)
+    box = _child(ribbon.window, "measureFormatBox")
+    assert not box.property("enabled")
+    assert "unsaved edit" in str(box.property("disabledReason")).lower()
+
+
+def test_choosing_formats_in_the_ribbon_saves_them_and_general_removes_the_format(ribbon: SimpleNamespace) -> None:
+    _open_saved(ribbon)
+    box = _child(ribbon.window, "measureFormatBox")
+    _pick(ribbon, box, Qt.Key.Key_Down)  # Whole number
+    assert _measures(ribbon.controller)[0]["format_string"] == "#,0"
+    assert box.property("currentIndex") == 1
+    assert _child(ribbon.window, "measureDecimalBox").property("enabled")
+
+    _pick(ribbon, box, Qt.Key.Key_Down)  # Decimal number
+    assert _measures(ribbon.controller)[0]["format_string"] == "#,0.00"
+    assert box.property("currentIndex") == 2
+
+    _pick(ribbon, box, Qt.Key.Key_Up, times=2)  # General
+    assert "format_string" not in _measures(ribbon.controller)[0]
+    assert box.property("currentIndex") == 0
+    assert not _child(ribbon.window, "measureDecimalBox").property("enabled")
+
+
+def test_decimals_percent_and_separator_build_only_accepted_patterns(ribbon: SimpleNamespace) -> None:
+    assert ribbon.controller.setMeasureFormat("Total", "#,0.00")
+    _open_saved(ribbon)
+    spin = _child(ribbon.window, "measureDecimalBox")
+    _pick(ribbon, spin, Qt.Key.Key_Up)
+    assert _measures(ribbon.controller)[0]["format_string"] == "#,0.000"
+    _pick(ribbon, spin, Qt.Key.Key_Down, times=2)
+    assert _measures(ribbon.controller)[0]["format_string"] == "#,0.0"
+
+    _click(ribbon, "measureFormatPercentButton")
+    assert _measures(ribbon.controller)[0]["format_string"] == "#,0.0%"
+    _click(ribbon, "measureFormatSeparatorButton")
+    assert _measures(ribbon.controller)[0]["format_string"] == "0.0%"
+    _click(ribbon, "measureFormatPercentButton")
+    assert _measures(ribbon.controller)[0]["format_string"] == "0.0"
+    for measure in _measures(ribbon.controller):
+        assert dax_format.is_measure_format(measure["format_string"])
+
+
+def test_reopening_shows_the_saved_format_in_the_controls(ribbon: SimpleNamespace) -> None:
+    assert ribbon.controller.setMeasureFormat("Total", "#,0.00%")
+    _open_saved(ribbon)
+    assert _child(ribbon.window, "measureFormatBox").property("currentIndex") == 3
+    assert _child(ribbon.window, "measureDecimalBox").property("value") == 2
+    assert _child(ribbon.window, "measureFormatPercentButton").property("checked")
+    assert _child(ribbon.window, "measureFormatSeparatorButton").property("checked")
+
+    assert ribbon.controller.setMeasureFormat("Total", "0")
+    _pump(ribbon.app)
+    assert _child(ribbon.window, "measureFormatBox").property("currentIndex") == 1
+    assert _child(ribbon.window, "measureDecimalBox").property("value") == 0
+    assert not _child(ribbon.window, "measureFormatSeparatorButton").property("checked")
+
+
+def test_dollar_button_stays_disabled(ribbon: SimpleNamespace) -> None:
+    _open_saved(ribbon)
+    assert not _child(ribbon.window, "measureFormatButton").property("enabled")
+
+
+def test_setting_the_same_format_does_not_dirty_the_project(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    assert controller.setMeasureFormat("Total", "#,0.00")
+    controller._dirty = False
+    assert controller.setMeasureFormat("Total", "#,0.00") is True
+    assert controller._dirty is False
+    assert controller.setMeasureFormat("Total", "#,0.00%") is True
+    assert controller._dirty is True
+    controller._dirty = False
+    assert controller.setMeasureFormat("Total", "") is True
+    assert controller.setMeasureFormat("Total", "") is True
+    assert controller._dirty is True

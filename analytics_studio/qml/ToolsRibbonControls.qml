@@ -194,50 +194,138 @@ Item {
     GridLayout {
         id: formatting
         visible: root.kind === "measureFormatting"
-        columns: 4
+        columns: 6
         columnSpacing: 4
         rowSpacing: 4
+        // The saved format of the measure in the bar ("" is General), read back into the controls.
+        readonly property string savedFormat: root.bar ? String(root.bar.formatString) : ""
+        readonly property bool formatOn: root.bar !== null && root.bar.formatEnabled
+        readonly property bool hasFormat: savedFormat !== ""
+        readonly property bool percentOn: savedFormat.slice(-1) === "%"
+        readonly property string coreFormat: percentOn ? savedFormat.slice(0, -1) : savedFormat
+        readonly property int decimalCount: coreFormat.indexOf(".") >= 0 ? coreFormat.length - coreFormat.indexOf(".") - 1 : 0
+        readonly property bool separatorOn: coreFormat.indexOf(",") >= 0
+        readonly property int choiceIndex: !hasFormat ? 0 : (percentOn ? 3 : (decimalCount === 0 ? 1 : 2))
+        readonly property string controlReason: !formatOn ? String(root.bar ? root.bar.formatReason : "")
+                                                          : (hasFormat ? "" : "Choose a number format first.")
+        // Only patterns dax_format.is_measure_format accepts are built here; the engine refuses anything else.
+        function pattern(separator, decimals, percent) {
+            return (separator ? "#,0" : "0") + (decimals > 0 ? "." + "0".repeat(decimals) : "") + (percent ? "%" : "")
+        }
+        function choicePattern(index) {
+            if (index === 1) return pattern(true, 0, false)
+            if (index === 2) return pattern(true, 2, false)
+            if (index === 3) return pattern(false, 2, true)
+            return ""
+        }
+        function apply(format) {
+            if (root.bar && root.studio)
+                root.studio.setMeasureFormat(String(root.bar.originalName), format)
+        }
         Text { text: "Format"; color: "#8d969c"; font.pixelSize: 11 }
         ComboBox {
             id: formatBox
             objectName: "measureFormatBox"
-            property string disabledReason: root.unsupportedFormat
-            Layout.columnSpan: 3
+            property string disabledReason: formatting.controlReason
+            Layout.columnSpan: 5
             Layout.preferredWidth: 130
             Layout.preferredHeight: 24
-            enabled: false
-            model: []
-            displayText: ""
+            enabled: formatting.formatOn
+            model: ["General", "Whole number", "Decimal number", "Percentage"]
+            currentIndex: formatting.choiceIndex
             Accessible.name: "Format"
-            Accessible.description: root.unsupportedFormat
+            Accessible.description: formatBox.disabledReason
             HoverHandler { id: formatHover }
             ToolTip.visible: formatHover.hovered
-            ToolTip.text: root.unsupportedFormat
-            background: Rectangle { color: "#f3f5f6"; border.color: "#dfe3e5" }
+            ToolTip.text: formatBox.enabled
+                ? "Applies to cards, tables, matrix and measure lists. Chart labels, gauges and KPI visuals do not use it yet."
+                : formatBox.disabledReason
+            background: Rectangle { color: formatBox.enabled ? "#ffffff" : "#f3f5f6"; border.color: "#dfe3e5" }
+            onActivated: function(index) {
+                formatting.apply(formatting.choicePattern(index))
+                formatBox.currentIndex = Qt.binding(function() { return formatting.choiceIndex })
+            }
         }
-        Repeater {
-            model: ["$", "%", ",", ".00"]
-            delegate: Button {
-                id: formatButton
-                required property string modelData
-                objectName: "measureFormatButton"
-                Layout.preferredWidth: 28
-                Layout.preferredHeight: 22
-                enabled: false
-                padding: 0
-                Accessible.name: "Format " + modelData
-                Accessible.description: root.unsupportedFormat
-                HoverHandler { id: buttonHover }
-                ToolTip.visible: buttonHover.hovered
-                ToolTip.text: root.unsupportedFormat
-                background: Rectangle { color: "transparent" }
-                contentItem: Text {
-                    text: formatButton.modelData
-                    color: "#a8afb5"
-                    font.pixelSize: 12
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
+        Text { text: "Decimals"; color: "#8d969c"; font.pixelSize: 11 }
+        SpinBox {
+            id: decimalBox
+            objectName: "measureDecimalBox"
+            Layout.columnSpan: 2
+            Layout.preferredWidth: 100
+            Layout.preferredHeight: 24
+            from: 0
+            to: 15
+            editable: true
+            enabled: formatting.formatOn && formatting.hasFormat
+            value: formatting.decimalCount
+            Accessible.name: "Decimal places"
+            Accessible.description: formatting.controlReason
+            HoverHandler { id: decimalHover }
+            ToolTip.visible: decimalHover.hovered && formatting.controlReason !== ""
+            ToolTip.text: formatting.controlReason
+            onValueModified: {
+                formatting.apply(formatting.pattern(formatting.separatorOn, value, formatting.percentOn))
+                decimalBox.value = Qt.binding(function() { return formatting.decimalCount })
+            }
+        }
+        Button {
+            id: currencyButton
+            objectName: "measureFormatButton"
+            Layout.preferredWidth: 28
+            Layout.preferredHeight: 22
+            enabled: false
+            padding: 0
+            text: "$"
+            Accessible.name: "Format $"
+            Accessible.description: root.unsupportedFormat
+            HoverHandler { id: currencyHover }
+            ToolTip.visible: currencyHover.hovered
+            ToolTip.text: root.unsupportedFormat
+            background: Rectangle { color: "transparent" }
+            contentItem: Text {
+                text: currencyButton.text
+                color: "#a8afb5"
+                font.pixelSize: 12
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
+        Button {
+            id: percentButton
+            objectName: "measureFormatPercentButton"
+            Layout.preferredWidth: 28
+            Layout.preferredHeight: 22
+            checkable: true
+            enabled: formatting.formatOn && formatting.hasFormat
+            checked: formatting.percentOn
+            padding: 0
+            text: "%"
+            Accessible.name: "Percentage"
+            HoverHandler { id: percentHover }
+            ToolTip.visible: percentHover.hovered && formatting.controlReason !== ""
+            ToolTip.text: formatting.controlReason
+            onClicked: {
+                formatting.apply(formatting.pattern(formatting.separatorOn, formatting.decimalCount, !formatting.percentOn))
+                percentButton.checked = Qt.binding(function() { return formatting.percentOn })
+            }
+        }
+        Button {
+            id: separatorButton
+            objectName: "measureFormatSeparatorButton"
+            Layout.preferredWidth: 28
+            Layout.preferredHeight: 22
+            checkable: true
+            enabled: formatting.formatOn && formatting.hasFormat
+            checked: formatting.separatorOn
+            padding: 0
+            text: ","
+            Accessible.name: "Thousands separator"
+            HoverHandler { id: separatorHover }
+            ToolTip.visible: separatorHover.hovered && formatting.controlReason !== ""
+            ToolTip.text: formatting.controlReason
+            onClicked: {
+                formatting.apply(formatting.pattern(!formatting.separatorOn, formatting.decimalCount, formatting.percentOn))
+                separatorButton.checked = Qt.binding(function() { return formatting.separatorOn })
             }
         }
     }

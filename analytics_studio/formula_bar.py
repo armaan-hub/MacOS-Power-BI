@@ -85,6 +85,36 @@ class FormulaBarController(QObject):
             self._preview_busy = busy
             self.previewBusyChanged.emit(busy)
 
+    def _format_state(self) -> tuple[bool, str, str]:
+        """(enabled, reason, saved format) for the ribbon's Format controls. Only a saved, unedited measure."""
+        if not self._active or self._mode != "measure":
+            return False, "Select a saved measure to set its number format.", ""
+        if self._is_new or not self._original_name:
+            return False, "Save the new measure first to set its number format.", ""
+        measure = next((
+            item for item in self._studio._project.get("model", {}).get("measures", [])
+            if str(item.get("name", "")) == self._original_name
+        ), None)
+        if measure is None:
+            return False, "Save the measure first to set its number format.", ""
+        saved = str(measure.get("format_string") or "")
+        if self.dirty:
+            return False, "Save or cancel the unsaved edit to change the number format.", saved
+        return True, "", saved
+
+    @Property(bool, notify=changed)
+    def formatEnabled(self) -> bool:  # noqa: N802
+        return self._format_state()[0]
+
+    @Property(str, notify=changed)
+    def formatReason(self) -> str:  # noqa: N802
+        return self._format_state()[1]
+
+    @Property(str, notify=changed)
+    def formatString(self) -> str:  # noqa: N802
+        """The saved number format of the measure shown in the bar ("" is General)."""
+        return self._format_state()[2]
+
     @Property(str, notify=changed)
     def name(self) -> str:
         parts = dax_intellisense.split_formula(self._text)

@@ -302,10 +302,14 @@ class FormulaBarWindowTests(unittest.TestCase):
 
     def test_unsupported_ribbon_controls_are_disabled_with_a_reason(self) -> None:
         self.open_measure()
-        for name in ("measureFormatBox", "measureDataCategoryBox"):
-            box = self.child(name)
-            self.assertFalse(box.property("enabled"), name)
-            self.assertIn("not supported", str(box.property("disabledReason")).lower())
+        box = self.child("measureDataCategoryBox")
+        self.assertFalse(box.property("enabled"))
+        self.assertIn("not supported", str(box.property("disabledReason")).lower())
+        # A new, unsaved measure has no format box yet. A saved measure's format box is tested in
+        # tests/test_fmt1_measure_format.py.
+        format_box = self.child("measureFormatBox")
+        self.assertFalse(format_box.property("enabled"))
+        self.assertIn("save the new measure", str(format_box.property("disabledReason")).lower())
 
     def test_leaving_the_measure_closes_the_measure_tools_tab(self) -> None:
         self.open_measure()

@@ -14291,6 +14291,7 @@ class StudioController(QObject):
         self._set_status(f"Updated measure {measure['name']} = {value}")
         return True
 
+    @Slot(str, str, result=bool)
     def setMeasureFormat(self, name: str, format_string: str) -> bool:  # noqa: N802
         """Save (a pattern from dax_format.is_measure_format) or clear ("" means General) a measure's number format.
 
@@ -14308,6 +14309,8 @@ class StudioController(QObject):
                 raise MeasureError(f"Measure {name!r} no longer exists.")
             if clean and not dax_format.is_measure_format(clean):
                 raise MeasureError("A measure format must be 0 or #,0, then up to 15 decimals, then an optional %.")
+            if str(current[index].get("format_string") or "") == clean:
+                return True  # already so: nothing changes and the project is not dirtied
             measure = deepcopy(current[index])
             measure.pop("format_string", None)
             if clean:
