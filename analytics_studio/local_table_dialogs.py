@@ -4803,6 +4803,7 @@ class TransformDataDialog(QDialog):
         self._replay_keys: dict[str, dict[str, Any]] = {}
         self._session_inputs: dict[str, tuple[ImportCandidate, dict[str, str]]] = {}
         self._replayed: set[str] = set()
+        self._open_included: dict[str, bool] = {}
         self._query_order: list[str] = []
         if queries:
             for query in queries:
@@ -4925,6 +4926,10 @@ class TransformDataDialog(QDialog):
                 self._session_inputs[query_id] = (
                     query["source_candidate"], dict(query.get("source_column_types", {})),
                 )
+        self._open_included = {
+            query_id: bool(query.get("include_in_report_refresh", True))
+            for query_id, query in self._query_states.items()
+        }
         self.setObjectName("powerQueryEditorDialog")
         self.setWindowTitle(f"{fallback_name} - Power Query Editor")
         screen = self.screen() or QApplication.primaryScreen()
@@ -9077,21 +9082,34 @@ class TransformDataDialog(QDialog):
                 query_id, query, operation, source_ids, parents, key,
                 blame_parents=not self._parents_identical(old, key),
             )
+        if self._include_flags_toggled():
+            # A report-refresh toggle in this session: every replayed saved dependent returns to its session-open
+            # input and no saved query replays, as in the main editor (PREVIEW1 cut).
+            if query_id in self._replayed:
+                self._replayed.discard(query_id)
+                return self._restore_session_input(query_id, query, key)
+            return False
         included = bool(query.get("include_in_report_refresh", True))
         if query_id not in self._replayed:
             if not included:
                 return False  # an excluded saved query keeps its session-open rows, as today
-            reincluded = old is not None and not old.get("included", True)
-            if self._parents_identical(old, key) and not reincluded:
+            if self._parents_identical(old, key):
                 return False
             return self._rebuild_dependent(query_id, query, operation, source_ids, parents, key, blame_parents=True)
         if self._same_replay_key(old, key):
             return False
-        if not included:
-            return self._restore_session_input(query_id, query, key)
         return self._rebuild_dependent(
             query_id, query, operation, source_ids, parents, key,
             blame_parents=not self._parents_identical(old, key),
+        )
+
+    def _include_flags_toggled(self) -> bool:
+        """True while any saved query's include-in-report-refresh flag differs from its value at session open."""
+        return any(
+            bool(query.get("include_in_report_refresh", True))
+            != self._open_included.get(query_id, True)
+            for query_id, query in self._query_states.items()
+            if not query.get("is_new_query")
         )
 
     def _rebuild_dependent(

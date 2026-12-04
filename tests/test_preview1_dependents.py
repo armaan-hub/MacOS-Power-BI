@@ -607,17 +607,19 @@ class Preview1ReviewTests(Preview1Fixtures):
         def step_then_exclude_grandchild(dialog: TransformDataDialog) -> QDialog.DialogCode:
             self.set_steps(dialog, ids["P"], [self.LESS_THAN_3])
             self.set_include(dialog, ids["R2"], False)
-            self.assert_window(dialog, ids, {"P": [1, 2], "R": [1, 2], "R2": [1, 2, 3]}, "grandchild excluded")
+            # A report-refresh toggle returns every replayed saved dependent to its session-open rows (main's rule).
+            self.assert_window(dialog, ids, {"P": [1, 2], "R": [1, 2, 3], "R2": [1, 2, 3]}, "grandchild excluded")
             dialog._accept_candidate()
             return QDialog.DialogCode.Accepted
 
         self.assertTrue(self.run_session(controller, step_then_exclude_grandchild), controller.statusMessage)
         self.assertEqual(self.raw_values(controller, ids["R2"]), [1, 2, 3], "grandchild stored raw")
         self.assertEqual(self.values(self.rows(controller, ids["P"])), [1, 2])
-        self.assertEqual(self.values(self.rows(controller, ids["R"])), [1, 2])
+        # Apply rebuilds a derived reference from the committed parent, as main does: P changed, so R stores [1, 2].
+        self.assertEqual(self.values(self.rows(controller, ids["R"])), [1, 2], "committed R as main stores it")
         self.assertEqual(self.values(self.rows(controller, ids["R2"])), [1, 2, 3], "committed excluded grandchild")
 
-    def test_reinclude_rebuilds_from_parents_in_the_next_session(self) -> None:
+    def test_reinclude_next_session_keeps_the_rows_main_keeps(self) -> None:
         controller = self.controller()
         ids = self.make_refs(controller)
 
@@ -631,13 +633,14 @@ class Preview1ReviewTests(Preview1Fixtures):
 
         def reinclude(dialog: TransformDataDialog) -> QDialog.DialogCode:
             self.set_include(dialog, ids["R"], True)
-            self.assert_window(dialog, ids, {"R": [1, 2]}, "re-included")
+            # The toggle keeps saved queries from replaying: the re-included reference shows its stored rows, as main does.
+            self.assert_window(dialog, ids, {"R": [1, 2, 3]}, "re-included")
             dialog._accept_candidate()
             return QDialog.DialogCode.Accepted
 
         self.assertTrue(self.run_session(controller, reinclude), controller.statusMessage)
-        self.assertEqual(self.values(self.rows(controller, ids["R"])), [1, 2], "committed re-included rows")
-        self.assertEqual(self.raw_values(controller, ids["R"]), [1, 2])
+        self.assertEqual(self.values(self.rows(controller, ids["R"])), [1, 2, 3], "committed re-included rows")
+        self.assertEqual(self.raw_values(controller, ids["R"]), [1, 2, 3])
 
     def test_add_then_remove_parent_step_with_exclusion_applies(self) -> None:
         controller = self.controller()
@@ -763,6 +766,92 @@ class Preview1ReviewTests(Preview1Fixtures):
             return QDialog.DialogCode.Accepted
 
         self.run_session(controller, break_then_click, expect_apply=False)
+
+    # ---- include-toggle cases from the PREVIEW1 re-review (main's rows) ----
+
+    def test_reinclude_calculated_table_over_filtered_parent_stores_main_rows(self) -> None:
+        from analytics_studio.measures import evaluate_calculated_table
+
+        controller = self.controller()
+        self.assertTrue(controller.create_query_from_script("P", numbers_script("1, 2, 3, 4")), controller.statusMessage)
+        p_id = self.source_id(controller, "P")
+        input_candidate = controller._loaded_candidates[p_id]
+        headers, rows = evaluate_calculated_table("DISTINCT('P'[A])", input_candidate, "P")
+        calc = type(input_candidate)("query", list(headers), list(rows), {}, [])
+        self.assertTrue(controller._create_saved_query(
+            "CT", [p_id], calc,
+            {"operation": "calculated_table", "source_ids": [p_id], "expression": "DISTINCT('P'[A])", "source_table": "P"},
+            {"A": "decimal_number"},
+        ), controller.statusMessage)
+        ct_id = self.source_id(controller, "CT")
+        self.assertTrue(controller.setQueryRefreshIncluded(ct_id, False), controller.statusMessage)
+
+        def include_and_filter_parent(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_include(dialog, ct_id, True)
+            self.set_steps(dialog, p_id, [self.LESS_THAN_3])
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, include_and_filter_parent), controller.statusMessage)
+        stored = self.values(self.rows(controller, ct_id))
+        self.assertEqual(stored, [1, 2], "calculated table stored rows (main)")
+        self.assertEqual(self.values(self.rows(controller, p_id)), [1, 2])
+
+    def test_untick_include_on_reference_to_csv_changed_on_disk_applies(self) -> None:
+        controller = self.controller()
+        csv_path = self.root / "numbers.csv"
+        csv_path.write_text("A\n1\n2\n3\n", encoding="utf-8")
+        self.assertTrue(controller._commit_import(csv_path, parse_file(csv_path)), controller.statusMessage)
+        root_id = str(controller._active_source_id)
+        self.assertTrue(controller._create_saved_query(
+            "R", [root_id], controller._loaded_candidates[root_id],
+            {"operation": "reference", "source_ids": [root_id]}, {"A": "whole_number"},
+        ), controller.statusMessage)
+        r_id = self.source_id(controller, "R")
+
+        def commit_as_saved(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, commit_as_saved), controller.statusMessage)
+        csv_path.write_text("A\n100\n200\n", encoding="utf-8")
+
+        def untick(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_include(dialog, r_id, False)
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, untick), controller.statusMessage)
+        self.assertEqual(self.values(self.rows(controller, r_id)), [1, 2, 3], "reference keeps its rows (no re-read)")
+        self.assertFalse(self.source_record(controller, "R").get("include_in_report_refresh", True))
+
+    def test_untick_include_on_merge_after_calculated_column_on_parent_applies(self) -> None:
+        controller = self.controller()
+        self.assertTrue(controller.create_query_from_script("P", numbers_script("1, 2, 3")), controller.statusMessage)
+        p_id = self.source_id(controller, "P")
+        self.assertTrue(controller.create_query_from_script("Lookup", numbers_script("2, 9")), controller.statusMessage)
+        lookup_id = self.source_id(controller, "Lookup")
+        merged = merge_candidates(
+            controller._loaded_candidates[p_id], controller._loaded_candidates[lookup_id],
+            left_keys=["A"], right_keys=["A"], join_kind="left_outer", right_name="Lookup",
+        )
+        self.assertTrue(controller._create_saved_query(
+            "Mg", [p_id, lookup_id], merged,
+            {"operation": "merge", "source_ids": [p_id, lookup_id], **PARENT_KEY}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        mg_id = self.source_id(controller, "Mg")
+        controller.selectTable(p_id)
+        self.assertEqual(controller.save_calculated_column("Dbl", "1"), "")
+
+        def untick(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_include(dialog, mg_id, False)
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, untick), controller.statusMessage)
+        self.assertEqual(self.values(self.rows(controller, mg_id)), [1, 2, 3])
+        self.assertFalse(self.source_record(controller, "Mg").get("include_in_report_refresh", True))
+
 
 if __name__ == "__main__":
     unittest.main()
