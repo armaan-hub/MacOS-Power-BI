@@ -3354,3 +3354,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-04: Fixed chart clicks: negative bars could not be selected, and with the Y axis hidden a click could select the neighbouring column.
 
 2026-12-04: The full test run now removes its own temporary files from the disk.
+
+2026-12-05: Appending or merging tables that have calculated columns no longer empties the new query after reopening. The new query leaves those columns out; projects already saved with the fault are repaired when opened.
