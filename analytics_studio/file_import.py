@@ -10,7 +10,7 @@ from __future__ import annotations
 import codecs
 import csv
 from copy import copy
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time as datetime_time, timedelta
 from decimal import Decimal
 import hashlib
@@ -115,6 +115,10 @@ class ImportCandidate:
     column_types: dict[str, str] | None = None  # None: guessed from the values; set by an M query source
     # Model calculated columns materialised on this candidate. Appends and merges never take them (CALC1).
     calculated_headers: tuple[str, ...] = ()
+    # CALC2: the model column types of a model candidate (what a calculated table over it sees).
+    model_types: dict[str, str] | None = field(default=None, compare=False)
+    # CALC2: on the raw result of a calculated table: (table name, column, input name, input column type).
+    calculated_input: tuple[str, str, str, str] | None = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
         if not self.source_id:

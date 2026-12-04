@@ -1319,6 +1319,45 @@ def validate_applied_step_metadata(value: Any, step_count: int) -> list[dict[str
     return normalized
 
 
+class CalculatedInputTypeNotice(str):
+    """CALC2: the warning that a calculated table's saved column type was replaced by its input's type."""
+
+
+def calculated_table_steps(candidate: Any, steps: Any) -> tuple[Any, CalculatedInputTypeNotice | None]:
+    """CALC2: the steps to run on the result of a calculated table, and the warning when they differ.
+
+    A calculated table saves a Changed Type step for its column when it is created. When the input column later
+    has another type, that step can turn every value into an error, which the model loads as blank. Only then
+    (every non-blank value would fail and the input's type differs) the input's type is used for the leading step.
+    The saved steps are not changed. A conversion that fails on some values only is left as it is."""
+    info = getattr(candidate, "calculated_input", None)
+    if info is None or not steps:
+        return steps, None
+    table, column, input_name, input_type = info
+    first = steps[0]
+    if first.get("op") != "convert_type" or first.get("column") != column:
+        return steps, None
+    saved_type = canonical_column_type(first["type"])
+    current_type = canonical_column_type(input_type)
+    if saved_type == current_type:
+        return steps, None
+    values = [row.get(column) for row in candidate.rows]
+    converted = [{column: value} for value in values]
+    _convert_column(converted, column, saved_type)
+    outcomes = [
+        is_cell_error(result[column])
+        for value, result in zip(values, converted)
+        if value not in (None, "") and result[column] is not None
+    ]
+    if not outcomes or not all(outcomes):
+        return steps, None
+    notice = CalculatedInputTypeNotice(
+        f"Calculated table {table!r}: column {column!r} was saved as {saved_type.replace('_', ' ')}, but every value "
+        f"from {input_name!r} fails that conversion. The input's type, {current_type.replace('_', ' ')}, is used."
+    )
+    return [{**first, "type": current_type}, *steps[1:]], notice
+
+
 def apply_transformations(
     candidate: ImportCandidate,
     steps: Any,
@@ -1334,6 +1373,7 @@ def apply_transformations(
     validated_steps = validate_steps(
         steps, allow_unused_sparse_boundary_helper=True
     )
+    validated_steps, input_type_notice = calculated_table_steps(candidate, validated_steps)
     parameter_values = parameters if parameters is not None else {}
     from analytics_studio.query_functions import (
         QueryFunctionError,
@@ -1792,6 +1832,8 @@ def apply_transformations(
     ).items():
         if target_type != "text":
             _convert_column(result.rows, column, target_type)
+    if input_type_notice is not None:
+        result.notices.append(input_type_notice)
     return result
 
 
@@ -2013,8 +2055,12 @@ def column_types_after_steps(
     *,
     output_headers: list[str] | None = None,
     initial_types: dict[str, str] | None = None,
+    source_candidate: Any = None,
 ) -> dict[str, str]:
-    """Return the column types produced by a validated transformation sequence."""
+    """Return the column types produced by a validated transformation sequence.
+
+    ``source_candidate`` is the candidate the steps run on; for a calculated table it can change the leading
+    conversion (see calculated_table_steps)."""
     supplied_types = initial_types or {}
     types = {
         header: canonical_column_type(supplied_types.get(header, "text"))
@@ -2023,6 +2069,7 @@ def column_types_after_steps(
     validated_steps = validate_steps(
         steps, allow_unused_sparse_boundary_helper=True
     )
+    validated_steps, _notice = calculated_table_steps(source_candidate, validated_steps)
     header_count: int | None = len(headers)
     header_names_known = True
     known_type_columns = set(supplied_types)

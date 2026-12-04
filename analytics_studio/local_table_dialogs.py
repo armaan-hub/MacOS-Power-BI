@@ -145,6 +145,7 @@ from analytics_studio.transformations import (
     column_types_after_steps,
     count_conversion_errors,
     source_column_types as source_types_of_candidate,
+    CalculatedInputTypeNotice,
     validate_applied_step_metadata,
     validate_steps,
 )
@@ -7306,6 +7307,7 @@ class TransformDataDialog(QDialog):
                 steps,
                 output_headers=preview.headers,
                 initial_types=source_types,
+                source_candidate=candidate,
             )
             old_preview = query.get("preview_candidate")
             if (
@@ -7401,11 +7403,18 @@ class TransformDataDialog(QDialog):
         if note is None:
             return
         parent_name = self._changed_parent_name()
-        if parent_name is None:
+        lines = [] if parent_name is None else [PREVIEW_STALE_NOTE_WORDING.format(parent=parent_name)]
+        # CALC2: a calculated table whose saved column type was replaced by its input's type says so.
+        preview = self._query_states.get(self._active_query_id, {}).get("preview_candidate")
+        lines.extend(
+            str(notice) for notice in getattr(preview, "notices", ())
+            if isinstance(notice, CalculatedInputTypeNotice)
+        )
+        if not lines:
             note.clear()
             note.setVisible(False)
             return
-        note.setText(PREVIEW_STALE_NOTE_WORDING.format(parent=parent_name))
+        note.setText("\n".join(lines))
         note.setVisible(True)
 
     # Power BI applies parameterless commands immediately and opens a dialog with
@@ -8015,6 +8024,7 @@ class TransformDataDialog(QDialog):
                 self._steps[:editing_index] if editing_index is not None else self._steps[:self._insert_position()],
                 output_headers=base.headers,
                 initial_types=self._active_source_types(),
+                source_candidate=self._source_candidate,
             )
             col_type = type_map.get(target_column, "text")
         except Exception:
@@ -8172,6 +8182,7 @@ class TransformDataDialog(QDialog):
                 self._steps[:editing_index] if editing_index is not None else self._steps[:self._insert_position()],
                 output_headers=base.headers,
                 initial_types=self._active_source_types(),
+                source_candidate=self._source_candidate,
             )
             col_types = {col: type_map.get(col, "text") for col in target_columns}
         except Exception:
@@ -8889,6 +8900,7 @@ class TransformDataDialog(QDialog):
             duplicate["steps"],
             output_headers=duplicate["preview_candidate"].headers,
             initial_types=duplicate.get("source_column_types", {}),
+            source_candidate=duplicate["source_candidate"],
         )
         self._query_states[query_id] = duplicate
         self._query_order.append(query_id)
@@ -9036,6 +9048,7 @@ class TransformDataDialog(QDialog):
                 self._steps,
                 output_headers=self._preview_candidate.headers,
                 initial_types=state.get("source_column_types", {}),
+                source_candidate=self._source_candidate,
             )
         except TransformationError:
             pass
@@ -9171,6 +9184,7 @@ class TransformDataDialog(QDialog):
                     query.get("steps", []),
                     output_headers=preview.headers,
                     initial_types=source_types,
+                    source_candidate=raw_candidate,
                 )
                 query.pop("preview_error", None)
             except (QueryError, TransformationError, TypeError, ValueError) as exc:
@@ -9344,6 +9358,7 @@ class TransformDataDialog(QDialog):
                 steps,
                 output_headers=preview.headers,
                 initial_types=output_types,
+                source_candidate=candidate,
             )
         except (TransformationError, TypeError, ValueError) as exc:
             self._show_error(f"Could not stage the combined query: {exc}")
@@ -9443,6 +9458,7 @@ class TransformDataDialog(QDialog):
                 self._steps,
                 output_headers=self._preview_candidate.headers,
                 initial_types=parent.get("source_column_types", {}),
+                source_candidate=self._source_candidate,
             )
         except TransformationError as exc:
             self._show_error(f"Cannot reference this preview until its types are valid: {exc}")
@@ -9592,6 +9608,7 @@ class TransformDataDialog(QDialog):
                     query["steps"],
                     output_headers=preview.headers,
                     initial_types=query.get("source_column_types", {}),
+                    source_candidate=query["source_candidate"],
                 )
                 query.pop("preview_error", None)
             except (QueryError, TransformationError, TypeError, ValueError) as exc:
@@ -9701,6 +9718,7 @@ class TransformDataDialog(QDialog):
                     query["steps"],
                     output_headers=preview.headers,
                     initial_types=query.get("source_column_types", {}),
+                    source_candidate=query["source_candidate"],
                 )
                 query.pop("preview_error", None)
             except (QueryError, TransformationError, TypeError, ValueError) as exc:
@@ -12222,6 +12240,7 @@ class TransformDataDialog(QDialog):
                 self._steps[:at],
                 output_headers=base.headers,
                 initial_types=state.get("source_column_types", {}),
+                source_candidate=self._source_candidate,
             )
             detected_types = source_types_of_candidate(base)
             detected_steps = [
@@ -13090,6 +13109,7 @@ class TransformDataDialog(QDialog):
                 steps,
                 output_headers=preview_candidate.headers,
                 initial_types=source_types,
+                source_candidate=source_candidate,
             )
             if expected_schemas is not None:
                 source_signature = (
@@ -13434,6 +13454,7 @@ class TransformDataDialog(QDialog):
                 initial_types=self._query_states.get(
                     self._active_query_id, {}
                 ).get("source_column_types", {}),
+                source_candidate=self._source_candidate,
             )
         except TransformationError:
             type_map = {}
@@ -13711,6 +13732,7 @@ class TransformDataDialog(QDialog):
                         query_steps,
                         output_headers=candidate.headers,
                         initial_types=query.get("source_column_types", {}),
+                        source_candidate=query["source_candidate"],
                     ),
                 }
         except TransformationError as exc:
@@ -13782,6 +13804,7 @@ class TransformDataDialog(QDialog):
                 )
                 result_types = column_types_after_steps(
                     raw.headers, steps, output_headers=preview.headers, initial_types=source_types,
+                    source_candidate=raw,
                 )
             except (TransformationError, QueryError, TypeError, ValueError) as exc:
                 return f"The steps on this query cannot run on the new script: {exc}"

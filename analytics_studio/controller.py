@@ -176,6 +176,7 @@ from analytics_studio.transformations import (
     SUPPORTED_COLUMN_TYPES,
     SUPPORTED_MODEL_COLUMN_TYPES,
     TransformationError,
+    CalculatedInputTypeNotice,
     apply_transformations,
     canonical_column_type,
     column_types_after_steps,
@@ -3903,7 +3904,14 @@ class StudioController(QObject):
 
     @Property(str, notify=stateChanged)
     def sourceWarning(self) -> str:  # noqa: N802
-        return self._source_warning
+        # CALC2: read from the loaded rows, so every load, refresh and commit path shows it and it clears itself.
+        notices = [
+            str(notice)
+            for candidate in self._loaded_candidates.values()
+            for notice in getattr(candidate, "notices", ())
+            if isinstance(notice, CalculatedInputTypeNotice)
+        ]
+        return "\n".join(([self._source_warning] if self._source_warning else []) + notices)
 
     @Property(bool, notify=stateChanged)
     def largeTableLoaded(self) -> bool:  # noqa: N802
@@ -7341,6 +7349,7 @@ class StudioController(QObject):
                 transform_steps,
                 output_headers=source_candidate.headers,
                 initial_types=table_record["column_types"],
+                source_candidate=parsed,
             )
             source_table = self._model_table_for_source(next_project, source_id)
             if source_table is not None:
@@ -7482,6 +7491,7 @@ class StudioController(QObject):
                 transform_steps,
                 output_headers=source_candidate.headers,
                 initial_types=table_record["column_types"],
+                source_candidate=parsed,
             )
             source_table = self._model_table_for_source(next_project, source_id)
             if source_table is not None:
@@ -7666,6 +7676,7 @@ class StudioController(QObject):
                 transform_steps,
                 output_headers=source_candidate.headers,
                 initial_types=table_record["column_types"],
+                source_candidate=parsed,
             )
             source_table = self._model_table_for_source(next_project, source_id)
             if source_table is not None:
@@ -8809,6 +8820,7 @@ class StudioController(QObject):
                     source_steps,
                     output_headers=query_candidate.headers,
                     initial_types=initial_types,
+                    source_candidate=raw,
                 )
                 loaded_candidates[source_id], calculated_types = self._apply_calculated_columns(
                     source_id, model_candidate, project=candidate,
@@ -9656,6 +9668,7 @@ class StudioController(QObject):
                 transform_steps,
                 output_headers=source_candidate.headers,
                 initial_types=table_record["column_types"],
+                source_candidate=parsed,
             )
             source_table = self._model_table_for_source(next_project, source_id)
             if source_table is not None:
@@ -12912,6 +12925,7 @@ class StudioController(QObject):
                     candidate.headers,
                     validated_steps,
                     output_headers=transformed.headers,
+                    source_candidate=candidate,
                 ),
             }
             if definition.get("operation") in {"calendar", "calendar_auto"}:
@@ -13198,6 +13212,7 @@ class StudioController(QObject):
                         query_steps,
                         output_headers=transformed.headers,
                         initial_types=source_column_types,
+                        source_candidate=query_candidate,
                     )
                     session_type_maps[query_id] = dict(type_map)
                     if frozen_query:
@@ -13832,6 +13847,7 @@ class StudioController(QObject):
             source.get("transform_steps", []),
             initial_types=initial_types,
             output_headers=query_candidate.headers,
+            source_candidate=raw_candidate,
         )
         calculated_candidate, calculated_types = self._apply_calculated_columns(
             source_id,
@@ -13839,12 +13855,16 @@ class StudioController(QObject):
             project=next_project,
             column_types=base_types,
         )
-        if users and old_column is not None and definition is not None:
-            old_type = stored_types.get(old_column["name"])
-            new_type = calculated_types.get(definition["name"])
-            if old_type != new_type:
+        # An edit can also change the type of another calculated column that reads the edited one.
+        for column, new_type in calculated_types.items():
+            if column not in stored_types or stored_types[column] == new_type:
+                continue
+            column_users = self._calculated_tables_using_column(
+                next_project, source_id, str(next_table.get("name", "")), column
+            )
+            if column_users:
                 raise MeasureError(self._calculated_column_in_use_message(
-                    old_column["name"], users, "given another result type"
+                    column, column_users, "given another result type"
                 ))
         next_table["column_types"] = {**base_types, **calculated_types}
         next_project = validate_project(next_project)
@@ -15167,6 +15187,7 @@ class StudioController(QObject):
         else:
             type_map = {}
         effective_types.update(type_map)
+        candidate.model_types = dict(effective_types)
         date_column = table.get("date_column")
         if date_column is not None:
             if date_column not in candidate.headers:
@@ -16059,7 +16080,7 @@ class StudioController(QObject):
                     item_steps = validate_steps(state.get("steps", []))
                 item_types = dict(state.get("source_column_types", {})) or source_types_of_candidate(raw_item)
                 item_out = apply_transformations(raw_item, item_steps, parameters=parameters, initial_types=item_types)
-                item_map = column_types_after_steps(raw_item.headers, item_steps, output_headers=item_out.headers, initial_types=item_types)
+                item_map = column_types_after_steps(raw_item.headers, item_steps, output_headers=item_out.headers, initial_types=item_types, source_candidate=raw_item)
                 refreshed_outputs[parent_id] = self._apply_calculated_columns(parent_id, item_out, project=self._project, column_types=item_map)[0]
                 refreshed_models[parent_id] = self._model_candidate_of_query(parent_id, item_out, project=self._project, column_types=item_map)
                 refreshed_types[parent_id] = item_map
@@ -16098,6 +16119,7 @@ class StudioController(QObject):
                         steps,
                         output_headers=preview.headers,
                         initial_types=initial_types,
+                        source_candidate=raw_cached,
                     )
                     cached_output, _calculated_types = self._apply_calculated_columns(
                         source_id,
@@ -16181,6 +16203,7 @@ class StudioController(QObject):
                 steps,
                 output_headers=transformed.headers,
                 initial_types=source_types,
+                source_candidate=raw,
             )
             refreshed_session_queries[source_id] = (
                 raw, transformed, source_types, type_map
@@ -16415,6 +16438,20 @@ class StudioController(QObject):
                 kind="query", headers=headers, rows=rows, options={}, notices=[],
                 source_id=str(source.get("id", "")),
             )
+            input_id = str(source_ids[0])
+            input_table = StudioController._model_table_for_source(project or {}, input_id) or {}
+            input_type = (
+                (inputs[0].model_types or {}).get(headers[0])
+                or input_table.get("column_types", {}).get(headers[0])
+            )
+            if input_type:
+                own_table = StudioController._model_table_for_source(project or {}, str(source.get("id", ""))) or {}
+                result.calculated_input = (
+                    str(own_table.get("name") or source.get("name", source.get("id", ""))),
+                    headers[0],
+                    str(input_table.get("name") or StudioController._source_name_in(project, input_id)),
+                    str(input_type),
+                )
         elif operation == "calendar":
             result = generate_calendar(
                 definition.get("start_date"), definition.get("end_date")
@@ -16759,6 +16796,7 @@ class StudioController(QObject):
                 source.get("transform_steps", []),
                 output_headers=query_candidate.headers,
                 initial_types=input_types,
+                source_candidate=raw,
             )
             transformed, calculated_types = self._apply_calculated_columns(
                 source_id,
@@ -16910,6 +16948,7 @@ class StudioController(QObject):
                 validated_steps,
                 output_headers=confirmed.headers,
                 initial_types=source_column_types,
+                source_candidate=raw_candidate,
             )
             calculated_candidate, calculated_types = self._apply_calculated_columns(
                 source_id,
@@ -17697,6 +17736,7 @@ class StudioController(QObject):
                             if need_baseline_models:
                                 session_models[str(dependency_id)] = self._model_candidate_of_query(
                                     str(dependency_id), dependency_preview, project=session_project,
+                                    column_types=session_type_maps.get(str(dependency_id)),
                                 )
                     session_raw = self._query_candidate(
                         source,
@@ -17759,6 +17799,7 @@ class StudioController(QObject):
                     validated,
                     output_headers=transformed.headers,
                     initial_types=initial_types,
+                    source_candidate=raw_candidate,
                 )
                 if source_id in source_settings_affected_ids:
                     old_output = self._loaded_candidates.get(source_id)
@@ -17846,6 +17887,7 @@ class StudioController(QObject):
                         baseline_steps,
                         output_headers=baseline_transformed.headers,
                         initial_types=initial_types,
+                        source_candidate=raw_candidate,
                     )
                     baseline_output, _baseline_calculated_types = self._apply_calculated_columns(
                         source_id,
@@ -18088,6 +18130,7 @@ class StudioController(QObject):
                         raw_candidate.headers,
                         steps,
                         output_headers=transformed.headers,
+                        source_candidate=raw_candidate,
                     )
                 )
                 calculated_candidate, calculated_types = self._apply_calculated_columns(
@@ -18676,6 +18719,7 @@ class StudioController(QObject):
                     source.get("transform_steps", []),
                     output_headers=query_candidate.headers,
                     initial_types=input_types,
+                    source_candidate=raw,
                 )
                 query_type_maps[source_id] = base_types
                 query_candidates[source_id] = query_candidate
