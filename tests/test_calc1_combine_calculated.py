@@ -859,6 +859,190 @@ class SavedShapeRepairTests(CalcCombineBase):
         self.assertEqual([item["fields"] for item in visuals], [{"Values": ["Double"]}])
 
 
+class RepairAllOrNothingTests(CalcCombineBase):
+    """A query that fails to load keeps its saved steps and relationships, so a later open retries."""
+
+    def source(self, controller: StudioController, name: str) -> dict:
+        return next(item for item in controller._project["data_sources"] if item["name"] == name)
+
+    def assert_refresh_save_reopen_clean(self, controller: StudioController, name: str, rows: int) -> None:
+        self.warnings.clear()
+        controller.refresh_all_sources()
+        self.assertEqual(self.other_dialogs, [])
+        clean = self.reopen(controller, self.root / "clean.npa", "clean.ini")
+        self.assertEqual(self.warnings, [])
+        headers, found = snapshot(clean, self.query_id(clean, name))
+        self.assertEqual(headers, ["id", "amount", "region"])
+        self.assertEqual(len(found), rows)
+
+    def test_failing_later_step_keeps_the_saved_query_and_repairs_after_the_fix(self) -> None:
+        controller = self.controller("later.ini")
+        north = self.import_table(controller, "North.csv", NORTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        south = self.import_table(controller, "South.csv", SOUTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        self.assertTrue(self.append(controller, [north, south], "Combined"))
+        query_id = self.query_id(controller, "Combined")
+        source = self.source(controller, "Combined")
+        bad_step = {"op": "filter_rows", "column": "Double", "operator": "greater_than", "value": "1"}
+        steps = [
+            {"op": "convert_type", "column": "Double", "type": "decimal_number"},
+            *source["transform_steps"],
+            bad_step,
+        ]
+        metadata = [{"name": f"Step {index}"} for index in range(len(steps))]
+        source["transform_steps"] = list(steps)
+        source["step_metadata"] = list(metadata)
+        controller._project["model"]["relationships"].append(double_relationship(query_id, south))
+        controller.selectTable(south)
+        path = self.root / "later.npa"
+        self.assertTrue(controller._save_to(path))
+
+        failed = self.controller("later-open.ini")
+        self.assertTrue(failed.open_project_path(path))
+        self.assertEqual(len(self.warnings), 1)
+        self.assertIn("Could not load query Combined", self.warnings[0])
+        self.assertIn("'Double' is a calculated column", self.warnings[0])
+        self.assertNotIn("removed the saved steps", self.warnings[0])
+        self.assertEqual(self.source(failed, "Combined")["transform_steps"], steps)
+        self.assertEqual(self.source(failed, "Combined")["step_metadata"], metadata)
+        self.assertIs(failed._project["model"]["relationships"][0]["is_active"], True)
+        self.assertFalse(failed.dirty)
+
+        # Saving the failed project keeps the shape; the user then takes the bad step out.
+        saved = self.reopen(failed, self.root / "later-saved.npa", "later-saved.ini")
+        broken = self.source(saved, "Combined")
+        self.assertEqual(broken["transform_steps"], steps)
+        broken["transform_steps"] = steps[:-1]
+        broken["step_metadata"] = metadata[:-1]
+        self.warnings.clear()
+        fixed = self.reopen(saved, self.root / "later-fixed.npa", "later-fixed.ini")
+        self.assertEqual(len(self.warnings), 1)
+        self.assertIn("removed the saved steps", self.warnings[0])
+        self.assertIn("inactive", self.warnings[0])
+        self.assertTrue(fixed.dirty)
+        self.assertIs(fixed._project["model"]["relationships"][0]["is_active"], False)
+        self.assertEqual(self.source(fixed, "Combined")["step_metadata"], metadata[1:-1])
+        self.assert_refresh_save_reopen_clean(fixed, "Combined", 3)
+
+    def test_failing_calculated_column_keeps_the_query_and_the_chain_as_saved(self) -> None:
+        controller = self.controller("calc-chain.ini")
+        north = self.import_table(controller, "North.csv", NORTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        south = self.import_table(controller, "South.csv", SOUTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        self.assertTrue(self.append(controller, [north, south], "First"))
+        west = self.import_table(controller, "West.csv", WEST)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        self.assertTrue(self.append(controller, [self.query_id(controller, "First"), west], "Second"))
+        saved_steps = {}
+        for name in ("First", "Second"):
+            source = self.source(controller, name)
+            source["transform_steps"] = [
+                {"op": "convert_type", "column": "Double", "type": "decimal_number"},
+                *source["transform_steps"],
+            ]
+            saved_steps[name] = list(source["transform_steps"])
+        first_id = self.query_id(controller, "First")
+        table = next(item for item in controller._project["model"]["tables"] if item["id"] == first_id)
+        table["calculated_columns"] = [{"name": "Plus", "expression": "[Double] + 1"}]
+        controller._project["model"]["relationships"].append(double_relationship(first_id, south))
+        controller.selectTable(south)
+        path = self.root / "calc-chain.npa"
+        self.assertTrue(controller._save_to(path))
+
+        failed = self.controller("calc-chain-open.ini")
+        self.assertTrue(failed.open_project_path(path))
+        messages = " ".join(self.warnings)
+        self.assertIn("Could not load query First", messages)
+        self.assertIn("'Double' is a calculated column", messages)
+        self.assertIn("Could not load query Second", messages)
+        self.assertNotIn("removed the saved steps", messages)
+        for name in ("First", "Second"):
+            self.assertEqual(self.source(failed, name)["transform_steps"], saved_steps[name])
+            self.assertNotIn(self.query_id(failed, name), failed._loaded_candidates)
+        self.assertIs(failed._project["model"]["relationships"][0]["is_active"], True)
+        self.assertFalse(failed.dirty)
+
+        saved = self.reopen(failed, self.root / "calc-chain-saved.npa", "calc-chain-saved.ini")
+        table = next(item for item in saved._project["model"]["tables"] if item["id"] == first_id)
+        table["calculated_columns"] = []
+        self.warnings.clear()
+        fixed = self.reopen(saved, self.root / "calc-chain-fixed.npa", "calc-chain-fixed.ini")
+        self.assertEqual(" ".join(self.warnings).count("removed the saved steps"), 2)
+        self.assertIs(fixed._project["model"]["relationships"][0]["is_active"], False)
+        self.assert_refresh_save_reopen_clean(fixed, "Second", 4)
+
+
+class RepairWithoutSavedStepTests(CalcCombineBase):
+    """Combines that saved no type step for the calculated column still lose its relationship."""
+
+    def assert_deactivated(self, controller: StudioController, names: list[str]) -> None:
+        path = self.root / "no-step.npa"
+        self.assertTrue(controller._save_to(path))
+        reopened = self.controller("no-step-open.ini")
+        self.assertTrue(reopened.open_project_path(path))
+        messages = " ".join(self.warnings)
+        self.assertNotIn("removed the saved steps", messages)
+        for name in names:
+            self.assertIn(f"{name}: appended and merged queries do not include calculated columns.", messages)
+        self.assertEqual(
+            [item["is_active"] for item in reopened._project["model"]["relationships"]],
+            [False] * len(names),
+        )
+        self.assertTrue(reopened.dirty)
+        self.warnings.clear()
+        reopened.refresh_all_sources()
+        self.assertEqual(self.other_dialogs, [])
+        clean = self.reopen(reopened, self.root / "no-step-clean.npa", "no-step-clean.ini")
+        self.assertEqual(self.warnings, [])
+        self.assertFalse(clean.dirty)
+
+    def relate(self, controller: StudioController, name: str, south: str) -> None:
+        relationship = double_relationship(self.query_id(controller, name), south)
+        relationship.update(id=f"rel-{name}", **{"from": f"{name}[Double]"})
+        controller._project["model"]["relationships"].append(relationship)
+
+    def test_append_of_decimal_and_boolean_calculated_columns_and_its_chain(self) -> None:
+        controller = self.controller("mixed.ini")
+        north = self.import_table(controller, "North.csv", NORTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        south = self.import_table(controller, "South.csv", SOUTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] > 2"))
+        self.assertTrue(self.append(controller, [north, south], "Combined"))
+        west = self.import_table(controller, "West.csv", WEST)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        self.assertTrue(self.append(controller, [self.query_id(controller, "Combined"), west], "Second"))
+        self.relate(controller, "Combined", south)
+        self.relate(controller, "Second", west)
+        self.assert_deactivated(controller, ["Combined", "Second"])
+
+    def test_merge_without_a_saved_step_for_the_calculated_column(self) -> None:
+        controller = self.controller("merge-no-step.ini")
+        north = self.import_table(controller, "North.csv", NORTH)
+        self.assertTrue(self.add_calc(controller, "Double", "[amount] * 2"))
+        south = self.import_table(controller, "South.csv", SOUTH)
+        self.assertTrue(self.merge(controller, north, south, "Joined", join_kind="left_outer"))
+        self.relate(controller, "Joined", south)
+        self.assert_deactivated(controller, ["Joined"])
+
+    def test_append_name_is_certain_only_when_every_input_calculates_it(self) -> None:
+        source = {"query_definition": {"operation": "append", "source_ids": ["a", "b"]}}
+
+        def project(*calculating: str) -> dict:
+            return {"model": {"tables": [
+                {"id": item, "source_id": item,
+                 "calculated_columns": [{"name": "Double"}] if item in calculating else []}
+                for item in ("a", "b")
+            ]}}
+
+        names = StudioController._calculated_phantom_names
+        self.assertEqual(names(source, project("a"), {}, {}), ("Double",))
+        self.assertEqual(names(source, project("a"), {}, {}, every_input=True), ())
+        self.assertEqual(names(source, project("a", "b"), {}, {}, every_input=True), ("Double",))
+        self.assertEqual(names(source, project("a"), {}, {"b": ("Double",)}, every_input=True), ("Double",))
+
+
 class HelperTests(unittest.TestCase):
     def test_helper_returns_same_object_without_marks_and_strips_marked_columns(self) -> None:
         plain = ImportCandidate("csv", ["id", "Double"], [{"id": "1", "Double": "x"}], {}, [])
