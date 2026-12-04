@@ -42,6 +42,7 @@ Rectangle {
     property real visualBorderRadius: 7
     property string seriesLabel: ""
     property string categoryLabel: ""
+    property var lastDrawnAxisLabels: []
     readonly property bool axisTitleFamily: chartType === "column" || chartType === "lineClusteredColumn"
             || chartType === "bar" || chartType === "line" || chartType === "area"
     readonly property int axisTitleLeftPad: axisTitleFamily && showYTitle ? 16 : 0
@@ -207,7 +208,70 @@ Rectangle {
             if (month >= 1 && month <= 12)
                 return months[month - 1] + " " + monthly[1].slice(-2)
         }
-        return label.slice(0, 5)
+        return label
+    }
+    // Shortens text with a trailing ellipsis only when measure(text) is wider than maxWidth.
+    function fitText(text, maxWidth, measure) {
+        const full = String(text === undefined || text === null ? "" : text)
+        if (measure(full) <= maxWidth)
+            return full
+        const ellipsis = "…"
+        if (measure(ellipsis) > maxWidth)
+            return ""
+        for (let keep = full.length - 1; keep >= 0; --keep) {
+            const candidate = full.slice(0, keep) + ellipsis
+            if (measure(candidate) <= maxWidth)
+                return candidate
+        }
+        return ellipsis
+    }
+    // Picks the axis labels to draw. A label is kept when it starts at least 6 px after the previous kept label ends.
+    // The first label is always kept; the last label is kept too, removing earlier kept labels it overlaps.
+    function layoutAxisLabels(labels, widths, centres, canvasWidth) {
+        const gap = 6
+        const spans = []
+        for (let i = 0; i < labels.length; ++i) {
+            const half = Math.max(0, Number(widths[i]) || 0) / 2
+            const centre = Number(centres[i]) || 0
+            const x = half * 2 >= canvasWidth
+                    ? canvasWidth / 2
+                    : Math.min(Math.max(centre, half), canvasWidth - half)
+            spans.push({ index: i, text: String(labels[i]), x: x, left: x - half, right: x + half })
+        }
+        if (spans.length === 0)
+            return []
+        const clashes = function(before, after) { return before.right + gap > after.left }
+        const first = spans[0]
+        const accepted = [first]
+        for (let i = 1; i < spans.length; ++i) {
+            if (!clashes(accepted[accepted.length - 1], spans[i]))
+                accepted.push(spans[i])
+        }
+        const last = spans[spans.length - 1]
+        if (spans.length > 1 && accepted[accepted.length - 1] !== last && !clashes(first, last)) {
+            while (accepted.length > 1 && clashes(accepted[accepted.length - 1], last))
+                accepted.pop()
+            accepted.push(last)
+        }
+        return accepted.map(function(span) { return { index: span.index, text: span.text, x: span.x } })
+    }
+    // Bottom category axis: one width cap per axis, then layout. Records what was drawn in lastDrawnAxisLabels.
+    function layoutBottomAxisLabels(ctx, values, centres, plotW, canvasWidth) {
+        ctx.font = "10px sans-serif"
+        ctx.textAlign = "center"
+        ctx.textBaseline = "top"
+        const cap = Math.max(60, Math.min(120, plotW / 3))
+        const measure = function(text) { return ctx.measureText(text).width }
+        const texts = []
+        const widths = []
+        for (let i = 0; i < values.length; ++i) {
+            const text = root.fitText(root.axisLabel(values[i].label), cap, measure)
+            texts.push(text)
+            widths.push(measure(text))
+        }
+        const layout = root.layoutAxisLabels(texts, widths, centres, canvasWidth)
+        root.lastDrawnAxisLabels = layout.map(function(item) { return item.text })
+        return layout
     }
     function highlightedValue(label) {
         const values = root.highlightSeries || []
@@ -1381,11 +1445,11 @@ Rectangle {
                         ctx.font = "10px sans-serif"
                         ctx.textAlign = "center"
                         ctx.textBaseline = "middle"
-                        const label = root.axisLabel(values[i].label)
-                        const segmentLabel = root.showDataLabels
-                                ? label + "  " + root.valueLabel(value)
-                                : label
-                        ctx.fillText(segmentLabel, padLeft + plotW / 2, top + segmentHeight / 2, Math.max(1, Math.min(topWidth, bottomWidth)))
+                        const measureSegment = function(text) { return ctx.measureText(text).width }
+                        const tail = root.showDataLabels ? "  " + root.valueLabel(value) : ""
+                        const name = root.fitText(root.axisLabel(values[i].label),
+                            Math.max(0, Math.min(topWidth, bottomWidth) - measureSegment(tail)), measureSegment)
+                        ctx.fillText(name + tail, padLeft + plotW / 2, top + segmentHeight / 2)
                     }
                 } else if (root.chartType === "ribbon") {
                     const step = plotW / values.length
@@ -1485,19 +1549,11 @@ Rectangle {
                         }
                     }
 
-                    const labelCount = Math.max(1, Math.min(values.length, Math.floor(plotW / 60)))
                     ctx.fillStyle = "#647382"
-                    ctx.font = "10px sans-serif"
-                    ctx.textAlign = "center"
-                    ctx.textBaseline = "top"
-                    for (let slot = 0; slot < labelCount; ++slot) {
-                        const index = labelCount === 1
-                            ? values.length - 1
-                            : Math.round(slot * (values.length - 1) / (labelCount - 1))
-                        ctx.fillText(root.axisLabel(values[index].label),
-                            padLeft + step * (index + 0.5), padTop + plotH + 5,
-                            Math.max(1, plotW / labelCount))
-                    }
+                    const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
+                        values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
+                    for (let k = 0; k < bottomLabels.length; ++k)
+                        ctx.fillText(bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                 } else if (root.chartType === "waterfall") {
                     let running = 0
                     let minTotal = 0
@@ -1557,25 +1613,11 @@ Rectangle {
                         }
                     }
 
-                    const labels = []
-                    let maxLabelWidth = 0
-                    ctx.font = "10px sans-serif"
-                    for (let i = 0; i < values.length; ++i) {
-                        const label = root.axisLabel(values[i].label)
-                        labels.push(label)
-                        maxLabelWidth = Math.max(maxLabelWidth, ctx.measureText(label).width)
-                    }
-                    const labelCount = Math.max(1, Math.min(values.length,
-                        Math.floor(plotW / Math.max(1, maxLabelWidth + 6))))
                     ctx.fillStyle = "#647382"
-                    ctx.textAlign = "center"
-                    ctx.textBaseline = "top"
-                    for (let slot = 0; slot < labelCount; ++slot) {
-                        const index = labelCount === 1
-                            ? values.length - 1
-                            : Math.round(slot * (values.length - 1) / (labelCount - 1))
-                        ctx.fillText(labels[index], padLeft + step * (index + 0.5), padTop + plotH + 5)
-                    }
+                    const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
+                        values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
+                    for (let k = 0; k < bottomLabels.length; ++k)
+                        ctx.fillText(bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                 } else if (root.isStackedArea()) {
                     const hundredPercent = root.isHundredPercent()
                     const scaleValue = hundredPercent ? 100 : maxValue
@@ -1664,19 +1706,11 @@ Rectangle {
                         }
                     }
 
-                    const labelCount = Math.max(1, Math.min(values.length, Math.floor(plotW / 60)))
                     ctx.fillStyle = "#647382"
-                    ctx.font = "10px sans-serif"
-                    ctx.textAlign = "center"
-                    ctx.textBaseline = "top"
-                    for (let slot = 0; slot < labelCount; ++slot) {
-                        const index = labelCount === 1
-                            ? values.length - 1
-                            : Math.round(slot * (values.length - 1) / (labelCount - 1))
-                        ctx.fillText(root.axisLabel(values[index].label),
-                            padLeft + step * (index + 0.5), padTop + plotH + 5,
-                            Math.max(1, plotW / labelCount))
-                    }
+                    const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
+                        values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
+                    for (let k = 0; k < bottomLabels.length; ++k)
+                        ctx.fillText(bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                 } else if (root.isStacked()) {
                     const horizontal = root.chartType === "stackedBar" || root.chartType === "bar100"
                     const hundredPercent = root.isHundredPercent()
@@ -1722,29 +1756,18 @@ Rectangle {
                                 cumulative += hundredPercent ? value : rawValue
                             }
                             if (i % labelStride === 0) {
+                                ctx.textAlign = "right"
                                 ctx.fillStyle = "#647382"
                                 ctx.fillText(String(values[i].label || "").slice(0, 7), padLeft - 5, y + barH / 2, padLeft - 8)
                             }
                         }
                     } else {
                         const step = plotW / values.length
-                        const labels = []
-                        let maxLabelWidth = 0
-                        ctx.font = "10px sans-serif"
-                        for (let i = 0; i < values.length; ++i) {
-                            const label = root.axisLabel(values[i].label)
-                            labels.push(label)
-                            maxLabelWidth = Math.max(maxLabelWidth, ctx.measureText(label).width)
-                        }
-                        const labelCount = Math.max(1, Math.min(values.length,
-                            Math.floor(plotW / Math.max(1, maxLabelWidth + 6))))
                         const showLabel = []
-                        for (let slot = 0; slot < labelCount; ++slot) {
-                            const index = labelCount === 1
-                                ? values.length - 1
-                                : Math.round(slot * (values.length - 1) / (labelCount - 1))
-                            showLabel[index] = true
-                        }
+                        const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
+                            values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
+                        for (let k = 0; k < bottomLabels.length; ++k)
+                            showLabel[bottomLabels[k].index] = bottomLabels[k]
                         for (let i = 0; i < values.length; ++i) {
                             const barW = Math.max(5, step * 0.56)
                             const x = padLeft + i * step + (step - barW) / 2
@@ -1781,7 +1804,7 @@ Rectangle {
                                 ctx.font = "10px sans-serif"
                                 ctx.textAlign = "center"
                                 ctx.textBaseline = "top"
-                                ctx.fillText(labels[i], x + barW / 2, padTop + plotH + 5)
+                                ctx.fillText(showLabel[i].text, showLabel[i].x, padTop + plotH + 5)
                             }
                         }
                         if (root.chartType === "lineStackedColumn" && values.length) {
@@ -1867,32 +1890,11 @@ Rectangle {
                     }
                     if (root.showXAxis) {
                         const step = plotW / values.length
-                        ctx.font = "10px sans-serif"
-                        ctx.textAlign = "center"
-                        ctx.textBaseline = "top"
-                        const labels = []
-                        let maxLabelWidth = 0
-                        for (let i = 0; i < values.length; ++i) {
-                            const label = root.axisLabel(values[i].label)
-                            labels.push(label)
-                            maxLabelWidth = Math.max(maxLabelWidth, ctx.measureText(label).width)
-                        }
-                        const labelCount = Math.max(1, Math.min(values.length,
-                            Math.floor(plotW / Math.max(1, maxLabelWidth + 6))))
-                        const showLabel = []
-                        for (let labelSlot = 0; labelSlot < labelCount; ++labelSlot) {
-                            const labelIndex = labelCount === 1
-                                ? values.length - 1
-                                : Math.round(labelSlot * (values.length - 1) / (labelCount - 1))
-                            showLabel[labelIndex] = true
-                        }
+                        const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
+                            values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                         ctx.fillStyle = "#647382"
-                        for (let i = 0; i < values.length; ++i) {
-                            if (showLabel[i]) {
-                                const x = padLeft + step * (i + 0.5)
-                                ctx.fillText(labels[i], x, padTop + plotH + 5)
-                            }
-                        }
+                        for (let k = 0; k < bottomLabels.length; ++k)
+                            ctx.fillText(bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                     }
                 } else if (root.chartType === "bar") {
                     const step = plotH / values.length
@@ -1919,6 +1921,7 @@ Rectangle {
                             )
                         }
                         if (root.showYAxis && i % labelStride === 0) {
+                            ctx.textAlign = "right"
                             ctx.fillStyle = "#647382"
                             ctx.fillText(label, padLeft - 5, y + barH / 2, padLeft - 8)
                         }
@@ -1977,39 +1980,22 @@ Rectangle {
                         }
                     }
                     if (root.showXAxis) {
-                        const labelCount = Math.max(1, Math.min(values.length, Math.floor(plotW / 60)))
+                        const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
+                            points.map(function(point) { return point.x }), plotW, width)
                         ctx.fillStyle = "#647382"
-                        ctx.font = "10px sans-serif"
-                        ctx.textAlign = "center"
-                        ctx.textBaseline = "top"
-                        for (let slot = 0; slot < labelCount; ++slot) {
-                            const index = labelCount === 1
-                                ? values.length - 1
-                                : Math.round(slot * (values.length - 1) / (labelCount - 1))
-                            ctx.fillText(root.axisLabel(values[index].label), points[index].x, padTop + plotH + 5, Math.max(1, plotW / labelCount))
-                        }
+                        for (let k = 0; k < bottomLabels.length; ++k)
+                            ctx.fillText(bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                     }
                 } else {
                     const step = plotW / values.length
                     ctx.font = "10px sans-serif"
                     ctx.textAlign = "center"
                     ctx.textBaseline = "top"
-                    const labels = []
-                    let maxLabelWidth = 0
-                    for (let i = 0; i < values.length; ++i) {
-                        const label = root.axisLabel(values[i].label)
-                        labels.push(label)
-                        maxLabelWidth = Math.max(maxLabelWidth, ctx.measureText(label).width)
-                    }
-                    const labelCount = Math.max(1, Math.min(values.length,
-                        Math.floor(plotW / Math.max(1, maxLabelWidth + 6))))
                     const showLabel = []
-                    for (let labelSlot = 0; labelSlot < labelCount; ++labelSlot) {
-                        const labelIndex = labelCount === 1
-                            ? values.length - 1
-                            : Math.round(labelSlot * (values.length - 1) / (labelCount - 1))
-                        showLabel[labelIndex] = true
-                    }
+                    const columnLabels = root.layoutBottomAxisLabels(ctx, values,
+                        values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
+                    for (let k = 0; k < columnLabels.length; ++k)
+                        showLabel[columnLabels[k].index] = columnLabels[k]
                     for (let i = 0; i < values.length; ++i) {
                         const v = Number(values[i].value) || 0
                         const barH = plotH * v / maxValue
@@ -2030,7 +2016,7 @@ Rectangle {
                         }
                         if (root.showXAxis && showLabel[i]) {
                             ctx.fillStyle = "#647382"
-                            ctx.fillText(labels[i], x + barW / 2, padTop + plotH + 5)
+                            ctx.fillText(showLabel[i].text, showLabel[i].x, padTop + plotH + 5)
                         }
                         if (root.showDataLabels) {
                             ctx.fillStyle = root.dataLabelColor
