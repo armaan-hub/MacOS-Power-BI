@@ -7,6 +7,7 @@ charts: a click inside the plot selects the category slot under it (x only), usi
 """
 from __future__ import annotations
 
+import math
 import time
 from pathlib import Path
 
@@ -54,11 +55,14 @@ def _invoke(root: QObject, name: str, *args):
     return res.toVariant() if hasattr(res, "toVariant") else res
 
 
-def _open(chart_type: str, sign: str, axes: tuple[bool, bool], formatted: bool):
-    values = DATA[sign]
+def _open(chart_type: str, sign: str, axes: tuple[bool, bool], formatted: bool, rows=None):
+    if rows is None:
+        values = DATA[sign]
+        rows = list(zip(LABELS, values))
+    values = [value for _, value in rows]
     series = [
         {"label": name, "value": value, **({"text": f"{value:,.2f}"} if formatted else {})}
-        for name, value in zip(LABELS, values)
+        for name, value in rows
     ]
     props = {
         "width": float(WIDTH), "height": float(HEIGHT), "chartType": chart_type,
@@ -86,11 +90,16 @@ def _clicked(root: QObject) -> list[str]:
     return seen
 
 
+def _local(canvas: QQuickItem, x: float, y: float) -> tuple[float, float]:
+    """Canvas-local position the click really reaches: the window pixel is whole, the canvas origin may not be."""
+    origin = canvas.mapToScene(QPointF(0, 0))
+    return round(origin.x() + x) - origin.x(), round(origin.y() + y) - origin.y()
+
+
 def _click(view: QQuickView, canvas: QQuickItem, x: float, y: float) -> None:
     origin = canvas.mapToScene(QPointF(0, 0))
-    # whole pixels on both sides, so the click's local position is exactly round(x), round(y)
     QTest.mouseClick(view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
-                     QPoint(round(origin.x()) + round(x), round(origin.y()) + round(y)))
+                     QPoint(round(origin.x() + x), round(origin.y() + y)))
     QGuiApplication.processEvents()
 
 
@@ -189,5 +198,72 @@ def test_with_data_labels_the_top_of_the_tallest_column_is_clickable_and_the_mar
         centre = left + plot_w / len(series) * (tallest + 0.5)
         _expect(view, canvas, clicked, round(centre), round(column_top) + 1, [series[tallest]["label"]])
         _expect(view, canvas, clicked, round(centre), round(top) - 2, [])  # just above the plot, in the label band
+    finally:
+        view.close()
+
+
+DENSE_ROWS = 200
+
+
+def _dense_rows(sign: str) -> list[tuple[str, float]]:
+    offsets = [((i * 37) % 61) for i in range(DENSE_ROWS)]  # invented, deterministic
+    if sign == "mixed":
+        return [(f"R{i:03d}", offsets[i] - 30.0) for i in range(DENSE_ROWS)]
+    return [(f"R{i:03d}", offsets[i] + 1.0) for i in range(DENSE_ROWS)]
+
+
+@pytest.mark.parametrize("sign", ["mixed", "positive"])
+def test_dense_bars_each_painted_pixel_selects_the_bar_painted_there(app, sign: str) -> None:
+    rows = _dense_rows(sign)
+    view, root, canvas, series = _open("bar", sign, (True, True), False, rows=rows)
+    try:
+        clicked = _clicked(root)
+        left, top, plot_w, plot_h = _plot("bar", root, canvas, series, (True, True))
+        ticks = [float(t) for t in _invoke(root, "computeValueTicks", "bar", series, [])]
+        tick_min, tick_max = ticks[0], ticks[-1]
+        span = tick_max - tick_min if tick_max - tick_min > 0 else 1.0
+        zero = left + plot_w * (-tick_min / span)
+        step = plot_h / len(rows)
+        bar_h = max(3.0, step * 0.58)
+        rects = []  # painted rectangle of every bar: x, width, top, height
+        for i, (_, value) in enumerate(rows):
+            bar_w = plot_w * value / span
+            rects.append((min(zero, zero + bar_w), abs(bar_w), top + i * step + step * 0.2, bar_h))
+
+        def containing(px: float, py: float) -> list[int]:
+            return [j for j, (x0, w, y0, h) in enumerate(rects) if x0 <= px < x0 + w and y0 <= py < y0 + h]  # fillRect
+
+        checked = 0
+        for i, (x0, w, y0, h) in enumerate(rects):
+            if w < 2:
+                continue
+            for fraction_x in (0.25, 0.5, 0.75):
+                px, py = _local(canvas, x0 + w * fraction_x, y0 + h / 2)
+                hits = containing(px, py)
+                assert hits, f"bar {i} sample ({px}, {py}) lies in no painted rectangle"
+                _expect(view, canvas, clicked, px, py, [rows[max(hits)][0]])
+                checked += 1
+        assert checked >= 300, checked
+
+        # a clearly blank point: inside the plot, in no painted bar, and outside every row's 6 px fallback area
+        def fallback(px: float, py: float) -> bool:
+            k = math.floor((py - top) / step)
+            if not 0 <= k < len(rows):
+                return False
+            x0, w, _, _ = rects[k]
+            start, end = (x0, x0 + w) if w >= 6 else ((x0 + w / 2) - 3, (x0 + w / 2) + 3)
+            return start <= px <= end
+
+        blank = None
+        for py in [top + 0.5 + 0.5 * n for n in range(int(plot_h * 2))]:
+            for px in [left + plot_w * k / 40 for k in range(41)]:
+                lx, ly = _local(canvas, px, py)
+                if not containing(lx, ly) and not fallback(lx, ly):
+                    blank = (lx, ly)
+                    break
+            if blank:
+                break
+        assert blank is not None
+        _expect(view, canvas, clicked, blank[0], blank[1], [])
     finally:
         view.close()

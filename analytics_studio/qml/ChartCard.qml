@@ -653,11 +653,11 @@ Rectangle {
         const span = tickMax - tickMin > 0 ? (tickMax - tickMin) : 1
         return { zeroFrac: -tickMin / span, span: span }
     }
-    // CLICK1: a bar's painted extent along the value axis, from the zero line to the bar end.
-    function barSpan(value, plotLeft, plotW, zeroFrac, maxValue) {
-        const base = plotLeft + plotW * zeroFrac
-        const end = base + plotW * value / maxValue
-        return { start: Math.min(base, end), end: Math.max(base, end) }
+    // CLICK1: a bar's painted rectangle along the value axis (x from the zero line, width); the bar click test uses it.
+    function barRect(value, plotLeft, plotW, zeroFrac, maxValue) {
+        const barW = plotW * value / maxValue
+        const barBaseX = plotLeft + plotW * zeroFrac
+        return { x: Math.min(barBaseX, barBaseX + barW), w: Math.abs(barW) }
     }
     function chartPadTop() {
         return root.hasMultiSeriesLegend() && root.showLegend
@@ -2061,9 +2061,8 @@ Rectangle {
                         const barH = Math.max(3, step * 0.58)
                         const barW = plotW * (Number(values[i].value) || 0) / maxValue
                         const barBaseX = padLeft + plotW * zeroFrac
-                        const span = root.barSpan(Number(values[i].value) || 0, padLeft, plotW, zeroFrac, maxValue)  // CLICK1
                         ctx.fillStyle = hasHighlights ? "#d4dce3" : root.seriesColor
-                        ctx.fillRect(span.start, y, span.end - span.start, barH)
+                        ctx.fillRect(Math.min(barBaseX, barBaseX + barW), y, Math.abs(barW), barH)
                         const selectedValue = root.highlightedValue(values[i].label)
                         if (selectedValue !== null) {
                             ctx.fillStyle = color
@@ -2523,25 +2522,37 @@ Rectangle {
                 const plotWidth = Math.max(12, chart.width - plotLeft - root.barPadRight(root.series || [], chart.width))
                 const plotTop = root.chartPadTop()
                 const plotHeight = Math.max(12, chart.height - plotTop - root.barPadBottom())
-                // CLICK1: a click selects a row only on that bar: between the painted zero line and bar end;
-                // a bar under 6 px (zero included) gets a 6 px area centred on its painted position.
-                if (point.x >= plotLeft && point.x < plotLeft + plotWidth
+                // CLICK1: (1) a point inside a painted bar rectangle selects the topmost (last painted) bar it is in;
+                // (2) otherwise the row band rule: a bar between the zero line and bar end, a bar under 6 px gets a 6 px area.
+                const step = plotHeight / values.length
+                const ticks = root.computeValueTicks("bar", values, root.lineSeries || [])
+                let maxValue = 0
+                for (let i = 0; i < values.length; ++i)
+                    maxValue = Math.max(maxValue, Number(values[i].value) || 0)
+                let zeroFrac = 0
+                if (ticks.length > 0) {
+                    const scale = root.zeroAndSpan(ticks)
+                    maxValue = scale.span
+                    zeroFrac = scale.zeroFrac
+                }
+                const barH = Math.max(3, step * 0.58)  // same as the paint
+                // the paint can run a little past the plot bottom, so painted rectangles are tested without the plot gate
+                for (let i = values.length - 1; i >= 0; --i) {
+                    const rect = root.barRect(Number(values[i].value) || 0, plotLeft, plotWidth, zeroFrac, maxValue)
+                    const rectTop = plotTop + i * step + step * 0.2  // same as the paint
+                    if (point.x >= rect.x && point.x < rect.x + rect.w
+                            && point.y >= rectTop && point.y < rectTop + barH) {  // fillRect covers [x, x+w) and [y, y+h)
+                        index = i
+                        break
+                    }
+                }
+                if (index < 0 && point.x >= plotLeft && point.x < plotLeft + plotWidth
                         && point.y >= plotTop && point.y < plotTop + plotHeight) {
-                    const candidate = Math.floor((point.y - plotTop) / (plotHeight / values.length))
+                    const candidate = Math.floor((point.y - plotTop) / step)
                     if (candidate >= 0 && candidate < values.length) {
-                        const ticks = root.computeValueTicks("bar", values, root.lineSeries || [])
-                        let maxValue = 0
-                        for (let i = 0; i < values.length; ++i)
-                            maxValue = Math.max(maxValue, Number(values[i].value) || 0)
-                        let zeroFrac = 0
-                        if (ticks.length > 0) {
-                            const scale = root.zeroAndSpan(ticks)
-                            maxValue = scale.span
-                            zeroFrac = scale.zeroFrac
-                        }
-                        const span = root.barSpan(Number(values[candidate].value) || 0, plotLeft, plotWidth, zeroFrac, maxValue)
-                        let start = span.start
-                        let end = span.end
+                        const rect = root.barRect(Number(values[candidate].value) || 0, plotLeft, plotWidth, zeroFrac, maxValue)
+                        let start = rect.x
+                        let end = rect.x + rect.w
                         if (end - start < 6) {
                             const middle = (start + end) / 2
                             start = middle - 3
