@@ -675,6 +675,13 @@ def _candidate_snapshot_matches(
     )
 
 
+def _frozen_rows_match(left: Any, right: Any) -> bool:
+    """A frozen query is not re-read: its headers and rows decide, whatever metadata either side carries."""
+    if not isinstance(left, ImportCandidate) or not isinstance(right, ImportCandidate):
+        return False
+    probe = ImportCandidate(left.kind, right.headers, right.rows, left.options, left.notices)
+    return _candidate_snapshot_matches(left, probe)
+
 def _report_filter_operators(column_type: str) -> list[str]:
     common = ["equals", "not_equals", "is_any_of", "is_none_of", "is_blank", "is_not_blank"]
     if column_type == "any":
@@ -16979,10 +16986,13 @@ class StudioController(QObject):
                 return False
             try:
                 baseline_outputs.pop(source_id, None)
+                # The include flag this session saved decides (a query excluded or re-included in this session).
                 frozen_query = (
                     source_id not in new_source_ids
                     and source.get("kind") == "query"
-                    and not self._source_refresh_included(source)
+                    and not bool(result.get(
+                        "include_in_report_refresh", self._source_refresh_included(source)
+                    ))
                 )
                 if frozen_query:
                     raw_candidate = self._raw_candidates.get(source_id)
@@ -17126,6 +17136,7 @@ class StudioController(QObject):
                 if (
                     source.get("kind") == "query"
                     and source_id not in new_source_ids
+                    and not frozen_query
                     and isinstance(previewed_source, ImportCandidate)
                     and not _candidate_snapshot_matches(raw_candidate, previewed_source)
                 ):
@@ -17147,9 +17158,14 @@ class StudioController(QObject):
                     )
                     if _candidate_snapshot_matches(session_raw, previewed_source):
                         raw_candidate = session_raw
+                # A frozen query is not re-read: its cached rows and headers decide, whatever metadata the dialog carries.
+                frozen_content_matches = bool(
+                    frozen_query and _frozen_rows_match(raw_candidate, previewed_source)
+                )
                 if (
                     not _candidate_snapshot_matches(raw_candidate, previewed_source)
                     and not can_rebuild_from_staged_dependency
+                    and not frozen_content_matches
                 ):
                     self._set_status(
                         f"The source for {source.get('name', source_id)!r} changed during the Power Query session. Reopen it and preview again."
@@ -17190,6 +17206,7 @@ class StudioController(QObject):
                 if (
                     not _candidate_snapshot_matches(transformed, previewed_result)
                     and not can_rebuild_from_staged_dependency
+                    and not (frozen_query and _frozen_rows_match(transformed, previewed_result))
                 ):
                     self._set_status(
                         f"The preview for {source.get('name', source_id)!r} no longer matches its steps. Reopen it and preview again."
@@ -17305,6 +17322,15 @@ class StudioController(QObject):
                     for item in session_project.get("query_functions", [])
                 },
             ) & changed_parameter_names
+        }
+        # A saved query re-included in this session rebuilds from its committed parents (PREVIEW1 review).
+        reincluded_source_ids = {
+            source_id
+            for source_id, result in query_results.items()
+            if source_id in source_by_id
+            and source_by_id[source_id].get("kind") == "query"
+            and bool(result.get("include_in_report_refresh", True))
+            and not self._source_refresh_included(source_by_id[source_id])
         }
         function_change_sources = {
             source_id
@@ -17551,6 +17577,7 @@ class StudioController(QObject):
                     or (output_changed and not is_derived_query)
                     or source_id in parameter_change_sources
                     or source_id in function_change_sources
+                    or source_id in reincluded_source_ids
                 ):
                     changes[source_id] = (current_source, result, steps)
                     base_candidates[source_id] = calculated_candidate

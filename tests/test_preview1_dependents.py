@@ -50,7 +50,7 @@ def two_column_script() -> str:
     return "let S = #table(type table [A = number, B = number], {{1, 1}, {2, 8}, {3, 9}, {4, 2}}) in S"
 
 
-class Preview1DependentTests(unittest.TestCase):
+class Preview1Fixtures(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication(["Analytics Studio tests"])
@@ -216,6 +216,37 @@ class Preview1DependentTests(unittest.TestCase):
 
     # ---- add then remove a parent step; chain, append and merge follow ----
 
+    # ---- excluded from report refresh: the excluded query and its descendants keep today's rows ----
+
+    # ---- a broken dependent blocks Apply and says how to get out; reverting the parent step clears it ----
+
+    def make_two_column_chain(self, controller: StudioController) -> dict[str, str]:
+        self.assertTrue(controller.create_query_from_script("P", two_column_script()), controller.statusMessage)
+        p_id = self.source_id(controller, "P")
+        self.assertTrue(controller._create_saved_query(
+            "R", [p_id], controller._loaded_candidates[p_id],
+            {"operation": "reference", "source_ids": [p_id]}, {"A": "decimal_number", "B": "decimal_number"},
+        ), controller.statusMessage)
+        r_id = self.source_id(controller, "R")
+
+        def setup(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, r_id, [OTHER_FILTER])
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, setup), controller.statusMessage)
+        return {"P": p_id, "R": r_id}
+
+    # ---- parameter and parent step, both orders: the window follows both ----
+
+    # ---- a reference whose own step calls a query function ----
+
+    # ---- no recompute on a plain switch or a save with nothing changed upstream ----
+
+    # ---- 5,000 rows with three dependents: window == committed == reopened, and the time ----
+
+
+class Preview1DependentTests(Preview1Fixtures):
     def test_add_then_remove_parent_step_follows_in_window_and_applies(self) -> None:
         controller = self.controller()
         ids = self.make_chain(controller)
@@ -276,8 +307,6 @@ class Preview1DependentTests(unittest.TestCase):
             controller, ids, {"P": [5, 6, 7], "R": [5, 6, 7], "R2": [5, 6, 7]}, "script-then-step.aproj",
         )
 
-    # ---- excluded from report refresh: the excluded query and its descendants keep today's rows ----
-
     def test_excluded_child_and_grandchild_keep_their_rows(self) -> None:
         controller = self.controller()
         ids = self.make_chain(controller)
@@ -323,25 +352,6 @@ class Preview1DependentTests(unittest.TestCase):
         self.assertTrue(self.run_session(controller, step), controller.statusMessage)
         self.assert_committed_and_reopened(controller, ids, {"X": [1, 2, 3, 4, 5, 6]}, "excluded-reopen.aproj")
 
-    # ---- a broken dependent blocks Apply and says how to get out; reverting the parent step clears it ----
-
-    def make_two_column_chain(self, controller: StudioController) -> dict[str, str]:
-        self.assertTrue(controller.create_query_from_script("P", two_column_script()), controller.statusMessage)
-        p_id = self.source_id(controller, "P")
-        self.assertTrue(controller._create_saved_query(
-            "R", [p_id], controller._loaded_candidates[p_id],
-            {"operation": "reference", "source_ids": [p_id]}, {"A": "decimal_number", "B": "decimal_number"},
-        ), controller.statusMessage)
-        r_id = self.source_id(controller, "R")
-
-        def setup(dialog: TransformDataDialog) -> QDialog.DialogCode:
-            self.set_steps(dialog, r_id, [OTHER_FILTER])
-            dialog._accept_candidate()
-            return QDialog.DialogCode.Accepted
-
-        self.assertTrue(self.run_session(controller, setup), controller.statusMessage)
-        return {"P": p_id, "R": r_id}
-
     def test_broken_child_shows_error_blocks_apply_then_revert_clears_it(self) -> None:
         controller = self.controller()
         ids = self.make_two_column_chain(controller)
@@ -380,8 +390,6 @@ class Preview1DependentTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertEqual(self.rows(controller, ids["R"]), before)
 
-    # ---- parameter and parent step, both orders: the window follows both ----
-
     def test_parameter_and_parent_step_both_orders_window_matches_committed(self) -> None:
         for order in ("change-first", "step-first"):
             controller = self.controller(f"both-{order}.ini")
@@ -406,8 +414,6 @@ class Preview1DependentTests(unittest.TestCase):
                     return QDialog.DialogCode.Accepted
             self.assertTrue(self.run_session(controller, action), f"{order}: {controller.statusMessage}")
             self.assert_committed_and_reopened(controller, ids, {"P": [3, 4], "R": [3, 4]}, f"both-{order}.aproj")
-
-    # ---- a reference whose own step calls a query function ----
 
     def test_function_affected_reference_follows_parent_step(self) -> None:
         controller = self.controller()
@@ -441,8 +447,6 @@ class Preview1DependentTests(unittest.TestCase):
         self.assertEqual(self.values(self.rows(controller, r_id), "Doubled"), [2, 4, 6, 8])
         self.assertEqual(self.values(self.rows(reopened, r_id), "Doubled"), [2, 4, 6, 8])
 
-    # ---- no recompute on a plain switch or a save with nothing changed upstream ----
-
     def test_plain_switch_and_save_do_not_recompute_dependents(self) -> None:
         controller = self.controller()
         ids = self.make_chain(controller)
@@ -464,8 +468,6 @@ class Preview1DependentTests(unittest.TestCase):
         self.assert_committed_and_reopened(
             controller, ids, {"P": [1, 2, 3, 4], "R": [1, 2, 3, 4], "R2": [1, 2, 3, 4]}, "no-recompute.aproj",
         )
-
-    # ---- 5,000 rows with three dependents: window == committed == reopened, and the time ----
 
     def test_five_thousand_rows_three_dependents_timing(self) -> None:
         controller = self.controller()
@@ -523,6 +525,244 @@ class Preview1DependentTests(unittest.TestCase):
         self.assertEqual(len(self.rows(controller, ap_id)), 2501)
         self.assertEqual(len(self.rows(controller, mg_id)), 2500)
 
+
+class Preview1ReviewTests(Preview1Fixtures):
+    """Review of a88a70a: exclusion after a replay, grandchild exclusion, re-include, own steps on append and merge,
+    a click on a broken dependent step, and the error wording when no parent changed."""
+
+    LESS_THAN_3 = {"op": "filter_rows", "column": "A", "operator": "less_than", "value": "3"}
+    LESS_THAN_100 = {"op": "filter_rows", "column": "A", "operator": "less_than", "value": "100"}
+    DOUBLED = {
+        "op": "add_custom_column", "name": "Doubled", "expression": "DoubleAmount([A])",
+        "output_type": "decimal_number",
+    }
+
+    def make_refs(self, controller: StudioController) -> dict[str, str]:
+        """P = 1, 2, 3. R = reference of P. R2 = reference of R. Other = 10. Both = append(P, Other). No steps."""
+        self.assertTrue(controller.create_query_from_script("P", numbers_script("1, 2, 3")), controller.statusMessage)
+        p_id = self.source_id(controller, "P")
+        self.assertTrue(controller.create_query_from_script("Other", numbers_script("10")), controller.statusMessage)
+        other_id = self.source_id(controller, "Other")
+        self.assertTrue(controller._create_saved_query(
+            "R", [p_id], controller._loaded_candidates[p_id],
+            {"operation": "reference", "source_ids": [p_id]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        r_id = self.source_id(controller, "R")
+        self.assertTrue(controller._create_saved_query(
+            "R2", [r_id], controller._loaded_candidates[r_id],
+            {"operation": "reference", "source_ids": [r_id]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        r2_id = self.source_id(controller, "R2")
+        appended = append_candidates([controller._loaded_candidates[p_id], controller._loaded_candidates[other_id]])
+        self.assertTrue(controller._create_saved_query(
+            "Both", [p_id, other_id], appended,
+            {"operation": "append", "source_ids": [p_id, other_id]}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        both_id = self.source_id(controller, "Both")
+
+        def commit_as_saved(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            dialog._accept_candidate()  # a no-op Close & Apply: the raw cache takes the committed form, as in the app
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, commit_as_saved), controller.statusMessage)
+        return {"P": p_id, "R": r_id, "R2": r2_id, "Other": other_id, "Both": both_id}
+
+    def set_include(self, dialog: TransformDataDialog, query_id: str, included: bool) -> None:
+        dialog.query_list.setCurrentRow(dialog._query_order.index(query_id))
+        dialog.query_refresh_included_checkbox.setChecked(included)
+        dialog._save_active_query_state()
+
+    def raw_values(self, controller: StudioController, query_id: str) -> list[int]:
+        return self.values([dict(row) for row in controller._raw_candidates[query_id].rows])
+
+    def test_exclude_child_after_replay_keeps_session_open_raw_and_rows(self) -> None:
+        controller = self.controller()
+        ids = self.make_refs(controller)
+
+        def step_then_exclude(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, ids["P"], [self.LESS_THAN_3])
+            self.assert_window(dialog, ids, {"P": [1, 2], "R": [1, 2]}, "replayed")
+            self.set_include(dialog, ids["R"], False)
+            self.assert_window(dialog, ids, {"R": [1, 2, 3]}, "excluded after replay")
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, step_then_exclude), controller.statusMessage)
+        self.assertEqual(self.raw_values(controller, ids["R"]), [1, 2, 3], "stored raw snapshot")
+        self.assertEqual(self.values(self.rows(controller, ids["P"])), [1, 2])
+        self.assertEqual(self.values(self.rows(controller, ids["R"])), [1, 2, 3], "committed excluded rows")
+
+        def following_session(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, following_session), controller.statusMessage)
+        self.assertEqual(self.raw_values(controller, ids["R"]), [1, 2, 3], "raw after a following session")
+        self.assertEqual(self.values(self.rows(controller, ids["R"])), [1, 2, 3])
+
+    def test_exclude_grandchild_after_replay_applies_and_keeps_its_raw(self) -> None:
+        controller = self.controller()
+        ids = self.make_refs(controller)
+
+        def step_then_exclude_grandchild(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, ids["P"], [self.LESS_THAN_3])
+            self.set_include(dialog, ids["R2"], False)
+            self.assert_window(dialog, ids, {"P": [1, 2], "R": [1, 2], "R2": [1, 2, 3]}, "grandchild excluded")
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, step_then_exclude_grandchild), controller.statusMessage)
+        self.assertEqual(self.raw_values(controller, ids["R2"]), [1, 2, 3], "grandchild stored raw")
+        self.assertEqual(self.values(self.rows(controller, ids["P"])), [1, 2])
+        self.assertEqual(self.values(self.rows(controller, ids["R"])), [1, 2])
+        self.assertEqual(self.values(self.rows(controller, ids["R2"])), [1, 2, 3], "committed excluded grandchild")
+
+    def test_reinclude_rebuilds_from_parents_in_the_next_session(self) -> None:
+        controller = self.controller()
+        ids = self.make_refs(controller)
+
+        def step_then_exclude(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, ids["P"], [self.LESS_THAN_3])
+            self.set_include(dialog, ids["R"], False)
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, step_then_exclude), controller.statusMessage)
+
+        def reinclude(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_include(dialog, ids["R"], True)
+            self.assert_window(dialog, ids, {"R": [1, 2]}, "re-included")
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, reinclude), controller.statusMessage)
+        self.assertEqual(self.values(self.rows(controller, ids["R"])), [1, 2], "committed re-included rows")
+        self.assertEqual(self.raw_values(controller, ids["R"]), [1, 2])
+
+    def test_add_then_remove_parent_step_with_exclusion_applies(self) -> None:
+        controller = self.controller()
+        ids = self.make_refs(controller)
+
+        def exclude_then_add_remove(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, ids["P"], [self.LESS_THAN_3])
+            self.set_include(dialog, ids["R"], False)
+            self.set_steps(dialog, ids["P"], [])
+            self.set_steps(dialog, ids["P"], [self.LESS_THAN_3])
+            self.set_steps(dialog, ids["P"], [])
+            self.assert_window(dialog, ids, {"P": [1, 2, 3], "R": [1, 2, 3]}, "added and removed")
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, exclude_then_add_remove), controller.statusMessage)
+        self.assertEqual(self.values(self.rows(controller, ids["P"])), [1, 2, 3])
+        self.assertEqual(self.values(self.rows(controller, ids["R"])), [1, 2, 3])
+        self.assertEqual(self.raw_values(controller, ids["R"]), [1, 2, 3])
+
+    def test_own_step_on_append_with_calculated_column_applies_and_reverts(self) -> None:
+        controller = self.controller()
+        controller._project["query_functions"] = [dict(DOUBLE_FUNCTION)]
+        ids = self.make_refs(controller)
+
+        def add_own_step(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, ids["Both"], [self.DOUBLED])
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, add_own_step), controller.statusMessage)
+        self.assertEqual(self.values(self.rows(controller, ids["Both"])), [1, 2, 3, 10])
+        self.assertEqual(self.values(self.rows(controller, ids["Both"]), "Doubled"), [2, 4, 6, 20])
+
+        def remove_own_step(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, ids["Both"], [])
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, remove_own_step), controller.statusMessage)
+        self.assertEqual(self.values(self.rows(controller, ids["Both"])), [1, 2, 3, 10])
+
+    def test_own_step_on_merge_applies_and_reverts(self) -> None:
+        controller = self.controller()
+        self.assertTrue(controller.create_query_from_script("P", numbers_script("1, 2, 3")), controller.statusMessage)
+        p_id = self.source_id(controller, "P")
+        self.assertTrue(controller.create_query_from_script("Lookup", numbers_script("2, 9")), controller.statusMessage)
+        lookup_id = self.source_id(controller, "Lookup")
+        merged = merge_candidates(
+            controller._loaded_candidates[p_id], controller._loaded_candidates[lookup_id],
+            left_keys=["A"], right_keys=["A"], join_kind="left_outer", right_name="Lookup",
+        )
+        self.assertTrue(controller._create_saved_query(
+            "Mg", [p_id, lookup_id], merged,
+            {"operation": "merge", "source_ids": [p_id, lookup_id], **PARENT_KEY}, {"A": "decimal_number"},
+        ), controller.statusMessage)
+        mg_id = self.source_id(controller, "Mg")
+
+        def add_own_step(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, mg_id, [self.LESS_THAN_100])
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, add_own_step), controller.statusMessage)
+        self.assertEqual(self.values(self.rows(controller, mg_id)), [1, 2, 3])
+
+        def remove_own_step(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, mg_id, [])
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, remove_own_step), controller.statusMessage)
+        self.assertEqual(self.values(self.rows(controller, mg_id)), [1, 2, 3])
+
+    def test_error_after_own_step_edit_does_not_blame_a_parent(self) -> None:
+        controller = self.controller()
+        ids = self.make_refs(controller)
+
+        def step_then_break_own_step(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, ids["P"], [self.LESS_THAN_3])
+            dialog._query_states[ids["R"]]["steps"] = [{"op": "remove_column", "column": "Missing"}]
+            dialog._refresh_staged_query_dependencies()
+            message = str(dialog._query_states[ids["R"]].get("preview_error", ""))
+            self.assertTrue(message, "the broken own step must show an error")
+            self.assertNotIn("Undo the step on", message)
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.run_session(controller, step_then_break_own_step, expect_apply=False)
+
+    def test_clicking_a_step_on_a_broken_dependent_shows_the_error(self) -> None:
+        controller = self.controller()
+        self.assertTrue(controller.create_query_from_script("P", two_column_script()), controller.statusMessage)
+        p_id = self.source_id(controller, "P")
+        self.assertTrue(controller._create_saved_query(
+            "R", [p_id], controller._loaded_candidates[p_id],
+            {"operation": "reference", "source_ids": [p_id]}, {"A": "decimal_number", "B": "decimal_number"},
+        ), controller.statusMessage)
+        r_id = self.source_id(controller, "R")
+
+        def setup(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, r_id, [OTHER_FILTER])
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, setup), controller.statusMessage)
+
+        def break_then_click(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.set_steps(dialog, p_id, [REMOVE_B])
+            dialog.query_list.setCurrentRow(dialog._query_order.index(r_id))
+            self.assertTrue(dialog._query_states[r_id].get("preview_error"))
+            uncaught: list[BaseException] = []
+            hook = sys.excepthook
+            sys.excepthook = lambda kind, value, _tb: uncaught.append(value)
+            try:
+                dialog.step_list.setCurrentRow(-1)
+                dialog.step_list.setCurrentRow(0)
+            finally:
+                sys.excepthook = hook
+            self.assertEqual(uncaught, [], "a click on a broken dependent step must not raise")
+            self.assertIn("Undo", dialog.error_label.text())
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.run_session(controller, break_then_click, expect_apply=False)
 
 if __name__ == "__main__":
     unittest.main()

@@ -4801,6 +4801,8 @@ class TransformDataDialog(QDialog):
         self._accepted_functions: list[dict[str, str]] | None = None
         self._query_states: dict[str, dict[str, Any]] = {}
         self._replay_keys: dict[str, dict[str, Any]] = {}
+        self._session_inputs: dict[str, tuple[ImportCandidate, dict[str, str]]] = {}
+        self._replayed: set[str] = set()
         self._query_order: list[str] = []
         if queries:
             for query in queries:
@@ -4920,6 +4922,9 @@ class TransformDataDialog(QDialog):
         for query_id, query in self._query_states.items():
             if query.get("query_definition", {}).get("operation") in {"reference", "append", "merge"}:
                 self._replay_keys[query_id] = self._replay_key(query)
+                self._session_inputs[query_id] = (
+                    query["source_candidate"], dict(query.get("source_column_types", {})),
+                )
         self.setObjectName("powerQueryEditorDialog")
         self.setWindowTitle(f"{fallback_name} - Power Query Editor")
         screen = self.screen() or QApplication.primaryScreen()
@@ -9007,7 +9012,8 @@ class TransformDataDialog(QDialog):
         return order
 
     def _replay_key(self, query: dict[str, Any]) -> dict[str, Any]:
-        """What a dependent's rebuilt rows depend on: parent previews (by object), parent types, steps, functions, parameters."""
+        """What a dependent's rebuilt rows depend on: parent previews (by object), parent types, steps, functions,
+        parameters, and whether it is included in report refresh."""
         definition = query.get("query_definition", {})
         source_ids = definition.get("source_ids", [])
         parents: list[tuple[Any, dict[str, str]]] = []
@@ -9020,35 +9026,40 @@ class TransformDataDialog(QDialog):
             "functions": deepcopy(self._query_functions),
             "parameters": deepcopy(self._parameter_values()),
             "definition": deepcopy(definition),
+            "included": bool(query.get("include_in_report_refresh", True)),
         }
 
     @staticmethod
-    def _same_replay_key(old: dict[str, Any] | None, new: dict[str, Any]) -> bool:
+    def _parents_identical(old: dict[str, Any] | None, new: dict[str, Any]) -> bool:
         if old is None or len(old["parents"]) != len(new["parents"]):
             return False
-        for (old_preview, old_types), (new_preview, new_types) in zip(old["parents"], new["parents"]):
-            if old_preview is not new_preview or old_types != new_types:
-                return False
-        return all(old[key] == new[key] for key in ("steps", "functions", "parameters", "definition"))
+        return all(
+            old_preview is new_preview and old_types == new_types
+            for (old_preview, old_types), (new_preview, new_types) in zip(old["parents"], new["parents"])
+        )
+
+    @classmethod
+    def _same_replay_key(cls, old: dict[str, Any] | None, new: dict[str, Any]) -> bool:
+        return cls._parents_identical(old, new) and all(
+            old[key] == new[key] for key in ("steps", "functions", "parameters", "definition", "included")
+        )
 
     def _replay_dependent(self, query_id: str) -> bool:
-        """Rebuild one reference, append or merge from its parents' previews. Returns True when it was rebuilt."""
+        """Rebuild one reference, append or merge from its parents' previews. Returns True when it was rebuilt.
+
+        A saved dependent is first rebuilt only when a parent preview changed or it was re-included; its own steps,
+        parameters and functions do not replay it until it has been rebuilt once. Once rebuilt, it follows the full
+        key. An excluded saved dependent that was rebuilt returns to its session-open input (PREVIEW1 review).
+        """
         query = self._query_states.get(query_id, {})
-        is_new = bool(query.get("is_new_query"))
-        if (
-            query.get("is_unavailable")
-            or _is_m_query_source(query)
-            or query.get("is_script_changed")
-            or (not is_new and not query.get("include_in_report_refresh", True))
-        ):
+        if query.get("is_unavailable") or _is_m_query_source(query) or query.get("is_script_changed"):
             return False
         definition = query.get("query_definition", {})
         operation = definition.get("operation")
-        source_ids = [str(item) for item in definition.get("source_ids", [])]
         if operation not in {"reference", "append", "merge"}:
             return False
-        expected_inputs = 1 if operation == "reference" else 2
-        if len(source_ids) != expected_inputs:
+        source_ids = [str(item) for item in definition.get("source_ids", [])]
+        if len(source_ids) != (1 if operation == "reference" else 2):
             return False
         parents = [self._query_states.get(source_id) for source_id in source_ids]
         if any(
@@ -9058,8 +9069,43 @@ class TransformDataDialog(QDialog):
         ):
             return False
         key = self._replay_key(query)
-        if self._same_replay_key(self._replay_keys.get(query_id), key):
+        old = self._replay_keys.get(query_id)
+        if query.get("is_new_query"):
+            if self._same_replay_key(old, key):
+                return False
+            return self._rebuild_dependent(
+                query_id, query, operation, source_ids, parents, key,
+                blame_parents=not self._parents_identical(old, key),
+            )
+        included = bool(query.get("include_in_report_refresh", True))
+        if query_id not in self._replayed:
+            if not included:
+                return False  # an excluded saved query keeps its session-open rows, as today
+            reincluded = old is not None and not old.get("included", True)
+            if self._parents_identical(old, key) and not reincluded:
+                return False
+            return self._rebuild_dependent(query_id, query, operation, source_ids, parents, key, blame_parents=True)
+        if self._same_replay_key(old, key):
             return False
+        if not included:
+            return self._restore_session_input(query_id, query, key)
+        return self._rebuild_dependent(
+            query_id, query, operation, source_ids, parents, key,
+            blame_parents=not self._parents_identical(old, key),
+        )
+
+    def _rebuild_dependent(
+        self,
+        query_id: str,
+        query: dict[str, Any],
+        operation: str,
+        source_ids: list[str],
+        parents: list[dict[str, Any] | None],
+        key: dict[str, Any],
+        *,
+        blame_parents: bool,
+    ) -> bool:
+        definition = query.get("query_definition", {})
         raw_candidate: ImportCandidate | None = None
         try:
             parent_candidates = [parent["preview_candidate"] for parent in parents]
@@ -9080,38 +9126,71 @@ class TransformDataDialog(QDialog):
                 )
                 source_types = self._combined_source_types(operation, source_ids, raw_candidate)
             raw_candidate = _candidate_with_source_id(raw_candidate, query_id)
-            preview = apply_transformations(
-                raw_candidate, query.get("steps", []),
-                parameters=self._parameter_values(),
-                initial_types=_step_input_types(source_types),
-            )
-            query["source_candidate"] = raw_candidate
-            query["source_column_types"] = source_types
-            query["preview_candidate"] = preview
-            query["column_types"] = column_types_after_steps(
-                raw_candidate.headers,
-                query.get("steps", []),
-                output_headers=preview.headers,
-                initial_types=source_types,
-            )
-            query.pop("preview_error", None)
+            self._apply_dependent_input(query, raw_candidate, source_types)
         except (QueryError, TransformationError, TypeError, ValueError) as exc:
-            # Keep the new input so a later revert of the parent step rebuilds from it; show no rows and block Apply.
-            query["source_candidate"] = raw_candidate or ImportCandidate(
-                kind="query", headers=[], rows=[], options={}, notices=[]
-            )
-            query["source_column_types"] = {}
-            query["preview_candidate"] = ImportCandidate(
-                kind="query", headers=[], rows=[], options={}, notices=[]
-            )
-            query["column_types"] = {}
-            parent_names = " and ".join(repr(str(parent.get("name", ""))) for parent in parents)
-            query["preview_error"] = (
-                f"{str(query.get('name', 'This query'))!r} cannot be rebuilt from {parent_names}: {exc} "
-                f"Undo the step on {parent_names} to get out."
-            )
+            self._set_dependent_error(query, raw_candidate, parents, exc, blame_parents=blame_parents)
+        if not query.get("is_new_query"):
+            self._replayed.add(query_id)
         self._replay_keys[query_id] = key
         return True
+
+    def _restore_session_input(self, query_id: str, query: dict[str, Any], key: dict[str, Any]) -> bool:
+        """An excluded dependent goes back to the input it opened with and applies its current steps to it."""
+        raw_candidate, source_types = self._session_inputs[query_id]
+        try:
+            self._apply_dependent_input(query, raw_candidate, dict(source_types))
+        except (QueryError, TransformationError, TypeError, ValueError) as exc:
+            self._set_dependent_error(query, raw_candidate, [], exc, blame_parents=False)
+        self._replay_keys[query_id] = key
+        return True
+
+    def _apply_dependent_input(
+        self, query: dict[str, Any], raw_candidate: ImportCandidate, source_types: dict[str, str]
+    ) -> None:
+        preview = apply_transformations(
+            raw_candidate, query.get("steps", []),
+            parameters=self._parameter_values(),
+            initial_types=_step_input_types(source_types),
+        )
+        query["source_candidate"] = raw_candidate
+        query["source_column_types"] = dict(source_types)
+        query["preview_candidate"] = preview
+        query["column_types"] = column_types_after_steps(
+            raw_candidate.headers,
+            query.get("steps", []),
+            output_headers=preview.headers,
+            initial_types=source_types,
+        )
+        query.pop("preview_error", None)
+
+    def _set_dependent_error(
+        self,
+        query: dict[str, Any],
+        raw_candidate: ImportCandidate | None,
+        parents: list[dict[str, Any] | None],
+        exc: Exception,
+        *,
+        blame_parents: bool,
+    ) -> None:
+        """Keep the new input so a later revert rebuilds from it; show no rows and block Apply. The message names a
+        parent only when a parent changed, and otherwise names this query's own step."""
+        query["source_candidate"] = raw_candidate or ImportCandidate(
+            kind="query", headers=[], rows=[], options={}, notices=[]
+        )
+        query["source_column_types"] = {}
+        query["preview_candidate"] = ImportCandidate(kind="query", headers=[], rows=[], options={}, notices=[])
+        query["column_types"] = {}
+        name = str(query.get("name", "This query"))
+        if blame_parents and parents:
+            parent_names = " and ".join(repr(str(parent.get("name", ""))) for parent in parents if parent)
+            query["preview_error"] = (
+                f"{name!r} cannot be rebuilt from {parent_names}: {exc} "
+                f"Undo the step on {parent_names} to get out."
+            )
+        else:
+            query["preview_error"] = (
+                f"{name!r} cannot be rebuilt: {exc} Change or remove the step on {name!r} to get out."
+            )
 
     def _session_combine_sources(
         self,
@@ -11239,7 +11318,12 @@ class TransformDataDialog(QDialog):
         )
 
     def _on_step_row_changed(self, row: int) -> None:
-        self._select_step(self._step_of_row(row))
+        try:
+            self._select_step(self._step_of_row(row))
+        except (QueryError, TransformationError, TypeError, ValueError) as exc:
+            # A broken dependent has no rows for its steps: show its error instead of raising from the slot.
+            query = self._query_states.get(self._active_query_id, {})
+            self._show_error(str(query.get("preview_error") or exc))
 
     def _select_step(self, index: int) -> None:
         if index < 0 or index >= len(self._steps):
