@@ -13115,6 +13115,8 @@ class StudioController(QObject):
             # CALC2: the model version of each query in this session (what a calculated table reads).
             session_models: dict[str, ImportCandidate] = dict(self._loaded_candidates)
             session_model_errors: dict[str, str] = {}
+            # Model versions are built only when a calculated table reads them (performance).
+            need_session_models = self._has_calculated_table(self._project.get("data_sources", []))
             session_type_maps: dict[str, dict[str, str]] = {}
             active_raw_candidate: ImportCandidate | None = None
             active_steps: list[dict[str, Any]] = []
@@ -13208,12 +13210,13 @@ class StudioController(QObject):
                             project=self._project,
                             column_types=type_map,
                         )
-                        session_models[query_id] = self._model_candidate_of_query(
-                            query_id,
-                            transformed,
-                            project=self._project,
-                            column_types=type_map,
-                        )
+                        if need_session_models:
+                            session_models[query_id] = self._model_candidate_of_query(
+                                query_id,
+                                transformed,
+                                project=self._project,
+                                column_types=type_map,
+                            )
                 except (OSError, QueryError, TransformationError, TypeError, ValueError) as exc:
                     if query_id == self._active_source_id:
                         raise
@@ -13765,6 +13768,25 @@ class StudioController(QObject):
         next_table = self._model_table_for_source(next_project, source_id)
         if next_table is None or source is None:
             return None
+        # CALC2: a calculated table over this table reads the column by name and result type. Refuse, before
+        # anything changes, a delete, a rename or (checked after the formula is evaluated) a result-type change.
+        stored_types = dict(next_table.get("column_types") or {})
+        old_column = next((
+            item for item in next_table.get("calculated_columns", [])
+            if original_name and item["name"].casefold() == original_name.casefold()
+        ), None)
+        users: list[str] = []
+        if old_column is not None:
+            users = self._calculated_tables_using_column(
+                next_project, source_id, str(next_table.get("name", "")), old_column["name"]
+            )
+        if users and old_column is not None and action == "delete":
+            raise MeasureError(self._calculated_column_in_use_message(old_column["name"], users, "deleted"))
+        if (
+            users and old_column is not None and definition is not None
+            and definition["name"] != old_column["name"]
+        ):
+            raise MeasureError(self._calculated_column_in_use_message(old_column["name"], users, "renamed"))
         current = list(next_table.get("calculated_columns", []))
         if action == "delete":
             current = [
@@ -13817,6 +13839,13 @@ class StudioController(QObject):
             project=next_project,
             column_types=base_types,
         )
+        if users and old_column is not None and definition is not None:
+            old_type = stored_types.get(old_column["name"])
+            new_type = calculated_types.get(definition["name"])
+            if old_type != new_type:
+                raise MeasureError(self._calculated_column_in_use_message(
+                    old_column["name"], users, "given another result type"
+                ))
         next_table["column_types"] = {**base_types, **calculated_types}
         next_project = validate_project(next_project)
         return next_project, query_candidate, calculated_candidate
@@ -15156,11 +15185,15 @@ class StudioController(QObject):
         *,
         project: dict[str, Any] | None = None,
         column_types: dict[str, str] | None = None,
+        needed: bool = True,
     ) -> ImportCandidate:
         """CALC2: the model version of a query output built from its pre-calculation candidate: format errors
         blank, text normalised as the model loads them, calculated columns applied. This is what a calculated
         table reads, and what the model holds after the query loads. A large-data candidate is never iterated or
-        blanked here; a calculated table that reads one is refused by _query_candidate."""
+        blanked here; a calculated table that reads one is refused by _query_candidate. With needed=False (no
+        calculated table reads it) the candidate is returned unchanged and nothing is evaluated."""
+        if not needed:
+            return candidate
         mod = sys.modules.get("analytics_studio.store.candidate")
         if mod is not None and isinstance(candidate, getattr(mod, "StoreCandidate", ())):
             return candidate
@@ -15706,14 +15739,21 @@ class StudioController(QObject):
                 )
         try:
             validate_project(next_project)
-            # CALC2: dependent calculated tables read the model version, as the commit loads it.
-            calculated = self._model_candidate_of_query(
+            calculated, _calculated_types = self._apply_calculated_columns(
                 source_id, final_candidate, project=next_project, column_types=final_types,
+            )
+            # CALC2: dependent calculated tables read the model version, as the commit loads it.
+            model = (
+                self._model_candidate_of_query(
+                    source_id, final_candidate, project=next_project, column_types=final_types,
+                )
+                if self._has_calculated_table(next_project.get("data_sources", []))
+                else calculated
             )
             # The downstream queries (with their calculated columns and marked date tables) are checked the way the
             # commit checks them, so a relationship or date-table refusal is found here, before anything is staged.
             dependent_candidates, _dependent_types, _dependent_queries = self._rebuild_query_dependents(
-                next_project, {source_id: calculated}, base_query_candidates={source_id: final_candidate},
+                next_project, {source_id: model}, base_query_candidates={source_id: final_candidate},
             )
             relationship_candidates = {source_id: calculated}
             relationship_candidates.update(dependent_candidates)
@@ -16417,6 +16457,55 @@ class StudioController(QObject):
             if str(item.get("id", "")) == source_id:
                 return str(item.get("name", source_id))
         return source_id
+
+    @staticmethod
+    def _calculated_tables_using_column(
+        project: dict[str, Any], source_id: str, table_name: str, column: str
+    ) -> list[str]:
+        """CALC2: names of the calculated tables (excluded and not-loaded ones too) whose input is ``source_id``
+        and whose expression uses the calculated column ``column``. Names compare case-insensitively. An unqualified
+        reference counts as a use, so a doubtful case is refused rather than left to break on reopen."""
+        names: list[str] = []
+        for item in project.get("data_sources", []):
+            definition = item.get("query_definition") or {}
+            if definition.get("operation") != "calculated_table":
+                continue
+            source_ids = definition.get("source_ids") or []
+            if not source_ids or str(source_ids[0]) != source_id:
+                continue
+            try:
+                references = [
+                    token.value.split("\0", 1)
+                    for token in tokenize(str(definition.get("expression", "")))
+                    if token.kind == "reference"
+                ]
+            except MeasureError:
+                references = []
+            if any(
+                str(name).casefold() == column.casefold()
+                and (not referenced or referenced.casefold() == table_name.casefold())
+                for referenced, name in references
+            ):
+                names.append(str(item.get("name", item.get("id", ""))))
+        return names
+
+    @staticmethod
+    def _has_calculated_table(sources: list[Any]) -> bool:
+        """CALC2: True when any saved query (or staged query result) is a calculated table. The model versions of
+        the other queries are only read by calculated tables, so they are built only when one exists."""
+        return any(
+            str(((item or {}).get("query_definition") or {}).get("operation", "")) == "calculated_table"
+            for item in sources
+        )
+
+    @staticmethod
+    def _calculated_column_in_use_message(column: str, tables: list[str], change: str) -> str:
+        """CALC2: the refusal for a calculated column change that a calculated table depends on."""
+        names = ", ".join(repr(name) for name in tables)
+        return (
+            f"Calculated column {column!r} cannot be {change} while the calculated table(s) {names} use it. "
+            "Change or delete those calculated tables first."
+        )
 
     @staticmethod
     def _calculated_names_of_source(project: dict[str, Any], source_id: str) -> list[str]:
@@ -17335,6 +17424,10 @@ class StudioController(QObject):
         baseline_outputs = dict(self._loaded_candidates)
         # CALC2: the model version of each baseline output (what a calculated table reads at commit).
         baseline_models = dict(self._loaded_candidates)
+        # Model versions are built only when a calculated table reads them (performance), staged queries included.
+        need_baseline_models = self._has_calculated_table(
+            [*session_project.get("data_sources", []), *query_results.values()]
+        )
         raw_snapshots: dict[str, ImportCandidate] = {}
         session_type_maps: dict[str, dict[str, str]] = {}
         staged_reference_sources = {
@@ -17601,9 +17694,10 @@ class StudioController(QObject):
                         )
                         if isinstance(dependency_preview, ImportCandidate):
                             session_inputs[str(dependency_id)] = dependency_preview
-                            session_models[str(dependency_id)] = self._model_candidate_of_query(
-                                str(dependency_id), dependency_preview, project=session_project,
-                            )
+                            if need_baseline_models:
+                                session_models[str(dependency_id)] = self._model_candidate_of_query(
+                                    str(dependency_id), dependency_preview, project=session_project,
+                                )
                     session_raw = self._query_candidate(
                         source,
                         session_inputs,
@@ -17732,11 +17826,13 @@ class StudioController(QObject):
                     baseline_output = staged_output
                     baseline_model = self._model_candidate_of_query(
                         source_id, transformed, project=session_project, column_types=result_types,
+                        needed=need_baseline_models,
                     )
                 elif source_id in staged_reference_sources or source_id in new_source_ids:
                     baseline_output = staged_output
                     baseline_model = self._model_candidate_of_query(
                         source_id, transformed, project=session_project, column_types=result_types,
+                        needed=need_baseline_models,
                     )
                 else:
                     baseline_steps = existing_steps
@@ -17762,6 +17858,7 @@ class StudioController(QObject):
                         baseline_transformed,
                         project=session_project,
                         column_types=baseline_types,
+                        needed=need_baseline_models,
                     )
                 baseline_outputs[source_id] = baseline_output
                 baseline_models[source_id] = baseline_model
