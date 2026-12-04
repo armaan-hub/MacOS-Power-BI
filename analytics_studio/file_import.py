@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import codecs
 import csv
+from copy import copy
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time as datetime_time, timedelta
 from decimal import Decimal
@@ -112,6 +113,8 @@ class ImportCandidate:
     source_id: str | None = None
     header_row_used: int | None = None
     column_types: dict[str, str] | None = None  # None: guessed from the values; set by an M query source
+    # Model calculated columns materialised on this candidate. Appends and merges never take them (CALC1).
+    calculated_headers: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.source_id:
@@ -205,6 +208,40 @@ def lineaged_row(values: Mapping[str, Any], *parents: Mapping[str, Any]) -> Line
         source_rows=tuple(origins),
         source_rows_truncated=truncated,
     )
+
+
+def without_calculated_columns(candidate: ImportCandidate) -> ImportCandidate:
+    """Return the candidate without its marked calculated columns (CALC1).
+
+    Only columns named in ``calculated_headers`` are removed; row origins and
+    error cells in the other columns are kept. A candidate with no marks is
+    returned as the same object, so a pre-calculation candidate passes through.
+    """
+    marked = set(candidate.calculated_headers)
+    if not marked:
+        return candidate
+    result = copy(candidate)
+    result.headers = [header for header in candidate.headers if header not in marked]
+    result.rows = [_row_without_columns(row, marked) for row in candidate.rows]
+    if candidate.column_types is not None:
+        result.column_types = {
+            column: column_type
+            for column, column_type in candidate.column_types.items()
+            if column not in marked
+        }
+    result.calculated_headers = ()
+    return result
+
+
+def _row_without_columns(row: Mapping[str, Any], columns: set[str]) -> Any:
+    values = {key: value for key, value in row.items() if key not in columns}
+    if isinstance(row, LineagedRow):
+        return LineagedRow(
+            values,
+            source_rows=row.source_rows,
+            source_rows_truncated=row.source_rows_truncated,
+        )
+    return values
 
 
 def kind_for_path(path: str | Path) -> str:

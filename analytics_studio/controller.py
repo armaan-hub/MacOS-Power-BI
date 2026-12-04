@@ -71,6 +71,7 @@ from analytics_studio.file_import import (
     kind_for_path,
     lineaged_row,
     parse_file,
+    without_calculated_columns,
 )
 from analytics_studio.folder_import import parse_folder
 from analytics_studio.folder_import_dialog import FolderImportDialog
@@ -133,7 +134,13 @@ from analytics_studio.measure_tasks import (
     MeasureEvaluationTask,
     create_measure_thread_pool,
 )
-from analytics_studio.query_engine import QueryError, append_candidates, merge_candidates
+from analytics_studio.query_engine import (
+    QueryError,
+    append_candidates,
+    calculated_column_names,
+    calculated_columns_note,
+    merge_candidates,
+)
 from analytics_studio.recent_sources import RecentSourcesStore
 from analytics_studio.sql_server import SQLServerError, read_sql_server_object
 from analytics_studio.sql_server_credentials import (
@@ -8592,6 +8599,8 @@ class StudioController(QObject):
         load_errors: dict[str, str] = {}
         warnings: list[str] = []
         metadata_changed = False
+        # CALC1: per query, the calculated-column names an append or merge would have had (repair of old projects).
+        phantom_names: dict[str, tuple[str, ...]] = {}
 
         from analytics_studio.store.base import StoreError
         from analytics_studio.store.candidate import StoreCandidate
@@ -8717,6 +8726,9 @@ class StudioController(QObject):
                     raw = self._raw_candidate_for_source(source)
                     raw = self._raw_candidate_for_source(source)
                 elif kind == "query":
+                    phantom_names[source_id] = self._calculated_phantom_names(
+                        source, candidate, query_candidates, phantom_names,
+                    )
                     raw = self._query_candidate(
                         source,
                         {**loaded_candidates, **query_candidates},
@@ -8751,6 +8763,13 @@ class StudioController(QObject):
                         preserve_origins=kind == "folder",
                     )
                 raw_candidates[source_id] = raw
+                if kind == "query":
+                    repair = self._repair_calculated_column_steps(
+                        source, candidate, raw.headers, phantom_names.get(source_id, ()),
+                    )
+                    if repair:
+                        warnings.append(f"{source.get('name', source_id)}: {repair}")
+                        metadata_changed = True
                 source_steps = source.get("transform_steps", [])
                 if kind in {"odata", "web"} and raw.notices:
                     warnings.extend(
@@ -8794,6 +8813,16 @@ class StudioController(QObject):
                     message = f"Could not load embedded table {source.get('name', source_id)}: {exc}"
                 elif kind in {"query", "m_query"}:
                     message = f"Could not load query {source.get('name', source_id)}: {exc}"
+                    named = [
+                        name for name in phantom_names.get(source_id, ())
+                        if f"'{name}'" in str(exc) or f'"{name}"' in str(exc)
+                    ]
+                    if named:
+                        # CALC1: a removed calculated column still breaks the query; say so.
+                        message += (
+                            f" {', '.join(repr(name) for name in named)} is a calculated column. "
+                            "Appended and merged queries do not include calculated columns."
+                        )
                 elif kind == "sql_server":
                     message = f"Could not load SQL Server table {source.get('name', source_id)}: {exc}"
                 elif kind == "odata":
@@ -12692,11 +12721,8 @@ class StudioController(QObject):
         if len(available) < 2:
             self._set_status("Load at least two tables before appending queries.")
             return False
-        candidates = {
-            str(table["sourceId"]): self._loaded_candidates[str(table["sourceId"])]
-            for table in available
-        }
-        dialog = AppendQueriesDialog(available, candidates)
+        candidates, calculated = self._combine_dialog_inputs(available)
+        dialog = AppendQueriesDialog(available, candidates, calculated_columns=calculated)
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None:
             return False
         query_name = dialog.query_name
@@ -12705,6 +12731,7 @@ class StudioController(QObject):
             return False
 
         source_ids = dialog.source_ids
+        status_note = self._combine_status_note(source_ids)
         tables_by_source = {
             str(table.get("source_id") or table.get("id")): table
             for table in self._project.get("model", {}).get("tables", [])
@@ -12723,7 +12750,32 @@ class StudioController(QObject):
             dialog.candidate,
             {"operation": "append", "source_ids": source_ids},
             output_types,
+            status_note=status_note,
         )
+
+    def _combine_dialog_inputs(
+        self, available: list[dict[str, Any]]
+    ) -> tuple[dict[str, ImportCandidate], dict[str, tuple[str, ...]]]:
+        """Loaded tables for an append or merge dialog, without their calculated columns (CALC1).
+
+        Returns the candidates the dialog previews and the calculated column names it left out, by source id.
+        """
+        candidates: dict[str, ImportCandidate] = {}
+        calculated: dict[str, tuple[str, ...]] = {}
+        for table in available:
+            source_id = str(table["sourceId"])
+            loaded = self._loaded_candidates[source_id]
+            candidates[source_id] = without_calculated_columns(loaded)
+            calculated[source_id] = tuple(loaded.calculated_headers)
+        return candidates, calculated
+
+    def _combine_status_note(self, source_ids: list[str]) -> str:
+        """Status sentence naming the calculated columns an append or merge of these tables leaves out."""
+        return calculated_columns_note(calculated_column_names([
+            self._loaded_candidates[source_id]
+            for source_id in source_ids
+            if source_id in self._loaded_candidates
+        ]))
 
     def merge_queries_dialog(self) -> bool:
         """Create a saved query by joining two loaded tables on one or more keys."""
@@ -12737,11 +12789,8 @@ class StudioController(QObject):
         if len(available) < 2:
             self._set_status("Load at least two tables before merging queries.")
             return False
-        candidates = {
-            str(table["sourceId"]): self._loaded_candidates[str(table["sourceId"])]
-            for table in available
-        }
-        dialog = MergeQueriesDialog(available, candidates)
+        candidates, calculated = self._combine_dialog_inputs(available)
+        dialog = MergeQueriesDialog(available, candidates, calculated_columns=calculated)
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None:
             return False
         definition = dialog.query_definition
@@ -12750,6 +12799,7 @@ class StudioController(QObject):
         if not query_name or "\x00" in query_name:
             self._set_status("Enter a valid name for the merged query.")
             return False
+        status_note = self._combine_status_note(source_ids)
 
         tables_by_source = {
             str(table.get("source_id") or table.get("id")): table
@@ -12767,6 +12817,7 @@ class StudioController(QObject):
             dialog.candidate,
             definition,
             output_types,
+            status_note=status_note,
         )
 
     def _create_saved_query(
@@ -12776,6 +12827,8 @@ class StudioController(QObject):
         candidate: ImportCandidate,
         definition: dict[str, Any],
         output_types: dict[str, str],
+        *,
+        status_note: str = "",
     ) -> bool:
         """Commit a derived query only after its definition and result validate."""
         if self._store_tables_loaded():
@@ -12852,7 +12905,10 @@ class StudioController(QObject):
         self._refresh_model_view()
         self._refresh_report()
         self.stateChanged.emit()
-        self._set_status(f"Created {table_name} · {len(transformed.rows):,} rows")
+        self._set_status(
+            f"Created {table_name} · {len(transformed.rows):,} rows"
+            + (f" · {status_note}" if status_note else "")
+        )
         return True
 
     def _transform_pending_import_without_active_source(
@@ -15009,12 +15065,14 @@ class StudioController(QObject):
                 candidate.headers,
                 str(table.get("name", "")),
             )
+            added_headers = tuple(headers[len(candidate.headers):])
             candidate = ImportCandidate(
                 kind=candidate.kind,
                 headers=headers,
                 rows=rows,
                 options=dict(candidate.options),
                 notices=list(candidate.notices),
+                calculated_headers=(*candidate.calculated_headers, *added_headers),
             )
         else:
             type_map = {}
@@ -16132,6 +16190,9 @@ class StudioController(QObject):
                 f"Query source {exc.args[0]!r} is not currently available."
             ) from exc
         operation = definition.get("operation")
+        if operation in {"append", "merge"}:
+            # Calculated columns are model columns, not part of an append or merge (CALC1).
+            inputs = [without_calculated_columns(item) for item in inputs]
         if operation == "reference" and len(inputs) == 1:
             candidate = inputs[0]
             source_id = str(source_ids[0])
@@ -16212,6 +16273,126 @@ class StudioController(QObject):
             raise QueryError(f"Unsupported saved query operation: {operation!r}.")
         result.source_id = str(source.get("id", "")) or result.source_id
         return result
+
+    @staticmethod
+    def _calculated_names_of_source(project: dict[str, Any], source_id: str) -> list[str]:
+        """Names of a table's model calculated columns (CALC1)."""
+        table = StudioController._model_table_for_source(project, source_id)
+        return [
+            str(item.get("name", ""))
+            for item in (table or {}).get("calculated_columns", [])
+            if str(item.get("name", ""))
+        ]
+
+    @classmethod
+    def _calculated_phantom_names(
+        cls,
+        source: dict[str, Any],
+        project: dict[str, Any],
+        input_candidates: dict[str, ImportCandidate],
+        phantom_names: dict[str, tuple[str, ...]],
+    ) -> tuple[str, ...]:
+        """Output names an append or merge would have had from its inputs' calculated columns (CALC1 repair).
+
+        Computed from the saved definition and the inputs' headers before calculated columns, so it
+        also covers projects saved while combines still took calculated columns.
+        """
+        definition = source.get("query_definition", {})
+        operation = definition.get("operation")
+        source_ids = [str(item) for item in definition.get("source_ids", [])]
+        if operation == "reference" and len(source_ids) == 1:
+            return tuple(phantom_names.get(source_ids[0], ()))
+        if operation == "append" and len(source_ids) >= 2:
+            names: list[str] = []
+            for source_id in source_ids:
+                names += cls._calculated_names_of_source(project, source_id)
+                names += list(phantom_names.get(source_id, ()))
+            return tuple(dict.fromkeys(names))
+        if operation == "merge" and len(source_ids) == 2:
+            inputs = [input_candidates.get(source_id) for source_id in source_ids]
+            if any(item is None for item in inputs):
+                return ()
+            extras: list[list[str]] = []
+            full_inputs: list[ImportCandidate] = []
+            for source_id, item in zip(source_ids, inputs):
+                extra = list(dict.fromkeys(
+                    cls._calculated_names_of_source(project, source_id)
+                    + list(phantom_names.get(source_id, ()))
+                ))
+                headers = list(item.headers) + [name for name in extra if name not in item.headers]
+                full_inputs.append(ImportCandidate("query", headers, [], {}, []))
+                extras.append(extra)
+            try:
+                merged = merge_candidates(
+                    full_inputs[0],
+                    full_inputs[1],
+                    left_keys=definition.get("left_keys", []),
+                    right_keys=definition.get("right_keys", []),
+                    join_kind=definition.get("join_kind", ""),
+                    right_name=definition.get("right_name", "Right"),
+                )
+            except (QueryError, TypeError, ValueError):
+                return ()
+            right_extra = set(extras[1])
+            names = list(extras[0])
+            for output, origin in merged.options.get("column_sources", {}).items():
+                if origin.get("side") == "right" and origin.get("column") in right_extra:
+                    names.append(str(output))
+            return tuple(dict.fromkeys(names))
+        return ()
+
+    @staticmethod
+    def _repair_calculated_column_steps(
+        source: dict[str, Any],
+        project: dict[str, Any],
+        raw_headers: list[str],
+        phantom: tuple[str, ...],
+    ) -> str:
+        """Repair a query saved before CALC1 (open only); return the sentence for its warning, or "".
+
+        Drops the leading convert_type steps on a removed calculated-column name, with their step
+        metadata, and sets active relationships on those columns to inactive. Nothing else changes.
+        """
+        source_id = str(source.get("id", ""))
+        missing = [name for name in dict.fromkeys(phantom) if name not in raw_headers]
+        if not missing:
+            return ""
+        steps = list(source.get("transform_steps", []))
+        drop: set[int] = set()
+        for index, step in enumerate(steps):
+            if not isinstance(step, dict) or step.get("op") != "convert_type":
+                break
+            if step.get("column") in missing:
+                drop.add(index)
+        dropped = list(dict.fromkeys(str(steps[index]["column"]) for index in sorted(drop)))
+        if drop:
+            source["transform_steps"] = [step for index, step in enumerate(steps) if index not in drop]
+            metadata = source.get("step_metadata")
+            if isinstance(metadata, list) and len(metadata) == len(steps):
+                source["step_metadata"] = [
+                    item for index, item in enumerate(metadata) if index not in drop
+                ]
+        inactive: list[str] = []
+        for relationship in project.get("model", {}).get("relationships", []):
+            if not isinstance(relationship, dict) or relationship.get("is_active") is not True:
+                continue
+            if (
+                (relationship.get("from_table_id") == source_id and relationship.get("from_column") in missing)
+                or (relationship.get("to_table_id") == source_id and relationship.get("to_column") in missing)
+            ):
+                relationship["is_active"] = False
+                inactive.append(f"{relationship.get('from', '')} to {relationship.get('to', '')}")
+        if not dropped and not inactive:
+            return ""
+        parts: list[str] = []
+        if dropped:
+            parts.append(
+                "removed the saved steps for calculated column(s) "
+                f"{', '.join(dropped)}; appended and merged queries do not include calculated columns."
+            )
+        if inactive:
+            parts.append(f"set relationship(s) to inactive: {'; '.join(inactive)}.")
+        return " ".join(parts)
 
     @staticmethod
     def _source_load_enabled(source: dict[str, Any]) -> bool:

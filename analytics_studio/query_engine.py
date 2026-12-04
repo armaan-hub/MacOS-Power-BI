@@ -177,6 +177,23 @@ def merge_candidates(
     )
 
 
+def calculated_column_names(candidates: Sequence[ImportCandidate]) -> list[str]:
+    """Calculated column names on the candidates, in order, without repeats (CALC1)."""
+    names: list[str] = []
+    for candidate in candidates:
+        for name in candidate.calculated_headers:
+            if name not in names:
+                names.append(name)
+    return names
+
+
+def calculated_columns_note(names: Sequence[str]) -> str:
+    """Status sentence for calculated columns that an append or merge leaves out (CALC1)."""
+    if not names:
+        return ""
+    return f"Calculated columns are not included: {', '.join(names)}."
+
+
 def _merge_key(
     row: dict[str, Any], columns: Sequence[str]
 ) -> tuple[tuple[Any, ...], ...]:

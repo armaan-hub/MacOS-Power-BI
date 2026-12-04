@@ -8,7 +8,7 @@ from copy import copy, deepcopy
 from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Mapping, Sequence
 from uuid import uuid4
 
 from PySide6.QtCore import (
@@ -77,7 +77,9 @@ from PySide6.QtWidgets import (
 
 from analytics_studio.conditional_column_dialog import ConditionalColumnDialog
 from analytics_studio.dialog_theme import apply_light_dialog_theme
-from analytics_studio.file_import import MAX_DATA_ROWS, ImportCandidate, lineaged_row
+from analytics_studio.file_import import (
+    MAX_DATA_ROWS, ImportCandidate, lineaged_row, without_calculated_columns,
+)
 from analytics_studio.import_preview_dialog import ImportPreviewTableModel
 from analytics_studio.inline_data import parse_pasted_table, source_from_candidate
 from analytics_studio.power_query_step_names import (
@@ -124,6 +126,7 @@ from analytics_studio.measures import (
 from analytics_studio.query_engine import (
     QueryError,
     append_candidates,
+    calculated_columns_note,
     merge_candidates,
 )
 from analytics_studio.m_script_view import (
@@ -3111,6 +3114,11 @@ def _step_input_types(types: dict[str, str] | None) -> dict[str, str] | None:
     return dict(types) if types else None
 
 
+def _combine_input(candidate: ImportCandidate) -> ImportCandidate:
+    """An append or merge parent's input: calculated columns left out, then built as _query_input does (CALC1)."""
+    return _query_input(without_calculated_columns(candidate))
+
+
 def _query_input(candidate: ImportCandidate) -> ImportCandidate:
     """Build a parent's input as controller._query_candidate does: kind query, no options or notices, row origins kept."""
     headers = list(candidate.headers)
@@ -3279,6 +3287,14 @@ class EnterDataDialog(QDialog):
         super().reject()
 
 
+def _unique_names(*groups: Sequence[str]) -> list[str]:
+    """Names from several lists, in order, without repeats (CALC1)."""
+    names: list[str] = []
+    for group in groups:
+        names.extend(name for name in group if name not in names)
+    return names
+
+
 class AppendQueriesDialog(QDialog):
     """Choose two loaded tables, validate their schema, and preview an append."""
 
@@ -3287,10 +3303,14 @@ class AppendQueriesDialog(QDialog):
         tables: list[dict[str, str]],
         candidates: dict[str, ImportCandidate],
         parent: QWidget | None = None,
+        *,
+        calculated_columns: Mapping[str, Sequence[str]] | None = None,
     ) -> None:
         super().__init__(parent)
         apply_light_dialog_theme(self)
         self._candidates = dict(candidates)
+        # Calculated columns the caller left out of the candidates, by source id (CALC1).
+        self._calculated = {str(key): tuple(value) for key, value in (calculated_columns or {}).items()}
         self._accepted_candidate: ImportCandidate | None = None
         self._accepted_source_ids: list[str] = []
         self.setWindowTitle("Append queries")
@@ -3388,17 +3408,39 @@ class AppendQueriesDialog(QDialog):
             ])
         except (KeyError, QueryError) as exc:
             model.set_candidate(None)
-            self._show_error(str(exc))
+            message = str(exc)
+            if isinstance(exc, QueryError) and "column schema" in message:
+                # A calculated column on one side only is the cause of the mismatch (CALC1).
+                hidden = self._calculated_left_out(first_id, second_id)
+                if hidden:
+                    message = f"{message} {calculated_columns_note(hidden)}"
+            self._show_error(message)
             self.count_label.setText("No append preview is available.")
             return
         self._accepted_candidate = candidate
         model.set_candidate(candidate)
         self.error_label.clear()
         self.error_label.setVisible(False)
+        note = calculated_columns_note(_unique_names(
+            self._calculated.get(first_id, ()), self._calculated.get(second_id, ())
+        ))
         self.count_label.setText(
             f"{len(candidate.headers):,} columns · {candidate.row_count:,} rows after append; previewing the first 100 rows"
+            + (f" · {note}" if note else "")
         )
         self.create_button.setEnabled(True)
+
+    def _calculated_left_out(self, first_id: str, second_id: str) -> list[str]:
+        """Calculated columns that one side has and the other side has no column of that name (CALC1)."""
+        names: list[str] = []
+        for own_id, other_id in ((first_id, second_id), (second_id, first_id)):
+            other = self._candidates.get(other_id)
+            other_headers = set(other.headers) if other is not None else set()
+            names.extend(
+                name for name in self._calculated.get(own_id, ())
+                if name not in other_headers and name not in names
+            )
+        return names
 
     def _show_error(self, message: str) -> None:
         self.error_label.setText(message)
@@ -3628,11 +3670,15 @@ class MergeQueriesDialog(QDialog):
         tables: list[dict[str, str]],
         candidates: dict[str, ImportCandidate],
         parent: QWidget | None = None,
+        *,
+        calculated_columns: Mapping[str, Sequence[str]] | None = None,
     ) -> None:
         super().__init__(parent)
         apply_light_dialog_theme(self)
         self._tables = [dict(table) for table in tables]
         self._candidates = dict(candidates)
+        # Calculated columns the caller left out of the candidates, by source id (CALC1).
+        self._calculated = {str(key): tuple(value) for key, value in (calculated_columns or {}).items()}
         self._accepted_candidate: ImportCandidate | None = None
         self._accepted_query_definition: dict[str, Any] | None = None
         self._key_pair_rows: list[dict[str, Any]] = []
@@ -3887,9 +3933,13 @@ class MergeQueriesDialog(QDialog):
         model.set_candidate(candidate)
         self.error_label.clear()
         self.error_label.setVisible(False)
+        note = calculated_columns_note(_unique_names(
+            self._calculated.get(left_id, ()), self._calculated.get(right_id, ())
+        ))
         self.count_label.setText(
             f"{len(candidate.headers):,} columns · {candidate.row_count:,} rows after merge; "
             "right-side columns are expanded in the preview (first 100 rows shown)"
+            + (f" · {note}" if note else "")
         )
         self.create_button.setEnabled(True)
 
@@ -9089,15 +9139,15 @@ class TransformDataDialog(QDialog):
                     source_types = dict(parents[0].get("column_types", {}))
                 elif operation == "append":
                     raw_candidate = append_candidates(
-                        [_query_input(item) for item in parent_candidates]
+                        [_combine_input(item) for item in parent_candidates]
                     )
                     source_types = self._combined_source_types(
                         operation, source_ids, raw_candidate
                     )
                 else:
                     raw_candidate = merge_candidates(
-                        _query_input(parent_candidates[0]),
-                        _query_input(parent_candidates[1]),
+                        _combine_input(parent_candidates[0]),
+                        _combine_input(parent_candidates[1]),
                         left_keys=definition.get("left_keys", []),
                         right_keys=definition.get("right_keys", []),
                         join_kind=str(definition.get("join_kind", "")),
@@ -9142,6 +9192,7 @@ class TransformDataDialog(QDialog):
             candidate = query.get("preview_candidate")
             if query.get("is_unavailable") or not isinstance(candidate, ImportCandidate):
                 continue
+            candidate = without_calculated_columns(candidate)  # CALC1: the combine never takes calculated columns
             candidates[query_id] = candidate
             tables.append({
                 "sourceId": query_id,
@@ -9499,14 +9550,14 @@ class TransformDataDialog(QDialog):
                             source_types = dict(parents[0].get("column_types", {}))
                         elif operation == "append":
                             raw_candidate = append_candidates(
-                                [_query_input(item) for item in parent_candidates]
+                                [_combine_input(item) for item in parent_candidates]
                             )
                             source_types = self._combined_source_types(
                                 operation, source_ids, raw_candidate
                             )
                         else:
                             raw_candidate = merge_candidates(
-                                _query_input(parent_candidates[0]), _query_input(parent_candidates[1]),
+                                _combine_input(parent_candidates[0]), _combine_input(parent_candidates[1]),
                                 left_keys=definition.get("left_keys", []),
                                 right_keys=definition.get("right_keys", []),
                                 join_kind=str(definition.get("join_kind", "")),
@@ -9609,14 +9660,14 @@ class TransformDataDialog(QDialog):
                             )
                         elif operation == "append":
                             query["source_candidate"] = append_candidates(
-                                [_query_input(item) for item in parent_candidates]
+                                [_combine_input(item) for item in parent_candidates]
                             )
                             query["source_column_types"] = self._combined_source_types(
                                 operation, source_ids, query["source_candidate"]
                             )
                         else:
                             query["source_candidate"] = merge_candidates(
-                                _query_input(parent_candidates[0]), _query_input(parent_candidates[1]),
+                                _combine_input(parent_candidates[0]), _combine_input(parent_candidates[1]),
                                 left_keys=definition.get("left_keys", []),
                                 right_keys=definition.get("right_keys", []),
                                 join_kind=str(definition.get("join_kind", "")),
