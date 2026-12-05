@@ -24,6 +24,8 @@ from analytics_studio.controller import StudioController
 from analytics_studio.local_table_dialogs import TransformDataDialog
 from analytics_studio.power_query_m import PowerQueryMEditorDialog
 from analytics_studio.file_import import parse_file
+from analytics_studio.project import ProjectFileError
+from analytics_studio.query_parameters import validate_query_parameters
 from analytics_studio.transformations import apply_transformations, column_types_after_steps
 
 REFUSED = "Could not create query"
@@ -349,12 +351,18 @@ class ReferenceFromScriptTests(unittest.TestCase):
             with self.subTest(script=script):
                 ok, seen = self.blank_dialog(controller, script, accept=False)
                 self.assertFalse(seen["enabled"])
-                _, reason = controller._reference_preview("Query9", script)
-                self.assertEqual(seen["status"], reason)
                 before = deepcopy(controller._project)
                 self.assertFalse(controller.create_query_from_script("Query9", script))
-                self.assertEqual(controller.statusMessage, reason)
+                self.assertIn(REFUSED, controller.statusMessage)
                 self.assertEqual(controller._project, before)
+                if script == "let Source = Nowhere in Source":
+                    # no such query: the script takes the existing path, whose refusal create reports with a prefix
+                    detail = controller.statusMessage[len(f"{REFUSED}: "):]
+                    self.assertTrue(seen["status"].startswith(detail), (detail, seen["status"]))  # preview adds "(line, column)"
+                else:
+                    _, reason = controller._reference_preview("Query9", script)
+                    self.assertEqual(seen["status"], reason)
+                    self.assertEqual(controller.statusMessage, reason)
 
     def test_step_expression_shows_the_parent_name_for_a_reference_script_step(self) -> None:
         from analytics_studio.power_query_m import step_expression_to_m
@@ -421,6 +429,76 @@ class ReferenceFromScriptTests(unittest.TestCase):
         self.assertEqual([dict(row) for row in controller._loaded_candidates[child_id].rows], before_rows)
         self.assertTrue(self.create(controller, parent, 'let S = #table(type table [A = number], {{1}}) in S'), controller.statusMessage)
         self.assertEqual([dict(row) for row in controller._loaded_candidates[child_id].rows], before_rows)
+
+
+class ReferenceReviewFaultTests(unittest.TestCase):
+    """Review faults on pass 1: a draw is refused every time (F1), a parameter or function start keeps the existing path
+    (F3), a failed validation sets the status (F4), and only a plain ``Source`` binding is a reference (F5).
+    The helpers are the ones of ReferenceFromScriptTests (shared, not re-run here)."""
+
+    setUpClass = classmethod(ReferenceFromScriptTests.setUpClass.__func__)
+    setUp = ReferenceFromScriptTests.setUp
+    tearDown = ReferenceFromScriptTests.tearDown
+    controller = ReferenceFromScriptTests.controller
+    csv_controller = ReferenceFromScriptTests.csv_controller
+    source_named = ReferenceFromScriptTests.source_named
+    create = ReferenceFromScriptTests.create
+    assert_refused = ReferenceFromScriptTests.assert_refused
+
+
+    def child_script(self, parent: str) -> str:
+        return f'let Source = {parent}, N = Table.AddColumn(Source, "d", each Number.Random() > 0.5, type logical) in N'
+
+    def test_a_draw_is_refused_every_time_whatever_the_random_values(self) -> None:
+        controller, parent = self.csv_controller()
+        script = self.child_script(parent)
+        for value in (0.9, 0.1):
+            with self.subTest(value=value), patch("random.random", return_value=value):
+                self.assert_refused(controller, "Child", script)
+        for _ in range(25):  # the real random source: two runs can agree by chance, the draw must still refuse
+            self.assert_refused(controller, "Child", script)
+
+    def test_a_parameter_start_takes_the_existing_path(self) -> None:
+        controller, parent = self.csv_controller()
+        controller._project["query_parameters"] = validate_query_parameters(
+            [{"name": "p", "type": "text", "current_value": "padded "}]
+        )
+        script = "let Source = p, T = #table(type table [A = text], {{Source}}) in T"
+        self.assertTrue(self.create(controller, "Child", script), controller.statusMessage)
+        child = self.source_named(controller, controller._active_model_table_name())
+        self.assertEqual(child["kind"], "m_query")
+        self.assertEqual([dict(row) for row in controller._raw_candidates[child["id"]].rows], [{"A": "padded "}])
+
+    def test_a_library_start_takes_the_existing_path(self) -> None:
+        controller, parent = self.csv_controller()
+        script = 'let Source = Text.Upper, T = #table(type table [A = text], {{Source("abc")}}) in T'
+        self.assertTrue(self.create(controller, "Child", script), controller.statusMessage)
+
+    def test_a_wrong_case_query_name_is_still_refused(self) -> None:
+        controller, parent = self.csv_controller()
+        self.assertNotEqual(parent.lower(), parent)
+        self.assert_refused(controller, "Child", f"let Source = {parent.lower()} in Source")
+        self.assert_refused(controller, "Child", f"let Source = {parent.lower()}, T = Table.SelectRows(Source, each true) in T")
+
+    def test_a_validation_failure_sets_the_status_and_returns_false(self) -> None:
+        controller, parent = self.csv_controller()
+        before = deepcopy(controller._project)
+        with patch("analytics_studio.controller.validate_project", side_effect=ProjectFileError("forced")):
+            self.assertFalse(self.create(controller, "Child", f"let Source = {parent} in Source"))
+        self.assertEqual(controller.statusMessage, "Could not create query: forced")
+        self.assertEqual(controller._project, before)
+
+    def test_only_a_plain_source_binding_is_a_reference(self) -> None:
+        controller, parent = self.csv_controller()
+        scripts = (
+            f'let #"Source" = {parent}, T = Table.SelectRows(#"Source", each true) in T',
+            f"let Source = ({parent}), T = Table.SelectRows(Source, each true) in T",
+        )
+        for script in scripts:
+            with self.subTest(script=script):
+                _, reason = controller._reference_preview("Child", script)
+                self.assertIsNotNone(reason)
+                self.assert_refused(controller, "Child", script)
 
 
 if __name__ == "__main__":

@@ -121,7 +121,10 @@ from analytics_studio.power_query_m import (
     m_script_matches_steps,
     carry_metadata_after_edit,
     script_only_query,
+    VOLATILE_SCRIPT_REFUSAL,
+    _first_source_reference,
 )
+from analytics_studio.m_engine.values import volatile_call_count
 from analytics_studio.measure_dialog import MeasureDialog
 from analytics_studio.calculated_column_dialog import CalculatedColumnDialog
 from analytics_studio.formula_bar import FormulaBarController
@@ -12999,7 +13002,7 @@ class StudioController(QObject):
         if self._store_tables_loaded():
             self._set_status(self._large_data_refusal("Import"))
             return False
-        shape = reference_script_shape(script)
+        shape = self._reference_shape(script)
         if shape is not None:
             return self._create_reference_from_script(name, script, shape)
         source_name = str(name).strip() or "Query"
@@ -13089,6 +13092,10 @@ class StudioController(QObject):
         if "\x00" in query_name:
             return refuse("Enter a valid name for the query.")
         parent_name = shape.parent_name
+        if _first_source_reference(script, REFERENCE_BINDING) is None:
+            return refuse(
+                "The first binding must read the query alone: let Source = <query name>, with no parentheses or quotes."
+            )
         sources = [item for item in self._project.get("data_sources", []) if isinstance(item, dict)]
         # The M name of a query is its model table name (the name the Queries list shows, as in _active_model_table_name).
         table_names = {
@@ -13139,6 +13146,7 @@ class StudioController(QObject):
                 validate_steps([{"op": "m_script", "script": script.strip(), "source_binding": REFERENCE_BINDING}])
                 if shape.has_steps else []
             )
+            volatile_before = volatile_call_count()
             raw = self._query_candidate(reference_source, candidates, project=self._project)
             input_types = (
                 self._query_input_column_types(reference_source, self._project, candidate=raw)
@@ -13167,6 +13175,8 @@ class StudioController(QObject):
             again, again_types = run()
         except (ProjectFileError, QueryError, TransformationError, TypeError, ValueError, KeyError) as exc:
             return refuse(str(exc))
+        if volatile_call_count() != volatile_before:  # F1: a draw refuses every time, whatever the two runs gave
+            return refuse(VOLATILE_SCRIPT_REFUSAL)
         if (list(transformed.headers), [dict(row) for row in transformed.rows], type_map) != (
             list(again.headers), [dict(row) for row in again.rows], again_types
         ):
@@ -13176,6 +13186,15 @@ class StudioController(QObject):
             "raw": raw, "transformed": transformed, "type_map": type_map,
         }
         return plan, None
+
+    def _reference_shape(self, script: str) -> ReferenceScript | None:
+        """REF2: the reference shape of ``script`` when its parent is a model table name (exact case), else None.
+        Any other script (a parameter, a function, a wrong-case name) takes the existing path."""
+        shape = reference_script_shape(script)
+        if shape is None:
+            return None
+        table_names = {str(table.get("name", "")) for table in self._project.get("model", {}).get("tables", [])}
+        return shape if shape.parent_name in table_names else None
 
     def _reference_preview(self, name: str, script: str) -> tuple[ImportCandidate | None, str | None]:
         """REF2: the Blank Query preview of a script that starts from another query. The rows create would give, or the
@@ -13241,7 +13260,8 @@ class StudioController(QObject):
             next_project["active_source_id"] = source_id
             next_project = validate_project(next_project)
         except (ProjectFileError, TypeError, ValueError) as exc:
-            return refuse(str(exc))
+            self._set_status(f"Could not create query: {exc}")
+            return False
 
         model_candidate = _model_candidate_with_format_errors_as_blank(transformed)
         self._project = next_project
@@ -13294,6 +13314,7 @@ class StudioController(QObject):
             script_parameters=self._project.get("query_parameters", []),
             script_query_names=self._other_query_names({}, self._project),
             reference_preview=lambda script: self._reference_preview(name, script),
+            reference_applies=lambda script: self._reference_shape(script) is not None,
         )
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None or dialog.script is None:
             return False

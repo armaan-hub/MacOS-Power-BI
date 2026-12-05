@@ -4782,6 +4782,7 @@ class PowerQueryMEditorDialog(QDialog):
         script_query_names: tuple[str, ...] = (),
         script_source_name: str | None = None,
         reference_preview: Callable[[str], tuple[Any, str | None]] | None = None,
+        reference_applies: Callable[[str], bool] | None = None,
     ) -> None:
         super().__init__(parent)
         apply_light_dialog_theme(self)
@@ -4793,6 +4794,7 @@ class PowerQueryMEditorDialog(QDialog):
         # of a script that starts from one (Blank Query preview; Done creates the same query)
         self._script_source_name = script_source_name
         self._reference_preview = reference_preview
+        self._reference_applies = reference_applies  # REF2/F3: only a parent that is a model table takes the reference path
         self._read_only_issues = read_only_issues
         # One script step: Done checks the text as a script (no translator); see _script_only_steps.
         self._script_only = bool(script_only)
@@ -5184,7 +5186,11 @@ class PowerQueryMEditorDialog(QDialog):
             self.done_button.setEnabled(False)
             self.choose_file_button.setVisible(False)
             return
-        if self._reference_preview is not None and reference_script_shape(script) is not None:
+        applies = (
+            self._reference_applies(script) if self._reference_applies is not None
+            else reference_script_shape(script) is not None
+        )
+        if self._reference_preview is not None and applies:
             self._preview_reference(script)
             return
         files = {script_path: data for script_path, (_, data) in self.query_files.items()}
