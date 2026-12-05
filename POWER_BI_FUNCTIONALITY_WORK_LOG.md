@@ -3392,3 +3392,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-06 VIEW2: chart category names and filter pane text are readable and stay in place. Gate PASS (67,356 tests).
 
 - 2026-12-06 M1VAL: very large whole numbers are no longer rounded in script steps. Gate PASS (67,378 tests).
+
+- 2026-12-06 REF2: a pasted query can start from another query. Gate PASS (67,405 tests).

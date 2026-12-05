@@ -825,3 +825,7 @@ Two visible report faults: category labels and the filter pane. Commits 6b7e6d4,
 ## 13.84 M1VAL shipped (2026-12-06)
 
 Found while attacking the REF2 design. Whole numbers above 2^53 stay exact in script steps and custom columns (m_custom_column.cell_to_m). The empty-text half of the first fix was removed after review. Commits fe79332, c53f408. Gate: 67,378 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.85 REF2 shipped (2026-12-06)
+
+A pasted query starting from another query is stored as a reference query plus one m_script step, so existing recalculation covers it. Commits 6208399, b520d8b, cfe12c9. Review failed once (random scripts stored; parameter and library starts refused). Gate: 67,405 passed, 575 measures equal, 831,798 saved answers DIFF 0. Not compared with Power BI.
