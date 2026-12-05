@@ -207,9 +207,7 @@ def input_rows(candidate: Any, column_types: dict[str, str]) -> tuple[list[str],
             "A script step cannot follow a step whose column names are not known in advance. "
             "This is not supported by this engine yet."
         )
-    typed = _typed_rows_for_formula(
-        candidate.rows, {header: column_types.get(header, "text") for header in headers}, keep_any_blank=True,
-    )
+    typed = _typed_rows_for_formula(candidate.rows, {header: column_types.get(header, "text") for header in headers})
     kinds = [_kind_of_app_type(column_types.get(header, "text")) for header in headers]
     rows = [tuple(_typed_cell(row.get(header)) for header in headers) for row in typed]
     return headers, kinds, rows
