@@ -169,7 +169,11 @@ def cell_to_m(value: Any) -> Any:
         return _decimal_number(value)
     if isinstance(value, int):
         # A whole-number cell is an Int64 value after Power BI's Changed Type step; Value.Type reads that subtype.
-        return V.Number(float(value), subtype="Int64")
+        # A double cannot hold every Int64: the exact digits are kept, as _decimal_number keeps a decimal's digits.
+        as_double = float(value)
+        digits = str(value)
+        exact = digits if number_text(as_double) != digits else None
+        return V.Number(as_double, exact=exact, subtype="Int64")
     if isinstance(value, float):
         return V.Number(value)
     if isinstance(value, str):

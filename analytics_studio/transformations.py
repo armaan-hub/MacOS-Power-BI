@@ -3073,7 +3073,8 @@ def _add_custom_column(
         try:
             with B.limit(input_rows=len(typed_rows), input_cells=len(typed_rows) * len(candidate.headers),
                          input_chars=B.text_chars(candidate.rows)):  # LIM1: one budget for the whole row loop
-                m_values = [evaluate_m_formula(m_formula, typed) for typed in typed_rows]
+                m_rows = _typed_rows_for_formula(candidate.rows, column_types or {}, keep_any_blank=True)
+                m_values = [evaluate_m_formula(m_formula, typed) for typed in m_rows]
         except B.EvaluationLimit as stop:
             # Not MFormulaRefused: that falls back to the small evaluator, which could give a different value
             raise TransformationError(B.refusal_text(stop)) from None
@@ -3178,16 +3179,19 @@ def _add_custom_column(
 
 
 def _typed_rows_for_formula(
-    rows: list[dict[str, Any]], column_types: dict[str, str]
+    rows: list[dict[str, Any]], column_types: dict[str, str], *, keep_any_blank: bool = False
 ) -> list[dict[str, Any]]:
     """Each row with its typed columns converted to their column type, the way Power BI's Changed Type step does.
 
     A blank text cell in a typed column is a null (the model counts it as blank, not as an error). A cell that does
-    not convert becomes an ``UnconvertedCell``, which refuses the formula only when the formula reads it."""
+    not convert becomes an ``UnconvertedCell``, which refuses the formula only when the formula reads it.
+    ``keep_any_blank`` (the M engine's rows) leaves an ``any`` column as it is: its blank text stays ``""``, because
+    Power BI's ``any`` type converts nothing (a whole script reads ``""`` as text; M1VAL review)."""
     typed_columns = [
         (column, canonical_column_type(column_type))
         for column, column_type in column_types.items()
         if canonical_column_type(column_type) != "text"
+        and not (keep_any_blank and canonical_column_type(column_type) == "any")
     ]
     if not typed_columns:
         return [dict(row) for row in rows]
