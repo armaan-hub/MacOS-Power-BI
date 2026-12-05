@@ -192,6 +192,6 @@ def test_a_build_at_format_91_refuses_the_file_and_never_falls_back_to_the_backu
 
 def test_a_format_94_file_is_refused_by_this_build() -> None:
     document = _with([_step()])
-    document["format_version"] = 98  # COLFMT1: 97 is now the newest version this build reads
+    document["format_version"] = 99  # COLFMT1: 97 is now the newest version this build reads
     with pytest.raises(UnsupportedProjectVersion):
         project_module.validate_project(document)

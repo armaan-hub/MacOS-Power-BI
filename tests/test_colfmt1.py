@@ -75,7 +75,7 @@ def _pump(app: QApplication) -> None:
 
 def test_the_version_constants_are_95_written_and_97_read() -> None:
     assert FORMAT_VERSION == 95
-    assert MAX_FORMAT_VERSION == 97
+    assert MAX_FORMAT_VERSION == 98
 
 
 def test_a_project_without_formats_is_written_as_95_and_a_measure_format_alone_as_96() -> None:
@@ -114,7 +114,7 @@ def test_a_column_format_in_an_older_file_is_refused_and_a_98_file_is_too_new() 
     with pytest.raises(ProjectFileError, match="column number format needs format version 97"):
         validate_project(deepcopy(document))
 
-    document["format_version"] = 98
+    document["format_version"] = 99
     with pytest.raises(UnsupportedProjectVersion):
         validate_project(document)
 

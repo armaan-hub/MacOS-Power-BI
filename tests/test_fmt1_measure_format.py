@@ -202,7 +202,7 @@ def test_a_96_file_loads_and_a_97_file_is_too_new() -> None:
     document["format_version"] = 96
     assert validate_project(document)["model"]["measures"][0]["format_string"] == "0.00"
 
-    document["format_version"] = 98
+    document["format_version"] = 99
     with pytest.raises(UnsupportedProjectVersion):
         validate_project(document)
 
@@ -320,7 +320,7 @@ def test_raw_values_charts_and_exports_do_not_change(app: QApplication, tmp_path
 
 def test_the_version_constants_are_95_written_and_96_read() -> None:
     assert FORMAT_VERSION == 95
-    assert MAX_FORMAT_VERSION == 97
+    assert MAX_FORMAT_VERSION == 98
 
 
 # ----------------------------------------------------------------- older build, table rename, page duplicate, store

@@ -16,7 +16,7 @@ from uuid import uuid4
 
 FORMAT_ID = "com.analytics-studio.project"
 FORMAT_VERSION = 95  # the version new and unformatted projects are written at
-MAX_FORMAT_VERSION = 97  # the newest version this build reads (COLFMT1: a column number format)
+MAX_FORMAT_VERSION = 98  # the newest version this build reads (REF1a: a script query reads a parameter)
 MAX_M_SCRIPT_LENGTH = 32_000
 # Large-data store settings on a csv/parquet source (format v85). Local copies:
 # importing analytics_studio.store here would create an import cycle.
@@ -856,6 +856,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v95_to_v96(value)
         elif version == 96:
             value = _migrate_v96_to_v97(value)
+        elif version == 97:
+            value = _migrate_v97_to_v98(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -1771,6 +1773,16 @@ def validate_project(value: Any) -> dict[str, Any]:
         isinstance(item, dict) and "format_string" in item for item in value["model"]["measures"]
     )
     value["format_version"] = 97 if has_column_format else (96 if has_format else FORMAT_VERSION)
+    # REF1a: a script query that reads a parameter is written at 98; a project without one keeps the version above.
+    from analytics_studio.m_query_source import script_reads_parameter  # lazy: m_query_source imports this module
+
+    parameter_names = {str(item["name"]) for item in value.get("query_parameters", [])}
+    if parameter_names and any(
+        isinstance(source, dict) and source.get("kind") == "m_query"
+        and script_reads_parameter(str(source.get("m_script", "")), parameter_names)
+        for source in value.get("data_sources", [])
+    ):
+        value["format_version"] = 98
     return deepcopy(value)
 
 
@@ -2787,6 +2799,15 @@ def _check_query_files(source: dict[str, Any]) -> None:
         if entry["script_path"] in seen:
             raise ProjectFileError(f"The query {source['id']!r} lists the script path {entry['script_path']!r} twice.")
         seen.add(entry["script_path"])
+
+
+def _migrate_v97_to_v98(value: dict[str, Any]) -> dict[str, Any]:
+    """Version 98 lets a query written as a script read a project parameter (REF1a). Nothing existing changes: a v97
+    script reads no parameter (it was refused as an unbound name), so only the version moves. The bump makes an
+    older build refuse a newer file with UnsupportedProjectVersion."""
+    migrated = deepcopy(value)
+    migrated["format_version"] = 98
+    return migrated
 
 
 def _migrate_v96_to_v97(value: dict[str, Any]) -> dict[str, Any]:

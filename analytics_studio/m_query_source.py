@@ -1,6 +1,6 @@
 """A query whose whole table comes from its own M script (S1): Enter Data and ``#table`` heads, no file and no stored rows.
 
-The script is a whole ``let ... in`` expression. It runs on the M engine with the root environment only: no folder,
+The script is a whole ``let ... in`` expression. It runs on the M engine with the root environment and the project parameters it reads (REF1a): no folder,
 web or database function is provided, and a name the script reads that nothing binds is refused before the run. The one
 file function is ``File.Contents`` in the exact shape ``Csv.Document(File.Contents("path"), [Delimiter=",", ...])``: the
 app reads the file the user chose (``read_query_file``), the engine only receives those bytes (CSV1).
@@ -14,8 +14,11 @@ nothing is stored. Engine gaps are counted before the run and after every cell i
 from __future__ import annotations
 
 import dataclasses
+import math
 import stat
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 from analytics_studio.file_import import MAX_CELLS, MAX_DATA_ROWS, MAX_SOURCE_BYTES, ImportCandidate
@@ -155,8 +158,19 @@ def scan_file_reads(node: A.Node) -> list[FileRead]:
 
 
 def script_file_paths(script: str) -> tuple[str, ...]:
-    """The script paths a query script reads, in order and each once (empty for a script that reads no file)."""
-    return tuple(dict.fromkeys(read.script_path for read in scan_file_reads(_checked_let(script))))
+    """The script paths a query script reads, in order and each once (empty for a script that reads no file).
+    It parses only: which names the script reads is decided by ``evaluate_m_query``, which binds the parameters."""
+    try:
+        node = _parse_let(script)
+    except TransformationError:
+        raise
+    except RecursionError as exc:
+        raise _refuse(READ_TOO_DEEP) from exc
+    except ValueError as exc:  # Python's limit on the digits of an integer
+        raise _refuse(READ_NUMBER_TOO_LONG) from exc
+    except Exception as exc:  # noqa: BLE001 - a reader failure is a refusal, never an escape
+        raise _refuse(READ_FAILED) from exc
+    return tuple(dict.fromkeys(read.script_path for read in scan_file_reads(node)))
 
 
 def _check_file_bytes(read: FileRead, data: bytes) -> None:
@@ -243,11 +257,18 @@ def _parse_let(script: str) -> A.LetExpr:
     return node
 
 
-def _evaluate_table(node: A.LetExpr, script: str, files: dict[str, bytes] | None = None) -> V.Table:
+def _evaluate_table(
+    node: A.LetExpr, script: str, files: dict[str, bytes] | None = None, parameters: dict[str, V.MValue] | None = None,
+) -> V.Table:
     """The engine's table for the script. Any engine gap, error or non-table result refuses the query. ``files``
-    (script path to bytes) binds File.Contents; without it the script runs with the root environment only."""
+    (script path to bytes) binds File.Contents; without it the script runs with the root environment only.
+    ``parameters`` (name to engine value) sit between the root environment and the script's own let bindings."""
     gaps_before = V.engine_gap_count()
-    scope = root_env() if files is None else Env({"File.Contents": _file_function(files)}, root_env())
+    scope = root_env()
+    if parameters:
+        scope = Env(dict(parameters), scope)
+    if files is not None:
+        scope = Env({"File.Contents": _file_function(files)}, scope)
     try:
         value = evaluate(node, scope)
     except V.MError as err:
@@ -265,15 +286,16 @@ def _evaluate_table(node: A.LetExpr, script: str, files: dict[str, bytes] | None
     return value
 
 
-def _checked_let(script: str) -> A.LetExpr:
-    """The parsed let expression, with every name bound. Any failure of the reader is a refusal, never an escape."""
+def _checked_let(script: str, parameter_names: tuple[str, ...] = ()) -> A.LetExpr:
+    """The parsed let expression, with every name bound by the script or by a parameter. Any failure of the reader is a
+    refusal, never an escape."""
     try:
         node = _parse_let(script)
-        unbound = unbound_names(node, ())
+        unbound = unbound_names(node, parameter_names)
         if unbound:
             # the offset is that of the first unbound occurrence, so the editor can show where the name is read
             offsets = [
-                identifier.at for identifier in unbound_identifiers(node, ())
+                identifier.at for identifier in unbound_identifiers(node, parameter_names)
                 if identifier.name == unbound[0] and identifier.at >= 0
             ]
             error = _refuse(
@@ -292,17 +314,96 @@ def _checked_let(script: str) -> A.LetExpr:
     return node
 
 
-def evaluate_m_query(script: str, source_id: str, name: str, files: dict[str, bytes] | None = None) -> ImportCandidate:
+PARAMETER_EXACT_LIMIT = 2 ** 53  # the largest whole number a double holds exactly
+
+
+def parameter_engine_value(record: dict) -> V.MValue:
+    """The engine value of one validated parameter record (REF1a). A number is the value the same literal gives in a
+    script; a value that would differ (not finite, not exact in a double, or a whole number beyond 2**53) is refused.
+    A DateTime with a time zone is refused: the engine's zoned value is not bound yet."""
+    name, kind, text = record["name"], record["type"], record["current_value"]
+    if kind == "text":
+        if not text:
+            raise _refuse(f"The parameter {name} is empty text. A query cannot read it yet.")
+        return V.Text(text)
+    if kind == "boolean":
+        return V.Logical(text == "true")
+    if kind == "date":
+        return V.Date(date.fromisoformat(text))
+    if kind == "datetime":
+        value = datetime.fromisoformat(text)
+        if value.tzinfo is not None:
+            raise _refuse(f"The parameter {name} is a DateTime with a time zone. A query cannot read it yet.")
+        ticks = (value - datetime(1, 1, 1)) // timedelta(microseconds=1) * 10
+        return V.make_datetime(ticks)
+    number = Decimal(text)  # normalized by normalize_query_parameter: finite text in the form str(Decimal)
+    if not number.is_finite():
+        raise _refuse(f"The parameter {name} is not a finite number. A query cannot read it.")
+    if kind == "whole_number" and abs(number) > PARAMETER_EXACT_LIMIT:
+        raise _refuse(f"The parameter {name} is a whole number beyond 9,007,199,254,740,992. A query cannot read it.")
+    as_float = float(number)
+    if not math.isfinite(as_float) or Decimal(repr(as_float)) != number:
+        raise _refuse(f"The parameter {name} is not an exact number that a query can read.")
+    return V.number_from_literal(text)
+
+
+def _parameter_reads(node: A.LetExpr, parameter_names: set[str]) -> tuple[str, ...]:
+    """The parameter names the script reads (an identifier with that name), in source order, each once. A script that
+    reads a parameter may not use #shared, and may not call Value.Metadata on one (both unmeasured)."""
+    try:
+        items = list(_walk(node))
+    except RecursionError as exc:
+        raise _refuse(READ_TOO_DEEP) from exc
+    found: list[str] = []
+    for item in items:
+        if isinstance(item, A.Identifier) and item.name in parameter_names and item.name not in found:
+            found.append(item.name)
+    if not found:
+        return ()
+    if any(isinstance(item, A.Identifier) and item.name == "#shared" for item in items):
+        raise _refuse("A query that reads a parameter cannot use #shared yet.")
+    for item in items:
+        if isinstance(item, A.Invocation) and _is_name(item.target, "Value.Metadata") and item.args \
+                and isinstance(item.args[0], A.Identifier) and item.args[0].name in found:
+            raise _refuse(f"A query cannot use Value.Metadata on the parameter {item.args[0].name} yet.")
+    return tuple(found)
+
+
+def script_reads_parameter(script: str, parameter_names: set[str]) -> bool:
+    """True when the script reads one of the named parameters (used to decide the project format version)."""
+    if not parameter_names or not isinstance(script, str):
+        return False
+    try:
+        return bool(_parameter_reads(_parse_let(script), parameter_names))
+    except Exception:  # noqa: BLE001 - a script that does not read is not a parameter reader; its own refusal stands
+        return False
+
+
+def evaluate_m_query(
+    script: str, source_id: str, name: str, files: dict[str, bytes] | None = None,
+    parameters: list[dict] | None = None, query_names: tuple[str, ...] = (),
+) -> ImportCandidate:
     """The table a query script returns, as a candidate of kind ``m_query``. Raises TransformationError when refused.
     ``files`` maps each script path the script reads to the bytes the user chose; an unmapped path raises FileChoiceNeeded
-    before anything is evaluated."""
+    before anything is evaluated. ``parameters`` are the validated project parameter records; a parameter the script
+    reads is bound, converted and checked before the run. ``query_names`` are the other queries' names (a parameter
+    may not share a name with a query, nor with this query's own ``name``)."""
     from analytics_studio.transformations import _check_candidate_limits
 
     if not isinstance(script, str) or len(script) > MAX_M_SCRIPT_LENGTH or "\0" in script:
         raise _refuse(
             f"A query script must be text of at most {MAX_M_SCRIPT_LENGTH:,} characters with no null characters."
         )
-    node = _checked_let(script)
+    records = list(parameters or [])
+    parameter_names = {record["name"] for record in records}
+    for query_name in (name, *query_names):
+        if query_name in parameter_names:
+            raise _refuse(
+                f"The parameter {query_name} has the same name as a query. Rename the parameter or the query."
+            )
+    node = _checked_let(script, tuple(sorted(parameter_names)))
+    read_names = set(_parameter_reads(node, parameter_names))
+    bound = {record["name"]: parameter_engine_value(record) for record in records if record["name"] in read_names}
     reads = scan_file_reads(node)  # every path is checked before evaluation, so try ... otherwise cannot hide it
     mapping = {} if files is None else files
     unmapped: list[str] = []
@@ -315,7 +416,7 @@ def evaluate_m_query(script: str, source_id: str, name: str, files: dict[str, by
         _check_file_bytes(read, mapping[read.script_path])
     try:
         with B.limit():  # LIM1: a query has no input rows; its evaluation and its stored rows share one budget
-            table = _evaluate_table(node, script, mapping if reads else None)
+            table = _evaluate_table(node, script, mapping if reads else None, bound)
             # Rows are read only up to the limit: one row past the row or cell limit is enough for _check_candidate_limits
             # to refuse the table, so a huge table is never read to the end.
             column_count = max(1, len(table.columns))

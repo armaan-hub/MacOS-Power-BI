@@ -88,6 +88,10 @@ def normalize_query_parameter(value: Any) -> dict[str, str]:
             parsed = datetime.fromisoformat(normalized_value.replace("Z", "+00:00"))
         except ValueError as exc:
             raise QueryParameterError("A DateTime parameter must use an ISO date and time.") from exc
+        # Python drops fraction digits after the sixth without a word; a nonzero digit there is refused instead.
+        fraction = re.search(r"\.(\d+)", normalized_value)
+        if fraction and len(fraction.group(1)) > 6 and fraction.group(1)[6:].strip("0"):
+            raise QueryParameterError("A DateTime parameter can have at most six fraction digits.")
         normalized_value = parsed.isoformat(timespec="auto")
     result = {"name": name, "type": type_name, "current_value": normalized_value}
     if description.strip():
@@ -134,7 +138,10 @@ def parameter_values(
             result[item["name"]] = value
     from analytics_studio.query_functions import QueryEvaluationContext
 
-    return QueryEvaluationContext(result, query_functions)
+    context = QueryEvaluationContext(result, query_functions)
+    # The validated records travel with the values, so a script query binds the same typed values (REF1a).
+    context.query_parameter_records = parameters
+    return context
 
 
 def parameter_references(

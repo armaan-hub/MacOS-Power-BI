@@ -9062,7 +9062,7 @@ class StudioController(QObject):
                 elif kind == "web":
                     raw = self._web_candidate_for_source(source)
                 elif kind == "m_query":
-                    raw = self._raw_candidate_for_source(source)
+                    raw = self._raw_candidate_for_source(source, project=candidate)
                 elif kind == "folder" and source_path is not None:
                     raw = parse_folder(
                         source_path,
@@ -12986,7 +12986,11 @@ class StudioController(QObject):
                     script_path: read_query_file(str(Path(mac_path).expanduser().resolve()))
                     for script_path, mac_path in chosen.items()
                 }
-                parsed = evaluate_m_query(script, source_id, source_name, files=bytes_by_path)
+                parsed = evaluate_m_query(
+                    script, source_id, source_name, files=bytes_by_path,
+                    parameters=self._project.get("query_parameters", []),
+                    query_names=self._other_query_names({"id": source_id}, self._project),
+                )
             else:
                 parsed = candidate
                 parsed.source_id = source_id
@@ -16453,7 +16457,20 @@ class StudioController(QObject):
             return str(exc)
         return None
 
-    def _raw_candidate_for_source(self, source: dict[str, Any]) -> ImportCandidate:
+    @staticmethod
+    def _other_query_names(source: dict[str, Any], scope: dict[str, Any]) -> tuple[str, ...]:
+        """The names of the other sources of ``scope`` (a parameter may not share a query's name, REF1a)."""
+        return tuple(
+            str(item.get("query_name", item.get("name", "")))
+            for item in scope.get("data_sources", [])
+            if isinstance(item, dict) and str(item.get("id", "")) != str(source.get("id", ""))
+        )
+
+    def _raw_candidate_for_source(
+        self, source: dict[str, Any], project: dict[str, Any] | None = None,
+    ) -> ImportCandidate:
+        """The rows of one source. A script query binds the parameters of ``project`` (the project being opened or
+        refreshed, which is not yet self._project); by default that is the current project (REF1a)."""
         source_id = str(source.get("id", ""))
         if source.get("store"):
             source_name = source.get("name", source_id)
@@ -16479,9 +16496,12 @@ class StudioController(QObject):
         elif source.get("kind") == "web":
             candidate = self._web_candidate_for_source(source)
         elif source.get("kind") == "m_query":
+            scope = self._project if project is None else project
             candidate = evaluate_m_query(
                 str(source.get("m_script", "")), source_id, str(source.get("name", source_id)),
                 files=self._m_query_file_bytes(source),
+                parameters=scope.get("query_parameters", []),
+                query_names=self._other_query_names(source, scope),
             )
         else:
             path = self._resolved_source_path(source)
@@ -16532,6 +16552,12 @@ class StudioController(QObject):
         # Local paths are inexpensive and side-effect free to read. Refresh their
         # previews when navigating so edits never apply to an obsolete file snapshot.
         return self._raw_candidate_for_source(source)
+
+    def _session_parameter_records(self, session_parameter_values: Any) -> list[dict[str, Any]]:
+        """The parameter records a session refresh binds: the staged ones when the values carry them, else the saved ones
+        (REF1a)."""
+        records = getattr(session_parameter_values, "query_parameter_records", None)
+        return self._project.get("query_parameters", []) if records is None else records
 
     def _refresh_transform_query_preview(
         self,
@@ -16649,7 +16675,7 @@ class StudioController(QObject):
             self._project.get("query_functions", []),
         )
         parameters = parameter_values(
-            self._project.get("query_parameters", []), session_functions
+            self._session_parameter_records(session_parameter_values), session_functions
         )
         if session_parameter_values is not None:
             # Keep unsaved typed parameter values while retaining the staged
@@ -16834,7 +16860,12 @@ class StudioController(QObject):
                     model_inputs=refreshed_models,
                 )
             else:
-                raw = self._raw_candidate_for_source(source)
+                raw = self._raw_candidate_for_source(
+                    source, project={
+                        "query_parameters": self._session_parameter_records(session_parameter_values),
+                        "data_sources": sources,
+                    },
+                )
             source_state = session_queries.get(source_id, {})
             steps = validate_steps(
                 source_state.get("steps", source.get("transform_steps", []))
