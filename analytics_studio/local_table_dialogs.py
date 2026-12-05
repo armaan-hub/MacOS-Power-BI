@@ -107,6 +107,7 @@ from analytics_studio.query_parameters import (
     QUERY_PARAMETER_TYPES,
     QueryParameterError,
     normalize_query_parameter,
+    parameter_references,
     parameter_values,
     validate_query_parameters,
 )
@@ -4537,6 +4538,19 @@ def _preview_differs(state: dict[str, Any], snapshot: tuple[Any, ...]) -> bool:
         return True
     current_types = dict(candidate.column_types) if candidate.column_types is not None else None
     return current_types != snapshot[4]
+
+
+def _changed_parameter_value_names(old: list[dict[str, Any]], new: list[dict[str, Any]]) -> set[str]:
+    """PARAM3: names of parameters whose value, type or name changed (a description-only edit is not a change)."""
+    def value_of(item: dict[str, Any] | None) -> dict[str, Any] | None:
+        return None if item is None else {key: val for key, val in item.items() if key != "description"}
+
+    old_by_name = {str(item.get("name")): item for item in old if isinstance(item, dict)}
+    new_by_name = {str(item.get("name")): item for item in new if isinstance(item, dict)}
+    return {
+        name for name in old_by_name.keys() | new_by_name.keys()
+        if value_of(old_by_name.get(name)) != value_of(new_by_name.get(name))
+    }
 
 
 class TransformDataDialog(QDialog):
@@ -9571,6 +9585,35 @@ class TransformDataDialog(QDialog):
         if refusal:
             self._show_error(refusal)
             return
+        # PARAM3: an unavailable query (or one downstream of a changed parameter reader) cannot be recomputed, so a
+        # change to a parameter it reads is refused here and nothing changes. A description-only edit is allowed.
+        changed_names = _changed_parameter_value_names(self._query_parameters, dialog.parameters)
+        if changed_names:
+            function_names = {item["name"] for item in getattr(self, "_query_functions", [])}
+            affected = {
+                query_id for query_id, query in self._query_states.items()
+                if parameter_references(query.get("steps", []), function_names=function_names) & changed_names
+            }
+            while True:
+                downstream = {
+                    query_id for query_id, query in self._query_states.items()
+                    if any(str(item) in affected for item in query.get("query_definition", {}).get("source_ids", []))
+                } - affected
+                if not downstream:
+                    break
+                affected.update(downstream)
+            unavailable_readers = [
+                str(self._query_states[query_id].get("name", query_id))
+                for query_id in self._query_order
+                if query_id in affected and self._query_states.get(query_id, {}).get("is_unavailable")
+            ]
+            if unavailable_readers:
+                self._show_error(
+                    "Cannot change parameter " + ", ".join(sorted(changed_names))
+                    + " because an unavailable query uses it: " + ", ".join(unavailable_readers)
+                    + ". Reconnect or refresh that query, then retry the parameter change."
+                )
+                return
         self._query_parameters = dialog.parameters
         values = self._parameter_values()
         for query_id in self._query_order:

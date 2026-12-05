@@ -17447,6 +17447,7 @@ class StudioController(QObject):
         tolerated_ids: set[str] | None = None,
         raw_out: dict[str, ImportCandidate] | None = None,
         label_errors: bool = False,
+        recompute_excluded: frozenset[str] = frozenset(),
     ) -> tuple[
         dict[str, ImportCandidate],
         dict[str, dict[str, str]],
@@ -17473,7 +17474,9 @@ class StudioController(QObject):
             if source_id in skipped or any(item in skipped for item in dependencies):
                 skipped.add(source_id)
                 continue
-            if not self._source_refresh_included(source):
+            # PARAM3: a Transform Data commit recomputes an excluded dependent of a changed input from its parents;
+            # file Refresh keeps its cached rows (recompute_excluded stays False there).
+            if not self._source_refresh_included(source) and source_id not in recompute_excluded:
                 previous_query = candidates.get(source_id)
                 previous_model = self._loaded_candidates.get(source_id)
                 if previous_query is None or previous_model is None:
@@ -18236,6 +18239,8 @@ class StudioController(QObject):
             self._set_status(f"Could not validate the Power Query session: {exc}")
             return False
         validated_results: dict[str, tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]], ImportCandidate, ImportCandidate]] = {}
+        # PARAM3: excluded dependents whose definition an edit in this session reached; they are recomputed on Apply.
+        excluded_recompute_ids: set[str] = set()
         baseline_outputs = dict(self._loaded_candidates)
         # CALC2: the model version of each baseline output (what a calculated table reads at commit).
         baseline_models = dict(self._loaded_candidates)
@@ -18337,10 +18342,58 @@ class StudioController(QObject):
                 return False
             try:
                 baseline_outputs.pop(source_id, None)
+                # PARAM3: an excluded dependent whose parent changed in this session is recomputed from the committed
+                # parents, as an included one is. Its cached rows stay only when no input changed.
+                def parent_changed_in_session(parent_id: str) -> bool:
+                    """PARAM3: a definition edit reached this parent: a parameter or function it reads, or its own or an
+                    ancestor's steps or query definition changed in the session. Data changes (file on disk, source
+                    settings, refresh) do not count: an excluded query keeps its cache for them."""
+                    if parent_id in parameter_affected_query_ids or parent_id in function_affected_query_ids:
+                        return True
+                    return definition_changed(parent_id, set())
+
+                def definition_changed(query_id: str, visiting: set[str]) -> bool:
+                    if query_id in visiting:
+                        return False
+                    visiting = visiting | {query_id}
+                    result = query_results.get(query_id)
+                    saved = next(
+                        (item for item in self._project.get("data_sources", [])
+                         if str(item.get("id", "")) == query_id),
+                        None,
+                    )
+                    if result is None or saved is None:
+                        return False
+                    if (result.get("query_definition") or {}) != (saved.get("query_definition") or {}):
+                        return True
+                    try:
+                        if validate_steps(result.get("steps", [])) != validate_steps(
+                            saved.get("transform_steps", [])
+                        ):
+                            return True
+                    except (TransformationError, TypeError, ValueError):
+                        return True
+                    return any(
+                        definition_changed(str(parent), visiting)
+                        for parent in (saved.get("query_definition") or {}).get("source_ids", [])
+                    )
+
+                excluded_recomputed = (
+                    source_id not in new_source_ids
+                    and source.get("kind") == "query"
+                    and not self._source_refresh_included(source)
+                    and source.get("query_definition", {}).get("operation")
+                    in {"reference", "append", "merge", "calculated_table"}
+                    and any(
+                        parent_changed_in_session(str(parent_id))
+                        for parent_id in source.get("query_definition", {}).get("source_ids", [])
+                    )
+                )
                 frozen_query = (
                     source_id not in new_source_ids
                     and source.get("kind") == "query"
                     and not self._source_refresh_included(source)
+                    and not excluded_recomputed
                 )
                 if frozen_query:
                     raw_candidate = self._raw_candidates.get(source_id)
@@ -18474,7 +18527,7 @@ class StudioController(QObject):
                 # An append or merge over a parameter-affected parent is rebuilt
                 # from the committed parents below, as a reference is.
                 is_parameter_dependent_combine = (
-                    source.get("query_definition", {}).get("operation") in {"append", "merge"}
+                    source.get("query_definition", {}).get("operation") in {"append", "merge", "calculated_table"}
                     and any(
                         str(parent_id) in parameter_affected_query_ids
                         for parent_id in source.get("query_definition", {}).get(
@@ -18486,6 +18539,7 @@ class StudioController(QObject):
                     is_staged_reference_or_duplicate
                     or is_function_dependent_reference
                     or is_parameter_dependent_combine
+                    or excluded_recomputed
                 )
                 if (
                     source.get("kind") == "query"
@@ -18626,6 +18680,8 @@ class StudioController(QObject):
                         validated, session_project.get("query_functions", [])
                     ) & changed_function_names
                 )
+                if excluded_recomputed:
+                    excluded_recompute_ids.add(source_id)
                 if (
                     frozen_query
                     and validated == existing_steps
@@ -19068,6 +19124,7 @@ class StudioController(QObject):
                 next_project,
                 base_candidates,
                 base_query_candidates=base_query_candidates,
+                recompute_excluded=frozenset(excluded_recompute_ids),
             )
             for dependent_id, type_map in dependent_types.items():
                 table = self._model_table_for_source(next_project, dependent_id)
