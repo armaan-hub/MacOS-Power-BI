@@ -586,16 +586,31 @@ _ROW_ONLY_STEP_OPS = frozenset({
     "remove_top_rows", "remove_bottom_rows", "remove_sparse_top_rows", "remove_sparse_bottom_rows",
     "keep_top_rows", "keep_bottom_rows", "keep_range_rows", "remove_alternate_rows",
 })
+# COLFMT1: steps that leave every column they keep with its own data (a column they take away fails the header check).
+_SAME_DATA_STEP_OPS = _ROW_ONLY_STEP_OPS | {"reorder_columns", "keep_columns"}
+# COLFMT1: steps that a query reading this table does not notice in its columns (keep_columns takes columns away).
+_DEPENDENT_SAFE_STEP_OPS = _ROW_ONLY_STEP_OPS | {"reorder_columns"}
+# COLFMT1: steps that name columns by their position or by row values, so any input change can move data.
+_POSITION_NAMED_STEP_OPS = frozenset({"promote_headers", "demote_headers", "transpose_table", "m_script"})
 # COLFMT1: steps whose new column names come from the data, so the step text does not name them all.
 _DATA_NAMED_STEP_OPS = frozenset({
     "pivot_column", "unpivot_columns", "unpivot_other_columns", "split_column", "split_column_by_each_delimiter",
     "split_column_by_positions", "split_column_to_rows", "group_by", "transpose_table", "promote_headers",
     "demote_headers", "m_script", "m_sparse_boundary_helper", "table_pass_through",
+    "count_rows",  # creates "Count", which its step does not name
 })
 
 
-def _is_row_only_step(step: Any) -> bool:
-    return isinstance(step, dict) and step.get("op") in _ROW_ONLY_STEP_OPS
+def _step_in(step: Any, ops: frozenset[str]) -> bool:
+    return isinstance(step, dict) and step.get("op") in ops
+
+
+def _step_list_rests(old_steps: list[Any], new_steps: list[Any]) -> tuple[list[Any], list[Any]]:
+    """COLFMT1: the old and new step lists after their common prefix (removed, added)."""
+    common = 0
+    while common < min(len(old_steps), len(new_steps)) and old_steps[common] == new_steps[common]:
+        common += 1
+    return old_steps[common:], new_steps[common:]
 
 
 def _step_column_names(step: dict[str, Any]) -> set[str]:
@@ -606,7 +621,7 @@ def _step_column_names(step: dict[str, Any]) -> set[str]:
             continue
         for item in (value if isinstance(value, list) else [value]):
             if isinstance(item, str):
-                names.add(item)
+                names.update((item, item.strip()))  # a rename strips its new name when it runs
     return names
 
 
@@ -615,25 +630,69 @@ def _column_format_drops(old_steps: list[Any], new_steps: list[Any]) -> tuple[bo
 
     Compares the common prefix; ``removed`` is the old rest and ``added`` the new rest. Returns (drop_all, names).
     """
-    common = 0
-    while common < min(len(old_steps), len(new_steps)) and old_steps[common] == new_steps[common]:
-        common += 1
-    removed, added = old_steps[common:], new_steps[common:]
+    removed, added = _step_list_rests(old_steps, new_steps)
     if not removed and not added:
         return False, frozenset()
     if removed:
-        if all(_is_row_only_step(step) for step in [*removed, *added]):
+        if all(_step_in(step, _SAME_DATA_STEP_OPS) for step in [*removed, *added]):
             return False, frozenset()
         return True, frozenset()
     names: set[str] = set()
     for step in added:
-        if _is_row_only_step(step):
+        if _step_in(step, _SAME_DATA_STEP_OPS):
             continue
         op = step.get("op") if isinstance(step, dict) else None
         if op not in _KNOWN_STEP_FIELDS or op in _DATA_NAMED_STEP_OPS:
             return True, frozenset()
         names |= _step_column_names(step)
     return False, frozenset(names)
+
+
+def _column_format_drops_of_commit(
+    sources: list[dict[str, Any]],
+    step_changes: dict[str, tuple[list[Any], list[Any]]],
+    replaced: frozenset[str] | set[str] = frozenset(),
+) -> dict[str, tuple[bool, frozenset[str]]]:
+    """COLFMT1: the column format drops of one commit, by source id.
+
+    ``step_changes`` holds (old steps, new steps) of each committed table. A table in ``replaced`` (its script
+    changed, or it became a large table) loses all formats. Every query that reads a table, directly or through other queries, loses all formats when that table's
+    columns may have changed, and a query that names columns by position when anything upstream of it changed.
+    """
+    readers: dict[str, list[dict[str, Any]]] = {}
+    for source in sources:
+        if source.get("kind") == "query":
+            for parent_id in source.get("query_definition", {}).get("source_ids", []):
+                readers.setdefault(str(parent_id), []).append(source)
+    drops: dict[str, tuple[bool, frozenset[str]]] = {}
+    columns_changed = set(replaced)
+    changed = set(replaced)
+    for source_id, (old_steps, new_steps) in step_changes.items():
+        drops[source_id] = _column_format_drops(old_steps, new_steps)
+        removed, added = _step_list_rests(old_steps, new_steps)
+        if removed or added:
+            changed.add(source_id)
+        if not all(_step_in(step, _DEPENDENT_SAFE_STEP_OPS) for step in [*removed, *added]):
+            columns_changed.add(source_id)
+    for source_id in replaced:
+        drops[source_id] = (True, frozenset())
+    pending = list(changed)
+    visited: set[str] = set()
+    while pending:
+        parent_id = pending.pop()
+        for reader in readers.get(parent_id, []):
+            reader_id = str(reader.get("id", ""))
+            if parent_id in columns_changed or any(
+                _step_in(step, _POSITION_NAMED_STEP_OPS) for step in reader.get("transform_steps", [])
+            ):
+                drops[reader_id] = (True, frozenset())
+                if reader_id not in columns_changed:
+                    columns_changed.add(reader_id)
+                    pending.append(reader_id)
+            elif reader_id not in visited:
+                visited.add(reader_id)
+                pending.append(reader_id)
+    return drops
 
 
 def _numeric_column_formats(table: dict[str, Any] | None) -> dict[str, str]:
@@ -7500,6 +7559,10 @@ class StudioController(QObject):
                 )
                 if table is not None:
                     table["column_types"] = type_map
+            self._prune_column_formats(  # COLFMT1: replaced columns are pruned as Refresh prunes them
+                next_project,
+                {sid: list(item.headers) for sid, item in {source_id: source_candidate, **dependent_candidates}.items()},
+            )
             next_project = validate_project(next_project)
         except (ProjectFileError, QueryError, OSError, TypeError, ValueError) as exc:
             QMessageBox.critical(None, "Could not import Web data", str(exc))
@@ -7642,6 +7705,10 @@ class StudioController(QObject):
                 )
                 if table is not None:
                     table["column_types"] = type_map
+            self._prune_column_formats(  # COLFMT1: replaced columns are pruned as Refresh prunes them
+                next_project,
+                {sid: list(item.headers) for sid, item in {source_id: source_candidate, **dependent_candidates}.items()},
+            )
             next_project = validate_project(next_project)
         except (ProjectFileError, QueryError, OSError, TypeError, ValueError) as exc:
             QMessageBox.critical(None, "Could not import OData Feed data", str(exc))
@@ -7827,6 +7894,10 @@ class StudioController(QObject):
                 )
                 if table is not None:
                     table["column_types"] = type_map
+            self._prune_column_formats(  # COLFMT1: replaced columns are pruned as Refresh prunes them
+                next_project,
+                {sid: list(item.headers) for sid, item in {source_id: source_candidate, **dependent_candidates}.items()},
+            )
             next_project = validate_project(next_project)
         except (ProjectFileError, QueryError, OSError, TypeError, ValueError) as exc:
             QMessageBox.critical(None, "Could not import SQL Server data", str(exc))
@@ -9825,6 +9896,10 @@ class StudioController(QObject):
                 )
                 if dependent_table is not None:
                     dependent_table["column_types"] = type_map
+            self._prune_column_formats(  # COLFMT1: replaced columns are pruned as Refresh prunes them
+                next_project,
+                {sid: list(item.headers) for sid, item in {source_id: source_candidate, **dependent_candidates}.items()},
+            )
             next_project = validate_project(next_project)
             relationship_candidates = {source_id: source_candidate}
             relationship_candidates.update(dependent_candidates)
@@ -10189,6 +10264,10 @@ class StudioController(QObject):
         if not table_replaced:
             tables.append(table_record)
         model["tables"] = tables
+        # COLFMT1: a large table carries no column format, and neither does a query that read this source before.
+        self._prune_column_formats(
+            next_project, {}, _column_format_drops_of_commit(next_project["data_sources"], {}, {source_id}),
+        )
 
         try:
             next_project = validate_project(next_project)
@@ -15746,7 +15825,8 @@ class StudioController(QObject):
         drops: dict[str, tuple[bool, frozenset[str]]] | None = None,
     ) -> None:
         """COLFMT1: drop a column format whose column is gone, no longer numeric, calculated, or dropped by the
-        step change of its table (``_column_format_drops``; one table at a time, never shared between tables).
+        commit (``_column_format_drops_of_commit``). A drop of all formats applies even to a table that was not
+        evaluated now (its later rows can differ).
 
         A format is never moved to another column that later takes the same name. Mutates ``project`` in place.
         """
@@ -15754,11 +15834,13 @@ class StudioController(QObject):
         for table in project.get("model", {}).get("tables", []):
             source_id = str(table.get("source_id") or table.get("id") or "")
             formats = table.get("column_formats")
-            if source_id not in headers_by_source or not isinstance(formats, dict) or not formats:
+            if not isinstance(formats, dict) or not formats:
                 continue
             drop_all, dropped = drops.get(source_id, (False, frozenset()))
             if drop_all:
                 table.pop("column_formats", None)
+                continue
+            if source_id not in headers_by_source:
                 continue
             _keep_numeric_column_formats(table, set(headers_by_source[source_id]), dropped)
 
@@ -17497,7 +17579,9 @@ class StudioController(QObject):
             self._prune_column_formats(
                 next_project,
                 {sid: list(candidate.headers) for sid, candidate in {source_id: calculated_candidate, **dependent_candidates}.items()},
-                {source_id: _column_format_drops(previous_steps, validated_steps)},
+                _column_format_drops_of_commit(
+                    next_project["data_sources"], {source_id: (previous_steps, validated_steps)}
+                ),
             )
             next_project = validate_project(next_project)
             relationship_candidates = {source_id: calculated_candidate}
@@ -18814,12 +18898,14 @@ class StudioController(QObject):
             self._prune_column_formats(
                 next_project,
                 {sid: list(candidate.headers) for sid, candidate in {**base_candidates, **dependent_candidates}.items()},
-                {
-                    source_id: _column_format_drops(
-                        validate_steps(current_source.get("transform_steps", [])), changed_steps
-                    )
-                    for source_id, (current_source, _result, changed_steps) in changes.items()
-                },
+                _column_format_drops_of_commit(
+                    next_project["data_sources"],
+                    {
+                        source_id: (validate_steps(current_source.get("transform_steps", [])), changed_steps)
+                        for source_id, (current_source, _result, changed_steps) in changes.items()
+                    },
+                    script_change_ids,
+                ),
             )
             next_project = validate_project(next_project)
             relationship_candidates = dict(base_candidates)
