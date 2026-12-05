@@ -789,3 +789,7 @@ Column number formats (display only): Data view, table visuals, ribbon column to
 ## 13.75 CLASH1 shipped (2026-12-05)
 
 Measure names equal to a column name are refused (measures and calculated columns; four controller paths; default names skip them). Rule from SQLBI's article, not checked in Power BI. Commits 1346fef, 0bff6b0, 475ab81. Gate: 67,148 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.76 ALLSEL1 shipped (2026-12-05)
+
+Visual grouping is now applied to the engine as a context transition (evaluate_measures visual_group), the same way SUMMARIZECOLUMNS does it; the separate chart-axis mechanism is removed. ALLSELECTED returns the visual total in tables, charts, matrix and KPI trend. Not compared with Power BI visuals. Commits e692e8d, 152cd80. Review: FAIL, PASS. Gate: 67,166 passed, 575 measures equal, 831,798 saved answers DIFF 0.

@@ -3374,3 +3374,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-05 COLFMT1: number format settings for number columns (Data view and table visuals). Gate PASS (67,135 tests).
 
 - 2026-12-05 CLASH1: a measure can no longer be given the name of a column. Gate PASS (67,148 tests).
+
+- 2026-12-05 ALLSEL1: percent-of-total measures using ALLSELECTED now give the visual total in tables and charts. Not compared with Power BI. Gate PASS (67,166 tests).
