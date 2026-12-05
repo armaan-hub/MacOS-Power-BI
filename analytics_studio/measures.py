@@ -571,17 +571,6 @@ def _isblank_consume(thunk: Any, argument: Any) -> bool:
     return _consume_infinity(guarded) is None
 
 
-@dataclass(frozen=True)
-class VisualAxisContext:
-    """The report selection behind one chart category filter."""
-
-    table_id: str
-    column: str
-    selected_rows: frozenset[int] | None
-    blank_allowed: bool | None
-    filter_table_ids: frozenset[str]
-
-
 def _reject_power_query_error(value: Any, column: str, row: int | None) -> None:
     if not is_cell_error(value):
         return
@@ -10660,7 +10649,7 @@ def evaluate_measures(
     relationships: Iterable[dict[str, Any]] = (),
     filter_table_ids: Iterable[str] = (),
     active_table_id: str | None = None,
-    visual_axis_context: VisualAxisContext | None = None,
+    visual_group: dict[str, dict[str, tuple[Iterable[Any], bool]]] | None = None,
     cancel_check: Callable[[], bool] | None = None,
 ) -> dict[str, Decimal | None]:
     """Evaluate measures over local tables and their active relationship paths.
@@ -10684,7 +10673,7 @@ def evaluate_measures(
             return _evaluate_measures_once(
                 measures, rows, headers, table_name, measure_names=measure_names, table_context=table_context,
                 relationships=relationships, filter_table_ids=filter_table_ids, active_table_id=active_table_id,
-                visual_axis_context=visual_axis_context, cancel_check=cancel_check,
+                visual_group=visual_group, cancel_check=cancel_check,
             )
 
         try:
@@ -10831,7 +10820,7 @@ def _evaluate_measures_once(
     relationships: Iterable[dict[str, Any]],
     filter_table_ids: Iterable[str],
     active_table_id: str | None,
-    visual_axis_context: VisualAxisContext | None,
+    visual_group: dict[str, dict[str, tuple[Iterable[Any], bool]]] | None,
     cancel_check: Callable[[], bool] | None = None,
 ) -> dict[str, Decimal | None]:
     """One evaluation of the measures with the tie orders chosen by the enclosing driver (see evaluate_measures)."""
@@ -10952,40 +10941,33 @@ def _evaluate_measures_once(
     filter_ids = set(filter_table_ids)
     if active_table_id in filter_ids and "filter_rows" not in active_context:
         active_context["filter_rows"] = list(rows)
-    if visual_axis_context is not None:
-        if not isinstance(visual_axis_context, VisualAxisContext):
-            raise MeasureError("The visual axis filter context is invalid.")
-        axis_table = contexts_by_id.get(visual_axis_context.table_id)
-        if axis_table is None:
-            raise MeasureError("The chart axis table is not loaded in the model.")
-        axis_columns = {
-            column.casefold(): column for column in axis_table["headers"]
-        }
-        axis_column = axis_columns.get(visual_axis_context.column.casefold())
-        if axis_column is None:
-            raise MeasureError("The chart axis column is not loaded in the model.")
-        selected_rows = visual_axis_context.selected_rows
-        if selected_rows is not None and any(
-            type(index) is not int or not 0 <= index < len(axis_table["rows"])
-            for index in selected_rows
-        ):
-            raise MeasureError("The chart axis selection has invalid row indexes.")
-        if (
-            visual_axis_context.blank_allowed is not None
-            and type(visual_axis_context.blank_allowed) is not bool
-        ):
-            raise MeasureError("The chart axis selection has invalid blank provenance.")
-        if any(table_id not in contexts_by_id for table_id in visual_axis_context.filter_table_ids):
-            raise MeasureError("The chart axis selection references an unavailable table.")
-        visual_axis_context = VisualAxisContext(
-            table_id=visual_axis_context.table_id,
-            column=axis_column,
-            selected_rows=(
-                None if selected_rows is None else frozenset(selected_rows)
-            ),
-            blank_allowed=visual_axis_context.blank_allowed,
-            filter_table_ids=frozenset(visual_axis_context.filter_table_ids),
-        )
+    visual_group_filters: dict[str, tuple[dict[str, Any], dict[str, BlankSet]]] = {}
+    visual_group_columns: dict[str, frozenset[str]] = {}
+    if visual_group is not None:
+        if not isinstance(visual_group, dict):
+            raise MeasureError("The visual group filter is invalid.")
+        for group_table_id, group_columns in visual_group.items():
+            group_context = contexts_by_id.get(str(group_table_id))
+            if group_context is None:
+                raise MeasureError("The visual group table is not loaded in the model.")
+            column_rows: dict[str, BlankSet] = {}
+            for column, (values, blank_flag) in group_columns.items():
+                header = next(
+                    (h for h in group_context["headers"] if str(h).casefold() == str(column).casefold()),
+                    None,
+                )
+                if header is None:
+                    raise MeasureError("The visual group column is not loaded in the model.")
+                if type(blank_flag) is not bool:
+                    raise MeasureError("The visual group selection has invalid blank provenance.")
+                keys = {cell_key(item) for item in values}
+                column_rows[header] = BlankSet(
+                    [index for index, row in enumerate(group_context["rows"]) if cell_key(row.get(header)) in keys],
+                    blank_flag,
+                )
+            if column_rows:
+                visual_group_filters[str(group_table_id)] = (group_context, column_rows)
+                visual_group_columns[str(group_table_id)] = frozenset(c.casefold() for c in column_rows)
     evaluation_contexts_by_id = contexts_by_id
     evaluation_filter_ids = set(filter_ids)
     relationship_definitions = list(relationships)
@@ -11541,11 +11523,8 @@ def _evaluate_measures_once(
         existing_column_rows = dict(updated.get("filter_column_rows", {}))
         if _context_shapes(updated):
             clear_columns_from_shapes(updated, columns_to_clear, existing_column_rows)
-        has_direct_filter_state = (
-            table_id in evaluation_filter_ids
-            or "filter_rows" in updated
-            or bool(existing_column_rows)
-        )
+        # a table whose rows come only from a related table's filter (propagated, no column or shape state of its own) is complete
+        has_direct_filter_state = bool(existing_column_rows) or bool(_context_shapes(updated)) or "filter_table_rows" in updated
         if has_direct_filter_state and not updated.get("filter_context_complete", False):
             raise MeasureError(
                 "ALL column table expressions need complete per-column filter context."
@@ -11623,88 +11602,6 @@ def _evaluate_measures_once(
             updated_by_id,
             updated_filter_roots,
         )
-
-    def rows_after_restoring_visual_axis() -> tuple[
-        dict[str, dict[str, Any]], set[str], dict[str, list[dict[str, Any]]]
-    ]:
-        """Restore a chart's selected column context without its current category."""
-        axis = visual_axis_context
-        if axis is None:
-            return evaluation_contexts_by_id, set(evaluation_filter_ids), rows_by_table_id
-        updated_contexts = [
-            dict(context) for context in evaluation_contexts_by_id.values()
-        ]
-        updated_by_id = {context["id"]: context for context in updated_contexts}
-        updated = updated_by_id[axis.table_id]
-        if "filter_table_rows" in updated or _context_shapes(updated):
-            raise MeasureError(
-                "ALLSELECTED chart totals cannot replace an opaque FILTER rowset."
-            )
-        existing_columns = dict(updated.get("filter_column_rows", {}))
-        has_direct_filter_state = (
-            axis.table_id in evaluation_filter_ids
-            or "filter_rows" in updated
-            or bool(existing_columns)
-        )
-        if has_direct_filter_state and not updated.get(
-            "filter_context_complete", False
-        ):
-            raise MeasureError(
-                "ALLSELECTED chart totals need complete per-column filter context."
-            )
-        matching_column = next(
-            (
-                column for column in existing_columns
-                if column.casefold() == axis.column.casefold()
-            ),
-            None,
-        )
-        if matching_column is not None:
-            del existing_columns[matching_column]
-        if axis.selected_rows is not None:
-            existing_columns[axis.column] = axis.selected_rows
-        updated["filter_column_rows"] = {
-            column: _frozen(indexes)
-            for column, indexes in existing_columns.items()
-        }
-
-        blank_allowed = dict(updated.get("filter_column_blank_allowed", {}))
-        if matching_column is not None:
-            blank_allowed.pop(matching_column, None)
-        if axis.selected_rows is not None and axis.blank_allowed is not None:
-            blank_allowed[axis.column] = axis.blank_allowed
-        else:
-            blank_allowed.pop(axis.column, None)
-        updated["filter_column_blank_allowed"] = blank_allowed
-        updated["filter_context_complete"] = True
-
-        updated_filter_roots = set(evaluation_filter_ids)
-        if existing_columns:
-            updated["filter_rows"] = [
-                row
-                for row_index, row in enumerate(updated["rows"])
-                if all(
-                    row_index in indexes
-                    for indexes in existing_columns.values()
-                )
-            ]
-            updated_filter_roots.add(axis.table_id)
-        else:
-            updated.pop("filter_rows", None)
-            if axis.table_id not in axis.filter_table_ids:
-                updated_filter_roots.discard(axis.table_id)
-
-        try:
-            filtered_rows_by_id = propagate_relationship_filters(
-                updated_contexts,
-                relationship_definitions,
-                updated_filter_roots,
-            )
-        except RelationshipError as exc:
-            raise MeasureError(
-                f"Could not apply ALLSELECTED chart selection: {exc}"
-            ) from exc
-        return updated_by_id, updated_filter_roots, filtered_rows_by_id
 
     def unknown_member_passes_remaining_filters(
         source_context: dict[str, Any],
@@ -18767,66 +18664,13 @@ def _evaluate_measures_once(
                     "ALLSELECTED column arguments must resolve to one loaded table."
                 )
 
-    def allselected_matches_visual_axis(
-        modifier: tuple[Any, ...],
-    ) -> bool:
-        """Match the one qualified chart-axis column supported by this path."""
-        if visual_axis_context is None:
-            return False
-        arguments = modifier[2]
-        if len(arguments) != 1 or arguments[0][0] != "reference":
-            return False
-        context, column = resolve_table(
-            arguments[0][1], arguments[0][2]
-        )
-        return (
-            context["id"] == visual_axis_context.table_id
-            and column.casefold() == visual_axis_context.column.casefold()
-        )
-
     def evaluate_with_allselected(
         expression: tuple[Any, ...],
         modifier: tuple[Any, ...],
         filter_arguments: tuple[tuple[Any, ...], ...] = (),
     ) -> Decimal | None:
-        """Evaluate ALLSELECTED with saved selections and the bounded chart axis."""
-        nonlocal rows_by_table_id, context_sequence, current_context
-        nonlocal evaluation_contexts_by_id, evaluation_filter_ids
+        """Evaluate ALLSELECTED with the saved selections; the visual group is a transition that it ignores."""
         validate_allselected_modifier(modifier)
-        if allselected_matches_visual_axis(modifier):
-            (
-                selected_contexts,
-                selected_filter_ids,
-                selected_rows_by_id,
-            ) = rows_after_restoring_visual_axis()
-            previous_rows = rows_by_table_id
-            previous_context = current_context
-            previous_contexts = evaluation_contexts_by_id
-            previous_filter_ids = evaluation_filter_ids
-            context_sequence += 1
-            current_context = context_sequence
-            evaluation_contexts_by_id = selected_contexts
-            evaluation_filter_ids = selected_filter_ids
-            rows_by_table_id = selected_rows_by_id
-            try:
-                if filter_arguments:
-                    if (
-                        len(filter_arguments) == 1
-                        and filter_arguments[0][0] == "call"
-                        and filter_arguments[0][1] == "FILTER"
-                    ):
-                        return evaluate_with_table_filter(
-                            expression, filter_arguments[0]
-                        )
-                    return evaluate_with_boolean_filters(
-                        expression, filter_arguments, shapes_ok=True
-                    )
-                return evaluate(expression)
-            finally:
-                rows_by_table_id = previous_rows
-                current_context = previous_context
-                evaluation_contexts_by_id = previous_contexts
-                evaluation_filter_ids = previous_filter_ids
         # The local report evaluator has saved report/page/visual selections and
         # relationship roots. Other ALLSELECTED forms keep the current context.
         if eff_active():
@@ -21419,11 +21263,7 @@ def _evaluate_measures_once(
         # filter-context questions
         context, column, filtered_rows = filter_state(arguments[0])
         current = evaluation_contexts_by_id.get(context["id"], context)
-        axis = visual_axis_context
-        on_axis = (
-            axis is not None and axis.table_id == context["id"] and column is not None
-            and axis.column.casefold() == column.casefold()
-        )
+        on_axis = column is not None and column.casefold() in visual_group_columns.get(context["id"], frozenset())
         if function == "ISINSCOPE":
             # Task 83 (live Power BI, scope-fns-73): a column grouped by the SUMMARIZECOLUMNS row being evaluated is in scope on that row
             if on_axis or (column is not None and bool(group_scope_stack) and (context["id"], column.casefold()) in group_scope_stack[-1]):
@@ -26887,7 +26727,12 @@ def _evaluate_measures_once(
     missing = targets - set(by_name) if targets is not None else set()
     if missing:
         raise MeasureError(f"Measure {sorted(missing)[0]!r} does not exist.")
-    results = {item["name"]: _bare_result(resolve(item["name"].casefold())) for item in selected}
+    def resolve_for_group(key: str) -> Any:
+        if not visual_group_filters:
+            return resolve(key)
+        return with_column_filters(visual_group_filters, lambda: resolve(key), True, True)
+
+    results = {item["name"]: _bare_result(resolve_for_group(item["name"].casefold())) for item in selected}
     # Power BI checks the whole query when it compiles it, also the branches that never run; the engine's own errors come first
     reject_invalid_allexcept(parsed[item["name"].casefold()] for item in selected)
     # Task 169: Power BI validates the measures in the query and what they reference (transitively), not the whole model

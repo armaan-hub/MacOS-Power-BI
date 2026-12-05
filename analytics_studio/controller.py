@@ -117,7 +117,6 @@ from analytics_studio.measures import (
     MAX_MEASURES,
     MeasureError,
     MeasureEvaluationCancelled,
-    VisualAxisContext,
     acquire_engine_lock,
     release_engine_lock,
     evaluate_calculated_table,
@@ -21869,10 +21868,8 @@ class StudioController(QObject):
         filter_table_ids: set[str],
         group_filters: dict[str, Any | set[Any]],
         group_table_id: str,
-        *,
-        visual_axis_context: VisualAxisContext | None = None,
     ) -> Decimal | None:
-        """Evaluate one saved measure with chart-category filters applied."""
+        """Evaluate one saved measure with the chart group applied as a context transition (ALLSELECTED ignores it)."""
         contexts: list[dict[str, Any]] = []
         contexts_by_id: dict[str, dict[str, Any]] = {}
         for source_context in table_context:
@@ -21889,47 +21886,26 @@ class StudioController(QObject):
             contexts.append(context)
             contexts_by_id[str(context["id"])] = context
 
-        for table_id, context in contexts_by_id.items():
-            if table_id != group_table_id:
-                continue
+        visual_group: dict[str, dict[str, tuple[set[Any], bool]]] = {}
+        group_context = contexts_by_id.get(group_table_id)
+        if group_context is not None:
             table_filters = {
                 column: value
                 for column, value in group_filters.items()
-                if column in context["headers"]
+                if column in group_context["headers"]
             }
-            if not table_filters:
-                continue
-            rows = context["rows"]
-            count = len(rows)
-            column_rows = dict(context.get("filter_column_rows", {}))
-            blank_allowed = dict(context.get("filter_column_blank_allowed", {}))
-            for column, value in table_filters.items():
-                selected_values = value if isinstance(value, set) else {value}
-                selected_keys = {cell_key(item) for item in selected_values}
-                matching = frozenset(
-                    index for index, row in enumerate(rows)
-                    if cell_key(row.get(column)) in selected_keys
-                )
-                existing = column_rows.get(column)
-                column_rows[column] = (
-                    matching if existing is None else matching & existing
-                )
-                blank_allowed[column] = (
-                    any(item is None or item == "" for item in selected_values)
-                    and blank_allowed.get(column, True)
-                )
-            context["filter_column_rows"] = column_rows
-            context["filter_column_blank_allowed"] = blank_allowed
-            context["filter_context_complete"] = True
-            base_rows = context.get("filter_rows")
-            base_row_ids = None if base_rows is None else {id(row) for row in base_rows}
-            context["filter_rows"] = [
-                row
-                for index, row in enumerate(rows)
-                if (base_row_ids is None or id(row) in base_row_ids)
-                and all(index in indexes for indexes in column_rows.values())
-            ]
-            filter_table_ids = {*filter_table_ids, table_id}
+            if table_filters:
+                visual_group[group_table_id] = {
+                    column: (
+                        set(value) if isinstance(value, set) else {value},
+                        any(
+                            item is None or item == ""
+                            for item in (value if isinstance(value, set) else {value})
+                        ),
+                    )
+                    for column, value in table_filters.items()
+                }
+                filter_table_ids = {*filter_table_ids, group_table_id}
 
         active_table_id = group_table_id
         active_context = contexts_by_id.get(active_table_id)
@@ -21953,7 +21929,7 @@ class StudioController(QObject):
             relationships=self._project.get("model", {}).get("relationships", []),
             filter_table_ids=filter_table_ids,
             active_table_id=active_table_id or None,
-            visual_axis_context=visual_axis_context,
+            visual_group=visual_group or None,
         )
         return values[target_measure]
 
@@ -21984,50 +21960,6 @@ class StudioController(QObject):
             category_values.setdefault(category_key, category)
             legend_values.setdefault(legend_key, legend)
             groups.add((category_key, legend_key))
-        visual_axis_context = None
-        if (
-            not legend_column
-            and not stacked
-            and category_model_table_id == group_table_id
-        ):
-            axis_table = next(
-                (
-                    context for context in table_context
-                    if str(context.get("id", "")) == group_table_id
-                ),
-                None,
-            )
-            if axis_table is not None:
-                axis_column = next(
-                    (
-                        str(header) for header in axis_table["headers"]
-                        if str(header).casefold() == category_column.casefold()
-                    ),
-                    None,
-                )
-                if axis_column is not None:
-                    axis_selection_values = (
-                        category_values.values()
-                        if visual_axis_values is None
-                        else visual_axis_values
-                    )
-                    selected_keys = {
-                        cell_key(value) for value in axis_selection_values
-                    }
-                    selected_rows = frozenset(
-                        index for index, row in enumerate(axis_table["rows"])
-                        if cell_key(row.get(axis_column)) in selected_keys
-                    )
-                    visual_axis_context = VisualAxisContext(
-                        table_id=group_table_id,
-                        column=axis_column,
-                        selected_rows=selected_rows,
-                        blank_allowed=any(
-                            value is None or value == ""
-                            for value in axis_selection_values
-                        ),
-                        filter_table_ids=frozenset(filter_table_ids),
-                    )
         grouped_values: dict[
             tuple[tuple[Any, ...], tuple[Any, ...]], Decimal | None
         ] = {}
@@ -22038,7 +21970,6 @@ class StudioController(QObject):
             grouped_values[(category_key, legend_key)] = self._measure_value_for_visual_group(
                 measure_name, table_context, set(filter_table_ids), filters,
                 group_table_id,
-                visual_axis_context=visual_axis_context,
             )
         category_keys = {category for category, _ in groups}
         category_order = self._active_model_column_sort_order(

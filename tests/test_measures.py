@@ -8,7 +8,6 @@ import unittest
 
 from analytics_studio.measures import (
     MeasureError,
-    VisualAxisContext,
     evaluate_measures,
     evaluate_calculated_columns,
     normalize_calculated_column,
@@ -1573,23 +1572,17 @@ class MeasureTests(unittest.TestCase):
             "filter_column_blank_allowed": {"Month": False},
             "filter_context_complete": True,
         }
-        visual_axis = VisualAxisContext(
-            table_id="sales-id",
-            column="Category",
-            selected_rows=frozenset({0, 1, 2, 3}),
-            blank_allowed=False,
-            filter_table_ids=frozenset({"calendar-id"}),
-        )
+        # the page selection (A and B) is an ordinary filter; the chart category is the visual group
+        page_rows = [sales[index] for index in (0, 1, 2, 3)]
         shares = []
-        for category_indexes in ({0, 1}, {2, 3}):
-            category_rows = [sales[index] for index in sorted(category_indexes)]
+        for category in ("A", "B"):
             sales_context = {
                 "id": "sales-id",
                 "name": "Sales",
                 "headers": ["Category", "Month", "Amount"],
                 "rows": sales,
-                "filter_rows": category_rows,
-                "filter_column_rows": {"Category": category_indexes},
+                "filter_rows": page_rows,
+                "filter_column_rows": {"Category": frozenset({0, 1, 2, 3})},
                 "filter_column_blank_allowed": {"Category": False},
                 "filter_context_complete": True,
             }
@@ -1602,14 +1595,14 @@ class MeasureTests(unittest.TestCase):
                         "ALLSELECTED('Sales'[Category])))"
                     ),
                 }],
-                category_rows,
+                page_rows,
                 ["Category", "Month", "Amount"],
                 "Sales",
                 table_context=[month_context, sales_context],
                 relationships=relationships,
                 filter_table_ids={"calendar-id", "sales-id"},
                 active_table_id="sales-id",
-                visual_axis_context=visual_axis,
+                visual_group={"sales-id": {"Category": ({category}, False)}},
             )["Selected share"]
             shares.append(float(value))
 
