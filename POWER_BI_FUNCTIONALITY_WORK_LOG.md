@@ -3362,3 +3362,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-05: Side bar charts now show category names instead of cutting them to 7 characters; long names end with an ellipsis.
 
 2026-12-05: Stacked charts with negative values now draw them below zero, and clicking a bar part selects it.
+
+2026-12-05: Percentage labels on 100% charts show at most two decimals and are left out when the bar is too narrow to show them correctly.
