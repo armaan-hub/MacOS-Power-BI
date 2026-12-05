@@ -593,9 +593,68 @@ Rectangle {
         }
         return null
     }
+    // VALUE1: a plain chart value label as the table and card show it (controller _format_report_number): integers
+    // with no decimals, other numbers with exactly 2 decimals (half-even on the decimal digits), en-US separators.
+    // n is rounded to 15 significant digits first, so a sum such as 0.30000000000000004 reads 0.30. Never "-0".
+    // Non-finite values and abs >= 1e21 keep String(value). QML ignores toLocaleString options, so the text is built here.
     function valueLabel(value) {
         const number = Number(value)
-        return isFinite(number) ? number.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(value)
+        if (!isFinite(number) || Math.abs(number) >= 1e21)
+            return String(value)
+        const n = Number(number.toPrecision(15))
+        if (n === 0)
+            return "0"
+        const digits = String(Math.abs(n))  // plain digits: an exponent appears only below 1e-6 (tiny values)
+        let text
+        if (Number.isInteger(n)) {
+            text = root.groupThousands(digits)
+        } else {
+            const fixed = root.roundHalfEvenTwoDecimals(digits)
+            const dot = fixed.indexOf(".")
+            text = root.groupThousands(fixed.slice(0, dot)) + fixed.slice(dot)
+        }
+        const isZero = !/[1-9]/.test(text)
+        return n < 0 && !isZero ? "-" + text : text
+    }
+    // VALUE1: positive plain decimal text rounded to 2 decimals, half-even on its digits. Exponent text (tiny values) is 0.00.
+    function roundHalfEvenTwoDecimals(digits) {
+        if (digits.indexOf("e") >= 0)
+            return "0.00"
+        const dot = digits.indexOf(".")
+        const whole = dot < 0 ? digits : digits.slice(0, dot)
+        const fraction = dot < 0 ? "" : digits.slice(dot + 1)
+        let kept = whole + (fraction + "00").slice(0, 2)
+        const rest = fraction.slice(2)
+        let up = false
+        if (rest.length > 0) {
+            const first = rest.charAt(0)
+            if (first > "5")
+                up = true
+            else if (first === "5")
+                up = /[1-9]/.test(rest.slice(1)) || Number(kept.charAt(kept.length - 1)) % 2 === 1
+        }
+        if (up)
+            kept = root.incrementDigits(kept)
+        return kept.slice(0, kept.length - 2) + "." + kept.slice(kept.length - 2)
+    }
+    // VALUE1: decimal digit text plus one ("099" becomes "100", "999" becomes "1000").
+    function incrementDigits(text) {
+        const chars = text.split("")
+        for (let i = chars.length - 1; i >= 0; --i) {
+            if (chars[i] !== "9") {
+                chars[i] = String(Number(chars[i]) + 1)
+                return chars.join("")
+            }
+            chars[i] = "0"
+        }
+        return "1" + chars.join("")
+    }
+    // VALUE1: en-US thousands separators for plain whole digits.
+    function groupThousands(whole) {
+        let out = ""
+        for (let i = whole.length; i > 0; i -= 3)
+            out = whole.slice(Math.max(0, i - 3), i) + (out === "" ? "" : "," + out)
+        return out
     }
     // SHARE1: a 100% share label rounded to the given decimals, trailing zeros removed, then "%". Never "-0%".
     // The text is built from the rounded number: QML ignores the options of toLocaleString.
@@ -648,6 +707,25 @@ Rectangle {
     function barLabelWidth(text) {
         barLabelMetrics.text = String(text)
         return barLabelMetrics.width
+    }
+    // VALUE1: scatter axis ticks are 9px text (paint font of the ticks).
+    TextMetrics { id: tickLabelMetrics; font.family: "sans-serif"; font.pixelSize: 9 }
+    function tickTextWidth(text) {
+        tickLabelMetrics.text = String(text)
+        return tickLabelMetrics.width
+    }
+    // VALUE1: the scatter X ticks drawn: a tick is kept when it lies inside the canvas and clears the last kept tick by 4 px.
+    function fittingTickIndexes(texts, centres, canvasWidth) {
+        const kept = []
+        let lastRight = -Infinity
+        for (let i = 0; i < texts.length; ++i) {
+            const half = root.tickTextWidth(texts[i]) / 2
+            if (centres[i] - half >= 0 && centres[i] + half <= canvasWidth && centres[i] - half >= lastRight + 4) {
+                kept.push(i)
+                lastRight = centres[i] + half
+            }
+        }
+        return kept
     }
     function barPadLeft() {
         return (root.showYAxis ? 38 : 8) + root.axisTitleLeftPad
@@ -1100,11 +1178,12 @@ Rectangle {
         }
         return false
     }
-    // Unformatted charts keep today's 48 (8 without labels). A formatted chart grows the right padding to its widest
+    // Charts keep 48 (8 without labels) unless a label is wider. Labels (plain or formatted) grow the right padding to the widest
     // label, never past the 40% plot floor (plot stays >= 40% of the width); labels that still do not fit are not drawn.
+    // VALUE1: plain labels widen the pad too (their text is the table-rule text from valueLabel).
     function barPadRight(series, canvasWidth) {
         const base = root.showDataLabels ? 48 : 8
-        if (!root.showDataLabels || !root.barLabelsFormatted(series))
+        if (!root.showDataLabels)
             return base
         let needed = 0
         for (let i = 0; i < series.length; ++i)
@@ -1117,11 +1196,9 @@ Rectangle {
         return colors[index % colors.length]
     }
     function scatterLayout(points, canvasWidth, canvasHeight) {
-        const padLeft = 48
         const padRight = 12
         const padTop = root.showLegend ? 29 : 9
         const padBottom = 34
-        const plotWidth = Math.max(12, canvasWidth - padLeft - padRight)
         const plotHeight = Math.max(12, canvasHeight - padTop - padBottom)
         let minX = Infinity
         let maxX = -Infinity
@@ -1146,6 +1223,12 @@ Rectangle {
         }
         if (minX === maxX) { minX -= 0.5; maxX += 0.5 }
         if (minY === maxY) { minY -= 0.5; maxY += 0.5 }
+        // VALUE1: the left room holds the widest Y tick (drawn 5 px left of the plot) with 3 px to spare; at least 48 px.
+        let widestTick = 0
+        for (let tick = 0; tick <= 4; ++tick)
+            widestTick = Math.max(widestTick, root.tickTextWidth(root.valueLabel(maxY - (maxY - minY) * tick / 4)))
+        const padLeft = Math.max(48, Math.ceil(widestTick) + 8)
+        const plotWidth = Math.max(12, canvasWidth - padLeft - padRight)
         const positioned = []
         for (let i = 0; i < points.length; ++i) {
             const point = points[i]
@@ -1816,18 +1899,33 @@ Rectangle {
                     ctx.font = "9px sans-serif"
                     ctx.strokeStyle = "#e7ebef"
                     ctx.lineWidth = 1
+                    // VALUE1: X ticks drawn are those that fit inside the canvas and do not overlap (fittingTickIndexes)
+                    const xTickTexts = []
+                    const xTickCentres = []
+                    for (let tick = 0; tick <= 4; ++tick) {
+                        xTickTexts.push(root.valueLabel(layout.minX + (layout.maxX - layout.minX) * tick / 4))
+                        xTickCentres.push(layout.plotLeft + layout.plotWidth * tick / 4)
+                    }
+                    const keptXTicks = root.fittingTickIndexes(xTickTexts, xTickCentres, width)
                     for (let tick = 0; tick <= 4; ++tick) {
                         const x = layout.plotLeft + layout.plotWidth * tick / 4
                         const y = layout.plotTop + layout.plotHeight * tick / 4
                         ctx.beginPath(); ctx.moveTo(x, layout.plotTop); ctx.lineTo(x, layout.plotTop + layout.plotHeight); ctx.stroke()
                         ctx.beginPath(); ctx.moveTo(layout.plotLeft, y); ctx.lineTo(layout.plotLeft + layout.plotWidth, y); ctx.stroke()
                         ctx.fillStyle = "#647382"
-                        ctx.textAlign = "center"
-                        ctx.textBaseline = "top"
-                        ctx.fillText(root.valueLabel(layout.minX + (layout.maxX - layout.minX) * tick / 4), x, layout.plotTop + layout.plotHeight + 4, 55)
-                        ctx.textAlign = "right"
-                        ctx.textBaseline = "middle"
-                        ctx.fillText(root.valueLabel(layout.maxY - (layout.maxY - layout.minY) * tick / 4), layout.plotLeft - 5, y, Math.max(25, layout.plotLeft - 8))
+                        if (keptXTicks.indexOf(tick) >= 0) {
+                            ctx.textAlign = "center"
+                            ctx.textBaseline = "top"
+                            ctx.fillText(xTickTexts[tick], x, layout.plotTop + layout.plotHeight + 4, 55)
+                            root.lastDrawnTickLabels = root.lastDrawnTickLabels.concat([xTickTexts[tick]])  // VALUE1
+                        }
+                        // VALUE1: a Y tick is drawn only when it fits left of the canvas edge
+                        const yTickText = root.valueLabel(layout.maxY - (layout.maxY - layout.minY) * tick / 4)
+                        if (layout.plotLeft - 5 - root.tickTextWidth(yTickText) >= 0) {
+                            ctx.textAlign = "right"
+                            ctx.textBaseline = "middle"
+                            ctx.fillText(yTickText, layout.plotLeft - 5, y, Math.max(25, layout.plotLeft - 8))
+                        }
                     }
 
                     if (root.showLegend && layout.groups.length) {
@@ -2565,15 +2663,15 @@ Rectangle {
                                 ctx.fillText(root.noteLabel(barLabelText), barLabelX, y + barH / 2)
                             }
                         } else if (root.showDataLabels) {
-                            ctx.fillStyle = root.dataLabelColor
-                            ctx.textAlign = "left"
-                            ctx.textBaseline = "middle"
-                            ctx.fillText(
-                                root.noteLabel(root.labelFor(values[i].value, values[i])),
-                                Math.min(barBaseX + Math.max(0, barW) + 4, width - padRight + 2),
-                                y + barH / 2,
-                                Math.max(1, width - padRight - Math.min(barBaseX + Math.max(0, barW) + 4, width - padRight + 2))
-                            )
+                            // VALUE1: a plain label is drawn whole or not at all (this Qt build ignores fillText maxWidth)
+                            const plainText = root.labelFor(values[i].value, values[i])
+                            const plainX = Math.min(barBaseX + Math.max(0, barW) + 4, width - padRight + 2)
+                            if (plainX + root.barLabelWidth(plainText) <= width - 2) {
+                                ctx.fillStyle = root.dataLabelColor
+                                ctx.textAlign = "left"
+                                ctx.textBaseline = "middle"
+                                ctx.fillText(root.noteLabel(plainText), plainX, y + barH / 2, Math.max(1, width - padRight - plainX))
+                            }
                         }
                     }
                     root.lastDrawnAxisLabels = sideDrawn  // AXIS2
