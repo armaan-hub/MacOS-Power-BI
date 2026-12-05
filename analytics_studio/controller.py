@@ -83,6 +83,14 @@ from analytics_studio.m_query_source import (
     script_file_paths,
 )
 from analytics_studio.query_parameters import parameter_references, parameter_values
+from analytics_studio.reference_script import (
+    REFERENCE_BINDING,
+    ReferenceScript,
+    library_heads,
+    reads_shared,
+    reference_script_shape,
+    unbound_after_reference,
+)
 from analytics_studio.query_functions import function_references
 from analytics_studio.power_query_values import (
     cell_key,
@@ -12991,6 +12999,9 @@ class StudioController(QObject):
         if self._store_tables_loaded():
             self._set_status(self._large_data_refusal("Import"))
             return False
+        shape = reference_script_shape(script)
+        if shape is not None:
+            return self._create_reference_from_script(name, script, shape)
         source_name = str(name).strip() or "Query"
         source_id = str(uuid4())
         try:
@@ -13063,6 +13074,157 @@ class StudioController(QObject):
         self._refresh_report()
         self.stateChanged.emit()
         self._set_status(f"Loaded {table_name} · {self._active_row_count():,} rows")
+        self.activeSourceReady.emit()
+        return True
+
+    def _create_reference_from_script(self, name: str, script: str, shape: ReferenceScript) -> bool:
+        """REF2: a script that starts ``Source = <ExistingQuery>`` is stored as a reference query, not a script query.
+
+        No steps when the script is only ``let Source = X in Source``; otherwise one m_script step. The input is the
+        parent's Power Query rows with the types the project open reads (calculated columns left out). The result runs
+        twice and must match. Nothing changes on a refusal."""
+        from analytics_studio.transformations import TransformationError
+
+        if self._store_tables_loaded():
+            self._set_status(self._large_data_refusal("Import"))
+            return False
+
+        def refuse(reason: str) -> bool:
+            self._set_status(f"Could not create query: {reason}")
+            return False
+
+        query_name = str(name).strip() or "Query"
+        if "\x00" in query_name:
+            return refuse("Enter a valid name for the query.")
+        parent_name = shape.parent_name
+        sources = [item for item in self._project.get("data_sources", []) if isinstance(item, dict)]
+        # The M name of a query is its model table name (the name the Queries list shows, as in _active_model_table_name).
+        table_names = {
+            str(table.get("name", "")): str(table.get("source_id") or table.get("id", ""))
+            for table in self._project.get("model", {}).get("tables", [])
+        }
+        parent_id = table_names.get(parent_name, "")
+        parent = next((item for item in sources if str(item.get("id", "")) == parent_id), None)
+        if parent is None:
+            return refuse(
+                f"There is no query named {parent_name!r}. A script can start only from an existing query's exact name."
+            )
+        if query_name.casefold() == parent_name.casefold():
+            return refuse(f"A query cannot start from itself: {parent_name!r} is the name of the parent.")
+        if str((parent.get("query_definition") or {}).get("operation", "")) in {
+            "calculated_table", "calendar", "calendar_auto",
+        }:
+            return refuse(f"{parent_name!r} is a calculated or calendar table. A query cannot start from it yet.")
+        if parent.get("store"):
+            return refuse(f"{parent_name!r} is stored in the large-data store. A query cannot start from it yet.")
+        candidates = self._query_input_candidates()
+        if parent_id not in candidates or parent_id in self._source_load_errors:
+            return refuse(f"{parent_name!r} is not available, so a query cannot start from it.")
+        unbound = unbound_after_reference(script)
+        if unbound:
+            return refuse(
+                f"The script reads {unbound[0]!r}, which is not bound in the script. Only {REFERENCE_BINDING} "
+                "can be read here; a script cannot read other queries or parameters yet."
+            )
+        library_names = library_heads(script)
+        for item_name in table_names:
+            if item_name.casefold() in library_names:
+                return refuse(f"A query named {item_name!r} has the name of a library the script uses.")
+        if reads_shared(script):
+            return refuse("A query that starts from another query cannot use #shared yet.")
+        try:
+            reads_file = bool(script_file_paths(script))
+        except TransformationError as exc:
+            return refuse(str(exc))
+        if reads_file:
+            return refuse("A query that starts from another query cannot read files yet.")
+
+        source_id = str(uuid4())
+        definition = {"operation": "reference", "source_ids": [parent_id]}
+        reference_source = {"id": source_id, "name": query_name, "query_definition": definition}
+        try:
+            steps = (
+                validate_steps([{"op": "m_script", "script": script.strip(), "source_binding": REFERENCE_BINDING}])
+                if shape.has_steps else []
+            )
+            raw = self._query_candidate(reference_source, candidates, project=self._project)
+            input_types = (
+                self._query_input_column_types(reference_source, self._project, candidate=raw)
+                or source_types_of_candidate(raw)
+            )
+            any_column = next((column for column, kind in input_types.items() if kind == "any"), None)
+            if any_column is not None:
+                return refuse(
+                    f"Column {any_column!r} of {parent_name!r} has type any. A script cannot yet keep empty "
+                    "text apart from null there."
+                )
+
+            def run() -> tuple[ImportCandidate, dict[str, str]]:
+                transformed = apply_transformations(
+                    raw, steps,
+                    parameters=parameter_values(self._project.get("query_parameters", []), self._project.get("query_functions", [])),
+                    initial_types=input_types,
+                )
+                type_map = column_types_after_steps(
+                    raw.headers, steps, output_headers=transformed.headers,
+                    initial_types=input_types, source_candidate=raw,
+                )
+                return transformed, type_map
+
+            transformed, type_map = run()
+            again, again_types = run()
+        except (ProjectFileError, QueryError, TransformationError, TypeError, ValueError, KeyError) as exc:
+            return refuse(str(exc))
+        if (list(transformed.headers), [dict(row) for row in transformed.rows], type_map) != (
+            list(again.headers), [dict(row) for row in again.rows], again_types
+        ):
+            return refuse("The script gives different results each time it runs, so it cannot be a reference query yet.")
+
+        table_name = self._unique_table_name(query_name)
+        try:
+            source_record = {
+                "id": source_id,
+                "name": table_name,
+                "kind": "query",
+                "load_enabled": True,
+                "include_in_report_refresh": True,
+                "query_definition": deepcopy(definition),
+                "transform_steps": steps,
+            }
+            table_record = {
+                "id": source_id,
+                "name": table_name,
+                "source_id": source_id,
+                "column_types": dict(type_map),
+            }
+            next_project = deepcopy(self._project)
+            next_project["data_sources"].append(source_record)
+            next_project["model"]["tables"].append(table_record)
+            next_project["active_source_id"] = source_id
+            next_project = validate_project(next_project)
+        except (ProjectFileError, TypeError, ValueError) as exc:
+            return refuse(str(exc))
+
+        model_candidate = _model_candidate_with_format_errors_as_blank(transformed)
+        self._project = next_project
+        self._loaded_candidates[source_id] = model_candidate
+        self._reset_silent_refusal_notice()
+        self._query_candidates[source_id] = transformed
+        self._raw_candidates[source_id] = raw
+        self._active_source_id = source_id
+        self._active_source_path = None
+        self._active_source_kind = "query"
+        self._active_parser_options = {}
+        self._source_load_errors.pop(source_id, None)
+        self._source_load_errors.pop("__active_selection__", None)
+        self._source_warning = self._compose_source_warning()
+        self._current_region = None
+        self._install_source(None, source_id, model_candidate)
+        self._dirty = True
+        self._refresh_model_view()
+        self._refresh_report()
+        self.stateChanged.emit()
+        self._set_status(f"Created {table_name} · {len(transformed.rows):,} rows")
         self.activeSourceReady.emit()
         return True
 
