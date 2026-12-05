@@ -2330,6 +2330,8 @@ class StudioController(QObject):
         self._measure_errors: dict[str, str] = {}
         self._visual_kpis: dict[str, str] = {}
         self._cross_filters: dict[str, list[str]] = {}
+        # XFILTER1: visual title -> its category field when the click selection was made
+        self._cross_filter_sources: dict[str, Any] = {}
         # BLANK1: (visual id, include highlights, value well) -> (visual title, has blank member)
         self._blank_member_passes: dict[tuple[str, bool, str], tuple[str, bool]] = {}
         self._blank_member_visuals: set[str] = set()  # BLANK1: titles with a blank member in any pass
@@ -20039,6 +20041,7 @@ class StudioController(QObject):
         for visual in page.get("visuals", []):
             if isinstance(visual, dict) and visual.get("title") == title:
                 visual["type"] = v_type
+                self._drop_stale_cross_filters()  # XFILTER1: the type may drop the click's well
                 self._report_filter_context_cache.clear()
                 self._dirty = True
                 self.stateChanged.emit()
@@ -21465,6 +21468,7 @@ class StudioController(QObject):
 
     def _refresh_report(self) -> None:
         self._cancel_and_wait_worker()
+        self._drop_stale_cross_filters()  # XFILTER1
         self._report_filter_context_cache.clear()
         now = datetime.now(timezone.utc)
         self._relative_filter_anchor_date = now.date()
@@ -21676,6 +21680,7 @@ class StudioController(QObject):
 
     def _refresh_report_async(self) -> None:
         """Asynchronously evaluate report measures and visual data off the window thread."""
+        self._drop_stale_cross_filters()  # XFILTER1
         self._report_filter_context_cache.clear()
         now = datetime.now(timezone.utc)
         self._relative_filter_anchor_date = now.date()
@@ -22782,10 +22787,49 @@ class StudioController(QObject):
             
         if not selected_list:
             del self._cross_filters[visual_title]
+        if visual_title in self._cross_filters:
+            self._cross_filter_sources[visual_title] = self._cross_filter_source_of(visual_title)  # XFILTER1
 
         self._report_view_refusal_for_user_action()
         self._refresh_report_async()
         self.stateChanged.emit()
+
+    def _cross_filter_source_of(self, visual_title: str) -> Any:
+        """XFILTER1: the visual's first category binding (well and field), or None when it has none."""
+        page = self._active_page()
+        visual = next((
+            item for item in (page.get("visuals", []) if page else [])
+            if isinstance(item, dict) and item.get("title") == visual_title
+        ), None)
+        fields = visual.get("fields", {}) if visual is not None else {}
+        if not isinstance(fields, dict):
+            return None
+        visual_type = visual.get("type") if visual is not None else None
+        if visual_type == "scatter":
+            well_order = ("Details", "Legend", "X-axis")
+        elif visual_type == "kpi":
+            well_order = ("Trend axis",)
+        elif visual_type in {"map", "filledMap", "shapeMap"}:
+            well_order = ("Location",)
+        else:
+            well_order = ("Rows", "Fields", "Field", "X-axis", "Category")
+        for well_name in well_order:
+            bindings = fields.get(well_name, [])
+            if isinstance(bindings, list) and bindings:
+                return well_name, deepcopy(bindings[0])
+        return None
+
+    def _drop_stale_cross_filters(self) -> None:
+        """XFILTER1: clear a click selection whose source field was removed or replaced in its visual."""
+        for visual_title in list(self._cross_filters):
+            if visual_title not in self._cross_filter_sources:
+                self._cross_filter_sources[visual_title] = self._cross_filter_source_of(visual_title)
+            elif self._cross_filter_sources[visual_title] != self._cross_filter_source_of(visual_title):
+                self._cross_filters.pop(visual_title, None)
+                self._cross_filter_sources.pop(visual_title, None)
+        for visual_title in list(self._cross_filter_sources):
+            if visual_title not in self._cross_filters:
+                self._cross_filter_sources.pop(visual_title, None)
 
     @Slot()
     def cut_selected_visual(self) -> None:
