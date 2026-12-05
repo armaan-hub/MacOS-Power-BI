@@ -2,7 +2,7 @@
 
 The fact rows with a blank key or an unmatched key used to be dropped from bar, line, column, pie, stacked and KPI
 trend series. The tests drive StudioController._measure_visual_series directly with the same table contexts the
-report builds.
+report builds. Literal series in the "as before" tests were recorded on d96b3d2, the commit before the feature.
 """
 
 from __future__ import annotations
@@ -18,9 +18,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from analytics_studio.controller import BLANK_MEMBER_LABEL, StudioController, _BlankMemberRefusal
+from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
+from analytics_studio.measures import MeasureError
 
+BLANK_MEMBER_LABEL = "(Blank)"  # literal, so the file also imports without the feature
 PRODUCTS = [
     {"ProductID": "1", "Name": "Alpha", "Category": "Tools"},
     {"ProductID": "2", "Name": "Beta", "Category": "Toys"},
@@ -174,9 +176,9 @@ class BlankMemberTests(unittest.TestCase):
         self.assertTrue(blank.get("blank_member"))
         self.assertEqual([segment["label"] for segment in blank["segments"]], [BLANK_MEMBER_LABEL])
 
-    def test_two_hop_unmatched_keys_refuse_the_chart(self) -> None:
+    def two_hop(self, region: str) -> list[dict[str, object]]:
         # Region (axis) <- Product <- Sales: the unmatched Sales rows sit two links from Region
-        regions = [{"RegionID": "R1", "Region": "North"}]
+        regions = [{"RegionID": "R1", "Region": region}]
         products = [{"RegionID": "R1", "ProductID": "1", "Name": "Alpha", "Category": "Tools"}]
         self.relationships.clear()
         self.relationships.extend([
@@ -189,19 +191,33 @@ class BlankMemberTests(unittest.TestCase):
         region_context = {"id": "region-id", "name": "Region", "headers": ["RegionID", "Region"], "rows": regions}
         product_context = {"id": "product-id", "name": "Product", "headers": ["RegionID", "ProductID", "Name", "Category"],
                            "rows": products}
-        with self.assertRaises(_BlankMemberRefusal):
-            self.controller._measure_visual_series(
-                "Qty", "Region", None, [{"Region": "North"}],
-                [region_context, product_context, self.sales_context()],
-                {"region-id", "product-id", "sales-id"}, "region-id",
-                stacked=False, category_model_table_id="region-id", legend_model_table_id="",
-                visual_axis_values=None,
-            )
+        return self.controller._measure_visual_series(
+            "Qty", "Region", None, [{"Region": region}],
+            [region_context, product_context, self.sales_context()],
+            {"region-id", "product-id", "sales-id"}, "region-id",
+            stacked=False, category_model_table_id="region-id", legend_model_table_id="",
+            visual_axis_values=None,
+        )
 
-    def test_one_to_one_link_with_unmatched_keys_refuses(self) -> None:
+    def test_two_hop_unmatched_keys_draw_as_before(self) -> None:
+        self.assertEqual(self.two_hop("North"), [{"label": "North", "value": 45.0}])
+
+    def test_two_hop_empty_name_draws_as_before(self) -> None:
+        self.assertEqual(self.two_hop(""), [{"label": "", "value": 45.0}])
+
+    def test_one_to_one_link_over_repeated_keys_fails_as_before(self) -> None:
         self.relationships[0]["cardinality"] = "one_to_one"
-        with self.assertRaises(_BlankMemberRefusal):
+        with self.assertRaisesRegex(MeasureError, "Sales\\[ProductID\\] no longer has unique values"):
             self.bars()
+
+    def test_single_group_empty_name_value_is_as_before(self) -> None:
+        # the matrix, table and map paths ask for one group without a (Blank) member: "" still takes the unmatched rows
+        products = PRODUCTS + [{"ProductID": "3", "Name": "", "Category": "Misc"}]
+        value = self.controller._measure_value_for_visual_group(
+            "Qty", [self.product_context(products), self.sales_context(SALES + [{"ProductID": "3", "Qty": 4}])],
+            {"product-id", "sales-id"}, {"Name": ""}, "product-id",
+        )
+        self.assertEqual(value, 14)
 
     def test_two_hop_with_own_unmatched_keys_does_not_refuse(self) -> None:
         # Region has its own unmatched key (its CountryID matches no Country row), so the two-hop answer is not refused
@@ -375,14 +391,15 @@ class BlankMemberReportTests(unittest.TestCase):
         self.assertEqual(self.pairs("With detail"), {"Alpha": 10.0, "Beta": 5.0})
         self.assertEqual(self.controller.visualErrorMessage("With detail"), "")
 
-    def test_one_to_one_with_detail_rows_matching_no_product_refuses(self) -> None:
+    def test_one_to_one_with_detail_rows_matching_no_product_draws_as_before(self) -> None:
         self.products_sales(
             "ProductID,Qty\n1,10\n2,5\n", extra_tables={"Detail": "ProductID,Note\n1,x\n9,y\n"},
             extra_links=[("Products", "ProductID", "Detail", "ProductID", "one_to_one")],
             measures={"Qty": "COUNTROWS('Detail')"},
         )
         self.bar("Orphan detail", "Name")
-        self.assertIn("No numbers are shown", self.controller.visualErrorMessage("Orphan detail"))
+        self.assertEqual(self.controller.visualErrorMessage("Orphan detail"), "")  # read before any series
+        self.assertEqual(self.series("Orphan detail"), [{"label": "Alpha", "value": 1.0}])
 
     def test_one_to_one_with_extra_detail_row_draws_and_bars_add_up_to_the_card(self) -> None:
         self.products_sales(
@@ -446,43 +463,56 @@ class BlankMemberReportTests(unittest.TestCase):
         self.controller.toggle_cross_filter("Combo", BLANK_MEMBER_LABEL)
         self.assertEqual(self.controller._cross_filters.get("Combo", []), [])
 
-    # item 6: the message is right on the first read, before any series has been generated
-    def test_refusal_message_is_present_before_the_series_is_read(self) -> None:
-        self.products_sales(
-            "ProductID,Qty\n1,10\n2,5\n", extra_tables={"Detail": "ProductID,Note\n1,x\n9,y\n"},
-            extra_links=[("Products", "ProductID", "Detail", "ProductID", "one_to_one")],
-            measures={"Qty": "COUNTROWS('Detail')"},
-        )
-        self.controller.add_visual("bar", "First read", 10, 10, 300, 200)
-        self.controller.add_field_to_well("X-axis", "Name")
-        self.controller.add_field_to_well("Y-axis", _visual_measure_binding("Qty"))
-        self.assertIn("No numbers are shown", self.controller.visualErrorMessage("First read"))
-
-    # item 7: the refusal is cleared when the fields go, and a new visual with the same title starts clean
-    def test_refusal_clears_when_all_fields_are_removed(self) -> None:
-        self.products_sales(
-            "ProductID,Qty\n1,10\n2,5\n", extra_tables={"Detail": "ProductID,Note\n1,x\n9,y\n"},
-            extra_links=[("Products", "ProductID", "Detail", "ProductID", "one_to_one")],
-            measures={"Qty": "COUNTROWS('Detail')"},
-        )
-        self.bar("Cleared", "Name")
-        self.assertIn("No numbers are shown", self.controller.visualErrorMessage("Cleared"))
-        self.controller.remove_field_from_well("X-axis", "Name")
-        self.controller.remove_field_from_well("Y-axis", _visual_measure_binding("Qty"))
-        self.assertEqual(self.controller.visualErrorMessage("Cleared"), "")
-
-    def test_deleted_visual_with_a_refusal_leaves_nothing_for_a_new_visual_with_the_same_title(self) -> None:
-        self.products_sales(
-            "ProductID,Qty\n1,10\n2,5\n", extra_tables={"Detail": "ProductID,Note\n1,x\n9,y\n"},
-            extra_links=[("Products", "ProductID", "Detail", "ProductID", "one_to_one")],
-            measures={"Qty": "COUNTROWS('Detail')"},
-        )
+    def test_deleted_visual_leaves_no_flag_for_a_new_visual_with_the_same_title(self) -> None:
+        self.products_sales()
         first = self.bar("Reused title", "Name")
-        self.assertIn("No numbers are shown", self.controller.visualErrorMessage("Reused title"))
+        self.assertIn(BLANK_MEMBER_LABEL, self.pairs("Reused title"))
+        self.assertIn("Reused title", self.controller._blank_member_visuals)
         self.controller.remove_visual(first)
         self.controller.add_visual("bar", "Reused title", 10, 10, 300, 200)  # same title, no fields yet
-        self.assertEqual(self.controller.visualErrorMessage("Reused title"), "")
         self.assertNotIn("Reused title", self.controller._blank_member_visuals)
+
+    def test_kpi_trend_has_the_blank_member(self) -> None:
+        self.products_sales()
+        self.controller.add_visual("kpi", "Trend", 10, 10, 300, 200)
+        self.controller.add_field_to_well("Trend axis", "Name")
+        self.controller.add_field_to_well("Indicator", _visual_measure_binding("Qty"))
+        self.assertEqual(self.pairs("Trend"), {BLANK_MEMBER_LABEL: 10.0, "Alpha": 30.0, "Beta": 5.0})
+
+    # charts the feature cannot complete are drawn as before
+    def test_non_stacked_chart_with_a_legend_draws_as_before(self) -> None:
+        self.products_sales()
+        self.bar("Clustered", "Name", legend="Category")
+        self.assertEqual(self.series("Clustered"), [])
+
+    def foreign_binding(self, title: str, well: str, table: str, column: str) -> None:
+        """A stored binding to another table (the wells themselves only offer the active table's columns)."""
+        visual = next(v for v in self.controller._active_page()["visuals"] if v.get("title") == title)
+        visual["fields"][well] = [{"table_id": self.ids[table], "column": column}]
+
+    def test_stacked_chart_with_a_legend_from_another_table_draws_as_before(self) -> None:
+        self.products_sales()
+        self.bar("Other legend", "Name", v_type="stackedBar")
+        self.foreign_binding("Other legend", "Legend", "Sales", "Qty")
+        self.assertEqual(self.series("Other legend"), [
+            {"label": "Alpha", "value": 30.0, "segments": [{"label": "(null)", "value": 30.0}]},
+            {"label": "Beta", "value": 5.0, "segments": [{"label": "(null)", "value": 5.0}]},
+        ])
+
+    def test_axis_outside_the_visuals_table_draws_as_before(self) -> None:
+        self.products_sales(active="Sales")
+        self.bar("Foreign axis", "Qty")
+        self.foreign_binding("Foreign axis", "X-axis", "Products", "Name")
+        self.assertEqual(self.series("Foreign axis"), [{"label": "(null)", "value": 45.0}])
+
+    def test_empty_name_on_a_one_to_one_link_draws_as_before(self) -> None:
+        # no one-to-many link, so no (Blank) member: the "" bar keeps the unmatched 3 with its own 4
+        self.load(
+            {"Products": "ProductID,Name\n1,Alpha\n2,\n", "Sales": "ProductID,Qty\n1,10\n2,4\n9,3\n"},
+            [("Products", "ProductID", "Sales", "ProductID", "one_to_one")], {"Qty": "SUM('Sales'[Qty])"},
+        )
+        self.bar("Empty name", "Name")
+        self.assertEqual(self.series("Empty name"), [{"label": "", "value": 7.0}, {"label": "Alpha", "value": 10.0}])
 
 
 if __name__ == "__main__":
