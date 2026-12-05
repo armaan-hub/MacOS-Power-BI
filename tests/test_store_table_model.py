@@ -9,8 +9,9 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QCoreApplication, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtTest import QAbstractItemModelTester
+from PySide6.QtWidgets import QApplication
 
 from analytics_studio.controller import CsvTableModel
 from analytics_studio.file_import import ImportCancelledError
@@ -19,9 +20,9 @@ from analytics_studio.store import DuckStore, StoreTableModel
 
 @pytest.fixture(scope="session")
 def qapp():
-    app = QCoreApplication.instance()
+    app = QApplication.instance()
     if app is None:
-        app = QCoreApplication([])
+        app = QApplication([])
     return app
 
 
