@@ -50,6 +50,7 @@ Rectangle {
     property var lastAxisTextBaselines: []
     property var lastDrawnFunnelLabels: []
     property var lastDrawnValueLabels: []  // FMT2: each value label number as drawn (axis ticks excluded)
+    property var lastDrawnPlainLabels: []  // CLICK2 fix: plain lineStackedColumn bar labels as drawn {text, x, y, baseline}
     readonly property bool axisTitleFamily: chartType === "column" || chartType === "lineClusteredColumn"
             || chartType === "bar" || chartType === "line" || chartType === "area"
     readonly property int axisTitleLeftPad: axisTitleFamily && showYTitle ? 16 : 0
@@ -803,6 +804,12 @@ Rectangle {
             const v = Number(lineRows[k].value) || 0
             top = Math.max(top, v)
             bottom = Math.min(bottom, v)
+            // CLICK2 fix: the highlighted line value is drawn on this scale, so it must fit inside it too
+            const selected = root.highlightedLineValue(lineRows[k].label)
+            if (selected !== null) {
+                top = Math.max(top, selected)
+                bottom = Math.min(bottom, selected)
+            }
         }
         const span = top - bottom > 0 ? top - bottom : 1
         const horizontal = geom.horizontal
@@ -850,6 +857,7 @@ Rectangle {
         const plain = root.chartType === "lineStackedColumn" && !Boolean((values[0] || {}).segments)
         const plotBottom = geom.padTop + geom.plotH
         const plotRight = geom.padLeft + geom.plotW
+        root.lastDrawnPlainLabels = []  // CLICK2 fix: reset per paint
         root.drawStackLegend(ctx, width, values, horizontal ? 38 + root.axisTitleLeftPad : geom.padLeft)
         ctx.font = "10px sans-serif"
         const labelStride = horizontal ? Math.max(1, Math.ceil(12 / lay.step)) : 1
@@ -919,13 +927,13 @@ Rectangle {
                 ctx.font = "10px sans-serif"
                 ctx.textAlign = "center"
                 const text = root.noteLabel(root.labelFor(values[i].value, values[i]))
-                if (v >= 0) {
-                    ctx.textBaseline = "bottom"
-                    ctx.fillText(text, cx, Math.max(10, end - 3))
-                } else {
-                    ctx.textBaseline = "top"
-                    ctx.fillText(text, cx, Math.min(height - 12, end + 3))
-                }
+                // CLICK2 fix: a negative bar ending near the plot bottom would overprint the category name, so its
+                // label moves inside the bar end
+                const inside = v < 0 && end + 13 > plotBottom
+                const labelY = v >= 0 ? Math.max(10, end - 3) : (inside ? end - 3 : Math.min(height - 12, end + 3))
+                ctx.textBaseline = (v >= 0 || inside) ? "bottom" : "top"
+                ctx.fillText(text, cx, labelY)
+                root.lastDrawnPlainLabels.push({ text: text, x: cx, y: labelY, baseline: ctx.textBaseline })
             }
             if (!horizontal && showLabel[i] && (!plain || root.showXAxis)) {
                 ctx.fillStyle = "#647382"
@@ -1007,8 +1015,10 @@ Rectangle {
             return -1
         const along = geom.horizontal ? y - geom.padTop : x - geom.padLeft
         const slot = Math.floor(along / lay.step)
+        // CLICK2 fix: a painted bar can be thicker than its slot (dense charts), so search as many slots as it reaches
+        const reach = Math.max(1, Math.ceil(lay.thick / lay.step))
         let found = -1
-        for (let c = Math.max(0, slot - 1); c <= Math.min(count - 1, slot + 1); ++c) {
+        for (let c = Math.max(0, slot - reach); c <= Math.min(count - 1, slot + reach); ++c) {
             const rects = lay.slots[c].rects
             for (let r = 0; r < rects.length; ++r) {
                 const rc = rects[r]
