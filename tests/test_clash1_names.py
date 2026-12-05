@@ -190,7 +190,7 @@ def test_default_column_name_skips_its_tables_measure_names(app, tmp_path):
     assert opened.call_args.args[1] == "Column 2 = "
 
 
-def test_a_large_store_table_refuses_create_rename_and_preview_of_a_clashing_measure(tmp_path):
+def test_a_large_store_table_refuses_create_rename_and_preview_of_a_clashing_measure(app, tmp_path):
     controller, _sid = make_controller(tmp_path, rows=STORE_ROWS)
     try:
         table = controller._project["model"]["tables"][0]["name"]
