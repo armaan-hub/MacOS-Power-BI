@@ -2934,10 +2934,9 @@ ApplicationWindow {
                                                 }
                                                 contentItem: Text {
                                                     leftPadding: 8
-                                                    rightPadding: regionCombo.indicator.width + 6
+                                                    rightPadding: 4
                                                     text: regionCombo.displayText
                                                     color: regionCombo.enabled ? "#455661" : "#86919a"
-                                                    width: regionCombo.width
                                                     clip: true
                                                     font.pixelSize: 10
                                                     verticalAlignment: Text.AlignVCenter
@@ -2996,10 +2995,9 @@ ApplicationWindow {
                                                 background: Rectangle { radius: 3; color: "#ffffff"; border.color: filterScopeCombo.activeFocus ? "#718da1" : "#ccd4da" }
                                                 contentItem: Text {
                                                     leftPadding: 8
-                                                    rightPadding: filterScopeCombo.indicator.width + 6
+                                                    rightPadding: 4
                                                     text: filterScopeCombo.displayText
                                                     color: "#455661"
-                                                    width: filterScopeCombo.width
                                                     clip: true
                                                     font.pixelSize: 9
                                                     verticalAlignment: Text.AlignVCenter
@@ -3026,9 +3024,8 @@ ApplicationWindow {
                                                 background: Rectangle { radius: 3; color: "#ffffff"; border.color: visualFilterTargetCombo.activeFocus ? "#718da1" : "#ccd4da" }
                                                 contentItem: Text {
                                                     leftPadding: 8
-                                                    rightPadding: visualFilterTargetCombo.indicator.width + 6
+                                                    rightPadding: 4
                                                     text: visualFilterTargetCombo.displayText || "Choose a visual"
-                                                    width: visualFilterTargetCombo.width
                                                     clip: true
                                                     color: visualFilterTargetCombo.enabled ? "#455661" : "#86919a"
                                                     font.pixelSize: 9
@@ -3051,7 +3048,7 @@ ApplicationWindow {
                                                          : "Conditions here affect only the chosen visual and follow active relationships.")
                                                 color: "#79858d"
                                                 font.pixelSize: 8
-                                                wrapMode: Text.Wrap
+                                                wrapMode: Text.Wrap  // VIEW2: help text wraps inside the pane
                                             }
                                             ScrollView {
                                                 id: pageFilterList
@@ -3141,9 +3138,8 @@ ApplicationWindow {
                                                 background: Rectangle { radius: 3; color: "#ffffff"; border.color: pageFilterFieldCombo.activeFocus ? "#718da1" : "#ccd4da" }
                                                 contentItem: Text {
                                                     leftPadding: 8
-                                                    rightPadding: pageFilterFieldCombo.indicator.width + 6
+                                                    rightPadding: 4
                                                     text: pageFilterFieldCombo.displayText || "Choose a table field"
-                                                    width: pageFilterFieldCombo.width
                                                     clip: true
                                                     color: pageFilterFieldCombo.enabled ? "#455661" : "#86919a"
                                                     font.pixelSize: 9
@@ -3227,9 +3223,8 @@ ApplicationWindow {
                                                 background: Rectangle { radius: 3; color: "#ffffff"; border.color: pageFilterOperatorCombo.activeFocus ? "#718da1" : "#ccd4da" }
                                                 contentItem: Text {
                                                     leftPadding: 8
-                                                    rightPadding: pageFilterOperatorCombo.indicator.width + 6
+                                                    rightPadding: 4
                                                     text: pageFilterOperatorCombo.displayText || "Choose a filter condition"
-                                                    width: pageFilterOperatorCombo.width
                                                     clip: true
                                                     color: pageFilterOperatorCombo.enabled ? "#455661" : "#86919a"
                                                     font.pixelSize: 9
@@ -3244,23 +3239,22 @@ ApplicationWindow {
                                                     contentItem: Text { text: label; color: "#455661"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
                                                 }
                                             }
-                                            RowLayout {
+                                            Flow {  // VIEW2: the three controls wrap to one per line, so the row never runs past the pane
                                                 visible: String(pageFilterOperatorCombo.currentValue) === "relative_date"
                                                          || String(pageFilterOperatorCombo.currentValue) === "relative_time"
                                                 Layout.fillWidth: true
                                                 spacing: 4
                                                 ComboBox {
                                                     id: relativeDateDirectionCombo
-                                                    Layout.preferredWidth: 66
+                                                    width: 118
                                                     model: ["Last", "This", "Next"]
                                                     currentIndex: 0
                                                     background: Rectangle { radius: 3; color: "#ffffff"; border.color: relativeDateDirectionCombo.activeFocus ? "#718da1" : "#ccd4da" }
                                                     contentItem: Text {
                                                         leftPadding: 6
-                                                        rightPadding: relativeDateDirectionCombo.indicator.width + 4
+                                                        rightPadding: 4
                                                         text: relativeDateDirectionCombo.displayText
                                                         color: "#455661"
-                                                        width: relativeDateDirectionCombo.width
                                                         clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
@@ -3274,7 +3268,7 @@ ApplicationWindow {
                                                 }
                                                 SpinBox {
                                                     id: relativeDateCount
-                                                    Layout.preferredWidth: 64
+                                                    width: 118
                                                     from: 1
                                                     to: 1000
                                                     value: 1
@@ -3283,7 +3277,7 @@ ApplicationWindow {
                                                 }
                                                 ComboBox {
                                                     id: relativeDateUnitCombo
-                                                    Layout.fillWidth: true
+                                                    width: 118  // one control per line, so the row never runs past the pane
                                                     model: String(pageFilterOperatorCombo.currentValue) === "relative_time"
                                                            ? [
                                                                { label: "Minutes", value: "minutes" },
@@ -3304,10 +3298,9 @@ ApplicationWindow {
                                                     background: Rectangle { radius: 3; color: "#ffffff"; border.color: relativeDateUnitCombo.activeFocus ? "#718da1" : "#ccd4da" }
                                                     contentItem: Text {
                                                         leftPadding: 6
-                                                        rightPadding: relativeDateUnitCombo.indicator.width + 4
+                                                        rightPadding: 4
                                                         text: relativeDateUnitCombo.displayText
                                                         color: "#455661"
-                                                        width: relativeDateUnitCombo.width
                                                         clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
@@ -3347,10 +3340,9 @@ ApplicationWindow {
                                                     background: Rectangle { radius: 3; color: "#ffffff"; border.color: topNDirectionCombo.activeFocus ? "#718da1" : "#ccd4da" }
                                                     contentItem: Text {
                                                         leftPadding: 6
-                                                        rightPadding: topNDirectionCombo.indicator.width + 4
+                                                        rightPadding: 4
                                                         text: topNDirectionCombo.displayText
                                                         color: "#455661"
-                                                        width: topNDirectionCombo.width
                                                         clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
@@ -3382,9 +3374,8 @@ ApplicationWindow {
                                                     background: Rectangle { radius: 3; color: "#ffffff"; border.color: topNOrderByCombo.activeFocus ? "#718da1" : "#ccd4da" }
                                                     contentItem: Text {
                                                         leftPadding: 6
-                                                        rightPadding: topNOrderByCombo.indicator.width + 4
+                                                        rightPadding: 4
                                                         text: topNOrderByCombo.displayText || "By"
-                                                        width: topNOrderByCombo.width
                                                         clip: true
                                                         color: topNOrderByCombo.enabled ? "#455661" : "#86919a"
                                                         font.pixelSize: 9
@@ -3455,12 +3446,14 @@ ApplicationWindow {
                                                          && String(pageFilterOperatorCombo.currentValue) !== "relative_time"
                                                          && String(pageFilterOperatorCombo.currentValue) !== "top_n"
                                                 background: Rectangle { radius: 3; color: "#ffffff"; border.color: pageFilterValueCombo.activeFocus ? "#718da1" : "#ccd4da" }
+                                                onActivated: contentItem.cursorPosition = 0  // VIEW2: a picked value shows from its start
                                                 contentItem: TextInput {
                                                     leftPadding: 8
-                                                    rightPadding: pageFilterValueCombo.indicator.width + 6
+                                                    rightPadding: 4
                                                     text: pageFilterValueCombo.editable ? pageFilterValueCombo.editText : pageFilterValueCombo.displayText
-                                                    width: pageFilterValueCombo.width
                                                     clip: true
+                                                    autoScroll: activeFocus  // VIEW2: a long value scrolls only while it is being typed in
+                                                    onActiveFocusChanged: if (!activeFocus) cursorPosition = 0  // and starts at its beginning otherwise
                                                     color: pageFilterValueCombo.enabled ? "#455661" : "#86919a"
                                                     font.pixelSize: 9
                                                     verticalAlignment: TextInput.AlignVCenter
@@ -3571,10 +3564,9 @@ ApplicationWindow {
                                                     background: Rectangle { radius: 3; color: "#ffffff"; border.color: filterLogicCombo.activeFocus ? "#718da1" : "#ccd4da" }
                                                     contentItem: Text {
                                                         leftPadding: 6
-                                                        rightPadding: filterLogicCombo.indicator.width + 4
+                                                        rightPadding: 4
                                                         text: filterLogicCombo.displayText
                                                         color: "#455661"
-                                                        width: filterLogicCombo.width
                                                         clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
@@ -3611,10 +3603,9 @@ ApplicationWindow {
                                                     background: Rectangle { radius: 3; color: "#ffffff"; border.color: secondFilterOperatorCombo.activeFocus ? "#718da1" : "#ccd4da" }
                                                     contentItem: Text {
                                                         leftPadding: 8
-                                                        rightPadding: secondFilterOperatorCombo.indicator.width + 6
+                                                        rightPadding: 4
                                                         text: secondFilterOperatorCombo.displayText
                                                         color: "#455661"
-                                                        width: secondFilterOperatorCombo.width
                                                         clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter

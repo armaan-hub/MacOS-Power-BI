@@ -43,7 +43,10 @@ Rectangle {
     property string seriesLabel: ""
     property string categoryLabel: ""
     property var lastDrawnAxisLabels: []
-    property var lastDrawnAxisLabelXs: []  // AXIS2 KPI: centre x of each trend label drawn, same order as lastDrawnAxisLabels
+    property var lastDrawnAxisLabelXs: []
+    property var lastCategoryLabels: []  // VIEW2: {index, text, x} of each category label drawn by layoutCategoryAxisLabels
+    property int lastCategoryBaseCount: 0  // VIEW2: labels base's layout would draw for the same data and width
+    property bool lastCategoryBaseDistinct: true  // VIEW2: false when base's own cut texts would repeat for different names  // AXIS2 KPI: centre x of each trend label drawn, same order as lastDrawnAxisLabels
     property var lastDrawnAxisLabelWidths: []  // AXIS2 KPI: canvas width of each trend label drawn (same order)
     property var lastDrawnTickLabels: []  // AXIS2: bottom value tick labels drawn (ticks skipped for overlap are absent)
     property var lastDrawnTickCentres: []  // VALUE1 fix: scatter X tick centres drawn, in the order of lastDrawnTickLabels
@@ -301,48 +304,99 @@ Rectangle {
         root.lastDrawnAxisLabels = root.showXAxis ? layout.map(function(item) { return item.text }) : []
         return layout
     }
-    // VIEW2: category axis of column, stacked and combo charts. Every category keeps its own label, cut with an ellipsis
-    // to its slot (slot step less a 7 px gap), while a slot is at least 24 px. Narrower than that, the axis is thinned:
-    // every stride-th category is drawn, with the stride chosen so the widest label fits whole, and the last category
-    // is kept too (layoutAxisLabels drops a kept label that clashes with the last one). Returns {index, text, x} per label.
+    // VIEW2: category axis of column, stacked, 100% and combo charts. Candidates are tried and the one showing the most
+    // labels wins (base's layout is the floor, and is kept when its own texts tell the names apart).
+    // (A) Stride 1 first: every category keeps its own label, cut with an ellipsis to its slot (slot step less a 6 px
+    // gap). When that fails, the stride doubles: every stride-th category is kept, plus the last, as base does.
+    // (B) Base's count, spread evenly over the categories, each cut to the room between its neighbours.
+    // A candidate is valid when each cut label keeps at least one character, two different names never share one text,
+    // and no label clashes. Returns {index, text, x} per label; lastCategoryLabels holds the same items for tests,
+    // and lastCategoryBaseCount the count base would draw.
     function layoutCategoryAxisLabels(ctx, values, centres, plotW, canvasWidth) {
         ctx.font = "10px sans-serif"
         ctx.textAlign = "center"
         ctx.textBaseline = "top"
         const count = values.length
         const measure = function(text) { return ctx.measureText(text).width }
-        const gap = 7
-        const minCap = 24
-        const maxCap = Math.max(60, Math.min(120, plotW / 3))
+        const gap = 6
         const step = count > 0 ? plotW / count : plotW
-        let stride = 1
-        let cap = Math.min(maxCap, step - gap)
-        if (step - gap < minCap) {
-            let widest = 0
-            for (let i = 0; i < count; ++i)
-                widest = Math.max(widest, measure(root.fitText(root.axisLabel(values[i].label), maxCap, measure)))
-            stride = Math.max(1, Math.ceil((widest + gap) / Math.max(step, 1)))
-            cap = maxCap
+        const names = values.map(function(value) { return root.axisLabel(value.label) })
+        // Layout of the labels in kept (ascending category indexes) with a cap per label; null when not valid.
+        const tryKept = function(kept, capOf) {  // capOf(k, prevRight): width cap of kept[k]
+            const texts = []
+            const widths = []
+            const keptCentres = []
+            const ownerOfText = {}
+            let prevRight = null
+            for (let k = 0; k < kept.length; ++k) {
+                const name = names[kept[k]]
+                const text = root.fitText(name, capOf(k, prevRight), measure)
+                if (text !== name && text.length < 2)
+                    return null  // nothing but an ellipsis
+                if (Object.prototype.hasOwnProperty.call(ownerOfText, text) && ownerOfText[text] !== name)
+                    return null  // two different names cut to the same text
+                ownerOfText[text] = name
+                const w = measure(text)
+                const x = Math.min(Math.max(centres[kept[k]], w / 2), Math.max(w / 2, canvasWidth - w / 2))
+                prevRight = x + w / 2  // where the next label may start, plus the gap
+                texts.push(text)
+                widths.push(w)
+                keptCentres.push(centres[kept[k]])
+            }
+            // layoutAxisLabels drops a label that clashes with the last category's label (base keeps the last one).
+            const layout = root.layoutAxisLabels(texts, widths, keptCentres, canvasWidth)
+            return layout.map(function(item) { return { index: kept[item.index], text: item.text, x: item.x } })
         }
-        const kept = []
-        for (let i = 0; i < count; i += stride)
-            kept.push(i)
-        if (stride > 1 && count > 0 && kept[kept.length - 1] !== count - 1)
-            kept.push(count - 1)
-        const texts = []
-        const widths = []
-        const keptCentres = []
-        for (let k = 0; k < kept.length; ++k) {
-            const text = root.fitText(root.axisLabel(values[kept[k]].label), cap, measure)
-            texts.push(text)
-            widths.push(measure(text))
-            keptCentres.push(centres[kept[k]])
+        let fitted = null
+        for (let stride = 1; stride <= count && fitted === null; ++stride) {
+            const kept = []
+            for (let i = 0; i < count; i += stride)
+                kept.push(i)
+            if (stride > 1 && kept[kept.length - 1] !== count - 1)
+                kept.push(count - 1)  // the last category keeps its label, as in base
+            fitted = tryKept(kept, function() { return Math.max(0, stride * step - gap) })
         }
-        const layout = root.layoutAxisLabels(texts, widths, keptCentres, canvasWidth)
-            .map(function(item) { return { index: kept[item.index], text: item.text, x: item.x } })
+        const base = root.layoutBottomAxisLabels(ctx, values, centres, plotW, canvasWidth)
+        // (B) as many labels as base, spread evenly over the categories, each cut to the room between its neighbours.
+        const spreadKept = []
+        for (let j = 0; j < base.length; ++j)
+            spreadKept.push(base.length === 1 ? Math.floor((count - 1) / 2) : Math.round(j * (count - 1) / (base.length - 1)))
+        const spread = base.length > 0 ? tryKept(spreadKept, function(k, prevRight) {
+            // Room to the next label's centre, and to the right of the previous label's actual right edge.
+            let cap = canvasWidth
+            if (k < spreadKept.length - 1)
+                cap = Math.min(cap, centres[spreadKept[k + 1]] - centres[spreadKept[k]] - gap)
+            if (prevRight !== null) {
+                // The label's left edge (centre or canvas clamp) must clear the previous label's right edge plus the gap.
+                const clear = prevRight + gap
+                cap = Math.min(cap, 2 * (centres[spreadKept[k]] - clear), canvasWidth - clear)
+            }
+            return Math.max(0, cap)
+        }) : null
+        // Base's own layout is kept when its texts still tell the names apart (it does not clash by construction).
+        const baseTexts = {}
+        let baseDistinct = true
+        for (let k = 0; k < base.length; ++k) {
+            const name = names[base[k].index]
+            if (Object.prototype.hasOwnProperty.call(baseTexts, base[k].text) && baseTexts[base[k].text] !== name)
+                baseDistinct = false
+            baseTexts[base[k].text] = name
+        }
+        root.lastCategoryBaseDistinct = baseDistinct
+        let result = base
+        if (fitted !== null && fitted.length >= base.length)
+            result = fitted
+        else if (baseDistinct)
+            result = base
+        else if (spread !== null)
+            result = spread
+        else if (fitted !== null)
+            result = fitted
+        root.lastCategoryBaseCount = base.length
         root.lastAxisTextBaselines = []
-        root.lastDrawnAxisLabels = root.showXAxis ? layout.map(function(item) { return item.text }) : []
-        return layout
+        root.lastDrawnAxisLabels = root.showXAxis ? result.map(function(item) { return item.text }) : []
+        root.lastCategoryLabels = result.map(function(item) { return { index: item.index, text: item.text, x: item.x, w: measure(item.text) } })
+        return result
     }
     function highlightedValue(label) {
         const values = root.highlightSeries || []
