@@ -57,6 +57,10 @@ class CalculatedColumnRecalcTests(unittest.TestCase):
             self.app, QSettings(str(self.root / name), QSettings.Format.IniFormat)
         )
 
+    def clear_boxes(self) -> None:
+        for mock in self.boxes.values():
+            mock.reset_mock()
+
     def box_calls(self) -> dict[str, int]:
         return {name: mock.call_count for name, mock in self.boxes.items() if mock.call_count}
 
@@ -321,6 +325,116 @@ class CalculatedColumnRecalcTests(unittest.TestCase):
         self.assertEqual(controller.validate_calculated_column("extra", "[Amount] * 3", "extra"), "")
         self.assertEqual(self.save_column(controller, sales, "extra", "[Amount] * 3", "extra"), "")
         self.assertEqual(self.rows(controller, extras, "extra"), [30, 60, 90, 120])
+        self.assert_no_boxes()
+
+
+    def import_csv(self, controller: StudioController, path: Path) -> str:
+        self.assertTrue(controller._commit_import(path, parse_file(path)), controller.statusMessage)
+        return str(controller.activeTableId)
+
+    def typed_rows(self, controller: StudioController, source_id: str, column: str) -> list[tuple[str, str]]:
+        """Values with their type and text, so 1, 1.00 and True are told apart."""
+        return [(type(row.get(column)).__name__, repr(row.get(column)))
+                for row in controller._loaded_candidates[source_id].rows]
+
+    def test_duplicate_values_and_an_unrelated_column_evaluate_no_query(self) -> None:
+        dups = self.root / "Dups.csv"
+        dups.write_text("Region,Amount\nWest,10\nEast,10\nNorth,20\n", encoding="utf-8")
+        controller = self.controller("settings.ini")
+        sales = self.import_csv(controller, dups)
+        self.assertTrue(self.add_calculated_column(controller, sales, "extra", "[Amount] * 2"))
+        self.assertTrue(self.create_calculated_table(controller, sales, "extra", "Extras"))
+        extras = self.source_id(controller, "Extras")
+        self.assertEqual(self.rows(controller, extras, "extra"), [20, 40])
+        original = StudioController._query_candidate
+        with patch.object(StudioController, "_query_candidate", side_effect=original) as spy:
+            self.assertEqual(self.save_column(controller, sales, "other", "[Amount] + 1"), "")
+        self.assertEqual(spy.call_count, 0)
+        self.assert_no_boxes()
+
+    def test_equal_values_that_print_differently_are_a_change_and_reopen_matches(self) -> None:
+        controller = self.controller("settings.ini")
+        sales, extras = self.sales_with_extra_and_extras(controller)
+        self.assertEqual(self.save_column(controller, sales, "extra", "[Amount] * 1", "extra"), "")
+        self.assertEqual(self.save_column(controller, sales, "extra", "[Amount] * 1.00", "extra"), "")
+        reopened = self.reopen(controller, "project")
+        reopened_extras = self.source_id(reopened, "Extras")
+        self.assertEqual(self.typed_rows(controller, extras, "extra"), self.typed_rows(reopened, reopened_extras, "extra"))
+        self.assert_no_boxes()
+
+    def test_broken_descendant_does_not_block_an_edit(self) -> None:
+        controller = self.controller("settings.ini")
+        sales, extras = self.sales_with_extra_and_extras(controller)
+        other_path = self.root / "Other.csv"
+        other_path.write_text("extra\n1\n2\n", encoding="utf-8")
+        other = self.import_csv(controller, other_path)
+        combined = append_candidates([controller._loaded_candidates[extras], controller._loaded_candidates[other]])
+        self.assertTrue(controller._create_saved_query(
+            "Both",
+            [extras, other],
+            combined,
+            {"operation": "append", "source_ids": [extras, other]},
+            {"extra": "whole_number"},
+        ), controller.statusMessage)
+        both = self.source_id(controller, "Both")
+        other_path.write_text("extra2\n1\n2\n", encoding="utf-8")
+        reopened = self.reopen(controller, "project")
+        both = self.source_id(reopened, "Both")
+        self.assertIn(both, reopened._source_load_errors)
+        self.clear_boxes()
+        reopened.selectTable(self.source_id(reopened, "Sales"))
+        self.assertEqual(
+            reopened.save_calculated_column("extra", "[Amount] * 3", "extra"), ""
+        )
+        self.assertEqual(self.rows(reopened, self.source_id(reopened, "Sales"), "extra"), [30, 60, 90, 120])
+        self.assertIn(both, reopened._source_load_errors)
+        self.assert_no_boxes()
+
+    def test_loaded_calculated_table_with_an_error_recomputes_and_clears_it(self) -> None:
+        controller = self.controller("settings.ini")
+        sales, extras = self.sales_with_extra_and_extras(controller)
+        self.assertTrue(self.add_calculated_column(controller, extras, "inv", "1 / ([extra] - 50)"))
+        self.sales_path.write_text("Region,Amount\nWest,25\nEast,20\n", encoding="utf-8")
+        controller.refresh_all_sources()
+        self.assertIn(extras, controller._source_load_errors)
+        self.clear_boxes()
+        self.sales_path.write_text(SALES, encoding="utf-8")
+        self.assertEqual(self.save_column(controller, sales, "extra", "[Amount] * 3", "extra"), "")
+        self.assertNotIn(extras, controller._source_load_errors)
+        self.assertEqual(self.rows(controller, extras, "extra"), [30, 60, 90, 120])
+
+        reopened = self.reopen(controller, "project")
+        reopened_extras = self.source_id(reopened, "Extras")
+        self.assertEqual(self.typed_rows(controller, extras, "extra"), self.typed_rows(reopened, reopened_extras, "extra"))
+        self.assert_no_boxes()
+
+    def test_relationship_on_a_recomputed_column_refuses_the_edit(self) -> None:
+        controller = self.controller("settings.ini")
+        sales, extras = self.sales_with_extra_and_extras(controller)
+        self.assertTrue(self.add_calculated_column(controller, extras, "k", "IF([extra] > 100, 1, [extra])"))
+        keys_path = self.root / "Keys.csv"
+        keys_path.write_text("fk\n20\n40\n", encoding="utf-8")
+        keys = self.import_csv(controller, keys_path)
+        controller.selectTable(sales)
+        controller._project["model"]["relationships"].append({
+            "relationship_version": 1,
+            "id": "rel-keys-extras",
+            "from": "Keys[fk]",
+            "to": "Extras[k]",
+            "from_table_id": keys,
+            "from_column": "fk",
+            "to_table_id": extras,
+            "to_column": "k",
+            "cardinality": "many_to_one",
+            "cross_filter_direction": "single",
+            "is_active": True,
+        })
+        project_before = copy.deepcopy(controller._project)
+        message = self.save_column(controller, sales, "extra", "[Amount] * 10", "extra")
+        self.assertIn("relationship", message)
+        self.assertEqual(controller._project, project_before)
+        self.assertEqual(self.rows(controller, sales, "extra"), [20, 40, 60, 80])
+        self.assertEqual(self.rows(controller, extras, "extra"), [20, 40, 60, 80])
         self.assert_no_boxes()
 
 

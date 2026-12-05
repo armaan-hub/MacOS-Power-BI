@@ -13885,7 +13885,9 @@ class StudioController(QObject):
         the edit leaves them. Writes nothing on the controller. Returns the project (with their column types) and the
         installs. Refuses only a table that loads today and would fail, or a relationship touching a recomputed
         table that passes before the edit and fails after it."""
-        dependents: dict[str, dict[str, Any]] = {"candidates": {}, "query_candidates": {}, "raw_candidates": {}}
+        dependents: dict[str, Any] = {
+            "candidates": {}, "query_candidates": {}, "raw_candidates": {}, "cleared_errors": [],
+        }
         direct = [
             source for source in project.get("data_sources", [])
             if str((source.get("query_definition") or {}).get("operation", "")) == "calculated_table"
@@ -13893,6 +13895,7 @@ class StudioController(QObject):
         ]
         if not direct:
             return project, dependents
+        old_input = self._loaded_candidates.get(source_id)
         candidates = self._query_input_candidates()
         new_model_inputs = {**self._loaded_candidates, source_id: calculated_candidate}
         skip: set[str] = set()
@@ -13900,13 +13903,15 @@ class StudioController(QObject):
         seed_queries: dict[str, ImportCandidate] = {}
         seed_raw: dict[str, ImportCandidate] = {}
         seed_types: dict[str, dict[str, str]] = {}
+        cleared: list[str] = []
         for source in direct:
             dependent_id = str(source["id"])
             name = str(source.get("name", dependent_id))
-            # A table that is already broken never blocks an edit: it is skipped with its dependents.
-            if dependent_id not in self._loaded_candidates or dependent_id in self._source_load_errors:
+            # A calculated table that is not loaded is skipped. One loaded with an error is recomputed below.
+            if dependent_id not in self._loaded_candidates:
                 skip.add(dependent_id)
                 continue
+            had_error = dependent_id in self._source_load_errors
             # An excluded table keeps its cached rows; an excluded table with no cache is skipped, never refused.
             if not self._source_refresh_included(source):
                 if dependent_id not in self._query_candidates:
@@ -13919,15 +13924,20 @@ class StudioController(QObject):
                 )["column"]
             except MeasureError as exc:
                 raise MeasureError(f"Calculated table {name!r} would fail: {exc}") from exc
-            old_values = [row.get(column) for row in self._loaded_candidates[dependent_id].rows]
-            new_values = [row.get(column) for row in calculated_candidate.rows]
-            if old_values == new_values:
+            # The change is read from the input table itself: its referenced column before and after the edit.
+            if not had_error and old_input is not None and not self._column_values_changed(
+                old_input, calculated_candidate, column
+            ):
                 continue
             try:
                 raw, query_candidate, transformed, type_map = self._evaluate_calculated_table_for_edit(
                     source, project, candidates, new_model_inputs
                 )
             except (OSError, ProjectFileError, TypeError, ValueError) as exc:
+                if had_error:
+                    # Broken before the edit and still broken: it does not block the edit.
+                    skip.add(dependent_id)
+                    continue
                 raise MeasureError(
                     f"The calculated table {name!r} would fail after this change: {exc}"
                 ) from exc
@@ -13935,15 +13945,22 @@ class StudioController(QObject):
             seed_queries[dependent_id] = query_candidate
             seed_raw[dependent_id] = raw
             seed_types[dependent_id] = type_map
+            if had_error:
+                cleared.append(dependent_id)
         if not seed_models:
             return project, dependents
-        # A table (any kind) downstream of a skipped table is skipped too, so nothing reads a missing input.
+        # Any other table downstream of a skipped table is skipped too: not loaded, already broken, or excluded with
+        # no cache. A recomputed table is never skipped here.
         for source in self._source_dependency_order(project.get("data_sources", [])):
             if source.get("kind") != "query":
                 continue
             source_id_here = str(source["id"])
+            if source_id_here in seed_models:
+                continue
             inputs = [str(item) for item in (source.get("query_definition") or {}).get("source_ids") or []]
             if any(item in skip for item in inputs):
+                skip.add(source_id_here)
+            elif source_id_here not in self._loaded_candidates or source_id_here in self._source_load_errors:
                 skip.add(source_id_here)
             elif not self._source_refresh_included(source) and source_id_here not in self._query_candidates:
                 skip.add(source_id_here)
@@ -13977,8 +13994,18 @@ class StudioController(QObject):
             "candidates": dict(dependent_candidates),
             "query_candidates": dict(dependent_queries),
             "raw_candidates": dict(raw_out),
+            "cleared_errors": cleared,
         }
         return project, dependents
+
+    @staticmethod
+    def _column_values_changed(old: ImportCandidate, new: ImportCandidate, column: str) -> bool:
+        """CALC2b: True when a column's values differ. Values compare with their type and text, so 1, 1.00 and True
+        are different values, and a difference in the number of rows is a change."""
+        def key(value: Any) -> tuple[str, str]:
+            return (type(value).__name__, repr(value))
+
+        return [key(row.get(column)) for row in old.rows] != [key(row.get(column)) for row in new.rows]
 
     def _evaluate_calculated_table_for_edit(
         self,
@@ -14077,6 +14104,8 @@ class StudioController(QObject):
         self._query_candidates[source_id] = query_candidate
         self._query_candidates.update(dependents["query_candidates"])
         self._raw_candidates.update(dependents["raw_candidates"])
+        for cleared_id in dependents["cleared_errors"]:
+            self._source_load_errors.pop(cleared_id, None)
         self._source_warning = self._compose_source_warning()
         if source_id == self._active_source_id:
             self._install_source(self._active_source_path, source_id, calculated_candidate)
