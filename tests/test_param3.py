@@ -18,9 +18,10 @@ from PySide6.QtWidgets import QApplication, QDialog
 
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
-from analytics_studio.query_engine import append_candidates
+from analytics_studio.m_query_source import evaluate_m_query
+from analytics_studio.query_engine import append_candidates, merge_candidates
 from analytics_studio.local_table_dialogs import CalculatedTableDialog, ManageQueryParametersDialog, TransformDataDialog
-from analytics_studio.transformations import apply_transformations, validate_steps
+from analytics_studio.transformations import apply_transformations, source_column_types, validate_steps
 
 PARAM_N = {"name": "N", "type": "whole_number", "current_value": "0"}
 FILTER_BY_N = {"op": "filter_rows", "column": "A", "operator": "greater_than", "parameter": "N"}
@@ -402,6 +403,197 @@ class Param3SessionTests(unittest.TestCase):
         self.assertTrue(ok, controller.statusMessage)
         self.assertEqual(errors, [])
         self.assertEqual(self.values(controller, a_id), [2, 3])
+
+    # ---- review F1: a parent gains steps in the session; excluded dependents with their own steps ----
+
+    def make_steps_dependents(self, controller: StudioController) -> dict[str, str]:
+        """a = CSV 1..5 with no steps; b = CSV 1..5; Lookup = script 2,3; parameter N = 0 with no steps on a.
+        Excluded dependents, each with its own saved step 'A greater than parameter N':
+        R (reference of a), Ap (append of a and b), Mg (left outer merge of a and Lookup); and Tc (calculated table on a)."""
+        self.import_csv(controller, self.write_csv("a.csv", "A\n1\n2\n3\n4\n5\n"))
+        a_id = self.source_id(controller, "a")
+        self.import_csv(controller, self.write_csv("b.csv", "A\n1\n2\n3\n4\n5\n"))
+        b_id = self.source_id(controller, "b")
+        self.assertTrue(controller.create_query_from_script("Lookup", numbers_script("2, 3")), controller.statusMessage)
+        lookup_id = self.source_id(controller, "Lookup")
+        self.assertTrue(self.run_session(controller, self.then(
+            lambda dialog: self.stage_parameters(dialog, [PARAM_N]),
+        )), controller.statusMessage)
+
+        def saved(name: str, sources: list[str], candidate, definition: dict) -> str:
+            self.assertTrue(controller._create_saved_query(
+                name, sources, candidate, definition, {"A": "decimal_number"},
+            ), controller.statusMessage)
+            return self.source_id(controller, name)
+
+        ids = {"a": a_id, "b": b_id, "Lookup": lookup_id}
+        ids["R"] = saved("R", [a_id], controller._loaded_candidates[a_id],
+                         {"operation": "reference", "source_ids": [a_id]})
+        ids["Ap"] = saved("Ap", [a_id, b_id],
+                          append_candidates([controller._loaded_candidates[a_id], controller._loaded_candidates[b_id]]),
+                          {"operation": "append", "source_ids": [a_id, b_id]})
+        ids["Mg"] = saved("Mg", [a_id, lookup_id], merge_candidates(
+            controller._loaded_candidates[a_id], controller._loaded_candidates[lookup_id],
+            left_keys=["A"], right_keys=["A"], join_kind="left_outer", right_name="Lookup",
+        ), {"operation": "merge", "source_ids": [a_id, lookup_id], "left_keys": ["A"], "right_keys": ["A"],
+            "join_kind": "left_outer", "right_name": "Lookup"})
+        self.assertTrue(self.create_calculated_table(controller, a_id, "A", "Tc"), controller.statusMessage)
+        ids["Tc"] = self.source_id(controller, "Tc")
+        # Each saved dependent gets its own step, set at N = 0 (every row passes, so nothing changes yet).
+        self.assertTrue(self.run_session(controller, self.then(
+            self.set_steps_action(ids["R"], [FILTER_BY_N]),
+            self.set_steps_action(ids["Ap"], [FILTER_BY_N]),
+            self.set_steps_action(ids["Mg"], [FILTER_BY_N]),
+        )), controller.statusMessage)
+        for label in ("R", "Ap", "Mg", "Tc"):
+            source = next(item for item in controller._project["data_sources"] if item["id"] == ids[label])
+            source["include_in_report_refresh"] = False
+        return ids
+
+    def set_steps_action(self, query_id: str, steps: list[dict]):
+        return lambda dialog: self.set_steps(dialog, query_id, steps)
+
+    def refresh_dependents(self, controller: StudioController, dialog: TransformDataDialog, changed_id: str) -> None:
+        """Re-read the staged queries that read the changed one, as the editor does after a Done."""
+        for query_id in list(dialog._query_order):
+            state = dialog._query_states[query_id]
+            parents = [str(item) for item in state.get("query_definition", {}).get("source_ids", [])]
+            if query_id == changed_id or changed_id not in parents:
+                continue
+            candidate, types, _dependents = controller._refresh_transform_query_preview(
+                query_id, session_queries=dialog._query_states,
+            )
+            state["source_candidate"] = candidate
+            state["source_column_types"] = dict(types)
+            state["preview_candidate"] = apply_transformations(
+                candidate, validate_steps(state["steps"]), parameters=dialog._parameter_values(),
+                initial_types=dict(types),
+            )
+            if dialog._active_query_id == query_id:
+                dialog._source_candidate = candidate
+                dialog._preview_candidate = state["preview_candidate"]
+
+    def check_expected_and_reopened(self, controller: StudioController, ids: dict[str, str],
+                                    expected: dict[str, list[int]], name: str) -> None:
+        for label, want in expected.items():
+            self.assertEqual(self.values(controller, ids[label]), want, f"committed {label}")
+        for label in ("R", "Ap", "Mg", "Tc"):
+            source = next(item for item in controller._project["data_sources"] if item["id"] == ids[label])
+            self.assertFalse(source.get("include_in_report_refresh", True), f"{label} must stay excluded")
+        reopened = self.save_and_reopen(controller, name)
+        for label, want in expected.items():
+            self.assertEqual(self.values(reopened, ids[label]), want, f"reopened {label}")
+
+    FAULT1_EXPECTED = {"a": [2], "R": [2], "Ap": [2, 2, 3, 4, 5], "Mg": [2], "Tc": [2], "b": [1, 2, 3, 4, 5]}
+
+    def test_parent_steps_added_after_parameter_change_recompute_excluded_dependents(self) -> None:
+        controller = self.controller()
+        ids = self.make_steps_dependents(controller)
+        self.assertTrue(self.run_session(controller, self.then(
+            self.set_n("1"),
+            self.parent_step(ids["a"], [FILTER_BY_N, self.LESS_THAN_3]),
+        )), controller.statusMessage)
+        self.check_expected_and_reopened(controller, ids, self.FAULT1_EXPECTED, "fault-f1-forward.npa")
+
+    def test_parent_steps_added_before_parameter_change_recompute_excluded_dependents(self) -> None:
+        controller = self.controller()
+        ids = self.make_steps_dependents(controller)
+        self.assertTrue(self.run_session(controller, self.then(
+            self.parent_step(ids["a"], [FILTER_BY_N, self.LESS_THAN_3]),
+            self.set_n("1"),
+        )), controller.statusMessage)
+        self.check_expected_and_reopened(controller, ids, self.FAULT1_EXPECTED, "fault-f1-reversed.npa")
+
+    # ---- review F2: a script edit of a parent reaches its excluded dependents ----
+
+    def make_script_parent_dependents(self, controller: StudioController) -> dict[str, str]:
+        """Lk = script 1,2,3; b = CSV 1..4. Excluded dependents of Lk: R (reference), R2 (reference of R), Ap (append of Lk
+        and b), Mg (left outer merge of Lk and b), Tc (calculated table on Lk). I is an included reference of Lk."""
+        self.assertTrue(controller.create_query_from_script("Lk", numbers_script("1, 2, 3")), controller.statusMessage)
+        lk_id = self.source_id(controller, "Lk")
+        self.import_csv(controller, self.write_csv("b.csv", "A\n1\n2\n3\n4\n"))
+        b_id = self.source_id(controller, "b")
+
+        def saved(name: str, sources: list[str], candidate, definition: dict) -> str:
+            self.assertTrue(controller._create_saved_query(
+                name, sources, candidate, definition, {"A": "decimal_number"},
+            ), controller.statusMessage)
+            return self.source_id(controller, name)
+
+        ids = {"Lk": lk_id, "b": b_id}
+        ids["R"] = saved("R", [lk_id], controller._loaded_candidates[lk_id],
+                         {"operation": "reference", "source_ids": [lk_id]})
+        ids["R2"] = saved("R2", [ids["R"]], controller._loaded_candidates[ids["R"]],
+                          {"operation": "reference", "source_ids": [ids["R"]]})
+        ids["I"] = saved("I", [lk_id], controller._loaded_candidates[lk_id],
+                         {"operation": "reference", "source_ids": [lk_id]})
+        ids["Ap"] = saved("Ap", [lk_id, b_id],
+                          append_candidates([controller._loaded_candidates[lk_id], controller._loaded_candidates[b_id]]),
+                          {"operation": "append", "source_ids": [lk_id, b_id]})
+        ids["Mg"] = saved("Mg", [lk_id, b_id], merge_candidates(
+            controller._loaded_candidates[lk_id], controller._loaded_candidates[b_id],
+            left_keys=["A"], right_keys=["A"], join_kind="left_outer", right_name="b",
+        ), {"operation": "merge", "source_ids": [lk_id, b_id], "left_keys": ["A"], "right_keys": ["A"],
+            "join_kind": "left_outer", "right_name": "b"})
+        self.assertTrue(self.create_calculated_table(controller, lk_id, "A", "Tc"), controller.statusMessage)
+        ids["Tc"] = self.source_id(controller, "Tc")
+        for label in ("R", "R2", "Ap", "Mg", "Tc"):
+            source = next(item for item in controller._project["data_sources"] if item["id"] == ids[label])
+            source["include_in_report_refresh"] = False
+        return ids
+
+    def edit_script_action(self, controller: StudioController, ids: dict[str, str], new_script: str):
+        """Advanced Editor Done for the script query Lk: the staged state takes the new script, as the editor leaves it."""
+
+        def action(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            state = dialog._query_states[ids["Lk"]]
+            state["m_script"] = new_script
+            state["source_record"]["m_script"] = new_script
+            state["is_script_changed"] = True
+            candidate = evaluate_m_query(new_script, ids["Lk"], str(state["name"]))
+            candidate.set_source_identity(ids["Lk"])
+            state["source_candidate"] = candidate
+            state["source_column_types"] = source_column_types(candidate)
+            state["preview_candidate"] = apply_transformations(
+                candidate, validate_steps(state["steps"]),
+                parameters=dialog._parameter_values(), initial_types=dict(state["source_column_types"]),
+            )
+            if dialog._active_query_id == ids["Lk"]:
+                dialog._source_candidate = candidate
+                dialog._preview_candidate = state["preview_candidate"]
+            for parent_id in (ids["Lk"], ids["R"], ids["R2"]):
+                self.refresh_dependents(controller, dialog, parent_id)
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        return action
+
+    def check_script_expected_and_reopened(self, controller: StudioController, ids: dict[str, str],
+                                          expected: dict[str, list[int]], name: str) -> None:
+        for label, want in expected.items():
+            self.assertEqual(self.values(controller, ids[label]), want, f"committed {label}")
+        reopened = self.save_and_reopen(controller, name)
+        for label, want in expected.items():
+            self.assertEqual(self.values(reopened, ids[label]), want, f"reopened {label}")
+
+    def test_script_edit_of_a_parent_recomputes_excluded_dependents_of_every_kind(self) -> None:
+        controller = self.controller()
+        ids = self.make_script_parent_dependents(controller)
+        self.assertTrue(self.run_session(controller, self.edit_script_action(controller, ids, numbers_script("7, 8"))),
+                        controller.statusMessage)
+        self.check_script_expected_and_reopened(controller, ids, {
+            "Lk": [7, 8], "R": [7, 8], "R2": [7, 8], "I": [7, 8], "Ap": [7, 8, 1, 2, 3, 4], "Mg": [7, 8], "Tc": [7, 8],
+        }, "fault-f2-script.npa")
+
+    def test_unchanged_script_keeps_excluded_dependents_as_they_were(self) -> None:
+        controller = self.controller()
+        ids = self.make_script_parent_dependents(controller)
+        self.assertTrue(self.run_session(controller, self.edit_script_action(controller, ids, numbers_script("1, 2, 3"))),
+                        controller.statusMessage)
+        self.check_script_expected_and_reopened(controller, ids, {
+            "Lk": [1, 2, 3], "R": [1, 2, 3], "R2": [1, 2, 3], "I": [1, 2, 3], "Ap": [1, 2, 3, 1, 2, 3, 4],
+            "Mg": [1, 2, 3], "Tc": [1, 2, 3],
+        }, "fault-f2-unchanged.npa")
 
 
 if __name__ == "__main__":

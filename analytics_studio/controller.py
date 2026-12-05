@@ -18364,6 +18364,14 @@ class StudioController(QObject):
                     )
                     if result is None or saved is None:
                         return False
+                    # PARAM3: a script query whose script differs from the saved one changed its definition in the session.
+                    staged_record = result.get("source_record")
+                    if (
+                        isinstance(staged_record, dict)
+                        and staged_record.get("kind") == "m_query"
+                        and staged_record.get("m_script") != saved.get("m_script")
+                    ):
+                        return True
                     if (result.get("query_definition") or {}) != (saved.get("query_definition") or {}):
                         return True
                     try:
@@ -19013,7 +19021,7 @@ class StudioController(QObject):
                 if (
                     derived_source.get("kind") == "query"
                     and derived_id not in new_source_ids
-                    and self._source_refresh_included(derived_source)
+                    and (self._source_refresh_included(derived_source) or derived_id in excluded_recompute_ids)
                     and derived_steps == validate_steps(derived_source.get("transform_steps", []))
                     and any(depends_on(derived_id, other) for other in changes if other != derived_id)
                 ):
