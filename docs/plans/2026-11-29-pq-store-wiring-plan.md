@@ -793,3 +793,7 @@ Measure names equal to a column name are refused (measures and calculated column
 ## 13.76 ALLSEL1 shipped (2026-12-05)
 
 Visual grouping is now applied to the engine as a context transition (evaluate_measures visual_group), the same way SUMMARIZECOLUMNS does it; the separate chart-axis mechanism is removed. ALLSELECTED returns the visual total in tables, charts, matrix and KPI trend. Not compared with Power BI visuals. Commits e692e8d, 152cd80. Review: FAIL, PASS. Gate: 67,166 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.77 BLANK1 shipped (2026-12-05)
+
+Charts add a (Blank) category for fact rows whose key is blank or unmatched, when the axis table is the one side of a direct active one-to-many link. Refusal logic tried in earlier versions was removed. Commits 7a5dd5a, 4b92afe, 35e2430, 710704b. Gate: 67,207 passed, 575 measures equal, 831,798 saved answers DIFF 0.

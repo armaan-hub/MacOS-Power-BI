@@ -3376,3 +3376,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-05 CLASH1: a measure can no longer be given the name of a column. Gate PASS (67,148 tests).
 
 - 2026-12-05 ALLSEL1: percent-of-total measures using ALLSELECTED now give the visual total in tables and charts. Not compared with Power BI. Gate PASS (67,166 tests).
+
+- 2026-12-05 BLANK1: charts no longer leave out sales rows with a blank or unknown lookup key (one lookup table to a fact table). Gate PASS (67,207 tests).
