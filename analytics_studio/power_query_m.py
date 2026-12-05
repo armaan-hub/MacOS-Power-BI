@@ -592,6 +592,7 @@ def steps_to_m_script(
     steps: list[dict[str, Any]],
     query_name: str,
     *,
+    script_source_name: str | None = None,
     parameter_names: set[str] | None = None,
     query_functions: list[dict[str, Any]] | None = None,
     source_query_names: list[str] | None = None,
@@ -651,7 +652,7 @@ def steps_to_m_script(
         if len(validated) == 1:
             # measured round trip: the editor shows the script as it was typed, with the current query name
             only = script_steps[0]
-            return script_with_source_name(only["script"], only["source_binding"], query_name)
+            return script_with_source_name(only["script"], only["source_binding"], script_source_name or query_name)
     if source_query_names is None:
         source = _m_quoted_name(query_name)
     else:
@@ -753,6 +754,7 @@ def step_expression_to_m(
     query_name: str,
     index: int,
     *,
+    script_source_name: str | None = None,
     parameter_names: set[str] | None = None,
     query_functions: list[dict[str, Any]] | None = None,
     initial_column_types: dict[str, str] | None = None,
@@ -766,7 +768,7 @@ def step_expression_to_m(
         raise PowerQueryMScriptError("The selected step has no generated M binding.")
     selected = validated[index]
     if selected["op"] == "m_script":
-        return script_with_source_name(selected["script"], selected["source_binding"], query_name)
+        return script_with_source_name(selected["script"], selected["source_binding"], script_source_name or query_name)
     if selected["op"] == "m_sparse_boundary_helper":
         prefix = validated
     else:
@@ -1017,17 +1019,25 @@ def script_with_source_name(script: str, source_binding: str, query_name: str) -
     return script[:start] + _m_quoted_name(query_name) + script[end:]
 
 
-def _script_only_steps(script_text: str, query_name: str) -> list[dict[str, Any]]:
-    """The one step a script-only query gets from the editor text. Checks only; the caller runs the step."""
+def _script_only_steps(script_text: str, query_name: str, script_source_name: str | None = None) -> list[dict[str, Any]]:
+    """The one step a script-only query gets from the editor text. Checks only; the caller runs the step.
+
+    ``script_source_name`` is the name the Source line must read when the query starts from another query (REF2: the
+    parent's current name); None means this query's own name."""
     from analytics_studio.m_script_step import parse_script
 
     parse_script(script_text, "Source")
     reference = _first_source_reference(script_text, "Source")
     if reference is None:
         raise TransformationError(SCRIPT_SOURCE_MESSAGE)
-    if reference[2] != query_name:
+    expected = query_name if script_source_name is None else script_source_name
+    if reference[2] != expected:
+        if script_source_name is None:
+            raise TransformationError(
+                f"The Source line must read this query ({query_name}), not another query."
+            )
         raise TransformationError(
-            f"The Source line must read this query ({query_name}), not another query."
+            f"The Source line must read the query this one starts from ({expected}), not another query."
         )
     return [{"op": "m_script", "script": script_text.strip(), "source_binding": "Source"}]
 
@@ -4770,6 +4780,8 @@ class PowerQueryMEditorDialog(QDialog):
         note: str | None = None,
         script_parameters: list[dict[str, Any]] | None = None,
         script_query_names: tuple[str, ...] = (),
+        script_source_name: str | None = None,
+        reference_preview: Callable[[str], tuple[Any, str | None]] | None = None,
     ) -> None:
         super().__init__(parent)
         apply_light_dialog_theme(self)
@@ -4777,6 +4789,10 @@ class PowerQueryMEditorDialog(QDialog):
         # names, which every preview and Done of a script binds and checks.
         self._script_parameters = list(script_parameters or [])
         self._script_query_names = tuple(script_query_names)
+        # REF2: the parent query's current name (a query that starts from another query), and the controller's check
+        # of a script that starts from one (Blank Query preview; Done creates the same query)
+        self._script_source_name = script_source_name
+        self._reference_preview = reference_preview
         self._read_only_issues = read_only_issues
         # One script step: Done checks the text as a script (no translator); see _script_only_steps.
         self._script_only = bool(script_only)
@@ -4926,6 +4942,7 @@ class PowerQueryMEditorDialog(QDialog):
             try:
                 generated_script = steps_to_m_script(
                     steps, query_name,
+                    script_source_name=self._script_source_name,
                     parameter_names=self._parameter_names,
                     query_functions=self._query_functions,
                     source_query_names=self._source_query_names,
@@ -5092,7 +5109,7 @@ class PowerQueryMEditorDialog(QDialog):
         self._fallback_errors = []
         if self._script_only:
             try:
-                steps = _script_only_steps(self.editor.toPlainText(), self._query_name)
+                steps = _script_only_steps(self.editor.toPlainText(), self._query_name, self._script_source_name)
             except TransformationError as exc:
                 self._set_status(_error_text(exc), ok=False)
                 self.done_button.setEnabled(False)
@@ -5129,9 +5146,36 @@ class PowerQueryMEditorDialog(QDialog):
         column = position - (before.rfind("\n") + 1) + 1
         return f"{exc} (line {line}, column {column})"
 
+    def _preview_reference(self, script: str) -> None:
+        """REF2: a script that starts from another query is previewed by the controller's reference check, the same
+        check Done's create runs. Its rows and its refusal are the ones create gives."""
+        candidate, refusal = self._reference_preview(script) if self._reference_preview else (None, "Could not create query.")
+        if refusal is not None or candidate is None:
+            self._clear_result()
+            self._file_script_path = None
+            self.choose_file_button.setVisible(False)
+            self.done_button.setEnabled(False)
+            self._set_status(refusal or "Could not create query.", ok=False)
+            return
+        self._clear_result()
+        self._file_script_path = None
+        self.choose_file_button.setVisible(False)
+        self._steps = []
+        self._step_bindings = []
+        self._candidate = candidate
+        self._preview_source_candidate = self._source_candidate
+        self._previewed_script = script
+        self._previewed_files = {}
+        model = self.preview.model()
+        if isinstance(model, ImportPreviewTableModel):
+            model.set_candidate(candidate)
+        self._set_status("✓ The query returns a table.", ok=True)
+        self.done_button.setEnabled(True)
+
     def _preview_whole_query(self, script: str) -> None:
         """Whole-query mode: the text is the query. It runs in the query engine, with no step translator."""
         from analytics_studio.m_query_source import FileChoiceNeeded, evaluate_m_query, script_file_paths
+        from analytics_studio.reference_script import reference_script_shape
 
         if script == BLANK_QUERY_TEMPLATE:  # the untouched template: no status, and Done stays disabled
             self._clear_result()
@@ -5139,6 +5183,9 @@ class PowerQueryMEditorDialog(QDialog):
             self.status_label.setVisible(False)
             self.done_button.setEnabled(False)
             self.choose_file_button.setVisible(False)
+            return
+        if self._reference_preview is not None and reference_script_shape(script) is not None:
+            self._preview_reference(script)
             return
         files = {script_path: data for script_path, (_, data) in self.query_files.items()}
         try:

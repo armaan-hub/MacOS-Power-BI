@@ -88,6 +88,7 @@ from analytics_studio.power_query_step_names import (
 )
 from analytics_studio.power_query_m import (
     PowerQueryMEditorDialog,
+    _script_only_steps,
     PowerQueryMScriptError,
     m_compatibility_issues,
     m_script_matches_steps,
@@ -13325,6 +13326,7 @@ class TransformDataDialog(QDialog):
                 current_steps,
                 self._query_name,
                 expression_index,
+                script_source_name=self._reference_parent_name(self._active_query_id),
                 parameter_names=set(self._parameter_values()),
                 query_functions=self._query_functions,
                 initial_column_types=self._query_states.get(
@@ -13368,6 +13370,15 @@ class TransformDataDialog(QDialog):
         name = str(self._step_metadata[index].get("name", "")).strip()
         return {"name": name} if name else {}
 
+    def _reference_parent_name(self, query_id: str) -> str | None:
+        """REF2: the current name of the query a reference query starts from, or None for any other query."""
+        definition = self._query_states.get(query_id, {}).get("query_definition") or {}
+        parent_ids = definition.get("source_ids") or []
+        if definition.get("operation") != "reference" or not parent_ids:
+            return None
+        parent = self._query_states.get(str(parent_ids[0])) or {}
+        return str(parent.get("name", "")).strip() or None
+
     def _apply_formula_bar(self) -> None:
         if self._current_binding() is not None:
             return
@@ -13384,46 +13395,59 @@ class TransformDataDialog(QDialog):
         if not expression:
             self._show_error("Enter a Power Query M table expression.")
             return
+        # REF2: a reference query's script step reads its parent's current name in the Source line
+        parent_name = self._reference_parent_name(self._active_query_id)
+        edited_override = None
+        if parent_name is not None and self._steps[index]["op"] == "m_script":
+            try:
+                _script_only_steps(expression, self._query_name, parent_name)
+            except TransformationError as exc:
+                self._show_error(str(exc))
+                return
+            edited_override = [{"op": "m_script", "script": expression.strip(), "source_binding": "Source"}]
         try:
-            edited_script = replace_step_expression_in_m(
-                self._steps,
-                self._query_name,
-                index,
-                expression,
-                parameter_names=set(self._parameter_values()),
-                query_functions=self._query_functions,
-                initial_column_types=self._query_states.get(
-                    self._active_query_id, {}
-                ).get("source_column_types", {}),
-                step_names=self._step_names_for(self._steps),
-            )
-            parsed_prefix = parse_m_script(
-                edited_script, self._query_name,
-                parameter_names=set(self._parameter_values()),
-                query_functions=self._query_functions,
-                initial_column_types=self._query_states.get(
-                    self._active_query_id, {}
-                ).get("source_column_types", {}),
-                # the query has applied steps here: a script fallback only when they are the one script step (FB1)
-                script_fallback="gated",
-                applied_steps=self._steps,
-            )
-            selected_table_index = sum(
-                step["op"] != "m_sparse_boundary_helper"
-                for step in self._steps[:index]
-            )
-            parsed_table_positions = [
-                parsed_index
-                for parsed_index, parsed_step in enumerate(parsed_prefix)
-                if parsed_step["op"] != "m_sparse_boundary_helper"
-            ]
-            if selected_table_index >= len(parsed_table_positions):
-                raise PowerQueryMScriptError(
-                    "The edited M expression did not produce a local table step."
+            if edited_override is not None:
+                edited_steps = edited_override
+            else:
+                edited_script = replace_step_expression_in_m(
+                    self._steps,
+                    self._query_name,
+                    index,
+                    expression,
+                    parameter_names=set(self._parameter_values()),
+                    query_functions=self._query_functions,
+                    initial_column_types=self._query_states.get(
+                        self._active_query_id, {}
+                    ).get("source_column_types", {}),
+                    step_names=self._step_names_for(self._steps),
                 )
-            edited_steps = parsed_prefix[
-                parsed_table_positions[selected_table_index]:
-            ]
+                parsed_prefix = parse_m_script(
+                    edited_script, self._query_name,
+                    parameter_names=set(self._parameter_values()),
+                    query_functions=self._query_functions,
+                    initial_column_types=self._query_states.get(
+                        self._active_query_id, {}
+                    ).get("source_column_types", {}),
+                    # the query has applied steps here: a script fallback only when they are the one script step (FB1)
+                    script_fallback="gated",
+                    applied_steps=self._steps,
+                )
+                selected_table_index = sum(
+                    step["op"] != "m_sparse_boundary_helper"
+                    for step in self._steps[:index]
+                )
+                parsed_table_positions = [
+                    parsed_index
+                    for parsed_index, parsed_step in enumerate(parsed_prefix)
+                    if parsed_step["op"] != "m_sparse_boundary_helper"
+                ]
+                if selected_table_index >= len(parsed_table_positions):
+                    raise PowerQueryMScriptError(
+                        "The edited M expression did not produce a local table step."
+                    )
+                edited_steps = parsed_prefix[
+                    parsed_table_positions[selected_table_index]:
+                ]
             next_steps = [
                 *self._steps[:index], *edited_steps, *self._steps[index + 1:]
             ]
@@ -14052,6 +14076,7 @@ class TransformDataDialog(QDialog):
                 step_names=self._step_names_for(self._steps),
                 read_only_issues=issues or None,
                 script_only=script_only_query(self._steps),
+                script_source_name=self._reference_parent_name(self._active_query_id),
             )
         except (PowerQueryMScriptError, TransformationError) as exc:
             self._show_error(str(exc))
@@ -14060,7 +14085,9 @@ class TransformDataDialog(QDialog):
             return
         if issues or dialog.candidate is None or dialog.steps is None:
             return
-        if not dialog.is_edited() and not script_only_query(self._steps):
+        if not dialog.is_edited() and (
+            not script_only_query(self._steps) or self._reference_parent_name(self._active_query_id) is not None
+        ):
             return  # unchanged text: no step rewrite and no name change
         if source_query_names is not None:
             source_candidate = dialog.source_candidate

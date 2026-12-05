@@ -18,9 +18,11 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QDialog
 
 from analytics_studio.controller import StudioController
+from analytics_studio.local_table_dialogs import TransformDataDialog
+from analytics_studio.power_query_m import PowerQueryMEditorDialog
 from analytics_studio.file_import import parse_file
 from analytics_studio.transformations import apply_transformations, column_types_after_steps
 
@@ -244,6 +246,181 @@ class ReferenceFromScriptTests(unittest.TestCase):
             self.assertTrue(reopened.open_project_path(project_path))
         self.assertIn(child_id, reopened._source_load_errors)
         self.assertNotIn(parent_id, reopened._source_load_errors)
+
+    # --- pass 1 cases the dialogs make possible ------------------------------------------------------------------
+
+    def rename_query(self, controller: StudioController, source_id: str, new_name: str) -> bool:
+        def action(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            dialog.query_list.setCurrentRow(dialog._query_order.index(source_id))
+            dialog.query_name_edit.setText(new_name)
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(TransformDataDialog, "exec", new=action):
+            return controller.transform_data_dialog()
+
+    def test_parent_renamed_then_a_new_query_takes_the_old_name(self) -> None:
+        controller, parent = self.csv_controller()
+        script = f"let Source = {parent}, K = Table.SelectRows(Source, each [Units] > 1) in K"
+        self.assertTrue(self.create(controller, "Child", script), controller.statusMessage)
+        child_id = self.source_named(controller, "Child")["id"]
+        parent_id = self.source_named(controller, parent)["id"]
+        before_rows = [dict(row) for row in controller._rows]
+        self.assertTrue(self.rename_query(controller, parent_id, "RenamedSales"), controller.statusMessage)
+        self.assertEqual([dict(row) for row in controller._loaded_candidates[child_id].rows], before_rows)
+        taken = 'let S = #table(type table [A = number], {{1}}) in S'
+        self.assertTrue(self.create(controller, parent, taken), controller.statusMessage)
+        self.assertEqual([dict(row) for row in controller._loaded_candidates[child_id].rows], before_rows)
+        self.assertEqual(self.source_named(controller, "Child")["query_definition"]["source_ids"], [parent_id])
+
+    def test_parent_delete_is_refused_and_leaves_the_project_unchanged(self) -> None:
+        controller, parent = self.csv_controller()
+        self.assertTrue(self.create(controller, "Child", f"let Source = {parent} in Source"), controller.statusMessage)
+        parent_id = self.source_named(controller, parent)["id"]
+        before = deepcopy(controller._project)
+        with patch("analytics_studio.controller.QMessageBox"):
+            self.assertFalse(controller.removeTable(parent_id), controller.statusMessage)
+        self.assertEqual(controller._project, before)
+
+    def test_parent_with_a_calculated_column_passes_only_its_power_query_rows(self) -> None:
+        controller, parent = self.csv_controller()
+        self.assertTrue(controller.selectTable(self.source_named(controller, parent)["id"]))
+        self.assertEqual(controller.save_calculated_column("Double", "[Units] * 2"), "", controller.statusMessage)
+        script = f"let Source = {parent}, K = Table.SelectRows(Source, each [Units] > 1) in K"
+        self.assertTrue(self.create(controller, "Child", script), controller.statusMessage)
+        child_table = next(item for item in controller._project["model"]["tables"] if item["name"] == "Child")
+        self.assertNotIn("Double", child_table.get("column_types", {}))
+        self.assert_matches_one_script(controller, parent, "Child", script)
+
+    def test_parent_column_added_then_type_changed_fails_only_the_child(self) -> None:
+        controller, parent = self.csv_controller()
+        script = f"let Source = {parent}, K = Table.SelectRows(Source, each [Units] > 1) in K"
+        self.assertTrue(self.create(controller, "Child", script), controller.statusMessage)
+        child_id = self.source_named(controller, "Child")["id"]
+        parent_id = self.source_named(controller, parent)["id"]
+        project_path = self.root / "typed.npa"
+        self.assertTrue(controller._save_to(project_path))
+        self.csv.write_text("Region,Units,Price,Day,Extra\nEast,4,2,2024-03-01,x\nWest,1,2,2024-03-02,y\n", encoding="utf-8")
+        added = self.controller("added.ini")
+        self.assertTrue(added.open_project_path(project_path))
+        added.refresh_source()
+        self.assertEqual([row["Units"] for row in added._rows], [4])
+        self.csv.write_text("Region,Units,Price,Day\nEast,pass,2,2024-03-01\n", encoding="utf-8")
+        typed = self.controller("typed.ini")
+        with patch("analytics_studio.controller.QMessageBox"):
+            self.assertTrue(typed.open_project_path(project_path))
+        self.assertIn(child_id, typed._source_load_errors)
+        self.assertNotIn(parent_id, typed._source_load_errors)
+
+    # --- pass 2: Blank Query preview, Done and create; Advanced Editor; formula bar -------------------------------
+
+    def blank_dialog(self, controller: StudioController, script: str, accept: bool = True) -> tuple[bool, dict]:
+        seen: dict = {}
+
+        def action(dialog: PowerQueryMEditorDialog) -> QDialog.DialogCode:
+            seen["dialog"] = dialog
+            dialog.editor.setPlainText(script)
+            dialog._preview_query()
+            seen["enabled"] = dialog.done_button.isEnabled()
+            seen["status"] = dialog.status_label.text()
+            if accept:
+                dialog._accept_query()
+            return QDialog.DialogCode.Accepted if dialog.result() == QDialog.DialogCode.Accepted else QDialog.DialogCode.Rejected
+
+        with patch.object(PowerQueryMEditorDialog, "exec", new=action), patch("analytics_studio.controller.QMessageBox"):
+            ok = controller.blank_query_dialog()
+        return ok, seen
+
+    def test_blank_query_preview_and_done_match_create(self) -> None:
+        controller, parent = self.csv_controller()
+        script = f"let Source = {parent}, K = Table.SelectRows(Source, each [Units] > 1) in K"
+        ok, seen = self.blank_dialog(controller, script, accept=False)
+        self.assertTrue(seen["enabled"], seen["status"])
+        preview, reason = controller._reference_preview("Query9", script)
+        self.assertIsNone(reason)
+        ok, seen = self.blank_dialog(controller, script)
+        self.assertTrue(ok, controller.statusMessage)
+        child_id = self.source_named(controller, controller._active_model_table_name())["id"]
+        self.assertEqual([dict(row) for row in controller._query_candidates[child_id].rows], [dict(row) for row in preview.rows])
+
+    def test_blank_query_refusals_match_create(self) -> None:
+        controller, parent = self.csv_controller()
+        for script in (f"let Source = {parent}, F = File.Contents(\"x.csv\") in F", "let Source = Nowhere in Source"):
+            with self.subTest(script=script):
+                ok, seen = self.blank_dialog(controller, script, accept=False)
+                self.assertFalse(seen["enabled"])
+                _, reason = controller._reference_preview("Query9", script)
+                self.assertEqual(seen["status"], reason)
+                before = deepcopy(controller._project)
+                self.assertFalse(controller.create_query_from_script("Query9", script))
+                self.assertEqual(controller.statusMessage, reason)
+                self.assertEqual(controller._project, before)
+
+    def test_step_expression_shows_the_parent_name_for_a_reference_script_step(self) -> None:
+        from analytics_studio.power_query_m import step_expression_to_m
+
+        script = "let Source = Sales, K = Table.SelectRows(Source, each [Units] > 1) in K"
+        steps = [{"op": "m_script", "script": script, "source_binding": "Source"}]
+        shown = step_expression_to_m(steps, "Child", 0, script_source_name="Sales")
+        self.assertIn("Source = Sales", shown)
+        own = step_expression_to_m(steps, "Child", 0)
+        self.assertIn('Source = #"Child"', own)  # a plain query keeps its own name
+
+    def open_editor(self, controller: StudioController, text: str | None, accept: bool) -> tuple[bool, dict]:
+        seen: dict = {}
+
+        def action(dialog: PowerQueryMEditorDialog) -> QDialog.DialogCode:
+            seen["dialog"] = dialog
+            seen["text"] = dialog.editor.toPlainText()
+            if text is not None:
+                dialog.editor.setPlainText(text)
+            if accept:
+                dialog._accept_query()
+            return QDialog.DialogCode.Accepted if dialog.result() == QDialog.DialogCode.Accepted else QDialog.DialogCode.Rejected
+
+        with patch.object(PowerQueryMEditorDialog, "exec", new=action), patch("analytics_studio.controller.QMessageBox"):
+            ok = controller.power_query_m_editor_dialog()
+        return ok, seen
+
+    def test_advanced_editor_shows_the_parent_name_and_done_unchanged_keeps_the_step(self) -> None:
+        controller, parent = self.csv_controller()
+        script = f"let Source = {parent}, K = Table.SelectRows(Source, each [Units] > 1) in K"
+        self.assertTrue(self.create(controller, "Child", script), controller.statusMessage)
+        child_id = self.source_named(controller, "Child")["id"]
+        before_project = deepcopy(controller._project)
+        before_rows = [dict(row) for row in controller._rows]
+        ok, seen = self.open_editor(controller, None, accept=True)
+        self.assertIn(f"Source = {parent}", seen["text"])
+        self.assertNotIn("Source = Child", seen["text"])
+        self.assertEqual(controller._project, before_project)
+        self.assertEqual([dict(row) for row in controller._rows], before_rows)
+        self.assertEqual(self.source_named(controller, "Child")["id"], child_id)
+
+    def test_advanced_editor_refuses_another_query_in_the_source_line(self) -> None:
+        controller, parent = self.csv_controller()
+        self.assertTrue(self.create(controller, "Other", f"let Source = {parent} in Source"), controller.statusMessage)
+        script = f"let Source = {parent}, K = Table.SelectRows(Source, each [Units] > 1) in K"
+        self.assertTrue(self.create(controller, "Child", script), controller.statusMessage)
+        before = deepcopy(controller._project)
+        ok, seen = self.open_editor(controller, 'let Source = #"Other", K = Table.SelectRows(Source, each true) in K', accept=True)
+        self.assertFalse(ok)
+        self.assertIn("starts from", seen["dialog"].status_label.text())
+        self.assertEqual(controller._project, before)
+
+    def test_advanced_editor_after_parent_rename_shows_the_new_name(self) -> None:
+        controller, parent = self.csv_controller()
+        script = f"let Source = {parent}, K = Table.SelectRows(Source, each [Units] > 1) in K"
+        self.assertTrue(self.create(controller, "Child", script), controller.statusMessage)
+        parent_id = self.source_named(controller, parent)["id"]
+        self.assertTrue(self.rename_query(controller, parent_id, "RenamedSales"), controller.statusMessage)
+        child_id = self.source_named(controller, "Child")["id"]
+        self.assertTrue(controller.selectTable(child_id))
+        before_rows = [dict(row) for row in controller._rows]
+        ok, seen = self.open_editor(controller, None, accept=True)
+        self.assertIn("RenamedSales", seen["text"].split(",")[0])
+        self.assertEqual([dict(row) for row in controller._loaded_candidates[child_id].rows], before_rows)
+        self.assertTrue(self.create(controller, parent, 'let S = #table(type table [A = number], {{1}}) in S'), controller.statusMessage)
+        self.assertEqual([dict(row) for row in controller._loaded_candidates[child_id].rows], before_rows)
 
 
 if __name__ == "__main__":

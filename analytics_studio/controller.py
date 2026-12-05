@@ -13077,21 +13077,13 @@ class StudioController(QObject):
         self.activeSourceReady.emit()
         return True
 
-    def _create_reference_from_script(self, name: str, script: str, shape: ReferenceScript) -> bool:
-        """REF2: a script that starts ``Source = <ExistingQuery>`` is stored as a reference query, not a script query.
-
-        No steps when the script is only ``let Source = X in Source``; otherwise one m_script step. The input is the
-        parent's Power Query rows with the types the project open reads (calculated columns left out). The result runs
-        twice and must match. Nothing changes on a refusal."""
+    def _reference_plan(self, name: str, script: str, shape: ReferenceScript) -> tuple[dict[str, Any] | None, str | None]:
+        """REF2: every check and the evaluated rows of a reference query. The Blank Query preview and create both use it,
+        so they cannot disagree. Returns (plan, None), or (None, reason) when the script is refused. Changes nothing."""
         from analytics_studio.transformations import TransformationError
 
-        if self._store_tables_loaded():
-            self._set_status(self._large_data_refusal("Import"))
-            return False
-
-        def refuse(reason: str) -> bool:
-            self._set_status(f"Could not create query: {reason}")
-            return False
+        def refuse(reason: str) -> tuple[None, str]:
+            return None, reason
 
         query_name = str(name).strip() or "Query"
         if "\x00" in query_name:
@@ -13179,7 +13171,53 @@ class StudioController(QObject):
             list(again.headers), [dict(row) for row in again.rows], again_types
         ):
             return refuse("The script gives different results each time it runs, so it cannot be a reference query yet.")
+        plan = {
+            "query_name": query_name, "source_id": source_id, "definition": definition, "steps": steps,
+            "raw": raw, "transformed": transformed, "type_map": type_map,
+        }
+        return plan, None
 
+    def _reference_preview(self, name: str, script: str) -> tuple[ImportCandidate | None, str | None]:
+        """REF2: the Blank Query preview of a script that starts from another query. The rows create would give, or the
+        refusal create gives (the same text)."""
+        shape = reference_script_shape(script)
+        if shape is None:
+            return None, "Could not create query: the script does not start from another query."
+        plan, reason = self._reference_plan(name, script, shape)
+        if plan is None:
+            return None, f"Could not create query: {reason}"
+        return plan["transformed"], None
+
+    def _reference_parent_name(self, source: dict[str, Any]) -> str | None:
+        """REF2: the current name of the query a reference query starts from (its model table name), or None."""
+        definition = source.get("query_definition") or {}
+        parent_ids = definition.get("source_ids") or []
+        if definition.get("operation") != "reference" or not parent_ids:
+            return None
+        for table in self._project.get("model", {}).get("tables", []):
+            if str(table.get("source_id") or table.get("id", "")) == str(parent_ids[0]):
+                return str(table.get("name", "")) or None
+        return None
+
+    def _create_reference_from_script(self, name: str, script: str, shape: ReferenceScript) -> bool:
+        """REF2: a script that starts ``Source = <ExistingQuery>`` is stored as a reference query, not a script query.
+
+        No steps when the script is only ``let Source = X in Source``; otherwise one m_script step. The checks and the rows
+        come from _reference_plan (the Blank Query preview uses it too). Nothing changes on a refusal."""
+        if self._store_tables_loaded():
+            self._set_status(self._large_data_refusal("Import"))
+            return False
+        plan, reason = self._reference_plan(name, script, shape)
+        if plan is None:
+            self._set_status(f"Could not create query: {reason}")
+            return False
+        query_name = plan["query_name"]
+        source_id = plan["source_id"]
+        definition = plan["definition"]
+        steps = plan["steps"]
+        transformed = plan["transformed"]
+        type_map = plan["type_map"]
+        raw = plan["raw"]
         table_name = self._unique_table_name(query_name)
         try:
             source_record = {
@@ -13255,6 +13293,7 @@ class StudioController(QObject):
             empty, [], name, initial_script=BLANK_QUERY_TEMPLATE, whole_query=True,
             script_parameters=self._project.get("query_parameters", []),
             script_query_names=self._other_query_names({}, self._project),
+            reference_preview=lambda script: self._reference_preview(name, script),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None or dialog.script is None:
             return False
@@ -13976,6 +14015,8 @@ class StudioController(QObject):
                     if isinstance(item, dict)
                 ],
                 script_only=script_only_query(steps),
+                # REF2: a reference query's Source line reads its parent's current name
+                script_source_name=self._reference_parent_name(source),
             )
         except (OSError, ValueError) as exc:
             self._set_status(f"Could not open Power Query M editor: {exc}")
@@ -13983,8 +14024,11 @@ class StudioController(QObject):
             return False
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None:
             return False
-        if not dialog.is_edited() and not script_only_query(steps):
-            return True  # unchanged text on a query that is not one script step: nothing to commit
+        if not dialog.is_edited() and (
+            not script_only_query(steps) or self._reference_parent_name(source) is not None
+        ):
+            # unchanged text: nothing to commit. A reference query keeps its stored script step as it is (REF2).
+            return True
         new_steps = dialog.steps or []
         carried_metadata = carry_metadata_after_edit(
             steps,
