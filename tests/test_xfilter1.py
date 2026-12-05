@@ -185,5 +185,78 @@ class CrossFilterSourceTests(unittest.TestCase):
         }, self.baseline)
 
 
+    # --- XFILTER1 column-identity paths: the filter's own column decides, not the first Fields entry ---
+
+    def add_table(self, title: str) -> None:
+        self.controller.add_visual("table", title, 10, 10, 300, 200)
+        self.controller.add_field_to_well("Fields", _visual_measure_binding("Sum"))
+        self.controller.add_field_to_well("Fields", "Region")
+
+    def test_table_swap_region_for_year_clears_click_and_is_not_applied_to_year(self) -> None:
+        self.add_table("Table")
+        self.controller.toggle_cross_filter("Table", "East")
+        self.assertEqual(self.series("Peer"), {"2024": 100.0, "2025": 110.0})
+        self.controller.selectVisual("Table")
+        self.controller.remove_field_from_well("Fields", "Region")
+        self.controller.add_field_to_well("Fields", "Year")
+        self.assertEqual(self.controller.selectedCrossFiltersForVisual("Table"), [])
+        self.assertEqual(self.series("Peer"), self.baseline)
+
+    def test_table_remove_region_then_readd_does_not_reapply_click(self) -> None:
+        self.add_table("Table")
+        self.controller.toggle_cross_filter("Table", "East")
+        self.controller.selectVisual("Table")
+        self.controller.remove_field_from_well("Fields", "Region")
+        self.assertEqual(self.controller.selectedCrossFiltersForVisual("Table"), [])
+        self.controller.add_field_to_well("Fields", "Region")
+        self.assertEqual(self.controller.selectedCrossFiltersForVisual("Table"), [])
+        self.assertEqual(self.series("Peer"), self.baseline)
+
+    def test_table_remove_only_measure_keeps_region_click(self) -> None:
+        self.add_table("Table")
+        self.controller.toggle_cross_filter("Table", "East")
+        self.controller.selectVisual("Table")
+        self.controller.remove_field_from_well("Fields", _visual_measure_binding("Sum"))
+        self.assertEqual(self.controller.selectedCrossFiltersForVisual("Table"), ["East"])
+        self.assertEqual(self.series("Peer"), {"2024": 100.0, "2025": 110.0})
+
+    def test_type_change_to_types_without_x_axis_clears_click(self) -> None:
+        for v_type in ("card", "gauge", "matrix", "slicer", "multiRowCard"):
+            with self.subTest(v_type=v_type):
+                self.controller.set_visual_type("Source", "bar")
+                if self.controller.selectedCrossFiltersForVisual("Source") != ["East"]:
+                    self.controller.toggle_cross_filter("Source", "East")
+                self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), ["East"])
+                self.controller.set_visual_type("Source", v_type)
+                self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), [])
+                self.assertEqual(self.series("Peer"), self.baseline)
+
+    def test_bar_to_table_clears_click_and_peers_stay_unfiltered(self) -> None:
+        self.click_source_east()
+        self.controller.set_visual_type("Source", "table")
+        self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), [])
+        self.assertEqual(self.series("Peer"), self.baseline)
+
+    # --- must keep the selection: types and wells that still expose the clicked column ---
+
+    def test_type_change_to_types_with_x_axis_keeps_click(self) -> None:
+        for v_type in ("treemap", "pie", "scatter", "waterfall"):
+            with self.subTest(v_type=v_type):
+                self.controller.set_visual_type("Source", "bar")
+                if self.controller.selectedCrossFiltersForVisual("Source") != ["East"]:
+                    self.controller.toggle_cross_filter("Source", "East")
+                self.controller.set_visual_type("Source", v_type)
+                self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), ["East"])
+                self.assertEqual(self.series("Peer"), {"2024": 100.0, "2025": 110.0})
+
+    def test_adding_legend_or_readding_value_keeps_click_on_bar(self) -> None:
+        self.click_source_east()
+        self.controller.selectVisual("Source")
+        self.controller.add_field_to_well("Legend", "Year")
+        self.controller.remove_field_from_well("Y-axis", _visual_measure_binding("Sum"))
+        self.controller.add_field_to_well("Y-axis", _visual_measure_binding("Sum"))
+        self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), ["East"])
+
+
 if __name__ == "__main__":
     unittest.main()

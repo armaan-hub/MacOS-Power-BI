@@ -3647,38 +3647,9 @@ class StudioController(QObject):
         if not visual:
             return []
             
-        v_type = visual.get("type", "card")
-        if v_type == "scatter":
-            wells = ["X-axis", "Y-axis", "Legend", "Details", "Tooltips"]
-        elif v_type == "waterfall":
-            wells = ["X-axis", "Y-axis", "Tooltips"]
-        elif v_type == "treemap":
-            wells = ["X-axis", "Y-axis", "Tooltips"]
-        elif v_type == "matrix":
-            wells = ["Rows", "Columns", "Values", "Tooltips"]
-        elif v_type == "lineClusteredColumn":
-            wells = ["X-axis", "Column Y-axis", "Line Y-axis", "Tooltips"]
-        elif v_type == "lineStackedColumn":
-            wells = ["X-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Tooltips"]
-        elif v_type == "gauge":
-            wells = ["Value", "Minimum", "Maximum", "Target", "Tooltips"]
-        elif v_type == "kpi":
-            wells = ["Indicator", "Trend axis", "Target goals", "Tooltips"]
-        elif v_type == "map":
-            wells = ["Location", "Latitude", "Longitude", "Size", "Legend", "Tooltips"]
-        elif v_type in {"filledMap", "shapeMap"}:
-            wells = ["Location", "Legend", "Values", "Tooltips"]
-        elif v_type in {
-            "column", "bar", "stackedBar", "stackedColumn", "bar100", "column100",
-            "stackedArea", "area100",
-            "line", "area", "pie", "donut", "funnel", "ribbon",
-        }:
-            wells = ["X-axis", "Y-axis", "Legend", "Tooltips"]
-        elif v_type in {"shape", "text_box", "image"}:
+        wells = self._visual_well_names(visual)
+        if not wells:
             return []
-        else:
-            wells = ["Fields", "Tooltips"]
-            
         assigned_fields = visual.get("fields", {})
         return [
             {
@@ -16108,88 +16079,7 @@ class StudioController(QObject):
         contexts_by_id = {str(table["id"]): table for table in context}
 
         def visual_category_binding(source_visual: dict[str, Any]) -> tuple[str, str] | None:
-            fields = source_visual.get("fields", {})
-            preferred_table_id = str(
-                source_visual.get("table_id") or self._active_model_table_id()
-            )
-            if source_visual.get("type") == "table":
-                table = contexts_by_id.get(preferred_table_id)
-                if table is None:
-                    return None
-                table_fields = fields.get("Fields", [])
-                if not isinstance(table_fields, list):
-                    return None
-                for binding in table_fields:
-                    if isinstance(binding, dict):
-                        column = str(binding.get("column", ""))
-                    elif isinstance(binding, (list, tuple)):
-                        if len(binding) >= 2:
-                            table_id, column = str(binding[0]), str(binding[1])
-                            candidate_table = contexts_by_id.get(table_id)
-                            if candidate_table is not None and column in candidate_table["headers"]:
-                                return table_id, column
-                            continue
-                        column = str(binding[0]) if binding else ""
-                    else:
-                        column = str(binding)
-                    if _visual_measure_name(column) is not None:
-                        continue
-                    if column in table["headers"]:
-                        return preferred_table_id, column
-                return None
-            if source_visual.get("type") == "scatter":
-                well_order = ("Details", "Legend", "X-axis")
-            elif source_visual.get("type") == "kpi":
-                well_order = ("Trend axis",)
-            elif source_visual.get("type") in {"map", "filledMap", "shapeMap"}:
-                well_order = ("Location",)
-            else:
-                well_order = ("Rows", "Fields", "Field", "X-axis", "Category")
-            for well_name in well_order:
-                well_fields = fields.get(well_name, [])
-                if not isinstance(well_fields, list) or not well_fields:
-                    continue
-                if len(well_fields) >= 2:
-                    table_id, column = str(well_fields[0]), str(well_fields[1])
-                    table = contexts_by_id.get(table_id)
-                    if table is not None and column in table["headers"]:
-                        return table_id, column
-                binding = well_fields[0]
-                if isinstance(binding, dict):
-                    table_id = str(binding.get("table_id", preferred_table_id))
-                    column = str(binding.get("column", ""))
-                    table = contexts_by_id.get(table_id)
-                    if table is not None and column in table["headers"]:
-                        return table_id, column
-                    continue
-                if isinstance(binding, (list, tuple)):
-                    if len(binding) >= 2:
-                        table_id, column = str(binding[0]), str(binding[1])
-                        table = contexts_by_id.get(table_id)
-                        if table is not None and column in table["headers"]:
-                            return table_id, column
-                    if not binding:
-                        continue
-                    binding = binding[0]
-                if not isinstance(binding, str):
-                    continue
-                candidates = [
-                    (table_id, table) for table_id, table in contexts_by_id.items()
-                    if binding in table["headers"]
-                ]
-                if preferred_table_id in contexts_by_id:
-                    preferred = contexts_by_id[preferred_table_id]
-                    if binding in preferred["headers"]:
-                        return preferred_table_id, binding
-                if len(candidates) == 1:
-                    return candidates[0][0], binding
-                active_table_id = self._active_model_table_id()
-                if (
-                    active_table_id in contexts_by_id
-                    and binding in contexts_by_id[active_table_id]["headers"]
-                ):
-                    return active_table_id, binding
-            return None
+            return self._visual_category_binding(source_visual, contexts_by_id)
 
         for source_visual_title, selected_values in self._cross_filters.items():
             if source_visual_title == visual_name or not isinstance(selected_values, list):
@@ -22794,30 +22684,137 @@ class StudioController(QObject):
         self._refresh_report_async()
         self.stateChanged.emit()
 
+    def _visual_category_binding(self, source_visual: dict[str, Any], contexts_by_id: dict[str, dict[str, Any]]) -> tuple[str, str] | None:
+        fields = source_visual.get("fields", {})
+        preferred_table_id = str(
+            source_visual.get("table_id") or self._active_model_table_id()
+        )
+        if source_visual.get("type") == "table":
+            table = contexts_by_id.get(preferred_table_id)
+            if table is None:
+                return None
+            table_fields = fields.get("Fields", [])
+            if not isinstance(table_fields, list):
+                return None
+            for binding in table_fields:
+                if isinstance(binding, dict):
+                    column = str(binding.get("column", ""))
+                elif isinstance(binding, (list, tuple)):
+                    if len(binding) >= 2:
+                        table_id, column = str(binding[0]), str(binding[1])
+                        candidate_table = contexts_by_id.get(table_id)
+                        if candidate_table is not None and column in candidate_table["headers"]:
+                            return table_id, column
+                        continue
+                    column = str(binding[0]) if binding else ""
+                else:
+                    column = str(binding)
+                if _visual_measure_name(column) is not None:
+                    continue
+                if column in table["headers"]:
+                    return preferred_table_id, column
+            return None
+        if source_visual.get("type") == "scatter":
+            well_order = ("Details", "Legend", "X-axis")
+        elif source_visual.get("type") == "kpi":
+            well_order = ("Trend axis",)
+        elif source_visual.get("type") in {"map", "filledMap", "shapeMap"}:
+            well_order = ("Location",)
+        else:
+            well_order = ("Rows", "Fields", "Field", "X-axis", "Category")
+        well_order = tuple(name for name in well_order if name in self._visual_well_names(source_visual))  # XFILTER1: only wells this type exposes
+        for well_name in well_order:
+            well_fields = fields.get(well_name, [])
+            if not isinstance(well_fields, list) or not well_fields:
+                continue
+            if len(well_fields) >= 2:
+                table_id, column = str(well_fields[0]), str(well_fields[1])
+                table = contexts_by_id.get(table_id)
+                if table is not None and column in table["headers"]:
+                    return table_id, column
+            binding = well_fields[0]
+            if isinstance(binding, dict):
+                table_id = str(binding.get("table_id", preferred_table_id))
+                column = str(binding.get("column", ""))
+                table = contexts_by_id.get(table_id)
+                if table is not None and column in table["headers"]:
+                    return table_id, column
+                continue
+            if isinstance(binding, (list, tuple)):
+                if len(binding) >= 2:
+                    table_id, column = str(binding[0]), str(binding[1])
+                    table = contexts_by_id.get(table_id)
+                    if table is not None and column in table["headers"]:
+                        return table_id, column
+                if not binding:
+                    continue
+                binding = binding[0]
+            if not isinstance(binding, str):
+                continue
+            candidates = [
+                (table_id, table) for table_id, table in contexts_by_id.items()
+                if binding in table["headers"]
+            ]
+            if preferred_table_id in contexts_by_id:
+                preferred = contexts_by_id[preferred_table_id]
+                if binding in preferred["headers"]:
+                    return preferred_table_id, binding
+            if len(candidates) == 1:
+                return candidates[0][0], binding
+            active_table_id = self._active_model_table_id()
+            if (
+                active_table_id in contexts_by_id
+                and binding in contexts_by_id[active_table_id]["headers"]
+            ):
+                return active_table_id, binding
+        return None
+
+    def _visual_well_names(self, visual: dict[str, Any]) -> list[str]:
+        """XFILTER1: the well names a visual's type exposes, in order; empty for types with no wells."""
+        v_type = visual.get("type", "card")
+        if v_type == "scatter":
+            wells = ["X-axis", "Y-axis", "Legend", "Details", "Tooltips"]
+        elif v_type == "waterfall":
+            wells = ["X-axis", "Y-axis", "Tooltips"]
+        elif v_type == "treemap":
+            wells = ["X-axis", "Y-axis", "Tooltips"]
+        elif v_type == "matrix":
+            wells = ["Rows", "Columns", "Values", "Tooltips"]
+        elif v_type == "lineClusteredColumn":
+            wells = ["X-axis", "Column Y-axis", "Line Y-axis", "Tooltips"]
+        elif v_type == "lineStackedColumn":
+            wells = ["X-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Tooltips"]
+        elif v_type == "gauge":
+            wells = ["Value", "Minimum", "Maximum", "Target", "Tooltips"]
+        elif v_type == "kpi":
+            wells = ["Indicator", "Trend axis", "Target goals", "Tooltips"]
+        elif v_type == "map":
+            wells = ["Location", "Latitude", "Longitude", "Size", "Legend", "Tooltips"]
+        elif v_type in {"filledMap", "shapeMap"}:
+            wells = ["Location", "Legend", "Values", "Tooltips"]
+        elif v_type in {
+            "column", "bar", "stackedBar", "stackedColumn", "bar100", "column100",
+            "stackedArea", "area100",
+            "line", "area", "pie", "donut", "funnel", "ribbon",
+        }:
+            wells = ["X-axis", "Y-axis", "Legend", "Tooltips"]
+        elif v_type in {"shape", "text_box", "image"}:
+            return []
+        else:
+            wells = ["Fields", "Tooltips"]
+        return wells
+
     def _cross_filter_source_of(self, visual_title: str) -> Any:
-        """XFILTER1: the visual's first category binding (well and field), or None when it has none."""
+        """XFILTER1: the column (table id, column) the visual's click filter uses now, or None."""
         page = self._active_page()
         visual = next((
             item for item in (page.get("visuals", []) if page else [])
             if isinstance(item, dict) and item.get("title") == visual_title
         ), None)
-        fields = visual.get("fields", {}) if visual is not None else {}
-        if not isinstance(fields, dict):
+        if visual is None or not isinstance(visual.get("fields", {}), dict):
             return None
-        visual_type = visual.get("type") if visual is not None else None
-        if visual_type == "scatter":
-            well_order = ("Details", "Legend", "X-axis")
-        elif visual_type == "kpi":
-            well_order = ("Trend axis",)
-        elif visual_type in {"map", "filledMap", "shapeMap"}:
-            well_order = ("Location",)
-        else:
-            well_order = ("Rows", "Fields", "Field", "X-axis", "Category")
-        for well_name in well_order:
-            bindings = fields.get(well_name, [])
-            if isinstance(bindings, list) and bindings:
-                return well_name, deepcopy(bindings[0])
-        return None
+        contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
+        return self._visual_category_binding(visual, contexts_by_id)
 
     def _drop_stale_cross_filters(self) -> None:
         """XFILTER1: clear a click selection whose source field was removed or replaced in its visual."""
