@@ -596,15 +596,31 @@ Rectangle {
         const number = Number(value)
         return isFinite(number) ? number.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(value)
     }
-    // SHARE1: a 100% share label: at most two decimals, trailing zeros removed, then "%". Never "-0%".
-    function shareLabel(share) {
+    // SHARE1: a 100% share label rounded to the given decimals, trailing zeros removed, then "%". Never "-0%".
+    // The text is built from the rounded number: QML ignores the options of toLocaleString.
+    function shareLabelAt(share, decimals) {
         const number = Number(share)
         if (!isFinite(number))
             return String(share) + "%"
-        let rounded = Math.sign(number) * Math.round(Math.abs(number) * 100) / 100
+        const factor = Math.pow(10, decimals)
+        let rounded = Math.sign(number) * Math.round(Math.abs(number) * factor) / factor
         if (rounded === 0)
             rounded = 0
-        return rounded.toLocaleString(undefined, { maximumFractionDigits: 2 }) + "%"
+        return String(rounded) + "%"
+    }
+    // SHARE1: a 100% share label with at most two decimals.
+    function shareLabel(share) {
+        return root.shareLabelAt(share, 2)
+    }
+    // SHARE1 fit: the share text with the most decimals (2, then 1, then 0) whose width is within maxWidth in the
+    // font set on ctx. When none fits, the 0-decimal text, which the caller squeezes with fillText maxWidth as 875e91c did.
+    function shareLabelFitting(ctx, share, maxWidth) {
+        for (let decimals = 2; decimals >= 1; --decimals) {
+            const text = root.shareLabelAt(share, decimals)
+            if (ctx.measureText(text).width <= maxWidth)
+                return text
+        }
+        return root.shareLabelAt(share, 0)
     }
     // FMT2: the measure's number format (item.text) only when the number is that item's own value;
     // clamped or computed numbers keep the raw label.
@@ -901,7 +917,7 @@ Rectangle {
                     ctx.fillRect(rc.hl.x, rc.hl.y, rc.hl.w, rc.hl.h)
                 }
                 if (root.showDataLabels && rc.series >= 0) {
-                    const text = hundred ? root.shareLabel(rc.value) : root.labelFor(rc.raw, rc.item)  // SHARE1
+                    const text = hundred ? "" : root.labelFor(rc.raw, rc.item)  // SHARE1: a share text is chosen below, with the font set
                     const cx = rc.x + rc.w / 2
                     const cy = rc.y + rc.h / 2
                     ctx.fillStyle = "#ffffff"
@@ -910,7 +926,10 @@ Rectangle {
                     ctx.textBaseline = "middle"
                     if (horizontal) {
                         if (Math.abs(rc.w) >= 26) {
-                            if (hundred || root.isFormattedItem(rc.item)) {  // SHARE1: a share is drawn whole or not at all
+                            if (hundred) {  // SHARE1: the most decimals that fit the bar, else squeezed as 875e91c
+                                const maxWidth = Math.abs(rc.w) - 4
+                                ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, rc.value, maxWidth)), cx, cy, maxWidth)
+                            } else if (root.isFormattedItem(rc.item)) {
                                 if (root.wholeLabelFits(ctx, text, cx, Math.abs(rc.w) - 4, width))
                                     ctx.fillText(root.noteLabel(text), cx, cy)
                             } else {
@@ -918,7 +937,9 @@ Rectangle {
                             }
                         }
                     } else if (Math.abs(rc.h) >= 18) {
-                        if (hundred || root.isFormattedItem(rc.item)) {  // SHARE1: a share is drawn whole or not at all
+                        if (hundred) {  // SHARE1: the most decimals that fit the column, else squeezed as 875e91c
+                            ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, rc.value, rc.w - 3)), cx, cy, rc.w - 3)
+                        } else if (root.isFormattedItem(rc.item)) {
                             if (root.wholeLabelFits(ctx, text, cx, rc.w - 3, width))
                                 ctx.fillText(root.noteLabel(text), cx, cy)
                         } else {
@@ -2317,9 +2338,11 @@ Rectangle {
                                 if (root.showDataLabels && barW >= 26) {
                                     ctx.fillStyle = "#ffffff"
                                     ctx.textAlign = "center"
-                                    const segmentText = hundredPercent ? root.shareLabel(value) : root.labelFor(value, segments[j])  // SHARE1
+                                    const segmentText = hundredPercent ? "" : root.labelFor(value, segments[j])  // SHARE1: a share is chosen below
                                     const segmentX = padLeft + start + barW / 2
-                                    if (hundredPercent || root.isFormattedItem(segments[j])) {  // SHARE1: a share is drawn whole or not at all
+                                    if (hundredPercent) {  // SHARE1: the most decimals that fit the segment, else squeezed as 875e91c
+                                        ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, barW - 4)), segmentX, y + barH / 2, barW - 4)
+                                    } else if (root.isFormattedItem(segments[j])) {
                                         // FMT2 whole-number rule: drawn only when it fits the segment and the canvas
                                         if (root.wholeLabelFits(ctx, segmentText, segmentX, barW - 4, width))
                                             ctx.fillText(root.noteLabel(segmentText), segmentX, y + barH / 2)
@@ -2374,8 +2397,10 @@ Rectangle {
                                     ctx.font = "10px sans-serif"
                                     ctx.textAlign = "center"
                                     ctx.textBaseline = "middle"
-                                    const segmentText = hundredPercent ? root.shareLabel(value) : root.labelFor(value, segments[j])  // SHARE1
-                                    if (hundredPercent || root.isFormattedItem(segments[j])) {  // SHARE1: a share is drawn whole or not at all
+                                    const segmentText = hundredPercent ? "" : root.labelFor(value, segments[j])  // SHARE1: a share is chosen below
+                                    if (hundredPercent) {  // SHARE1: the most decimals that fit the segment, else squeezed as 875e91c
+                                        ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, barW - 3)), x + barW / 2, y + segmentHeight / 2, barW - 3)
+                                    } else if (root.isFormattedItem(segments[j])) {
                                         // FMT2 whole-number rule: drawn only when it fits the segment and the canvas
                                         if (root.wholeLabelFits(ctx, segmentText, x + barW / 2, barW - 3, width))
                                             ctx.fillText(root.noteLabel(segmentText), x + barW / 2, y + segmentHeight / 2)
