@@ -696,6 +696,328 @@ Rectangle {
         const barBaseX = plotLeft + plotW * zeroFrac
         return { x: Math.min(barBaseX, barBaseX + barW), w: Math.abs(barW) }
     }
+    // CLICK2: stacked and 100% charts with a negative number anywhere (segment, total or line value) use the signed
+    // layout below for paint and click. With no negative number the old paint and click code runs unchanged.
+    function signedStackTypes() {
+        const type = root.chartType
+        return type === "stackedBar" || type === "bar100" || type === "stackedColumn" || type === "column100"
+                || type === "lineStackedColumn"
+    }
+    function signedStackPath() {
+        if (!root.signedStackTypes())
+            return false
+        const rows = root.series || []
+        for (let i = 0; i < rows.length; ++i) {
+            if (Number(rows[i].value) < 0)
+                return true
+            const segments = rows[i].segments || []
+            for (let j = 0; j < segments.length; ++j) {
+                if (Number(segments[j].value) < 0)
+                    return true
+            }
+        }
+        const lines = root.chartType === "lineStackedColumn" ? (root.lineSeries || []) : []
+        for (let k = 0; k < lines.length; ++k) {
+            if (Number(lines[k].value) < 0)
+                return true
+        }
+        return false
+    }
+    // CLICK2: padding of the signed layout; the paint and the click test both call this.
+    function signedStackGeom(canvasWidth, canvasHeight) {
+        const padLeft = root.paintPadLeft(canvasWidth)
+        const padTop = root.chartPadTop()
+        const padBottom = root.paintPadBottom()
+        return {
+            horizontal: root.chartType === "stackedBar" || root.chartType === "bar100",
+            padLeft: padLeft,
+            padTop: padTop,
+            plotW: Math.max(12, canvasWidth - padLeft - 8),
+            plotH: Math.max(12, canvasHeight - padTop - padBottom)
+        }
+    }
+    // CLICK2 / decision 8: a highlight covers its part from the zero side, as far as the part (at most its raw size),
+    // and only when its sign matches the part. Returns {lo, hi} in scale units, or null.
+    function signedHighlight(part, highlighted, unit) {
+        if (highlighted === null || highlighted === undefined || !(highlighted * part.value > 0))
+            return null
+        const length = Math.min(Math.abs(highlighted) * unit, Math.abs(part.value))
+        return part.value > 0 ? { lo: part.lo, hi: part.lo + length } : { lo: part.hi - length, hi: part.hi }
+    }
+    // CLICK2: the signed parts of one category. Positive parts stack up (right for bars) from zero and negative parts
+    // down (left) from zero, each in series order. A 100% part is value / sum of absolute values of the category.
+    function signedParts(row, hundred) {
+        const segments = row.segments || []
+        if (!segments.length) {
+            const v = Number(row.value) || 0
+            const parts = []
+            if (v !== 0) {
+                const part = { series: -1, raw: v, value: v, lo: Math.min(0, v), hi: Math.max(0, v), item: row }
+                part.hl = root.signedHighlight(part, root.highlightedValue(row.label), 1)
+                parts.push(part)
+            }
+            return { parts: parts, pos: Math.max(0, v), neg: Math.min(0, v) }
+        }
+        let absSum = 0
+        for (let j = 0; j < segments.length; ++j)
+            absSum += Math.abs(Number(segments[j].value) || 0)
+        const unit = hundred ? 100 / (absSum || 1) : 1
+        const parts = []
+        let pos = 0
+        let neg = 0
+        for (let j = 0; j < segments.length; ++j) {
+            const raw = Number(segments[j].value) || 0
+            const v = raw * unit
+            let part = null
+            if (v > 0) {
+                part = { series: j, raw: raw, value: v, lo: pos, hi: pos + v, item: segments[j] }
+                pos += v
+            } else if (v < 0) {
+                part = { series: j, raw: raw, value: v, lo: neg + v, hi: neg, item: segments[j] }
+                neg += v
+            }
+            if (part) {
+                part.hl = root.signedHighlight(part, root.highlightedSegmentValue(row.label, segments[j].label), unit)
+                parts.push(part)
+            }
+        }
+        return { parts: parts, pos: pos, neg: neg }
+    }
+    // CLICK2: the signed layout, shared by the paint and the click test. slots[i].rects are the painted rectangles of
+    // category i: {series, raw, value, item, x, y, w, h, hl} (hl = highlight box or null; series -1 = plain bar).
+    // zeroPx is the zero line; toPx maps a scale value to its pixel position along the value axis; step is the slot size.
+    function signedStackLayout(geom) {
+        const hundred = root.isHundredPercent()
+        const rows = root.series || []
+        const lineRows = root.chartType === "lineStackedColumn" ? (root.lineSeries || []) : []
+        const cats = []
+        let top = 0
+        let bottom = 0
+        for (let i = 0; i < rows.length; ++i) {
+            const category = root.signedParts(rows[i], hundred)
+            cats.push(category)
+            top = Math.max(top, category.pos)
+            bottom = Math.min(bottom, category.neg)
+        }
+        for (let k = 0; k < lineRows.length; ++k) {
+            const v = Number(lineRows[k].value) || 0
+            top = Math.max(top, v)
+            bottom = Math.min(bottom, v)
+        }
+        const span = top - bottom > 0 ? top - bottom : 1
+        const horizontal = geom.horizontal
+        const step = (horizontal ? geom.plotH : geom.plotW) / Math.max(1, rows.length)
+        const thick = horizontal ? Math.max(3, step * 0.64) : Math.max(5, step * 0.56)
+        const toPx = function(v) {
+            return horizontal ? geom.padLeft + geom.plotW * (v - bottom) / span
+                : geom.padTop + geom.plotH * (top - v) / span
+        }
+        const slots = []
+        for (let i = 0; i < cats.length; ++i) {
+            // slot start: the y of a bar row, or the x of a column
+            const start = horizontal ? geom.padTop + i * step + step * 0.18
+                : geom.padLeft + i * step + (step - thick) / 2
+            const box = function(lo, hi) {
+                const a = toPx(lo)
+                const b = toPx(hi)
+                return horizontal ? { x: Math.min(a, b), y: start, w: Math.abs(b - a), h: thick }
+                    : { x: start, y: Math.min(a, b), w: thick, h: Math.abs(b - a) }
+            }
+            const rects = []
+            const parts = cats[i].parts
+            for (let p = 0; p < parts.length; ++p) {
+                const part = parts[p]
+                const b = box(part.lo, part.hi)
+                rects.push({
+                    series: part.series, raw: part.raw, value: part.value, item: part.item,
+                    x: b.x, y: b.y, w: b.w, h: b.h,
+                    hl: part.hl ? box(part.hl.lo, part.hl.hi) : null
+                })
+            }
+            slots.push({ start: start, rects: rects })
+        }
+        return { horizontal: horizontal, step: step, thick: thick, slots: slots, zeroPx: toPx(0), toPx: toPx,
+                 lineRows: lineRows }
+    }
+    // CLICK2: paints the signed layout (stacked and 100% charts with a negative number; see signedStackPath).
+    function drawSignedStack(ctx, width, height, hasHighlights) {
+        const geom = root.signedStackGeom(width, height)
+        const lay = root.signedStackLayout(geom)
+        const values = root.series || []
+        const color = root.seriesColor
+        const hundred = root.isHundredPercent()
+        const horizontal = geom.horizontal
+        const plain = root.chartType === "lineStackedColumn" && !Boolean((values[0] || {}).segments)
+        const plotBottom = geom.padTop + geom.plotH
+        const plotRight = geom.padLeft + geom.plotW
+        root.drawStackLegend(ctx, width, values, horizontal ? 38 + root.axisTitleLeftPad : geom.padLeft)
+        ctx.font = "10px sans-serif"
+        const labelStride = horizontal ? Math.max(1, Math.ceil(12 / lay.step)) : 1
+        const showLabel = []
+        if (!horizontal) {
+            const centres = values.map(function(value, i) { return geom.padLeft + lay.step * (i + 0.5) })
+            const bottomLabels = root.layoutBottomAxisLabels(ctx, values, centres, geom.plotW, width)
+            for (let k = 0; k < bottomLabels.length; ++k)
+                showLabel[bottomLabels[k].index] = bottomLabels[k]
+        }
+        const sideDrawn = []
+        for (let i = 0; i < lay.slots.length; ++i) {
+            const slot = lay.slots[i]
+            for (let r = 0; r < slot.rects.length; ++r) {
+                const rc = slot.rects[r]
+                const fill = rc.series < 0 ? color : root.pieColor(rc.series)
+                ctx.fillStyle = hasHighlights ? "#d4dce3" : fill
+                ctx.fillRect(rc.x, rc.y, rc.w, rc.h)
+                if (rc.hl) {
+                    ctx.fillStyle = fill
+                    ctx.fillRect(rc.hl.x, rc.hl.y, rc.hl.w, rc.hl.h)
+                }
+                if (root.showDataLabels && rc.series >= 0) {
+                    const text = hundred ? root.valueLabel(rc.value) + "%" : root.labelFor(rc.raw, rc.item)
+                    const cx = rc.x + rc.w / 2
+                    const cy = rc.y + rc.h / 2
+                    ctx.fillStyle = "#ffffff"
+                    ctx.font = "10px sans-serif"
+                    ctx.textAlign = "center"
+                    ctx.textBaseline = "middle"
+                    if (horizontal) {
+                        if (Math.abs(rc.w) >= 26) {
+                            if (!hundred && root.isFormattedItem(rc.item)) {
+                                if (root.wholeLabelFits(ctx, text, cx, Math.abs(rc.w) - 4, width))
+                                    ctx.fillText(root.noteLabel(text), cx, cy)
+                            } else {
+                                ctx.fillText(root.noteLabel(text), cx, cy, Math.abs(rc.w) - 4)
+                            }
+                        }
+                    } else if (Math.abs(rc.h) >= 18) {
+                        if (!hundred && root.isFormattedItem(rc.item)) {
+                            if (root.wholeLabelFits(ctx, text, cx, rc.w - 3, width))
+                                ctx.fillText(root.noteLabel(text), cx, cy)
+                        } else {
+                            ctx.fillText(root.noteLabel(text), cx, cy, rc.w - 3)
+                        }
+                    }
+                }
+            }
+            if (horizontal && i % labelStride === 0) {
+                const sideText = root.sideLabelText(String(values[i].label || ""), geom.padLeft)  // drawn rows only
+                ctx.font = "10px sans-serif"
+                ctx.textAlign = "right"
+                ctx.textBaseline = "middle"
+                ctx.fillStyle = "#647382"
+                ctx.fillText(sideText, geom.padLeft - 5, slot.start + lay.thick / 2,
+                    geom.padLeft - 8 - root.axisTitleLeftPad)
+                if (sideText !== "")
+                    sideDrawn.push(sideText)
+            }
+            if (plain && root.showDataLabels) {
+                // a plain bar's label sits past its end: above a positive bar, below a negative one
+                const v = Number(values[i].value) || 0
+                const end = lay.toPx(v)
+                const cx = slot.start + lay.thick / 2
+                ctx.fillStyle = root.dataLabelColor
+                ctx.font = "10px sans-serif"
+                ctx.textAlign = "center"
+                const text = root.noteLabel(root.labelFor(values[i].value, values[i]))
+                if (v >= 0) {
+                    ctx.textBaseline = "bottom"
+                    ctx.fillText(text, cx, Math.max(10, end - 3))
+                } else {
+                    ctx.textBaseline = "top"
+                    ctx.fillText(text, cx, Math.min(height - 12, end + 3))
+                }
+            }
+            if (!horizontal && showLabel[i] && (!plain || root.showXAxis)) {
+                ctx.fillStyle = "#647382"
+                ctx.font = "10px sans-serif"
+                ctx.textAlign = "center"
+                ctx.textBaseline = "top"
+                root.drawAxisText(ctx, showLabel[i].text, showLabel[i].x, geom.padTop + geom.plotH + 5)
+            }
+        }
+        if (horizontal)
+            root.lastDrawnAxisLabels = sideDrawn
+        // zero line: drawn only on the signed path
+        ctx.strokeStyle = "#647382"
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        if (horizontal) {
+            ctx.moveTo(lay.zeroPx, geom.padTop)
+            ctx.lineTo(lay.zeroPx, plotBottom)
+        } else {
+            ctx.moveTo(geom.padLeft, lay.zeroPx)
+            ctx.lineTo(plotRight, lay.zeroPx)
+        }
+        ctx.stroke()
+        if (root.chartType === "lineStackedColumn" && values.length && lay.lineRows.length) {
+            // line overlay on the same scale as the columns
+            const linePoints = []
+            for (let i = 0; i < values.length; ++i) {
+                let matched = null
+                for (let j = 0; j < lay.lineRows.length; ++j) {
+                    if (String(lay.lineRows[j].label) === String(values[i].label)) {
+                        matched = lay.lineRows[j]
+                        break
+                    }
+                }
+                if (matched) {
+                    linePoints.push({
+                        label: values[i].label,
+                        value: Number(matched.value) || 0,
+                        text: matched.text,
+                        x: geom.padLeft + lay.step * (i + 0.5),
+                    })
+                }
+            }
+            ctx.strokeStyle = hasHighlights ? "#b8c2cc" : "#C65911"
+            ctx.lineWidth = 2.5
+            ctx.beginPath()
+            for (let i = 0; i < linePoints.length; ++i) {
+                const y = lay.toPx(linePoints[i].value)
+                if (i === 0) ctx.moveTo(linePoints[i].x, y); else ctx.lineTo(linePoints[i].x, y)
+            }
+            ctx.stroke()
+            for (let i = 0; i < linePoints.length; ++i) {
+                const point = linePoints[i]
+                const y = lay.toPx(point.value)
+                ctx.fillStyle = hasHighlights ? "#b8c2cc" : "#C65911"
+                ctx.beginPath(); ctx.arc(point.x, y, 3.5, 0, Math.PI * 2); ctx.fill()
+                const selectedValue = root.highlightedLineValue(point.label)
+                if (selectedValue !== null) {
+                    ctx.fillStyle = "#C65911"
+                    ctx.beginPath(); ctx.arc(point.x, lay.toPx(selectedValue), 4.5, 0, Math.PI * 2); ctx.fill()
+                }
+                if (root.showDataLabels) {
+                    ctx.fillStyle = "#425466"
+                    ctx.font = "10px sans-serif"
+                    ctx.textAlign = "center"
+                    ctx.textBaseline = "bottom"
+                    ctx.fillText(root.noteLabel(root.labelFor(point.value, point)), point.x, Math.max(10, y - 5))
+                }
+            }
+        }
+    }
+    // CLICK2: the category under a click on a painted rectangle of the signed layout, or -1. The slot under the point
+    // and its two neighbours are tested, since a minimum-size bar can run into the next slot. Blank area selects nothing.
+    function signedStackIndex(x, y, width, height) {
+        const geom = root.signedStackGeom(width, height)
+        const lay = root.signedStackLayout(geom)
+        const count = lay.slots.length
+        if (!count)
+            return -1
+        const along = geom.horizontal ? y - geom.padTop : x - geom.padLeft
+        const slot = Math.floor(along / lay.step)
+        let found = -1
+        for (let c = Math.max(0, slot - 1); c <= Math.min(count - 1, slot + 1); ++c) {
+            const rects = lay.slots[c].rects
+            for (let r = 0; r < rects.length; ++r) {
+                const rc = rects[r]
+                if (x >= rc.x && x <= rc.x + rc.w && y >= rc.y && y <= rc.y + rc.h)
+                    found = c
+            }
+        }
+        return found
+    }
     function chartPadTop() {
         return root.hasMultiSeriesLegend() && root.showLegend
             ? Math.max(27, root.showDataLabels ? 20 : 0)
@@ -1914,6 +2236,8 @@ Rectangle {
                         values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                     for (let k = 0; k < bottomLabels.length; ++k)
                         root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
+                } else if (root.isStacked() && root.signedStackPath()) {
+                    root.drawSignedStack(ctx, width, height, hasHighlights)  // CLICK2: negative numbers
                 } else if (root.isStacked()) {
                     const horizontal = root.chartType === "stackedBar" || root.chartType === "bar100"
                     const hundredPercent = root.isHundredPercent()
@@ -2225,6 +2549,8 @@ Rectangle {
                         for (let k = 0; k < bottomLabels.length; ++k)
                             root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                     }
+                } else if (root.chartType === "lineStackedColumn" && root.signedStackPath()) {
+                    root.drawSignedStack(ctx, width, height, hasHighlights)  // CLICK2: negative numbers, no legend
                 } else {
                     const step = plotW / values.length
                     ctx.font = "10px sans-serif"
@@ -2374,7 +2700,9 @@ Rectangle {
             const point = chart.mapFromItem(root, mouse.x, mouse.y)
             const values = root.series
             let index = -1
-            if (root.chartType === "filledMap" || root.chartType === "shapeMap") {
+            if (root.signedStackPath()) {
+                index = root.signedStackIndex(point.x, point.y, chart.width, chart.height)  // CLICK2
+            } else if (root.chartType === "filledMap" || root.chartType === "shapeMap") {
                 const layout = root.shapeMapLayout(root.shapeRegions || [], chart.width, chart.height)
                 for (let i = layout.regions.length - 1; i >= 0; --i) {
                     const region = layout.regions[i]
