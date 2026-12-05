@@ -10,6 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QObject, QPoint, QPointF, QSettings, QUrl, Qt
 from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQml import QQmlExpression
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtTest import QTest
@@ -121,6 +122,14 @@ def _indicator_color(box: QQuickItem) -> str:
     return str(box.property("indicator").property("color").name())
 
 
+def _qml(item: QQuickItem, source: str):
+    """Evaluate QML in the item's scope."""
+    expression = QQmlExpression(QQmlEngine.contextForObject(item), item, source)
+    value, _ok = expression.evaluate()
+    assert not expression.hasError(), expression.error().toString()
+    return value
+
+
 def test_report_check_box_indicator_is_power_bi_sized(tmp_path: Path) -> None:
     controller = _controller(tmp_path)
     _engine, component, window = _load_main(controller)
@@ -203,6 +212,56 @@ def test_report_check_box_checked_unchecked_and_disabled_look_different(tmp_path
     disabled_box = _report_check(window.contentItem(), binding)
     assert not disabled_box.isEnabled()
     assert _indicator_color(disabled_box) not in (checked, unchecked)
+    controller._dirty = False
+    component.deleteLater()
+    window.close()
+
+
+def test_report_check_box_shows_keyboard_focus_ring(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    binding = _binding_for(controller, VAT)
+    controller.add_visual("column", "Output VAT Chart", 40, 40, 300, 200)
+    controller.selectVisual("Output VAT Chart")
+    _engine, component, window = _load_main(controller)
+    _app().processEvents()
+    box = _report_check(window.contentItem(), binding)
+    indicator = box.property("indicator")
+    unfocused_width = _qml(indicator, "border.width")
+    assert not box.property("visualFocus")
+    box.forceActiveFocus(Qt.FocusReason.TabFocusReason)
+    _app().processEvents()
+    assert box.property("visualFocus"), "Tab focus does not reach the check box"
+    assert _qml(indicator, "border.width") == 2 and unfocused_width == 1
+    assert str(_qml(indicator, "border.color").name()) == "#0078d4"
+    assert not controller.isFieldInVisual(binding)
+    controller._dirty = False
+    component.deleteLater()
+    window.close()
+
+
+def test_report_check_box_shows_mouse_press(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    binding = _binding_for(controller, VAT)
+    controller.add_visual("column", "Output VAT Chart", 40, 40, 300, 200)
+    controller.selectVisual("Output VAT Chart")
+    _engine, component, window = _load_main(controller)
+    _app().processEvents()
+    box = _report_check(window.contentItem(), binding)
+    resting = _indicator_color(box)
+    point = box.mapToScene(QPointF(box.width() / 2, box.height() / 2))
+    QTest.mousePress(
+        window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+        QPoint(round(point.x()), round(point.y())),
+    )
+    _app().processEvents()
+    assert box.property("down"), "pressed check box is not down"
+    assert _indicator_color(box) != resting, "press shows no shading"
+    QTest.mouseRelease(
+        window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+        QPoint(round(point.x()), round(point.y())),
+    )
+    _app().processEvents()
+    assert controller.isFieldInVisual(binding), "release did not toggle the field"
     controller._dirty = False
     component.deleteLater()
     window.close()

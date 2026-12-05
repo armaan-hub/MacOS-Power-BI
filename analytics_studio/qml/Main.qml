@@ -5060,10 +5060,12 @@ ApplicationWindow {
                                                     height: 14
                                                     radius: 3
                                                     color: !parent.enabled ? "#eef1f3"
-                                                           : (parent.checked ? "#107c71" : "#ffffff")
-                                                    border.width: 1
-                                                    border.color: !parent.enabled ? "#c4ccd2"
-                                                                  : (parent.checked || parent.hovered ? "#107c71" : "#8a9aa5")
+                                                           : (parent.down ? (parent.checked ? "#0b5a52" : "#d4ebe7")
+                                                           : (parent.checked ? "#107c71" : "#ffffff"))
+                                                    border.width: parent.visualFocus ? 2 : 1
+                                                    border.color: parent.visualFocus ? "#0078d4"
+                                                                  : (!parent.enabled ? "#c4ccd2"
+                                                                  : (parent.checked || parent.hovered ? "#107c71" : "#8a9aa5"))
                                                     Text {
                                                         visible: parent.parent.checked
                                                         anchors.centerIn: parent
