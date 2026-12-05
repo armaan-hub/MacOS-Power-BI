@@ -236,13 +236,13 @@ def test_the_drop_rule_removes_gone_text_renamed_and_calculated_columns_only() -
         "column_types": {"Amount": "whole_number", "Units": "decimal_number", "Category": "text", "Old": "whole_number"},
         "column_formats": {"Amount": "0", "Units": "0.00", "Category": "0", "Old": "0", "Gone": "0"},
     }]
-    StudioController._prune_column_formats(project, {"t1": ["Amount", "Units", "Category", "Old"]}, {"Old"})
+    StudioController._prune_column_formats(project, {"t1": ["Amount", "Units", "Category", "Old"]}, {"t1": (False, frozenset({"Old"}))})
     assert project["model"]["tables"][0]["column_formats"] == {"Amount": "0", "Units": "0.00"}
 
-    StudioController._prune_column_formats(project, {"t1": ["Units"]}, set())
+    StudioController._prune_column_formats(project, {"t1": ["Units"]})
     assert project["model"]["tables"][0]["column_formats"] == {"Units": "0.00"}
 
-    StudioController._prune_column_formats(project, {"t1": []}, set())
+    StudioController._prune_column_formats(project, {"t1": []})
     assert "column_formats" not in project["model"]["tables"][0]
 
 
@@ -255,7 +255,7 @@ def test_a_later_column_that_reuses_a_dropped_name_gets_no_format() -> None:
         "column_types": {"Amount": "whole_number"}, "column_formats": {"Amount": "0"},
     }]
     # Amount was renamed away by a step (old name Amount): the format must not follow a later Amount.
-    StudioController._prune_column_formats(project, {"t1": ["Amount"]}, {"Amount"})
+    StudioController._prune_column_formats(project, {"t1": ["Amount"]}, {"t1": (False, frozenset({"Amount"}))})
     assert "column_formats" not in project["model"]["tables"][0]
     assert validate_project(project)["format_version"] == 95
 
@@ -268,7 +268,7 @@ def test_a_type_change_to_text_drops_the_format() -> None:
         "id": "t1", "name": "Sales", "source_id": "t1",
         "column_types": {"Amount": "text"}, "column_formats": {"Amount": "0"},
     }]
-    StudioController._prune_column_formats(project, {"t1": ["Amount"]}, set())
+    StudioController._prune_column_formats(project, {"t1": ["Amount"]})
     assert "column_formats" not in project["model"]["tables"][0]
 
 
@@ -350,6 +350,23 @@ def test_the_ribbon_format_box_is_disabled_for_a_text_column(ribbon: SimpleNames
     box = _child(ribbon.window, "columnToolsFormat")
     assert not box.property("enabled")
     assert box.property("currentIndex") == 0
+
+
+def test_the_ribbon_lets_a_column_that_still_carries_a_format_be_set_back_to_general(ribbon: SimpleNamespace) -> None:
+    controller = ribbon.controller
+    table_id = _table(controller)["id"]
+    _select_header(ribbon, 1)  # Amount
+    assert controller.setColumnFormat(table_id, "Amount", "#,0.00")
+    _table(controller)["column_types"]["Amount"] = "text"  # a column that can no longer carry a format, still formatted
+    controller._refresh_model_view()
+    controller._refresh_report()
+    _pump(ribbon.app)
+    _select_header(ribbon, 1)
+    box = _child(ribbon.window, "columnToolsFormat")
+    assert box.property("enabled")
+    assert box.property("currentIndex") == 2
+    assert controller.setColumnFormat(table_id, "Amount", "")
+    assert "column_formats" not in _table(controller)
 
 
 # ----------------------------------------------------------------- drop rules, end to end

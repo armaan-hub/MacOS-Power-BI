@@ -515,7 +515,8 @@ Item {
             Layout.columnSpan: 5
             Layout.preferredWidth: 150
             Layout.preferredHeight: 24
-            enabled: columnFormatting.formatOn
+            // A column that already carries a format can always be set back to General.
+            enabled: columnFormatting.formatOn || columnFormatting.hasFormat
             model: ["General", "Whole number", "Decimal number", "Percentage"]
             currentIndex: columnFormatting.choiceIndex
             Accessible.name: "Format"

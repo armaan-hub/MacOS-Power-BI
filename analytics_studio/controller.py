@@ -185,6 +185,7 @@ from analytics_studio.transformations import (
     infer_column_types,
     source_column_types as source_types_of_candidate,
     validate_steps,
+    _STEP_FIELDS as _KNOWN_STEP_FIELDS,
 )
 
 
@@ -578,6 +579,93 @@ _VISUAL_FIELD_AGGREGATIONS = {
 }
 _MODEL_COLUMN_SUMMARIZATIONS = {"auto", "sum", "average", "count"}
 _NUMERIC_MODEL_COLUMN_TYPES = {"whole_number", "decimal_number"}
+# COLFMT1: steps that only choose or drop rows (names in them do not change any column).
+_ROW_ONLY_STEP_OPS = frozenset({
+    "filter_rows", "filter_rows_advanced", "sort_rows", "sort_rows_by_columns", "remove_duplicates",
+    "keep_duplicates", "remove_blank_rows", "remove_rows_with_errors", "keep_rows_with_errors",
+    "remove_top_rows", "remove_bottom_rows", "remove_sparse_top_rows", "remove_sparse_bottom_rows",
+    "keep_top_rows", "keep_bottom_rows", "keep_range_rows", "remove_alternate_rows",
+})
+# COLFMT1: steps whose new column names come from the data, so the step text does not name them all.
+_DATA_NAMED_STEP_OPS = frozenset({
+    "pivot_column", "unpivot_columns", "unpivot_other_columns", "split_column", "split_column_by_each_delimiter",
+    "split_column_by_positions", "split_column_to_rows", "group_by", "transpose_table", "promote_headers",
+    "demote_headers", "m_script", "m_sparse_boundary_helper", "table_pass_through",
+})
+
+
+def _is_row_only_step(step: Any) -> bool:
+    return isinstance(step, dict) and step.get("op") in _ROW_ONLY_STEP_OPS
+
+
+def _step_column_names(step: dict[str, Any]) -> set[str]:
+    """COLFMT1: every column name a step writes or reads by name (a duplicate's source column is only read)."""
+    names: set[str] = set()
+    for key, value in step.items():
+        if key == "op" or (key == "column" and step.get("op") == "duplicate_column"):
+            continue
+        for item in (value if isinstance(value, list) else [value]):
+            if isinstance(item, str):
+                names.add(item)
+    return names
+
+
+def _column_format_drops(old_steps: list[Any], new_steps: list[Any]) -> tuple[bool, frozenset[str]]:
+    """COLFMT1: what a change of one table's step list may drop from that table's column formats.
+
+    Compares the common prefix; ``removed`` is the old rest and ``added`` the new rest. Returns (drop_all, names).
+    """
+    common = 0
+    while common < min(len(old_steps), len(new_steps)) and old_steps[common] == new_steps[common]:
+        common += 1
+    removed, added = old_steps[common:], new_steps[common:]
+    if not removed and not added:
+        return False, frozenset()
+    if removed:
+        if all(_is_row_only_step(step) for step in [*removed, *added]):
+            return False, frozenset()
+        return True, frozenset()
+    names: set[str] = set()
+    for step in added:
+        if _is_row_only_step(step):
+            continue
+        op = step.get("op") if isinstance(step, dict) else None
+        if op not in _KNOWN_STEP_FIELDS or op in _DATA_NAMED_STEP_OPS:
+            return True, frozenset()
+        names |= _step_column_names(step)
+    return False, frozenset(names)
+
+
+def _numeric_column_formats(table: dict[str, Any] | None) -> dict[str, str]:
+    """COLFMT1: the saved formats of a model table whose column is numeric now (display and ribbon use only these)."""
+    if not isinstance(table, dict):
+        return {}
+    formats = table.get("column_formats")
+    types = table.get("column_types")
+    if not isinstance(formats, dict) or not isinstance(types, dict):
+        return {}
+    return {
+        str(column): str(pattern) for column, pattern in formats.items()
+        if types.get(str(column)) in _NUMERIC_MODEL_COLUMN_TYPES
+    }
+
+
+def _keep_numeric_column_formats(table: dict[str, Any], headers: set[str], dropped: frozenset[str]) -> None:
+    """COLFMT1: keep a format only while its column is a current, non-calculated, numeric column not in ``dropped``."""
+    formats = table.get("column_formats")
+    if not isinstance(formats, dict) or not formats:
+        return
+    types = table.get("column_types", {}) if isinstance(table.get("column_types"), dict) else {}
+    calculated = {str(item.get("name", "")) for item in table.get("calculated_columns", []) if isinstance(item, dict)}
+    kept = {
+        column: pattern for column, pattern in formats.items()
+        if column in headers and column not in dropped and column not in calculated
+        and types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES
+    }
+    if kept:
+        table["column_formats"] = kept
+    else:
+        table.pop("column_formats", None)
 _MODEL_SORT_COLUMN_TYPES = {
     "text", "whole_number", "decimal_number", "boolean", "date", "datetime", "time", "any",
 }
@@ -8865,6 +8953,11 @@ class StudioController(QObject):
                         if table.get("column_types", {}) != type_map:
                             table["column_types"] = type_map
                             metadata_changed = True
+                        # COLFMT1: a saved format whose column is no longer numeric (or gone) is pruned on open.
+                        formats_before = table.get("column_formats")
+                        _keep_numeric_column_formats(table, set(query_candidate.headers), frozenset())
+                        if table.get("column_formats") != formats_before:
+                            metadata_changed = True
                 if kind == "query":
                     # CALC1: last, so a failed load leaves the relationships as saved.
                     inactive = self._deactivate_removed_relationships(
@@ -14886,7 +14979,7 @@ class StudioController(QObject):
             item for item in self._project.get("model", {}).get("tables", [])
             if item.get("id") == table_id
         ), None)
-        pattern = (table.get("column_formats") or {}).get(column) if table else None
+        pattern = _numeric_column_formats(table).get(column) if table else None
         return _column_format_cell_text(text, str(pattern)) if pattern else text
 
     def _active_model_table_id(self) -> str:
@@ -15587,15 +15680,18 @@ class StudioController(QObject):
         """COLFMT1: save (a pattern from dax_format.is_measure_format) or clear ("" means General) a loaded numeric
         source column's number format. Display only: the rows, sorting, filtering, export and DAX do not change."""
         clean = "" if pattern is None else str(pattern).strip()
-        refusal = self._column_format_refusal(str(model_table_id), str(column))
-        if refusal is not None:
-            self._set_status(refusal)
-            return False
-        if clean and not dax_format.is_measure_format(clean):
-            self._set_status("A column format must be 0 or #,0, then up to 15 decimals, then an optional %.")
-            return False
-        table = self._loaded_numeric_model_column(str(model_table_id), str(column)) or {}
-        if str((table.get("column_formats") or {}).get(column) or "") == clean:
+        if clean:  # an empty pattern (General) always clears, even on a column that can no longer carry a format
+            refusal = self._column_format_refusal(str(model_table_id), str(column))
+            if refusal is not None:
+                self._set_status(refusal)
+                return False
+            if not dax_format.is_measure_format(clean):
+                self._set_status("A column format must be 0 or #,0, then up to 15 decimals, then an optional %.")
+                return False
+        table = next((
+            item for item in self._project.get("model", {}).get("tables", []) if item.get("id") == str(model_table_id)
+        ), {})
+        if str((table.get("column_formats") or {}).get(str(column)) or "") == clean:
             return True
         try:
             next_project = deepcopy(self._project)
@@ -15641,38 +15737,30 @@ class StudioController(QObject):
         """COLFMT1: the saved column number formats of the model table that holds this source (empty when none)."""
         source_id = self._active_source_id if source_id is None else source_id
         table = self._model_table_for_source(self._project, source_id) if source_id else None
-        stored = table.get("column_formats", {}) if table else {}
-        if not isinstance(stored, dict):
-            return {}
-        return {str(column): str(pattern) for column, pattern in stored.items()}
+        return _numeric_column_formats(table)
 
     @staticmethod
     def _prune_column_formats(
-        project: dict[str, Any], headers_by_source: dict[str, list[str]], renamed: set[str]
+        project: dict[str, Any],
+        headers_by_source: dict[str, list[str]],
+        drops: dict[str, tuple[bool, frozenset[str]]] | None = None,
     ) -> None:
-        """COLFMT1: drop a column format whose column is gone, no longer numeric, calculated, or renamed (old or new name).
+        """COLFMT1: drop a column format whose column is gone, no longer numeric, calculated, or dropped by the
+        step change of its table (``_column_format_drops``; one table at a time, never shared between tables).
 
         A format is never moved to another column that later takes the same name. Mutates ``project`` in place.
         """
+        drops = drops or {}
         for table in project.get("model", {}).get("tables", []):
             source_id = str(table.get("source_id") or table.get("id") or "")
             formats = table.get("column_formats")
             if source_id not in headers_by_source or not isinstance(formats, dict) or not formats:
                 continue
-            headers = set(headers_by_source[source_id])
-            types = table.get("column_types", {}) if isinstance(table.get("column_types"), dict) else {}
-            calculated = {
-                str(item.get("name", "")) for item in table.get("calculated_columns", []) if isinstance(item, dict)
-            }
-            kept = {
-                column: pattern for column, pattern in formats.items()
-                if column in headers and column not in renamed and column not in calculated
-                and types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES
-            }
-            if kept:
-                table["column_formats"] = kept
-            else:
+            drop_all, dropped = drops.get(source_id, (False, frozenset()))
+            if drop_all:
                 table.pop("column_formats", None)
+                continue
+            _keep_numeric_column_formats(table, set(headers_by_source[source_id]), dropped)
 
     def _active_column_type_map(self, source_id: str | None = None) -> dict[str, str]:
         source_id = self._active_source_id if source_id is None else source_id
@@ -17335,6 +17423,7 @@ class StudioController(QObject):
                 item for item in next_project["data_sources"]
                 if item.get("id") == source_id
             )
+            previous_steps = validate_steps(target.get("transform_steps", []))
             target["transform_steps"] = validated_steps
             table_name = self._active_model_table_name() if source_id == self._active_source_id else str(
                 target.get("query_name", target.get("name", "Table"))
@@ -17408,11 +17497,7 @@ class StudioController(QObject):
             self._prune_column_formats(
                 next_project,
                 {sid: list(candidate.headers) for sid, candidate in {source_id: calculated_candidate, **dependent_candidates}.items()},
-                {
-                    str(step.get(key))
-                    for step in validated_steps if step.get("op") == "rename_column"
-                    for key in ("column", "new_name")
-                },
+                {source_id: _column_format_drops(previous_steps, validated_steps)},
             )
             next_project = validate_project(next_project)
             relationship_candidates = {source_id: calculated_candidate}
@@ -18730,10 +18815,10 @@ class StudioController(QObject):
                 next_project,
                 {sid: list(candidate.headers) for sid, candidate in {**base_candidates, **dependent_candidates}.items()},
                 {
-                    str(step.get(key))
-                    for _current, _result, changed_steps in changes.values()
-                    for step in changed_steps if isinstance(step, dict) and step.get("op") == "rename_column"
-                    for key in ("column", "new_name")
+                    source_id: _column_format_drops(
+                        validate_steps(current_source.get("transform_steps", [])), changed_steps
+                    )
+                    for source_id, (current_source, _result, changed_steps) in changes.items()
                 },
             )
             next_project = validate_project(next_project)
@@ -19185,7 +19270,7 @@ class StudioController(QObject):
                     table["column_types"] = type_map
                     metadata_changed = True
             self._prune_column_formats(
-                next_project, {sid: list(candidate.headers) for sid, candidate in refreshed.items()}, set()
+                next_project, {sid: list(candidate.headers) for sid, candidate in refreshed.items()}
             )
             next_project = validate_project(next_project)
             self._validate_loaded_relationship_candidates(next_project, refreshed)
