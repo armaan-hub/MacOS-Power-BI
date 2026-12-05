@@ -813,3 +813,7 @@ A whole-query script reads the project's parameters by name (exact or refused); 
 ## 13.81 PARAM3 shipped (2026-12-05)
 
 Found while attacking the REF1b design: three faults on main. Rule for excluded queries: they follow definition edits made in the session, never data changes. Commits d18c45b, 32f1406, 7f1410e. Review failed twice (parent steps and script edits not reaching excluded dependents; stale cached input in the next session). Gate: 67,323 passed, 575 measures equal, 831,798 saved answers DIFF 0. Not compared with Power BI.
+
+## 13.82 PARAM4 shipped (2026-12-06)
+
+One post-commit rebuild of queries created or re-included in the session; dialog previews and commit baselines are unchanged. Commit 1b6c236 (the first attempt, branch param4, was not merged). Gate: 67,336 passed, 5 skipped, 575 measures equal, 831,798 saved answers DIFF 0. Not compared with Power BI.
