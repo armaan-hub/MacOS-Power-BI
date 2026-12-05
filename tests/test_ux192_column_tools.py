@@ -163,7 +163,9 @@ class ColumnToolsRibbonTests(unittest.TestCase):
         self.assertEqual(model_sort.property("currentValue"), "Unit price")
 
     def test_disabled_controls_carry_tooltips(self) -> None:
-        self.select_column_header(0)
+        # COLFMT1: Quantity (column 0) is now an eligible whole-number column, so the disabled format tooltip is checked
+        # on Customer (column 2, text), which stays ineligible. No assertion below changed.
+        self.select_column_header(2)
 
         name_box = self.child("columnToolsName")
         self.assertIsNotNone(name_box)

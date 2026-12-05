@@ -11,6 +11,7 @@ import os
 from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -23,6 +24,9 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from analytics_studio.controller import StudioController
+from analytics_studio.query_parameters import parameter_values
+from analytics_studio.relationship_dialog import RelationshipDialog
+from analytics_studio.transformations import apply_transformations, validate_steps
 from analytics_studio.file_import import parse_file
 from analytics_studio.project import (
     FORMAT_VERSION,
@@ -346,3 +350,214 @@ def test_the_ribbon_format_box_is_disabled_for_a_text_column(ribbon: SimpleNames
     box = _child(ribbon.window, "columnToolsFormat")
     assert not box.property("enabled")
     assert box.property("currentIndex") == 0
+
+
+# ----------------------------------------------------------------- drop rules, end to end
+
+def _step(controller: StudioController, step: dict) -> bool:
+    """Apply one Power Query step to the active table the way the Power Query steps do, then commit it."""
+    source = next(item for item in controller._project["data_sources"] if item.get("id") == controller._active_source_id)
+    raw = controller._raw_candidate_for_edit(source)
+    steps = validate_steps([*source.get("transform_steps", []), step])
+    transformed = apply_transformations(
+        raw, steps,
+        parameters=parameter_values(controller._project.get("query_parameters", []), controller._project.get("query_functions", [])),
+        initial_types=controller._source_initial_column_types(source, controller._project, raw),
+    )
+    return controller._commit_transform_steps(controller._active_source_id, steps, transformed, previewed_source=raw)
+
+
+def test_a_rename_drops_the_format_and_a_later_column_with_the_old_name_has_none(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    assert controller.setColumnFormat(_table(controller)["id"], "Amount", "#,0.00")
+    assert _step(controller, {"op": "rename_column", "column": "Amount", "new_name": "Total"})
+    assert _table(controller).get("column_formats", {}) == {}
+    assert _step(controller, {"op": "rename_column", "column": "Units", "new_name": "Amount"})
+    assert _table(controller).get("column_formats", {}) == {}
+    assert _cell(controller, 0, "Amount") == "3"  # the later Amount column is raw
+
+
+def test_a_type_change_to_text_drops_the_format(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    assert controller.setColumnFormat(_table(controller)["id"], "Amount", "#,0.00")
+    assert controller.setColumnType("Amount", "text")
+    assert _table(controller).get("column_formats", {}) == {}
+    assert controller._project["format_version"] == 95
+
+
+def test_deleting_the_column_drops_the_format_and_a_later_column_with_its_name_has_none(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    assert controller.setColumnFormat(_table(controller)["id"], "Amount", "#,0.00")
+    assert _step(controller, {"op": "remove_column", "column": "Amount"})
+    assert "Amount" not in controller._headers
+    assert _table(controller).get("column_formats", {}) == {}
+    assert _step(controller, {"op": "rename_column", "column": "Units", "new_name": "Amount"})
+    assert _table(controller).get("column_formats", {}) == {}
+
+
+def test_a_refresh_drops_a_format_whose_column_is_gone_and_keeps_one_that_is_not(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    table_id = _table(controller)["id"]
+    assert controller.setColumnFormat(table_id, "Amount", "#,0.00")
+    assert controller.setColumnFormat(table_id, "Units", "0")
+    csv_path = tmp_path / "sales.csv"
+    with patch("analytics_studio.controller.QMessageBox"):
+        csv_path.write_text("Category,Units,Month\nA,3,Jan\nB,7,Feb\n", encoding="utf-8")
+        controller.refresh_source()
+    assert _table(controller).get("column_formats", {}) == {"Units": "0"}
+    assert _cell(controller, 0, "Units") == "3"
+
+
+# ----------------------------------------------------------------- table visual, end to end
+
+def test_a_single_table_visual_shows_the_format_and_a_raw_category(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    assert controller.setColumnFormat(_table(controller)["id"], "Amount", "#,0.00")
+    controller.add_visual("table", "Amounts", 40, 40, 420, 240)
+    controller.add_field_to_well("Fields", "Amount")
+    data = controller.visualTableData("Amounts")
+    assert "error" not in data, data
+    assert data["rows"][0]["values"] == ["1,250.00"]
+    assert data["rows"][0]["category"] == "1250"  # the category drives sort and cross-filter: raw
+
+
+def test_a_grouped_table_visual_formats_the_column_values_and_keeps_the_category_raw(app: QApplication, tmp_path: Path) -> None:
+    controller = _controller(app, tmp_path)
+    assert controller.setColumnFormat(_table(controller)["id"], "Amount", "#,0.00")
+    assert controller.create_measure("Total", "SUM([Amount])")
+    controller.add_visual("table", "Grouped", 40, 40, 420, 240)
+    controller.add_field_to_well("Fields", "Category")
+    controller.add_field_to_well("Fields", "Amount")
+    controller.add_field_to_well("Fields", "__dax_measure__:Total")
+    data = controller.visualTableData("Grouped")
+    assert "error" not in data, data
+    # A non-measure field is a dimension too, so the groups are (Category, Amount); the Amount text is formatted and
+    # the category text is the raw value.
+    assert [(row["category"], row["values"][1]) for row in data["rows"]] == [
+        ("A", "1,250.00"), ("B", "25.50"), ("A", "12.00"),
+    ]
+    assert data["rows"][0]["values"][2] == "1,250"  # the measure keeps its own (General) text
+
+
+def _relate(controller: StudioController, from_source: str, from_column: str, to_source: str, to_column: str) -> bool:
+    dialog = RelationshipDialog(
+        controller._table_catalog,
+        controller._project["model"].get("relationships", []),
+        lambda items: controller._validate_relationship_candidate(items),
+    )
+    source_ids = {str(s["name"]): str(s["id"]) for s in controller._project["data_sources"]}
+    dialog.from_table.setCurrentIndex(dialog.from_table.findData(source_ids[from_source]))
+    dialog.from_column.setCurrentIndex(dialog.from_column.findData(from_column))
+    dialog.to_table.setCurrentIndex(dialog.to_table.findData(source_ids[to_source]))
+    dialog.to_column.setCurrentIndex(dialog.to_column.findData(to_column))
+    dialog.cardinality.setCurrentIndex(dialog.cardinality.findData("one_to_many"))
+    dialog.cross_filter.setCurrentIndex(dialog.cross_filter.findData("single"))
+    dialog.active_check.setChecked(True)
+    dialog._apply_form()
+
+    def save_and_return():
+        dialog._save()
+        return dialog.result()
+
+    with (
+        patch("analytics_studio.controller.RelationshipDialog", return_value=dialog),
+        patch.object(dialog, "exec", side_effect=save_and_return),
+    ):
+        saved = controller.manage_relationships()
+    dialog.deleteLater()
+    return bool(saved)
+
+
+def test_a_cross_table_visual_formats_the_related_column_and_keeps_its_category_raw(app: QApplication, tmp_path: Path) -> None:
+    # A related-table field takes one measure and no other table's fields, so the formatted column is a numeric
+    # field of the related (dimension) table; it is the first dimension, which is the raw category.
+    regions = tmp_path / "Regions.csv"
+    regions.write_text("RegionID,Region,Score\n1,East,1250\n2,West,20\n", encoding="utf-8")
+    orders = tmp_path / "Orders.csv"
+    orders.write_text("OrderID,RegionID,Amount\n100,1,10\n102,2,20\n", encoding="utf-8")
+    controller = StudioController(app, QSettings(str(tmp_path / "cross.ini"), QSettings.Format.IniFormat))
+    for path in (regions, orders):
+        assert controller._commit_import(path, parse_file(path))
+    orders_id = next(s["id"] for s in controller._project["data_sources"] if s["name"] == "Orders.csv")
+    regions_id = next(s["id"] for s in controller._project["data_sources"] if s["name"] == "Regions.csv")
+    regions_table = controller._model_table_for_source(controller._project, regions_id)
+    assert controller.setColumnFormat(regions_table["id"], "Score", "#,0.00")
+    assert _relate(controller, "Regions.csv", "RegionID", "Orders.csv", "RegionID")  # one region to many orders
+    assert controller.selectTable(orders_id)
+    assert controller.create_measure("Order Amount", "SUM('Orders'[Amount])")
+    controller.add_visual("table", "Orders by region", 40, 40, 420, 240)
+    controller.add_field_to_well("Fields", "__dax_measure__:Order Amount")
+    assert controller.selectTable(regions_id)
+    controller.selectVisual("Orders by region")
+    controller.add_field_to_well("Fields", "Score")
+    data = controller.visualTableData("Orders by region")
+    assert "error" not in data, data
+    assert [(row["category"], row["values"][1]) for row in data["rows"]] == [("1250", "1,250.00"), ("20", "20.00")]
+
+
+# ----------------------------------------------------------------- ribbon, table switch to a same-named column
+
+@pytest.fixture
+def ribbon_two(app: QApplication, tmp_path: Path):
+    controller = _controller(app, tmp_path)  # Sales: Category, Amount, Units, Month
+    other = tmp_path / "other.csv"
+    other.write_text("Amount,Code\n5,X\n", encoding="utf-8")
+    assert controller._commit_import(other, parse_file(other))  # Other: Amount, Code; now active
+    QQuickStyle.setStyle("Basic")
+    engine = QQmlEngine()
+    component = QQmlComponent(engine)
+    component.loadUrl(QUrl.fromLocalFile(str(QML)))
+    window = component.createWithInitialProperties({"studioController": controller})
+    assert window is not None, "\n".join(e.toString() for e in component.errors())
+    window.resize(1500, 900)
+    window.show()
+    window.requestActivate()
+    QTest.qWaitForWindowExposed(window)
+    controller.setCurrentView("Data")
+    _pump(app)
+    yield SimpleNamespace(controller=controller, window=window, app=app)
+    controller._dirty = False
+    window.close()
+    window.deleteLater()
+    component.deleteLater()
+    engine.deleteLater()
+    _pump(app)
+
+
+def test_a_table_switch_to_a_same_named_column_shows_and_receives_no_stray_format(ribbon_two: SimpleNamespace) -> None:
+    controller = ribbon_two.controller
+    sales = next(s["id"] for s in controller._project["data_sources"] if s["name"] == "sales.csv")
+    other = next(s["id"] for s in controller._project["data_sources"] if s["name"] == "other.csv")
+    sales_table = controller._model_table_for_source(controller._project, sales)
+    assert controller.setColumnFormat(sales_table["id"], "Amount", "#,0.00")
+
+    assert controller.selectTable(sales)
+    _pump(ribbon_two.app)
+    _select_header(ribbon_two, 1)  # Amount of Sales
+    box = _child(ribbon_two.window, "columnToolsFormat")
+    assert box.property("enabled")
+    assert box.property("currentIndex") == 2
+
+    assert controller.selectTable(other)
+    _pump(ribbon_two.app)
+    _select_header(ribbon_two, 0)  # Amount of Other: same name, no format
+    box = _child(ribbon_two.window, "columnToolsFormat")
+    assert box.property("enabled")
+    assert box.property("currentIndex") == 0
+    assert _child(ribbon_two.window, "columnDecimalBox").property("enabled") is False
+
+    _pick(ribbon_two, box, Qt.Key.Key_Down)  # Whole number, applied to Other only
+    _pump(ribbon_two.app)
+    assert _table_by_source(controller, other).get("column_formats") == {"Amount": "#,0"}
+    assert _table_by_source(controller, sales).get("column_formats") == {"Amount": "#,0.00"}
+
+
+def _table_by_source(controller: StudioController, source_id: str) -> dict:
+    return controller._model_table_for_source(controller._project, source_id)
+
+
+def _pick(ribbon, box, key) -> None:
+    box.forceActiveFocus()
+    _pump(ribbon.app)
+    QTest.keyClick(ribbon.window, key)
+    _pump(ribbon.app)
