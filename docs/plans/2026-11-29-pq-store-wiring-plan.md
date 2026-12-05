@@ -809,3 +809,7 @@ A click selection records the visual type and the column it filtered; it is drop
 ## 13.80 REF1a shipped (2026-12-05)
 
 A whole-query script reads the project's parameters by name (exact or refused); read parameters are locked until the next slice recomputes on change. Commits 8f924e4, 486696e, 6b4101d, e72a8aa. Review failed once (step queries lost parameter editing; old projects and saved projects opening with errors) and passed after two fix rounds. Gate: 67,304 passed, 575 measures equal, 831,798 saved answers DIFF 0. Not compared with Power BI.
+
+## 13.81 PARAM3 shipped (2026-12-05)
+
+Found while attacking the REF1b design: three faults on main. Rule for excluded queries: they follow definition edits made in the session, never data changes. Commits d18c45b, 32f1406, 7f1410e. Review failed twice (parent steps and script edits not reaching excluded dependents; stale cached input in the next session). Gate: 67,323 passed, 575 measures equal, 831,798 saved answers DIFF 0. Not compared with Power BI.
