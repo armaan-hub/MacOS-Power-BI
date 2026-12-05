@@ -2658,12 +2658,13 @@ ApplicationWindow {
                                                     id: dataFieldNameText
                                                     objectName: "dataFieldName_" + dataNodeDelegate.bindingName
                                                     Layout.fillWidth: true
-                                                    // Measure rows show the measure's own name, elided in the middle so
-                                                    // measures with a long shared prefix stay different; other rows keep the base label.
+                                                    // Measure rows show the measure's own name; other rows keep the base label.
                                                     text: dataNodeDelegate.daxName !== "" ? dataNodeDelegate.daxName : dataNodeDelegate.displayName
                                                     color: "#344553"
                                                     font.pixelSize: 10
-                                                    elide: dataNodeDelegate.daxName !== "" ? Text.ElideMiddle : Text.ElideRight
+                                                    // Right elision here: middle elision made names that differ only in the
+                                                    // middle (LY / PY) read the same in this view.
+                                                    elide: Text.ElideRight
                                                     HoverHandler { id: dataFieldNameHover }
                                                     ToolTip.visible: dataFieldNameHover.hovered && dataFieldNameText.truncated
                                                     ToolTip.text: dataFieldNameText.text
@@ -4323,13 +4324,21 @@ ApplicationWindow {
                                                 id: interactionModeBox
                                                 objectName: "visualInteractionMode"
                                                 // Just wide enough for "Highlight" (the longest mode) in full, measured in this style.
-                                                // rightPadding already reserves the arrow indicator's space.
+                                                // rightPadding already reserves the arrow indicator's space; the inner
+                                                // text item has its own left and right padding on top of the box's.
+                                                // Its style left padding (12) is trimmed so the title keeps its room.
+                                                Binding {
+                                                    target: interactionModeBox.contentItem
+                                                    property: "leftPadding"
+                                                    value: 4
+                                                }
                                                 TextMetrics {
                                                     id: interactionModeMetrics
                                                     font: interactionModeBox.font
                                                     text: "Highlight"
                                                 }
-                                                Layout.preferredWidth: Math.ceil(interactionModeMetrics.advanceWidth) + interactionModeBox.leftPadding + interactionModeBox.rightPadding + 8
+                                                Layout.preferredWidth: Math.ceil(interactionModeMetrics.advanceWidth) + interactionModeBox.leftPadding + interactionModeBox.rightPadding
+                                                                       + (interactionModeBox.contentItem.leftPadding || 0) + (interactionModeBox.contentItem.rightPadding || 0) + 2
                                                 Layout.preferredHeight: 25
                                                 model: ["Filter", "Highlight", "None"]
                                                 currentIndex: Number(modelData.mode_index)

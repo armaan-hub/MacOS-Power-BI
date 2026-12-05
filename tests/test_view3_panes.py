@@ -248,7 +248,9 @@ def test_highlight_mode_text_is_not_cut_and_title_is_middle_elided(tmp_path: Pat
     shown = mode.property("contentItem")  # the text field that draws the mode label
     assert shown is not None
     highlight = QFontMetrics(shown.property("font")).horizontalAdvance("Highlight")
-    assert highlight <= shown.width(), f"Highlight needs {highlight}px, box shows {shown.width()}px."
+    # The text item draws inside its own padding, so only the remaining width shows the word.
+    room = shown.width() - shown.property("leftPadding") - shown.property("rightPadding")
+    assert highlight <= room, f"Highlight needs {highlight}px, text area is {room}px."
     # Title: full text kept for the tooltip, cut in the middle so the end of the name survives.
     title_item = title_items[0]
     assert title_item.property("text") == title
@@ -319,28 +321,36 @@ def test_other_table_column_keeps_table_name_in_data_view(tmp_path: Path) -> Non
     window.close()
 
 
-def test_measures_with_shared_long_prefix_draw_different_text(tmp_path: Path) -> None:
+def test_measure_rows_elide_by_view_and_stay_different(tmp_path: Path) -> None:
     controller = _controller(tmp_path)
-    first = "Net Sales Forecast Adjusted For Seasonal Variance Quarter One"
-    second = "Net Sales Forecast Adjusted For Seasonal Variance Quarter Two"
-    assert controller.create_measure(first, "SUM(Sales[Amount])")
-    assert controller.create_measure(second, "SUM(Sales[Amount])")
+    # Report Data pane: names that differ at the end need middle elision.
+    quarter_one = "Net Sales Forecast Adjusted For Seasonal Variance Quarter One"
+    quarter_two = "Net Sales Forecast Adjusted For Seasonal Variance Quarter Two"
+    # Data view: names that differ near the start need right elision.
+    last_year = "Avg Order LY Gross Amount"
+    prior_year = "Avg Order PY Gross Amount"
+    for name in (quarter_one, quarter_two, last_year, prior_year):
+        assert controller.create_measure(name, "SUM(Sales[Amount])")
     controller.expandAllTables()
-    for view in ("Data", "Report"):
+    cases = (
+        ("Data", "dataFieldName_", "right", (last_year, prior_year)),
+        ("Report", "reportFieldName_", "middle", (quarter_one, quarter_two)),
+    )
+    for view, prefix, mode, names in cases:
         controller.setCurrentView(view)
         _engine, component, window = _load_main(controller)
         _app().processEvents()
         root = window.contentItem()
-        prefix = "dataFieldName_" if view == "Data" else "reportFieldName_"
         drawn = []
-        for name in (first, second):
+        for name in names:
             item = _named(root, prefix + _binding_for(controller, name))
             assert item is not None, f"{view} row for {name!r} has no drawn name."
-            assert _elide_mode(item) == "middle", f"{view} measure row is not middle-elided."
+            assert _elide_mode(item) == mode, f"{view} measure row is not {mode}-elided."
             drawn.append(_elided(item))
         assert drawn[0] != drawn[1], f"{view} rows draw the same text: {drawn}"
-        # Middle elision keeps the distinguishing end of each name.
-        assert drawn[0].endswith("One") and drawn[1].endswith("Two"), drawn
+        if view == "Report":
+            # Middle elision keeps the distinguishing end of each name.
+            assert drawn[0].endswith("One") and drawn[1].endswith("Two"), drawn
         controller._dirty = False
         component.deleteLater()
         window.close()
