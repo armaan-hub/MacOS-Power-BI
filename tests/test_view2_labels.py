@@ -34,6 +34,8 @@ NAME_SETS = {
     "fy_quarters": [f"FY{year} Quarter {q}" for year in (2025, 2026) for q in range(1, 5)],
     "twelve_years": [str(year) for year in range(2015, 2027)],
     "numbered_100": [f"Category name {i}" for i in range(100)],
+    "five_emirates": NAMES[:5],
+    "seventeen_fy_quarters": [f"FY{2022 + i // 4} Quarter {i % 4 + 1}" for i in range(17)],
 }
 
 
@@ -114,6 +116,11 @@ def _check_labels(names: list[str], root: QObject, width: int) -> None:
     # quarter names cut to "FY2025 Qua..."), distinct texts win and the count may be lower.
     if bool(root.property("lastCategoryBaseDistinct")):
         assert len(labels) >= base_count, ("fewer labels than base", len(labels), base_count, where)
+    # A name base shows whole stays whole, unless the result labels every category and more of them than base.
+    if not (len(labels) == len(names) and len(labels) > base_count):
+        whole = {item["index"] for item in labels if item["text"] == names[item["index"]]}
+        lost = [names[int(i)] for i in _plain(root.property("lastCategoryBaseWhole")) if int(i) not in whole]
+        assert lost == [], ("base shows these names whole", lost, [item["text"] for item in labels], where)
     texts_by_name: dict[str, str] = {}
     for item in labels:
         name = names[item["index"]]
@@ -169,8 +176,9 @@ def test_narrow_chart_thins_labels_evenly_and_keeps_their_names(app):
         _check_labels(names, root, 190)
         indexes = [item["index"] for item in _labels(root)]
         assert 1 <= len(indexes) < len(names), indexes
-        strides = {b - a for a, b in zip(indexes, indexes[1:])}
-        assert len(strides) <= 1 or indexes[-1] == len(names) - 1, indexes  # thinned evenly, last kept
+        diffs = [b - a for a, b in zip(indexes, indexes[1:])]
+        # Thinned evenly: the gaps differ by at most 1. The last gap is left out because the last category is kept.
+        assert not diffs[:-1] or max(diffs[:-1]) - min(diffs[:-1]) <= 1, indexes
     finally:
         view.close()
 
@@ -393,6 +401,22 @@ def test_filter_pane_text_and_combos_stay_inside_their_controls(app, tmp_path, m
         app.processEvents()
         QTest.qWait(150)
         pane_left, pane_right = _span(pane, window)
+        assert _combo_texts(window, pane, pane_left, pane_right) == []
+
+        # A long visual title is cut in the filter card title; it never makes the card wider than the pane.
+        title = "Revenue by Sales Region Name With A Very Long Column Header"
+        controller.add_visual("bar", title, 100, 100, 300, 200)
+        controller.selectVisual(title)
+        _named(window, "filterScopeCombo").setProperty("currentIndex", 2)
+        app.processEvents()
+        QTest.qWait(200)
+        card_title = _named(window, "filterCardTitle")
+        assert str(card_title.property("text")) == title + " filters"
+        assert bool(card_title.property("truncated"))
+        pane_left, pane_right = _span(pane, window)
+        for text in [card_title, _named(window, "filterScopeCombo")]:
+            left, right = _span(text, window)
+            assert left >= pane_left - 0.5 and right <= pane_right + 0.5, (left, right, pane_left, pane_right)
         assert _combo_texts(window, pane, pane_left, pane_right) == []
     finally:
         window.hide()  # close() would ask about unsaved changes in a modal dialog

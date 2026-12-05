@@ -2975,6 +2975,9 @@ ApplicationWindow {
                                             anchors.margins: 8
                                             spacing: 6
                                             Text {
+                                                objectName: "filterCardTitle"
+                                                Layout.fillWidth: true  // VIEW2: a long visual title never widens the pane
+                                                elide: Text.ElideRight
                                                 text: filterScopeCombo.currentIndex === 0
                                                       ? "Report filters"
                                                       : (filterScopeCombo.currentIndex === 1
