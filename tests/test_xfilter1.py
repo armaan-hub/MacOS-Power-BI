@@ -278,6 +278,62 @@ class CrossFilterSourceTests(unittest.TestCase):
         self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), [])
         self.assertEqual(self.series("Peer"), self.baseline)
 
+    # --- a dropped selection must leave no cached filtered values behind ---
+
+    def test_type_change_recomputes_cached_cards_measures_and_region_chart(self) -> None:
+        csv_path = self.root / "Rev.csv"
+        csv_path.write_text(CSV_TEXT.replace("Amount", "Revenue"), encoding="utf-8")
+        self.controller = self.new_controller("xfilter1-cached.ini")
+        self.assertTrue(self.controller._commit_import(str(csv_path), parse_file(str(csv_path))))
+        self.controller._project["model"]["measures"] = [{"name": "Sum", "expression": "SUM('Rev'[Revenue])"}]
+        self.controller.setCurrentView("Report")
+        self.add_bar("Source", "Region")
+        self.controller.add_visual("card", "Sum KPI", 10, 220, 200, 100)
+        self.controller.add_visual("bar", "Region revenue", 320, 10, 300, 200)
+
+        def cached() -> tuple[object, object, object]:
+            return (
+                [item["value"] for item in self.controller.modelMeasures],
+                self.controller.visualCardData("Sum KPI")["value"],
+                self.controller.regionSeriesForVisual("Region revenue"),
+            )
+
+        self.controller._refresh_report()
+        unfiltered = cached()
+        self.controller.toggle_cross_filter("Source", "East")
+        self.controller._refresh_report()
+        filtered = cached()
+        for before, after in zip(unfiltered, filtered):
+            self.assertNotEqual(before, after)
+        self.controller.set_visual_type("Source", "card")
+        self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), [])
+        self.assertEqual(cached(), unfiltered)
+
+    def test_type_change_recomputes_large_table_cards(self) -> None:
+        from tests.test_controller_dax_async import (
+            make_store_controller, qty_sum, set_measures, small_rows, text_of, wait_store_idle,
+        )
+
+        controller, _project_store = make_store_controller(self.root, small_rows(), async_mode=True)
+        try:
+            set_measures(controller)
+            # the cards read a selection only when the page has another visual it filters
+            controller.add_visual("bar", "By product", 320, 0, 300, 200)
+            controller.add_field_to_well("X-axis", "product")
+            controller.add_visual("slicer", "Region slicer", 0, 0, 300, 200)
+            controller.add_field_to_well("Fields", "region")
+            wait_store_idle(controller)
+            self.assertEqual(controller._measure_values["Qty Sum"], text_of(qty_sum()))
+            controller.toggle_cross_filter("Region slicer", "East")
+            wait_store_idle(controller)
+            self.assertEqual(controller._measure_values["Qty Sum"], text_of(qty_sum(parity=0)))
+            controller.set_visual_type("Region slicer", "card")
+            wait_store_idle(controller)
+            self.assertEqual(controller.selectedCrossFiltersForVisual("Region slicer"), [])
+            self.assertEqual(controller._measure_values["Qty Sum"], text_of(qty_sum()))
+        finally:
+            controller._close_project_store()
+
     def test_adding_legend_or_readding_value_keeps_click_on_bar(self) -> None:
         self.click_source_east()
         self.controller.selectVisual("Source")

@@ -19960,9 +19960,12 @@ class StudioController(QObject):
         for visual in page.get("visuals", []):
             if isinstance(visual, dict) and visual.get("title") == title:
                 visual["type"] = v_type
-                self._drop_stale_cross_filters()  # XFILTER1: a type change clears the click
+                dropped = self._drop_stale_cross_filters()  # XFILTER1: a type change clears the click
                 self._report_filter_context_cache.clear()
                 self._dirty = True
+                if dropped:  # XFILTER1: cached values were computed with the selection
+                    self._report_view_refusal_for_user_action()
+                    self._refresh_report()
                 self.stateChanged.emit()
                 return
 
@@ -22815,16 +22818,22 @@ class StudioController(QObject):
                 binding = self._visual_category_binding(visual, contexts_by_id)
         return str(visual.get("type", "")), binding
 
-    def _drop_stale_cross_filters(self) -> None:
-        """XFILTER1: clear a click selection when the visual it was made on is gone, changed type, or filters by another column."""
+    def _drop_stale_cross_filters(self) -> bool:
+        """XFILTER1: clear a click selection when the visual it was made on is gone, changed type, or filters by another column.
+
+        True when one was cleared: a caller that does not recompute the report anyway must then refresh it.
+        """
+        dropped = False
         for visual_title in list(self._cross_filters):
             current = self._cross_filter_source_of(visual_title)
             if self._cross_filter_sources.setdefault(visual_title, current) != current:
                 self._cross_filters.pop(visual_title, None)
                 self._cross_filter_sources.pop(visual_title, None)
+                dropped = True
         for visual_title in list(self._cross_filter_sources):
             if visual_title not in self._cross_filters:
                 self._cross_filter_sources.pop(visual_title, None)
+        return dropped
 
     @Slot()
     def cut_selected_visual(self) -> None:
