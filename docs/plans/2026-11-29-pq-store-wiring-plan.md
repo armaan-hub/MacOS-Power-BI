@@ -777,3 +777,7 @@ Plain chart value labels follow the table rule (integers without decimals, else 
 ## 13.72 CALC2b shipped (2026-12-05)
 
 Saving or deleting a calculated column now re-evaluates the DISTINCT calculated tables over the changed values, and what depends on them. A change that would break a healthy table or a relationship is refused. Commits f23e429, 3ee25af (one CALC2a assertion updated on purpose), bfb909a, 29ae144. Review: FAIL, FAIL, PASS. Gate: 67,058 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.73 HANG1 shipped (2026-12-05)
+
+Test setup only: conftest teardown no longer calls the widget modal query on a bare QCoreApplication (segfault); the store table model test fixture now creates a QApplication (a bare core app stayed for the worker process and a later widget test aborted). The product creates QApplication first (main.py). Commits ac3c63c, 22816ab. Gate: 67,058 passed, 575 measures equal, 831,798 saved answers DIFF 0.

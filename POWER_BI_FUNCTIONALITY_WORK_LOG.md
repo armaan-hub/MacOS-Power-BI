@@ -3368,3 +3368,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-05 VALUE1: chart value labels without a measure format print like the table (at most 2 decimals, thousands separators); scatter axis labels keep the largest value. Gate PASS (67,039 tests).
 
 - 2026-12-05 CALC2b: calculated tables update at once when a calculated column changes. Gate PASS (67,058 tests).
+
+- 2026-12-05 HANG1: two test setup faults fixed (no product change). Gate PASS (67,058 tests).
