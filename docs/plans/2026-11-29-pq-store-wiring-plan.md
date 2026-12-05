@@ -821,3 +821,7 @@ One post-commit rebuild of queries created or re-included in the session; dialog
 ## 13.83 VIEW2 shipped (2026-12-06)
 
 Two visible report faults: category labels and the filter pane. Commits 6b7e6d4, a9cc801, f341adc, 6f59162. Review failed three times (names cut to identical stubs; cut labels replacing full ones; cut labels shorter than before). Gate: 67,356 passed, 575 measures equal, 831,798 saved answers DIFF 0. Not compared with Power BI.
+
+## 13.84 M1VAL shipped (2026-12-06)
+
+Found while attacking the REF2 design. Whole numbers above 2^53 stay exact in script steps and custom columns (m_custom_column.cell_to_m). The empty-text half of the first fix was removed after review. Commits fe79332, c53f408. Gate: 67,378 passed, 575 measures equal, 831,798 saved answers DIFF 0.
