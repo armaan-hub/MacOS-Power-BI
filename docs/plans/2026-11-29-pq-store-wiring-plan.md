@@ -785,3 +785,7 @@ Test setup only: conftest teardown no longer calls the widget modal query on a b
 ## 13.74 COLFMT1 shipped (2026-12-05)
 
 Column number formats (display only): Data view, table visuals, ribbon column tools; project format 97 when used. A format is dropped whenever a step, script, source or dependency change could put other data under the name. Commits 72384bf, 0743042, acd253f, dedebad. Review: FAIL, FAIL, PASS. Gate: 67,135 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.75 CLASH1 shipped (2026-12-05)
+
+Measure names equal to a column name are refused (measures and calculated columns; four controller paths; default names skip them). Rule from SQLBI's article, not checked in Power BI. Commits 1346fef, 0bff6b0, 475ab81. Gate: 67,148 passed, 575 measures equal, 831,798 saved answers DIFF 0.
