@@ -3380,3 +3380,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-05 BLANK1: charts no longer leave out sales rows with a blank or unknown lookup key (one lookup table to a fact table). Gate PASS (67,207 tests).
 
 - 2026-12-05 MULTI2: a lookup column can be added to a chart after the measure. Gate PASS (67,229 tests).
+
+- 2026-12-05 XFILTER1: a chart no longer keeps filtering others after its clicked field is removed. Gate PASS (67,253 tests).

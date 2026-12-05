@@ -801,3 +801,7 @@ Charts add a (Blank) category for fact rows whose key is blank or unmatched, whe
 ## 13.78 MULTI2 shipped (2026-12-05)
 
 A related-table column can be added to an empty chart axis after the measure when there is one direct active one-to-many link and the measure's table is certain. Commits 747e881, 8920525. Gate: 67,229 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.79 XFILTER1 shipped (2026-12-05)
+
+A click selection records the visual type and the column it filtered; it is dropped when the visual disappears, changes type, or no longer uses that column, and the report is recomputed. Several per-type rules were tried and removed. Commits 144da95, 33bb331, ab5f70d, 345d643, 0bed83b, 9158188, 7c71a51. Gate: 67,253 passed, 575 measures equal, 831,798 saved answers DIFF 0.
