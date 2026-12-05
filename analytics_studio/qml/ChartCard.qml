@@ -50,6 +50,7 @@ Rectangle {
     property var lastAxisTextBaselines: []
     property var lastDrawnFunnelLabels: []
     property var lastDrawnValueLabels: []  // FMT2: each value label number as drawn (axis ticks excluded)
+    property var lastShareSegments: []  // SHARE1: each 100% segment checked for its share label {text, width, full}
     property var lastDrawnPlainLabels: []  // CLICK2 fix: plain lineStackedColumn bar labels as drawn {text, x, y, baseline, color}
     readonly property bool axisTitleFamily: chartType === "column" || chartType === "lineClusteredColumn"
             || chartType === "bar" || chartType === "line" || chartType === "area"
@@ -622,6 +623,14 @@ Rectangle {
         }
         return root.shareLabelAt(share, 0)
     }
+    // SHARE1 full-width rule: the 0-decimal share is drawn only when it is no wider than the full segment plus 2 px
+    // (1 px overhang per side; a digit is about 6 px). This Qt build ignores fillText maxWidth (no squeeze, no clip).
+    function shareLabelFits(ctx, share, fullWidth) {
+        const text = root.shareLabelAt(share, 0)
+        const width = ctx.measureText(text).width
+        root.lastShareSegments.push({ text: text, width: width, full: fullWidth })
+        return width <= fullWidth + 2
+    }
     // FMT2: the measure's number format (item.text) only when the number is that item's own value;
     // clamped or computed numbers keep the raw label.
     function labelFor(number, item) {
@@ -928,7 +937,8 @@ Rectangle {
                         if (Math.abs(rc.w) >= 26) {
                             if (hundred) {  // SHARE1: the most decimals that fit the bar, else squeezed as 875e91c
                                 const maxWidth = Math.abs(rc.w) - 4
-                                ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, rc.value, maxWidth)), cx, cy, maxWidth)
+                                if (root.shareLabelFits(ctx, rc.value, Math.abs(rc.w)))  // SHARE1: none when wider than the bar
+                                    ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, rc.value, maxWidth)), cx, cy, maxWidth)
                             } else if (root.isFormattedItem(rc.item)) {
                                 if (root.wholeLabelFits(ctx, text, cx, Math.abs(rc.w) - 4, width))
                                     ctx.fillText(root.noteLabel(text), cx, cy)
@@ -938,7 +948,8 @@ Rectangle {
                         }
                     } else if (Math.abs(rc.h) >= 18) {
                         if (hundred) {  // SHARE1: the most decimals that fit the column, else squeezed as 875e91c
-                            ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, rc.value, rc.w - 3)), cx, cy, rc.w - 3)
+                            if (root.shareLabelFits(ctx, rc.value, Math.abs(rc.w)))  // SHARE1: none when wider than the column
+                                ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, rc.value, rc.w - 3)), cx, cy, rc.w - 3)
                         } else if (root.isFormattedItem(rc.item)) {
                             if (root.wholeLabelFits(ctx, text, cx, rc.w - 3, width))
                                 ctx.fillText(root.noteLabel(text), cx, cy)
@@ -1302,6 +1313,7 @@ Rectangle {
                 const ctx = getContext("2d")
                 ctx.clearRect(0, 0, width, height)
                 root.lastDrawnValueLabels = []  // FMT2: before every early return below
+                root.lastShareSegments = []  // SHARE1: before every early return below
                 root.lastDrawnAxisLabels = []  // AXIS2: side labels record what they draw below
                 root.lastDrawnAxisLabelXs = []  // AXIS2: KPI trend label centres
                 root.lastDrawnAxisLabelWidths = []  // AXIS2: KPI trend label widths as laid out
@@ -2341,7 +2353,8 @@ Rectangle {
                                     const segmentText = hundredPercent ? "" : root.labelFor(value, segments[j])  // SHARE1: a share is chosen below
                                     const segmentX = padLeft + start + barW / 2
                                     if (hundredPercent) {  // SHARE1: the most decimals that fit the segment, else squeezed as 875e91c
-                                        ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, barW - 4)), segmentX, y + barH / 2, barW - 4)
+                                        if (root.shareLabelFits(ctx, value, barW))  // SHARE1: none when wider than the segment
+                                            ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, barW - 4)), segmentX, y + barH / 2, barW - 4)
                                     } else if (root.isFormattedItem(segments[j])) {
                                         // FMT2 whole-number rule: drawn only when it fits the segment and the canvas
                                         if (root.wholeLabelFits(ctx, segmentText, segmentX, barW - 4, width))
@@ -2399,7 +2412,8 @@ Rectangle {
                                     ctx.textBaseline = "middle"
                                     const segmentText = hundredPercent ? "" : root.labelFor(value, segments[j])  // SHARE1: a share is chosen below
                                     if (hundredPercent) {  // SHARE1: the most decimals that fit the segment, else squeezed as 875e91c
-                                        ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, barW - 3)), x + barW / 2, y + segmentHeight / 2, barW - 3)
+                                        if (root.shareLabelFits(ctx, value, barW))  // SHARE1: none when wider than the segment
+                                            ctx.fillText(root.noteLabel(root.shareLabelFitting(ctx, value, barW - 3)), x + barW / 2, y + segmentHeight / 2, barW - 3)
                                     } else if (root.isFormattedItem(segments[j])) {
                                         // FMT2 whole-number rule: drawn only when it fits the segment and the canvas
                                         if (root.wholeLabelFits(ctx, segmentText, x + barW / 2, barW - 3, width))

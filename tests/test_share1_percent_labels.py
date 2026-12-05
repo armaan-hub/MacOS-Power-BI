@@ -3,9 +3,10 @@
 Invented data only. Offscreen QQuickView. lastDrawnValueLabels records each value label as drawn, so the tests read the
 strings the chart really paints. Expected strings are written out here from the share rule: value / row total (or value /
 sum of absolute values for a row with a negative number) times 100, rounded to two decimals, trailing zeros removed,
-then "%". Each share takes the most decimals (2, then 1, then 0) that fit its segment; when none fits, the 0-decimal text
-is squeezed to the segment as in 875e91c. Whole-number shares keep the label they had before (for example "50%"), and
-every share the chart drew before is still drawn: the label counts equal the 875e91c counts.
+then "%". Each share takes the most decimals (2, then 1, then 0) that fit its segment. When even the 0-decimal text is
+wider than the full segment plus 2 px (1 px overhang per side), no label is drawn: the Qt canvas ignores fillText maxWidth
+(no squeeze, no clip), so a much wider label would spill onto the white background. lastShareSegments records each segment's text, measured width and full width.
+Whole-number shares keep the label they had before (for example "50%"); a label no wider than its segment is drawn as before.
 """
 from __future__ import annotations
 
@@ -50,6 +51,18 @@ def _drawn(root: QObject) -> list[str]:
     if hasattr(value, "toVariant"):
         value = value.toVariant()
     return [str(x) for x in (value or [])]
+
+
+def _segments(root: QObject) -> list[dict]:
+    value = root.property("lastShareSegments")
+    if hasattr(value, "toVariant"):
+        value = value.toVariant()
+    out = []
+    for item in value or []:
+        if hasattr(item, "toVariant"):
+            item = item.toVariant()
+        out.append({"text": str(item["text"]), "width": float(item["width"]), "full": float(item["full"])})
+    return out
 
 
 def _share_text(value: float) -> str:
@@ -166,14 +179,45 @@ def test_column100_300x200_six_categories_draws_all_12_labels_at_zero_decimals(a
     view.close()
 
 
+def test_column100_300x200_twelve_categories_draws_no_label_wider_than_its_bar(app: QApplication) -> None:
+    # Narrow column chart: 12 bars of 10.55 px; every 0-decimal label is 20 px wide, so no label is drawn (none spills).
+    rows = [[5 + (i * 4) % 6, 5 + (i * 5) % 7] for i in range(12)]
+    cats = [f"C{i:02d}" for i in range(12)]
+    view, root = _paint("column100", _stacked(rows, cats), width=300, height=200)
+    assert _drawn(root) == []
+    segments = _segments(root)
+    assert len(segments) == 24
+    assert all(abs(seg["full"] - 10.546666666666667) < 1e-9 and seg["width"] == 20 for seg in segments)
+    view.close()
+
+
+@pytest.mark.parametrize("width,height,rows,cats", [
+    (300, 200, SIX_ROWS, SIX_CATS),
+    (420, 200, SIX_ROWS, SIX_CATS),
+    (480, 200, SIX_ROWS, SIX_CATS),
+    (300, 200, [[50, 50], [25, 75], [40, 60], [10, 90], [30, 70], [20, 80]], SIX_CATS),
+])
+def test_drawn_share_labels_are_exactly_those_no_wider_than_their_segment(
+        app: QApplication, width: int, height: int, rows: list, cats: list) -> None:
+    view, root = _paint("column100", _stacked(rows, cats), width=width, height=height)
+    segments = _segments(root)
+    # The drawn text may have more decimals than the recorded 0-decimal text, so the check is on the count.
+    assert len(_drawn(root)) == sum(1 for seg in segments if seg["width"] <= seg["full"] + 2)
+    view.close()
+
+
 def test_column100_420x300_ten_categories_draws_all_20_labels(app: QApplication) -> None:
-    # 875e91c drew 20 labels here; the labels are not dropped, only shortened where they are too wide.
+    # 875e91c drew 20 labels here. Each bar is 19.38 px and each 0-decimal label is 20 px: 0.6 px wider than the bar,
+    # within the 2 px allowance (1 px per side), so all 20 are drawn at zero decimals.
     rows = [[5 + (i * 4) % 6, 5 + (i * 5) % 7] for i in range(10)]
     cats = [f"C{i:02d}" for i in range(10)]
     view, root = _paint("column100", _stacked(rows, cats), width=420, height=300)
     drawn = _drawn(root)
     assert len(drawn) == 20
     assert all(text.endswith("%") and "." not in text for text in drawn)
+    segments = _segments(root)
+    assert len(segments) == 20
+    assert all(seg["full"] < seg["width"] <= seg["full"] + 2 for seg in segments)
     view.close()
 
 
@@ -206,14 +250,16 @@ def test_a_narrow_horizontal_bar_chart_draws_every_label(app: QApplication) -> N
     view.close()
 
 
-def test_thirty_narrow_columns_keep_every_label(app: QApplication) -> None:
-    # 875e91c drew 60 labels here (a 300 px chart with 30 columns); each share is whole, so none is dropped.
+def test_thirty_narrow_columns_draw_no_label_wider_than_its_bar(app: QApplication) -> None:
+    # 875e91c drew 60 labels here (a 300 px chart with 30 columns). Each bar is 5 px and each label is 20 px, so none is drawn.
     rows = [[10, 3] for _ in range(30)]
     labels = [f"C{i:02d}" for i in range(30)]
     view, root = _paint("column100", _stacked(rows, labels), width=300, height=300)
-    drawn = _drawn(root)
-    assert len(drawn) == 60
-    assert drawn[:4] == ["77%", "23%", "77%", "23%"]
+    assert _drawn(root) == []
+    segments = _segments(root)
+    assert len(segments) == 60
+    assert {seg["text"] for seg in segments} == {"77%", "23%"}
+    assert all(seg["full"] == 5 and seg["width"] == 20 for seg in segments)
     view.close()
 
 
