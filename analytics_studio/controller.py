@@ -1527,6 +1527,25 @@ def _report_number(value: Any) -> Decimal | None:
     return -number if negative else number
 
 
+BLANK_MEMBER_LABEL = "(Blank)"
+# BLANK1: the chart category of the relationship-generated blank member (fact rows whose key matches no row of the axis table)
+BLANK_MEMBER_KEY: tuple[Any, ...] = ("blank-member",)
+_BLANK_MEMBER = object()
+
+
+def _visual_group_selection(value: Any, column_type: str) -> tuple[set[Any], bool]:
+    """Chart group value -> (values, blank flag). The blank member is (no values, True); None is blank, and "" only in non-text columns."""
+    if value is _BLANK_MEMBER:
+        return set(), True
+    items = set(value) if isinstance(value, set) else {value}
+    blank = any(item is None or (item == "" and column_type != "text") for item in items)
+    return items, blank
+
+
+class _BlankMemberRefusal(MeasureError):
+    """A chart whose unmatched keys sit deeper than one link (or on a one-to-one link) is not shown with numbers."""
+
+
 def _report_cell_text(value: Any) -> str:
     """Render report cells without hiding Null, Error, false, or numeric zero."""
     return "(null)" if value is None else cell_to_text(value)
@@ -2317,6 +2336,8 @@ class StudioController(QObject):
         self._measure_errors: dict[str, str] = {}
         self._visual_kpis: dict[str, str] = {}
         self._cross_filters: dict[str, list[str]] = {}
+        self._blank_member_refusals: dict[str, str] = {}  # BLANK1: visual name -> refusal message
+        self._blank_member_visuals: set[str] = set()  # BLANK1: visuals whose last series has the blank member
         self._report_page_capture_state: dict[str, Any] | None = None
         self._filter_context_error = ""
         self._report_filter_context_cache: dict[
@@ -4690,6 +4711,8 @@ class StudioController(QObject):
         ), None)
         if visual is None:
             return ""
+        if self._blank_member_refusals.get(visual_name):  # BLANK1
+            return self._blank_member_refusals[visual_name]
         if visual.get("type") in {"filledMap", "shapeMap"}:
             boundary_path = str(visual.get("shape_map_file", ""))
             if not boundary_path:
@@ -21896,12 +21919,8 @@ class StudioController(QObject):
             }
             if table_filters:
                 visual_group[group_table_id] = {
-                    column: (
-                        set(value) if isinstance(value, set) else {value},
-                        any(
-                            item is None or item == ""
-                            for item in (value if isinstance(value, set) else {value})
-                        ),
+                    column: _visual_group_selection(
+                        value, str(group_context.get("column_types", {}).get(column, "text")),
                     )
                     for column, value in table_filters.items()
                 }
@@ -21933,6 +21952,97 @@ class StudioController(QObject):
         )
         return values[target_measure]
 
+    def _blank_member_plan(
+        self, table_id: str, column: str, table_context: list[dict[str, Any]],
+    ) -> str:
+        """BLANK1: "member" (add the blank category), "refuse" (no numbers) or "" for one chart axis column of table_id.
+
+        "member": table_id is the one side of an active direct link whose many side has keys that match no row, every
+        filter on table_id allows blank, and table_id has no stored blank category in the column.
+        "refuse": unmatched keys sit more than one link from table_id and table_id has none of its own, or an active
+        one-to-one link of table_id has unmatched keys (the engine's answer is not checked there)."""
+        if not table_id or not column:
+            return ""
+        contexts = {str(context.get("id", "")): context for context in table_context}
+        axis = contexts.get(table_id)
+        if axis is None or column not in axis.get("headers", []):
+            return ""
+        try:
+            key_cache: dict[tuple[str, str], set[Any]] = {}
+
+            def parent_keys(context: dict[str, Any], key_column: str) -> set[Any]:
+                cache_key = (str(context.get("id", "")), key_column)
+                if cache_key not in key_cache:
+                    key_type = str(context.get("column_types", {}).get(key_column, "text"))
+                    key_cache[cache_key] = {
+                        _relationship_value_key(row.get(key_column), key_type) for row in context["rows"]
+                    }
+                return key_cache[cache_key]
+
+            def unmatched(parent_id: str, parent_column: str, child_id: str, child_column: str) -> bool:
+                parent, child = contexts.get(parent_id), contexts.get(child_id)
+                if parent is None or child is None:
+                    return False
+                if parent_column not in parent.get("headers", []) or child_column not in child.get("headers", []):
+                    return False
+                keys = parent_keys(parent, parent_column)
+                child_type = str(child.get("column_types", {}).get(child_column, "text"))
+                return any(
+                    _relationship_value_key(row.get(child_column), child_type) not in keys for row in child["rows"]
+                )
+
+            links: list[tuple[str, str, str, str, str]] = []  # (one or first side, its column, other side, its column, cardinality)
+            for relationship in self._project.get("model", {}).get("relationships", []):
+                if (
+                    not isinstance(relationship, dict)
+                    or relationship.get("relationship_version") != RELATIONSHIP_VERSION
+                    or not relationship.get("is_active")
+                ):
+                    continue
+                cardinality = str(relationship.get("cardinality", ""))
+                from_side = (str(relationship.get("from_table_id", "")), str(relationship.get("from_column", "")))
+                to_side = (str(relationship.get("to_table_id", "")), str(relationship.get("to_column", "")))
+                if cardinality == "one_to_many":
+                    links.append((*from_side, *to_side, cardinality))
+                elif cardinality == "many_to_one":
+                    links.append((*to_side, *from_side, "one_to_many"))
+                elif cardinality == "one_to_one":
+                    links.append((*from_side, *to_side, cardinality))
+            neighbours = {
+                other for one_id, _, many_id, _, _ in links for other in (one_id, many_id)
+                if table_id in (one_id, many_id)
+            } - {table_id}
+            direct_member = False
+            own_unmatched = False
+            deeper_unmatched = False
+            one_to_one_unmatched = False
+            for one_id, one_col, many_id, many_col, cardinality in links:
+                touches = table_id in (one_id, many_id)
+                if cardinality == "one_to_one":
+                    if touches and (
+                        unmatched(one_id, one_col, many_id, many_col) or unmatched(many_id, many_col, one_id, one_col)
+                    ):
+                        one_to_one_unmatched = True
+                    continue
+                has_unmatched = unmatched(one_id, one_col, many_id, many_col)
+                if one_id == table_id and has_unmatched:
+                    direct_member = True
+                elif many_id == table_id and has_unmatched:
+                    own_unmatched = True
+                elif not touches and has_unmatched and (one_id in neighbours or many_id in neighbours):
+                    deeper_unmatched = True
+        except RelationshipError as exc:
+            raise MeasureError(f"Could not inspect model relationships: {exc}") from exc
+        if one_to_one_unmatched or (deeper_unmatched and not own_unmatched):
+            return "refuse"
+        if not direct_member:
+            return ""
+        if not all(bool(allowed) for allowed in axis.get("filter_column_blank_allowed", {}).values()):
+            return ""
+        if any(row.get(column) is None for row in axis["rows"]):
+            return ""
+        return "member"
+
     def _measure_visual_series(
         self,
         measure_name: str,
@@ -21950,6 +22060,17 @@ class StudioController(QObject):
     ) -> list[dict[str, object]]:
         if not category_column:
             return []
+        # BLANK1: the blank member is a sentinel key; it never enters category_values/legend_values (sort order stays clean)
+        category_blank = self._blank_member_plan(category_model_table_id, category_column, table_context)
+        legend_blank = (
+            self._blank_member_plan(legend_model_table_id, legend_column, table_context)
+            if legend_column and stacked else ""
+        )
+        if category_blank == "refuse" or legend_blank == "refuse":
+            raise _BlankMemberRefusal(
+                "Some rows have keys that match no row two links away, so Power BI's answer cannot be "
+                "checked for this chart. No numbers are shown."
+            )
         groups: set[tuple[tuple[Any, ...], tuple[Any, ...]]] = set()
         category_values: dict[tuple[Any, ...], Any] = {}
         legend_values: dict[tuple[Any, ...], Any] = {}
@@ -21960,13 +22081,27 @@ class StudioController(QObject):
             category_values.setdefault(category_key, category)
             legend_values.setdefault(legend_key, legend)
             groups.add((category_key, legend_key))
+        if category_blank == "member" or legend_blank == "member":
+            real_legends = {legend for _, legend in groups} if (stacked and legend_column) else {cell_key("")}
+            if category_blank == "member":
+                legend_keys_with_blank = real_legends | ({BLANK_MEMBER_KEY} if legend_blank == "member" else set())
+                groups |= {(BLANK_MEMBER_KEY, legend) for legend in legend_keys_with_blank}
+            if legend_blank == "member":
+                category_keys_with_blank = {category for category, _ in groups}
+                groups |= {(category, BLANK_MEMBER_KEY) for category in category_keys_with_blank}
         grouped_values: dict[
             tuple[tuple[Any, ...], tuple[Any, ...]], Decimal | None
         ] = {}
         for category_key, legend_key in groups:
-            filters = {category_column: category_values[category_key]}
+            filters = {
+                category_column: (
+                    _BLANK_MEMBER if category_key == BLANK_MEMBER_KEY else category_values[category_key]
+                ),
+            }
             if stacked and legend_column:
-                filters[legend_column] = legend_values[legend_key]
+                filters[legend_column] = (
+                    _BLANK_MEMBER if legend_key == BLANK_MEMBER_KEY else legend_values[legend_key]
+                )
             grouped_values[(category_key, legend_key)] = self._measure_value_for_visual_group(
                 measure_name, table_context, set(filter_table_ids), filters,
                 group_table_id,
@@ -21976,12 +22111,21 @@ class StudioController(QObject):
             category_model_table_id, category_column, group_table_id, category_values,
         )
         categories = self._ordered_category_keys(
-            category_keys, category_order,
+            category_keys - {BLANK_MEMBER_KEY}, category_order,
             lambda key: (
                 _report_cell_text(category_values[key]).casefold(),
                 _report_cell_text(category_values[key]), repr(key),
             ),
         )
+        if BLANK_MEMBER_KEY in category_keys:
+            categories = [BLANK_MEMBER_KEY, *categories]  # BLANK1: blank member first
+
+        def _category_label(key: tuple[Any, ...]) -> str:
+            return BLANK_MEMBER_LABEL if key == BLANK_MEMBER_KEY else _report_cell_text(category_values[key])
+
+        def _legend_label(key: tuple[Any, ...]) -> str:
+            return BLANK_MEMBER_LABEL if key == BLANK_MEMBER_KEY else _report_cell_text(legend_values[key])
+
         format_string = self._measure_format(measure_name)  # FMT2: "text" keys only for a formatted measure
         if not stacked or not legend_column:
             series: list[dict[str, object]] = []
@@ -21989,9 +22133,11 @@ class StudioController(QObject):
                 value = grouped_values.get((category, cell_key("")))
                 if value is not None:
                     point: dict[str, object] = {
-                        "label": _report_cell_text(category_values[category]),
+                        "label": _category_label(category),
                         "value": float(value),
                     }
+                    if category == BLANK_MEMBER_KEY:
+                        point["blank_member"] = True
                     text = _chart_value_text(value, format_string)
                     if text is not None:
                         point["text"] = text
@@ -22002,12 +22148,14 @@ class StudioController(QObject):
             legend_model_table_id, legend_column, group_table_id, legend_values,
         )
         legends = self._ordered_category_keys(
-            legend_keys, legend_order,
+            legend_keys - {BLANK_MEMBER_KEY}, legend_order,
             lambda key: (
                 _report_cell_text(legend_values[key]).casefold(),
                 _report_cell_text(legend_values[key]), repr(key),
             ),
         )
+        if BLANK_MEMBER_KEY in legend_keys:
+            legends = [BLANK_MEMBER_KEY, *legends]  # BLANK1: blank member first
         series = []
         for category in categories:
             present = [
@@ -22020,7 +22168,7 @@ class StudioController(QObject):
             segments: list[dict[str, object]] = []
             for legend, value in present:
                 segment: dict[str, object] = {
-                    "label": _report_cell_text(legend_values[legend]), "value": float(value),
+                    "label": _legend_label(legend), "value": float(value),
                 }
                 segment_text = _chart_value_text(value, format_string)
                 if segment_text is not None:
@@ -22028,10 +22176,12 @@ class StudioController(QObject):
                 segments.append(segment)
             total = sum((value for _legend, value in present), Decimal(0))
             point = {
-                "label": _report_cell_text(category_values[category]),
+                "label": _category_label(category),
                 "value": float(total),
                 "segments": segments,
             }
+            if category == BLANK_MEMBER_KEY:
+                point["blank_member"] = True
             total_text = _chart_value_text(total, format_string)
             if total_text is not None:
                 point["text"] = total_text
@@ -22147,8 +22297,9 @@ class StudioController(QObject):
         } or (visual.get("type") == "lineStackedColumn" and value_well != "Line Y-axis" and bool(legend_col))
         if measure_name:
             stacked = is_stacked_chart
+            self._blank_member_refusals.pop(visual_name, None)  # BLANK1
             try:
-                return self._measure_visual_series(
+                series = self._measure_visual_series(
                     measure_name,
                     x_col or "",
                     legend_col,
@@ -22166,8 +22317,16 @@ class StudioController(QObject):
             except LargeTableError as exc:
                 self._set_status(str(exc))
                 return []
+            except _BlankMemberRefusal as exc:  # BLANK1: the chart message shows this instead of numbers
+                self._blank_member_refusals[visual_name] = str(exc)
+                return []
             except (MeasureError, KeyError, TypeError, ValueError):
                 return []
+            if any(point.get("blank_member") for point in series):
+                self._blank_member_visuals.add(visual_name)  # BLANK1: clicking the member does nothing
+            else:
+                self._blank_member_visuals.discard(visual_name)
+            return series
 
         if is_stacked_chart:
             if not x_col or not y_col:
@@ -22559,6 +22718,9 @@ class StudioController(QObject):
 
     @Slot(str, str)
     def toggle_cross_filter(self, visual_title: str, label: str) -> None:
+        if label == BLANK_MEMBER_LABEL and visual_title in self._blank_member_visuals:
+            self._set_status("The (Blank) member cannot be used as a cross-filter.")  # BLANK1
+            return
         if self._store_s1():
             refusal = self._store_selection_refusal(visual_title, label)
             if refusal:
