@@ -3370,3 +3370,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-05 CALC2b: calculated tables update at once when a calculated column changes. Gate PASS (67,058 tests).
 
 - 2026-12-05 HANG1: two test setup faults fixed (no product change). Gate PASS (67,058 tests).
+
+- 2026-12-05 COLFMT1: number format settings for number columns (Data view and table visuals). Gate PASS (67,135 tests).

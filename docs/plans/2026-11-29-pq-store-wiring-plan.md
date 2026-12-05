@@ -781,3 +781,7 @@ Saving or deleting a calculated column now re-evaluates the DISTINCT calculated 
 ## 13.73 HANG1 shipped (2026-12-05)
 
 Test setup only: conftest teardown no longer calls the widget modal query on a bare QCoreApplication (segfault); the store table model test fixture now creates a QApplication (a bare core app stayed for the worker process and a later widget test aborted). The product creates QApplication first (main.py). Commits ac3c63c, 22816ab. Gate: 67,058 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.74 COLFMT1 shipped (2026-12-05)
+
+Column number formats (display only): Data view, table visuals, ribbon column tools; project format 97 when used. A format is dropped whenever a step, script, source or dependency change could put other data under the name. Commits 72384bf, 0743042, acd253f, dedebad. Review: FAIL, FAIL, PASS. Gate: 67,135 passed, 575 measures equal, 831,798 saved answers DIFF 0.
