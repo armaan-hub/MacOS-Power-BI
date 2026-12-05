@@ -54,6 +54,12 @@ ApplicationWindow {
         return label.indexOf("Measure · ") === 0 ? label.slice(10) : label
     }
 
+    // Well rows show a measure's own name; the fx icon already marks it as a measure.
+    function wellFieldText(binding) {
+        const label = String(mainWindow.studioController.visualFieldLabel(binding))
+        return label.indexOf("Measure · ") === 0 ? label.slice(10) : label
+    }
+
     function measureExpressionForBinding(binding) {
         const name = mainWindow.measureNameForBinding(binding).toLocaleLowerCase()
         if (!name)
@@ -2646,11 +2652,17 @@ ApplicationWindow {
                                                     Layout.preferredHeight: 20
                                                 }
                                                 Text {
+                                                    id: dataFieldNameText
+                                                    objectName: "dataFieldName_" + dataNodeDelegate.bindingName
                                                     Layout.fillWidth: true
-                                                    text: dataNodeDelegate.displayName
+                                                    // Rows sit under their table header, so a column shows its own name.
+                                                    text: dataNodeDelegate.daxName !== "" ? dataNodeDelegate.daxName : String(dataNodeDelegate.node.label || dataNodeDelegate.displayName)
                                                     color: "#344553"
                                                     font.pixelSize: 10
                                                     elide: Text.ElideRight
+                                                    HoverHandler { id: dataFieldNameHover }
+                                                    ToolTip.visible: dataFieldNameHover.hovered && dataFieldNameText.truncated
+                                                    ToolTip.text: dataFieldNameText.text
                                                 }
                                             }
                                             onClicked: {
@@ -3842,6 +3854,7 @@ ApplicationWindow {
                     }
 
                     Item {
+                        objectName: "visualizationsPane"
                         Layout.preferredWidth: mainWindow.visualizationsVisible ? 172 : 24
                         Layout.fillHeight: true
                         Rectangle {
@@ -4156,11 +4169,15 @@ ApplicationWindow {
                                                                 spacing: 4
                                                                 Item { Layout.preferredWidth: 6; Layout.fillHeight: true }
                                                                 Text {
+                                                                    id: wellFieldNameText
                                                                     Layout.fillWidth: true
-                                                                    text: mainWindow.studioController.visualFieldLabel(fieldBinding)
+                                                                    text: mainWindow.wellFieldText(fieldBinding)
                                                                     color: "#202020"
                                                                     font.pixelSize: 10
                                                                     elide: Text.ElideRight
+                                                                    HoverHandler { id: wellFieldNameHover }
+                                                                    ToolTip.visible: wellFieldNameHover.hovered && wellFieldNameText.truncated
+                                                                    ToolTip.text: wellFieldNameText.text
                                                                 }
                                                                 ToolButton {
                                                                     id: visualAggregationButton
@@ -4279,18 +4296,23 @@ ApplicationWindow {
                                     }
                                     Repeater {
                                         model: mainWindow.studioController.activeVisualInteractions
-                                        delegate: RowLayout {
+                                        delegate: ColumnLayout {
                                             required property var modelData
                                             Layout.fillWidth: true
                                             Layout.leftMargin: 7
                                             Layout.rightMargin: 8
-                                            spacing: 6
+                                            spacing: 3
                                             Text {
+                                                id: interactionTitleText
+                                                objectName: "visualInteractionTitle"
                                                 Layout.fillWidth: true
                                                 text: String(modelData.title)
                                                 color: "#4b5963"
                                                 font.pixelSize: 10
                                                 elide: Text.ElideRight
+                                                HoverHandler { id: interactionTitleHover }
+                                                ToolTip.visible: interactionTitleHover.hovered && interactionTitleText.truncated
+                                                ToolTip.text: interactionTitleText.text
                                             }
                                             ComboBox {
                                                 objectName: "visualInteractionMode"
@@ -5040,11 +5062,16 @@ ApplicationWindow {
                                                         Layout.preferredHeight: 20
                                                     }
                                                     Text {
+                                                        id: reportFieldNameText
+                                                        objectName: "reportFieldName_" + reportNodeDelegate.bindingName
                                                         Layout.fillWidth: true
-                                                        text: reportNodeDelegate.displayName
+                                                        text: reportNodeDelegate.daxName !== "" ? reportNodeDelegate.daxName : reportNodeDelegate.displayName
                                                         color: "#344553"
                                                         font.pixelSize: 9
                                                         elide: Text.ElideRight
+                                                        HoverHandler { id: reportFieldNameHover }
+                                                        ToolTip.visible: reportFieldNameHover.hovered && reportFieldNameText.truncated
+                                                        ToolTip.text: reportFieldNameText.text
                                                     }
                                                 }
                                                 DragHandler {
