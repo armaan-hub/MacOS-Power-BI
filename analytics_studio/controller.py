@@ -729,6 +729,12 @@ _MODEL_SORT_COLUMN_TYPES = {
     "text", "whole_number", "decimal_number", "boolean", "date", "datetime", "time", "any",
 }
 _VISUAL_MEASURE_PREFIX = "__dax_measure__:"
+# MULTI2: chart types whose category axis may be opened by a related-table column after measures.
+_MEASURE_FIRST_AXIS_TYPES = {
+    "column", "bar", "stackedBar", "stackedColumn", "bar100", "column100",
+    "stackedArea", "area100", "line", "area", "pie", "donut", "funnel", "treemap",
+    "waterfall", "ribbon", "lineClusteredColumn", "lineStackedColumn", "kpi",
+}
 
 
 def _visual_measure_name(binding: Any) -> str | None:
@@ -5309,6 +5315,106 @@ class StudioController(QObject):
         if len(table_ids) != 1:
             return None, "A related-table Table visual supports one measure source table."
         return next(iter(table_ids)), None
+
+    def _measure_tables_certain(self, measure_name: str) -> tuple[str | None, str | None]:
+        """MULTI2: the measure's table only when every table use in its DAX is a qualified column reference."""
+        definition = next((
+            item for item in self._project.get("model", {}).get("measures", [])
+            if str(item.get("name", "")).casefold() == measure_name.casefold()
+        ), None)
+        if definition is None:
+            return None, f"Measure {measure_name!r} no longer exists."
+        expression = str(definition.get("expression", ""))
+        try:
+            table_names = [str(table.get("name", "")) for table in self._measure_table_context()]
+        except MeasureError as exc:
+            return None, str(exc)
+        qualified = re.compile(r"(?:'(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_]*)\[[^\]]*\]")
+        rest = qualified.sub(" ", expression)
+        if not qualified.search(expression) or "[" in rest:
+            return None, "The measure's table cannot be determined."
+        for name in table_names:
+            if name and re.search(rf"(?<![\w'])'?{re.escape(name)}'?(?![\w'])", rest, re.IGNORECASE):
+                return None, "The measure's table cannot be determined."
+        return self._measure_reference_table_id(measure_name)
+
+    def _axis_adopts_table(
+        self, visual: dict[str, Any], well_name: str, axis_table_id: str, bound_table_id: str,
+    ) -> bool:
+        """MULTI2: an empty category axis of a measure-only chart may take a column of another table."""
+        if str(visual.get("type", "")) not in _MEASURE_FIRST_AXIS_TYPES:
+            return False
+        axis_well = "Trend axis" if visual.get("type") == "kpi" else "X-axis"
+        fields = visual.get("fields", {})
+        if well_name != axis_well or fields.get(well_name):
+            return False
+        bindings = [
+            item for wells in fields.values() if isinstance(wells, list) for item in wells
+        ]
+        if not bindings or any(_visual_measure_name(item) is None for item in bindings):
+            return False
+        for item in bindings:
+            measure_table_id, error = self._measure_tables_certain(_visual_measure_name(item) or "")
+            if error or measure_table_id != bound_table_id:
+                return False
+        relationships = self._project.get("model", {}).get("relationships", [])
+        return self._single_direct_path(axis_table_id, bound_table_id, relationships)
+
+    @staticmethod
+    def _single_direct_path(dimension_id: str, fact_id: str, relationships: list[dict[str, Any]]) -> bool:
+        """MULTI2: exactly one active path from the dimension to the fact, and it is a direct one-to-many link.
+
+        Unlike the Table visual rule, blank or unmatched keys are allowed: BLANK1 draws them as (Blank).
+        """
+        adjacency: dict[str, list[str]] = defaultdict(list)
+        direct = False
+        for relationship in relationships:
+            if not relationship.get("is_active", True):
+                continue
+            from_id = str(relationship.get("from_table_id", ""))
+            to_id = str(relationship.get("to_table_id", ""))
+            directions = relationship_filter_directions(relationship)
+            if "from_to" in directions:
+                adjacency[from_id].append(to_id)
+            if "to_from" in directions:
+                adjacency[to_id].append(from_id)
+            if (
+                from_id == dimension_id and to_id == fact_id
+                and relationship.get("cardinality") == "one_to_many"
+                and directions == ("from_to",)
+            ):
+                direct = True
+        if not direct:
+            return False
+
+        def count_paths(current: str, visited: frozenset[str]) -> int:
+            if current == fact_id:
+                return 1
+            count = 0
+            for neighbor in adjacency.get(current, []):
+                if neighbor not in visited:
+                    count += count_paths(neighbor, visited | {neighbor})
+                    if count > 1:
+                        return 2
+            return count
+
+        return count_paths(dimension_id, frozenset({dimension_id})) == 1
+
+    def _measure_table_after_axis_removed(self, visual: dict[str, Any]) -> None:
+        """MULTI2: with no column left, a measure-only chart is bound to its measures' table again."""
+        bindings = [
+            item for wells in visual.get("fields", {}).values() if isinstance(wells, list) for item in wells
+        ]
+        if not bindings or any(_visual_measure_name(item) is None for item in bindings):
+            return
+        table_ids: set[str] = set()
+        for item in bindings:
+            table_id, error = self._measure_tables_certain(_visual_measure_name(item) or "")
+            if error or table_id is None:
+                return
+            table_ids.add(table_id)
+        if len(table_ids) == 1:
+            visual["table_id"] = next(iter(table_ids))
 
     @staticmethod
     def _cross_table_relationship_error(
@@ -19712,6 +19818,11 @@ class StudioController(QObject):
                 return
             stored_binding = {"table_id": table_id, "column": field_name}
             visual["table_id"] = table_id
+        elif (
+            bound_table_id and bound_table_id != table_id and not is_measure
+            and self._axis_adopts_table(visual, well_name, table_id, bound_table_id)
+        ):
+            visual["table_id"] = table_id  # MULTI2: same binding as an axis-first chart
         elif bound_table_id and bound_table_id != table_id and not is_measure:
             self._set_status(
                 "This visual is bound to another table. Select a related-table field only for a Table visual with one measure."
@@ -19872,6 +19983,8 @@ class StudioController(QObject):
             return
         field_name = _visual_field_column(field_binding)
         well_fields.remove(field_binding)
+        if well_name in {"X-axis", "Trend axis"} and not well_fields:
+            self._measure_table_after_axis_removed(visual)  # MULTI2
         if well_name in {
             "Y-axis", "Column Y-axis", "Line Y-axis", "Value", "Minimum",
             "Maximum", "Target", "Indicator", "Target goals",
