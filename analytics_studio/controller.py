@@ -22723,9 +22723,9 @@ class StudioController(QObject):
         else:
             well_order = ("Rows", "Fields", "Field", "X-axis", "Category")
         # XFILTER1: only wells this type exposes, plus the X-axis that visualSeries reads whatever the pane shows
-        # (wells_by_type in _visual_has_cell_errors). Matrix and gauge do not read it; wells-less types draw none.
+        # (wells_by_type in _visual_has_cell_errors). Not matrix, gauge or card (nothing there undoes it) or wells-less types.
         read_wells = self._visual_well_names(source_visual)
-        if read_wells and source_visual.get("type") not in {"matrix", "gauge"}:
+        if read_wells and source_visual.get("type") not in {"matrix", "gauge", "card"}:
             read_wells = [*read_wells, "X-axis"]
         well_order = tuple(name for name in well_order if name in read_wells)
         for well_name in well_order:

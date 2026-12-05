@@ -251,7 +251,7 @@ class CrossFilterSourceTests(unittest.TestCase):
 
     def test_type_change_to_types_that_still_read_x_axis_without_a_pane_well_keeps_click(self) -> None:
         for v_type in (
-            "slicer", "card", "multiRowCard", "azureMaps", "decomposition", "keyInfluencers", "smartVisual",
+            "slicer", "multiRowCard", "azureMaps", "decomposition", "keyInfluencers", "smartVisual",
         ):
             with self.subTest(v_type=v_type):
                 self.controller.set_visual_type("Source", "bar")
@@ -260,6 +260,12 @@ class CrossFilterSourceTests(unittest.TestCase):
                 self.controller.set_visual_type("Source", v_type)
                 self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), ["East"])
                 self.assertEqual(self.series("Peer"), {"2024": 100.0, "2025": 110.0})
+
+    def test_bar_changed_to_card_clears_click_and_peer_returns(self) -> None:
+        self.click_source_east()
+        self.controller.set_visual_type("Source", "card")
+        self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), [])
+        self.assertEqual(self.series("Peer"), self.baseline)
 
     def test_bar_changed_to_slicer_lists_categories_and_click_filters_peer(self) -> None:
         self.controller.set_visual_type("Source", "slicer")
