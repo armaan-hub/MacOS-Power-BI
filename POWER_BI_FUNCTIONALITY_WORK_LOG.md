@@ -3388,3 +3388,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-05 PARAM3: parameter and step changes now reach calculated tables and excluded queries. Gate PASS (67,323 tests).
 
 - 2026-12-06 PARAM4: new or re-included queries get current rows after Apply. Gate PASS (67,336 tests).
+
+- 2026-12-06 VIEW2: chart category names and filter pane text are readable and stay in place. Gate PASS (67,356 tests).

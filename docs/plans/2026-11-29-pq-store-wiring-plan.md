@@ -817,3 +817,7 @@ Found while attacking the REF1b design: three faults on main. Rule for excluded 
 ## 13.82 PARAM4 shipped (2026-12-06)
 
 One post-commit rebuild of queries created or re-included in the session; dialog previews and commit baselines are unchanged. Commit 1b6c236 (the first attempt, branch param4, was not merged). Gate: 67,336 passed, 5 skipped, 575 measures equal, 831,798 saved answers DIFF 0. Not compared with Power BI.
+
+## 13.83 VIEW2 shipped (2026-12-06)
+
+Two visible report faults: category labels and the filter pane. Commits 6b7e6d4, a9cc801, f341adc, 6f59162. Review failed three times (names cut to identical stubs; cut labels replacing full ones; cut labels shorter than before). Gate: 67,356 passed, 575 measures equal, 831,798 saved answers DIFF 0. Not compared with Power BI.
