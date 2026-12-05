@@ -272,15 +272,15 @@ class CalculatedColumnGuardTests(Calc2FixHelpers):
         self.assertEqual(self.rows(controller, flags, "flag"), [False, True])
         self.assert_no_boxes()
 
-    def test_expression_edit_that_keeps_the_type_is_allowed_and_the_table_follows_on_refresh(self) -> None:
+    def test_expression_edit_that_keeps_the_type_is_allowed_and_the_table_follows_at_once(self) -> None:
         controller = self.controller("settings.ini")
         sales, extras = self.sales_with_calculated_table(controller)
         controller.selectTable(sales)
 
         self.assertEqual(controller.save_calculated_column("extra", "[Amount] * 3", "extra"), "")
         self.assertEqual(self.rows(controller, sales, "extra"), [30, 60, 90, 120])
-        # Until a refresh or a reopen the calculated table keeps the rows it had (recorded as open in HANDOFF.md).
-        self.assertEqual(self.rows(controller, extras, "extra"), [20, 40, 60, 80])
+        # CALC2b made the calculated table follow at once, without a refresh.
+        self.assertEqual(self.rows(controller, extras, "extra"), [30, 60, 90, 120])
 
         controller.refresh_all_sources()
         self.assertEqual(self.rows(controller, extras, "extra"), [30, 60, 90, 120])
