@@ -22722,7 +22722,12 @@ class StudioController(QObject):
             well_order = ("Location",)
         else:
             well_order = ("Rows", "Fields", "Field", "X-axis", "Category")
-        well_order = tuple(name for name in well_order if name in self._visual_well_names(source_visual))  # XFILTER1: only wells this type exposes
+        # XFILTER1: only wells this type exposes, plus the X-axis that visualSeries reads whatever the pane shows
+        # (wells_by_type in _visual_has_cell_errors). Matrix and gauge do not read it; wells-less types draw none.
+        read_wells = self._visual_well_names(source_visual)
+        if read_wells and source_visual.get("type") not in {"matrix", "gauge"}:
+            read_wells = [*read_wells, "X-axis"]
+        well_order = tuple(name for name in well_order if name in read_wells)
         for well_name in well_order:
             well_fields = fields.get(well_name, [])
             if not isinstance(well_fields, list) or not well_fields:
@@ -22813,6 +22818,8 @@ class StudioController(QObject):
         ), None)
         if visual is None or not isinstance(visual.get("fields", {}), dict):
             return None
+        if self._store_tables_loaded():  # XFILTER1: large tables filter by this lookup and have no measure context
+            return self._store_category_binding(visual)
         contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
         return self._visual_category_binding(visual, contexts_by_id)
 

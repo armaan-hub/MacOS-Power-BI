@@ -220,8 +220,8 @@ class CrossFilterSourceTests(unittest.TestCase):
         self.assertEqual(self.controller.selectedCrossFiltersForVisual("Table"), ["East"])
         self.assertEqual(self.series("Peer"), {"2024": 100.0, "2025": 110.0})
 
-    def test_type_change_to_types_without_x_axis_clears_click(self) -> None:
-        for v_type in ("card", "gauge", "matrix", "slicer", "multiRowCard"):
+    def test_type_change_to_types_that_do_not_read_x_axis_clears_click(self) -> None:
+        for v_type in ("gauge", "matrix"):
             with self.subTest(v_type=v_type):
                 self.controller.set_visual_type("Source", "bar")
                 if self.controller.selectedCrossFiltersForVisual("Source") != ["East"]:
@@ -248,6 +248,40 @@ class CrossFilterSourceTests(unittest.TestCase):
                 self.controller.set_visual_type("Source", v_type)
                 self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), ["East"])
                 self.assertEqual(self.series("Peer"), {"2024": 100.0, "2025": 110.0})
+
+    def test_type_change_to_types_that_still_read_x_axis_without_a_pane_well_keeps_click(self) -> None:
+        for v_type in (
+            "slicer", "card", "multiRowCard", "azureMaps", "decomposition", "keyInfluencers", "smartVisual",
+        ):
+            with self.subTest(v_type=v_type):
+                self.controller.set_visual_type("Source", "bar")
+                if self.controller.selectedCrossFiltersForVisual("Source") != ["East"]:
+                    self.controller.toggle_cross_filter("Source", "East")
+                self.controller.set_visual_type("Source", v_type)
+                self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), ["East"])
+                self.assertEqual(self.series("Peer"), {"2024": 100.0, "2025": 110.0})
+
+    def test_bar_changed_to_slicer_lists_categories_and_click_filters_peer(self) -> None:
+        self.controller.set_visual_type("Source", "slicer")
+        self.assertEqual(list(self.series("Source")), ["East", "West"])
+        self.click_source_east()
+
+    def test_saved_slicer_with_leftover_x_axis_filters_peer_after_reopen(self) -> None:
+        self.controller.set_visual_type("Source", "slicer")
+        project_path = self.root / "xfilter1-slicer.npa"
+        self.assertTrue(self.controller._save_to(project_path))
+        self.controller = self.new_controller("xfilter1-slicer-reopened.ini")
+        self.assertTrue(self.controller.open_project_path(project_path))
+        self.controller.setCurrentView("Report")
+        self.click_source_east()
+
+    def test_removing_the_leftover_x_axis_field_from_a_slicer_clears_click(self) -> None:
+        self.click_source_east()
+        self.controller.set_visual_type("Source", "slicer")
+        self.controller.selectVisual("Source")
+        self.controller.toggleFieldInVisual("Region", False)
+        self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), [])
+        self.assertEqual(self.series("Peer"), self.baseline)
 
     def test_adding_legend_or_readding_value_keeps_click_on_bar(self) -> None:
         self.click_source_east()
