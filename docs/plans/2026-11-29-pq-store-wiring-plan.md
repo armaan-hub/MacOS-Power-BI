@@ -761,3 +761,7 @@ Calculated tables read the model version of their input on every rebuild; deleti
 ## 13.68 AXIS2 merged (review PASS, gate PASS) (2026-12-05)
 
 Side bar and stacked bar category names are drawn whole or fitted (892d3e7). Review FAIL once (trend labels worse, paint 10 times slower with many categories). Gate: 66,900 passed, 4 skipped, 46 xfailed; saved answers DIFF 0. Next: CLICK2.
+
+## 13.69 CLICK2 merged (review PASS, gate PASS) (2026-12-05)
+
+Stacked and 100% charts draw negative segments below zero and select them (1951224). Review FAIL twice (dense clicks, label overprint, unreadable label). Gate: 66,958 passed, 4 skipped, 46 xfailed; saved answers DIFF 0. Next: SHARE1.

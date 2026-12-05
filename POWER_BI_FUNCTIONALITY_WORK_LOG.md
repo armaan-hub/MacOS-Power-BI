@@ -3360,3 +3360,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-05: A calculated table built on a calculated column now opens and refreshes correctly. Changes to that column which would break the table are refused with a message.
 
 2026-12-05: Side bar charts now show category names instead of cutting them to 7 characters; long names end with an ellipsis.
+
+2026-12-05: Stacked charts with negative values now draw them below zero, and clicking a bar part selects it.
