@@ -345,11 +345,11 @@ def test_v84_project_walks_the_whole_chain_to_v87() -> None:
 
 def test_version_88_is_refused_with_the_supports_up_to_87_text() -> None:
     document = _valid_document()
-    document["format_version"] = 97
+    document["format_version"] = 98  # COLFMT1: 97 is now the newest version this build reads
     try:
         validate_project(document)
     except UnsupportedProjectVersion as exc:
-        assert "supports up to 96" in str(exc), str(exc)
+        assert "supports up to 97" in str(exc), str(exc)
         return
     raise AssertionError("format version 88 was accepted")
 
@@ -413,12 +413,12 @@ def test_a_file_with_format_88_raises_unsupported_and_never_falls_back_to_the_ba
     save_project(path, _document(_store(_derived())))  # the second save leaves a good .bak copy
     assert (tmp_path / "newer.aproj.bak").is_file()
     newer = json.loads(path.read_text(encoding="utf-8"))
-    newer["format_version"] = 97
+    newer["format_version"] = 98  # COLFMT1: 97 is now the newest version this build reads
     path.write_text(json.dumps(newer), encoding="utf-8")
     try:
         load_project(path)
     except UnsupportedProjectVersion as exc:
-        assert "supports up to 96" in str(exc), str(exc)
+        assert "supports up to 97" in str(exc), str(exc)
         return
     raise AssertionError("a format 88 file was opened (or fell back to the backup copy)")
 

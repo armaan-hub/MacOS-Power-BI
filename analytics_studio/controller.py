@@ -1587,6 +1587,25 @@ def _web_table_name(url: str, options: dict[str, Any]) -> str:
     return stem or f"Web {str(resource_type or 'data').title()}"
 
 
+_PLAIN_NUMBER_TEXT = re.compile(r"[+-]?\d+(?:\.\d+)?")
+
+
+def _column_format_cell_text(text: str, pattern: str) -> str:
+    """COLFMT1: the text of one numeric cell under a column's saved number format (display only).
+
+    A cell that is not a plain finite number, or that the format cannot show, keeps its raw text.
+    """
+    if not _PLAIN_NUMBER_TEXT.fullmatch(text):
+        return text
+    try:
+        number = Decimal(text)
+        if not number.is_finite():
+            return text
+        return dax_format.display_measure_number(number, pattern)
+    except (DecimalException, ArithmeticError, ValueError, TypeError):
+        return text
+
+
 class CsvTableModel(QAbstractTableModel):
     """Read-only table preview, showing one bounded 500-row page at a time."""
 
@@ -1609,6 +1628,7 @@ class CsvTableModel(QAbstractTableModel):
         self._column_filters: dict[str, dict[str, Any]] = {}
         self._sort_column = ""
         self._sort_direction = ""
+        self._column_formats: dict[str, str] = {}
 
     def replace_data(
         self,
@@ -1616,10 +1636,16 @@ class CsvTableModel(QAbstractTableModel):
         rows: list[dict[str, Any]],
         table_key: str | None = None,
         column_types: dict[str, str] | None = None,
+        column_formats: dict[str, str] | None = None,
     ) -> None:
         self.beginResetModel()
         self._headers = list(headers)
         self._column_types = dict(column_types or {})
+        # COLFMT1: display only; sorting, filtering and the rows themselves never read these.
+        self._column_formats = {
+            str(column): str(pattern) for column, pattern in (column_formats or {}).items()
+            if column in self._headers
+        }
         self._source_rows = list(rows)
         self._table_key = str(table_key or "")
         self._sort_column, self._sort_direction = self._sort_by_table.get(
@@ -2002,8 +2028,13 @@ class CsvTableModel(QAbstractTableModel):
             return None
         if index.row() >= len(self._rows) or index.column() >= len(self._headers):
             return None
-        value = self._rows[index.row()].get(self._headers[index.column()], "")
-        return "(null)" if value is None else cell_to_text(value)
+        header = self._headers[index.column()]
+        value = self._rows[index.row()].get(header, "")
+        if value is None:
+            return "(null)"
+        text = cell_to_text(value)
+        pattern = self._column_formats.get(header)
+        return text if pattern is None else _column_format_cell_text(text, pattern)
 
     def headerData(
         self,
@@ -5370,7 +5401,7 @@ class StudioController(QObject):
                 if _visual_measure_name(column) is not None:
                     values.append("" if value is None else _format_report_number(value, self._measure_format(measures[0])))
                 else:
-                    values.append(_report_cell_text(grouped_rows[key].get(column)))
+                    values.append(self._visual_column_text(visual, binding, column, grouped_rows[key].get(column)))
             rows.append({
                 "values": values,
                 "category": _report_cell_text(group_values[key]),
@@ -5476,8 +5507,8 @@ class StudioController(QObject):
             rows = [
                 {
                     "values": [
-                        _report_cell_text(row.get(column, ""))
-                        for column in bindings
+                        self._visual_column_text(visual, field_binding, column, row.get(column, ""))
+                        for field_binding, column in zip(field_bindings, bindings)
                     ],
                     "category": _report_cell_text(row.get(category_column, "")),
                     "highlighted": cell_key(row.get(category_column)) in highlighted_categories,
@@ -5498,6 +5529,7 @@ class StudioController(QObject):
             group_keys = [()]  # A measure-only Table shows its total context.
 
         rows: list[dict[str, object]] = []
+        binding_of_column = dict(zip(bindings, field_bindings))
         for key in group_keys[:50]:
             group_filters = dict(zip(dimension_columns, group_values[key], strict=True))
             row_values: list[str] = []
@@ -5505,7 +5537,7 @@ class StudioController(QObject):
                 measure_name = measure_names[binding]
                 if measure_name is None:
                     raw_value = grouped_rows[key].get(binding)
-                    row_values.append(_report_cell_text(raw_value))
+                    row_values.append(self._visual_column_text(visual, binding_of_column[binding], binding, raw_value))
                     continue
                 try:
                     value = self._measure_value_for_visual_group(
@@ -14841,6 +14873,22 @@ class StudioController(QObject):
         )
         return str(table.get("name", "")) if table else self.sourceName
 
+    def _visual_column_text(self, visual: dict[str, Any], binding: Any, column: str, raw: Any) -> str:
+        """COLFMT1: a table visual's text for a column field under its column's saved number format (display only).
+
+        The format is looked up by the binding's own table id and column, so a same-named column of another table never
+        shows it. Category text is not formatted; the caller keeps it raw.
+        """
+        text = _report_cell_text(raw)
+        table_id = str(binding.get("table_id") or "") if isinstance(binding, dict) else ""
+        table_id = table_id or str(visual.get("table_id") or self._active_model_table_id())
+        table = next((
+            item for item in self._project.get("model", {}).get("tables", [])
+            if item.get("id") == table_id
+        ), None)
+        pattern = (table.get("column_formats") or {}).get(column) if table else None
+        return _column_format_cell_text(text, str(pattern)) if pattern else text
+
     def _active_model_table_id(self) -> str:
         table = next(
             (item for item in self._table_catalog
@@ -15495,6 +15543,7 @@ class StudioController(QObject):
             customised = [
                 setting for setting in (
                     "calculated_columns", "column_summarizations", "column_sort_by", "group_by_columns", "key_column",
+                    "column_formats",
                 )
                 if model_table.get(setting)
             ]
@@ -15514,6 +15563,116 @@ class StudioController(QObject):
                    if table_id in filter_rows_by_table else {}),
             })
         return context
+
+    def _column_format_refusal(self, model_table_id: str, column: str) -> str | None:
+        """COLFMT1: why this column cannot carry a number format, or None when it can."""
+        table = self._loaded_numeric_model_column(model_table_id, column)
+        if table is None:
+            return "Column number formats need a loaded whole or decimal number column."
+        source_id = str(table.get("source_id") or table.get("id") or "")
+        source = next((
+            item for item in self._project.get("data_sources", [])
+            if isinstance(item, dict) and str(item.get("id", "")) == source_id
+        ), None)
+        if source is None or source.get("store"):
+            return "Column number formats are not supported on large or store-backed tables."
+        definition = source.get("query_definition")
+        operation = str(definition.get("operation", "")) if isinstance(definition, dict) else ""
+        if operation in {"calculated_table", "calendar", "calendar_auto"}:
+            return "Column number formats are not supported on calculated or date tables."
+        return None
+
+    @Slot(str, str, str, result=bool)
+    def setColumnFormat(self, model_table_id: str, column: str, pattern: str) -> bool:  # noqa: N802
+        """COLFMT1: save (a pattern from dax_format.is_measure_format) or clear ("" means General) a loaded numeric
+        source column's number format. Display only: the rows, sorting, filtering, export and DAX do not change."""
+        clean = "" if pattern is None else str(pattern).strip()
+        refusal = self._column_format_refusal(str(model_table_id), str(column))
+        if refusal is not None:
+            self._set_status(refusal)
+            return False
+        if clean and not dax_format.is_measure_format(clean):
+            self._set_status("A column format must be 0 or #,0, then up to 15 decimals, then an optional %.")
+            return False
+        table = self._loaded_numeric_model_column(str(model_table_id), str(column)) or {}
+        if str((table.get("column_formats") or {}).get(column) or "") == clean:
+            return True
+        try:
+            next_project = deepcopy(self._project)
+            next_table = next(
+                item for item in next_project.get("model", {}).get("tables", [])
+                if item.get("id") == model_table_id
+            )
+            formats = dict(next_table.get("column_formats") or {})
+            if clean:
+                formats[str(column)] = clean
+            else:
+                formats.pop(str(column), None)
+            next_table["column_formats"] = formats
+            next_project["format_version"] = MAX_FORMAT_VERSION  # validate_project writes 96 or 95 again when no column has one
+            next_project = validate_project(next_project)
+        except (ProjectFileError, StopIteration, TypeError, ValueError) as exc:
+            self._set_status(f"Could not set the column format: {exc}")
+            return False
+        self._project = next_project
+        self._dirty = True
+        self._refresh_active_data_formats()
+        self._refresh_model_view()
+        self._refresh_report()
+        self.stateChanged.emit()
+        self._set_status(
+            f"Set the format of {column!r} to {clean}" if clean else f"Cleared the format of {column!r}"
+        )
+        return True
+
+    def _refresh_active_data_formats(self) -> None:
+        """Redraw the Data view of the open table so it shows the saved column formats (rows and order do not change)."""
+        if not self._active_source_id or self._active_store_candidate is not None or not self._headers:
+            return
+        self._table_model.replace_data(
+            self._headers,
+            self._rows,
+            table_key=self._active_source_id,
+            column_types=self._active_column_type_map(),
+            column_formats=self._active_column_format_map(),
+        )
+
+    def _active_column_format_map(self, source_id: str | None = None) -> dict[str, str]:
+        """COLFMT1: the saved column number formats of the model table that holds this source (empty when none)."""
+        source_id = self._active_source_id if source_id is None else source_id
+        table = self._model_table_for_source(self._project, source_id) if source_id else None
+        stored = table.get("column_formats", {}) if table else {}
+        if not isinstance(stored, dict):
+            return {}
+        return {str(column): str(pattern) for column, pattern in stored.items()}
+
+    @staticmethod
+    def _prune_column_formats(
+        project: dict[str, Any], headers_by_source: dict[str, list[str]], renamed: set[str]
+    ) -> None:
+        """COLFMT1: drop a column format whose column is gone, no longer numeric, calculated, or renamed (old or new name).
+
+        A format is never moved to another column that later takes the same name. Mutates ``project`` in place.
+        """
+        for table in project.get("model", {}).get("tables", []):
+            source_id = str(table.get("source_id") or table.get("id") or "")
+            formats = table.get("column_formats")
+            if source_id not in headers_by_source or not isinstance(formats, dict) or not formats:
+                continue
+            headers = set(headers_by_source[source_id])
+            types = table.get("column_types", {}) if isinstance(table.get("column_types"), dict) else {}
+            calculated = {
+                str(item.get("name", "")) for item in table.get("calculated_columns", []) if isinstance(item, dict)
+            }
+            kept = {
+                column: pattern for column, pattern in formats.items()
+                if column in headers and column not in renamed and column not in calculated
+                and types.get(column) in _NUMERIC_MODEL_COLUMN_TYPES
+            }
+            if kept:
+                table["column_formats"] = kept
+            else:
+                table.pop("column_formats", None)
 
     def _active_column_type_map(self, source_id: str | None = None) -> dict[str, str]:
         source_id = self._active_source_id if source_id is None else source_id
@@ -17246,6 +17405,15 @@ class StudioController(QObject):
                 )
                 if dependent_table is not None:
                     dependent_table["column_types"] = dependent_type_map
+            self._prune_column_formats(
+                next_project,
+                {sid: list(candidate.headers) for sid, candidate in {source_id: calculated_candidate, **dependent_candidates}.items()},
+                {
+                    str(step.get(key))
+                    for step in validated_steps if step.get("op") == "rename_column"
+                    for key in ("column", "new_name")
+                },
+            )
             next_project = validate_project(next_project)
             relationship_candidates = {source_id: calculated_candidate}
             relationship_candidates.update(dependent_candidates)
@@ -17272,6 +17440,7 @@ class StudioController(QObject):
                 self._rows,
                 table_key=self._active_source_id,
                 column_types=self._active_column_type_map(),
+                column_formats=self._active_column_format_map(),
             )
         self._source_warning = self._compose_source_warning()
         self._current_region = None
@@ -18557,6 +18726,16 @@ class StudioController(QObject):
                 table = self._model_table_for_source(next_project, dependent_id)
                 if table is not None:
                     table["column_types"] = type_map
+            self._prune_column_formats(
+                next_project,
+                {sid: list(candidate.headers) for sid, candidate in {**base_candidates, **dependent_candidates}.items()},
+                {
+                    str(step.get(key))
+                    for _current, _result, changed_steps in changes.values()
+                    for step in changed_steps if isinstance(step, dict) and step.get("op") == "rename_column"
+                    for key in ("column", "new_name")
+                },
+            )
             next_project = validate_project(next_project)
             relationship_candidates = dict(base_candidates)
             relationship_candidates.update(dependent_candidates)
@@ -19005,6 +19184,9 @@ class StudioController(QObject):
                 if table is not None and table.get("column_types", {}) != type_map:
                     table["column_types"] = type_map
                     metadata_changed = True
+            self._prune_column_formats(
+                next_project, {sid: list(candidate.headers) for sid, candidate in refreshed.items()}, set()
+            )
             next_project = validate_project(next_project)
             self._validate_loaded_relationship_candidates(next_project, refreshed)
         except (KeyError, OSError, ProjectFileError, TypeError, ValueError) as exc:
@@ -20731,6 +20913,7 @@ class StudioController(QObject):
                 self._rows,
                 table_key=self._active_source_id,
                 column_types=self._active_column_type_map(),
+                column_formats=self._active_column_format_map(),
             )
 
         if self._current_region not in self.regions:
@@ -22026,6 +22209,7 @@ class StudioController(QObject):
                 "id": str(table.get("id") or source_id),
                 "sourceId": source_id,
                 "hasModelMetadata": True,
+                "columnFormats": dict(table.get("column_formats", {})),
                 "columnSummarizations": dict(
                     table.get("column_summarizations", {})
                 ),
@@ -22078,6 +22262,7 @@ class StudioController(QObject):
                 "id": source_id,
                 "sourceId": source_id,
                 "hasModelMetadata": False,
+                "columnFormats": {},
                 "columnSummarizations": {},
                 "columnSortBy": {},
                 "columnSortByStatuses": {},

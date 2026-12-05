@@ -26,6 +26,16 @@ Item {
     }
     readonly property string unsupportedFormat: "Measure number formats are not supported yet."
     readonly property string unsupportedColumnFormat: "Column number formats are not supported yet."
+    readonly property string unsupportedCurrencyFormat: "Currency formats are not supported yet."
+    // COLFMT1: a loaded, ordinary, whole or decimal source column; calculated and date tables are refused.
+    readonly property bool canEditColumnFormat: canEditColumnSummarization
+        && ["calculated_table", "calendar", "calendar_auto"].indexOf(String(activeTableItem.queryOperation || "")) < 0
+    // The saved number format of the selected column in the active table only (a same-named column elsewhere is not read).
+    readonly property string currentColumnFormat: {
+        if (!activeTableItem || !activeTableItem.columnFormats || columnName === "")
+            return ""
+        return String(activeTableItem.columnFormats[columnName] || "")
+    }
 
     readonly property string columnName: {
         if (!studio)
@@ -469,50 +479,139 @@ Item {
     GridLayout {
         id: columnFormatting
         visible: root.kind === "columnFormatting"
-        columns: 4
+        columns: 6
         columnSpacing: 4
         rowSpacing: 4
+        // The saved format of the selected column of the active table ("" is General), read back into the controls.
+        readonly property string savedFormat: root.currentColumnFormat
+        readonly property bool formatOn: root.canEditColumnFormat
+        readonly property bool hasFormat: savedFormat !== ""
+        readonly property bool percentOn: savedFormat.slice(-1) === "%"
+        readonly property string coreFormat: percentOn ? savedFormat.slice(0, -1) : savedFormat
+        readonly property int decimalCount: coreFormat.indexOf(".") >= 0 ? coreFormat.length - coreFormat.indexOf(".") - 1 : 0
+        readonly property bool separatorOn: coreFormat.indexOf(",") >= 0
+        readonly property int choiceIndex: !hasFormat ? 0 : (percentOn ? 3 : (decimalCount === 0 ? 1 : 2))
+        readonly property string controlReason: formatOn
+            ? (hasFormat ? "" : "Choose a number format first.")
+            : root.unsupportedColumnFormat
+        // Only patterns dax_format.is_measure_format accepts are built here; the engine refuses anything else.
+        function pattern(separator, decimals, percent) {
+            return (separator ? "#,0" : "0") + (decimals > 0 ? "." + "0".repeat(decimals) : "") + (percent ? "%" : "")
+        }
+        function choicePattern(index) {
+            if (index === 1) return pattern(true, 0, false)
+            if (index === 2) return pattern(true, 2, false)
+            if (index === 3) return pattern(false, 2, true)
+            return ""
+        }
+        function apply(format) {
+            if (root.studio && root.activeModelTableId !== "" && root.columnName !== "")
+                root.studio.setColumnFormat(root.activeModelTableId, root.columnName, format)
+        }
         Text { text: "Format"; color: "#8d969c"; font.pixelSize: 11 }
         ComboBox {
             id: columnFormatBox
             objectName: "columnToolsFormat"
-            property string disabledReason: root.unsupportedColumnFormat
-            Layout.columnSpan: 3
-            Layout.preferredWidth: 130
+            Layout.columnSpan: 5
+            Layout.preferredWidth: 150
             Layout.preferredHeight: 24
-            enabled: false
-            model: []
-            displayText: ""
+            enabled: columnFormatting.formatOn
+            model: ["General", "Whole number", "Decimal number", "Percentage"]
+            currentIndex: columnFormatting.choiceIndex
             Accessible.name: "Format"
-            Accessible.description: root.unsupportedColumnFormat
+            Accessible.description: columnFormatting.controlReason
             HoverHandler { id: colFormatHover }
             ToolTip.visible: colFormatHover.hovered
-            ToolTip.text: root.unsupportedColumnFormat
-            background: Rectangle { color: "#f3f5f6"; border.color: "#dfe3e5" }
+            ToolTip.text: columnFormatting.controlReason
+            background: Rectangle { color: columnFormatBox.enabled ? "#ffffff" : "#f3f5f6"; border.color: "#dfe3e5" }
+            onActivated: function(index) {
+                // Re-picking the shown choice changes nothing (keeps its decimals and separator).
+                if (index !== columnFormatting.choiceIndex)
+                    columnFormatting.apply(columnFormatting.choicePattern(index))
+                columnFormatBox.currentIndex = Qt.binding(function() { return columnFormatting.choiceIndex })
+            }
         }
-        Repeater {
-            model: ["$", "%", ",", ".00"]
-            delegate: Button {
-                id: colFormatButton
-                required property string modelData
-                objectName: "columnFormatButton"
-                Layout.preferredWidth: 28
-                Layout.preferredHeight: 22
-                enabled: false
-                padding: 0
-                Accessible.name: "Format " + modelData
-                Accessible.description: root.unsupportedColumnFormat
-                HoverHandler { id: colBtnHover }
-                ToolTip.visible: colBtnHover.hovered
-                ToolTip.text: root.unsupportedColumnFormat
-                background: Rectangle { color: "transparent" }
-                contentItem: Text {
-                    text: colFormatButton.modelData
-                    color: "#a8afb5"
-                    font.pixelSize: 12
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
+        Text { text: "Decimals"; color: "#8d969c"; font.pixelSize: 11 }
+        SpinBox {
+            id: columnDecimalBox
+            objectName: "columnDecimalBox"
+            Layout.columnSpan: 2
+            Layout.preferredWidth: 100
+            Layout.preferredHeight: 24
+            from: 0
+            to: 15
+            editable: true
+            enabled: columnFormatting.formatOn && columnFormatting.hasFormat
+            value: columnFormatting.decimalCount
+            Accessible.name: "Decimal places"
+            Accessible.description: columnFormatting.controlReason
+            HoverHandler { id: columnDecimalHover }
+            ToolTip.visible: columnDecimalHover.hovered && columnFormatting.controlReason !== ""
+            ToolTip.text: columnFormatting.controlReason
+            onValueModified: {
+                if (columnFormatting.formatOn && columnFormatting.hasFormat)
+                    columnFormatting.apply(columnFormatting.pattern(columnFormatting.separatorOn, value, columnFormatting.percentOn))
+                columnDecimalBox.value = Qt.binding(function() { return columnFormatting.decimalCount })
+            }
+        }
+        Button {
+            id: columnCurrencyButton
+            objectName: "columnFormatCurrencyButton"
+            Layout.preferredWidth: 28
+            Layout.preferredHeight: 22
+            enabled: false
+            padding: 0
+            text: "$"
+            Accessible.name: "Format $"
+            Accessible.description: root.unsupportedCurrencyFormat
+            HoverHandler { id: columnCurrencyHover }
+            ToolTip.visible: columnCurrencyHover.hovered
+            ToolTip.text: root.unsupportedCurrencyFormat
+            background: Rectangle { color: "transparent" }
+            contentItem: Text {
+                text: columnCurrencyButton.text
+                color: "#a8afb5"
+                font.pixelSize: 12
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
+        Button {
+            id: columnPercentButton
+            objectName: "columnFormatPercentButton"
+            Layout.preferredWidth: 28
+            Layout.preferredHeight: 22
+            checkable: true
+            enabled: columnFormatting.formatOn && columnFormatting.hasFormat
+            checked: columnFormatting.percentOn
+            padding: 0
+            text: "%"
+            Accessible.name: "Percentage"
+            HoverHandler { id: columnPercentHover }
+            ToolTip.visible: columnPercentHover.hovered && columnFormatting.controlReason !== ""
+            ToolTip.text: columnFormatting.controlReason
+            onClicked: {
+                columnFormatting.apply(columnFormatting.pattern(columnFormatting.separatorOn, columnFormatting.decimalCount, !columnFormatting.percentOn))
+                columnPercentButton.checked = Qt.binding(function() { return columnFormatting.percentOn })
+            }
+        }
+        Button {
+            id: columnSeparatorButton
+            objectName: "columnFormatSeparatorButton"
+            Layout.preferredWidth: 28
+            Layout.preferredHeight: 22
+            checkable: true
+            enabled: columnFormatting.formatOn && columnFormatting.hasFormat
+            checked: columnFormatting.separatorOn
+            padding: 0
+            text: ","
+            Accessible.name: "Thousands separator"
+            HoverHandler { id: columnSeparatorHover }
+            ToolTip.visible: columnSeparatorHover.hovered && columnFormatting.controlReason !== ""
+            ToolTip.text: columnFormatting.controlReason
+            onClicked: {
+                columnFormatting.apply(columnFormatting.pattern(!columnFormatting.separatorOn, columnFormatting.decimalCount, columnFormatting.percentOn))
+                columnSeparatorButton.checked = Qt.binding(function() { return columnFormatting.separatorOn })
             }
         }
     }

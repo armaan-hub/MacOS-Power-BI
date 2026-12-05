@@ -16,7 +16,7 @@ from uuid import uuid4
 
 FORMAT_ID = "com.analytics-studio.project"
 FORMAT_VERSION = 95  # the version new and unformatted projects are written at
-MAX_FORMAT_VERSION = 96  # the newest version this build reads (FMT1a: a measure number format)
+MAX_FORMAT_VERSION = 97  # the newest version this build reads (COLFMT1: a column number format)
 MAX_M_SCRIPT_LENGTH = 32_000
 # Large-data store settings on a csv/parquet source (format v85). Local copies:
 # importing analytics_studio.store here would create an import cycle.
@@ -653,10 +653,15 @@ def validate_project(value: Any) -> dict[str, Any]:
         raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
     value = deepcopy(value)
     raw_measures = value.get("model", {}).get("measures", []) if isinstance(value.get("model"), dict) else []
-    if version < MAX_FORMAT_VERSION and isinstance(raw_measures, list) and any(
+    # The measure-format guard stays at 96, the version that added it: a newer MAX_FORMAT_VERSION must not reject 96.
+    if version < 96 and isinstance(raw_measures, list) and any(
         isinstance(item, dict) and "format_string" in item for item in raw_measures
     ):
         raise ProjectFileError("A measure number format needs format version 96 or later.")
+    raw_model = value.get("model") if isinstance(value.get("model"), dict) else {}
+    raw_tables = raw_model.get("tables", []) if isinstance(raw_model.get("tables", []), list) else []
+    if version < 97 and any(isinstance(table, dict) and table.get("column_formats") for table in raw_tables):
+        raise ProjectFileError("A column number format needs format version 97 or later.")
     source_format_version = version  # a query written as a script needs the version that added it (checked per source)
     while version < MAX_FORMAT_VERSION:
         if version == 1:
@@ -849,6 +854,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v94_to_v95(value)
         elif version == 95:
             value = _migrate_v95_to_v96(value)
+        elif version == 96:
+            value = _migrate_v96_to_v97(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -1642,6 +1649,23 @@ def validate_project(value: Any) -> dict[str, Any]:
                 )
             normalized_summarizations[column] = summarization
         table["column_summarizations"] = normalized_summarizations
+        # COLFMT1: a number format on a loaded numeric source column (display only). Written only when present.
+        from analytics_studio.dax_format import is_measure_format
+
+        column_formats = table.get("column_formats", {})
+        if not isinstance(column_formats, dict):
+            raise ProjectFileError("Each model table column_formats field must be an object.")
+        normalized_formats: dict[str, str] = {}
+        for column, pattern in column_formats.items():
+            if not isinstance(column, str) or not column.strip() or not is_measure_format(pattern):
+                raise ProjectFileError(
+                    "Model column formats need non-empty column names and a supported number format."
+                )
+            normalized_formats[column] = pattern
+        if normalized_formats:
+            table["column_formats"] = normalized_formats
+        else:
+            table.pop("column_formats", None)
         column_sort_by = table.get("column_sort_by", {})
         if not isinstance(column_sort_by, dict):
             raise ProjectFileError(
@@ -1741,10 +1765,12 @@ def validate_project(value: Any) -> dict[str, Any]:
             )
 
     # FMT1a: only a project with a measure number format is written at version 96; the rest stay at 95 so older builds open them.
+    # COLFMT1: a column format is written at 97; a measure format alone at 96; otherwise FORMAT_VERSION (95) as before.
+    has_column_format = any(bool(table.get("column_formats")) for table in value["model"]["tables"])
     has_format = any(
         isinstance(item, dict) and "format_string" in item for item in value["model"]["measures"]
     )
-    value["format_version"] = MAX_FORMAT_VERSION if has_format else FORMAT_VERSION
+    value["format_version"] = 97 if has_column_format else (96 if has_format else FORMAT_VERSION)
     return deepcopy(value)
 
 
@@ -2761,6 +2787,16 @@ def _check_query_files(source: dict[str, Any]) -> None:
         if entry["script_path"] in seen:
             raise ProjectFileError(f"The query {source['id']!r} lists the script path {entry['script_path']!r} twice.")
         seen.add(entry["script_path"])
+
+
+def _migrate_v96_to_v97(value: dict[str, Any]) -> dict[str, Any]:
+    """Version 97 lets a model table carry ``column_formats`` (a number format on a loaded numeric source column).
+
+    Nothing existing changes: only the version moves.
+    """
+    migrated = deepcopy(value)
+    migrated["format_version"] = 97
+    return migrated
 
 
 def _migrate_v95_to_v96(value: dict[str, Any]) -> dict[str, Any]:
