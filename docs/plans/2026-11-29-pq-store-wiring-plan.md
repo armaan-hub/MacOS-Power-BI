@@ -805,3 +805,7 @@ A related-table column can be added to an empty chart axis after the measure whe
 ## 13.79 XFILTER1 shipped (2026-12-05)
 
 A click selection records the visual type and the column it filtered; it is dropped when the visual disappears, changes type, or no longer uses that column, and the report is recomputed. Several per-type rules were tried and removed. Commits 144da95, 33bb331, ab5f70d, 345d643, 0bed83b, 9158188, 7c71a51. Gate: 67,253 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.80 REF1a shipped (2026-12-05)
+
+A whole-query script reads the project's parameters by name (exact or refused); read parameters are locked until the next slice recomputes on change. Commits 8f924e4, 486696e, 6b4101d, e72a8aa. Review failed once (step queries lost parameter editing; old projects and saved projects opening with errors) and passed after two fix rounds. Gate: 67,304 passed, 575 measures equal, 831,798 saved answers DIFF 0. Not compared with Power BI.
