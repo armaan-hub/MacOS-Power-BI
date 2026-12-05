@@ -67,14 +67,14 @@ def check_table(controller: StudioController, kept: list[list[Any]], *, stats: b
         assert stat_rows(controller) == count
     if kept:
         assert controller._measure_values["Count"] == f"{count:,}"
-        assert controller._measure_values["Amount"] == amount_total(kept)
+        assert controller._measure_values["Total Amount"] == amount_total(kept)
     else:  # COUNTROWS and SUM of no rows are blank, as for an empty in-memory table
-        assert controller._measure_values["Count"] == controller._measure_values["Amount"] == "—"
+        assert controller._measure_values["Count"] == controller._measure_values["Total Amount"] == "—"
 
 
 def with_measures(controller: StudioController) -> None:
     set_measure(controller, "Count", "COUNTROWS(sales)")
-    set_measure(controller, "Amount", "SUM(sales[amount])")
+    set_measure(controller, "Total Amount", "SUM(sales[amount])")
 
 
 # ------------------------------------------------------------------ counts above the engine's 100,000

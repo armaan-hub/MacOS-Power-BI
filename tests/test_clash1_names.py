@@ -23,6 +23,9 @@ from analytics_studio.file_import import parse_file
 from analytics_studio.formula_bar import FormulaBarController
 from analytics_studio.measures import MeasureError, normalize_calculated_column, normalize_measure
 from analytics_studio.project import load_project, save_project, validate_project
+from tests.test_controller_store_remove_column import make_controller
+
+STORE_ROWS = [[i, f"R{i % 3}", i * 10, i % 4] for i in range(1, 31)]  # 30 rows on a large (store) table
 
 SALES_TEXT = "Category,Amount,Units,Month\nA,1250,3,Jan\nB,25.5,7,Feb\nA,12,2,Feb\n"
 OTHER_TEXT = "Region,Points\nNorth,1\nSouth,4\n"
@@ -185,3 +188,21 @@ def test_default_column_name_skips_its_tables_measure_names(app, tmp_path):
     with patch.object(bar, "_open") as opened:
         assert bar.beginNewColumn() is True
     assert opened.call_args.args[1] == "Column 2 = "
+
+
+def test_a_large_store_table_refuses_create_rename_and_preview_of_a_clashing_measure(tmp_path):
+    controller, _sid = make_controller(tmp_path, rows=STORE_ROWS)
+    try:
+        table = controller._project["model"]["tables"][0]["name"]
+        assert controller.create_measure("amount", f"SUM('{table}'[amount])") is False
+        assert "already has a column" in controller.statusMessage
+        assert controller.create_measure("Total Amount", f"SUM('{table}'[amount])") is True
+        assert controller.update_measure("Total Amount", "qty", f"SUM('{table}'[amount])") is False
+        assert "already has a column" in controller.statusMessage
+        assert [item["name"] for item in controller._project["model"]["measures"]] == ["Total Amount"]
+        with pytest.raises(MeasureError, match="already has a column"):
+            controller._preview_candidate("region", f"SUM('{table}'[amount])")
+        measure, _, _ = controller._preview_candidate("Total Qty", f"SUM('{table}'[qty])")
+        assert measure["name"] == "Total Qty"
+    finally:
+        controller._close_project_store()

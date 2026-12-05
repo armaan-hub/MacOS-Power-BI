@@ -251,15 +251,15 @@ def test_a_measure_after_a_row_step_equals_the_value_computed_from_the_source_ro
     try:
         _, source = csv_rows(tmp_path / "sales.csv")
         set_measure(controller, "Count", "COUNTROWS(sales)")
-        set_measure(controller, "Amount", "SUM(sales[amount])")
+        set_measure(controller, "Total Amount", "SUM(sales[amount])")
         def total(rows: list[list[str]]) -> str:
             return f"{sum(int(r[2]) for r in rows):,}"
 
-        assert controller._measure_values == {"Count": "30", "Amount": total(source)}
+        assert controller._measure_values == {"Count": "30", "Total Amount": total(source)}
         assert remove_top(controller, sid, 10) is True
-        assert controller._measure_values == {"Count": "20", "Amount": total(source[10:])}
+        assert controller._measure_values == {"Count": "20", "Total Amount": total(source[10:])}
         assert keep_top(controller, sid, 4) is True
-        assert controller._measure_values == {"Count": "4", "Amount": total(source[10:14])}
+        assert controller._measure_values == {"Count": "4", "Total Amount": total(source[10:14])}
     finally:
         controller._close_project_store()
 
@@ -306,7 +306,7 @@ def test_a_chain_of_every_kind_of_step_gives_the_right_cells_and_survives_a_reop
     controller, sid = make_controller(tmp_path, rows=WIDE)
     try:
         _, source = csv_rows(tmp_path / "sales.csv")
-        set_measure(controller, "Qty", "SUM(sales[qty])")
+        set_measure(controller, "Total Qty", "SUM(sales[qty])")
         set_measure(controller, "Count", "COUNTROWS(sales)")
         index = {h: i for i, h in enumerate(HEADERS)}
 
@@ -327,7 +327,7 @@ def test_a_chain_of_every_kind_of_step_gives_the_right_cells_and_survives_a_reop
         table_is(["total", "qty"], source[5:20], {"total": "amount"})
         assert move(controller, sid, "total", "right") is True
         table_is(["qty", "total"], source[5:20], {"total": "amount"})
-        expected = {"Qty": f"{sum(int(r[3]) for r in source[5:20]):,}", "Count": "15"}
+        expected = {"Total Qty": f"{sum(int(r[3]) for r in source[5:20]):,}", "Count": "15"}
         assert controller._measure_values == expected
         steps = record(controller)["derived"]["steps"]
         assert [s["op"] for s in steps] == [
