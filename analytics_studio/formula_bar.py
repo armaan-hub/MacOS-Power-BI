@@ -266,7 +266,8 @@ class FormulaBarController(QObject):
             return False
         if not self.confirmDiscardDraft():
             return False
-        name = self._unique_name("Measure", self._measure_names())
+        # CLASH1: a new measure's default name also skips every model column name
+        name = self._unique_name("Measure", [*self._measure_names(), *studio._all_model_column_names()])
         self._open("measure", f"{name} = ", is_new=True, original="",
                    selection=(0, len(name)), home_table_id=studio._active_model_table_id())
         return True
@@ -279,7 +280,13 @@ class FormulaBarController(QObject):
             return False
         if not self.confirmDiscardDraft():
             return False
-        name = self._unique_name("Column", self._column_names())
+        # CLASH1: a default column name also skips the measure names of the active table
+        active_id = studio._active_model_table_id()
+        homed = [
+            str(item["name"]) for item in studio._project.get("model", {}).get("measures", [])
+            if active_id and item.get("home_table_id") == active_id
+        ]
+        name = self._unique_name("Column", [*self._column_names(), *homed])
         self._open("column", f"{name} = ", is_new=True, original="",
                    selection=(0, len(name)), home_table_id=studio._active_model_table_id())
         return True

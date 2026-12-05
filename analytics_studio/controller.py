@@ -13965,6 +13965,70 @@ class StudioController(QObject):
         self._set_status(f"{action_label} calculated column on {table['name']}")
         return True
 
+    def _model_table_columns(self) -> list[tuple[str, str, str]]:
+        """CLASH1: (table id, table name, column name) for every model table column.
+
+        Loaded, failed and large (store) tables count, and so do calculated columns. A table whose query has load
+        turned off is skipped. An excluded-from-refresh table still counts.
+        """
+        catalog = {str(item.get("id", "")): item for item in self._table_catalog}
+        found: list[tuple[str, str, str]] = []
+        for table in self._project.get("model", {}).get("tables", []):
+            table_id = str(table.get("id") or table.get("source_id") or "")
+            entry = catalog.get(table_id)
+            if entry is not None and not entry.get("loadEnabled", True):
+                continue
+            names: list[str] = []
+            if entry is not None and entry.get("loaded"):
+                names.extend(str(header) for header in entry.get("headers") or [])
+            names.extend(str(key) for key in dict(table.get("column_types") or {}))
+            names.extend(
+                str(item["name"]) for item in table.get("calculated_columns", [])
+                if isinstance(item, dict) and item.get("name")
+            )
+            for column in dict.fromkeys(names):
+                found.append((table_id, str(table.get("name", "")), column))
+        return found
+
+    def _all_model_column_names(self) -> list[str]:
+        """CLASH1: every model column name, for the default name of a new measure."""
+        return [column for _, _, column in self._model_table_columns()]
+
+    def _measure_column_clash(self, name: str, old_name: str | None) -> str | None:
+        """CLASH1: the refusal when a measure takes the name of a model column; None when allowed.
+
+        Only a new name, or a case change of another name, is checked. Keeping the old name (or changing only its case)
+        is allowed.
+        """
+        if old_name is not None and name.casefold() == old_name.casefold():
+            return None
+        for _, table_name, column in self._model_table_columns():
+            if column.casefold() == name.casefold():
+                return (
+                    f"A measure cannot have the name of a column: table {table_name!r} already has a column "
+                    f"named {column!r}."
+                )
+        return None
+
+    def _calculated_column_measure_clash(
+        self, table: dict[str, Any], name: str, old_name: str | None
+    ) -> str | None:
+        """CLASH1: the refusal when a calculated column of ``table`` takes the name of one of its own measures.
+
+        A measure with no home table belongs to no table here, so it does not block (it is not checked).
+        """
+        if old_name is not None and name.casefold() == old_name.casefold():
+            return None
+        table_id = str(table.get("id") or "")
+        for item in self._project.get("model", {}).get("measures", []):
+            home = item.get("home_table_id")
+            if home and str(home) == table_id and str(item.get("name", "")).casefold() == name.casefold():
+                return (
+                    f"A calculated column cannot have the name of a measure in table {table.get('name', '')!r}: "
+                    f"measure {item.get('name', '')!r} belongs to that table."
+                )
+        return None
+
     def _plan_calculated_column_change(
         self,
         source_id: str,
@@ -14023,6 +14087,9 @@ class StudioController(QObject):
             ), None)
             if duplicate:
                 raise MeasureError(f"A calculated column named {duplicate!r} already exists.")
+            clash = self._calculated_column_measure_clash(next_table, definition["name"], original_name or None)
+            if clash:
+                raise MeasureError(clash)
             replaced = False
             updated = []
             for item in current:
@@ -14498,6 +14565,9 @@ class StudioController(QObject):
         measure = normalize_measure(
             name, expression, home_table_id=home_table_id
         )
+        clash = self._measure_column_clash(measure["name"], editing_name)
+        if clash:
+            raise MeasureError(clash)
         current = list(self._project.get("model", {}).get("measures", []))
         if editing_name is None:
             if any(
@@ -14780,6 +14850,9 @@ class StudioController(QObject):
             current = list(self._project.get("model", {}).get("measures", []))
             if any(item["name"].casefold() == measure["name"].casefold() for item in current):
                 raise MeasureError(f"A measure named {measure['name']!r} already exists.")
+            clash = self._measure_column_clash(measure["name"], None)
+            if clash:
+                raise MeasureError(clash)
             if len(current) >= MAX_MEASURES:
                 raise MeasureError(f"A model can contain at most {MAX_MEASURES} measures.")
             candidate_measures = [*current, measure]
@@ -14872,6 +14945,9 @@ class StudioController(QObject):
                 for i, item in enumerate(current)
             ):
                 raise MeasureError(f"A measure named {measure['name']!r} already exists.")
+            clash = self._measure_column_clash(measure["name"], str(current[index]["name"]))
+            if clash:
+                raise MeasureError(clash)
             candidate_measures = list(current)
             candidate_measures[index] = measure
             if self._store_tables_loaded():

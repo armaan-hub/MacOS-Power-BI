@@ -2020,11 +2020,11 @@ def test_a_quote_in_the_table_name_and_a_bracket_in_a_column_name_work_everywher
             return [{"label": label, "value": float(sums[label])} for label in sorted(sums, key=str.casefold)]
 
         # the measure names the table with a quote
-        assert store.create_measure("Qty", "SUM('o''brien sales'[qty])") is True, store.statusMessage
+        assert store.create_measure("Total Qty", "SUM('o''brien sales'[qty])") is True, store.statusMessage
         assert store.create_measure("East Qty", "CALCULATE(SUM('o''brien sales'[qty]), 'o''brien sales'[Reg]]ion] = \"East\")")
-        _build_visual(store, "bar", "By region", "Reg]ion", "Qty")  # the visual groups by the bracket column
+        _build_visual(store, "bar", "By region", "Reg]ion", "Total Qty")  # the visual groups by the bracket column
         assert _read(store, "By region") == by(lambda r: r[1])
-        _build_visual(store, "bar", "By product", "product", "Qty")
+        _build_visual(store, "bar", "By product", "product", "Total Qty")
         # a report filter on the bracket column
         assert store._add_report_filter(
             table_id=tid, column="Reg]ion", operator="is_any_of", value="", multi_values=["East", "West"], report_scope=True
@@ -2058,7 +2058,7 @@ def test_a_quote_in_the_table_name_and_a_bracket_in_a_column_name_work_everywher
                               "clauses": [{"operator": "equals", "value": "East"}]}], candidates=store._loaded_candidates,
         ) == ("'o''brien sales'[Reg]]ion] = \"East\"",)
         grouped = dax_route.route_grouped(
-            store._project, "Qty", ("o'brien sales", "REG]ION"), project_store=store._project_store,
+            store._project, "Total Qty", ("o'brien sales", "REG]ION"), project_store=store._project_store,
             filter_context=("'o''brien sales'[Reg]]ion] = \"East\"",), candidates=store._loaded_candidates,
         )
         assert grouped.message == (
