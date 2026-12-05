@@ -13903,7 +13903,6 @@ class StudioController(QObject):
         seed_queries: dict[str, ImportCandidate] = {}
         seed_raw: dict[str, ImportCandidate] = {}
         seed_types: dict[str, dict[str, str]] = {}
-        cleared: list[str] = []
         for source in direct:
             dependent_id = str(source["id"])
             name = str(source.get("name", dependent_id))
@@ -13945,12 +13944,10 @@ class StudioController(QObject):
             seed_queries[dependent_id] = query_candidate
             seed_raw[dependent_id] = raw
             seed_types[dependent_id] = type_map
-            if had_error:
-                cleared.append(dependent_id)
         if not seed_models:
             return project, dependents
-        # Any other table downstream of a skipped table is skipped too: not loaded, already broken, or excluded with
-        # no cache. A recomputed table is never skipped here.
+        # Any other table downstream of a skipped table is skipped too: not loaded, or excluded with no cache. A
+        # loaded table with a load error is evaluated; its failure is tolerated. A recomputed table is never skipped.
         for source in self._source_dependency_order(project.get("data_sources", [])):
             if source.get("kind") != "query":
                 continue
@@ -13960,7 +13957,7 @@ class StudioController(QObject):
             inputs = [str(item) for item in (source.get("query_definition") or {}).get("source_ids") or []]
             if any(item in skip for item in inputs):
                 skip.add(source_id_here)
-            elif source_id_here not in self._loaded_candidates or source_id_here in self._source_load_errors:
+            elif source_id_here not in self._loaded_candidates:
                 skip.add(source_id_here)
             elif not self._source_refresh_included(source) and source_id_here not in self._query_candidates:
                 skip.add(source_id_here)
@@ -13970,9 +13967,12 @@ class StudioController(QObject):
             seed_models,
             base_query_candidates=seed_queries,
             skip_ids=skip,
+            tolerated_ids=set(self._source_load_errors),
             raw_out=raw_out,
             label_errors=True,
         )
+        # raw_out holds only the tables that were evaluated: those had their error, if any, put right.
+        cleared = [item for item in raw_out if item in self._source_load_errors]
         for dependent_id, type_map in {**seed_types, **dependent_types}.items():
             table = next(
                 (item for item in project["model"]["tables"]
@@ -14001,11 +14001,15 @@ class StudioController(QObject):
     @staticmethod
     def _column_values_changed(old: ImportCandidate, new: ImportCandidate, column: str) -> bool:
         """CALC2b: True when a column's values differ. Values compare with their type and text, so 1, 1.00 and True
-        are different values, and a difference in the number of rows is a change."""
-        def key(value: Any) -> tuple[str, str]:
-            return (type(value).__name__, repr(value))
+        are different values, and a difference in the number of rows is a change. The column name is matched against
+        each table's headers ignoring case, as the calculated table itself reads it."""
+        def keys(candidate: ImportCandidate) -> list[tuple[str, str]]:
+            header = next(
+                (item for item in candidate.headers if str(item).casefold() == column.casefold()), column
+            )
+            return [(type(row.get(header)).__name__, repr(row.get(header))) for row in candidate.rows]
 
-        return [key(row.get(column)) for row in old.rows] != [key(row.get(column)) for row in new.rows]
+        return keys(old) != keys(new)
 
     def _evaluate_calculated_table_for_edit(
         self,
@@ -16971,6 +16975,7 @@ class StudioController(QObject):
         *,
         base_query_candidates: dict[str, ImportCandidate] | None = None,
         skip_ids: set[str] | None = None,
+        tolerated_ids: set[str] | None = None,
         raw_out: dict[str, ImportCandidate] | None = None,
         label_errors: bool = False,
     ) -> tuple[
@@ -16980,8 +16985,10 @@ class StudioController(QObject):
     ]:
         """Re-evaluate included queries downstream of changed candidates.
 
-        CALC2b: ``skip_ids`` are never evaluated, ``raw_out`` receives each evaluated raw candidate, and
-        ``label_errors`` names the table in a failure (a calculated-column edit passes all three)."""
+        CALC2b: ``skip_ids`` are never evaluated, nor is anything over them. A failure of one of ``tolerated_ids``
+        does not raise: that table and the tables over it are skipped. ``raw_out`` receives each evaluated raw
+        candidate, and ``label_errors`` names the table in a failure (a calculated-column edit passes all four)."""
+        skipped = set(skip_ids or ())
         query_updates = dict(base_query_candidates or {})
         candidates = self._query_input_candidates(query_updates)
         updates = dict(base_candidates)
@@ -16994,7 +17001,8 @@ class StudioController(QObject):
             dependencies = source["query_definition"]["source_ids"]
             if source_id in changed_ids or not any(item in changed_ids for item in dependencies):
                 continue
-            if skip_ids and source_id in skip_ids:
+            if source_id in skipped or any(item in skipped for item in dependencies):
+                skipped.add(source_id)
                 continue
             if not self._source_refresh_included(source):
                 previous_query = candidates.get(source_id)
@@ -17046,6 +17054,9 @@ class StudioController(QObject):
                     column_types=type_map,
                 )
             except (OSError, ProjectFileError, TypeError, ValueError) as exc:
+                if tolerated_ids and source_id in tolerated_ids:
+                    skipped.add(source_id)
+                    continue
                 if not label_errors:
                     raise
                 raise MeasureError(

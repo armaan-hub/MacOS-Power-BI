@@ -22,6 +22,7 @@ from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
 from analytics_studio.local_table_dialogs import CalculatedTableDialog
 from analytics_studio.query_engine import append_candidates
+from analytics_studio.transformations import apply_transformations
 
 
 SALES = "Region,Amount\nWest,10\nEast,20\nwest ,30\n,40\n"
@@ -435,6 +436,127 @@ class CalculatedColumnRecalcTests(unittest.TestCase):
         self.assertEqual(controller._project, project_before)
         self.assertEqual(self.rows(controller, sales, "extra"), [20, 40, 60, 80])
         self.assertEqual(self.rows(controller, extras, "extra"), [20, 40, 60, 80])
+        self.assert_no_boxes()
+
+
+    def all_typed_rows(self, controller: StudioController, source_id: str) -> list[list[tuple[str, str, str]]]:
+        """Every cell with its column, type and text."""
+        return [sorted((str(key), type(value).__name__, repr(value)) for key, value in row.items())
+                for row in controller._loaded_candidates[source_id].rows]
+
+    def assert_live_equals_reopen(self, controller: StudioController, name: str) -> None:
+        live = self.all_typed_rows(controller, self.source_id(controller, name))
+        reopened = self.reopen(controller, "project")
+        self.assertEqual(live, self.all_typed_rows(reopened, self.source_id(reopened, name)))
+
+    def test_descendant_with_a_load_error_is_recomputed_and_its_error_cleared(self) -> None:
+        controller = self.controller("settings.ini")
+        sales, extras = self.sales_with_extra_and_extras(controller)
+        self.assertTrue(self.add_calculated_column(controller, extras, "tw", "[extra]"))
+        self.assertTrue(self.create_calculated_table(controller, extras, "tw", "N"))
+        n = self.source_id(controller, "N")
+        self.assertTrue(self.add_calculated_column(controller, n, "inv", "1 / ([tw] - 50)"))
+        self.sales_path.write_text("Region,Amount\nWest,25\nEast,20\n", encoding="utf-8")
+        controller.refresh_all_sources()
+        self.assertIn(n, controller._source_load_errors)
+        self.assertNotIn(extras, controller._source_load_errors)
+        self.clear_boxes()
+        self.sales_path.write_text(SALES, encoding="utf-8")
+
+        self.assertEqual(self.save_column(controller, sales, "extra", "[Amount] * 3", "extra"), "")
+
+        self.assertEqual(self.rows(controller, n, "tw"), [30, 60, 90, 120])
+        self.assertNotIn(n, controller._source_load_errors)
+        self.assert_live_equals_reopen(controller, "N")
+        self.assert_no_boxes()
+
+    def append_over_extras_and_a_reference(
+        self, controller: StudioController, ref_column_expression: str
+    ) -> tuple[str, str, str, str]:
+        """Both = append(Extras, Ref), where Ref references another file and has the calculated column inv."""
+        sales, extras = self.sales_with_extra_and_extras(controller)
+        other_path = self.root / "Other.csv"
+        other_path.write_text("extra\n1\n2\n", encoding="utf-8")
+        other = self.import_csv(controller, other_path)
+        self.assertTrue(controller._create_saved_query(
+            "Ref",
+            [other],
+            controller._loaded_candidates[other],
+            {"operation": "reference", "source_ids": [other]},
+            {"extra": "whole_number"},
+        ), controller.statusMessage)
+        ref = self.source_id(controller, "Ref")
+        self.assertTrue(self.add_calculated_column(controller, ref, "inv", ref_column_expression))
+        combined = append_candidates([controller._loaded_candidates[extras], controller._query_candidates[ref]])
+        self.assertTrue(controller._create_saved_query(
+            "Both",
+            [extras, ref],
+            combined,
+            {"operation": "append", "source_ids": [extras, ref]},
+            {"extra": "whole_number"},
+        ), controller.statusMessage)
+        return sales, extras, ref, self.source_id(controller, "Both")
+
+    def test_an_input_with_a_load_error_and_loaded_rows_does_not_leave_the_append_stale(self) -> None:
+        controller = self.controller("settings.ini")
+        sales, _extras, ref, both = self.append_over_extras_and_a_reference(controller, "1 / ([extra] - 9)")
+        (self.root / "Other.csv").write_text("extra\n9\n2\n", encoding="utf-8")
+        controller.refresh_all_sources()
+        self.assertIn(ref, controller._source_load_errors)
+        self.assertIn(ref, controller._loaded_candidates)
+        self.clear_boxes()
+        (self.root / "Other.csv").write_text("extra\n1\n2\n", encoding="utf-8")
+
+        self.assertEqual(self.save_column(controller, sales, "extra", "[Amount] * 3", "extra"), "")
+
+        self.assertIn(ref, controller._source_load_errors)
+        self.assertEqual(self.rows(controller, both, "extra"), [30, 60, 90, 120, 1, 2])
+        self.assert_live_equals_reopen(controller, "Both")
+        self.assert_no_boxes()
+
+    def test_a_still_failing_descendant_with_an_error_is_skipped_with_the_tables_over_it(self) -> None:
+        controller = self.controller("settings.ini")
+        sales, extras = self.sales_with_extra_and_extras(controller)
+        self.assertTrue(self.add_calculated_column(controller, extras, "tw", "[extra]"))
+        self.assertTrue(self.create_calculated_table(controller, extras, "tw", "N"))
+        n = self.source_id(controller, "N")
+        self.assertTrue(self.add_calculated_column(controller, n, "inv", "1 / ([tw] - 50)"))
+        self.assertTrue(self.create_calculated_table(controller, n, "tw", "Below"))
+        below = self.source_id(controller, "Below")
+        self.sales_path.write_text("Region,Amount\nWest,25\nEast,20\n", encoding="utf-8")
+        controller.refresh_all_sources()
+        self.assertIn(n, controller._source_load_errors)
+        self.clear_boxes()
+        self.sales_path.write_text(SALES, encoding="utf-8")
+        error_before = controller._source_load_errors[n]
+
+        # extra becomes 50 in the second row, so N fails again.
+        self.assertEqual(self.save_column(controller, sales, "extra", "[Amount] * 2 + 10", "extra"), "")
+
+        self.assertEqual(self.rows(controller, extras, "extra"), [30, 50, 70, 90])
+        self.assertEqual(controller._source_load_errors[n], error_before)
+        self.assertEqual(self.rows(controller, n, "tw"), [20, 40, 60, 80])
+        self.assertEqual(self.rows(controller, below, "tw"), [20, 40, 60, 80])
+        self.assert_no_boxes()
+
+    def test_a_column_renamed_only_in_case_is_still_compared(self) -> None:
+        controller = self.controller("settings.ini")
+        sales = self.import_sales(controller)
+        self.assertTrue(self.create_calculated_table(controller, sales, "Region", "Regions"))
+        regions = self.source_id(controller, "Regions")
+        steps = [{"op": "rename_column", "column": "Region", "new_name": "region"}]
+        controller.selectTable(sales)
+        raw = controller._raw_candidates[sales]
+        self.assertTrue(controller._commit_transform_steps(
+            sales, steps, apply_transformations(raw, steps), previewed_source=raw
+        ), controller.statusMessage)
+        self.sales_path.write_text("Region,Amount\nNorth,10\nSouth,20\nNorth,30\nSouth,40\n", encoding="utf-8")
+
+        self.assertEqual(self.save_column(controller, sales, "other", "[Amount] + 1"), "")
+
+        header = controller._loaded_candidates[regions].headers[0]
+        self.assertEqual(self.rows(controller, regions, header), ["North", "South"])
+        self.assert_live_equals_reopen(controller, "Regions")
         self.assert_no_boxes()
 
 
