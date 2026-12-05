@@ -2937,6 +2937,8 @@ ApplicationWindow {
                                                     rightPadding: regionCombo.indicator.width + 6
                                                     text: regionCombo.displayText
                                                     color: regionCombo.enabled ? "#455661" : "#86919a"
+                                                    width: regionCombo.width
+                                                    clip: true
                                                     font.pixelSize: 10
                                                     verticalAlignment: Text.AlignVCenter
                                                     elide: Text.ElideRight
@@ -2997,6 +2999,8 @@ ApplicationWindow {
                                                     rightPadding: filterScopeCombo.indicator.width + 6
                                                     text: filterScopeCombo.displayText
                                                     color: "#455661"
+                                                    width: filterScopeCombo.width
+                                                    clip: true
                                                     font.pixelSize: 9
                                                     verticalAlignment: Text.AlignVCenter
                                                     elide: Text.ElideRight
@@ -3024,6 +3028,8 @@ ApplicationWindow {
                                                     leftPadding: 8
                                                     rightPadding: visualFilterTargetCombo.indicator.width + 6
                                                     text: visualFilterTargetCombo.displayText || "Choose a visual"
+                                                    width: visualFilterTargetCombo.width
+                                                    clip: true
                                                     color: visualFilterTargetCombo.enabled ? "#455661" : "#86919a"
                                                     font.pixelSize: 9
                                                     verticalAlignment: Text.AlignVCenter
@@ -3137,6 +3143,8 @@ ApplicationWindow {
                                                     leftPadding: 8
                                                     rightPadding: pageFilterFieldCombo.indicator.width + 6
                                                     text: pageFilterFieldCombo.displayText || "Choose a table field"
+                                                    width: pageFilterFieldCombo.width
+                                                    clip: true
                                                     color: pageFilterFieldCombo.enabled ? "#455661" : "#86919a"
                                                     font.pixelSize: 9
                                                     verticalAlignment: Text.AlignVCenter
@@ -3221,6 +3229,8 @@ ApplicationWindow {
                                                     leftPadding: 8
                                                     rightPadding: pageFilterOperatorCombo.indicator.width + 6
                                                     text: pageFilterOperatorCombo.displayText || "Choose a filter condition"
+                                                    width: pageFilterOperatorCombo.width
+                                                    clip: true
                                                     color: pageFilterOperatorCombo.enabled ? "#455661" : "#86919a"
                                                     font.pixelSize: 9
                                                     verticalAlignment: Text.AlignVCenter
@@ -3250,6 +3260,8 @@ ApplicationWindow {
                                                         rightPadding: relativeDateDirectionCombo.indicator.width + 4
                                                         text: relativeDateDirectionCombo.displayText
                                                         color: "#455661"
+                                                        width: relativeDateDirectionCombo.width
+                                                        clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
                                                     }
@@ -3295,6 +3307,8 @@ ApplicationWindow {
                                                         rightPadding: relativeDateUnitCombo.indicator.width + 4
                                                         text: relativeDateUnitCombo.displayText
                                                         color: "#455661"
+                                                        width: relativeDateUnitCombo.width
+                                                        clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
                                                         elide: Text.ElideRight
@@ -3336,6 +3350,8 @@ ApplicationWindow {
                                                         rightPadding: topNDirectionCombo.indicator.width + 4
                                                         text: topNDirectionCombo.displayText
                                                         color: "#455661"
+                                                        width: topNDirectionCombo.width
+                                                        clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
                                                     }
@@ -3368,6 +3384,8 @@ ApplicationWindow {
                                                         leftPadding: 6
                                                         rightPadding: topNOrderByCombo.indicator.width + 4
                                                         text: topNOrderByCombo.displayText || "By"
+                                                        width: topNOrderByCombo.width
+                                                        clip: true
                                                         color: topNOrderByCombo.enabled ? "#455661" : "#86919a"
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
@@ -3403,6 +3421,9 @@ ApplicationWindow {
                                                 contentItem: Text {
                                                     text: relativeDateIncludeToday.text
                                                     leftPadding: relativeDateIncludeToday.indicator.width + 5
+                                                    width: relativeDateIncludeToday.width
+                                                    elide: Text.ElideRight
+                                                    clip: true
                                                     color: "#536570"
                                                     font.pixelSize: 8
                                                     verticalAlignment: Text.AlignVCenter
@@ -3438,6 +3459,8 @@ ApplicationWindow {
                                                     leftPadding: 8
                                                     rightPadding: pageFilterValueCombo.indicator.width + 6
                                                     text: pageFilterValueCombo.editable ? pageFilterValueCombo.editText : pageFilterValueCombo.displayText
+                                                    width: pageFilterValueCombo.width
+                                                    clip: true
                                                     color: pageFilterValueCombo.enabled ? "#455661" : "#86919a"
                                                     font.pixelSize: 9
                                                     verticalAlignment: TextInput.AlignVCenter
@@ -3489,6 +3512,8 @@ ApplicationWindow {
                                                     contentItem: Text {
                                                         text: parent.text
                                                         leftPadding: parent.indicator.width + 4
+                                                        width: parent.width
+                                                        clip: true
                                                         color: "#536570"
                                                         font.pixelSize: 8
                                                         verticalAlignment: Text.AlignVCenter
@@ -3526,6 +3551,9 @@ ApplicationWindow {
                                                 contentItem: Text {
                                                     text: secondConditionCheck.text
                                                     leftPadding: secondConditionCheck.indicator.width + 5
+                                                    width: secondConditionCheck.width
+                                                    elide: Text.ElideRight
+                                                    clip: true
                                                     color: "#536570"
                                                     font.pixelSize: 8
                                                     verticalAlignment: Text.AlignVCenter
@@ -3546,6 +3574,8 @@ ApplicationWindow {
                                                         rightPadding: filterLogicCombo.indicator.width + 4
                                                         text: filterLogicCombo.displayText
                                                         color: "#455661"
+                                                        width: filterLogicCombo.width
+                                                        clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
                                                     }
@@ -3584,6 +3614,8 @@ ApplicationWindow {
                                                         rightPadding: secondFilterOperatorCombo.indicator.width + 6
                                                         text: secondFilterOperatorCombo.displayText
                                                         color: "#455661"
+                                                        width: secondFilterOperatorCombo.width
+                                                        clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
                                                         elide: Text.ElideRight

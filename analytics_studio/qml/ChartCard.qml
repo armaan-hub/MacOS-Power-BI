@@ -301,6 +301,49 @@ Rectangle {
         root.lastDrawnAxisLabels = root.showXAxis ? layout.map(function(item) { return item.text }) : []
         return layout
     }
+    // VIEW2: category axis of column, stacked and combo charts. Every category keeps its own label, cut with an ellipsis
+    // to its slot (slot step less a 7 px gap), while a slot is at least 24 px. Narrower than that, the axis is thinned:
+    // every stride-th category is drawn, with the stride chosen so the widest label fits whole, and the last category
+    // is kept too (layoutAxisLabels drops a kept label that clashes with the last one). Returns {index, text, x} per label.
+    function layoutCategoryAxisLabels(ctx, values, centres, plotW, canvasWidth) {
+        ctx.font = "10px sans-serif"
+        ctx.textAlign = "center"
+        ctx.textBaseline = "top"
+        const count = values.length
+        const measure = function(text) { return ctx.measureText(text).width }
+        const gap = 7
+        const minCap = 24
+        const maxCap = Math.max(60, Math.min(120, plotW / 3))
+        const step = count > 0 ? plotW / count : plotW
+        let stride = 1
+        let cap = Math.min(maxCap, step - gap)
+        if (step - gap < minCap) {
+            let widest = 0
+            for (let i = 0; i < count; ++i)
+                widest = Math.max(widest, measure(root.fitText(root.axisLabel(values[i].label), maxCap, measure)))
+            stride = Math.max(1, Math.ceil((widest + gap) / Math.max(step, 1)))
+            cap = maxCap
+        }
+        const kept = []
+        for (let i = 0; i < count; i += stride)
+            kept.push(i)
+        if (stride > 1 && count > 0 && kept[kept.length - 1] !== count - 1)
+            kept.push(count - 1)
+        const texts = []
+        const widths = []
+        const keptCentres = []
+        for (let k = 0; k < kept.length; ++k) {
+            const text = root.fitText(root.axisLabel(values[kept[k]].label), cap, measure)
+            texts.push(text)
+            widths.push(measure(text))
+            keptCentres.push(centres[kept[k]])
+        }
+        const layout = root.layoutAxisLabels(texts, widths, keptCentres, canvasWidth)
+            .map(function(item) { return { index: kept[item.index], text: item.text, x: item.x } })
+        root.lastAxisTextBaselines = []
+        root.lastDrawnAxisLabels = root.showXAxis ? layout.map(function(item) { return item.text }) : []
+        return layout
+    }
     function highlightedValue(label) {
         const values = root.highlightSeries || []
         for (let i = 0; i < values.length; ++i) {
@@ -1073,7 +1116,7 @@ Rectangle {
         const showLabel = []
         if (!horizontal) {
             const centres = values.map(function(value, i) { return geom.padLeft + lay.step * (i + 0.5) })
-            const bottomLabels = root.layoutBottomAxisLabels(ctx, values, centres, geom.plotW, width)
+            const bottomLabels = root.layoutCategoryAxisLabels(ctx, values, centres, geom.plotW, width)
             for (let k = 0; k < bottomLabels.length; ++k)
                 showLabel[bottomLabels[k].index] = bottomLabels[k]
         }
@@ -2587,7 +2630,7 @@ Rectangle {
                     } else {
                         const step = plotW / values.length
                         const showLabel = []
-                        const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
+                        const bottomLabels = root.layoutCategoryAxisLabels(ctx, values,
                             values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                         for (let k = 0; k < bottomLabels.length; ++k)
                             showLabel[bottomLabels[k].index] = bottomLabels[k]
@@ -2842,7 +2885,7 @@ Rectangle {
                     ctx.textAlign = "center"
                     ctx.textBaseline = "top"
                     const showLabel = []
-                    const columnLabels = root.layoutBottomAxisLabels(ctx, values,
+                    const columnLabels = root.layoutCategoryAxisLabels(ctx, values,
                         values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                     for (let k = 0; k < columnLabels.length; ++k)
                         showLabel[columnLabels[k].index] = columnLabels[k]
