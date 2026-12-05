@@ -31,17 +31,20 @@ def _close_modal_windows_left_open():
     (for example the KPI cross-filter click) then sees no reaction. This runs after each test's own fixtures.
     """
     yield
+    from PySide6.QtCore import QCoreApplication
     from PySide6.QtGui import QGuiApplication
     from PySide6.QtWidgets import QApplication
 
-    app = QApplication.instance()
-    if app is None:
+    app = QCoreApplication.instance()
+    # A bare QCoreApplication (some model tests use one) has no widgets and no modal stack; QApplication.activeModalWidget()
+    # then segfaults, so only ask the widget API when a real QApplication exists.
+    if not isinstance(app, QGuiApplication):
         return
     # hide(), never close(): close() runs closeEvent, and an edited Advanced Editor then opens its "Discard changes?"
     # box, which blocks this teardown for ever. hide() runs no close handler and drops the window from the modal stack.
     for _ in range(10):
         app.processEvents()
-        modal = QApplication.activeModalWidget() or QGuiApplication.modalWindow()
+        modal = (QApplication.activeModalWidget() if isinstance(app, QApplication) else None) or QGuiApplication.modalWindow()
         if modal is None:
             break
         modal.hide()
