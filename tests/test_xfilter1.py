@@ -132,6 +132,13 @@ class CrossFilterSourceTests(unittest.TestCase):
         self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), [])
         self.assertEqual(self.controller.selectedCrossFiltersForVisual("Other"), ["2024"])
 
+    def test_visual_gone_by_any_path_clears_click_at_the_next_refresh(self) -> None:
+        self.click_source_east()
+        page = self.controller._active_page()
+        page["visuals"] = [item for item in page["visuals"] if item.get("title") != "Source"]
+        self.controller._refresh_report()
+        self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), [])
+
     def test_page_delete_clears_the_click_on_that_page(self) -> None:
         self.click_source_east()
         self.controller.add_page()
@@ -148,10 +155,17 @@ class CrossFilterSourceTests(unittest.TestCase):
         self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), ["East"])
         self.assertEqual(self.series("Peer"), {"2024": 100.0, "2025": 110.0})
 
-    def test_visual_type_change_that_keeps_the_well_keeps_click(self) -> None:
+    def test_visual_type_change_to_another_chart_clears_click(self) -> None:
         self.click_source_east()
         self.controller.set_visual_type("Source", "line")
+        self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), [])
+        self.assertEqual(self.series("Peer"), self.baseline)
+
+    def test_setting_the_same_type_again_keeps_click(self) -> None:
+        self.click_source_east()
+        self.controller.set_visual_type("Source", "bar")
         self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), ["East"])
+        self.assertEqual(self.series("Peer"), {"2024": 100.0, "2025": 110.0})
 
     def test_other_visual_selection_stays_when_a_different_visual_changes(self) -> None:
         self.add_bar("Other", "Year")
@@ -220,51 +234,26 @@ class CrossFilterSourceTests(unittest.TestCase):
         self.assertEqual(self.controller.selectedCrossFiltersForVisual("Table"), ["East"])
         self.assertEqual(self.series("Peer"), {"2024": 100.0, "2025": 110.0})
 
-    def test_type_change_to_types_that_do_not_read_x_axis_clears_click(self) -> None:
-        for v_type in ("gauge", "matrix"):
+    def test_every_type_change_clears_click(self) -> None:
+        for v_type in (
+            "line", "treemap", "pie", "scatter", "waterfall", "card", "gauge", "matrix", "slicer", "table",
+            "multiRowCard", "azureMaps", "decomposition", "keyInfluencers", "smartVisual",
+        ):
             with self.subTest(v_type=v_type):
                 self.controller.set_visual_type("Source", "bar")
-                if self.controller.selectedCrossFiltersForVisual("Source") != ["East"]:
-                    self.controller.toggle_cross_filter("Source", "East")
+                self.controller.toggle_cross_filter("Source", "East")
                 self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), ["East"])
                 self.controller.set_visual_type("Source", v_type)
                 self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), [])
                 self.assertEqual(self.series("Peer"), self.baseline)
 
-    def test_bar_to_table_clears_click_and_peers_stay_unfiltered(self) -> None:
-        self.click_source_east()
-        self.controller.set_visual_type("Source", "table")
-        self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), [])
-        self.assertEqual(self.series("Peer"), self.baseline)
-
-    # --- must keep the selection: types and wells that still expose the clicked column ---
-
-    def test_type_change_to_types_with_x_axis_keeps_click(self) -> None:
-        for v_type in ("treemap", "pie", "scatter", "waterfall"):
-            with self.subTest(v_type=v_type):
-                self.controller.set_visual_type("Source", "bar")
-                if self.controller.selectedCrossFiltersForVisual("Source") != ["East"]:
-                    self.controller.toggle_cross_filter("Source", "East")
-                self.controller.set_visual_type("Source", v_type)
-                self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), ["East"])
-                self.assertEqual(self.series("Peer"), {"2024": 100.0, "2025": 110.0})
-
-    def test_type_change_to_types_that_still_read_x_axis_without_a_pane_well_keeps_click(self) -> None:
-        for v_type in (
-            "slicer", "multiRowCard", "azureMaps", "decomposition", "keyInfluencers", "smartVisual",
-        ):
-            with self.subTest(v_type=v_type):
-                self.controller.set_visual_type("Source", "bar")
-                if self.controller.selectedCrossFiltersForVisual("Source") != ["East"]:
-                    self.controller.toggle_cross_filter("Source", "East")
-                self.controller.set_visual_type("Source", v_type)
-                self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), ["East"])
-                self.assertEqual(self.series("Peer"), {"2024": 100.0, "2025": 110.0})
-
-    def test_bar_changed_to_card_clears_click_and_peer_returns(self) -> None:
-        self.click_source_east()
-        self.controller.set_visual_type("Source", "card")
-        self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), [])
+    def test_table_click_does_not_survive_a_change_to_card(self) -> None:
+        self.controller.add_visual("table", "Table", 10, 10, 300, 200)
+        self.controller.add_field_to_well("Fields", "Region")
+        self.controller.toggle_cross_filter("Table", "East")
+        self.assertEqual(self.series("Peer"), {"2024": 100.0, "2025": 110.0})
+        self.controller.set_visual_type("Table", "card")
+        self.assertEqual(self.controller.selectedCrossFiltersForVisual("Table"), [])
         self.assertEqual(self.series("Peer"), self.baseline)
 
     def test_bar_changed_to_slicer_lists_categories_and_click_filters_peer(self) -> None:
@@ -282,8 +271,8 @@ class CrossFilterSourceTests(unittest.TestCase):
         self.click_source_east()
 
     def test_removing_the_leftover_x_axis_field_from_a_slicer_clears_click(self) -> None:
-        self.click_source_east()
         self.controller.set_visual_type("Source", "slicer")
+        self.click_source_east()
         self.controller.selectVisual("Source")
         self.controller.toggleFieldInVisual("Region", False)
         self.assertEqual(self.controller.selectedCrossFiltersForVisual("Source"), [])

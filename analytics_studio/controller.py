@@ -2330,7 +2330,7 @@ class StudioController(QObject):
         self._measure_errors: dict[str, str] = {}
         self._visual_kpis: dict[str, str] = {}
         self._cross_filters: dict[str, list[str]] = {}
-        # XFILTER1: visual title -> its category field when the click selection was made
+        # XFILTER1: visual title -> (visual type, click column) when the click selection was made
         self._cross_filter_sources: dict[str, Any] = {}
         # BLANK1: (visual id, include highlights, value well) -> (visual title, has blank member)
         self._blank_member_passes: dict[tuple[str, bool, str], tuple[str, bool]] = {}
@@ -3647,9 +3647,38 @@ class StudioController(QObject):
         if not visual:
             return []
             
-        wells = self._visual_well_names(visual)
-        if not wells:
+        v_type = visual.get("type", "card")
+        if v_type == "scatter":
+            wells = ["X-axis", "Y-axis", "Legend", "Details", "Tooltips"]
+        elif v_type == "waterfall":
+            wells = ["X-axis", "Y-axis", "Tooltips"]
+        elif v_type == "treemap":
+            wells = ["X-axis", "Y-axis", "Tooltips"]
+        elif v_type == "matrix":
+            wells = ["Rows", "Columns", "Values", "Tooltips"]
+        elif v_type == "lineClusteredColumn":
+            wells = ["X-axis", "Column Y-axis", "Line Y-axis", "Tooltips"]
+        elif v_type == "lineStackedColumn":
+            wells = ["X-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Tooltips"]
+        elif v_type == "gauge":
+            wells = ["Value", "Minimum", "Maximum", "Target", "Tooltips"]
+        elif v_type == "kpi":
+            wells = ["Indicator", "Trend axis", "Target goals", "Tooltips"]
+        elif v_type == "map":
+            wells = ["Location", "Latitude", "Longitude", "Size", "Legend", "Tooltips"]
+        elif v_type in {"filledMap", "shapeMap"}:
+            wells = ["Location", "Legend", "Values", "Tooltips"]
+        elif v_type in {
+            "column", "bar", "stackedBar", "stackedColumn", "bar100", "column100",
+            "stackedArea", "area100",
+            "line", "area", "pie", "donut", "funnel", "ribbon",
+        }:
+            wells = ["X-axis", "Y-axis", "Legend", "Tooltips"]
+        elif v_type in {"shape", "text_box", "image"}:
             return []
+        else:
+            wells = ["Fields", "Tooltips"]
+            
         assigned_fields = visual.get("fields", {})
         return [
             {
@@ -19931,7 +19960,7 @@ class StudioController(QObject):
         for visual in page.get("visuals", []):
             if isinstance(visual, dict) and visual.get("title") == title:
                 visual["type"] = v_type
-                self._drop_stale_cross_filters()  # XFILTER1: the type may drop the click's well
+                self._drop_stale_cross_filters()  # XFILTER1: a type change clears the click
                 self._report_filter_context_cache.clear()
                 self._dirty = True
                 self.stateChanged.emit()
@@ -22722,12 +22751,6 @@ class StudioController(QObject):
             well_order = ("Location",)
         else:
             well_order = ("Rows", "Fields", "Field", "X-axis", "Category")
-        # XFILTER1: only wells this type exposes, plus the X-axis that visualSeries reads whatever the pane shows
-        # (wells_by_type in _visual_has_cell_errors). Not matrix, gauge or card (nothing there undoes it) or wells-less types.
-        read_wells = self._visual_well_names(source_visual)
-        if read_wells and source_visual.get("type") not in {"matrix", "gauge", "card"}:
-            read_wells = [*read_wells, "X-axis"]
-        well_order = tuple(name for name in well_order if name in read_wells)
         for well_name in well_order:
             well_fields = fields.get(well_name, [])
             if not isinstance(well_fields, list) or not well_fields:
@@ -22774,61 +22797,29 @@ class StudioController(QObject):
                 return active_table_id, binding
         return None
 
-    def _visual_well_names(self, visual: dict[str, Any]) -> list[str]:
-        """XFILTER1: the well names a visual's type exposes, in order; empty for types with no wells."""
-        v_type = visual.get("type", "card")
-        if v_type == "scatter":
-            wells = ["X-axis", "Y-axis", "Legend", "Details", "Tooltips"]
-        elif v_type == "waterfall":
-            wells = ["X-axis", "Y-axis", "Tooltips"]
-        elif v_type == "treemap":
-            wells = ["X-axis", "Y-axis", "Tooltips"]
-        elif v_type == "matrix":
-            wells = ["Rows", "Columns", "Values", "Tooltips"]
-        elif v_type == "lineClusteredColumn":
-            wells = ["X-axis", "Column Y-axis", "Line Y-axis", "Tooltips"]
-        elif v_type == "lineStackedColumn":
-            wells = ["X-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Tooltips"]
-        elif v_type == "gauge":
-            wells = ["Value", "Minimum", "Maximum", "Target", "Tooltips"]
-        elif v_type == "kpi":
-            wells = ["Indicator", "Trend axis", "Target goals", "Tooltips"]
-        elif v_type == "map":
-            wells = ["Location", "Latitude", "Longitude", "Size", "Legend", "Tooltips"]
-        elif v_type in {"filledMap", "shapeMap"}:
-            wells = ["Location", "Legend", "Values", "Tooltips"]
-        elif v_type in {
-            "column", "bar", "stackedBar", "stackedColumn", "bar100", "column100",
-            "stackedArea", "area100",
-            "line", "area", "pie", "donut", "funnel", "ribbon",
-        }:
-            wells = ["X-axis", "Y-axis", "Legend", "Tooltips"]
-        elif v_type in {"shape", "text_box", "image"}:
-            return []
-        else:
-            wells = ["Fields", "Tooltips"]
-        return wells
-
-    def _cross_filter_source_of(self, visual_title: str) -> Any:
-        """XFILTER1: the column (table id, column) the visual's click filter uses now, or None."""
+    def _cross_filter_source_of(self, visual_title: str) -> tuple[str, tuple[str, str] | None] | None:
+        """XFILTER1: (visual type, (table id, column) its click filters by, or None); None when the visual is gone."""
         page = self._active_page()
         visual = next((
             item for item in (page.get("visuals", []) if page else [])
             if isinstance(item, dict) and item.get("title") == visual_title
         ), None)
-        if visual is None or not isinstance(visual.get("fields", {}), dict):
+        if visual is None:
             return None
-        if self._store_tables_loaded():  # XFILTER1: large tables filter by this lookup and have no measure context
-            return self._store_category_binding(visual)
-        contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
-        return self._visual_category_binding(visual, contexts_by_id)
+        binding = None
+        if isinstance(visual.get("fields", {}), dict):
+            if self._store_tables_loaded():  # large tables filter by this lookup and have no measure context
+                binding = self._store_category_binding(visual)
+            else:
+                contexts_by_id = {str(table["id"]): table for table in self._measure_table_context()}
+                binding = self._visual_category_binding(visual, contexts_by_id)
+        return str(visual.get("type", "")), binding
 
     def _drop_stale_cross_filters(self) -> None:
-        """XFILTER1: clear a click selection whose source field was removed or replaced in its visual."""
+        """XFILTER1: clear a click selection when the visual it was made on is gone, changed type, or filters by another column."""
         for visual_title in list(self._cross_filters):
-            if visual_title not in self._cross_filter_sources:
-                self._cross_filter_sources[visual_title] = self._cross_filter_source_of(visual_title)
-            elif self._cross_filter_sources[visual_title] != self._cross_filter_source_of(visual_title):
+            current = self._cross_filter_source_of(visual_title)
+            if self._cross_filter_sources.setdefault(visual_title, current) != current:
                 self._cross_filters.pop(visual_title, None)
                 self._cross_filter_sources.pop(visual_title, None)
         for visual_title in list(self._cross_filter_sources):
