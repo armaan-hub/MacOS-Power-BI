@@ -379,6 +379,49 @@ def script_reads_parameter(script: str, parameter_names: set[str]) -> bool:
         return False
 
 
+def script_parameter_names(script: str, parameter_names: set[str]) -> tuple[str, ...]:
+    """The named parameters a script reads, from its syntax tree (REF1a). Nothing is stored. A script that does not
+    parse reads nothing here; its own refusal stands when it runs."""
+    if not parameter_names or not isinstance(script, str):
+        return ()
+    try:
+        items = list(_walk(_parse_let(script)))
+    except Exception:  # noqa: BLE001 - an unreadable script is not a parameter reader here
+        return ()
+    found: list[str] = []
+    for item in items:
+        if isinstance(item, A.Identifier) and item.name in parameter_names and item.name not in found:
+            found.append(item.name)
+    return tuple(found)
+
+
+def parameter_change_refusal(
+    old_records: list[dict], new_records: list[dict], scripts: list[tuple[str, str]],
+) -> str | None:
+    """The refusal for a change to a project parameter that a saved or staged script reads (REF1a, Scope: read-only
+    after creation). A parameter is changed when it is renamed or deleted, or when its type or value changes; a
+    description-only edit is not. ``scripts`` are (query name, script text) pairs. Returns the message naming the
+    parameter and the query, or None when nothing a script reads changes."""
+    old = {str(record["name"]): record for record in old_records}
+    new = {str(record["name"]): record for record in new_records}
+    changed: set[str] = set()
+    for name, record in old.items():
+        after = new.get(name)
+        if after is None or (after.get("type"), after.get("current_value")) != (
+            record.get("type"), record.get("current_value"),
+        ):
+            changed.add(name)
+    if not changed:
+        return None
+    for query_name, script in scripts:
+        for read in script_parameter_names(script, changed):
+            return (
+                f"The parameter {read} cannot be changed, renamed or deleted while the query {query_name} reads it. "
+                "Stop the query reading it first."
+            )
+    return None
+
+
 def evaluate_m_query(
     script: str, source_id: str, name: str, files: dict[str, bytes] | None = None,
     parameters: list[dict] | None = None, query_names: tuple[str, ...] = (),

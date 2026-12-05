@@ -76,7 +76,12 @@ from analytics_studio.file_import import (
 from analytics_studio.folder_import import parse_folder
 from analytics_studio.folder_import_dialog import FolderImportDialog
 from analytics_studio.inline_data import sample_candidate, source_from_candidate
-from analytics_studio.m_query_source import evaluate_m_query, read_query_file, script_file_paths
+from analytics_studio.m_query_source import (
+    evaluate_m_query,
+    parameter_change_refusal,
+    read_query_file,
+    script_file_paths,
+)
 from analytics_studio.query_parameters import parameter_references, parameter_values
 from analytics_studio.query_functions import function_references
 from analytics_studio.power_query_values import (
@@ -13074,6 +13079,8 @@ class StudioController(QObject):
         )
         dialog = PowerQueryMEditorDialog(
             empty, [], name, initial_script=BLANK_QUERY_TEMPLATE, whole_query=True,
+            script_parameters=self._project.get("query_parameters", []),
+            script_query_names=self._other_query_names({}, self._project),
         )
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.candidate is None or dialog.script is None:
             return False
@@ -17754,6 +17761,25 @@ class StudioController(QObject):
         self._set_status(f"Applied {len(validated_steps)} transformation step(s)")
         return True
 
+    def _script_texts_for_parameter_check(
+        self, query_results: dict[str, dict[str, Any]], deleted_query_ids: set[str],
+    ) -> list[tuple[str, str]]:
+        """(query name, script) for every saved and staged script query that the session keeps (REF1a). A script
+        staged in the session is checked as well as the saved text."""
+        pairs: list[tuple[str, str]] = []
+        for source in self._project.get("data_sources", []):
+            if not isinstance(source, dict) or source.get("kind") != "m_query":
+                continue
+            if str(source.get("id", "")) in deleted_query_ids:
+                continue
+            pairs.append((str(source.get("name", source.get("id", ""))), str(source.get("m_script", ""))))
+        for query_id, result in query_results.items():
+            if str(query_id) in deleted_query_ids or not isinstance(result, dict):
+                continue
+            if isinstance(result.get("m_script"), str):
+                pairs.append((str(result.get("name", query_id)), result["m_script"]))
+        return pairs
+
     def _commit_transform_session(
         self,
         query_results: dict[str, dict[str, Any]],
@@ -17792,6 +17818,16 @@ class StudioController(QObject):
             name for name in old_parameters.keys() | new_parameters.keys()
             if old_parameters.get(name) != new_parameters.get(name)
         }
+        if changed_parameter_names:
+            # REF1a: a parameter that a saved or staged script reads is read-only (checked before anything is committed)
+            parameter_refusal = parameter_change_refusal(
+                original_parameters,
+                session_project.get("query_parameters", []),
+                self._script_texts_for_parameter_check(query_results, deleted_query_ids),
+            )
+            if parameter_refusal:
+                self._set_status(parameter_refusal)
+                return False
         old_functions = {
             item.get("name"): item
             for item in original_functions if isinstance(item, dict)

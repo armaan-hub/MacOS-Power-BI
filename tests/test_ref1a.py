@@ -8,11 +8,11 @@ Parameter names are ASCII only (the stored name pattern is [A-Za-z_][A-Za-z0-9_]
 from __future__ import annotations
 
 from copy import deepcopy
-import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -21,7 +21,13 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
 from analytics_studio.controller import StudioController
-from analytics_studio.m_query_source import evaluate_m_query, script_file_paths
+from analytics_studio.file_import import ImportCandidate
+from analytics_studio.m_query_source import (
+    evaluate_m_query,
+    parameter_change_refusal,
+    script_file_paths,
+    script_parameter_names,
+)
 from analytics_studio.project import FORMAT_VERSION, MAX_FORMAT_VERSION, ProjectFileError, new_project, validate_project
 from analytics_studio.query_parameters import QueryParameterError, parameter_values, validate_query_parameters
 from analytics_studio.transformations import TransformationError
@@ -237,6 +243,173 @@ class ParameterFormatVersionTests(unittest.TestCase):
         document["format_version"] = 99
         with self.assertRaises(ProjectFileError):
             validate_project(deepcopy(document))
+
+
+class ParameterChangeRefusalTests(unittest.TestCase):
+    """Item 4: a parameter that a saved or staged script reads is read-only (value, type, name, deletion)."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication(["Analytics Studio tests"])
+
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_dir.name)
+        for target in ("analytics_studio.controller.QMessageBox", "analytics_studio.local_table_dialogs.QMessageBox"):
+            patcher = patch(target)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        timer_patcher = patch("analytics_studio.controller.QTimer")
+        timer_patcher.start()
+        self.addCleanup(timer_patcher.stop)
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
+
+    def controller(self, name: str) -> StudioController:
+        return StudioController(self.app, QSettings(str(self.root / name), QSettings.Format.IniFormat))
+
+    def script_query(self, controller: StudioController, name: str, script: str) -> str:
+        self.assertTrue(controller.create_query_from_script(name, script), controller.statusMessage)
+        return next(
+            str(item["id"]) for item in controller._project["data_sources"]
+            if str(item.get("query_name", item.get("name", ""))) == name
+        )
+
+    def test_a_changed_value_of_a_read_parameter_is_refused_naming_both(self) -> None:
+        message = parameter_change_refusal(
+            [record("N", "whole_number", "1")], [record("N", "whole_number", "2")],
+            [("Reads", one_column("N"))],
+        )
+        self.assertIsNotNone(message)
+        self.assertIn("The parameter N", message)
+        self.assertIn("the query Reads", message)
+
+    def test_a_changed_type_of_a_read_parameter_is_refused(self) -> None:
+        message = parameter_change_refusal(
+            [record("N", "whole_number", "1")], [record("N", "text", "1")], [("Reads", one_column("N"))],
+        )
+        self.assertIn("The parameter N", message)
+
+    def test_a_renamed_or_deleted_read_parameter_is_refused(self) -> None:
+        renamed = parameter_change_refusal(
+            [record("N", "whole_number", "1")], [record("M", "whole_number", "1")], [("Reads", one_column("N"))],
+        )
+        deleted = parameter_change_refusal([record("N", "whole_number", "1")], [], [("Reads", one_column("N"))])
+        self.assertIn("The parameter N", renamed)
+        self.assertIn("The parameter N", deleted)
+
+    def test_a_description_only_edit_is_allowed(self) -> None:
+        old = [{**record("N", "whole_number", "1"), "description": "old"}]
+        new = [{**record("N", "whole_number", "1"), "description": "new"}]
+        self.assertIsNone(parameter_change_refusal(old, new, [("Reads", one_column("N"))]))
+
+    def test_a_change_to_a_parameter_no_script_reads_is_allowed(self) -> None:
+        old = [record("N", "whole_number", "1"), record("K", "text", "a")]
+        new = [record("N", "whole_number", "1"), record("K", "text", "b")]
+        self.assertIsNone(parameter_change_refusal(old, new, [("Reads", one_column("N"))]))
+
+    def test_a_name_in_a_string_literal_is_not_a_read(self) -> None:
+        self.assertEqual(script_parameter_names('let S = "N" in S', {"N"}), ())
+        self.assertEqual(script_parameter_names(one_column("N"), {"N"}), ("N",))
+
+    def test_the_refusal_is_raised_by_the_commit_path_and_leaves_the_project_unchanged(self) -> None:
+        controller = self.controller("session.ini")
+        controller._project["query_parameters"] = validate_query_parameters([record("N", "whole_number", "7")])
+        self.script_query(controller, "Reads", one_column("N"))
+        edited = validate_query_parameters([record("N", "whole_number", "8")])
+        self.assertFalse(controller._commit_transform_session({}, query_parameters=edited))
+        self.assertIn("The parameter N", controller.statusMessage)
+        self.assertIn("the query Reads", controller.statusMessage)
+        self.assertEqual(controller._project["query_parameters"][0]["current_value"], "7")
+
+    def test_a_staged_script_that_reads_the_parameter_refuses_a_change_to_an_unread_saved_one(self) -> None:
+        controller = self.controller("session.ini")
+        controller._project["query_parameters"] = validate_query_parameters([record("N", "whole_number", "7")])
+        self.script_query(controller, "Plain", "let S = #table(type table [A = number], {{1}}) in S")
+        plain_id = next(
+            str(item["id"]) for item in controller._project["data_sources"] if item.get("name") == "Plain"
+        )
+        staged = {plain_id: {"m_script": one_column("N"), "name": "Staged"}}
+        edited = validate_query_parameters([record("N", "whole_number", "8")])
+        self.assertFalse(controller._commit_transform_session(staged, query_parameters=edited))
+        self.assertIn("the query Staged", controller.statusMessage)
+
+    def test_a_script_query_being_deleted_in_the_session_does_not_refuse_the_change(self) -> None:
+        controller = self.controller("session.ini")
+        controller._project["query_parameters"] = validate_query_parameters([record("N", "whole_number", "7")])
+        self.script_query(controller, "Reads", one_column("N"))
+        reader_id = next(
+            str(item["id"]) for item in controller._project["data_sources"] if item.get("name") == "Reads"
+        )
+        texts = controller._script_texts_for_parameter_check({}, {reader_id})
+        self.assertEqual(texts, [])
+
+    def test_manage_parameters_refuses_a_read_change_and_keeps_the_session_values(self) -> None:
+        from analytics_studio import local_table_dialogs as tables
+
+        errors: list[str] = []
+        edited = validate_query_parameters([record("N", "whole_number", "9")])
+
+        class AcceptedDialog:
+            parameters = edited
+
+            def __init__(self, *args, **kwargs) -> None:
+                pass
+
+            def exec(self) -> int:
+                return tables.QDialog.DialogCode.Accepted
+
+        session = SimpleNamespace(
+            _save_active_query_state=lambda: None,
+            _query_parameters=validate_query_parameters([record("N", "whole_number", "7")]),
+            _query_states={"s1": {"name": "Reads", "m_script": one_column("N")}},
+            _deleted_query_ids=set(),
+            _show_error=errors.append,
+        )
+        with patch.object(tables, "ManageQueryParametersDialog", AcceptedDialog):
+            tables.TransformDataDialog._manage_query_parameters(session)
+        self.assertEqual(session._query_parameters[0]["current_value"], "7")
+        self.assertIn("The parameter N", errors[0])
+
+
+class ParameterPreviewDialogTests(unittest.TestCase):
+    """Item 3: the Blank Query and Advanced Editor previews bind the parameters they are given."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication(["Analytics Studio tests"])
+
+    def dialog(self, script: str, **kwargs):
+        from analytics_studio.power_query_m import PowerQueryMEditorDialog
+
+        empty = ImportCandidate(
+            kind="m_query", headers=[], rows=[], options={"name": "Q"}, notices=[],
+            source_id="blank-query", column_types={},
+        )
+        dialog = PowerQueryMEditorDialog(
+            empty, [], "Q", initial_script=script, whole_query=True, **kwargs,
+        )
+        dialog._preview_whole_query(script)
+        return dialog
+
+    def test_the_preview_binds_the_given_parameter_and_enables_done(self) -> None:
+        dialog = self.dialog(one_column("N"), script_parameters=[record("N", "whole_number", "7")])
+        self.assertIsNotNone(dialog._candidate)
+        self.assertTrue(dialog.done_button.isEnabled())
+
+    def test_the_preview_without_the_parameter_is_refused_as_an_unbound_name(self) -> None:
+        dialog = self.dialog(one_column("N"))
+        self.assertIsNone(dialog._candidate)
+        self.assertFalse(dialog.done_button.isEnabled())
+
+    def test_the_preview_refuses_a_parameter_named_like_another_query(self) -> None:
+        dialog = self.dialog(
+            one_column("N"), script_parameters=[record("N", "whole_number", "7")], script_query_names=("N",),
+        )
+        self.assertIsNone(dialog._candidate)
+        self.assertFalse(dialog.done_button.isEnabled())
+        self.assertIn("same name as a query", dialog.status_label.text())
 
 
 if __name__ == "__main__":

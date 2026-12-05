@@ -4768,9 +4768,15 @@ class PowerQueryMEditorDialog(QDialog):
         query_files: dict[str, tuple[str, bytes]] | None = None,
         done_check: Callable[[str, ImportCandidate, dict[str, str]], str | None] | None = None,
         note: str | None = None,
+        script_parameters: list[dict[str, Any]] | None = None,
+        script_query_names: tuple[str, ...] = (),
     ) -> None:
         super().__init__(parent)
         apply_light_dialog_theme(self)
+        # Whole-query mode (REF1a): the project's parameter records (staged values in a session) and the other query
+        # names, which every preview and Done of a script binds and checks.
+        self._script_parameters = list(script_parameters or [])
+        self._script_query_names = tuple(script_query_names)
         self._read_only_issues = read_only_issues
         # One script step: Done checks the text as a script (no translator); see _script_only_steps.
         self._script_only = bool(script_only)
@@ -5138,6 +5144,7 @@ class PowerQueryMEditorDialog(QDialog):
         try:
             candidate = evaluate_m_query(
                 script, self._source_candidate.source_id or "blank-query", self._query_name, files=files,
+                parameters=self._script_parameters, query_names=self._script_query_names,
             )
         except FileChoiceNeeded as exc:  # Done stays disabled until the file is chosen; no chooser opens by itself
             self._clear_result()

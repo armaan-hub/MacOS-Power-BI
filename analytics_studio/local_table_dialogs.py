@@ -9552,6 +9552,21 @@ class TransformDataDialog(QDialog):
         dialog = ManageQueryParametersDialog(self._query_parameters, self)
         if dialog.exec() != QDialog.DialogCode.Accepted or dialog.parameters is None:
             return
+        from analytics_studio.m_query_source import parameter_change_refusal
+
+        # REF1a: a parameter that a saved or staged script reads cannot be changed, renamed or deleted
+        refusal = parameter_change_refusal(
+            self._query_parameters,
+            dialog.parameters,
+            [
+                (str(state.get("name", query_id)), str(state["m_script"]))
+                for query_id, state in self._query_states.items()
+                if query_id not in self._deleted_query_ids and isinstance(state.get("m_script"), str)
+            ],
+        )
+        if refusal:
+            self._show_error(refusal)
+            return
         self._query_parameters = dialog.parameters
         values = self._parameter_values()
         for query_id in self._query_order:
@@ -13881,6 +13896,11 @@ class TransformDataDialog(QDialog):
                 shell, [], query_name, self,
                 initial_script=stored_script, whole_query=True, query_files=loaded,
                 done_check=done_check, note=note,
+                script_parameters=self._query_parameters,
+                script_query_names=tuple(
+                    str(state.get("name", other_id)) for other_id, state in self._query_states.items()
+                    if other_id != query_id and other_id not in self._deleted_query_ids
+                ),
             )
         except (PowerQueryMScriptError, TransformationError) as exc:
             self._show_error(str(exc))
