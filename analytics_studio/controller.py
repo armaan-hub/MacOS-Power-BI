@@ -124,6 +124,7 @@ from analytics_studio.measures import (
     evaluate_calculated_columns,
     evaluate_measures,
     normalize_calculated_column,
+    normalize_calculated_table_expression,
     escape_bracket_name,
     normalize_measure,
     rename_table_references,
@@ -13766,7 +13767,7 @@ class StudioController(QObject):
         action: str,
         original_name: str,
         definition: dict[str, str] | None,
-    ) -> tuple[dict[str, Any], Any, Any] | None:
+    ) -> tuple[dict[str, Any], Any, Any, dict[str, dict[str, Any]]] | None:
         """Build (without applying) the project after saving or deleting a calculated column.
 
         Returns ``None`` when the model table is unavailable and raises the engine's own
@@ -13868,18 +13869,220 @@ class StudioController(QObject):
                 ))
         next_table["column_types"] = {**base_types, **calculated_types}
         next_project = validate_project(next_project)
-        return next_project, query_candidate, calculated_candidate
+        next_project, dependents = self._calculated_dependents_after_edit(
+            next_project, source_id, str(next_table.get("name", "")), calculated_candidate
+        )
+        return next_project, query_candidate, calculated_candidate, dependents
+
+    def _calculated_dependents_after_edit(
+        self,
+        project: dict[str, Any],
+        source_id: str,
+        table_name: str,
+        calculated_candidate: ImportCandidate,
+    ) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+        """CALC2b: the calculated tables that read the changed values of this table, and the tables over them, as
+        the edit leaves them. Writes nothing on the controller. Returns the project (with their column types) and the
+        installs. Refuses only a table that loads today and would fail, or a relationship touching a recomputed
+        table that passes before the edit and fails after it."""
+        dependents: dict[str, dict[str, Any]] = {"candidates": {}, "query_candidates": {}, "raw_candidates": {}}
+        direct = [
+            source for source in project.get("data_sources", [])
+            if str((source.get("query_definition") or {}).get("operation", "")) == "calculated_table"
+            and (source["query_definition"].get("source_ids") or [""])[0] == source_id
+        ]
+        if not direct:
+            return project, dependents
+        candidates = self._query_input_candidates()
+        new_model_inputs = {**self._loaded_candidates, source_id: calculated_candidate}
+        skip: set[str] = set()
+        seed_models: dict[str, ImportCandidate] = {}
+        seed_queries: dict[str, ImportCandidate] = {}
+        seed_raw: dict[str, ImportCandidate] = {}
+        seed_types: dict[str, dict[str, str]] = {}
+        for source in direct:
+            dependent_id = str(source["id"])
+            name = str(source.get("name", dependent_id))
+            # A table that is already broken never blocks an edit: it is skipped with its dependents.
+            if dependent_id not in self._loaded_candidates or dependent_id in self._source_load_errors:
+                skip.add(dependent_id)
+                continue
+            # An excluded table keeps its cached rows; an excluded table with no cache is skipped, never refused.
+            if not self._source_refresh_included(source):
+                if dependent_id not in self._query_candidates:
+                    skip.add(dependent_id)
+                continue
+            definition = source["query_definition"]
+            try:
+                column = normalize_calculated_table_expression(
+                    definition.get("expression"), definition.get("source_table")
+                )["column"]
+            except MeasureError as exc:
+                raise MeasureError(f"Calculated table {name!r} would fail: {exc}") from exc
+            old_values = [row.get(column) for row in self._loaded_candidates[dependent_id].rows]
+            new_values = [row.get(column) for row in calculated_candidate.rows]
+            if old_values == new_values:
+                continue
+            try:
+                raw, query_candidate, transformed, type_map = self._evaluate_calculated_table_for_edit(
+                    source, project, candidates, new_model_inputs
+                )
+            except (OSError, ProjectFileError, TypeError, ValueError) as exc:
+                raise MeasureError(
+                    f"The calculated table {name!r} would fail after this change: {exc}"
+                ) from exc
+            seed_models[dependent_id] = transformed
+            seed_queries[dependent_id] = query_candidate
+            seed_raw[dependent_id] = raw
+            seed_types[dependent_id] = type_map
+        if not seed_models:
+            return project, dependents
+        # A table (any kind) downstream of a skipped table is skipped too, so nothing reads a missing input.
+        for source in self._source_dependency_order(project.get("data_sources", [])):
+            if source.get("kind") != "query":
+                continue
+            source_id_here = str(source["id"])
+            inputs = [str(item) for item in (source.get("query_definition") or {}).get("source_ids") or []]
+            if any(item in skip for item in inputs):
+                skip.add(source_id_here)
+            elif not self._source_refresh_included(source) and source_id_here not in self._query_candidates:
+                skip.add(source_id_here)
+        raw_out = dict(seed_raw)
+        dependent_candidates, dependent_types, dependent_queries = self._rebuild_query_dependents(
+            project,
+            seed_models,
+            base_query_candidates=seed_queries,
+            skip_ids=skip,
+            raw_out=raw_out,
+            label_errors=True,
+        )
+        for dependent_id, type_map in {**seed_types, **dependent_types}.items():
+            table = next(
+                (item for item in project["model"]["tables"]
+                 if item.get("id") == dependent_id or item.get("source_id") == dependent_id),
+                None,
+            )
+            if table is not None:
+                table["column_types"] = type_map
+        project = validate_project(project)
+        recomputed = set(dependent_candidates)
+        after_candidates = {**self._loaded_candidates, source_id: calculated_candidate, **dependent_candidates}
+        self._check_relationships_over_recomputed(
+            self._project, project,
+            before_candidates=self._loaded_candidates,
+            after_candidates=after_candidates,
+            recomputed=recomputed,
+        )
+        dependents = {
+            "candidates": dict(dependent_candidates),
+            "query_candidates": dict(dependent_queries),
+            "raw_candidates": dict(raw_out),
+        }
+        return project, dependents
+
+    def _evaluate_calculated_table_for_edit(
+        self,
+        source: dict[str, Any],
+        project: dict[str, Any],
+        candidates: dict[str, ImportCandidate],
+        model_inputs: dict[str, ImportCandidate],
+    ) -> tuple[ImportCandidate, ImportCandidate, ImportCandidate, dict[str, str]]:
+        """CALC2b: evaluate one calculated table the way _rebuild_query_dependents does, from the given model inputs."""
+        source_id = str(source["id"])
+        raw = self._query_candidate(source, candidates, project=project, model_inputs=model_inputs)
+        input_types = self._query_input_column_types(source, project, candidate=raw, dependency_types={})
+        query_candidate = apply_transformations(
+            raw, source.get("transform_steps", []),
+            parameters=parameter_values(project.get("query_parameters", []), project.get("query_functions", [])),
+            initial_types=input_types,
+        )
+        type_map = column_types_after_steps(
+            raw.headers,
+            source.get("transform_steps", []),
+            output_headers=query_candidate.headers,
+            initial_types=input_types,
+            source_candidate=raw,
+        )
+        transformed, calculated_types = self._apply_calculated_columns(
+            source_id,
+            _model_candidate_with_format_errors_as_blank(query_candidate),
+            project=project,
+            column_types=type_map,
+        )
+        return raw, query_candidate, transformed, {**type_map, **calculated_types}
+
+    def _check_relationships_over_recomputed(
+        self,
+        before_project: dict[str, Any],
+        after_project: dict[str, Any],
+        *,
+        before_candidates: dict[str, ImportCandidate],
+        after_candidates: dict[str, ImportCandidate],
+        recomputed: set[str],
+    ) -> None:
+        """CALC2b: refuse only a relationship that touches a recomputed table, passes before the edit and fails after
+        it. Each check sees only the relationship's two endpoints, so no whole-model validation runs."""
+        after_relationships = after_project.get("model", {}).get("relationships", [])
+        for relationship in after_relationships:
+            endpoints = {str(relationship.get("from_table_id", "")), str(relationship.get("to_table_id", ""))}
+            after_tables = self._relationship_endpoint_tables(after_project, after_candidates, endpoints)
+            touched = {str(table.get("source_id") or table.get("id")) for table in after_tables}
+            if not touched & recomputed:
+                continue
+            before_tables = self._relationship_endpoint_tables(before_project, before_candidates, endpoints)
+            try:
+                propagate_relationship_filters(before_tables, [relationship], set())
+            except (OSError, ProjectFileError, TypeError, ValueError):
+                # Already broken before the edit, so this edit does not block it.
+                continue
+            try:
+                propagate_relationship_filters(after_tables, [relationship], set())
+            except (OSError, ProjectFileError, TypeError, ValueError) as exc:
+                raise MeasureError(
+                    f"The relationship {self._model_relationship_label(relationship)} would fail after this change: {exc}"
+                ) from exc
+
+    @staticmethod
+    def _relationship_endpoint_tables(
+        project: dict[str, Any],
+        candidates: dict[str, ImportCandidate],
+        endpoints: set[str],
+    ) -> list[dict[str, Any]]:
+        tables = []
+        for table in project.get("model", {}).get("tables", []):
+            table_id = str(table.get("id", ""))
+            if table_id not in endpoints:
+                continue
+            source_id = str(table.get("source_id") or table_id)
+            candidate = candidates.get(source_id)
+            if candidate is None:
+                continue
+            tables.append({
+                **table,
+                "id": table_id,
+                "source_id": source_id,
+                "headers": list(candidate.headers),
+                "rows": list(candidate.rows),
+            })
+        return tables
 
     def _apply_calculated_column_plan(
-        self, source_id: str, plan: tuple[dict[str, Any], Any, Any]
+        self, source_id: str, plan: tuple[dict[str, Any], Any, Any, dict[str, dict[str, Any]]]
     ) -> None:
-        next_project, query_candidate, calculated_candidate = plan
+        next_project, query_candidate, calculated_candidate, dependents = plan
         self._project = next_project
         self._loaded_candidates[source_id] = calculated_candidate
+        self._loaded_candidates.update(dependents["candidates"])
         self._reset_silent_refusal_notice()
         self._query_candidates[source_id] = query_candidate
+        self._query_candidates.update(dependents["query_candidates"])
+        self._raw_candidates.update(dependents["raw_candidates"])
+        self._source_warning = self._compose_source_warning()
         if source_id == self._active_source_id:
             self._install_source(self._active_source_path, source_id, calculated_candidate)
+        active_id = self._active_source_id
+        if active_id is not None and active_id != source_id and active_id in dependents["candidates"]:
+            self._install_source(self._active_source_path, active_id, dependents["candidates"][active_id])
         self._dirty = True
         self._refresh_model_view()
         self._refresh_report()
@@ -16738,12 +16941,18 @@ class StudioController(QObject):
         base_candidates: dict[str, ImportCandidate],
         *,
         base_query_candidates: dict[str, ImportCandidate] | None = None,
+        skip_ids: set[str] | None = None,
+        raw_out: dict[str, ImportCandidate] | None = None,
+        label_errors: bool = False,
     ) -> tuple[
         dict[str, ImportCandidate],
         dict[str, dict[str, str]],
         dict[str, ImportCandidate],
     ]:
-        """Re-evaluate included queries downstream of changed candidates."""
+        """Re-evaluate included queries downstream of changed candidates.
+
+        CALC2b: ``skip_ids`` are never evaluated, ``raw_out`` receives each evaluated raw candidate, and
+        ``label_errors`` names the table in a failure (a calculated-column edit passes all three)."""
         query_updates = dict(base_query_candidates or {})
         candidates = self._query_input_candidates(query_updates)
         updates = dict(base_candidates)
@@ -16755,6 +16964,8 @@ class StudioController(QObject):
             source_id = str(source["id"])
             dependencies = source["query_definition"]["source_ids"]
             if source_id in changed_ids or not any(item in changed_ids for item in dependencies):
+                continue
+            if skip_ids and source_id in skip_ids:
                 continue
             if not self._source_refresh_included(source):
                 previous_query = candidates.get(source_id)
@@ -16774,36 +16985,45 @@ class StudioController(QObject):
                 continue
             if not all(item in candidates for item in dependencies):
                 continue
-            raw = self._query_candidate(
-                source,
-                candidates,
-                project=project,
-                model_inputs={**self._loaded_candidates, **updates},
-            )
-            input_types = self._query_input_column_types(
-                source,
-                project,
-                candidate=raw,
-                dependency_types=type_maps,
-            )
-            query_candidate = apply_transformations(
-                raw, source.get("transform_steps", []),
-                parameters=parameter_values(project.get("query_parameters", []), project.get("query_functions", [])),
-                initial_types=input_types,
-            )
-            type_map = column_types_after_steps(
-                raw.headers,
-                source.get("transform_steps", []),
-                output_headers=query_candidate.headers,
-                initial_types=input_types,
-                source_candidate=raw,
-            )
-            transformed, calculated_types = self._apply_calculated_columns(
-                source_id,
-                _model_candidate_with_format_errors_as_blank(query_candidate),
-                project=project,
-                column_types=type_map,
-            )
+            try:
+                raw = self._query_candidate(
+                    source,
+                    candidates,
+                    project=project,
+                    model_inputs={**self._loaded_candidates, **updates},
+                )
+                input_types = self._query_input_column_types(
+                    source,
+                    project,
+                    candidate=raw,
+                    dependency_types=type_maps,
+                )
+                query_candidate = apply_transformations(
+                    raw, source.get("transform_steps", []),
+                    parameters=parameter_values(project.get("query_parameters", []), project.get("query_functions", [])),
+                    initial_types=input_types,
+                )
+                type_map = column_types_after_steps(
+                    raw.headers,
+                    source.get("transform_steps", []),
+                    output_headers=query_candidate.headers,
+                    initial_types=input_types,
+                    source_candidate=raw,
+                )
+                transformed, calculated_types = self._apply_calculated_columns(
+                    source_id,
+                    _model_candidate_with_format_errors_as_blank(query_candidate),
+                    project=project,
+                    column_types=type_map,
+                )
+            except (OSError, ProjectFileError, TypeError, ValueError) as exc:
+                if not label_errors:
+                    raise
+                raise MeasureError(
+                    f"The table {source.get('name', source_id)!r} would fail after this change: {exc}"
+                ) from exc
+            if raw_out is not None:
+                raw_out[source_id] = raw
             candidates[source_id] = query_candidate
             query_updates[source_id] = query_candidate
             updates[source_id] = transformed
