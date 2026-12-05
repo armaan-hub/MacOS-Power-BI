@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 from analytics_studio.file_import import MAX_CELLS, MAX_DATA_ROWS, MAX_SOURCE_BYTES, ImportCandidate
 from analytics_studio.m_custom_column import unbound_identifiers, unbound_names
@@ -286,11 +287,45 @@ def _evaluate_table(
     return value
 
 
+def _reads_underscore(node: Any) -> bool:
+    """True when the script reads ``_`` where nothing binds it. An each, a lambda parameter, a let name or a record field
+    named ``_`` binds it. The unbound-name helpers always skip ``_``, so a parameter named ``_`` needs this check (REF1a)."""
+    stack: list[tuple[Any, bool]] = [(node, False)]
+    while stack:
+        item, bound = stack.pop()
+        if isinstance(item, A.Identifier):
+            if item.name == "_" and not bound:
+                return True
+        elif isinstance(item, A.EachExpr):
+            stack.append((item.body, True))
+        elif isinstance(item, A.LetExpr):
+            inner = bound or any(binding.name == "_" for binding in item.bindings)
+            stack.extend((child, inner) for child in (*(binding.value for binding in item.bindings), item.body))
+        elif isinstance(item, A.FunctionLiteral):
+            inner = bound or any(param.name == "_" for param in item.params)
+            stack.extend((child, inner) for child in (item.params, item.return_type, item.body))
+        elif isinstance(item, A.RecordExpr):
+            inner = bound or any(field.name == "_" for field in item.fields)
+            stack.extend((field.value, inner) for field in item.fields)
+        elif isinstance(item, (list, tuple)):
+            stack.extend((child, bound) for child in item)
+        elif dataclasses.is_dataclass(item) and not isinstance(item, type):
+            stack.extend((getattr(item, field.name), bound) for field in dataclasses.fields(item))
+    return False
+
+
 def _checked_let(script: str, parameter_names: tuple[str, ...] = ()) -> A.LetExpr:
     """The parsed let expression, with every name bound by the script or by a parameter. Any failure of the reader is a
     refusal, never an escape."""
     try:
         node = _parse_let(script)
+        if "_" in parameter_names and _reads_underscore(node):
+            # REF1a fix 2: ``_`` is never a name the reader reports, so without this check it would read as the parameter
+            # nowhere: try _ otherwise 0 would give 0 silently. Without a parameter named _ nothing changes.
+            raise _refuse(
+                "The M script reads _ outside an each, and a parameter is named _. "
+                "Rename the parameter or the use of _."
+            )
         unbound = unbound_names(node, parameter_names)
         if unbound:
             # the offset is that of the first unbound occurrence, so the editor can show where the name is read
@@ -368,6 +403,27 @@ def _parameter_reads(node: A.LetExpr, parameter_names: set[str]) -> tuple[str, .
     if any(isinstance(item, A.Identifier) and item.name == "Value.Metadata" for item in items):
         raise _refuse("A query that reads a parameter cannot use Value.Metadata yet.")
     return reads
+
+
+def saved_parameter_refusal(
+    script: str, session_parameters: list[dict], saved_parameters: list[dict],
+) -> str | None:
+    """REF1a fix 1: an edit of a script (Done) may read a parameter whose type or value the session changed only after
+    that change is applied. A parameter new in the session (not in the saved project) is readable. A description-only
+    difference is allowed. Returns the message naming the parameter, or None."""
+    saved = {str(record["name"]): record for record in saved_parameters}
+    current = {str(record["name"]): record for record in session_parameters}
+    for read in script_parameter_names(script, set(current)):
+        before = saved.get(read)
+        if before is None:
+            continue
+        after = current[read]
+        if (before.get("type"), before.get("current_value")) != (after.get("type"), after.get("current_value")):
+            return (
+                f"The parameter {read} has changed in this session, so this script cannot read it yet. "
+                "Apply the parameter change first (Close & Apply), then edit the script."
+            )
+    return None
 
 
 def script_reads_parameter(script: str, parameter_names: set[str]) -> bool:

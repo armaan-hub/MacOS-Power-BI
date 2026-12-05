@@ -19,16 +19,18 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QDialog
 
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import ImportCandidate
+from analytics_studio.local_table_dialogs import ManageQueryParametersDialog, TransformDataDialog
 from analytics_studio.m_query_source import (
     evaluate_m_query,
     parameter_change_refusal,
     script_file_paths,
     script_parameter_names,
 )
+from analytics_studio.power_query_m import PowerQueryMEditorDialog
 from analytics_studio.project import FORMAT_VERSION, MAX_FORMAT_VERSION, ProjectFileError, new_project, validate_project
 from analytics_studio.query_parameters import QueryParameterError, parameter_values, validate_query_parameters
 from analytics_studio.transformations import TransformationError
@@ -451,6 +453,63 @@ class ParameterFix1Tests(unittest.TestCase):
             str(item["id"]) for item in controller._project["data_sources"] if item.get("name") == name
         )
 
+    # ---- the real Transform Data session: its dialogs, its Advanced Editor, its Manage Parameters, its Close & Apply
+
+    def run_session(self, controller: StudioController, action) -> bool:
+        """Runs the steps in the real Transform Data dialog, then clicks Close & Apply (the dialog's own accept)."""
+        def close_and_apply(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            action(dialog)
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(TransformDataDialog, "exec", new=close_and_apply):
+            return controller.transform_data_dialog()
+
+    def stage_parameters(self, dialog: TransformDataDialog, parameters: list[dict]) -> None:
+        def manager_apply(manager: ManageQueryParametersDialog):
+            manager._parameters = deepcopy(parameters)
+            manager._accept_parameters()
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(ManageQueryParametersDialog, "exec", new=manager_apply):
+            dialog._manage_query_parameters()
+
+    def edit_script(self, dialog: TransformDataDialog, query_name: str, script: str) -> dict:
+        """Select the script query, open its real Advanced Editor, set the text and click Done. Returns what Done did."""
+        query_id = next(
+            query_id for query_id, state in dialog._query_states.items() if state.get("name") == query_name
+        )
+        dialog.query_list.setCurrentRow(dialog._query_order.index(query_id))
+        done: dict = {}
+
+        def editor_exec(editor: PowerQueryMEditorDialog) -> QDialog.DialogCode:
+            editor.editor.setPlainText(script)
+            editor._preview_query()  # what the editor's debounce timer runs after a text change (no event loop here)
+            editor.done_button.click()
+            done.update(
+                accepted=editor.result() == QDialog.DialogCode.Accepted,
+                message=editor.status_label.text(),
+                text=editor.editor.toPlainText(),
+            )
+            return QDialog.DialogCode.Accepted if done["accepted"] else QDialog.DialogCode.Rejected
+
+        with patch.object(PowerQueryMEditorDialog, "exec", new=editor_exec):
+            dialog._open_advanced_editor()
+        self.assertTrue(done, f"the Advanced Editor did not open for {query_name}")
+        return done
+
+    def saved_script(self, controller: StudioController, query_id: str) -> str:
+        return next(
+            str(item["m_script"]) for item in controller._project["data_sources"] if str(item.get("id")) == query_id
+        )
+
+    def save_and_reopen(self, controller: StudioController, name: str) -> StudioController:
+        path = self.root / name
+        self.assertTrue(controller._save_to(path), controller.statusMessage)
+        reopened = self.controller("reopened-" + name + ".ini")
+        self.assertTrue(reopened.open_project_path(path), reopened.statusMessage)
+        return reopened
+
     def test_a_step_query_that_reads_a_parameter_does_not_lock_it(self) -> None:
         # the Manage Parameters path collects the session's query states: only script queries are checked
         from analytics_studio import local_table_dialogs as tables
@@ -470,19 +529,22 @@ class ParameterFix1Tests(unittest.TestCase):
         session = SimpleNamespace(
             _save_active_query_state=lambda: None,
             _query_parameters=validate_query_parameters([record("N", "whole_number", "7")]),
+            # a step query whose stored M text reads N; it is not a script query, so the lock ignores its text
             _query_states={"step": {
                 "name": "Steps", "m_script": one_column("N"), "source_record": {"kind": "inline"},
+                "is_unavailable": True,  # the refresh loop skips it: no rows are re-run in this fake session
             }},
             _deleted_query_ids=set(),
             _show_error=errors.append,
-            _query_order=[],
+            _clear_error=lambda: None,
+            _query_order=["step"],
+            _active_query_id="step",
             _parameter_values=lambda: {},
+            _refresh_staged_query_dependencies=lambda: None,
+            _switch_query=lambda row, force_reload=False: None,
         )
         with patch.object(tables, "ManageQueryParametersDialog", AcceptedDialog):
-            try:
-                tables.TransformDataDialog._manage_query_parameters(session)
-            except AttributeError:
-                pass  # the fake session has no rows to refresh after the change; the lock and the value are checked below
+            tables.TransformDataDialog._manage_query_parameters(session)
         self.assertEqual(errors, [])
         self.assertEqual(session._query_parameters[0]["current_value"], "8")
 
@@ -524,16 +586,125 @@ class ParameterFix1Tests(unittest.TestCase):
     def test_stopping_a_read_in_the_session_then_changing_the_parameter_applies_every_edit(self) -> None:
         controller = self.controller("stop.ini")
         controller._project["query_parameters"] = validate_query_parameters([record("N", "whole_number", "7")])
-        self.script_query(controller, "Reads", one_column("N"))
-        reads_id = self.id_of(controller, "Reads")
-        new_script = "let S = #table(type table [A = number], {{1}}) in S"
-        # the session's staged text no longer reads N; the saved text still does
-        staged = {reads_id: {"name": "Reads", "m_script": new_script, "source_record": {"kind": "m_query"}}}
-        self.assertEqual(controller._script_texts_for_parameter_check(staged, set()), [("Reads", new_script)])
-        edited = validate_query_parameters([record("N", "whole_number", "8")])
-        next(item for item in controller._project["data_sources"] if item.get("id") == reads_id)["m_script"] = new_script
-        self.assertTrue(controller._commit_transform_session({}, query_parameters=edited), controller.statusMessage)
+        reads_id = self.script_query(controller, "Reads", one_column("N"))
+        seen: dict = {}
+
+        def action(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            seen["stop"] = self.edit_script(dialog, "Reads", one_column("1"))  # the staged text stops reading N
+            self.stage_parameters(dialog, [record("N", "whole_number", "8")])  # so N may now change
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, action), controller.statusMessage)
+        self.assertTrue(seen["stop"]["accepted"], seen["stop"]["message"])
         self.assertEqual(controller._project["query_parameters"][0]["current_value"], "8")
+        self.assertEqual(self.saved_script(controller, reads_id), one_column("1"))
+        reopened = self.save_and_reopen(controller, "stop.studio")
+        self.assertEqual(reopened._project["query_parameters"][0]["current_value"], "8")
+        self.assertEqual(self.saved_script(reopened, reads_id), one_column("1"))
+        self.assertEqual(float(values_of(reopened._loaded_candidates[reads_id])[0]), 1.0)
+
+    def test_a_script_edit_that_reads_a_parameter_changed_in_the_session_is_refused_at_done(self) -> None:
+        controller = self.controller("done.ini")
+        controller._project["query_parameters"] = validate_query_parameters([record("N", "whole_number", "7")])
+        plain_id = self.script_query(controller, "Plain", one_column("1"))
+        seen: dict = {}
+
+        def action(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.stage_parameters(dialog, [record("N", "whole_number", "8")])  # no script reads N yet: allowed
+            seen["edit"] = self.edit_script(dialog, "Plain", one_column("N"))  # Done refuses: saved N is 7
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, action), controller.statusMessage)
+        self.assertFalse(seen["edit"]["accepted"])
+        self.assertIn("N", seen["edit"]["message"])
+        self.assertIn("Apply the parameter change first", seen["edit"]["message"])
+        self.assertEqual(seen["edit"]["text"], one_column("N"))  # the editor keeps the text
+        self.assertEqual(controller._project["query_parameters"][0]["current_value"], "8")  # the session is applied
+        self.assertEqual(self.saved_script(controller, plain_id), one_column("1"))
+
+    def test_applying_the_parameter_change_first_then_editing_the_script_is_accepted(self) -> None:
+        controller = self.controller("apply_first.ini")
+        controller._project["query_parameters"] = validate_query_parameters([record("N", "whole_number", "7")])
+        plain_id = self.script_query(controller, "Plain", one_column("1"))
+        def apply_parameter(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.stage_parameters(dialog, [record("N", "whole_number", "8")])
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, apply_parameter), controller.statusMessage)
+        seen: dict = {}
+
+        def action(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            seen["edit"] = self.edit_script(dialog, "Plain", one_column("N"))
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, action), controller.statusMessage)
+        self.assertTrue(seen["edit"]["accepted"], seen["edit"]["message"])
+        reopened = self.save_and_reopen(controller, "apply_first.studio")
+        self.assertEqual(self.saved_script(reopened, plain_id), one_column("N"))
+        self.assertEqual(float(values_of(reopened._loaded_candidates[plain_id])[0]), 8.0)
+
+    def test_a_parameter_added_in_the_session_is_readable_by_a_script_edit(self) -> None:
+        controller = self.controller("added.ini")
+        plain_id = self.script_query(controller, "Plain", one_column("1"))
+        seen: dict = {}
+
+        def action(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.stage_parameters(dialog, [record("N", "whole_number", "8")])
+            seen["edit"] = self.edit_script(dialog, "Plain", one_column("N"))
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, action), controller.statusMessage)
+        self.assertTrue(seen["edit"]["accepted"], seen["edit"]["message"])
+        reopened = self.save_and_reopen(controller, "added.studio")
+        self.assertEqual(float(values_of(reopened._loaded_candidates[plain_id])[0]), 8.0)
+
+    def test_a_description_only_change_lets_a_script_edit_read_the_parameter(self) -> None:
+        controller = self.controller("described.ini")
+        controller._project["query_parameters"] = validate_query_parameters(
+            [{**record("N", "whole_number", "7"), "description": "first"}],
+        )
+        plain_id = self.script_query(controller, "Plain", one_column("1"))
+        seen: dict = {}
+
+        def action(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.stage_parameters(dialog, [{**record("N", "whole_number", "7"), "description": "second"}])
+            seen["edit"] = self.edit_script(dialog, "Plain", one_column("N"))
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, action), controller.statusMessage)
+        self.assertTrue(seen["edit"]["accepted"], seen["edit"]["message"])
+        self.assertEqual(self.saved_script(controller, plain_id), one_column("N"))
+
+    def test_stop_reading_change_then_read_again_in_one_session_refuses_only_the_last_read(self) -> None:
+        controller = self.controller("again.ini")
+        controller._project["query_parameters"] = validate_query_parameters([record("N", "whole_number", "7")])
+        reads_id = self.script_query(controller, "Reads", one_column("N"))
+        seen: dict = {}
+
+        def action(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            seen["stop"] = self.edit_script(dialog, "Reads", one_column("1"))
+            self.stage_parameters(dialog, [record("N", "whole_number", "8")])
+            seen["again"] = self.edit_script(dialog, "Reads", one_column("N"))  # saved N is 7: refused
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, action), controller.statusMessage)
+        self.assertTrue(seen["stop"]["accepted"], seen["stop"]["message"])
+        self.assertFalse(seen["again"]["accepted"])
+        self.assertIn("N", seen["again"]["message"])
+        self.assertEqual(self.saved_script(controller, reads_id), one_column("1"))
+        self.assertEqual(controller._project["query_parameters"][0]["current_value"], "8")
+
+    def test_a_parameter_named_underscore_is_refused_when_a_script_reads_it_outside_each(self) -> None:
+        records = validate_query_parameters([record("_", "whole_number", "5")])
+        with self.assertRaisesRegex(TransformationError, "reads _ outside an each"):
+            evaluate_m_query(one_column("try _ otherwise 0"), "s", "Q", parameters=records)
+
+    def test_underscore_inside_each_still_binds_the_row_when_a_parameter_is_named_underscore(self) -> None:
+        records = validate_query_parameters([record("_", "whole_number", "5")])
+        candidate = evaluate_m_query(
+            one_column("List.Sum(List.Transform({1, 2}, each _ + 1))"), "s", "Q", parameters=records,
+        )
+        self.assertEqual(float(values_of(candidate)[0]), 5.0)
 
     def test_value_metadata_is_refused_in_every_form_on_a_parameter(self) -> None:
         records = validate_query_parameters([record("N", "whole_number", "7")])

@@ -4871,6 +4871,9 @@ class TransformDataDialog(QDialog):
         self._query_parameters = validate_query_parameters(
             deepcopy(query_parameters or [])
         )
+        # the saved project's parameters at open: a script edit may read a parameter changed in this session only after
+        # the change is applied (REF1a fix 1)
+        self._saved_query_parameters = validate_query_parameters(deepcopy(query_parameters or []))
         self._query_functions = validate_query_functions(
             deepcopy(query_functions or [])
         )
@@ -13764,7 +13767,7 @@ class TransformDataDialog(QDialog):
 
     def _open_script_advanced_editor(self, state: dict[str, Any]) -> None:
         """Advanced Editor for a script query (kind m_query), S2b-2: the stored script and its files, checked at Done."""
-        from analytics_studio.m_query_source import read_query_file, script_file_paths
+        from analytics_studio.m_query_source import read_query_file, saved_parameter_refusal, script_file_paths
 
         def resolved_mac(path: str) -> str:
             return str(Path(path).expanduser().resolve())
@@ -13807,6 +13810,10 @@ class TransformDataDialog(QDialog):
             files_now = {path: files_by_path[path] for path in reads_now if path in files_by_path}
             if script == stored_script and files_now == baseline:
                 return None  # unchanged text and files: nothing is staged, the project stays clean
+            # REF1a fix 1: a parameter this session changed is readable by a script only after the change is applied
+            parameter_refusal = saved_parameter_refusal(script, self._query_parameters, self._saved_query_parameters)
+            if parameter_refusal:
+                return parameter_refusal
             if self._refresh_candidate_callback is None:
                 return "The queries that read this one cannot be refreshed in this editor session."
             try:
