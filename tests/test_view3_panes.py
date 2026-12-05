@@ -171,3 +171,176 @@ def test_visual_interaction_titles_fit_inside_visualizations_pane(tmp_path: Path
     controller._dirty = False
     component.deleteLater()
     window.close()
+
+
+def _mapped_box(item: QQuickItem, root: QQuickItem) -> tuple[float, float, float, float]:
+    origin = item.mapToItem(root, QPointF(0, 0))
+    return origin.x(), origin.y(), origin.x() + item.width(), origin.y() + item.height()
+
+
+def _elide_mode(item: QQuickItem) -> str:
+    """Return "middle" or "right" from the item's own QML elide value."""
+    from PySide6.QtQml import QQmlEngine, QQmlExpression
+
+    context = QQmlEngine.contextForObject(item)
+    expression = QQmlExpression(context, item, "elide === Text.ElideMiddle")
+    value, _ok = expression.evaluate()  # PySide returns (value, ok)
+    assert not expression.hasError(), "Could not read the elide mode."
+    return "middle" if value is True else "right"
+
+
+def _elided(item: QQuickItem) -> str:
+    from PySide6.QtGui import QFontMetrics
+
+    mode = Qt.TextElideMode.ElideMiddle if _elide_mode(item) == "middle" else Qt.TextElideMode.ElideRight
+    return QFontMetrics(item.property("font")).elidedText(
+        item.property("text"), mode, round(item.width())
+    )
+
+
+def test_ten_interaction_targets_keep_mode_boxes_inside_window(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    controller._active_page()["visuals"] = []
+    for index in range(11):
+        controller.add_visual(
+            "bar", f"Net Sales Region Breakdown Chart Number {index:02d}", 40, 40 + index, 300, 200
+        )
+    controller.selectVisual("Net Sales Region Breakdown Chart Number 00")
+    controller.setCurrentView("Report")
+    _engine, component, window = _load_main(controller)
+    _app().processEvents()
+    root = window.contentItem()
+    titles = _all_named(root, "visualInteractionTitle")
+    modes = _all_named(root, "visualInteractionMode")
+    assert len(titles) == 10 and len(modes) == 10
+    inside = 0
+    for mode in modes:
+        left, top, right, bottom = _mapped_box(mode, root)
+        if top >= 0 and bottom <= window.height() and right <= window.width():
+            inside += 1
+    # Base (e3a0dec) puts 7 of the 10 mode boxes inside the 1600 x 900 window (bottoms 699 to 873);
+    # the rows must stay at base's pitch, so this must not fall below that count.
+    assert inside >= 7, f"Only {inside} of 10 mode boxes are inside the window."
+    controller._dirty = False
+    component.deleteLater()
+    window.close()
+
+
+def test_highlight_mode_text_is_not_cut_and_title_is_middle_elided(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    controller._active_page()["visuals"] = []
+    title = "Net Sales Region Breakdown Chart Number Zero Long Title"
+    controller.add_visual("column", "Net Margin Ratio Target Chart", 40, 40, 300, 200)
+    controller.add_visual("bar", title, 420, 40, 300, 200)
+    controller.selectVisual("Net Margin Ratio Target Chart")
+    controller.setCurrentView("Report")
+    _engine, component, window = _load_main(controller)
+    _app().processEvents()
+    root = window.contentItem()
+    title_items = _all_named(root, "visualInteractionTitle")
+    mode_items = _all_named(root, "visualInteractionMode")
+    assert title_items and mode_items
+    mode = mode_items[0]
+    mode.setProperty("currentIndex", 1)  # Highlight, the longest mode label
+    _app().processEvents()
+    from PySide6.QtGui import QFontMetrics
+
+    shown = mode.property("contentItem")  # the text field that draws the mode label
+    assert shown is not None
+    highlight = QFontMetrics(shown.property("font")).horizontalAdvance("Highlight")
+    assert highlight <= shown.width(), f"Highlight needs {highlight}px, box shows {shown.width()}px."
+    # Title: full text kept for the tooltip, cut in the middle so the end of the name survives.
+    title_item = title_items[0]
+    assert title_item.property("text") == title
+    elided = _elided(title_item)
+    assert _elide_mode(title_item) == "middle", "Visual interaction titles must be elided in the middle."
+    assert title_item.property("truncated") is True, "The long title should be cut to fit the row."
+    assert "\u2026" in elided and elided.endswith("Title"), elided
+    _, title_top, _, title_bottom = _mapped_box(title_item, root)
+    _, mode_top, _, mode_bottom = _mapped_box(mode, root)
+    assert mode_top <= title_top and title_bottom <= mode_bottom, "Title is not on the same row as its mode box."
+    controller._dirty = False
+    component.deleteLater()
+    window.close()
+
+
+def test_well_rows_tell_a_measure_from_a_column_with_the_same_name(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    regions = tmp_path / "Regions.csv"
+    regions.write_text("Region,Net Sales Total\nNorth,1\n", encoding="utf-8")
+    from analytics_studio.file_import import parse_file
+
+    assert controller._commit_import(regions, parse_file(regions))
+    controller.expandAllTables()
+    controller.add_visual("table", "Totals", 40, 40, 360, 240)
+    controller.selectVisual("Totals")
+    column = next(
+        node["binding"]
+        for node in controller.fieldTreeFlatNodes
+        if isinstance(node, dict) and node.get("binding") == "Net Sales Total"
+    )
+    measure = _binding_for(controller, "Net Sales Total")
+    assert column != measure
+    controller.add_field_to_well("Fields", column)
+    controller.add_field_to_well("Fields", measure)
+    _engine, component, window = _load_main(controller)
+    _app().processEvents()
+    root = window.contentItem()
+    texts = sorted(str(item.property("text")) for item in _all_named(root, "visualWellField"))
+    # The column keeps its label exactly as visualFieldLabel gives it; the measure reads "fx ...".
+    assert "Regions · Net Sales Total" in texts and "fx Net Sales Total" in texts, texts
+    controller._dirty = False
+    component.deleteLater()
+    window.close()
+
+
+def test_other_table_column_keeps_table_name_in_data_view(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    regions = tmp_path / "Regions.csv"
+    regions.write_text("Region,Net Sales Total\nNorth,1\n", encoding="utf-8")
+    from analytics_studio.file_import import parse_file
+
+    assert controller._commit_import(regions, parse_file(regions))
+    controller.expandAllTables()
+    controller.setCurrentView("Data")
+    _engine, component, window = _load_main(controller)
+    _app().processEvents()
+    root = window.contentItem()
+    amount = _named(root, "dataFieldName_Amount")
+    assert amount is not None
+    assert amount.property("text") == "Sales · Amount"
+    region = _named(root, "dataFieldName_Region")
+    assert region is not None and region.property("text") == "Region"
+    measure = _named(root, "dataFieldName_" + _binding_for(controller, "Net Sales Total"))
+    assert measure is not None
+    assert measure.property("text") == "Net Sales Total"
+    controller._dirty = False
+    component.deleteLater()
+    window.close()
+
+
+def test_measures_with_shared_long_prefix_draw_different_text(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    first = "Net Sales Forecast Adjusted For Seasonal Variance Quarter One"
+    second = "Net Sales Forecast Adjusted For Seasonal Variance Quarter Two"
+    assert controller.create_measure(first, "SUM(Sales[Amount])")
+    assert controller.create_measure(second, "SUM(Sales[Amount])")
+    controller.expandAllTables()
+    for view in ("Data", "Report"):
+        controller.setCurrentView(view)
+        _engine, component, window = _load_main(controller)
+        _app().processEvents()
+        root = window.contentItem()
+        prefix = "dataFieldName_" if view == "Data" else "reportFieldName_"
+        drawn = []
+        for name in (first, second):
+            item = _named(root, prefix + _binding_for(controller, name))
+            assert item is not None, f"{view} row for {name!r} has no drawn name."
+            assert _elide_mode(item) == "middle", f"{view} measure row is not middle-elided."
+            drawn.append(_elided(item))
+        assert drawn[0] != drawn[1], f"{view} rows draw the same text: {drawn}"
+        # Middle elision keeps the distinguishing end of each name.
+        assert drawn[0].endswith("One") and drawn[1].endswith("Two"), drawn
+        controller._dirty = False
+        component.deleteLater()
+        window.close()

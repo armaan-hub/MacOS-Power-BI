@@ -54,10 +54,13 @@ ApplicationWindow {
         return label.indexOf("Measure · ") === 0 ? label.slice(10) : label
     }
 
-    // Well rows show a measure's own name; the fx icon already marks it as a measure.
+    // Well rows: a measure reads "fx <name>" so it cannot match a column with the same name.
+    // Everything else is shown exactly as visualFieldLabel returns it.
     function wellFieldText(binding) {
         const label = String(mainWindow.studioController.visualFieldLabel(binding))
-        return label.indexOf("Measure · ") === 0 ? label.slice(10) : label
+        if (!mainWindow.studioController.visualFieldIsMeasure(String(binding)))
+            return label
+        return "fx " + (label.indexOf("Measure · ") === 0 ? label.slice(10) : label)
     }
 
     function measureExpressionForBinding(binding) {
@@ -2655,11 +2658,12 @@ ApplicationWindow {
                                                     id: dataFieldNameText
                                                     objectName: "dataFieldName_" + dataNodeDelegate.bindingName
                                                     Layout.fillWidth: true
-                                                    // Rows sit under their table header, so a column shows its own name.
-                                                    text: dataNodeDelegate.daxName !== "" ? dataNodeDelegate.daxName : String(dataNodeDelegate.node.label || dataNodeDelegate.displayName)
+                                                    // Measure rows show the measure's own name, elided in the middle so
+                                                    // measures with a long shared prefix stay different; other rows keep the base label.
+                                                    text: dataNodeDelegate.daxName !== "" ? dataNodeDelegate.daxName : dataNodeDelegate.displayName
                                                     color: "#344553"
                                                     font.pixelSize: 10
-                                                    elide: Text.ElideRight
+                                                    elide: dataNodeDelegate.daxName !== "" ? Text.ElideMiddle : Text.ElideRight
                                                     HoverHandler { id: dataFieldNameHover }
                                                     ToolTip.visible: dataFieldNameHover.hovered && dataFieldNameText.truncated
                                                     ToolTip.text: dataFieldNameText.text
@@ -4170,6 +4174,7 @@ ApplicationWindow {
                                                                 Item { Layout.preferredWidth: 6; Layout.fillHeight: true }
                                                                 Text {
                                                                     id: wellFieldNameText
+                                                                    objectName: "visualWellField"
                                                                     Layout.fillWidth: true
                                                                     text: mainWindow.wellFieldText(fieldBinding)
                                                                     color: "#202020"
@@ -4296,12 +4301,12 @@ ApplicationWindow {
                                     }
                                     Repeater {
                                         model: mainWindow.studioController.activeVisualInteractions
-                                        delegate: ColumnLayout {
+                                        delegate: RowLayout {
                                             required property var modelData
                                             Layout.fillWidth: true
                                             Layout.leftMargin: 7
                                             Layout.rightMargin: 8
-                                            spacing: 3
+                                            spacing: 6
                                             Text {
                                                 id: interactionTitleText
                                                 objectName: "visualInteractionTitle"
@@ -4309,14 +4314,22 @@ ApplicationWindow {
                                                 text: String(modelData.title)
                                                 color: "#4b5963"
                                                 font.pixelSize: 10
-                                                elide: Text.ElideRight
+                                                elide: Text.ElideMiddle
                                                 HoverHandler { id: interactionTitleHover }
                                                 ToolTip.visible: interactionTitleHover.hovered && interactionTitleText.truncated
                                                 ToolTip.text: interactionTitleText.text
                                             }
                                             ComboBox {
+                                                id: interactionModeBox
                                                 objectName: "visualInteractionMode"
-                                                Layout.preferredWidth: 108
+                                                // Just wide enough for "Highlight" (the longest mode) in full, measured in this style.
+                                                // rightPadding already reserves the arrow indicator's space.
+                                                TextMetrics {
+                                                    id: interactionModeMetrics
+                                                    font: interactionModeBox.font
+                                                    text: "Highlight"
+                                                }
+                                                Layout.preferredWidth: Math.ceil(interactionModeMetrics.advanceWidth) + interactionModeBox.leftPadding + interactionModeBox.rightPadding + 8
                                                 Layout.preferredHeight: 25
                                                 model: ["Filter", "Highlight", "None"]
                                                 currentIndex: Number(modelData.mode_index)
@@ -5068,7 +5081,7 @@ ApplicationWindow {
                                                         text: reportNodeDelegate.daxName !== "" ? reportNodeDelegate.daxName : reportNodeDelegate.displayName
                                                         color: "#344553"
                                                         font.pixelSize: 9
-                                                        elide: Text.ElideRight
+                                                        elide: reportNodeDelegate.daxName !== "" ? Text.ElideMiddle : Text.ElideRight
                                                         HoverHandler { id: reportFieldNameHover }
                                                         ToolTip.visible: reportFieldNameHover.hovered && reportFieldNameText.truncated
                                                         ToolTip.text: reportFieldNameText.text
