@@ -19128,12 +19128,18 @@ class StudioController(QObject):
                         return False
 
             next_project = validate_project(next_project)
+            # PARAM3 (G1): an excluded dependent recomputed here gets its new input saved, so the next session's preview is current.
+            rebuilt_raw: dict[str, ImportCandidate] = {}
             dependent_candidates, dependent_types, dependent_query_candidates = self._rebuild_query_dependents(
                 next_project,
                 base_candidates,
                 base_query_candidates=base_query_candidates,
                 recompute_excluded=frozenset(excluded_recompute_ids),
+                raw_out=rebuilt_raw,
             )
+            raw_snapshots.update({
+                key: value for key, value in rebuilt_raw.items() if key in excluded_recompute_ids
+            })
             for dependent_id, type_map in dependent_types.items():
                 table = self._model_table_for_source(next_project, dependent_id)
                 if table is not None:

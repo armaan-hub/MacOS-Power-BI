@@ -25,6 +25,7 @@ from analytics_studio.transformations import apply_transformations, source_colum
 
 PARAM_N = {"name": "N", "type": "whole_number", "current_value": "0"}
 FILTER_BY_N = {"op": "filter_rows", "column": "A", "operator": "greater_than", "parameter": "N"}
+GREATER_THAN_0 = {"op": "filter_rows", "column": "A", "operator": "greater_than", "value": "0"}
 
 
 def numbers_script(values: str) -> str:
@@ -594,6 +595,126 @@ class Param3SessionTests(unittest.TestCase):
             "Lk": [1, 2, 3], "R": [1, 2, 3], "R2": [1, 2, 3], "I": [1, 2, 3], "Ap": [1, 2, 3, 1, 2, 3, 4],
             "Mg": [1, 2, 3], "Tc": [1, 2, 3],
         }, "fault-f2-unchanged.npa")
+
+    # ---- review G1: two sessions; an excluded dependent's saved input follows the parent's edit ----
+
+    def make_g1_dependents(self, controller: StudioController) -> dict[str, str]:
+        """a = CSV 1..5 with no steps; b = CSV 100. Excluded and without steps: X (reference of a), X2 (reference of X),
+        Ap (append of a and b), Mg (left outer merge of a and b), Tc (calculated table on a). K (reference of b) is
+        excluded too and no edit reaches it."""
+        self.import_csv(controller, self.write_csv("a.csv", "A\n1\n2\n3\n4\n5\n"))
+        a_id = self.source_id(controller, "a")
+        self.import_csv(controller, self.write_csv("b.csv", "A\n100\n"))
+        b_id = self.source_id(controller, "b")
+
+        def saved(name: str, sources: list[str], candidate, definition: dict) -> str:
+            self.assertTrue(controller._create_saved_query(
+                name, sources, candidate, definition, {"A": "decimal_number"},
+            ), controller.statusMessage)
+            return self.source_id(controller, name)
+
+        ids = {"a": a_id, "b": b_id}
+        ids["X"] = saved("X", [a_id], controller._loaded_candidates[a_id],
+                         {"operation": "reference", "source_ids": [a_id]})
+        ids["X2"] = saved("X2", [ids["X"]], controller._loaded_candidates[ids["X"]],
+                          {"operation": "reference", "source_ids": [ids["X"]]})
+        ids["Ap"] = saved("Ap", [a_id, b_id],
+                          append_candidates([controller._loaded_candidates[a_id], controller._loaded_candidates[b_id]]),
+                          {"operation": "append", "source_ids": [a_id, b_id]})
+        ids["Mg"] = saved("Mg", [a_id, b_id], merge_candidates(
+            controller._loaded_candidates[a_id], controller._loaded_candidates[b_id],
+            left_keys=["A"], right_keys=["A"], join_kind="left_outer", right_name="b",
+        ), {"operation": "merge", "source_ids": [a_id, b_id], "left_keys": ["A"], "right_keys": ["A"],
+            "join_kind": "left_outer", "right_name": "b"})
+        self.assertTrue(self.create_calculated_table(controller, a_id, "A", "Tc"), controller.statusMessage)
+        ids["Tc"] = self.source_id(controller, "Tc")
+        ids["K"] = saved("K", [b_id], controller._loaded_candidates[b_id],
+                         {"operation": "reference", "source_ids": [b_id]})
+        for label in ("X", "X2", "Ap", "Mg", "Tc", "K"):
+            source = next(item for item in controller._project["data_sources"] if item["id"] == ids[label])
+            source["include_in_report_refresh"] = False
+        return ids
+
+    def editor_input_rows(self, dialog: TransformDataDialog, query_id: str) -> list[int]:
+        """Select a query in the session as the user does, and read the rows its editor shows as input."""
+        dialog.query_list.setCurrentRow(dialog._query_order.index(query_id))
+        return [int(Decimal(str(row["A"]))) for row in dialog._source_candidate.rows]
+
+    def check_g1(self, controller: StudioController, ids: dict[str, str],
+                 expected: dict[str, list[int]], name: str) -> None:
+        for label, want in expected.items():
+            self.assertEqual(self.values(controller, ids[label]), want, f"committed {label}")
+        reopened = self.save_and_reopen(controller, name)
+        for label, want in expected.items():
+            self.assertEqual(self.values(reopened, ids[label]), want, f"reopened {label}")
+
+    def run_g1_second_session(self, controller: StudioController, ids: dict[str, str], label: str,
+                              expected_input: list[int]) -> None:
+        """Session 2: the editor's input for the kind must be the parent's current rows; then add A > 0 and Close & Apply."""
+        def action(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.assertEqual(self.editor_input_rows(dialog, ids[label]), expected_input, f"session 2 input {label}")
+            self.set_steps(dialog, ids[label], [GREATER_THAN_0])
+            self.assertEqual(
+                [int(Decimal(str(row["A"]))) for row in dialog._preview_candidate.rows], expected_input,
+                f"session 2 preview {label}",
+            )
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, action), controller.statusMessage)
+
+    def first_session_filters_a(self, ids: dict[str, str]):
+        return self.then(self.parent_step(ids["a"], [self.LESS_THAN_3]))
+
+    def test_g1_reference_recomputes_input_across_two_sessions(self) -> None:
+        controller = self.controller()
+        ids = self.make_g1_dependents(controller)
+        self.assertTrue(self.run_session(controller, self.first_session_filters_a(ids)), controller.statusMessage)
+        self.run_g1_second_session(controller, ids, "X", [1, 2])
+        self.check_g1(controller, ids, {"a": [1, 2], "X": [1, 2], "b": [100]}, "g1-reference.npa")
+
+    def test_g1_reference_of_reference_recomputes_input_across_two_sessions(self) -> None:
+        controller = self.controller()
+        ids = self.make_g1_dependents(controller)
+        self.assertTrue(self.run_session(controller, self.first_session_filters_a(ids)), controller.statusMessage)
+        self.run_g1_second_session(controller, ids, "X2", [1, 2])
+        self.check_g1(controller, ids, {"X": [1, 2], "X2": [1, 2]}, "g1-ref-of-ref.npa")
+
+    def test_g1_append_recomputes_input_across_two_sessions(self) -> None:
+        controller = self.controller()
+        ids = self.make_g1_dependents(controller)
+        self.assertTrue(self.run_session(controller, self.first_session_filters_a(ids)), controller.statusMessage)
+        self.run_g1_second_session(controller, ids, "Ap", [1, 2, 100])
+        self.check_g1(controller, ids, {"Ap": [1, 2, 100]}, "g1-append.npa")
+
+    def test_g1_merge_recomputes_input_across_two_sessions(self) -> None:
+        controller = self.controller()
+        ids = self.make_g1_dependents(controller)
+        self.assertTrue(self.run_session(controller, self.first_session_filters_a(ids)), controller.statusMessage)
+        self.run_g1_second_session(controller, ids, "Mg", [1, 2])
+        self.check_g1(controller, ids, {"Mg": [1, 2]}, "g1-merge.npa")
+
+    def test_g1_calculated_table_recomputes_input_across_two_sessions(self) -> None:
+        controller = self.controller()
+        ids = self.make_g1_dependents(controller)
+        self.assertTrue(self.run_session(controller, self.first_session_filters_a(ids)), controller.statusMessage)
+        self.run_g1_second_session(controller, ids, "Tc", [1, 2])
+        self.check_g1(controller, ids, {"Tc": [1, 2]}, "g1-calc.npa")
+
+    def test_excluded_query_not_reached_by_an_edit_keeps_its_input_across_two_sessions(self) -> None:
+        controller = self.controller()
+        ids = self.make_g1_dependents(controller)
+        self.assertTrue(self.run_session(controller, self.first_session_filters_a(ids)), controller.statusMessage)
+
+        def second(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            self.assertEqual(self.editor_input_rows(dialog, ids["K"]), [100], "session 2 input K")
+            self.set_steps(dialog, ids["a"], [self.LESS_THAN_3, GREATER_THAN_0])
+            self.assertEqual(self.editor_input_rows(dialog, ids["K"]), [100], "session 2 input K after a edit")
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted
+
+        self.assertTrue(self.run_session(controller, second), controller.statusMessage)
+        self.check_g1(controller, ids, {"a": [1, 2], "K": [100], "X": [1, 2], "b": [100]}, "g1-keep.npa")
 
 
 if __name__ == "__main__":
