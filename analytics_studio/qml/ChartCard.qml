@@ -47,6 +47,7 @@ Rectangle {
     property var lastDrawnAxisLabelWidths: []  // AXIS2 KPI: canvas width of each trend label drawn (same order)
     property var lastDrawnTickLabels: []  // AXIS2: bottom value tick labels drawn (ticks skipped for overlap are absent)
     property int sideFitCalls: 0  // AXIS2: side label fits in the last paint (one per drawn row only)
+    property int barPadRightCalls: 0  // VALUE1 fix: barPadRight calls in the last paint (one per paint)
     property var lastAxisTextBaselines: []
     property var lastDrawnFunnelLabels: []
     property var lastDrawnValueLabels: []  // FMT2: each value label number as drawn (axis ticks excluded)
@@ -598,6 +599,10 @@ Rectangle {
     // n is rounded to 15 significant digits first, so a sum such as 0.30000000000000004 reads 0.30. Never "-0".
     // Non-finite values and abs >= 1e21 keep String(value). QML ignores toLocaleString options, so the text is built here.
     function valueLabel(value) {
+        return root.valueLabelAt(value, 2)
+    }
+    // VALUE1 fix: the same label with a given number of decimals (2 for data labels; scatter ticks may need more).
+    function valueLabelAt(value, decimals) {
         const number = Number(value)
         if (!isFinite(number) || Math.abs(number) >= 1e21)
             return String(value)
@@ -609,22 +614,29 @@ Rectangle {
         if (Number.isInteger(n)) {
             text = root.groupThousands(digits)
         } else {
-            const fixed = root.roundHalfEvenTwoDecimals(digits)
+            const fixed = root.roundHalfEvenDecimals(digits, decimals)
             const dot = fixed.indexOf(".")
-            text = root.groupThousands(fixed.slice(0, dot)) + fixed.slice(dot)
+            text = dot < 0 ? root.groupThousands(fixed) : root.groupThousands(fixed.slice(0, dot)) + fixed.slice(dot)
         }
         const isZero = !/[1-9]/.test(text)
         return n < 0 && !isZero ? "-" + text : text
     }
-    // VALUE1: positive plain decimal text rounded to 2 decimals, half-even on its digits. Exponent text (tiny values) is 0.00.
-    function roundHalfEvenTwoDecimals(digits) {
-        if (digits.indexOf("e") >= 0)
-            return "0.00"
-        const dot = digits.indexOf(".")
-        const whole = dot < 0 ? digits : digits.slice(0, dot)
-        const fraction = dot < 0 ? "" : digits.slice(dot + 1)
-        let kept = whole + (fraction + "00").slice(0, 2)
-        const rest = fraction.slice(2)
+    // VALUE1 fix: positive text of a tiny value in exponent form (1.5e-7) as plain decimal digits ("0.00000015").
+    function plainDigits(digits) {
+        const match = /^(\d+)(?:\.(\d+))?e-(\d+)$/.exec(digits)
+        if (!match)
+            return digits
+        const significand = match[1] + (match[2] || "")  // one non-zero digit before the point: k - 1 zeros, then the digits
+        return "0." + "0".repeat(Number(match[3]) - 1) + significand
+    }
+    // VALUE1 fix: positive plain decimal text rounded to the given decimals, half-even on its digits.
+    function roundHalfEvenDecimals(digits, decimals) {
+        const plain = root.plainDigits(digits)
+        const dot = plain.indexOf(".")
+        const whole = dot < 0 ? plain : plain.slice(0, dot)
+        const fraction = dot < 0 ? "" : plain.slice(dot + 1)
+        let kept = whole + (fraction + "0".repeat(decimals)).slice(0, decimals)
+        const rest = fraction.slice(decimals)
         let up = false
         if (rest.length > 0) {
             const first = rest.charAt(0)
@@ -635,7 +647,9 @@ Rectangle {
         }
         if (up)
             kept = root.incrementDigits(kept)
-        return kept.slice(0, kept.length - 2) + "." + kept.slice(kept.length - 2)
+        if (decimals === 0)
+            return kept
+        return kept.slice(0, kept.length - decimals) + "." + kept.slice(kept.length - decimals)
     }
     // VALUE1: decimal digit text plus one ("099" becomes "100", "999" becomes "1000").
     function incrementDigits(text) {
@@ -714,17 +728,80 @@ Rectangle {
         tickLabelMetrics.text = String(text)
         return tickLabelMetrics.width
     }
-    // VALUE1: the scatter X ticks drawn: a tick is kept when it lies inside the canvas and clears the last kept tick by 4 px.
-    function fittingTickIndexes(texts, centres, canvasWidth) {
-        const kept = []
-        let lastRight = -Infinity
+    // VALUE1 fix: the five tick values of a scatter axis, the same formulas as the base layout.
+    // Descending runs from the maximum down (the Y axis); otherwise from the minimum up (the X axis).
+    function scatterTickValues(minimum, maximum, descending) {
+        const values = []
+        for (let tick = 0; tick <= 4; ++tick)
+            values.push(descending ? maximum - (maximum - minimum) * tick / 4 : minimum + (maximum - minimum) * tick / 4)
+        return values
+    }
+    // VALUE1 fix: an axis whose ticks are all integers below 1000 keeps the base layout and drawing (base pixels).
+    function isBaseTickAxis(values) {
+        for (let i = 0; i < values.length; ++i) {
+            if (!Number.isInteger(values[i]) || Math.abs(values[i]) >= 1000)
+                return false
+        }
+        return true
+    }
+    // VALUE1 fix: texts of one axis's ticks. A base axis keeps valueLabel. Otherwise decimals grow from 2 up to 15
+    // until two different tick values read differently (0.001 to 0.004 read 0.0010 to 0.0040, not 0.00 four times).
+    function scatterTickTexts(values) {
+        if (root.isBaseTickAxis(values)) {
+            const base = []
+            for (let i = 0; i < values.length; ++i)
+                base.push(root.valueLabel(values[i]))
+            return base
+        }
+        let texts = []
+        for (let decimals = 2; decimals <= 15; ++decimals) {
+            texts = []
+            for (let i = 0; i < values.length; ++i)
+                texts.push(root.valueLabelAt(values[i], decimals))
+            if (root.tickTextsDistinct(values, texts))
+                break
+        }
+        return texts
+    }
+    function tickTextsDistinct(values, texts) {
         for (let i = 0; i < texts.length; ++i) {
-            const half = root.tickTextWidth(texts[i]) / 2
-            if (centres[i] - half >= 0 && centres[i] + half <= canvasWidth && centres[i] - half >= lastRight + 4) {
-                kept.push(i)
-                lastRight = centres[i] + half
+            for (let j = i + 1; j < texts.length; ++j) {
+                if (values[i] !== values[j] && texts[i] === texts[j])
+                    return false
             }
         }
+        return true
+    }
+    // VALUE1 fix: a tick centre moved inside the canvas by the half text width (a tick at the edge is shifted, not dropped).
+    function tickCentreInside(centre, text, canvasWidth) {
+        const half = Math.min(root.tickTextWidth(text) / 2, canvasWidth / 2)
+        return Math.min(Math.max(centre, half), canvasWidth - half)
+    }
+    // VALUE1 fix: the scatter X ticks drawn. Every tick is placed inside the canvas. The first and last ticks are always
+    // kept; a middle tick is kept only when it clears the last kept tick before it by 4 px and the last tick by 4 px.
+    function fittingTickIndexes(texts, centres, canvasWidth) {
+        const count = texts.length
+        if (count === 0)
+            return []
+        const lefts = []
+        const rights = []
+        for (let i = 0; i < count; ++i) {
+            const centre = root.tickCentreInside(centres[i], texts[i], canvasWidth)
+            const half = root.tickTextWidth(texts[i]) / 2
+            lefts.push(centre - half)
+            rights.push(centre + half)
+        }
+        const kept = [0]
+        if (count === 1)
+            return kept
+        let lastRight = rights[0]
+        for (let i = 1; i < count - 1; ++i) {
+            if (lefts[i] >= lastRight + 4 && rights[i] + 4 <= lefts[count - 1]) {
+                kept.push(i)
+                lastRight = rights[i]
+            }
+        }
+        kept.push(count - 1)
         return kept
     }
     function barPadLeft() {
@@ -746,11 +823,15 @@ Rectangle {
     // from that base (barPadRight is unchanged), then widen to the labels: never below base, never over 35% of the
     // width, and the plot keeps at least 40% of the width. A bar with the Y axis hidden draws no labels: base only.
     function sideBarPadLeft(canvasWidth) {
+        return root.sideBarPadLeftWith(canvasWidth, root.barPadRight(root.series || [], canvasWidth))
+    }
+    // VALUE1 fix: the same left pad from a right pad the caller already computed (the paint asks barPadRight once).
+    function sideBarPadLeftWith(canvasWidth, barRight) {
         const stacked = root.chartType !== "bar"
         const base = stacked ? 38 + root.axisTitleLeftPad : root.barPadLeft()
         if (!stacked && !root.showYAxis)
             return base
-        const right = stacked ? 8 : root.barPadRight(root.series || [], canvasWidth)
+        const right = stacked ? 8 : barRight
         return Math.max(base, Math.min(root.sideLabelNeed(), 0.35 * canvasWidth, 0.6 * canvasWidth - right))
     }
     // AXIS2: the side label text as drawn: raw category text, fitted with a trailing ellipsis into the label width.
@@ -789,8 +870,12 @@ Rectangle {
             || root.chartType === "bar"
     }
     function paintPadLeft(canvasWidth) {
+        return root.paintPadLeftWith(canvasWidth, root.barPadRight(root.series || [], canvasWidth))
+    }
+    // VALUE1 fix: paintPadLeft from a right pad the paint already computed (barPadRight runs once per paint).
+    function paintPadLeftWith(canvasWidth, barRight) {
         if (root.isSideLabelType())
-            return root.sideBarPadLeft(canvasWidth)  // AXIS2: bar and stacked bars share the click test's left
+            return root.sideBarPadLeftWith(canvasWidth, barRight)  // AXIS2: bar and stacked bars share the click test's left
         return (root.chartType === "bar" ? (root.showYAxis ? 38 : 8)
             : (root.isValueAxisFamily() ? (root.hasLeftValueAxis ? 38 : 8) : 38)) + root.axisTitleLeftPad
     }
@@ -1182,6 +1267,7 @@ Rectangle {
     // label, never past the 40% plot floor (plot stays >= 40% of the width); labels that still do not fit are not drawn.
     // VALUE1: plain labels widen the pad too (their text is the table-rule text from valueLabel).
     function barPadRight(series, canvasWidth) {
+        root.barPadRightCalls = root.barPadRightCalls + 1  // VALUE1 fix: the paint asks once
         const base = root.showDataLabels ? 48 : 8
         if (!root.showDataLabels)
             return base
@@ -1223,11 +1309,15 @@ Rectangle {
         }
         if (minX === maxX) { minX -= 0.5; maxX += 0.5 }
         if (minY === maxY) { minY -= 0.5; maxY += 0.5 }
-        // VALUE1: the left room holds the widest Y tick (drawn 5 px left of the plot) with 3 px to spare; at least 48 px.
+        // VALUE1 fix: the left room holds the widest Y tick (drawn 5 px left of the plot) with 3 px to spare; at least 48 px,
+        // at most 40% of the width. A base axis (integers below 1000) keeps the base 48 px.
+        const yValues = root.scatterTickValues(minY, maxY, true)
+        const yTexts = root.scatterTickTexts(yValues)
         let widestTick = 0
-        for (let tick = 0; tick <= 4; ++tick)
-            widestTick = Math.max(widestTick, root.tickTextWidth(root.valueLabel(maxY - (maxY - minY) * tick / 4)))
-        const padLeft = Math.max(48, Math.ceil(widestTick) + 8)
+        for (let tick = 0; tick < yTexts.length; ++tick)
+            widestTick = Math.max(widestTick, root.tickTextWidth(yTexts[tick]))
+        const padLeft = root.isBaseTickAxis(yValues) ? 48
+            : Math.min(Math.max(48, Math.ceil(widestTick) + 8), 0.4 * canvasWidth)
         const plotWidth = Math.max(12, canvasWidth - padLeft - padRight)
         const positioned = []
         for (let i = 0; i < points.length; ++i) {
@@ -1402,9 +1492,10 @@ Rectangle {
                 root.lastDrawnAxisLabelWidths = []  // AXIS2: KPI trend label widths as laid out
                 root.lastDrawnTickLabels = []  // AXIS2: bottom value ticks drawn
                 root.sideFitCalls = 0  // AXIS2: side label fits in this paint
+                root.barPadRightCalls = 0  // VALUE1 fix: counts the barPadRight calls of this paint
                 // Task 193 fix: only the value-axis chart family changes padding; other types keep 38 / 25
-                const padLeft = root.paintPadLeft(width)  // CLICK1: shared with the click test
-                const padRight = root.chartType === "bar" ? root.barPadRight(root.series || [], width) : 8
+                const padRight = root.chartType === "bar" ? root.barPadRight(root.series || [], width) : 8  // VALUE1 fix: the one call per paint
+                const padLeft = root.paintPadLeftWith(width, padRight)  // CLICK1: shared with the click test
                 const padTop = root.chartPadTop()
                 const padBottom = root.paintPadBottom()  // CLICK1: shared with the click test
                 const plotW = Math.max(12, width - padLeft - padRight)
@@ -1899,14 +1990,18 @@ Rectangle {
                     ctx.font = "9px sans-serif"
                     ctx.strokeStyle = "#e7ebef"
                     ctx.lineWidth = 1
-                    // VALUE1: X ticks drawn are those that fit inside the canvas and do not overlap (fittingTickIndexes)
-                    const xTickTexts = []
-                    const xTickCentres = []
-                    for (let tick = 0; tick <= 4; ++tick) {
-                        xTickTexts.push(root.valueLabel(layout.minX + (layout.maxX - layout.minX) * tick / 4))
-                        xTickCentres.push(layout.plotLeft + layout.plotWidth * tick / 4)
-                    }
-                    const keptXTicks = root.fittingTickIndexes(xTickTexts, xTickCentres, width)
+                    // VALUE1 fix: X tick texts and centres. A base axis draws all five at the base centres (base pixels).
+                    // Otherwise the drawn ticks are fittingTickIndexes: shifted inside the canvas, middle ticks dropped on overlap.
+                    const xValues = root.scatterTickValues(layout.minX, layout.maxX, false)
+                    const xTickTexts = root.scatterTickTexts(xValues)
+                    const xBase = root.isBaseTickAxis(xValues)
+                    const xRawCentres = []
+                    for (let tick = 0; tick <= 4; ++tick)
+                        xRawCentres.push(layout.plotLeft + layout.plotWidth * tick / 4)
+                    const keptXTicks = xBase ? [0, 1, 2, 3, 4] : root.fittingTickIndexes(xTickTexts, xRawCentres, width)
+                    const yValues = root.scatterTickValues(layout.minY, layout.maxY, true)
+                    const yTickTexts = root.scatterTickTexts(yValues)
+                    const yBase = root.isBaseTickAxis(yValues)
                     for (let tick = 0; tick <= 4; ++tick) {
                         const x = layout.plotLeft + layout.plotWidth * tick / 4
                         const y = layout.plotTop + layout.plotHeight * tick / 4
@@ -1914,14 +2009,15 @@ Rectangle {
                         ctx.beginPath(); ctx.moveTo(layout.plotLeft, y); ctx.lineTo(layout.plotLeft + layout.plotWidth, y); ctx.stroke()
                         ctx.fillStyle = "#647382"
                         if (keptXTicks.indexOf(tick) >= 0) {
+                            const labelX = xBase ? x : root.tickCentreInside(x, xTickTexts[tick], width)
                             ctx.textAlign = "center"
                             ctx.textBaseline = "top"
-                            ctx.fillText(xTickTexts[tick], x, layout.plotTop + layout.plotHeight + 4, 55)
+                            ctx.fillText(xTickTexts[tick], labelX, layout.plotTop + layout.plotHeight + 4, 55)
                             root.lastDrawnTickLabels = root.lastDrawnTickLabels.concat([xTickTexts[tick]])  // VALUE1
                         }
-                        // VALUE1: a Y tick is drawn only when it fits left of the canvas edge
-                        const yTickText = root.valueLabel(layout.maxY - (layout.maxY - layout.minY) * tick / 4)
-                        if (layout.plotLeft - 5 - root.tickTextWidth(yTickText) >= 0) {
+                        // VALUE1: a Y tick is drawn only when it fits left of the canvas edge (a base axis always fits its 48 px)
+                        const yTickText = yTickTexts[tick]
+                        if (yBase || layout.plotLeft - 5 - root.tickTextWidth(yTickText) >= 0) {
                             ctx.textAlign = "right"
                             ctx.textBaseline = "middle"
                             ctx.fillText(yTickText, layout.plotLeft - 5, y, Math.max(25, layout.plotLeft - 8))
