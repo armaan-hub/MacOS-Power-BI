@@ -25,6 +25,7 @@ PRODUCTS_CSV = "ProductID,Name,Category\n1,Alpha,Tools\n2,Beta,Toys\n"
 # ProductID 9 matches no product and one key is empty: both draw as (Blank) on a product axis
 SALES_CSV = "ProductID,Qty\n1,10\n1,20\n2,5\n,7\n9,3\n"
 REGIONS_CSV = "RegionID,Region\n1,East\n2,West\n"
+REGIONS_ZONE_CSV = "RegionID,Region,Zone\n1,East,North\n2,West,South\n"
 STORES_CSV = "StoreID,RegionID\n10,1\n11,2\n"
 STORE_SALES_CSV = "StoreID,Qty\n10,4\n11,6\n10,1\n"
 
@@ -60,7 +61,8 @@ class Multi2AxisOrderTests(unittest.TestCase):
         )
 
     # ----- fixtures -----
-    def load(self, tables: dict[str, str], links: list[tuple], measures: dict[str, str]) -> None:
+    def load(self, tables: dict[str, str], links: list[tuple], measures: dict[str, str],
+             direction: str = "single") -> None:
         for name, text in tables.items():
             path = os.path.join(self.temp_dir.name, f"{name}.csv")
             with open(path, "w", encoding="utf-8") as handle:
@@ -75,7 +77,7 @@ class Multi2AxisOrderTests(unittest.TestCase):
                 "from": f"{one}[{one_col}]", "to": f"{many}[{many_col}]",
                 "from_table_id": self.ids[one], "from_column": one_col,
                 "to_table_id": self.ids[many], "to_column": many_col,
-                "cardinality": cardinality, "cross_filter_direction": "single", "is_active": active,
+                "cardinality": cardinality, "cross_filter_direction": direction, "is_active": active,
             })
         self.controller._project["model"]["relationships"] = relationships
         self.controller._project["model"]["measures"] = [
@@ -84,11 +86,13 @@ class Multi2AxisOrderTests(unittest.TestCase):
         ]
         self.controller.setCurrentView("Report")
 
-    def products_sales(self, measures: dict[str, str] | None = None, active: bool = True) -> None:
+    def products_sales(self, measures: dict[str, str] | None = None, active: bool = True,
+                       direction: str = "single") -> None:
         self.load(
             {"Products": PRODUCTS_CSV, "Sales": SALES_CSV},
             [("Products", "ProductID", "Sales", "ProductID", "one_to_many", active)],
             measures or {"Qty": "SUM('Sales'[Qty])"},
+            direction,
         )
 
     def select(self, table: str) -> None:
@@ -115,6 +119,16 @@ class Multi2AxisOrderTests(unittest.TestCase):
 
     def series(self, title: str) -> list[dict[str, object]]:
         return self.controller.visualSeries(title)
+
+    def pairs(self, title: str) -> list[tuple[object, object]]:
+        return [(item["label"], item["value"]) for item in self.series(title)]
+
+    def remove_and_readd(self, title: str, table: str, old: str, new: str, well: str = "X-axis") -> None:
+        self.controller.selectVisual(title)
+        self.controller.remove_field_from_well(well, old)
+        self.select(table)
+        self.controller.selectVisual(title)
+        self.controller.add_field_to_well(well, new)
 
     def visual(self, title: str) -> dict[str, object]:
         page = self.controller._active_page()
@@ -257,18 +271,110 @@ class Multi2AxisOrderTests(unittest.TestCase):
         self.controller.add_field_to_well("Legend", "Category")
         self.assertEqual(self.series("M legend"), self.series("A legend"))
 
-    def test_removing_axis_restores_measure_table(self) -> None:
+    def test_removing_axis_keeps_the_axis_table_binding(self) -> None:
+        # as on base e67665c: removing the axis leaves the binding alone and the chart empty
         self.products_sales()
         self.measure_first("bar", "Removed", "Name")
-        before = self.series("Removed")
+        self.assertEqual(self.visual("Removed")["table_id"], self.ids["Products"])
         self.controller.selectVisual("Removed")
         self.controller.remove_field_from_well("X-axis", "Name")
-        self.assertEqual(self.visual("Removed")["table_id"], self.ids["Sales"])
-        self.assertEqual(self.series("Removed"), [])
-        self.select("Products")
-        self.controller.selectVisual("Removed")
-        self.controller.add_field_to_well("X-axis", "Name")
-        self.assertEqual(self.series("Removed"), before)
+        self.assertEqual(self.visual("Removed")["table_id"], self.ids["Products"])
+        self.assertEqual(self.pairs("Removed"), [])
+        self.remove_and_readd("Removed", "Products", "Name", "Category")
+        self.assertEqual(self.visual("Removed")["table_id"], self.ids["Products"])
+        self.assertEqual(self.pairs("Removed"), [("(Blank)", 10.0), ("Tools", 30.0), ("Toys", 5.0)])
+
+    def test_single_direction_remove_and_swap_axis(self) -> None:
+        self.products_sales()
+        self.axis_first("bar", "Single", "Name")
+        self.assertEqual(self.pairs("Single"), [("(Blank)", 10.0), ("Alpha", 30.0), ("Beta", 5.0)])
+        self.remove_and_readd("Single", "Products", "Name", "Category")
+        self.assertEqual(self.pairs("Single"), [("(Blank)", 10.0), ("Tools", 30.0), ("Toys", 5.0)])
+        self.assertEqual(self.visual("Single")["table_id"], self.ids["Products"])
+
+    def test_both_direction_remove_and_swap_axis(self) -> None:
+        self.products_sales(direction="both")
+        self.axis_first("bar", "Both", "Name")
+        self.assertEqual(self.pairs("Both"), [("(Blank)", 10.0), ("Alpha", 30.0), ("Beta", 5.0)])
+        self.remove_and_readd("Both", "Products", "Name", "Category")
+        self.assertEqual(self.pairs("Both"), [("(Blank)", 10.0), ("Tools", 30.0), ("Toys", 5.0)])
+        self.assertEqual(self.visual("Both")["table_id"], self.ids["Products"])
+
+    def test_two_hop_remove_and_swap_axis(self) -> None:
+        self.load(
+            {"Regions": REGIONS_ZONE_CSV, "Stores": STORES_CSV, "Sales": STORE_SALES_CSV},
+            [
+                ("Regions", "RegionID", "Stores", "RegionID", "one_to_many", True),
+                ("Stores", "StoreID", "Sales", "StoreID", "one_to_many", True),
+            ],
+            {"Qty": "SUM('Sales'[Qty])"},
+        )
+        self.select("Regions")
+        self.controller.add_visual("bar", "Hop", 10, 10, 300, 200)
+        self.controller.add_field_to_well("X-axis", "Region")
+        self.select("Sales")
+        self.controller.selectVisual("Hop")
+        self.controller.add_field_to_well("Y-axis", _visual_measure_binding("Qty"))
+        self.assertEqual(self.pairs("Hop"), [("East", 5.0), ("West", 6.0)])
+        self.remove_and_readd("Hop", "Regions", "Region", "Zone")
+        self.assertEqual(self.pairs("Hop"), [("North", 5.0), ("South", 6.0)])
+        self.assertEqual(self.visual("Hop")["table_id"], self.ids["Regions"])
+
+    def test_inactive_remove_and_swap_axis(self) -> None:
+        self.products_sales(active=False)
+        self.axis_first("bar", "Inactive axis", "Name")
+        self.assertEqual(self.pairs("Inactive axis"), [("Alpha", 45.0), ("Beta", 45.0)])
+        self.remove_and_readd("Inactive axis", "Products", "Name", "Category")
+        self.assertEqual(self.pairs("Inactive axis"), [("Tools", 45.0), ("Toys", 45.0)])
+
+    def test_unrelated_remove_and_readd_axis(self) -> None:
+        self.load(
+            {"Products": PRODUCTS_CSV, "Sales": SALES_CSV, "Regions": REGIONS_CSV},
+            [],
+            {"Qty": "SUM('Sales'[Qty])"},
+        )
+        self.select("Regions")
+        self.controller.add_visual("bar", "Unrelated axis", 10, 10, 300, 200)
+        self.controller.add_field_to_well("X-axis", "Region")
+        self.select("Sales")
+        self.controller.selectVisual("Unrelated axis")
+        self.controller.add_field_to_well("Y-axis", _visual_measure_binding("Qty"))
+        self.assertEqual(self.pairs("Unrelated axis"), [("East", 45.0), ("West", 45.0)])
+        self.remove_and_readd("Unrelated axis", "Regions", "Region", "Region")
+        self.assertEqual(self.pairs("Unrelated axis"), [("East", 45.0), ("West", 45.0)])
+        self.assertEqual(self.visual("Unrelated axis")["table_id"], self.ids["Regions"])
+
+    def test_measure_first_remove_then_related_column_keeps_working(self) -> None:
+        self.products_sales()
+        self.measure_first("bar", "Related again", "Name")
+        self.remove_and_readd("Related again", "Products", "Name", "Category")
+        self.assertEqual(self.pairs("Related again"), [("(Blank)", 10.0), ("Tools", 30.0), ("Toys", 5.0)])
+
+    def test_measure_first_remove_then_fact_column_keeps_working(self) -> None:
+        self.products_sales()
+        self.measure_first("bar", "Fact again", "Name")
+        self.controller.selectVisual("Fact again")
+        self.controller.remove_field_from_well("X-axis", "Name")
+        self.select("Sales")
+        self.controller.selectVisual("Fact again")
+        self.controller.add_field_to_well("X-axis", "ProductID")
+        self.assertEqual(self.visual("Fact again")["table_id"], self.ids["Sales"])
+        # literal values from base e67665c for the same chart built axis-first on Sales
+        self.assertEqual(self.pairs("Fact again"), [("", 7.0), ("1", 30.0), ("2", 5.0), ("9", 3.0)])
+
+    def test_measure_first_both_direction_stays_refused(self) -> None:
+        self.products_sales(direction="both")
+        self.measure_first("bar", "Both refused", "Name")
+        self.assertEqual(self.visual("Both refused")["fields"].get("X-axis", []), [])
+
+    def test_measure_first_one_to_one_stays_refused(self) -> None:
+        self.load(
+            {"Products": PRODUCTS_CSV, "Sales": SALES_CSV},
+            [("Products", "ProductID", "Sales", "ProductID", "one_to_one", True)],
+            {"Qty": "SUM('Sales'[Qty])"},
+        )
+        self.measure_first("bar", "One to one refused", "Name")
+        self.assertEqual(self.visual("One to one refused")["fields"].get("X-axis", []), [])
 
     def test_click_filter_gives_the_same_chart_in_both_orders(self) -> None:
         outcomes = []

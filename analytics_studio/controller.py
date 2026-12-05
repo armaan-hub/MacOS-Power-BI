@@ -5353,12 +5353,19 @@ class StudioController(QObject):
         ]
         if not bindings or any(_visual_measure_name(item) is None for item in bindings):
             return False
+        # compare with the table the measures certainly aggregate, not the bound table (MULTI2 fix)
+        measure_table_id: str | None = None
         for item in bindings:
-            measure_table_id, error = self._measure_tables_certain(_visual_measure_name(item) or "")
-            if error or measure_table_id != bound_table_id:
+            table_id, error = self._measure_tables_certain(_visual_measure_name(item) or "")
+            if error or table_id is None or (measure_table_id is not None and table_id != measure_table_id):
                 return False
+            measure_table_id = table_id
+        if measure_table_id is None:
+            return False
+        if axis_table_id == measure_table_id:
+            return True
         relationships = self._project.get("model", {}).get("relationships", [])
-        return self._single_direct_path(axis_table_id, bound_table_id, relationships)
+        return self._single_direct_path(axis_table_id, measure_table_id, relationships)
 
     @staticmethod
     def _single_direct_path(dimension_id: str, fact_id: str, relationships: list[dict[str, Any]]) -> bool:
@@ -5399,22 +5406,6 @@ class StudioController(QObject):
             return count
 
         return count_paths(dimension_id, frozenset({dimension_id})) == 1
-
-    def _measure_table_after_axis_removed(self, visual: dict[str, Any]) -> None:
-        """MULTI2: with no column left, a measure-only chart is bound to its measures' table again."""
-        bindings = [
-            item for wells in visual.get("fields", {}).values() if isinstance(wells, list) for item in wells
-        ]
-        if not bindings or any(_visual_measure_name(item) is None for item in bindings):
-            return
-        table_ids: set[str] = set()
-        for item in bindings:
-            table_id, error = self._measure_tables_certain(_visual_measure_name(item) or "")
-            if error or table_id is None:
-                return
-            table_ids.add(table_id)
-        if len(table_ids) == 1:
-            visual["table_id"] = next(iter(table_ids))
 
     @staticmethod
     def _cross_table_relationship_error(
@@ -19983,8 +19974,6 @@ class StudioController(QObject):
             return
         field_name = _visual_field_column(field_binding)
         well_fields.remove(field_binding)
-        if well_name in {"X-axis", "Trend axis"} and not well_fields:
-            self._measure_table_after_axis_removed(visual)  # MULTI2
         if well_name in {
             "Y-axis", "Column Y-axis", "Line Y-axis", "Value", "Minimum",
             "Maximum", "Target", "Indicator", "Target goals",
