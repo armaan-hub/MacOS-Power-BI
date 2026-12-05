@@ -354,3 +354,57 @@ def test_measure_rows_elide_by_view_and_stay_different(tmp_path: Path) -> None:
         controller._dirty = False
         component.deleteLater()
         window.close()
+
+
+def _qml(item: QQuickItem, source: str):
+    """Evaluate QML in the item's scope (PySide cannot hand a Popup object to Python)."""
+    from PySide6.QtQml import QQmlExpression
+
+    expression = QQmlExpression(QQmlEngine.contextForObject(item), item, source)
+    value, _ok = expression.evaluate()
+    assert not expression.hasError(), expression.error().toString()
+    return value
+
+
+def test_open_mode_list_shows_highlight_whole_inside_window(tmp_path: Path) -> None:
+    from PySide6.QtGui import QFont
+
+    controller = _controller(tmp_path)
+    controller._active_page()["visuals"] = []
+    controller.add_visual("column", "Net Margin Ratio Target Chart", 40, 40, 300, 200)
+    controller.add_visual("bar", "Net Sales Region Breakdown Chart", 420, 40, 300, 200)
+    controller.selectVisual("Net Margin Ratio Target Chart")
+    controller.setCurrentView("Report")
+    _engine, component, window = _load_main(controller)
+    _app().processEvents()
+    root = window.contentItem()
+    mode = _all_named(root, "visualInteractionMode")[0]
+    # Index 1 draws Highlight bold as the current item; index 0 draws it in the normal weight.
+    for current in (1, 0):
+        mode.setProperty("currentIndex", current)
+        _app().processEvents()
+        _click(window, mode)
+        assert _qml(mode, "popup.opened") is True, "The mode list did not open."
+        # The closed box draws its mode in a TextField, which has no "truncated"; this is the list row.
+        labels = [
+            item for item in _items(root)
+            if item.property("text") == "Highlight" and item.property("truncated") is not None
+        ]
+        assert len(labels) == 1, "Highlight is not drawn once in the open list."
+        label = labels[0]
+        weight = label.property("font").weight()
+        assert (weight > QFont.Weight.Normal) == (current == 1), "The current item should be the bold one."
+        assert label.property("truncated") is False, f"Highlight is cut in the open list (current={current})."
+        left = _qml(mode, "popup.contentItem.mapToItem(null, 0, 0).x")
+        top = _qml(mode, "popup.contentItem.mapToItem(null, 0, 0).y")
+        right = left + _qml(mode, "popup.contentItem.width")
+        bottom = top + _qml(mode, "popup.contentItem.height")
+        assert left >= 0 and top >= 0 and right <= window.width() and bottom <= window.height(), (
+            f"The open list leaves the window: {(left, top, right, bottom)}"
+        )
+        _qml(mode, "popup.close()")
+        _app().processEvents()
+    controller._dirty = False
+    component.deleteLater()
+    window.close()
+

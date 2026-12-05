@@ -4340,6 +4340,10 @@ ApplicationWindow {
                                                 Layout.preferredWidth: Math.ceil(interactionModeMetrics.advanceWidth) + interactionModeBox.leftPadding + interactionModeBox.rightPadding
                                                                        + (interactionModeBox.contentItem.leftPadding || 0) + (interactionModeBox.contentItem.rightPadding || 0) + 2
                                                 Layout.preferredHeight: 25
+                                                // The open list is wider than the closed box so every mode shows whole
+                                                // (the current one is bold); right-aligned so it stays inside the window.
+                                                popup.width: 108
+                                                popup.x: width - popup.width
                                                 model: ["Filter", "Highlight", "None"]
                                                 currentIndex: Number(modelData.mode_index)
                                                 Accessible.name: String(modelData.title) + " interaction mode"
