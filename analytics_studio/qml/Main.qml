@@ -5047,8 +5047,32 @@ ApplicationWindow {
                                                 objectName: !reportNodeDelegate.isTableNode ? ("fieldCheck_" + ((reportNodeDelegate.tableId !== "" && !(String(reportNodeDelegate.bindingName).indexOf("__dax_measure__:") === 0)) ? (reportNodeDelegate.tableId + "_") : "") + reportNodeDelegate.bindingName) : ""
                                                 checked: reportNodeDelegate.node.inVisual !== undefined ? Boolean(reportNodeDelegate.node.inVisual) : mainWindow.studioController.isFieldInVisual(reportNodeDelegate.bindingName)
                                                 enabled: Boolean(mainWindow.studioController.selectedVisual)
-                                                implicitWidth: 20
-                                                implicitHeight: 20
+                                                // Small Power BI-sized box (14 px) in a 16 px wide, row-high click area;
+                                                // the freed width goes to the field name.
+                                                implicitWidth: 16
+                                                implicitHeight: 28
+                                                padding: 0
+                                                spacing: 0
+                                                indicator: Rectangle {
+                                                    x: (parent.width - width) / 2
+                                                    y: (parent.height - height) / 2
+                                                    width: 14
+                                                    height: 14
+                                                    radius: 3
+                                                    color: !parent.enabled ? "#eef1f3"
+                                                           : (parent.checked ? "#107c71" : "#ffffff")
+                                                    border.width: 1
+                                                    border.color: !parent.enabled ? "#c4ccd2"
+                                                                  : (parent.checked || parent.hovered ? "#107c71" : "#8a9aa5")
+                                                    Text {
+                                                        visible: parent.parent.checked
+                                                        anchors.centerIn: parent
+                                                        text: "✓"
+                                                        color: parent.parent.enabled ? "#ffffff" : "#8a9aa5"
+                                                        font.pixelSize: 10
+                                                        font.weight: Font.Bold
+                                                    }
+                                                }
                                                 onToggled: mainWindow.studioController.toggleFieldInVisual(reportNodeDelegate.tableId, reportNodeDelegate.bindingName, checked)
                                             }
 
