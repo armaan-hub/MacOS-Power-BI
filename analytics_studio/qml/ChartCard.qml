@@ -596,6 +596,16 @@ Rectangle {
         const number = Number(value)
         return isFinite(number) ? number.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(value)
     }
+    // SHARE1: a 100% share label: at most two decimals, trailing zeros removed, then "%". Never "-0%".
+    function shareLabel(share) {
+        const number = Number(share)
+        if (!isFinite(number))
+            return String(share) + "%"
+        let rounded = Math.sign(number) * Math.round(Math.abs(number) * 100) / 100
+        if (rounded === 0)
+            rounded = 0
+        return rounded.toLocaleString(undefined, { maximumFractionDigits: 2 }) + "%"
+    }
     // FMT2: the measure's number format (item.text) only when the number is that item's own value;
     // clamped or computed numbers keep the raw label.
     function labelFor(number, item) {
@@ -891,7 +901,7 @@ Rectangle {
                     ctx.fillRect(rc.hl.x, rc.hl.y, rc.hl.w, rc.hl.h)
                 }
                 if (root.showDataLabels && rc.series >= 0) {
-                    const text = hundred ? root.valueLabel(rc.value) + "%" : root.labelFor(rc.raw, rc.item)
+                    const text = hundred ? root.shareLabel(rc.value) : root.labelFor(rc.raw, rc.item)  // SHARE1
                     const cx = rc.x + rc.w / 2
                     const cy = rc.y + rc.h / 2
                     ctx.fillStyle = "#ffffff"
@@ -900,7 +910,7 @@ Rectangle {
                     ctx.textBaseline = "middle"
                     if (horizontal) {
                         if (Math.abs(rc.w) >= 26) {
-                            if (!hundred && root.isFormattedItem(rc.item)) {
+                            if (hundred || root.isFormattedItem(rc.item)) {  // SHARE1: a share is drawn whole or not at all
                                 if (root.wholeLabelFits(ctx, text, cx, Math.abs(rc.w) - 4, width))
                                     ctx.fillText(root.noteLabel(text), cx, cy)
                             } else {
@@ -908,7 +918,7 @@ Rectangle {
                             }
                         }
                     } else if (Math.abs(rc.h) >= 18) {
-                        if (!hundred && root.isFormattedItem(rc.item)) {
+                        if (hundred || root.isFormattedItem(rc.item)) {  // SHARE1: a share is drawn whole or not at all
                             if (root.wholeLabelFits(ctx, text, cx, rc.w - 3, width))
                                 ctx.fillText(root.noteLabel(text), cx, cy)
                         } else {
@@ -2251,7 +2261,7 @@ Rectangle {
                                         : segmentValue
                                 // FMT2: a 100% share is never labelFor (its number is not the raw value)
                                 const labelText = hundredPercent
-                                        ? root.valueLabel(labelValue) + "%"
+                                        ? root.shareLabel(labelValue)  // SHARE1
                                         : root.labelFor(labelValue, (values[i].segments || [])[j])
                                 ctx.fillText(root.noteLabel(labelText),
                                     labelPoints[i].x, labelPoints[i].y)
@@ -2307,9 +2317,9 @@ Rectangle {
                                 if (root.showDataLabels && barW >= 26) {
                                     ctx.fillStyle = "#ffffff"
                                     ctx.textAlign = "center"
-                                    const segmentText = hundredPercent ? root.valueLabel(value) + "%" : root.labelFor(value, segments[j])
+                                    const segmentText = hundredPercent ? root.shareLabel(value) : root.labelFor(value, segments[j])  // SHARE1
                                     const segmentX = padLeft + start + barW / 2
-                                    if (!hundredPercent && root.isFormattedItem(segments[j])) {
+                                    if (hundredPercent || root.isFormattedItem(segments[j])) {  // SHARE1: a share is drawn whole or not at all
                                         // FMT2 whole-number rule: drawn only when it fits the segment and the canvas
                                         if (root.wholeLabelFits(ctx, segmentText, segmentX, barW - 4, width))
                                             ctx.fillText(root.noteLabel(segmentText), segmentX, y + barH / 2)
@@ -2364,8 +2374,8 @@ Rectangle {
                                     ctx.font = "10px sans-serif"
                                     ctx.textAlign = "center"
                                     ctx.textBaseline = "middle"
-                                    const segmentText = hundredPercent ? root.valueLabel(value) + "%" : root.labelFor(value, segments[j])
-                                    if (!hundredPercent && root.isFormattedItem(segments[j])) {
+                                    const segmentText = hundredPercent ? root.shareLabel(value) : root.labelFor(value, segments[j])  // SHARE1
+                                    if (hundredPercent || root.isFormattedItem(segments[j])) {  // SHARE1: a share is drawn whole or not at all
                                         // FMT2 whole-number rule: drawn only when it fits the segment and the canvas
                                         if (root.wholeLabelFits(ctx, segmentText, x + barW / 2, barW - 3, width))
                                             ctx.fillText(root.noteLabel(segmentText), x + barW / 2, y + segmentHeight / 2)
