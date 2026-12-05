@@ -50,7 +50,7 @@ Rectangle {
     property var lastAxisTextBaselines: []
     property var lastDrawnFunnelLabels: []
     property var lastDrawnValueLabels: []  // FMT2: each value label number as drawn (axis ticks excluded)
-    property var lastDrawnPlainLabels: []  // CLICK2 fix: plain lineStackedColumn bar labels as drawn {text, x, y, baseline}
+    property var lastDrawnPlainLabels: []  // CLICK2 fix: plain lineStackedColumn bar labels as drawn {text, x, y, baseline, color}
     readonly property bool axisTitleFamily: chartType === "column" || chartType === "lineClusteredColumn"
             || chartType === "bar" || chartType === "line" || chartType === "area"
     readonly property int axisTitleLeftPad: axisTitleFamily && showYTitle ? 16 : 0
@@ -846,6 +846,16 @@ Rectangle {
         return { horizontal: horizontal, step: step, thick: thick, slots: slots, zeroPx: toPx(0), toPx: toPx,
                  lineRows: lineRows }
     }
+    // CLICK2 fix: WCAG contrast ratio of two colours (1 = same, 21 = black on white).
+    function contrastRatio(a, b) {
+        const lum = function(c) {
+            const lin = function(v) { return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4) }
+            return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+        }
+        const la = lum(a)
+        const lb = lum(b)
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+    }
     // CLICK2: paints the signed layout (stacked and 100% charts with a negative number; see signedStackPath).
     function drawSignedStack(ctx, width, height, hasHighlights) {
         const geom = root.signedStackGeom(width, height)
@@ -923,7 +933,6 @@ Rectangle {
                 const v = Number(values[i].value) || 0
                 const end = lay.toPx(v)
                 const cx = slot.start + lay.thick / 2
-                ctx.fillStyle = root.dataLabelColor
                 ctx.font = "10px sans-serif"
                 ctx.textAlign = "center"
                 const text = root.noteLabel(root.labelFor(values[i].value, values[i]))
@@ -932,8 +941,17 @@ Rectangle {
                 const inside = v < 0 && end + 13 > plotBottom
                 const labelY = v >= 0 ? Math.max(10, end - 3) : (inside ? end - 3 : Math.min(height - 12, end + 3))
                 ctx.textBaseline = (v >= 0 || inside) ? "bottom" : "top"
+                // CLICK2 fix: white only when the whole label sits on the coloured bar (long and wide enough, not
+                // greyed by highlights) and white reads better there than the label colour (light series colours)
+                const onBar = inside && !hasHighlights && Math.abs(end - lay.zeroPx) >= 13
+                        && ctx.measureText(text).width <= lay.thick
+                const white = onBar && root.contrastRatio(Qt.rgba(1, 1, 1, 1), root.seriesColor)
+                        > root.contrastRatio(root.dataLabelColor, root.seriesColor)
+                const labelColor = white ? "#ffffff" : String(root.dataLabelColor)
+                ctx.fillStyle = labelColor
                 ctx.fillText(text, cx, labelY)
-                root.lastDrawnPlainLabels.push({ text: text, x: cx, y: labelY, baseline: ctx.textBaseline })
+                root.lastDrawnPlainLabels.push(
+                    { text: text, x: cx, y: labelY, baseline: ctx.textBaseline, color: labelColor })
             }
             if (!horizontal && showLabel[i] && (!plain || root.showXAxis)) {
                 ctx.fillStyle = "#647382"

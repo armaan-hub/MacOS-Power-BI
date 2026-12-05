@@ -313,3 +313,99 @@ def test_highlighted_line_values_outside_the_range_are_drawn_on_the_plot(app) ->
             assert _pixel(image, canvas, x, y) == LINE, (labels[idx], value, x, y)
     finally:
         view.close()
+
+
+LABEL = "#425466"
+
+
+def _open_plain(totals, labels, *, props=None):
+    series = [{"label": labels[i], "value": v} for i, v in enumerate(totals)]
+    # the line runs at mid height, clear of the negative bar's label
+    line = [{"label": labels[i], "value": max(totals) / 2} for i in range(len(totals))]
+    view, root, canvas, image = _open("lineStackedColumn", series, labels=True, line=line)
+    if props:
+        for key, value in props.items():
+            root.setProperty(key, value)
+        image = _settle(view, root)
+    return view, root, canvas, image
+
+
+def _most_negative(root, canvas, totals):
+    """The record of the lowest bar, with the bar's length from the zero line and the zero line position."""
+    _, pad_top, _, plot_h = _geometry(root, "lineStackedColumn", *_size(canvas), labels=True)
+    top, bottom = max(0.0, 1.0, *totals), min(0.0, *totals)
+    low = totals.index(bottom)
+    rec = _plain_labels(root)[low]
+    zero = pad_top + plot_h * top / (top - bottom)
+    assert rec["baseline"] == "bottom", rec  # the case under test: the label was moved inside the bar end
+    return rec, plot_h * -bottom / (top - bottom), zero
+
+
+def _label_pixels(image, canvas, rec, y_from: float, y_to: float):
+    ox, oy = _origin(canvas)
+    return [image.pixelColor(x, y)
+            for x in range(round(ox + rec["x"] - 8), round(ox + rec["x"] + 9))
+            for y in range(round(oy + y_from), round(oy + y_to) + 1)]
+
+
+def test_plain_negative_bar_label_inside_a_long_bar_is_white(app) -> None:
+    totals = [14.0, 9.0, -15.0, 12.0, -4.0]
+    labels = ["North", "South", "East", "West", "Mid"]
+    view, root, canvas, image = _open_plain(totals, labels)
+    try:
+        rec, length, _ = _most_negative(root, canvas, totals)
+        assert length >= 13, length
+        assert rec["color"] == "#ffffff", rec
+        pixels = _label_pixels(image, canvas, rec, rec["y"] - 11, rec["y"])
+        assert any(p.red() > 200 and p.green() > 220 and p.blue() > 235 for p in pixels), "no white text on the bar"
+        # every label that is not on a bar keeps the label colour
+        others = [r["color"] for r in _plain_labels(root) if r["text"] != rec["text"]]
+        assert others == [LABEL] * 4, others
+    finally:
+        view.close()
+
+
+def test_plain_negative_bar_label_over_a_short_bar_keeps_the_label_colour(app) -> None:
+    totals = [100.0, 60.0, -1.0, 80.0]
+    labels = ["North", "South", "East", "West"]
+    view, root, canvas, image = _open_plain(totals, labels)
+    try:
+        rec, length, zero = _most_negative(root, canvas, totals)
+        assert length < 13 and rec["y"] < zero, (length, rec, zero)  # text baseline above the zero line
+        assert rec["color"] == LABEL, rec
+        # the part of the text above the zero line sits on white and is still visible
+        pixels = _label_pixels(image, canvas, rec, rec["y"] - 11, zero - 2)
+        assert any(p.red() < 180 and p.blue() < 190 for p in pixels), "label not visible above the zero line"
+    finally:
+        view.close()
+
+
+@pytest.mark.parametrize("props", [
+    {"highlightSeries": [{"label": "East", "value": -5.0}]},  # the bar is greyed
+    {"seriesColor": "#FFC000"},  # light bar: the label colour reads better than white
+], ids=["highlighted", "light_series_colour"])
+def test_plain_negative_bar_label_on_a_pale_bar_keeps_the_label_colour(app, props) -> None:
+    totals = [14.0, 9.0, -15.0, 12.0]
+    labels = ["North", "South", "East", "West"]
+    view, root, canvas, _ = _open_plain(totals, labels, props=props)
+    try:
+        rec, length, _ = _most_negative(root, canvas, totals)
+        assert length >= 13, length
+        assert rec["color"] == LABEL, rec
+    finally:
+        view.close()
+
+
+def test_plain_negative_bar_label_wider_than_its_bar_keeps_the_label_colour(app) -> None:
+    totals = [14.0] * 11 + [-123456789.5]
+    labels = [f"C{i}" for i in range(12)]
+    view, root, canvas, _ = _open_plain(totals, labels)
+    try:
+        rec, length, _ = _most_negative(root, canvas, totals)
+        _, _, plot_w, _ = _geometry(root, "lineStackedColumn", *_size(canvas), labels=True)
+        thick = max(5.0, plot_w / len(totals) * 0.56)
+        assert length >= 13 and 5.5 * len(rec["text"]) * 0.8 > thick, (length, rec, thick)
+        # white would vanish where the text leaves the bar (a lost minus sign reads as a different number)
+        assert rec["color"] == LABEL, rec
+    finally:
+        view.close()
