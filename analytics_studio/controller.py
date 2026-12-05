@@ -2336,8 +2336,8 @@ class StudioController(QObject):
         self._measure_errors: dict[str, str] = {}
         self._visual_kpis: dict[str, str] = {}
         self._cross_filters: dict[str, list[str]] = {}
-        # BLANK1: (visual id, include highlights, value well) -> (visual title, refusal message, has blank member)
-        self._blank_member_passes: dict[tuple[str, bool, str], tuple[str, str, bool]] = {}
+        # BLANK1: (visual id, include highlights, value well) -> (visual title, has blank member)
+        self._blank_member_passes: dict[tuple[str, bool, str], tuple[str, bool]] = {}
         self._blank_member_visuals: set[str] = set()  # BLANK1: titles with a blank member in any pass
         self._report_page_capture_state: dict[str, Any] | None = None
         self._filter_context_error = ""
@@ -4712,13 +4712,13 @@ class StudioController(QObject):
         ), None)
         if visual is None:
             return ""
-        if not self._store_tables_loaded():
-            self._generate_dynamic_visual_series(visual_name)  # BLANK1: refresh this visual's refusal first
-            visual_id = self._visual_persistence_id(visual)
-            refusal = next((
-                message for (key_id, _highlights, _well), (_title, message, _blank)
-                in self._blank_member_passes.items() if key_id == visual_id and message
-            ), "")
+        if (
+            not self._store_tables_loaded() and visual.get("type") != "slicer"
+            and self._blank_member_refusal_possible()
+        ):
+            # BLANK1: asks only whether the chart refuses (no series is computed), so any read order is right
+            checked = self._generate_dynamic_visual_series(visual_name, refusal_only=True)
+            refusal = next((str(item["refusal"]) for item in checked if "refusal" in item), "")
             if refusal:
                 return refusal
         if visual.get("type") in {"filledMap", "shapeMap"}:
@@ -19583,6 +19583,9 @@ class StudioController(QObject):
         
         if index_to_remove != -1:
             deleted_name = pages[index_to_remove]["name"]
+            for visual in pages[index_to_remove].get("visuals", []):
+                if isinstance(visual, dict):
+                    self._forget_blank_member_state(self._visual_persistence_id(visual))  # BLANK1
             del pages[index_to_remove]
             if self._active_page_id == page_id:
                 new_idx = max(0, index_to_remove - 1)
@@ -21969,19 +21972,87 @@ class StudioController(QObject):
 
     def _sync_blank_member_visuals(self) -> None:
         self._blank_member_visuals = {
-            title for title, _refusal, has_blank in self._blank_member_passes.values() if has_blank
+            title for title, has_blank in self._blank_member_passes.values() if has_blank
         }
 
+    def _blank_member_links(self) -> list[tuple[str, str, str, str, str]]:
+        """Active links as (one or first side, its column, other side, its column, cardinality)."""
+        links: list[tuple[str, str, str, str, str]] = []
+        for relationship in self._project.get("model", {}).get("relationships", []):
+            if (
+                not isinstance(relationship, dict)
+                or relationship.get("relationship_version") != RELATIONSHIP_VERSION
+                or not relationship.get("is_active")
+            ):
+                continue
+            cardinality = str(relationship.get("cardinality", ""))
+            from_side = (str(relationship.get("from_table_id", "")), str(relationship.get("from_column", "")))
+            to_side = (str(relationship.get("to_table_id", "")), str(relationship.get("to_column", "")))
+            if cardinality == "one_to_many":
+                links.append((*from_side, *to_side, cardinality))
+            elif cardinality == "many_to_one":
+                links.append((*to_side, *from_side, "one_to_many"))
+            elif cardinality == "one_to_one":
+                links.append((*from_side, *to_side, cardinality))
+        return links
+
+    def _blank_member_refusal_possible(self) -> bool:
+        """Only a one-to-one link or a chain of two links can refuse; a plain star costs the message nothing."""
+        links = self._blank_member_links()
+        one_sides = {link[0] for link in links}
+        return any(link[4] == "one_to_one" or link[2] in one_sides for link in links)
+
+    def _measure_table_ids(self, measure_name: str, table_context: list[dict[str, Any]]) -> set[str]:
+        """Ids of the tables a measure's text reads, following the measures it uses."""
+        expressions = {
+            str(item.get("name", "")).casefold(): str(item.get("expression", ""))
+            for item in self._project.get("model", {}).get("measures", [])
+        }
+        table_ids = {
+            str(context.get("name", "")).casefold(): str(context.get("id", "")) for context in table_context
+        }
+        found: set[str] = set()
+        seen: set[str] = set()
+        pending = [measure_name.casefold()]
+        while pending:
+            current = pending.pop()
+            if current in seen or current not in expressions:
+                continue
+            seen.add(current)
+            try:
+                tokens = list(tokenize(expressions[current]))
+            except MeasureError:
+                continue
+            for index, token in enumerate(tokens):
+                called = index + 1 < len(tokens) and tokens[index + 1].kind == "("
+                if token.kind == "table" or (token.kind == "identifier" and not called):
+                    found.add(table_ids.get(str(token.value).casefold(), ""))
+                elif token.kind == "reference":
+                    table_name, column = str(token.value).split("\0", 1)
+                    if table_name:
+                        found.add(table_ids.get(table_name.casefold(), ""))
+                    elif column.casefold() in expressions:
+                        pending.append(column.casefold())
+                    else:
+                        found.update(
+                            str(context.get("id", "")) for context in table_context
+                            if column.casefold() in {str(header).casefold() for header in context.get("headers", [])}
+                        )
+        return found - {""}
+
     def _blank_member_plan(
-        self, table_id: str, column: str, table_context: list[dict[str, Any]],
+        self, table_id: str, column: str, table_context: list[dict[str, Any]], measure_name: str,
+        *, refusal_only: bool = False,
     ) -> str:
         """BLANK1: "member" (add the blank category), "refuse" (no numbers) or "" for one chart axis column of table_id.
 
         "member": table_id is the one side of an active direct link whose many side has keys that match no row, every
         filter on table_id allows blank, and table_id has no stored blank category in the column.
         "refuse": unmatched keys sit on a chain below table_id, more than one link away (the walk goes only from
-        table_id down to the tables it filters), and table_id has no unmatched keys of its own; or an active one-to-one
-        link has rows of the other table whose keys match no row of table_id."""
+        table_id to the tables it filters: down one-to-many links and across one-to-one links), and table_id has no
+        unmatched keys of its own; or a one-to-one partner of table_id has rows that match no row of table_id and the
+        measure reads rows that would be dropped with them.
+        refusal_only answers just "refuse" or ""."""
         if not table_id or not column:
             return ""
         contexts = {str(context.get("id", "")): context for context in table_context}
@@ -22000,66 +22071,100 @@ class StudioController(QObject):
                     }
                 return key_cache[cache_key]
 
-            def unmatched(parent_id: str, parent_column: str, child_id: str, child_column: str) -> bool:
+            def key_of(table: str, key_column: str, row: dict[str, Any]) -> Any:
+                key_type = str(contexts[table].get("column_types", {}).get(key_column, "text"))
+                return _relationship_value_key(row.get(key_column), key_type)
+
+            def usable(parent_id: str, parent_column: str, child_id: str, child_column: str) -> bool:
                 parent, child = contexts.get(parent_id), contexts.get(child_id)
                 if parent is None or child is None:
                     return False
-                if parent_column not in parent.get("headers", []) or child_column not in child.get("headers", []):
-                    return False
-                keys = parent_keys(parent, parent_column)
-                child_type = str(child.get("column_types", {}).get(child_column, "text"))
-                return any(
-                    _relationship_value_key(row.get(child_column), child_type) not in keys for row in child["rows"]
-                )
+                return parent_column in parent.get("headers", []) and child_column in child.get("headers", [])
 
-            links: list[tuple[str, str, str, str, str]] = []  # (one or first side, its column, other side, its column, cardinality)
-            for relationship in self._project.get("model", {}).get("relationships", []):
-                if (
-                    not isinstance(relationship, dict)
-                    or relationship.get("relationship_version") != RELATIONSHIP_VERSION
-                    or not relationship.get("is_active")
-                ):
-                    continue
-                cardinality = str(relationship.get("cardinality", ""))
-                from_side = (str(relationship.get("from_table_id", "")), str(relationship.get("from_column", "")))
-                to_side = (str(relationship.get("to_table_id", "")), str(relationship.get("to_column", "")))
-                if cardinality == "one_to_many":
-                    links.append((*from_side, *to_side, cardinality))
-                elif cardinality == "many_to_one":
-                    links.append((*to_side, *from_side, "one_to_many"))
-                elif cardinality == "one_to_one":
-                    links.append((*from_side, *to_side, cardinality))
-            # tables the axis table filters: follow one-to-many links down from the axis table only
+            def unmatched(parent_id: str, parent_column: str, child_id: str, child_column: str) -> bool:
+                if not usable(parent_id, parent_column, child_id, child_column):
+                    return False
+                keys = parent_keys(contexts[parent_id], parent_column)
+                return any(key_of(child_id, child_column, row) not in keys for row in contexts[child_id]["rows"])
+
+            links = self._blank_member_links()
+
+            def drops_measure_rows(axis_column: str, other_id: str, other_column: str) -> bool:
+                """Rows of the one-to-one partner with no axis row, and the rows below them, that the measure reads."""
+                if not usable(table_id, axis_column, other_id, other_column):
+                    return False
+                keys = parent_keys(axis, axis_column)
+                orphans = [
+                    row for row in contexts[other_id]["rows"]
+                    if key_of(other_id, other_column, row) not in keys
+                ]
+                if not orphans:
+                    return False
+                read = self._measure_table_ids(measure_name, table_context)
+                visited = {table_id, other_id}
+                dropped = [(other_id, orphans)]
+                while dropped:
+                    current, rows = dropped.pop()
+                    if current in read:
+                        return True
+                    for one_id, one_col, many_id, many_col, cardinality in links:
+                        if one_id == current:
+                            near_col, far_id, far_col = one_col, many_id, many_col
+                        elif many_id == current and cardinality == "one_to_one":
+                            near_col, far_id, far_col = many_col, one_id, one_col
+                        else:
+                            continue
+                        if far_id in visited or not usable(current, near_col, far_id, far_col):
+                            continue
+                        near_keys = {key_of(current, near_col, row) for row in rows if row.get(near_col) is not None}
+                        far_rows = [
+                            row for row in contexts[far_id]["rows"] if key_of(far_id, far_col, row) in near_keys
+                        ]
+                        if far_rows:
+                            visited.add(far_id)
+                            dropped.append((far_id, far_rows))
+                return False
+
+            # tables the axis table filters: down one-to-many links and either way across one-to-one links
             reach = {table_id}
             pending = [table_id]
             while pending:
                 current = pending.pop()
                 for one_id, _one_col, many_id, _many_col, cardinality in links:
-                    if one_id == current and cardinality == "one_to_many" and many_id not in reach:
-                        reach.add(many_id)
-                        pending.append(many_id)
-            direct_member = False
-            own_unmatched = False
-            deeper_unmatched = False
-            one_to_one_unmatched = False
-            for one_id, one_col, many_id, many_col, cardinality in links:
-                if cardinality == "one_to_one":
-                    if table_id == one_id and unmatched(table_id, one_col, many_id, many_col):
-                        one_to_one_unmatched = True
-                    elif table_id == many_id and unmatched(table_id, many_col, one_id, one_col):
-                        one_to_one_unmatched = True
-                    continue
-                has_unmatched = unmatched(one_id, one_col, many_id, many_col)
-                if one_id == table_id and has_unmatched:
-                    direct_member = True
-                elif many_id == table_id and has_unmatched:
-                    own_unmatched = True
-                elif one_id in reach and has_unmatched:
-                    deeper_unmatched = True
+                    if one_id == current:
+                        following = many_id
+                    elif many_id == current and cardinality == "one_to_one":
+                        following = one_id
+                    else:
+                        continue
+                    if following not in reach:
+                        reach.add(following)
+                        pending.append(following)
+            one_to_one_dropped = any(
+                (one_id == table_id and drops_measure_rows(one_col, many_id, many_col))
+                or (many_id == table_id and drops_measure_rows(many_col, one_id, one_col))
+                for one_id, one_col, many_id, many_col, cardinality in links if cardinality == "one_to_one"
+            )
+            deeper_unmatched = any(
+                unmatched(one_id, one_col, many_id, many_col)
+                for one_id, one_col, many_id, many_col, cardinality in links
+                if cardinality == "one_to_many" and one_id in reach and table_id not in (one_id, many_id)
+            )
+            if one_to_one_dropped or (deeper_unmatched and not any(
+                unmatched(one_id, one_col, many_id, many_col)
+                for one_id, one_col, many_id, many_col, cardinality in links
+                if cardinality == "one_to_many" and many_id == table_id
+            )):
+                return "refuse"
+            if refusal_only:
+                return ""
+            direct_member = any(
+                unmatched(one_id, one_col, many_id, many_col)
+                for one_id, one_col, many_id, many_col, cardinality in links
+                if cardinality == "one_to_many" and one_id == table_id
+            )
         except RelationshipError as exc:
             raise MeasureError(f"Could not inspect model relationships: {exc}") from exc
-        if one_to_one_unmatched or (deeper_unmatched and not own_unmatched):
-            return "refuse"
         if not direct_member:
             return ""
         if not all(bool(allowed) for allowed in axis.get("filter_column_blank_allowed", {}).values()):
@@ -22067,6 +22172,27 @@ class StudioController(QObject):
         if any(row.get(column) is None for row in axis["rows"]):
             return ""
         return "member"
+
+    def _blank_member_plans(
+        self, measure_name: str, category_table_id: str, category_column: str, legend_table_id: str,
+        legend_column: str | None, table_context: list[dict[str, Any]], *, refusal_only: bool = False,
+    ) -> tuple[str, str]:
+        """BLANK1: the plans of the axis and (stacked) legend columns; raises _BlankMemberRefusal."""
+        category_blank = self._blank_member_plan(
+            category_table_id, category_column, table_context, measure_name, refusal_only=refusal_only,
+        )
+        legend_blank = (
+            self._blank_member_plan(
+                legend_table_id, legend_column, table_context, measure_name, refusal_only=refusal_only,
+            )
+            if legend_column else ""
+        )
+        if "refuse" in (category_blank, legend_blank):
+            raise _BlankMemberRefusal(
+                "Some rows have keys that match no row across linked tables, so Power BI's answer cannot be "
+                "checked for this chart. No numbers are shown."
+            )
+        return category_blank, legend_blank
 
     def _measure_visual_series(
         self,
@@ -22086,16 +22212,10 @@ class StudioController(QObject):
         if not category_column:
             return []
         # BLANK1: the blank member is a sentinel key; it never enters category_values/legend_values (sort order stays clean)
-        category_blank = self._blank_member_plan(category_model_table_id, category_column, table_context)
-        legend_blank = (
-            self._blank_member_plan(legend_model_table_id, legend_column, table_context)
-            if legend_column and stacked else ""
+        category_blank, legend_blank = self._blank_member_plans(
+            measure_name, category_model_table_id, category_column, legend_model_table_id,
+            legend_column if stacked else None, table_context,
         )
-        if category_blank == "refuse" or legend_blank == "refuse":
-            raise _BlankMemberRefusal(
-                "Some rows have keys that match no row two links away, so Power BI's answer cannot be "
-                "checked for this chart. No numbers are shown."
-            )
         groups: set[tuple[tuple[Any, ...], tuple[Any, ...]]] = set()
         category_values: dict[tuple[Any, ...], Any] = {}
         legend_values: dict[tuple[Any, ...], Any] = {}
@@ -22225,6 +22345,7 @@ class StudioController(QObject):
         *,
         include_highlights: bool = False,
         value_well: str | None = None,
+        refusal_only: bool = False,
     ) -> list[dict[str, object]]:
         if self._store_tables_loaded():
             if self._store_s1():
@@ -22251,8 +22372,9 @@ class StudioController(QObject):
                 else "Indicator" if visual.get("type") == "kpi" else "Y-axis"
             )
         blank_pass = (self._visual_persistence_id(visual), include_highlights, value_well)
-        self._blank_member_passes.pop(blank_pass, None)  # BLANK1: a render replaces only its own pass
-        self._sync_blank_member_visuals()
+        if not refusal_only:
+            self._blank_member_passes.pop(blank_pass, None)  # BLANK1: a render replaces only its own pass
+            self._sync_blank_member_visuals()
         if visual.get("type") in {"lineClusteredColumn", "lineStackedColumn"} and not fields.get(value_well):
             return []
         y_axis = fields.get(value_well, [])
@@ -22315,6 +22437,26 @@ class StudioController(QObject):
                 for value in ordered
             ]
 
+        measure_name = _visual_measure_name(y_col)
+        is_stacked_chart = visual.get("type") in {
+            "stackedBar", "stackedColumn", "bar100", "column100",
+            "stackedArea", "area100", "ribbon",
+        } or (visual.get("type") == "lineStackedColumn" and value_well != "Line Y-axis" and bool(legend_col))
+        if refusal_only:  # BLANK1: [{"refusal": message}] or [], without computing a series
+            if measure_name and x_col:
+                try:
+                    self._blank_member_plans(
+                        measure_name, x_binding[0] if x_binding else "", x_col,
+                        legend_binding[0] if legend_binding else "",
+                        legend_col if is_stacked_chart else None,
+                        visual_measure_context, refusal_only=True,
+                    )
+                except _BlankMemberRefusal as exc:
+                    return [{"refusal": str(exc)}]
+                except (MeasureError, KeyError, TypeError, ValueError):
+                    return []
+            return []
+
         visual_axis_values = (
             tuple(row.get(x_col) for row in visual_rows)
             if x_col is not None
@@ -22324,11 +22466,6 @@ class StudioController(QObject):
             visual_name, visual_rows, bound_table_id
         )
 
-        measure_name = _visual_measure_name(y_col)
-        is_stacked_chart = visual.get("type") in {
-            "stackedBar", "stackedColumn", "bar100", "column100",
-            "stackedArea", "area100", "ribbon",
-        } or (visual.get("type") == "lineStackedColumn" and value_well != "Line Y-axis" and bool(legend_col))
         if measure_name:
             stacked = is_stacked_chart
             try:
@@ -22350,15 +22487,13 @@ class StudioController(QObject):
             except LargeTableError as exc:
                 self._set_status(str(exc))
                 return []
-            except _BlankMemberRefusal as exc:  # BLANK1: the chart message shows this instead of numbers
-                self._blank_member_passes[blank_pass] = (visual_name, str(exc), False)
-                self._sync_blank_member_visuals()
+            except _BlankMemberRefusal:  # BLANK1: visualErrorMessage shows this instead of numbers
                 return []
             except (MeasureError, KeyError, TypeError, ValueError):
                 return []
             # BLANK1: clicking the member does nothing; a pass records its own flag and never clears another pass's
             self._blank_member_passes[blank_pass] = (
-                visual_name, "", any(point.get("blank_member") for point in series),
+                visual_name, any(point.get("blank_member") for point in series),
             )
             self._sync_blank_member_visuals()
             return series

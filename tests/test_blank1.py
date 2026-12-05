@@ -379,9 +379,20 @@ class BlankMemberReportTests(unittest.TestCase):
         self.products_sales(
             "ProductID,Qty\n1,10\n2,5\n", extra_tables={"Detail": "ProductID,Note\n1,x\n9,y\n"},
             extra_links=[("Products", "ProductID", "Detail", "ProductID", "one_to_one")],
+            measures={"Qty": "COUNTROWS('Detail')"},
         )
         self.bar("Orphan detail", "Name")
         self.assertIn("No numbers are shown", self.controller.visualErrorMessage("Orphan detail"))
+
+    def test_one_to_one_with_extra_detail_row_draws_and_bars_add_up_to_the_card(self) -> None:
+        self.products_sales(
+            "ProductID,Qty\n1,10\n2,5\n", extra_tables={"Detail": "ProductID,Note\n1,x\n2,y\n99,z\n"},
+            extra_links=[("Products", "ProductID", "Detail", "ProductID", "one_to_one")],
+        )
+        self.bar("Extra detail draws", "Name")
+        self.assertEqual(self.controller.visualErrorMessage("Extra detail draws"), "")
+        self.assertEqual(self.pairs("Extra detail draws"), {"Alpha": 10.0, "Beta": 5.0})
+        self.assertEqual(sum(self.pairs("Extra detail draws").values()), 15.0)  # the card: SUM over all Sales rows
 
     # item 3: the (Blank) axis member pairs only with the (Blank) legend member
     def test_stacked_with_axis_and_legend_on_one_table_pairs_blank_with_blank_only(self) -> None:
@@ -440,6 +451,7 @@ class BlankMemberReportTests(unittest.TestCase):
         self.products_sales(
             "ProductID,Qty\n1,10\n2,5\n", extra_tables={"Detail": "ProductID,Note\n1,x\n9,y\n"},
             extra_links=[("Products", "ProductID", "Detail", "ProductID", "one_to_one")],
+            measures={"Qty": "COUNTROWS('Detail')"},
         )
         self.controller.add_visual("bar", "First read", 10, 10, 300, 200)
         self.controller.add_field_to_well("X-axis", "Name")
@@ -451,6 +463,7 @@ class BlankMemberReportTests(unittest.TestCase):
         self.products_sales(
             "ProductID,Qty\n1,10\n2,5\n", extra_tables={"Detail": "ProductID,Note\n1,x\n9,y\n"},
             extra_links=[("Products", "ProductID", "Detail", "ProductID", "one_to_one")],
+            measures={"Qty": "COUNTROWS('Detail')"},
         )
         self.bar("Cleared", "Name")
         self.assertIn("No numbers are shown", self.controller.visualErrorMessage("Cleared"))
@@ -462,6 +475,7 @@ class BlankMemberReportTests(unittest.TestCase):
         self.products_sales(
             "ProductID,Qty\n1,10\n2,5\n", extra_tables={"Detail": "ProductID,Note\n1,x\n9,y\n"},
             extra_links=[("Products", "ProductID", "Detail", "ProductID", "one_to_one")],
+            measures={"Qty": "COUNTROWS('Detail')"},
         )
         first = self.bar("Reused title", "Name")
         self.assertIn("No numbers are shown", self.controller.visualErrorMessage("Reused title"))
