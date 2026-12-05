@@ -829,3 +829,7 @@ Found while attacking the REF2 design. Whole numbers above 2^53 stay exact in sc
 ## 13.85 REF2 shipped (2026-12-06)
 
 A pasted query starting from another query is stored as a reference query plus one m_script step, so existing recalculation covers it. Commits 6208399, b520d8b, cfe12c9. Review failed once (random scripts stored; parameter and library starts refused). Gate: 67,405 passed, 575 measures equal, 831,798 saved answers DIFF 0. Not compared with Power BI.
+
+## 13.86 VIEW3 shipped (2026-12-06)
+
+Right-hand panes: measure names shown, interaction titles wider. Commits 89b6cd0, d9b6529, f9dfd2c, 96b1aeb. Gate: 67,416 passed, 575 measures equal, 831,798 saved answers DIFF 0. Not compared with Power BI.
