@@ -46,6 +46,7 @@ Rectangle {
     property var lastDrawnAxisLabelXs: []  // AXIS2 KPI: centre x of each trend label drawn, same order as lastDrawnAxisLabels
     property var lastDrawnAxisLabelWidths: []  // AXIS2 KPI: canvas width of each trend label drawn (same order)
     property var lastDrawnTickLabels: []  // AXIS2: bottom value tick labels drawn (ticks skipped for overlap are absent)
+    property var lastDrawnTickCentres: []  // VALUE1 fix: scatter X tick centres drawn, in the order of lastDrawnTickLabels
     property int sideFitCalls: 0  // AXIS2: side label fits in the last paint (one per drawn row only)
     property int barPadRightCalls: 0  // VALUE1 fix: barPadRight calls in the last paint (one per paint)
     property var lastAxisTextBaselines: []
@@ -1491,6 +1492,7 @@ Rectangle {
                 root.lastDrawnAxisLabelXs = []  // AXIS2: KPI trend label centres
                 root.lastDrawnAxisLabelWidths = []  // AXIS2: KPI trend label widths as laid out
                 root.lastDrawnTickLabels = []  // AXIS2: bottom value ticks drawn
+                root.lastDrawnTickCentres = []  // VALUE1 fix: scatter X tick centres drawn
                 root.sideFitCalls = 0  // AXIS2: side label fits in this paint
                 root.barPadRightCalls = 0  // VALUE1 fix: counts the barPadRight calls of this paint
                 // Task 193 fix: only the value-axis chart family changes padding; other types keep 38 / 25
@@ -2014,6 +2016,7 @@ Rectangle {
                             ctx.textBaseline = "top"
                             ctx.fillText(xTickTexts[tick], labelX, layout.plotTop + layout.plotHeight + 4, 55)
                             root.lastDrawnTickLabels = root.lastDrawnTickLabels.concat([xTickTexts[tick]])  // VALUE1
+                            root.lastDrawnTickCentres = root.lastDrawnTickCentres.concat([labelX])  // VALUE1 fix: scatter X tick centre
                         }
                         // VALUE1: a Y tick is drawn only when it fits left of the canvas edge (a base axis always fits its 48 px)
                         const yTickText = yTickTexts[tick]

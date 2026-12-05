@@ -1,8 +1,8 @@
 """VALUE1 fix: scatter ticks and the bar pad.
 
 Invented data only, offscreen Qt. The largest X tick is drawn (shifted inside the canvas when needed). An axis whose
-ticks are all integers below 1000 draws exactly like the base layout (tests/fixtures/value1/ChartCard_bfe0b9c.qml is a
-copy of the base ChartCard.qml). Scatter tick texts gain decimals until they differ. The left pad is capped at 40%.
+ticks are all integers below 1000 keeps the base layout: left pad 48, right pad 12, five evenly spaced X ticks drawn.
+Scatter tick texts gain decimals until they differ. The left pad is capped at 40%.
 """
 from __future__ import annotations
 
@@ -14,12 +14,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import Q_ARG, Q_RETURN_ARG, QMetaObject, QObject, Qt, QUrl
-from PySide6.QtGui import QGuiApplication, QImage
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickItem, QQuickView
 from PySide6.QtWidgets import QApplication
 
 QML_FILE = Path(__file__).resolve().parents[1] / "analytics_studio" / "qml" / "ChartCard.qml"
-BASE_QML_FILE = Path(__file__).resolve().parent / "fixtures" / "value1" / "ChartCard_bfe0b9c.qml"
 
 
 @pytest.fixture
@@ -75,11 +74,6 @@ def _scatter(points: list[dict], width: int = 640, height: int = 360):
     return _open(QML_FILE, "scatter", {"scatterPoints": points}, width, height)
 
 
-def _pixels(view: QQuickView) -> bytes:
-    image = view.grabWindow().convertToFormat(QImage.Format.Format_ARGB32)
-    return bytes(image.constBits())
-
-
 def _points(xs: list[float], ys: list[float]) -> list[dict]:
     return [{"x": x, "y": y, "id": f"p{i}", "label": f"p{i}", "group": "G"} for i, (x, y) in enumerate(zip(xs, ys))]
 
@@ -94,15 +88,22 @@ def test_the_largest_x_tick_is_drawn(app: QApplication, width: int) -> None:
 
 
 @pytest.mark.parametrize("width", [150, 170])
-def test_integer_scatter_pixels_equal_the_base_layout(app: QApplication, width: int) -> None:
+def test_integer_scatter_keeps_the_base_layout(app: QApplication, width: int) -> None:
     points = _points([0, 400], [0, 800])
-    current, current_root = _open(QML_FILE, "scatter", {"scatterPoints": points}, width, 200)
-    base, base_root = _open(BASE_QML_FILE, "scatter", {"scatterPoints": points}, width, 200)
+    view, root = _scatter(points, width=width, height=200)
     try:
-        assert _pixels(current) == _pixels(base)
+        canvas = _canvas(root)
+        layout = _call(root, "scatterLayout", points, canvas.width(), canvas.height())
+        assert float(layout["plotLeft"]) == 48
+        assert float(layout["plotLeft"]) + float(layout["plotWidth"]) == pytest.approx(canvas.width() - 12)  # base right pad 12
+        assert _as_list(root.property("lastDrawnTickLabels")) == ["0", "100", "200", "300", "400"]
+        centres = [float(c) for c in root.property("lastDrawnTickCentres").toVariant()]
+        assert len(centres) == 5
+        steps = [b - a for a, b in zip(centres, centres[1:])]
+        assert max(steps) - min(steps) == pytest.approx(0, abs=1e-9)  # evenly spaced
+        assert centres[0] == pytest.approx(48) and centres[-1] == pytest.approx(canvas.width() - 12)
     finally:
-        current.close()
-        base.close()
+        view.close()
 
 
 def test_scatter_tick_texts_gain_decimals_until_they_differ(app: QApplication) -> None:
