@@ -15,7 +15,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication
 
-from analytics_studio.controller import StudioController
+from analytics_studio.controller import StudioController, _visual_measure_binding
+from analytics_studio.file_import import parse_file
 
 SALES = [
     {"Region": "East", "Year": "2024", "Amount": 100, "ProductID": "1"},
@@ -82,7 +83,8 @@ class AllSelectedVisualGroupTests(unittest.TestCase):
 
     @staticmethod
     def sales_context(rows=None, column_rows=None) -> dict:
-        context = {"id": "sales-id", "name": "Sales", "headers": SALES_HEADERS, "rows": SALES}
+        # the controller always supplies complete per-column filter context (the refusal guard relies on it)
+        context = {"id": "sales-id", "name": "Sales", "headers": SALES_HEADERS, "rows": SALES, "filter_context_complete": True}
         if rows is not None:
             context["filter_rows"] = rows
         if column_rows:
@@ -201,6 +203,121 @@ class AllSelectedVisualGroupTests(unittest.TestCase):
                          [("2024", 2024.0), ("2025", 2025.0)])
         self.assertEqual(self.series("KeepFilters", "Region", by_region, self.sales_context()),
                          [("East", 210.0), ("West", 100.0)])
+
+
+CSV_TEXT = (
+    "Region,Year,Amount,Date\n"
+    "East,2024,100,2024-06-01\n"
+    "East,2025,110,2025-06-01\n"
+    "West,2024,40,2024-06-01\n"
+    "West,2025,60,2025-06-01\n"
+    ",2024,5,2024-06-01\n"
+)
+REPORT_MEASURES = {
+    "AllSelTotal": "SUMX(ALLSELECTED('Sales'), 'Sales'[Amount])",
+    "HasOne": "IF(HASONEFILTER('Sales'[Region]),1,0)",
+    "HasOneSum": "IF(HASONEFILTER('Sales'[Region]),SUM('Sales'[Amount]),-1)",
+    "YTD": "TOTALYTD(SUM('Sales'[Amount]), 'Sales'[Date])",
+    "Sum": "SUM('Sales'[Amount])",
+}
+
+
+class ReportVisualTests(unittest.TestCase):
+    """The same fault list through the real controller: CSV import, visuals, wells, page filters, slicers, clicks."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication(["allsel1 report tests"])
+
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        csv_path = os.path.join(self.temp_dir.name, "Sales.csv")
+        with open(csv_path, "w", encoding="utf-8") as handle:
+            handle.write(CSV_TEXT)
+        self.controller = StudioController(
+            self.app,
+            QSettings(os.path.join(self.temp_dir.name, "report.ini"), QSettings.Format.IniFormat),
+        )
+        self.assertTrue(self.controller._commit_import(csv_path, parse_file(csv_path)))
+        self.table_id = self.controller._table_catalog[0]["id"]
+        self.controller._project["model"]["measures"] = [
+            {"name": name, "expression": expression} for name, expression in REPORT_MEASURES.items()
+        ]
+        self.controller.setCurrentView("Report")
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
+
+    def bar(self, title: str, x_column: str, measure: str) -> dict[str, float]:
+        self.controller.add_visual("bar", title, 10, 10, 300, 200)
+        self.controller.add_field_to_well("X-axis", x_column)
+        self.controller.add_field_to_well("Y-axis", _visual_measure_binding(measure))
+        return {label: value for label, value in _pairs(self.controller._generate_dynamic_visual_series(title))}
+
+    def test_table_rows_show_the_visual_total(self) -> None:
+        self.controller.add_visual("table", "Table", 10, 10, 300, 200)
+        self.controller.add_field_to_well("Fields", "Region")
+        self.controller.add_field_to_well("Fields", _visual_measure_binding("AllSelTotal"))
+        rows = self.controller.visualTableData("Table")["rows"]
+        self.assertEqual(len(rows), 3)  # East, West and the blank group
+        self.assertEqual({row["values"][-1] for row in rows}, {"315"})
+
+    def test_matrix_cells_show_the_visual_total(self) -> None:
+        self.controller.add_visual("matrix", "Matrix", 10, 10, 300, 200)
+        self.controller.add_field_to_well("Rows", "Region")
+        self.controller.add_field_to_well("Columns", "Year")
+        self.controller.add_field_to_well("Values", _visual_measure_binding("AllSelTotal"))
+        matrix = self.controller.visualMatrixData("Matrix")
+        cells = {cell for row in matrix["rows"] for cell in row["values"][1:] if cell}
+        self.assertEqual(cells, {"315"})
+        east = next(row for row in matrix["rows"] if row["category"] == "East")
+        self.assertEqual(east["values"], ["East", "315", "315"])
+
+    def test_bar_family_sees_the_visual_total(self) -> None:
+        self.assertEqual(self.bar("Bar", "Region", "AllSelTotal"), {"": 315.0, "East": 315.0, "West": 315.0})
+
+    def test_kpi_trend_sees_the_visual_total(self) -> None:
+        self.controller.add_visual("kpi", "KPI", 10, 10, 200, 200)
+        self.controller.add_field_to_well("Indicator", _visual_measure_binding("AllSelTotal"))
+        self.controller.add_field_to_well("Trend axis", "Year")
+        data = self.controller.visualKpiData("KPI")
+        self.assertEqual(data["value"], 315.0)
+        self.assertEqual([point["value"] for point in data["trend"]], [315.0, 315.0])
+
+    def test_page_filter_on_year_is_kept_by_the_visual_total(self) -> None:
+        self.assertTrue(self.controller.addPageFilter(self.table_id, "Year", "2025"))
+        self.assertEqual(self.bar("Bar", "Region", "AllSelTotal"), {"East": 170.0, "West": 170.0})
+
+    def test_slicer_selection_is_kept_by_the_visual_total(self) -> None:
+        self.controller.add_visual("slicer", "Slicer", 10, 10, 200, 200)
+        self.controller.add_field_to_well("Fields", "Region")
+        self.controller.toggle_cross_filter("Slicer", "East")
+        self.assertEqual(self.bar("Bar", "Region", "AllSelTotal"), {"East": 210.0})
+
+    def test_cross_filter_click_is_kept_by_the_visual_total(self) -> None:
+        self.bar("Source", "Region", "Sum")
+        self.controller.toggle_cross_filter("Source", "East")
+        # grouped by Year so each group differs from the East total (a group's own value would be 100 and 110)
+        self.assertEqual(self.bar("Peer", "Year", "AllSelTotal"), {"2024": 210.0, "2025": 210.0})
+
+    def test_date_axis_keeps_the_year_page_filter(self) -> None:
+        self.assertTrue(self.controller.addPageFilter(self.table_id, "Year", "2025"))
+        self.controller.add_visual("bar", "Dated", 10, 10, 300, 200)
+        self.controller.add_field_to_well("X-axis", "Date")
+        self.controller.add_field_to_well("Y-axis", _visual_measure_binding("AllSelTotal"))
+        self.assertEqual(_pairs(self.controller._generate_dynamic_visual_series("Dated")), [("2025-06-01", 170.0)])
+
+    def test_time_intelligence_on_date_axis_is_unchanged(self) -> None:
+        self.controller.add_visual("bar", "YTD", 10, 10, 300, 200)
+        self.controller.add_field_to_well("X-axis", "Date")
+        self.controller.add_field_to_well("Y-axis", _visual_measure_binding("YTD"))
+        self.assertEqual(_pairs(self.controller._generate_dynamic_visual_series("YTD")),
+                         [("2024-06-01", 145.0), ("2025-06-01", 170.0)])
+
+    def test_blank_group_has_one_filter_stays_true(self) -> None:
+        # the blank group holds the stored "" and BLANK as one value, so HASONEFILTER is TRUE there
+        self.assertEqual(self.bar("Flag", "Region", "HasOne"), {"": 1.0, "East": 1.0, "West": 1.0})
+        self.assertEqual(self.bar("Flagged sum", "Region", "HasOneSum"), {"": 5.0, "East": 210.0, "West": 100.0})
 
 
 if __name__ == "__main__":

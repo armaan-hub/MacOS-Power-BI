@@ -11523,8 +11523,11 @@ def _evaluate_measures_once(
         existing_column_rows = dict(updated.get("filter_column_rows", {}))
         if _context_shapes(updated):
             clear_columns_from_shapes(updated, columns_to_clear, existing_column_rows)
-        # a table whose rows come only from a related table's filter (propagated, no column or shape state of its own) is complete
-        has_direct_filter_state = bool(existing_column_rows) or bool(_context_shapes(updated)) or "filter_table_rows" in updated
+        has_direct_filter_state = (
+            table_id in evaluation_filter_ids
+            or "filter_rows" in updated
+            or bool(existing_column_rows)
+        )
         if has_direct_filter_state and not updated.get("filter_context_complete", False):
             raise MeasureError(
                 "ALL column table expressions need complete per-column filter context."
@@ -21298,12 +21301,13 @@ def _evaluate_measures_once(
                 raise MeasureError("HASONEFILTER over a column filtered by a FILTER table is not supported in the local engine.")
             if column is None or filtered_rows is None:
                 return False
+            blank_group = bool(getattr(filtered_rows, "blank", False))
             kept_values = {
-                cell_key(ascii_fold(v) if isinstance(v, str) else v)
+                cell_key(None if blank_group and v == "" else ascii_fold(v) if isinstance(v, str) else v)
                 for index, row in enumerate(context["rows"]) if index in filtered_rows
                 for v in [row.get(column)]
             }
-            if getattr(filtered_rows, "blank", False):
+            if blank_group:
                 kept_values.add(cell_key(None))  # Task 83 (live Power BI, ZO probe): a filter that admits the unknown member holds that BLANK as one value
             return len(kept_values) == 1
         if function == "ISCROSSFILTERED":
