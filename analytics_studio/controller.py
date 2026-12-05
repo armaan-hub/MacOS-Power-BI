@@ -7288,6 +7288,10 @@ class StudioController(QObject):
             item for item in next_project["data_sources"]
             if item.get("id") == source_id
         )
+        if included and self._store_tables_loaded():
+            # PARAM4b: including a query rebuilds it from its parents, which large-data tables do not support yet.
+            self._set_status(self._large_data_refusal("Including a query in report refresh"))
+            return False
         next_source["include_in_report_refresh"] = included
         try:
             self._project = validate_project(next_project)
@@ -7295,9 +7299,17 @@ class StudioController(QObject):
             self._set_status(f"Could not update query refresh setting: {exc}")
             return False
 
+        # PARAM4b: a query ticked into refresh is rebuilt from its parents' committed rows, as Close & Apply does.
+        rebuilt_ids, rebuild_failures = self._rebuild_committed_targets({source_id} if included else set())
         self._dirty = True
+        self._reinstall_rebuilt_active_source(rebuilt_ids)
         self._refresh_model_view()
+        if rebuilt_ids:
+            self._refresh_report()
         self.stateChanged.emit()
+        if rebuild_failures:
+            self._set_status(self._rebuild_failure_status(rebuild_failures))
+            return True
         self._set_status(
             f"Included {source.get('name', 'query')} in report refresh"
             if included else f"Excluded {source.get('name', 'query')} from report refresh"
@@ -17544,6 +17556,153 @@ class StudioController(QObject):
             changed_ids.add(source_id)
         return updates, type_maps, query_updates
 
+    @staticmethod
+    def _rebuild_targets_for(
+        before_project: dict[str, Any],
+        after_project: dict[str, Any],
+        created_ids: set[str],
+    ) -> set[str]:
+        """PARAM4b: derived queries created in a session, or derived queries ticked from excluded to included in it."""
+        before = {str(item.get("id", "")): item for item in before_project.get("data_sources", [])}
+        targets: set[str] = set()
+        for source in after_project.get("data_sources", []):
+            source_id = str(source.get("id", ""))
+            if source.get("kind") != "query":
+                continue
+            previous = before.get(source_id)
+            ticked_on = (
+                previous is not None
+                and previous.get("kind") == "query"
+                and not StudioController._source_refresh_included(previous)
+                and StudioController._source_refresh_included(source)
+            )
+            if source_id in created_ids or ticked_on:
+                targets.add(source_id)
+        return targets
+
+    def _rebuild_committed_targets(self, targets: set[str]) -> tuple[set[str], dict[str, str]]:
+        """PARAM4b: rebuild target queries from their parents' committed rows, after a successful commit.
+
+        Runs on the committed state (self._project, self._loaded_candidates, self._query_candidates). Only the targets
+        and their included dependents are evaluated, in dependency order; no file or remote source is read. A query that
+        fails keeps its stored rows, and its dependents are not rebuilt either. Returns (rebuilt ids, failure messages).
+        """
+        if not targets:
+            return set(), {}
+        project = self._project
+        failures: dict[str, str] = {}
+        rebuild: set[str] = set()
+        candidates = self._query_input_candidates()
+        model_inputs = dict(self._loaded_candidates)
+        type_maps: dict[str, dict[str, str]] = {}
+        model_out: dict[str, ImportCandidate] = {}
+        query_out: dict[str, ImportCandidate] = {}
+        raw_out: dict[str, ImportCandidate] = {}
+        column_types_out: dict[str, dict[str, str]] = {}
+        for source in self._source_dependency_order(project.get("data_sources", [])):
+            if source.get("kind") != "query":
+                continue
+            source_id = str(source["id"])
+            name = str(source.get("name", source_id))
+            dependencies = source["query_definition"]["source_ids"]
+            if source_id not in targets and not (
+                self._source_refresh_included(source)
+                and any(item in rebuild for item in dependencies)
+            ):
+                continue
+            rebuild.add(source_id)
+            blocked = [item for item in dependencies if item in failures]
+            if blocked:
+                failures[source_id] = (
+                    f"{name!r} was not rebuilt because its input "
+                    f"{StudioController._source_name_in(project, blocked[0])!r} could not be rebuilt"
+                )
+                continue
+            try:
+                raw = self._query_candidate(
+                    source, candidates, project=project, model_inputs=model_inputs,
+                )
+                input_types = self._query_input_column_types(
+                    source, project, candidate=raw, dependency_types=type_maps,
+                )
+                query_candidate = apply_transformations(
+                    raw, source.get("transform_steps", []),
+                    parameters=parameter_values(project.get("query_parameters", []), project.get("query_functions", [])),
+                    initial_types=input_types,
+                )
+                type_map = column_types_after_steps(
+                    raw.headers,
+                    source.get("transform_steps", []),
+                    output_headers=query_candidate.headers,
+                    initial_types=input_types,
+                    source_candidate=raw,
+                )
+                transformed, calculated_types = self._apply_calculated_columns(
+                    source_id,
+                    _model_candidate_with_format_errors_as_blank(query_candidate),
+                    project=project,
+                    column_types=type_map,
+                )
+            except Exception as exc:  # any failure keeps the stored rows; the commit itself stands
+                failures[source_id] = f"Could not rebuild {name!r} from its parents: {exc}"
+                continue
+            type_map.update(calculated_types)
+            raw_out[source_id] = raw
+            candidates[source_id] = query_candidate
+            query_out[source_id] = query_candidate
+            model_inputs[source_id] = transformed
+            model_out[source_id] = transformed
+            type_maps[source_id] = type_map
+        if not model_out:
+            return set(), failures
+        try:
+            self._validate_loaded_relationship_candidates(project, model_out)
+            next_project = deepcopy(project)
+            for source_id, type_map in type_maps.items():
+                if source_id not in model_out:
+                    continue
+                table = self._model_table_for_source(next_project, source_id)
+                if table is not None:
+                    table["column_types"] = type_map
+            next_project = validate_project(next_project)
+        except Exception as exc:  # relationship or project validation refuses the rebuilt rows; keep stored rows
+            for source_id in model_out:
+                failures[source_id] = (
+                    f"Could not rebuild {StudioController._source_name_in(project, source_id)!r} "
+                    f"from its parents: {exc}"
+                )
+            return set(), failures
+        self._project = next_project
+        self._loaded_candidates.update(model_out)
+        self._query_candidates.update(query_out)
+        self._raw_candidates.update(raw_out)
+        return set(model_out), failures
+
+    def _reinstall_rebuilt_active_source(self, rebuilt_ids: set[str]) -> None:
+        """PARAM4b: show a rebuilt active query in the data grid, as a successful commit does."""
+        active_id = str(self._active_source_id or "")
+        candidate = self._loaded_candidates.get(active_id)
+        if not active_id or active_id not in rebuilt_ids or candidate is None:
+            return
+        source = next(
+            (item for item in self._project.get("data_sources", []) if str(item.get("id", "")) == active_id),
+            None,
+        )
+        if source is None:
+            return
+        active_path = (
+            self._resolved_source_path(source)
+            if source.get("kind") not in PATHLESS_SOURCE_KINDS
+            else None
+        )
+        self._install_source(active_path, active_id, candidate)
+
+    @staticmethod
+    def _rebuild_failure_status(failures: dict[str, str]) -> str:
+        """PARAM4b: the session stands; the status names each query whose rows were kept."""
+        names = ", ".join(sorted(failures.values()))
+        return f"Applied the Power Query changes, but some queries kept their stored rows. {names}"
+
     def _resolved_source_path(self, source: dict[str, Any]) -> Path:
         stored_path = str(source["path"])
         if self._project_path is not None:
@@ -19076,6 +19235,7 @@ class StudioController(QObject):
                     or (str(eligible_sources[0]["id"]) if eligible_sources else None)
                 )
 
+            rebuild_failures: dict[str, str] = {}
             if not changes and not deleted_query_ids:
                 # Close & Apply also refreshes the active query preview. Keep the
                 # accepted raw snapshots so switching queries cannot restore stale rows.
@@ -19085,9 +19245,13 @@ class StudioController(QObject):
                     except ProjectFileError as exc:
                         self._set_status(f"Could not apply Power Query query settings: {exc}")
                         return False
+                    # PARAM4b: a query ticked into refresh in this session is rebuilt from its parents' committed rows.
+                    rebuild_targets = self._rebuild_targets_for(self._project, next_project, set())
                     self._project = next_project
                     self._raw_candidates.update(raw_snapshots)
+                    rebuilt_ids, rebuild_failures = self._rebuild_committed_targets(rebuild_targets)
                     self._sync_active_source_after_session_settings()
+                    self._reinstall_rebuilt_active_source(rebuilt_ids)
                     self._dirty = True
                     self._refresh_model_view()
                     self._refresh_report()
@@ -19113,6 +19277,8 @@ class StudioController(QObject):
                 else:
                     self._raw_candidates.update(raw_snapshots)
                     self._set_status("Power Query previews are current; there are no query changes to apply.")
+                if rebuild_failures:
+                    self._set_status(self._rebuild_failure_status(rebuild_failures))
                 return True
 
             # A new query's stored conversion steps are part of staging its
@@ -19235,6 +19401,8 @@ class StudioController(QObject):
                 sql_server_credential_account(credential_ref, connection)
             ] = password
 
+        # PARAM4b: queries created here, or ticked into refresh here, are rebuilt after the commit (see below).
+        rebuild_targets = self._rebuild_targets_for(self._project, next_project, new_source_ids)
         self._project = next_project
         credential_cleanup_failed = False
         remaining_credential_refs = {
@@ -19262,6 +19430,10 @@ class StudioController(QObject):
         self._loaded_candidates.update(dependent_candidates)
         self._reset_silent_refusal_notice()
         self._query_candidates.update(dependent_query_candidates)
+        # PARAM4b: rebuild the targets from the parents' just-committed rows; a failure keeps the committed rows.
+        rebuilt_ids, rebuild_failures = self._rebuild_committed_targets(rebuild_targets)
+        dependent_candidates.update({key: self._loaded_candidates[key] for key in rebuilt_ids})
+        dependent_query_candidates.update({key: self._query_candidates[key] for key in rebuilt_ids})
         for updated_id in dependent_candidates:
             self._source_load_errors.pop(updated_id, None)
         self._sync_active_source_after_session_settings()
@@ -19307,6 +19479,8 @@ class StudioController(QObject):
             self._set_status(
                 f"Applied Power Query changes to {len(changes)} quer{'y' if len(changes) == 1 else 'ies'}"
             )
+        if rebuild_failures:
+            self._set_status(self._rebuild_failure_status(rebuild_failures))
         if recent_source_errors:
             self._set_status(
                 self.statusMessage + "; recent source history could not be saved"
