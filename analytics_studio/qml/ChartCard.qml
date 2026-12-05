@@ -1283,7 +1283,7 @@ Rectangle {
         return colors[index % colors.length]
     }
     function scatterLayout(points, canvasWidth, canvasHeight) {
-        const padRight = 12
+        let padRight = 12
         const padTop = root.showLegend ? 29 : 9
         const padBottom = 34
         const plotHeight = Math.max(12, canvasHeight - padTop - padBottom)
@@ -1319,6 +1319,17 @@ Rectangle {
             widestTick = Math.max(widestTick, root.tickTextWidth(yTexts[tick]))
         const padLeft = root.isBaseTickAxis(yValues) ? 48
             : Math.min(Math.max(48, Math.ceil(widestTick) + 8), 0.4 * canvasWidth)
+        // VALUE1 fix: room on the right for the largest X tick, which is centred under its value: half its text width
+        // plus 1 px, at least 12, at most 40% of the width. A base axis keeps 12. Only when the 40% cap is reached is the
+        // tick shifted inside the canvas instead (fittingTickIndexes / tickCentreInside); the largest value is still drawn.
+        const xValues = root.scatterTickValues(minX, maxX, false)
+        if (!root.isBaseTickAxis(xValues)) {
+            const xTexts = root.scatterTickTexts(xValues)
+            let widestX = 0
+            for (let tick = 0; tick < xTexts.length; ++tick)
+                widestX = Math.max(widestX, root.tickTextWidth(xTexts[tick]))
+            padRight = Math.min(Math.max(12, Math.ceil(widestX / 2) + 1), 0.4 * canvasWidth)
+        }
         const plotWidth = Math.max(12, canvasWidth - padLeft - padRight)
         const positioned = []
         for (let i = 0; i < points.length; ++i) {

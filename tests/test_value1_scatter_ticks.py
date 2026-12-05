@@ -13,8 +13,9 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import Q_ARG, Q_RETURN_ARG, QMetaObject, QObject, Qt, QUrl
+from PySide6.QtCore import Q_ARG, Q_RETURN_ARG, QMetaObject, QObject, QPoint, QPointF, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
+from PySide6.QtTest import QTest
 from PySide6.QtQuick import QQuickItem, QQuickView
 from PySide6.QtWidgets import QApplication
 
@@ -102,6 +103,27 @@ def test_integer_scatter_keeps_the_base_layout(app: QApplication, width: int) ->
         steps = [b - a for a, b in zip(centres, centres[1:])]
         assert max(steps) - min(steps) == pytest.approx(0, abs=1e-9)  # evenly spaced
         assert centres[0] == pytest.approx(48) and centres[-1] == pytest.approx(canvas.width() - 12)
+    finally:
+        view.close()
+
+
+def test_last_x_tick_is_centred_on_the_plot_right_edge_and_the_max_point_is_clicked(app: QApplication) -> None:
+    points = _points([1.5, 87.3], [2, 9])
+    view, root = _open(QML_FILE, "scatter", {"scatterPoints": points, "filterOnCategory": True}, 640, 360)
+    clicked: list[str] = []
+    QObject.connect(root, "2categoryRequested(QString)", lambda name: clicked.append(str(name)))
+    try:
+        canvas = _canvas(root)
+        layout = _call(root, "scatterLayout", points, canvas.width(), canvas.height())
+        right_edge = float(layout["plotLeft"]) + float(layout["plotWidth"])
+        centres = [float(c) for c in root.property("lastDrawnTickCentres").toVariant()]
+        assert centres[-1] == pytest.approx(right_edge)
+        max_point = next(p for p in layout["points"] if float(p["valueX"]) == 87.3)
+        origin = canvas.mapToScene(QPointF(0, 0))
+        QTest.mouseClick(view, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         QPoint(round(origin.x() + float(max_point["x"])), round(origin.y() + float(max_point["y"]))))
+        QGuiApplication.processEvents()
+        assert clicked == [str(max_point["label"])]
     finally:
         view.close()
 
