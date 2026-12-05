@@ -8,6 +8,7 @@ Parameter names are ASCII only (the stored name pattern is [A-Za-z_][A-Za-z0-9_]
 from __future__ import annotations
 
 from copy import deepcopy
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -133,11 +134,15 @@ class ParameterEngineTests(unittest.TestCase):
         with self.assertRaisesRegex(TransformationError, "Value.Metadata"):
             self.bind([record("N", "whole_number", "1")], one_column("Value.Metadata(N)"))
 
-    def test_a_parameter_named_like_a_query_is_refused(self) -> None:
+    def test_a_parameter_named_like_a_query_is_refused_only_when_the_script_reads_it(self) -> None:
+        # REF1a fix 2: the same-name check is an authoring check on names the script reads
         with self.assertRaisesRegex(TransformationError, "same name as a query"):
-            self.bind([record("Q", "whole_number", "1")], one_column("1"), name="Q")
+            self.bind([record("Q", "whole_number", "1")], one_column("Q"), name="Q")
         with self.assertRaisesRegex(TransformationError, "same name as a query"):
-            self.bind([record("Other", "whole_number", "1")], one_column("1"), query_names=("Other",))
+            self.bind([record("Other", "whole_number", "1")], one_column("Other"), query_names=("Other",))
+        self.assertEqual(
+            values_of(self.bind([record("Q", "whole_number", "1")], one_column("1"), name="Q")), [1],
+        )
 
     def test_a_parameter_the_script_does_not_read_does_not_refuse_the_query(self) -> None:
         candidate = self.bind([record("Unused", "datetime", "2026-03-04T05:06:07Z")], one_column("1"))
@@ -363,7 +368,9 @@ class ParameterChangeRefusalTests(unittest.TestCase):
         session = SimpleNamespace(
             _save_active_query_state=lambda: None,
             _query_parameters=validate_query_parameters([record("N", "whole_number", "7")]),
-            _query_states={"s1": {"name": "Reads", "m_script": one_column("N")}},
+            _query_states={"s1": {
+                "name": "Reads", "m_script": one_column("N"), "source_record": {"kind": "m_query"},
+            }},
             _deleted_query_ids=set(),
             _show_error=errors.append,
         )
@@ -410,6 +417,144 @@ class ParameterPreviewDialogTests(unittest.TestCase):
         self.assertIsNone(dialog._candidate)
         self.assertFalse(dialog.done_button.isEnabled())
         self.assertIn("same name as a query", dialog.status_label.text())
+
+
+class ParameterFix1Tests(unittest.TestCase):
+    """REF1a fix 1: the lock, the open path, the same-name check, Value.Metadata and the comma fraction."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication(["Analytics Studio tests"])
+
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_dir.name)
+        for target in ("analytics_studio.controller.QMessageBox", "analytics_studio.local_table_dialogs.QMessageBox"):
+            patcher = patch(target)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        timer_patcher = patch("analytics_studio.controller.QTimer")
+        timer_patcher.start()
+        self.addCleanup(timer_patcher.stop)
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
+
+    def controller(self, name: str) -> StudioController:
+        return ParameterControllerTests.controller(self, name)
+
+    def script_query(self, controller: StudioController, name: str, script: str) -> str:
+        return ParameterControllerTests.script_query(self, controller, name, script)
+
+    def id_of(self, controller: StudioController, name: str) -> str:
+        return next(
+            str(item["id"]) for item in controller._project["data_sources"] if item.get("name") == name
+        )
+
+    def test_a_step_query_that_reads_a_parameter_does_not_lock_it(self) -> None:
+        # the Manage Parameters path collects the session's query states: only script queries are checked
+        from analytics_studio import local_table_dialogs as tables
+
+        errors: list[str] = []
+        edited = validate_query_parameters([record("N", "whole_number", "8")])
+
+        class AcceptedDialog:
+            parameters = edited
+
+            def __init__(self, *args, **kwargs) -> None:
+                pass
+
+            def exec(self) -> int:
+                return tables.QDialog.DialogCode.Accepted
+
+        session = SimpleNamespace(
+            _save_active_query_state=lambda: None,
+            _query_parameters=validate_query_parameters([record("N", "whole_number", "7")]),
+            _query_states={"step": {
+                "name": "Steps", "m_script": one_column("N"), "source_record": {"kind": "inline"},
+            }},
+            _deleted_query_ids=set(),
+            _show_error=errors.append,
+            _query_order=[],
+            _parameter_values=lambda: {},
+        )
+        with patch.object(tables, "ManageQueryParametersDialog", AcceptedDialog):
+            try:
+                tables.TransformDataDialog._manage_query_parameters(session)
+            except AttributeError:
+                pass  # the fake session has no rows to refresh after the change; the lock and the value are checked below
+        self.assertEqual(errors, [])
+        self.assertEqual(session._query_parameters[0]["current_value"], "8")
+
+    def test_a_project_with_a_query_and_parameter_named_alike_opens_and_stays_format_98_free(self) -> None:
+        writer = self.controller("plain.ini")
+        writer._project["query_parameters"] = validate_query_parameters([
+            record("Plain", "text", "x"), record("Types", "text", ""),
+        ])
+        self.script_query(writer, "Plain", "let S = #table(type table [A = number], {{1}}) in S")
+        self.script_query(writer, "Types", "let Types = 2 in #table(type table [A = number], {{Types}})")
+        path = self.root / "plain.studio"
+        self.assertTrue(writer._save_to(path), writer.statusMessage)
+        document = json.loads(path.read_text(encoding="utf-8"))
+        self.assertNotEqual(document["format_version"], MAX_FORMAT_VERSION)
+
+        other = self.controller("plain_other.ini")
+        self.assertTrue(other.open_project_path(path), other.statusMessage)
+        self.assertIn("Types", [item["name"] for item in other._project["query_parameters"]])
+        self.assertIn(self.id_of(other, "Types"), other._loaded_candidates)
+        self.assertIn(self.id_of(other, "Plain"), other._loaded_candidates)
+        self.assertTrue(other._commit_transform_session({}, query_parameters=validate_query_parameters([
+            record("Plain", "text", "y"), record("Types", "text", ""),
+        ])), other.statusMessage)
+
+    def test_a_script_that_reads_a_parameter_still_loads_after_a_colliding_query_is_added(self) -> None:
+        writer = self.controller("collide.ini")
+        writer._project["query_parameters"] = validate_query_parameters([record("N", "whole_number", "7")])
+        reads_id = self.script_query(writer, "Reads", one_column("N"))
+        self.script_query(writer, "N", "let S = #table(type table [A = number], {{1}}) in S")
+        path = self.root / "collide.studio"
+        self.assertTrue(writer._save_to(path), writer.statusMessage)
+
+        other = self.controller("collide_other.ini")
+        self.assertTrue(other.open_project_path(path), other.statusMessage)
+        source_id = self.id_of(other, "Reads")
+        self.assertEqual(float(values_of(other._loaded_candidates[source_id])[0]), 7.0)
+        self.assertTrue(reads_id)
+
+    def test_stopping_a_read_in_the_session_then_changing_the_parameter_applies_every_edit(self) -> None:
+        controller = self.controller("stop.ini")
+        controller._project["query_parameters"] = validate_query_parameters([record("N", "whole_number", "7")])
+        self.script_query(controller, "Reads", one_column("N"))
+        reads_id = self.id_of(controller, "Reads")
+        new_script = "let S = #table(type table [A = number], {{1}}) in S"
+        # the session's staged text no longer reads N; the saved text still does
+        staged = {reads_id: {"name": "Reads", "m_script": new_script, "source_record": {"kind": "m_query"}}}
+        self.assertEqual(controller._script_texts_for_parameter_check(staged, set()), [("Reads", new_script)])
+        edited = validate_query_parameters([record("N", "whole_number", "8")])
+        next(item for item in controller._project["data_sources"] if item.get("id") == reads_id)["m_script"] = new_script
+        self.assertTrue(controller._commit_transform_session({}, query_parameters=edited), controller.statusMessage)
+        self.assertEqual(controller._project["query_parameters"][0]["current_value"], "8")
+
+    def test_value_metadata_is_refused_in_every_form_on_a_parameter(self) -> None:
+        records = validate_query_parameters([record("N", "whole_number", "7")])
+        forms = (
+            "Record.FieldCount(Value.Metadata(N))",
+            "let x = N in Record.FieldCount(Value.Metadata(x))",
+            "let f = Value.Metadata in Record.FieldCount(f(N))",
+            "Record.FieldCount(Value.Metadata({N}{0}))",
+        )
+        for expression in forms:
+            with self.subTest(expression=expression):
+                with self.assertRaisesRegex(TransformationError, "Value.Metadata"):
+                    evaluate_m_query(one_column(expression), "s", "Q", parameters=records)
+
+    def test_a_datetime_parameter_with_a_comma_seventh_fraction_digit_is_refused(self) -> None:
+        with self.assertRaisesRegex(QueryParameterError, "six fraction digits"):
+            validate_query_parameters([record("D", "datetime", "2026-03-04T05:06:07,1234567")])
+        self.assertEqual(
+            validate_query_parameters([record("D", "datetime", "2026-03-04T05:06:07,1234560")])[0]["type"],
+            "datetime",
+        )
 
 
 if __name__ == "__main__":

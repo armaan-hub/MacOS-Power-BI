@@ -89,7 +89,7 @@ def normalize_query_parameter(value: Any) -> dict[str, str]:
         except ValueError as exc:
             raise QueryParameterError("A DateTime parameter must use an ISO date and time.") from exc
         # Python drops fraction digits after the sixth without a word; a nonzero digit there is refused instead.
-        fraction = re.search(r"\.(\d+)", normalized_value)
+        fraction = re.search(r"[.,](\d+)", normalized_value)  # a comma is a fraction separator too
         if fraction and len(fraction.group(1)) > 6 and fraction.group(1)[6:].strip("0"):
             raise QueryParameterError("A DateTime parameter can have at most six fraction digits.")
         normalized_value = parsed.isoformat(timespec="auto")

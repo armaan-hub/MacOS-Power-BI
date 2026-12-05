@@ -347,52 +347,49 @@ def parameter_engine_value(record: dict) -> V.MValue:
     return V.number_from_literal(text)
 
 
+def _unbound_parameter_names(node: A.LetExpr, parameter_names: set[str]) -> tuple[str, ...]:
+    """The parameter names the script reads: a name that nothing in the script binds (REF1a). A let binding, lambda
+    argument or record field with the same name is not a read. Sorted, each once."""
+    return tuple(sorted(name for name in unbound_names(node, ()) if name in parameter_names))
+
+
 def _parameter_reads(node: A.LetExpr, parameter_names: set[str]) -> tuple[str, ...]:
-    """The parameter names the script reads (an identifier with that name), in source order, each once. A script that
-    reads a parameter may not use #shared, and may not call Value.Metadata on one (both unmeasured)."""
+    """The parameter names the script reads (see _unbound_parameter_names). A script that reads a parameter may not use
+    #shared, and may not use Value.Metadata at all (both unmeasured); each refusal is raised here."""
     try:
+        reads = _unbound_parameter_names(node, parameter_names)
+        if not reads:
+            return ()
         items = list(_walk(node))
     except RecursionError as exc:
         raise _refuse(READ_TOO_DEEP) from exc
-    found: list[str] = []
-    for item in items:
-        if isinstance(item, A.Identifier) and item.name in parameter_names and item.name not in found:
-            found.append(item.name)
-    if not found:
-        return ()
     if any(isinstance(item, A.Identifier) and item.name == "#shared" for item in items):
         raise _refuse("A query that reads a parameter cannot use #shared yet.")
-    for item in items:
-        if isinstance(item, A.Invocation) and _is_name(item.target, "Value.Metadata") and item.args \
-                and isinstance(item.args[0], A.Identifier) and item.args[0].name in found:
-            raise _refuse(f"A query cannot use Value.Metadata on the parameter {item.args[0].name} yet.")
-    return tuple(found)
+    if any(isinstance(item, A.Identifier) and item.name == "Value.Metadata" for item in items):
+        raise _refuse("A query that reads a parameter cannot use Value.Metadata yet.")
+    return reads
 
 
 def script_reads_parameter(script: str, parameter_names: set[str]) -> bool:
-    """True when the script reads one of the named parameters (used to decide the project format version)."""
+    """True when the script reads one of the named parameters (used to decide the project format version). A refusal
+    of the script's own use (#shared, Value.Metadata) does not change this: the script still reads the parameter."""
     if not parameter_names or not isinstance(script, str):
         return False
     try:
-        return bool(_parameter_reads(_parse_let(script), parameter_names))
+        return bool(_unbound_parameter_names(_parse_let(script), parameter_names))
     except Exception:  # noqa: BLE001 - a script that does not read is not a parameter reader; its own refusal stands
         return False
 
 
 def script_parameter_names(script: str, parameter_names: set[str]) -> tuple[str, ...]:
-    """The named parameters a script reads, from its syntax tree (REF1a). Nothing is stored. A script that does not
-    parse reads nothing here; its own refusal stands when it runs."""
+    """The named parameters a script reads (REF1a). Nothing is stored. A script that does not parse reads nothing
+    here; its own refusal stands when it runs."""
     if not parameter_names or not isinstance(script, str):
         return ()
     try:
-        items = list(_walk(_parse_let(script)))
+        return _unbound_parameter_names(_parse_let(script), parameter_names)
     except Exception:  # noqa: BLE001 - an unreadable script is not a parameter reader here
         return ()
-    found: list[str] = []
-    for item in items:
-        if isinstance(item, A.Identifier) and item.name in parameter_names and item.name not in found:
-            found.append(item.name)
-    return tuple(found)
 
 
 def parameter_change_refusal(
@@ -424,13 +421,14 @@ def parameter_change_refusal(
 
 def evaluate_m_query(
     script: str, source_id: str, name: str, files: dict[str, bytes] | None = None,
-    parameters: list[dict] | None = None, query_names: tuple[str, ...] = (),
+    parameters: list[dict] | None = None, query_names: tuple[str, ...] | None = None,
 ) -> ImportCandidate:
     """The table a query script returns, as a candidate of kind ``m_query``. Raises TransformationError when refused.
     ``files`` maps each script path the script reads to the bytes the user chose; an unmapped path raises FileChoiceNeeded
     before anything is evaluated. ``parameters`` are the validated project parameter records; a parameter the script
-    reads is bound, converted and checked before the run. ``query_names`` are the other queries' names (a parameter
-    may not share a name with a query, nor with this query's own ``name``)."""
+    reads is bound, converted and checked before the run. ``query_names`` are the other queries' names; an authoring
+    caller (create, preview, Advanced Editor, Done) passes them and a script may not read a parameter that shares a name
+    with a query, nor with this query's own ``name``. None (project open, refresh) means no same-name check (REF1a)."""
     from analytics_studio.transformations import _check_candidate_limits
 
     if not isinstance(script, str) or len(script) > MAX_M_SCRIPT_LENGTH or "\0" in script:
@@ -439,13 +437,14 @@ def evaluate_m_query(
         )
     records = list(parameters or [])
     parameter_names = {record["name"] for record in records}
-    for query_name in (name, *query_names):
-        if query_name in parameter_names:
-            raise _refuse(
-                f"The parameter {query_name} has the same name as a query. Rename the parameter or the query."
-            )
     node = _checked_let(script, tuple(sorted(parameter_names)))
     read_names = set(_parameter_reads(node, parameter_names))
+    if query_names is not None:
+        for query_name in (name, *query_names):
+            if query_name in read_names:
+                raise _refuse(
+                    f"The parameter {query_name} has the same name as a query. Rename the parameter or the query."
+                )
     bound = {record["name"]: parameter_engine_value(record) for record in records if record["name"] in read_names}
     reads = scan_file_reads(node)  # every path is checked before evaluation, so try ... otherwise cannot hide it
     mapping = {} if files is None else files

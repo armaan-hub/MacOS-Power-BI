@@ -16507,8 +16507,7 @@ class StudioController(QObject):
             candidate = evaluate_m_query(
                 str(source.get("m_script", "")), source_id, str(source.get("name", source_id)),
                 files=self._m_query_file_bytes(source),
-                parameters=scope.get("query_parameters", []),
-                query_names=self._other_query_names(source, scope),
+                parameters=scope.get("query_parameters", []),  # no same-name check on refresh or open (REF1a)
             )
         else:
             path = self._resolved_source_path(source)
@@ -17764,21 +17763,30 @@ class StudioController(QObject):
     def _script_texts_for_parameter_check(
         self, query_results: dict[str, dict[str, Any]], deleted_query_ids: set[str],
     ) -> list[tuple[str, str]]:
-        """(query name, script) for every saved and staged script query that the session keeps (REF1a). A script
-        staged in the session is checked as well as the saved text."""
-        pairs: list[tuple[str, str]] = []
+        """(query name, final script) for every script query (kind m_query) the session keeps (REF1a). A script query
+        staged in the session uses its staged script; otherwise its saved script. Step queries are not checked."""
+        finals: dict[str, tuple[str, str]] = {}
+        saved_script_ids = {
+            str(source.get("id", "")) for source in self._project.get("data_sources", [])
+            if isinstance(source, dict) and source.get("kind") == "m_query"
+        }
         for source in self._project.get("data_sources", []):
-            if not isinstance(source, dict) or source.get("kind") != "m_query":
+            if not isinstance(source, dict) or str(source.get("id", "")) not in saved_script_ids:
                 continue
-            if str(source.get("id", "")) in deleted_query_ids:
+            query_id = str(source.get("id", ""))
+            if query_id in deleted_query_ids:
                 continue
-            pairs.append((str(source.get("name", source.get("id", ""))), str(source.get("m_script", ""))))
+            finals[query_id] = (str(source.get("name", query_id)), str(source.get("m_script", "")))
         for query_id, result in query_results.items():
             if str(query_id) in deleted_query_ids or not isinstance(result, dict):
                 continue
-            if isinstance(result.get("m_script"), str):
-                pairs.append((str(result.get("name", query_id)), result["m_script"]))
-        return pairs
+            record = result.get("source_record")
+            is_script = str(query_id) in saved_script_ids or (
+                isinstance(record, dict) and record.get("kind") == "m_query"
+            )
+            if is_script and isinstance(result.get("m_script"), str):
+                finals[str(query_id)] = (str(result.get("name", query_id)), result["m_script"])
+        return list(finals.values())
 
     def _commit_transform_session(
         self,

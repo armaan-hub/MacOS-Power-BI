@@ -9558,10 +9558,11 @@ class TransformDataDialog(QDialog):
         refusal = parameter_change_refusal(
             self._query_parameters,
             dialog.parameters,
-            [
+            [  # the final script of each script query: the session's (staged) text, which is the saved one if unstaged
                 (str(state.get("name", query_id)), str(state["m_script"]))
                 for query_id, state in self._query_states.items()
-                if query_id not in self._deleted_query_ids and isinstance(state.get("m_script"), str)
+                if query_id not in self._deleted_query_ids and _is_m_query_source(state)
+                and isinstance(state.get("m_script"), str)
             ],
         )
         if refusal:

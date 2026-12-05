@@ -374,7 +374,7 @@ class StoreMigrationTests(unittest.TestCase):
 
     def test_version_above_87_is_still_refused(self) -> None:
         document = _document(_store())
-        document["format_version"] = 98  # COLFMT1: 97 is now the newest version this build reads
+        document["format_version"] = 99  # COLFMT1: 97 is now the newest version this build reads
         with self.assertRaises(UnsupportedProjectVersion):
             validate_project(document)
 
