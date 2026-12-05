@@ -3364,3 +3364,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 2026-12-05: Stacked charts with negative values now draw them below zero, and clicking a bar part selects it.
 
 2026-12-05: Percentage labels on 100% charts show at most two decimals and are left out when the bar is too narrow to show them correctly.
+
+- 2026-12-05 VALUE1: chart value labels without a measure format print like the table (at most 2 decimals, thousands separators); scatter axis labels keep the largest value. Gate PASS (67,039 tests).

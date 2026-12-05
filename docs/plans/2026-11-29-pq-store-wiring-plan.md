@@ -769,3 +769,7 @@ Stacked and 100% charts draw negative segments below zero and select them (19512
 ## 13.70 SHARE1 merged (review PASS, gate PASS) (2026-12-05)
 
 Percentage labels are rounded and never drawn clipped (8983952). Review FAIL once (labels lost). Gate: 66,978 passed, 4 skipped, 46 xfailed; saved answers DIFF 0. Next: VALUE1.
+
+## 13.71 VALUE1 shipped (2026-12-05)
+
+Plain chart value labels follow the table rule (integers without decimals, else 2 decimals half-even, en-US commas). Unformatted bar labels widen the right pad or are not drawn. Scatter: right pad makes room for the largest X tick, left pad capped at 40%, ticks gain decimals until distinct, integer axes below 1000 unchanged. Commits 4376220, 7668c1e, b0794e4, a0f00eb. Review: FAIL, then PASS. Gate: 67,039 passed, 575 measures equal, 831,798 saved answers DIFF 0.
