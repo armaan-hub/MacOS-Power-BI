@@ -105,6 +105,11 @@ def _fitted_to(drawn_text: str, name: str) -> bool:
     return drawn_text.endswith(ELLIPSIS) and name.startswith(drawn_text[:-1]) and drawn_text != ELLIPSIS
 
 
+def _base_labels(root: QObject) -> list[tuple[int, str]]:
+    return [(int(item["index"]), str(item["text"]))
+            for item in (dict(raw) for raw in _plain(root.property("lastCategoryBaseLabels")))]
+
+
 def _check_labels(names: list[str], root: QObject, width: int) -> None:
     labels = _labels(root)
     drawn = _drawn(root)
@@ -118,9 +123,14 @@ def _check_labels(names: list[str], root: QObject, width: int) -> None:
         assert len(labels) >= base_count, ("fewer labels than base", len(labels), base_count, where)
     # A name base shows whole stays whole, unless the result labels every category and more of them than base.
     if not (len(labels) == len(names) and len(labels) > base_count):
-        whole = {item["index"] for item in labels if item["text"] == names[item["index"]]}
-        lost = [names[int(i)] for i in _plain(root.property("lastCategoryBaseWhole")) if int(i) not in whole]
+        texts = {item["index"]: item["text"] for item in labels}
+        base = _base_labels(root)
+        lost = [names[i] for i, text in base if text == names[i] and texts.get(i) != names[i]]
         assert lost == [], ("base shows these names whole", lost, [item["text"] for item in labels], where)
+        if bool(root.property("lastCategoryBaseDistinct")):
+            # Every base label keeps its category with at least as much text.
+            shorter = [(text, texts.get(i)) for i, text in base if len(texts.get(i, "")) < len(text)]
+            assert shorter == [], ("less text than base", shorter, where)
     texts_by_name: dict[str, str] = {}
     for item in labels:
         name = names[item["index"]]
@@ -155,6 +165,26 @@ def test_eight_emirates_at_520_labels_each_bar_and_keeps_short_names_whole(app):
             if _measure(name) <= 40:
                 assert text == name, (text, name)  # a name that fits its slot is never cut
         _check_labels(NAMES, root, 520)
+    finally:
+        view.close()
+
+
+LONG_NAME = "An extremely long customer name"
+
+
+@pytest.mark.parametrize("names, width", [
+    (["A", "B", "C", "D", "E", LONG_NAME, "F", "G", "H", "I", "J", "K"], 900),
+    (["Oman", LONG_NAME, "Qatar", "Iraq"], 420),
+], ids=["twelve_at_900", "four_at_420"])
+def test_a_cut_label_is_never_shorter_than_base_for_nothing(app, names, width):
+    view, root = _render(app, "column", names, [float(i + 1) for i in range(len(names))], width=width)
+    try:
+        index = names.index(LONG_NAME)
+        base_text = dict(_base_labels(root))[index]
+        drawn_text = {item["index"]: item["text"] for item in _labels(root)}[index]
+        assert base_text.endswith(ELLIPSIS), base_text
+        assert len(drawn_text) >= len(base_text), (drawn_text, base_text)
+        _check_labels(names, root, width)
     finally:
         view.close()
 

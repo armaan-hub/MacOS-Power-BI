@@ -46,7 +46,7 @@ Rectangle {
     property var lastDrawnAxisLabelXs: []  // AXIS2 KPI: centre x of each trend label drawn, same order as lastDrawnAxisLabels
     property var lastCategoryLabels: []  // VIEW2: {index, text, x} of each category label drawn by layoutCategoryAxisLabels
     property int lastCategoryBaseCount: 0  // VIEW2: labels base's layout would draw for the same data and width
-    property var lastCategoryBaseWhole: []  // VIEW2: category indexes base's layout would show uncut
+    property var lastCategoryBaseLabels: []  // VIEW2: {index, text} of each label base's layout would draw
     property bool lastCategoryBaseDistinct: true  // VIEW2: false when base's own cut texts would repeat for different names
     property var lastDrawnAxisLabelWidths: []  // AXIS2 KPI: canvas width of each trend label drawn (same order)
     property var lastDrawnTickLabels: []  // AXIS2: bottom value tick labels drawn (ticks skipped for overlap are absent)
@@ -310,8 +310,8 @@ Rectangle {
     // (A) Stride 1 first: every category keeps its own label, cut with an ellipsis to its slot (slot step less a 6 px
     // gap). When that fails, the stride increases by 1: every stride-th category is kept, plus the last, as base does.
     // (B) Base's count, spread evenly over the categories, each cut to the room between its neighbours.
-    // When base's texts tell the names apart, (A) replaces base only if every name base shows whole stays whole, or if it
-    // labels every category and more than base.
+    // When base's texts tell the names apart, (A) replaces base only if every label base shows keeps its category with at
+    // least as much text, or if (A) labels every category and more than base.
     // A candidate is valid when each cut label keeps at least one character, two different names never share one text,
     // and no label clashes. Returns {index, text, x} per label; lastCategoryLabels holds the same items for tests,
     // and lastCategoryBaseCount the count base would draw.
@@ -386,16 +386,14 @@ Rectangle {
             baseTexts[base[k].text] = name
         }
         root.lastCategoryBaseDistinct = baseDistinct
-        const baseWhole = base.filter(function(item) { return item.text === names[item.index] })
-                              .map(function(item) { return item.index })
-        const keepsWhole = function(items) {  // every name base shows uncut is still shown uncut
-            return baseWhole.every(function(index) {
-                return items.some(function(item) { return item.index === index && item.text === names[index] })
+        const keepsBaseText = function(items) {  // every base label keeps its category with at least as much text
+            return base.every(function(old) {
+                return items.some(function(item) { return item.index === old.index && item.text.length >= old.text.length })
             })
         }
         let result = base
         if (fitted !== null && fitted.length >= base.length
-                && (!baseDistinct || keepsWhole(fitted) || (fitted.length === count && fitted.length > base.length)))
+                && (!baseDistinct || keepsBaseText(fitted) || (fitted.length === count && fitted.length > base.length)))
             result = fitted
         else if (baseDistinct)
             result = base
@@ -404,7 +402,7 @@ Rectangle {
         else if (fitted !== null)
             result = fitted
         root.lastCategoryBaseCount = base.length
-        root.lastCategoryBaseWhole = baseWhole
+        root.lastCategoryBaseLabels = base.map(function(item) { return { index: item.index, text: item.text } })
         root.lastAxisTextBaselines = []
         root.lastDrawnAxisLabels = root.showXAxis ? result.map(function(item) { return item.text }) : []
         root.lastCategoryLabels = result.map(function(item) { return { index: item.index, text: item.text, x: item.x, w: measure(item.text) } })
