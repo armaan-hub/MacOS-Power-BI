@@ -2336,8 +2336,9 @@ class StudioController(QObject):
         self._measure_errors: dict[str, str] = {}
         self._visual_kpis: dict[str, str] = {}
         self._cross_filters: dict[str, list[str]] = {}
-        self._blank_member_refusals: dict[str, str] = {}  # BLANK1: visual name -> refusal message
-        self._blank_member_visuals: set[str] = set()  # BLANK1: visuals whose last series has the blank member
+        # BLANK1: (visual id, include highlights, value well) -> (visual title, refusal message, has blank member)
+        self._blank_member_passes: dict[tuple[str, bool, str], tuple[str, str, bool]] = {}
+        self._blank_member_visuals: set[str] = set()  # BLANK1: titles with a blank member in any pass
         self._report_page_capture_state: dict[str, Any] | None = None
         self._filter_context_error = ""
         self._report_filter_context_cache: dict[
@@ -4711,8 +4712,15 @@ class StudioController(QObject):
         ), None)
         if visual is None:
             return ""
-        if self._blank_member_refusals.get(visual_name):  # BLANK1
-            return self._blank_member_refusals[visual_name]
+        if not self._store_tables_loaded():
+            self._generate_dynamic_visual_series(visual_name)  # BLANK1: refresh this visual's refusal first
+            visual_id = self._visual_persistence_id(visual)
+            refusal = next((
+                message for (key_id, _highlights, _well), (_title, message, _blank)
+                in self._blank_member_passes.items() if key_id == visual_id and message
+            ), "")
+            if refusal:
+                return refusal
         if visual.get("type") in {"filledMap", "shapeMap"}:
             boundary_path = str(visual.get("shape_map_file", ""))
             if not boundary_path:
@@ -20291,6 +20299,7 @@ class StudioController(QObject):
             name = removed_visual.get("title", "")
             removed_id = self._visual_persistence_id(removed_visual)
             del visuals[index_to_remove]
+            self._forget_blank_member_state(removed_id)  # BLANK1: a deleted visual leaves no refusal or flag
             page["visual_interactions"] = [
                 interaction
                 for interaction in page.get("visual_interactions", [])
@@ -21952,6 +21961,17 @@ class StudioController(QObject):
         )
         return values[target_measure]
 
+    def _forget_blank_member_state(self, visual_id: str) -> None:
+        self._blank_member_passes = {
+            key: value for key, value in self._blank_member_passes.items() if key[0] != visual_id
+        }
+        self._sync_blank_member_visuals()
+
+    def _sync_blank_member_visuals(self) -> None:
+        self._blank_member_visuals = {
+            title for title, _refusal, has_blank in self._blank_member_passes.values() if has_blank
+        }
+
     def _blank_member_plan(
         self, table_id: str, column: str, table_context: list[dict[str, Any]],
     ) -> str:
@@ -21959,8 +21979,9 @@ class StudioController(QObject):
 
         "member": table_id is the one side of an active direct link whose many side has keys that match no row, every
         filter on table_id allows blank, and table_id has no stored blank category in the column.
-        "refuse": unmatched keys sit more than one link from table_id and table_id has none of its own, or an active
-        one-to-one link of table_id has unmatched keys (the engine's answer is not checked there)."""
+        "refuse": unmatched keys sit on a chain below table_id, more than one link away (the walk goes only from
+        table_id down to the tables it filters), and table_id has no unmatched keys of its own; or an active one-to-one
+        link has rows of the other table whose keys match no row of table_id."""
         if not table_id or not column:
             return ""
         contexts = {str(context.get("id", "")): context for context in table_context}
@@ -22008,20 +22029,24 @@ class StudioController(QObject):
                     links.append((*to_side, *from_side, "one_to_many"))
                 elif cardinality == "one_to_one":
                     links.append((*from_side, *to_side, cardinality))
-            neighbours = {
-                other for one_id, _, many_id, _, _ in links for other in (one_id, many_id)
-                if table_id in (one_id, many_id)
-            } - {table_id}
+            # tables the axis table filters: follow one-to-many links down from the axis table only
+            reach = {table_id}
+            pending = [table_id]
+            while pending:
+                current = pending.pop()
+                for one_id, _one_col, many_id, _many_col, cardinality in links:
+                    if one_id == current and cardinality == "one_to_many" and many_id not in reach:
+                        reach.add(many_id)
+                        pending.append(many_id)
             direct_member = False
             own_unmatched = False
             deeper_unmatched = False
             one_to_one_unmatched = False
             for one_id, one_col, many_id, many_col, cardinality in links:
-                touches = table_id in (one_id, many_id)
                 if cardinality == "one_to_one":
-                    if touches and (
-                        unmatched(one_id, one_col, many_id, many_col) or unmatched(many_id, many_col, one_id, one_col)
-                    ):
+                    if table_id == one_id and unmatched(table_id, one_col, many_id, many_col):
+                        one_to_one_unmatched = True
+                    elif table_id == many_id and unmatched(table_id, many_col, one_id, one_col):
                         one_to_one_unmatched = True
                     continue
                 has_unmatched = unmatched(one_id, one_col, many_id, many_col)
@@ -22029,7 +22054,7 @@ class StudioController(QObject):
                     direct_member = True
                 elif many_id == table_id and has_unmatched:
                     own_unmatched = True
-                elif not touches and has_unmatched and (one_id in neighbours or many_id in neighbours):
+                elif one_id in reach and has_unmatched:
                     deeper_unmatched = True
         except RelationshipError as exc:
             raise MeasureError(f"Could not inspect model relationships: {exc}") from exc
@@ -22084,10 +22109,16 @@ class StudioController(QObject):
         if category_blank == "member" or legend_blank == "member":
             real_legends = {legend for _, legend in groups} if (stacked and legend_column) else {cell_key("")}
             if category_blank == "member":
-                legend_keys_with_blank = real_legends | ({BLANK_MEMBER_KEY} if legend_blank == "member" else set())
+                legend_keys_with_blank = {BLANK_MEMBER_KEY} if legend_blank == "member" else real_legends
                 groups |= {(BLANK_MEMBER_KEY, legend) for legend in legend_keys_with_blank}
             if legend_blank == "member":
                 category_keys_with_blank = {category for category, _ in groups}
+                if legend_model_table_id and legend_model_table_id == category_model_table_id:
+                    # BLANK1 fix: same table on both axes, so only the blank category has blank-legend rows
+                    category_keys_with_blank = {
+                        category for category in category_keys_with_blank
+                        if category == BLANK_MEMBER_KEY or category_values.get(category) is None
+                    }
                 groups |= {(category, BLANK_MEMBER_KEY) for category in category_keys_with_blank}
         grouped_values: dict[
             tuple[tuple[Any, ...], tuple[Any, ...]], Decimal | None
@@ -22219,6 +22250,9 @@ class StudioController(QObject):
                 if visual.get("type") in {"lineClusteredColumn", "lineStackedColumn"}
                 else "Indicator" if visual.get("type") == "kpi" else "Y-axis"
             )
+        blank_pass = (self._visual_persistence_id(visual), include_highlights, value_well)
+        self._blank_member_passes.pop(blank_pass, None)  # BLANK1: a render replaces only its own pass
+        self._sync_blank_member_visuals()
         if visual.get("type") in {"lineClusteredColumn", "lineStackedColumn"} and not fields.get(value_well):
             return []
         y_axis = fields.get(value_well, [])
@@ -22297,7 +22331,6 @@ class StudioController(QObject):
         } or (visual.get("type") == "lineStackedColumn" and value_well != "Line Y-axis" and bool(legend_col))
         if measure_name:
             stacked = is_stacked_chart
-            self._blank_member_refusals.pop(visual_name, None)  # BLANK1
             try:
                 series = self._measure_visual_series(
                     measure_name,
@@ -22318,14 +22351,16 @@ class StudioController(QObject):
                 self._set_status(str(exc))
                 return []
             except _BlankMemberRefusal as exc:  # BLANK1: the chart message shows this instead of numbers
-                self._blank_member_refusals[visual_name] = str(exc)
+                self._blank_member_passes[blank_pass] = (visual_name, str(exc), False)
+                self._sync_blank_member_visuals()
                 return []
             except (MeasureError, KeyError, TypeError, ValueError):
                 return []
-            if any(point.get("blank_member") for point in series):
-                self._blank_member_visuals.add(visual_name)  # BLANK1: clicking the member does nothing
-            else:
-                self._blank_member_visuals.discard(visual_name)
+            # BLANK1: clicking the member does nothing; a pass records its own flag and never clears another pass's
+            self._blank_member_passes[blank_pass] = (
+                visual_name, "", any(point.get("blank_member") for point in series),
+            )
+            self._sync_blank_member_visuals()
             return series
 
         if is_stacked_chart:

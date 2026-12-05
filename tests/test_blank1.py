@@ -19,6 +19,7 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from analytics_studio.controller import BLANK_MEMBER_LABEL, StudioController, _BlankMemberRefusal
+from analytics_studio.file_import import parse_file
 
 PRODUCTS = [
     {"ProductID": "1", "Name": "Alpha", "Category": "Tools"},
@@ -246,6 +247,228 @@ class BlankMemberTests(unittest.TestCase):
         self.assertFalse(any(item.get("blank_member") for item in series))
         # the stored blank name already holds the unmatched rows: the chart total still matches the card (45)
         self.assertEqual(sum(float(item["value"]) for item in series), 45.0)
+
+
+# ----- BLANK1 fix round: the same items through the real controller (CSV import, relationships, visuals) -----
+from analytics_studio.controller import _visual_measure_binding  # noqa: E402
+from analytics_studio.relationships import RELATIONSHIP_VERSION  # noqa: E402
+
+PRODUCTS_CSV = "ProductID,Name,Category\n1,Alpha,Tools\n2,Beta,Toys\n"
+SALES_CSV = "ProductID,Qty\n1,10\n1,20\n2,5\n,7\n9,3\n"
+DATES_CSV = "DateKey,Year\n2025,2025\n2026,2026\n"
+
+
+class BlankMemberReportTests(unittest.TestCase):
+    """BLANK1 fix round, driven through StudioController: CSV import, relationships, visuals and wells."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.app = QApplication.instance() or QApplication(["blank1 report tests"])
+        for name in ("information", "warning", "critical", "question"):
+            patcher = mock.patch.object(QMessageBox, name, return_value=QMessageBox.StandardButton.Ok)
+            patcher.start()
+            cls.addClassCleanup(patcher.stop)
+
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.controller = StudioController(
+            self.app,
+            QSettings(os.path.join(self.temp_dir.name, "blank1_report.ini"), QSettings.Format.IniFormat),
+        )
+        self.ids: dict[str, str] = {}
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
+
+    def load(self, tables: dict[str, str], links: list[tuple], measures: dict[str, str],
+             active: str = "Products") -> None:
+        """tables: name -> CSV text. links: (one table, one column, many table, many column, cardinality).
+        The table imported last is the one the model shows, so the active table is imported last."""
+        for name, text in sorted(tables.items(), key=lambda item: item[0] == active):
+            path = os.path.join(self.temp_dir.name, f"{name}.csv")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text)
+            self.assertTrue(self.controller._commit_import(path, parse_file(path)))
+        for entry in self.controller._table_catalog:
+            self.ids[str(entry["name"])] = str(entry["id"])
+        relationships = []
+        for index, (one, one_col, many, many_col, cardinality) in enumerate(links):
+            relationships.append({
+                "relationship_version": RELATIONSHIP_VERSION, "id": f"link-{index}",
+                "from": f"{one}[{one_col}]", "to": f"{many}[{many_col}]",
+                "from_table_id": self.ids[one], "from_column": one_col,
+                "to_table_id": self.ids[many], "to_column": many_col,
+                "cardinality": cardinality, "cross_filter_direction": "single", "is_active": True,
+            })
+        self.controller._project["model"]["relationships"] = relationships
+        self.controller._project["model"]["measures"] = [
+            {"name": name, "expression": expression} for name, expression in measures.items()
+        ]
+        self.controller.setCurrentView("Report")
+
+    def products_sales(self, sales_csv: str = SALES_CSV, extra_tables=None, extra_links=(), measures=None,
+                       active: str = "Products") -> None:
+        tables = {"Products": PRODUCTS_CSV, "Sales": sales_csv, **(extra_tables or {})}
+        links = [("Products", "ProductID", "Sales", "ProductID", "one_to_many"), *extra_links]
+        self.load(tables, links, measures or {"Qty": "SUM('Sales'[Qty])"}, active=active)
+
+    def bar(self, title: str, axis: str, measure: str = "Qty", legend: str | None = None,
+            v_type: str = "bar") -> str:
+        visual_id = self.controller.add_visual(v_type, title, 10, 10, 300, 200)
+        self.controller.add_field_to_well("X-axis", axis)
+        self.controller.add_field_to_well("Y-axis", _visual_measure_binding(measure))
+        if legend:
+            self.controller.add_field_to_well("Legend", legend)
+        return visual_id
+
+    def series(self, title: str, **kwargs):
+        return self.controller._generate_dynamic_visual_series(title, **kwargs)
+
+    def pairs(self, title: str) -> dict[str, float]:
+        return {str(item["label"]): float(item["value"]) for item in self.series(title)}
+
+    # item 1: the walk goes only from the axis table down
+    def test_star_with_a_blank_date_key_still_draws_the_product_bars(self) -> None:
+        sales = "ProductID,DateKey,Qty\n1,2025,10\n1,,20\n2,2025,12\n"
+        self.products_sales(sales, extra_tables={"Dates": DATES_CSV},
+                            extra_links=[("Dates", "DateKey", "Sales", "DateKey", "one_to_many")])
+        self.controller._project["model"]["relationships"][1]["from_column"] = "DateKey"
+        self.bar("Star", "Name")
+        self.assertEqual(self.pairs("Star"), {"Alpha": 30.0, "Beta": 12.0})
+
+    TWO_DIMENSION_SALES = "ProductID,DateKey,Qty\n1,2025,10\n1,2025,20\n2,2025,12\n,2025,7\n1,9,3\n"
+
+    def test_products_chart_gets_its_blank_member_when_dates_also_have_unmatched_keys(self) -> None:
+        self.products_sales(self.TWO_DIMENSION_SALES, extra_tables={"Dates": DATES_CSV},
+                            extra_links=[("Dates", "DateKey", "Sales", "DateKey", "one_to_many")],
+                            active="Products")
+        self.bar("By product", "Name")
+        self.assertEqual(self.pairs("By product")[BLANK_MEMBER_LABEL], 7.0)
+
+    def test_dates_chart_gets_its_blank_member_when_products_also_have_unmatched_keys(self) -> None:
+        self.products_sales(self.TWO_DIMENSION_SALES, extra_tables={"Dates": DATES_CSV},
+                            extra_links=[("Dates", "DateKey", "Sales", "DateKey", "one_to_many")],
+                            active="Dates")
+        self.bar("By year", "Year")
+        self.assertEqual(self.pairs("By year")[BLANK_MEMBER_LABEL], 3.0)
+
+    def test_products_to_returns_from_stores_does_not_refuse(self) -> None:
+        returns = "ProductID,StoreID,Qty\n1,S1,4\n2,S1,6\n1,,9\n"
+        self.load(
+            {"Products": PRODUCTS_CSV, "Returns": returns, "Stores": "StoreID\nS1\n"},
+            [("Products", "ProductID", "Returns", "ProductID", "one_to_many"),
+             ("Stores", "StoreID", "Returns", "StoreID", "one_to_many")],
+            {"Qty": "SUM('Returns'[Qty])"},
+        )
+        self.bar("Returns by product", "Name")
+        self.assertEqual(self.pairs("Returns by product"), {"Alpha": 13.0, "Beta": 6.0})  # Alpha: 4 + 9 (blank store)
+        self.assertEqual(self.controller.visualErrorMessage("Returns by product"), "")
+
+    # item 2: a one-to-one link refuses only when the other table has keys that match no axis row
+    def test_one_to_one_with_a_product_lacking_a_detail_row_draws_as_before(self) -> None:
+        sales = "ProductID,Qty\n1,10\n2,5\n"
+        self.products_sales(
+            sales, extra_tables={"Detail": "ProductID,Note\n1,x\n"},
+            extra_links=[("Products", "ProductID", "Detail", "ProductID", "one_to_one")],
+        )
+        self.bar("With detail", "Name")
+        self.assertEqual(self.pairs("With detail"), {"Alpha": 10.0, "Beta": 5.0})
+        self.assertEqual(self.controller.visualErrorMessage("With detail"), "")
+
+    def test_one_to_one_with_detail_rows_matching_no_product_refuses(self) -> None:
+        self.products_sales(
+            "ProductID,Qty\n1,10\n2,5\n", extra_tables={"Detail": "ProductID,Note\n1,x\n9,y\n"},
+            extra_links=[("Products", "ProductID", "Detail", "ProductID", "one_to_one")],
+        )
+        self.bar("Orphan detail", "Name")
+        self.assertIn("No numbers are shown", self.controller.visualErrorMessage("Orphan detail"))
+
+    # item 3: the (Blank) axis member pairs only with the (Blank) legend member
+    def test_stacked_with_axis_and_legend_on_one_table_pairs_blank_with_blank_only(self) -> None:
+        self.products_sales(measures={"Const": "1"})
+        self.bar("Stacked", "Name", measure="Const", legend="Category", v_type="stackedBar")
+        series = {str(item["label"]): item for item in self.series("Stacked")}
+        self.assertEqual([s["label"] for s in series["Alpha"]["segments"]], ["Tools"])
+        self.assertEqual([s["label"] for s in series["Beta"]["segments"]], ["Toys"])
+        self.assertEqual([s["label"] for s in series[BLANK_MEMBER_LABEL]["segments"]], [BLANK_MEMBER_LABEL])
+        self.assertEqual(float(series[BLANK_MEMBER_LABEL]["value"]), 1.0)
+
+    # items 4 and 5: no pass may clear another pass's (Blank) flag, in either order
+    def _render_blank_then_plain(self, order: str) -> None:
+        """One real render (with the (Blank) member) and one render whose series has no (Blank) point."""
+        self.products_sales()
+        self.bar("Flagged", "Name")
+        plain = [{"label": "Alpha", "value": 30.0}, {"label": "Beta", "value": 5.0}]
+
+        def plain_pass() -> None:
+            with mock.patch.object(self.controller, "_measure_visual_series", return_value=plain):
+                self.series("Flagged", include_highlights=True)
+
+        if order == "plain-first":
+            plain_pass()
+            self.assertIn(BLANK_MEMBER_LABEL, self.pairs("Flagged"))
+        else:
+            self.assertIn(BLANK_MEMBER_LABEL, self.pairs("Flagged"))
+            plain_pass()
+        self.assertIn("Flagged", self.controller._blank_member_visuals)
+        self.controller.toggle_cross_filter("Flagged", BLANK_MEMBER_LABEL)
+        self.assertEqual(self.controller._cross_filters.get("Flagged", []), [])
+
+    def test_highlight_pass_without_blank_does_not_clear_the_flag_blank_first(self) -> None:
+        self._render_blank_then_plain("blank-first")
+
+    def test_highlight_pass_without_blank_does_not_clear_the_flag_plain_first(self) -> None:
+        self._render_blank_then_plain("plain-first")
+
+    def test_combo_line_pass_without_blank_does_not_clear_the_column_flag(self) -> None:
+        self.products_sales()
+        self.controller._project["model"]["measures"].append({"name": "Line", "expression": "SUM('Sales'[Qty])"})
+        self.controller.add_visual("lineClusteredColumn", "Combo", 10, 10, 300, 200)
+        self.controller.add_field_to_well("X-axis", "Name")
+        self.controller.add_field_to_well("Column Y-axis", _visual_measure_binding("Qty"))
+        self.controller.add_field_to_well("Line Y-axis", _visual_measure_binding("Line"))
+        self.assertIn(BLANK_MEMBER_LABEL, self.pairs("Combo"))  # the column pass, with the (Blank) member
+        plain = [{"label": "Alpha", "value": 30.0}]
+        with mock.patch.object(self.controller, "_measure_visual_series", return_value=plain):
+            self.series("Combo", value_well="Line Y-axis")  # the line pass has no (Blank) point
+        self.assertIn("Combo", self.controller._blank_member_visuals)
+        self.controller.toggle_cross_filter("Combo", BLANK_MEMBER_LABEL)
+        self.assertEqual(self.controller._cross_filters.get("Combo", []), [])
+
+    # item 6: the message is right on the first read, before any series has been generated
+    def test_refusal_message_is_present_before_the_series_is_read(self) -> None:
+        self.products_sales(
+            "ProductID,Qty\n1,10\n2,5\n", extra_tables={"Detail": "ProductID,Note\n1,x\n9,y\n"},
+            extra_links=[("Products", "ProductID", "Detail", "ProductID", "one_to_one")],
+        )
+        self.controller.add_visual("bar", "First read", 10, 10, 300, 200)
+        self.controller.add_field_to_well("X-axis", "Name")
+        self.controller.add_field_to_well("Y-axis", _visual_measure_binding("Qty"))
+        self.assertIn("No numbers are shown", self.controller.visualErrorMessage("First read"))
+
+    # item 7: the refusal is cleared when the fields go, and a new visual with the same title starts clean
+    def test_refusal_clears_when_all_fields_are_removed(self) -> None:
+        self.products_sales(
+            "ProductID,Qty\n1,10\n2,5\n", extra_tables={"Detail": "ProductID,Note\n1,x\n9,y\n"},
+            extra_links=[("Products", "ProductID", "Detail", "ProductID", "one_to_one")],
+        )
+        self.bar("Cleared", "Name")
+        self.assertIn("No numbers are shown", self.controller.visualErrorMessage("Cleared"))
+        self.controller.remove_field_from_well("X-axis", "Name")
+        self.controller.remove_field_from_well("Y-axis", _visual_measure_binding("Qty"))
+        self.assertEqual(self.controller.visualErrorMessage("Cleared"), "")
+
+    def test_deleted_visual_with_a_refusal_leaves_nothing_for_a_new_visual_with_the_same_title(self) -> None:
+        self.products_sales(
+            "ProductID,Qty\n1,10\n2,5\n", extra_tables={"Detail": "ProductID,Note\n1,x\n9,y\n"},
+            extra_links=[("Products", "ProductID", "Detail", "ProductID", "one_to_one")],
+        )
+        first = self.bar("Reused title", "Name")
+        self.assertIn("No numbers are shown", self.controller.visualErrorMessage("Reused title"))
+        self.controller.remove_visual(first)
+        self.controller.add_visual("bar", "Reused title", 10, 10, 300, 200)  # same title, no fields yet
+        self.assertEqual(self.controller.visualErrorMessage("Reused title"), "")
+        self.assertNotIn("Reused title", self.controller._blank_member_visuals)
 
 
 if __name__ == "__main__":
