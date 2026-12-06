@@ -317,7 +317,7 @@ class BlankQueryUiTests(unittest.TestCase):
             ),
             "Excel.Workbook": (
                 'let S = Excel.Workbook("x") in S',
-                "Reading files from a query is not supported yet (Excel.Workbook). Use Get Data to import the file.",
+                'Reading an Excel workbook is only supported as Excel.Workbook(File.Contents("path"), ...).',
             ),
             "Web.Contents": (
                 'let S = Web.Contents("http://example.invalid") in S',

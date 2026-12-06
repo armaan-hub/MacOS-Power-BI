@@ -4809,6 +4809,7 @@ class PowerQueryMEditorDialog(QDialog):
         # Whole-query Done asks this for a refusal text (S2b-2); None accepts the previewed script
         self._done_check = done_check
         self._file_script_path: str | None = None
+        self._file_script_kind: str = "csv"  # the read kind of _file_script_path: csv or excel
         # The Mac paths the current preview was built from: Done saves exactly these (CSV1)
         self._previewed_files: dict[str, str] = {}
         self._source_candidate = source_candidate
@@ -4888,10 +4889,14 @@ class PowerQueryMEditorDialog(QDialog):
                 "use Home → Append Queries to change those inputs."
             )
         if self._whole_query:
-            self.help_label.setText("This query can read CSV files you choose. It cannot read other queries yet.")
+            self.help_label.setText(
+                "This query can read CSV files you choose. It cannot read other queries yet. "
+                "Excel workbooks (.xlsx, .xlsm) you choose work too."
+            )
             help_text = (
                 "A query script: a let ... in expression that returns a table. "
-                "It can read CSV, .txt or .tsv files you choose with Choose file...; it cannot read other queries yet."
+                "It can read CSV, .txt or .tsv files and .xlsx or .xlsm workbooks you choose with Choose file...; "
+                "it cannot read other queries yet."
             )
         self.help_label.setToolTip(help_text)
         header.addWidget(self.help_label)
@@ -5202,6 +5207,7 @@ class PowerQueryMEditorDialog(QDialog):
         except FileChoiceNeeded as exc:  # Done stays disabled until the file is chosen; no chooser opens by itself
             self._clear_result()
             self._file_script_path = exc.script_paths[0]
+            self._file_script_kind = self._script_read_kind(script, exc.script_paths[0])
             self.choose_file_button.setText("Choose file...")
             self.choose_file_button.setVisible(True)
             self.done_button.setEnabled(False)
@@ -5214,6 +5220,7 @@ class PowerQueryMEditorDialog(QDialog):
             return
         reads = script_file_paths(script)
         self._file_script_path = reads[0] if reads else None
+        self._file_script_kind = self._script_read_kind(script, reads[0]) if reads else "csv"
         chosen = self.query_files.get(reads[0]) if reads else None
         self.choose_file_button.setText("Change file..." if chosen else "Choose file...")
         self.choose_file_button.setVisible(bool(reads))
@@ -5230,17 +5237,26 @@ class PowerQueryMEditorDialog(QDialog):
         self._set_status(f"✓ The query returns a table.{reads_text}", ok=True)
         self.done_button.setEnabled(True)
 
+    def _script_read_kind(self, script: str, script_path: str) -> str:
+        """The read kind ("csv" or "excel") the script uses for one of its file paths."""
+        from analytics_studio.m_query_source import script_file_reads
+
+        return script_file_reads(script).get(script_path, "csv")
+
     def _choose_query_file(self) -> None:
         """The only place a file chooser opens: the Choose file button. The chosen file is read and the query previewed."""
-        from analytics_studio.m_query_source import read_query_file
+        from analytics_studio.m_query_source import KIND_EXCEL, read_query_file
 
         if self._file_script_path is None:
             return
-        mac_path, _ = QFileDialog.getOpenFileName(self, "Choose file", "", "CSV files (*.csv *.txt *.tsv)")
+        if self._file_script_kind == KIND_EXCEL:
+            mac_path, _ = QFileDialog.getOpenFileName(self, "Choose file", "", "Excel workbooks (*.xlsx *.xlsm)")
+        else:
+            mac_path, _ = QFileDialog.getOpenFileName(self, "Choose file", "", "CSV files (*.csv *.txt *.tsv)")
         if not mac_path:
             return
         try:
-            data = read_query_file(mac_path)
+            data = read_query_file(mac_path, self._file_script_kind)
         except TransformationError as exc:
             self._clear_result()  # a refused file keeps Done disabled (S2b-2)
             self.done_button.setEnabled(False)

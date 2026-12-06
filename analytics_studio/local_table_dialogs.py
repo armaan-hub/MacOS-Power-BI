@@ -13834,7 +13834,9 @@ class TransformDataDialog(QDialog):
 
     def _open_script_advanced_editor(self, state: dict[str, Any]) -> None:
         """Advanced Editor for a script query (kind m_query), S2b-2: the stored script and its files, checked at Done."""
-        from analytics_studio.m_query_source import read_query_file, saved_parameter_refusal, script_file_paths
+        from analytics_studio.m_query_source import (
+            read_query_file, saved_parameter_refusal, script_file_paths, script_file_reads,
+        )
 
         def resolved_mac(path: str) -> str:
             return str(Path(path).expanduser().resolve())
@@ -13849,6 +13851,7 @@ class TransformDataDialog(QDialog):
         query_name = str(record.get("name") or state.get("name") or "Query")
         reader = self._script_file_path_callback
         reads_saved = set(script_file_paths(stored_script))
+        read_kinds = script_file_reads(stored_script)
         # Files load before the editor's first preview. A missing or refused file stays unloaded (the editor offers Choose file).
         loaded: dict[str, tuple[str, bytes]] = {}
         baseline: dict[str, str] = {}
@@ -13860,7 +13863,7 @@ class TransformDataDialog(QDialog):
             resolved = stored_path
             try:
                 resolved = reader(stored_path) if reader is not None else stored_path
-                loaded[script_path] = (resolved, read_query_file(resolved))
+                loaded[script_path] = (resolved, read_query_file(resolved, read_kinds.get(script_path, "csv")))
             except (OSError, TransformationError):
                 pass
             if script_path in reads_saved:

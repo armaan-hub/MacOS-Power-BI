@@ -144,10 +144,11 @@ class SafetyTests(CsvFileTestCase):
                 self.assertEqual(str(caught.exception), SHAPE)
 
     def test_excel_and_web_keep_their_own_refusals(self) -> None:
+        # XL2c: a query may read an .xlsx through Excel.Workbook; bytes that are not a zip are refused by the container check
         path = str(self.write("a.csv", b"Count,Name\n1,x\n"))
         with self.assertRaises(TransformationError) as caught:
             evaluate_m_query(f'let S = Excel.Workbook(File.Contents("{path}")) in S', "src", "Q", files={path: b""})
-        self.assertIn("Excel.Workbook", str(caught.exception))
+        self.assertEqual(str(caught.exception), "This file is not an .xlsx workbook.")
         self.assertNotEqual(str(caught.exception), SHAPE)
 
     def test_refused_files_have_their_own_messages(self) -> None:

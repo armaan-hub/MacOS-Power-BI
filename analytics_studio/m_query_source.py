@@ -64,7 +64,15 @@ BOM_REFUSAL = (
 ROW_REFUSAL = f"The table exceeds the {MAX_DATA_ROWS:,}-row import limit."
 CELL_REFUSAL = f"The table exceeds the {MAX_CELLS:,}-cell import limit."
 QUERY_FILE_SUFFIXES = (".csv", ".txt", ".tsv")
-_FILE_NAMES = ("File.Contents", "Csv.Document")
+QUERY_EXCEL_SUFFIXES = (".xlsx", ".xlsm")
+EXCEL_BINARY_REFUSAL = ".xls and .xlsb cannot be read; save the workbook as .xlsx."
+EXCEL_SHAPE_REFUSAL = 'Reading an Excel workbook is only supported as Excel.Workbook(File.Contents("path"), ...).'
+EXCEL_CONTAINER_REFUSAL = "This file is not an .xlsx workbook."
+CSV_IS_EXCEL_REFUSAL = "This file is an Excel workbook, not a CSV file. Read it with Excel.Workbook instead."
+KIND_CSV = "csv"
+KIND_EXCEL = "excel"
+_ZIP_MAGIC = b"PK\x03\x04"
+_FILE_NAMES = ("File.Contents", "Csv.Document", "Excel.Workbook")
 _DELIMITERS = (",", ";", "\t", "|")
 _RECORD_FIELDS = ("Delimiter", "Columns", "Encoding", "QuoteStyle")
 _MAX_COLUMNS_READ = 512
@@ -72,11 +80,13 @@ _MAX_COLUMNS_READ = 512
 
 @dataclass(frozen=True)
 class FileRead:
-    """One accepted ``Csv.Document(File.Contents("path"), [...])`` read: the path and the options the pre-checks use."""
+    """One accepted ``Csv.Document(File.Contents("path"), [...])`` or ``Excel.Workbook(File.Contents("path"), ...)`` read.
+    ``kind`` is "csv" or "excel". ``delimiter`` and ``columns`` are the CSV options the pre-checks use (None for excel)."""
 
     script_path: str
-    delimiter: str
+    delimiter: str | None
     columns: int | None
+    kind: str = KIND_CSV
 
 
 def _refuse(message: str) -> Exception:
@@ -130,21 +140,34 @@ def _file_read(call: A.Invocation) -> FileRead:
         quote = fields["QuoteStyle"]
         if not (isinstance(quote, A.Identifier) and not quote.quoted and quote.name in ("QuoteStyle.None", "QuoteStyle.Csv")):
             raise _refuse(FILE_SHAPE_REFUSAL)
-    return FileRead(contents.args[0].value, delimiter.value, columns)
+    return FileRead(contents.args[0].value, delimiter.value, columns, KIND_CSV)
+
+
+def _excel_read(call: A.Invocation) -> FileRead:
+    """The read of an ``Excel.Workbook`` call: its first argument is exactly ``File.Contents("path")`` with a literal
+    path; the 0-2 other arguments are any expressions (the engine checks them and refuses with its own text)."""
+    if not 1 <= len(call.args) <= 3:
+        raise _refuse(EXCEL_SHAPE_REFUSAL)
+    contents = call.args[0]
+    if not (
+        isinstance(contents, A.Invocation) and _is_name(contents.target, "File.Contents")
+        and len(contents.args) == 1 and isinstance(contents.args[0], A.TextLiteral) and contents.args[0].value
+    ):
+        raise _refuse(EXCEL_SHAPE_REFUSAL)
+    return FileRead(contents.args[0].value, None, None, KIND_EXCEL)
 
 
 def scan_file_reads(node: A.Node) -> list[FileRead]:
-    """The file reads of a script, in source order. A script that uses File.Contents may read only the accepted shape:
-    any other use of File.Contents or Csv.Document, and any name bound to either, is refused. Scripts with Excel.Workbook
-    or Web.Contents keep their own refusals (no file is read)."""
+    """The file reads of a script, in source order. A script that uses File.Contents may read only the accepted shapes:
+    ``Csv.Document(File.Contents("path"), [...])`` and ``Excel.Workbook(File.Contents("path"), ...)``. Any other use of
+    File.Contents, Csv.Document or Excel.Workbook, and any name bound to one of them, is refused. A script that uses
+    Web.Contents keeps its own refusal (no file is read)."""
     try:
         nodes = list(_walk(node))
     except RecursionError as exc:
         raise _refuse(READ_TOO_DEEP) from exc
     names = {item.name for item in nodes if isinstance(item, A.Identifier)}
-    if "Excel.Workbook" in names:  # the engine knows it, user scripts do not run it yet: the old refusal, up front
-        raise _refuse(MISSING_FUNCTION_REFUSALS["Excel.Workbook"])
-    if "Web.Contents" in names or "File.Contents" not in names:
+    if "Web.Contents" in names or ("File.Contents" not in names and "Excel.Workbook" not in names):
         return []
     reads: list[FileRead] = []
     accepted: set[int] = set()
@@ -152,17 +175,30 @@ def scan_file_reads(node: A.Node) -> list[FileRead]:
         if isinstance(item, A.Invocation) and _is_name(item.target, "Csv.Document"):
             reads.append(_file_read(item))
             accepted.update((id(item.target), id(item.args[0].target)))
+        elif isinstance(item, A.Invocation) and _is_name(item.target, "Excel.Workbook"):
+            reads.append(_excel_read(item))
+            accepted.update((id(item.target), id(item.args[0].target)))
     for item in nodes:
         if isinstance(item, A.Identifier) and item.name in _FILE_NAMES and id(item) not in accepted:
-            raise _refuse(FILE_SHAPE_REFUSAL)
+            raise _refuse(FILE_SHAPE_REFUSAL if item.name != "Excel.Workbook" else EXCEL_SHAPE_REFUSAL)
         if isinstance(item, (A.LetBinding, A.Param, A.RecordField)) and item.name in _FILE_NAMES:
             raise _refuse(FILE_SHAPE_REFUSAL)
+    kinds: dict[str, str] = {}
+    for read in reads:
+        if kinds.setdefault(read.script_path, read.kind) != read.kind:
+            raise _refuse("The same file is read as CSV and as an Excel workbook. Read it one way.")
     return reads
 
 
 def script_file_paths(script: str) -> tuple[str, ...]:
     """The script paths a query script reads, in order and each once (empty for a script that reads no file).
     It parses only: which names the script reads is decided by ``evaluate_m_query``, which binds the parameters."""
+    return tuple(script_file_reads(script))
+
+
+def script_file_reads(script: str) -> dict[str, str]:
+    """The script paths a query script reads, each with its read kind ("csv" or "excel"), in script order. It parses
+    once; callers pass the kind to ``read_query_file`` so they never guess it."""
     try:
         node = _parse_let(script)
     except TransformationError:
@@ -173,11 +209,22 @@ def script_file_paths(script: str) -> tuple[str, ...]:
         raise _refuse(READ_NUMBER_TOO_LONG) from exc
     except Exception as exc:  # noqa: BLE001 - a reader failure is a refusal, never an escape
         raise _refuse(READ_FAILED) from exc
-    return tuple(dict.fromkeys(read.script_path for read in scan_file_reads(node)))
+    result: dict[str, str] = {}
+    for read in scan_file_reads(node):
+        result.setdefault(read.script_path, read.kind)
+    return result
 
 
 def _check_file_bytes(read: FileRead, data: bytes) -> None:
-    """The row and cell limits, checked on the bytes before any row is read."""
+    """The container check and, for a CSV read, the row and cell limits, checked on the bytes before any row is read.
+    A CSV engine never gets a zip (xlsx) file and the Excel engine never gets a non-zip file."""
+    is_zip = data.startswith(_ZIP_MAGIC)
+    if read.kind == KIND_EXCEL:
+        if not is_zip:
+            raise _refuse(EXCEL_CONTAINER_REFUSAL)
+        return  # the row and cell limits come from the engine (MAX_CELLS), checked while it reads the workbook
+    if is_zip:
+        raise _refuse(CSV_IS_EXCEL_REFUSAL)
     breaks = data.count(b"\n") + data.count(b"\r") - data.count(b"\r\n")
     if breaks > MAX_DATA_ROWS + 1:
         raise _refuse(ROW_REFUSAL)
@@ -187,16 +234,25 @@ def _check_file_bytes(read: FileRead, data: bytes) -> None:
         raise _refuse(CELL_REFUSAL)
 
 
-def read_query_file(path: str) -> bytes:
-    """The bytes of a file the user chose for a query. Only a regular file with a .csv, .txt or .tsv suffix (after
-    symbolic links are resolved) of at most MAX_SOURCE_BYTES is read; nothing else is opened."""
+def read_query_file(path: str, kind: str = KIND_CSV) -> bytes:
+    """The bytes of a file the user chose for a query. Only a regular file (after symbolic links are resolved) with the
+    suffix of its kind (.csv, .txt or .tsv for "csv"; .xlsx or .xlsm for "excel") of at most MAX_SOURCE_BYTES is read;
+    nothing else is opened."""
+    if kind not in (KIND_CSV, KIND_EXCEL):
+        raise _refuse("A query can only read a CSV or an Excel file.")
     try:
         resolved = Path(path).resolve(strict=True)
     except FileNotFoundError as exc:
         raise _refuse(f"The file for this query is missing: {path}.") from exc
     except (OSError, ValueError, RuntimeError) as exc:  # a NUL byte or ~user path, or an unreadable folder
         raise _refuse(f"The file for this query cannot be opened: {path}.") from exc
-    if resolved.suffix.lower() not in QUERY_FILE_SUFFIXES:
+    suffix = resolved.suffix.lower()
+    if kind == KIND_EXCEL:
+        if suffix in (".xls", ".xlsb"):
+            raise _refuse(EXCEL_BINARY_REFUSAL)
+        if suffix not in QUERY_EXCEL_SUFFIXES:
+            raise _refuse("A query can only read an .xlsx or .xlsm workbook.")
+    elif suffix not in QUERY_FILE_SUFFIXES:
         raise _refuse("A query can only read a .csv, .txt or .tsv file.")
     try:
         if not stat.S_ISREG(resolved.stat().st_mode):
@@ -277,6 +333,8 @@ def _evaluate_table(
     except V.MError as err:
         if V.engine_gap_count() != gaps_before or "is not supported by this engine yet" in (err.message or ""):
             raise _refuse(_gap_refusal() if V.engine_gap_count() != gaps_before else err.message or _gap_refusal())
+        if "-cell limit." in (err.message or ""):  # the engine's Excel.Workbook cell limit: the import-limit wording
+            raise _refuse(CELL_REFUSAL) from err
         raise _refuse(f"The M script failed: {err.message or err.reason}") from err
     except RecursionError as exc:
         raise _refuse("The M script is nested too deeply for this engine.") from exc

@@ -14,7 +14,7 @@ from analytics_studio.m_script_step import run_m_script
 from analytics_studio.m_script_view import preview_step
 from analytics_studio.transformations import TransformationError
 
-QUERY_TEXT = "Reading files from a query is not supported yet (Excel.Workbook). Use Get Data to import the file."
+QUERY_TEXT = 'Reading an Excel workbook is only supported as Excel.Workbook(File.Contents("path"), ...).'
 GAP_TEXT = "The function Excel.Workbook is not supported by this engine yet."
 SCRIPTS = [
     'let S = Excel.Workbook(File.Contents("x")) in S',
@@ -28,19 +28,29 @@ def _candidate() -> ImportCandidate:
                            column_types={"a": "text"})
 
 
-@pytest.mark.parametrize("script", SCRIPTS)
+@pytest.mark.parametrize("script", SCRIPTS[1:])
 def test_query_keeps_the_friendly_refusal(script: str) -> None:
+    # XL2c: Excel.Workbook(File.Contents("path"), ...) is a query read; any other shape is refused with the Excel shape text
     with pytest.raises(TransformationError) as caught:
         query_source.evaluate_m_query(script, "src", "Bad")
     assert str(caught.value) == QUERY_TEXT
 
 
-@pytest.mark.parametrize("script", SCRIPTS)
+@pytest.mark.parametrize("script", SCRIPTS[1:])
 def test_query_scan_refuses_up_front(script: str) -> None:
     # the identifier scan (the one place names are collected) refuses before any evaluation or file read
     with pytest.raises(TransformationError) as caught:
         query_source.script_file_paths(script)
     assert str(caught.value) == QUERY_TEXT
+
+
+def test_query_file_read_asks_for_the_file_choice() -> None:
+    # XL2c: the accepted shape is a file read: the query asks the user to choose the workbook
+    script = SCRIPTS[0]
+    assert query_source.script_file_paths(script) == ("x",)
+    assert query_source.script_file_reads(script) == {"x": "excel"}
+    with pytest.raises(query_source.FileChoiceNeeded):
+        query_source.evaluate_m_query(script, "src", "Bad")
 
 
 @pytest.mark.parametrize("script", SCRIPTS)

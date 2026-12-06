@@ -81,6 +81,7 @@ from analytics_studio.m_query_source import (
     parameter_change_refusal,
     read_query_file,
     script_file_paths,
+    script_file_reads,
 )
 from analytics_studio.query_parameters import parameter_references, parameter_values
 from analytics_studio.reference_script import (
@@ -13165,8 +13166,9 @@ class StudioController(QObject):
                 for script_path in script_file_paths(script) if files and script_path in files
             }
             if candidate is None:
+                read_kinds = script_file_reads(script)
                 bytes_by_path = {
-                    script_path: read_query_file(str(Path(mac_path).expanduser().resolve()))
+                    script_path: read_query_file(str(Path(mac_path).expanduser().resolve()), read_kinds.get(script_path, "csv"))
                     for script_path, mac_path in chosen.items()
                 }
                 parsed = evaluate_m_query(
@@ -16774,16 +16776,16 @@ class StudioController(QObject):
     def _m_query_file_bytes(self, source: dict[str, Any]) -> dict[str, bytes]:
         """The bytes of the files a query script reads (CSV1). Each stored path is resolved like a source path, then read;
         a missing or refused file raises TransformationError, so the query keeps its previous data."""
-        used = set(script_file_paths(str(source.get("m_script", ""))))  # only the files the script reads
+        read_kinds = script_file_reads(str(source.get("m_script", "")))  # only the files the script reads, with their kind
         files: dict[str, bytes] = {}
         for entry in source.get("files", []):
-            if str(entry["script_path"]) not in used:
+            if str(entry["script_path"]) not in read_kinds:
                 continue
             try:
                 resolved = self._resolved_source_path({"path": entry["path"]})
             except (RuntimeError, ValueError, OSError) as exc:
                 raise TransformationError(f"The file for this query cannot be opened: {entry['path']!r}.") from exc
-            files[str(entry["script_path"])] = read_query_file(str(resolved))
+            files[str(entry["script_path"])] = read_query_file(str(resolved), read_kinds[str(entry["script_path"])])
         return files
 
     def _script_query_file_path(self, stored_path: str) -> str:
