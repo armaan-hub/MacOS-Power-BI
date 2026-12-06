@@ -765,6 +765,23 @@ ApplicationWindow {
         mainWindow.studioController.setCurrentView(viewName)
     }
 
+    // Card and table visuals read their data through controller slots. A slot call does not
+    // register a QML dependency, so reading activeVisualObjects here (the same notification the
+    // charts follow) makes the binding re-run whenever the controller reports a change. A result
+    // equal to the last one is returned unchanged, so the table's Repeater of rows is not rebuilt
+    // when its data did not change.
+    property var visualDataCache: ({})
+    function cachedVisualData(key, read) {
+        mainWindow.studioController.activeVisualObjects
+        const fresh = read()
+        const json = JSON.stringify(fresh)
+        const entry = mainWindow.visualDataCache[key]
+        if (entry && entry.json === json)
+            return entry.value
+        mainWindow.visualDataCache[key] = { json: json, value: fresh }
+        return fresh
+    }
+
     Connections {
         target: mainWindow.studioController
         function onStateChanged() {
@@ -1978,9 +1995,13 @@ ApplicationWindow {
                                                     anchors.fill: parent
                                                     title: String(modelData.title)
                                                     visualName: String(modelData.title)
-                                                    tableData: modelData.type === "matrix"
-                                                        ? mainWindow.studioController.visualMatrixData(String(modelData.title))
-                                                        : mainWindow.studioController.visualTableData(String(modelData.title))
+                                                    tableData: mainWindow.cachedVisualData(
+                                                        "table:" + String(modelData.title),
+                                                        function() {
+                                                            return modelData.type === "matrix"
+                                                                ? mainWindow.studioController.visualMatrixData(String(modelData.title))
+                                                                : mainWindow.studioController.visualTableData(String(modelData.title))
+                                                        })
                                                     selected: mainWindow.studioController.selectedVisualIds.indexOf(String(modelData.id)) !== -1
                                                     activeFilters: {
                                                         const visuals = mainWindow.studioController.activeVisualObjects
@@ -2014,7 +2035,9 @@ ApplicationWindow {
                                                     anchors.fill: parent
                                                     title: String(modelData.title)
                                                     visualName: String(modelData.title)
-                                                    cardData: mainWindow.studioController.visualCardData(String(modelData.title))
+                                                    cardData: mainWindow.cachedVisualData(
+                                                        "card:" + String(modelData.title),
+                                                        function() { return mainWindow.studioController.visualCardData(String(modelData.title)) })
                                                     valueColor: modelData.color ? String(modelData.color) : "#0078D4"
                                                     selected: mainWindow.studioController.selectedVisualIds.indexOf(String(modelData.id)) !== -1
 
