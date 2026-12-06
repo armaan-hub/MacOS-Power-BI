@@ -31,6 +31,10 @@ from analytics_studio.m_engine.values import MError, Thunk
 from analytics_studio.power_query_expression import ExpressionError as PowerQueryExpressionError
 from analytics_studio.power_query_values import PowerQueryCellError
 
+# Functions the engine implements for the workbook tests but user scripts (queries, steps, previews, custom columns)
+# do not run yet: until the app wiring lands, a script that names one keeps its old refusal (XL2a gate).
+PENDING_FUNCTIONS = frozenset({"Excel.Workbook"})
+
 
 class MFormulaRefused(Exception):
     """The M engine has no measured Power BI answer for this formula or row; the step must be refused."""
@@ -85,7 +89,7 @@ def compile_m_formula(expression: str, *, app_names: Iterable[str] = ()) -> Comp
     unknown = unbound_names(node)
     unsupported = [
         f"The function {name} is not supported by this engine yet."
-        for name in sorted(names) if name not in GLOBALS and name in PBI_LIBRARY_NAMES
+        for name in sorted(names) if (name not in GLOBALS and name in PBI_LIBRARY_NAMES) or name in PENDING_FUNCTIONS
     ]
     unsupported += [
         f"{name} is an app parameter or saved function, which custom columns do not pass to the M engine yet."

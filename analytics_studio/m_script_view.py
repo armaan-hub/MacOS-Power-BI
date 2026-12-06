@@ -25,7 +25,14 @@ from analytics_studio.m_engine import ast as A
 from analytics_studio.m_engine import budget as B
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
-from analytics_studio.m_script_step import _app_type_of_kind, _gap_text, input_rows, parse_script, unbound_refusal
+from analytics_studio.m_script_step import (
+    _app_type_of_kind,
+    _gap_text,
+    input_rows,
+    parse_script,
+    pending_refusal,
+    unbound_refusal,
+)
 from analytics_studio.power_query_values import PowerQueryCellError
 from analytics_studio.transformations import TransformationError
 
@@ -172,6 +179,9 @@ def preview_step(candidate: Any, script: str, source_binding: str, column_types:
     unbound = unbound_names(whole, {source_binding})
     if unbound:
         raise unbound_refusal(unbound)
+    pending = pending_refusal(whole)
+    if pending:  # the old refusal for a function user scripts do not run yet (see m_script_step.pending_refusal)
+        raise TransformationError(pending)
     headers, kinds, rows = input_rows(candidate, column_types)
     try:
         with B.limit(input_rows=len(rows), input_cells=len(rows) * len(headers),

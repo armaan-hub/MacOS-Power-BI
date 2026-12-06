@@ -156,9 +156,23 @@ def _gap_text() -> str:
     return V.last_engine_gap_message() or "The M script uses a function that is not supported by this engine yet."
 
 
+def pending_refusal(node: Any) -> Any:
+    """The old refusal text for a script that names a function user scripts do not run yet (PENDING_FUNCTIONS), or
+    None. The text is the one the engine gave before it knew the function (the gap text), so nothing changes."""
+    from analytics_studio.m_custom_column import PENDING_FUNCTIONS, _identifier_names  # local: avoids an import cycle
+
+    for name in sorted(set(_identifier_names(node))):
+        if name in PENDING_FUNCTIONS:
+            return f"The function {name} is not supported by this engine yet."
+    return None
+
+
 def _run(script: str, source_binding: str, headers: list[str], kinds: list[str], rows: list[tuple]) -> V.MValue:
     """Evaluate the script with the source bound to a table of ``rows`` (cells already M values)."""
     node, rest = _script_bindings(script, source_binding)
+    pending = pending_refusal(rest)
+    if pending:
+        raise _refuse(pending)
     table = V.Table(tuple(zip(headers, kinds)), tuple(rows))
     scope = Env({source_binding: table}, root_env())
     gaps_before = V.engine_gap_count()

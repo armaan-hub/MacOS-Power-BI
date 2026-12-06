@@ -142,7 +142,9 @@ def scan_file_reads(node: A.Node) -> list[FileRead]:
     except RecursionError as exc:
         raise _refuse(READ_TOO_DEEP) from exc
     names = {item.name for item in nodes if isinstance(item, A.Identifier)}
-    if "Excel.Workbook" in names or "Web.Contents" in names or "File.Contents" not in names:
+    if "Excel.Workbook" in names:  # the engine knows it, user scripts do not run it yet: the old refusal, up front
+        raise _refuse(MISSING_FUNCTION_REFUSALS["Excel.Workbook"])
+    if "Web.Contents" in names or "File.Contents" not in names:
         return []
     reads: list[FileRead] = []
     accepted: set[int] = set()
