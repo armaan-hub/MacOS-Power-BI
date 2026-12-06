@@ -26,6 +26,7 @@ from .value_fns import VALUE_GLOBALS
 from .values import MError, MValue, ParamSpec
 from .xml_tables import XML_TABLES_GLOBALS
 from .xml_document import XML_DOCUMENT_GLOBALS
+from .excel_workbook import EXCEL_WORKBOOK_GLOBALS
 from .pbi_library_names import PBI_LIBRARY_NAMES
 from .small_fns import SMALL_GLOBALS
 from .spatial_fns import SPATIAL_GLOBALS
@@ -389,6 +390,7 @@ GLOBALS: dict = {
     **REFUSED_GLOBALS,
     **XML_TABLES_GLOBALS,
     **XML_DOCUMENT_GLOBALS,
+    **EXCEL_WORKBOOK_GLOBALS,
     **SMALL_GLOBALS,
     **SPATIAL_GLOBALS,
 }
