@@ -861,3 +861,7 @@ Memoised per-value filter matching inside one context build and page filter labe
 ## 13.93 XL2a shipped (2026-12-06)
 
 The M engine function Excel.Workbook (Power BI measured: 303 answers in two passes, 277 replayed as tests). Engine only: a pasted query that names Excel.Workbook is still refused with the old text until XL2c. Commits bf454dc, e198695, 4522599, 23b84e0. Gate: 67,919 passed, 575 measures equal, 831,798 saved answers DIFF 0. Known differences: 7 datetime type changes (XL2b), 2 name-equals-table kinds (guess).
+
+## 13.94 XL2b shipped (2026-12-06)
+
+Type changes on Excel data (datetime, date, number, text, cultures), 1904 serials, cell value whitespace rules, empty-row budget. Commits 936e960, da1439c, 26dcf5c. Gate: 67,977 passed, 575 measures equal, 831,798 saved answers DIFF 0. Three LOW findings open (see HANDOFF.md). The app still refuses Excel.Workbook (XL2c).
