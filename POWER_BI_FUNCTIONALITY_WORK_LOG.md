@@ -3408,3 +3408,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-06 CALCERR1: calculated column errors are plain sentences, deep nesting no longer crashes. Gate PASS (67,514 tests).
 
 - 2026-12-06 SPEED1a: slicer clicks are about three times faster. Gate PASS (67,520 tests).
+- 2026-12-06 XL2a: the engine now reads Excel workbooks as Power BI does (Excel.Workbook; app wiring comes next). Gate PASS (67,919 tests).

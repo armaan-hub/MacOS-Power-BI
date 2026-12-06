@@ -857,3 +857,7 @@ Plain refusal sentences for calculated columns instead of raw Python messages (m
 ## 13.92 SPEED1a shipped (2026-12-06)
 
 Memoised per-value filter matching inside one context build and page filter labels. Commit 4685629. Gate: 67,520 passed, 575 measures equal, 831,798 saved answers DIFF 0. Slicer click 554 to 170 ms (5,000 rows, 11 visuals).
+
+## 13.93 XL2a shipped (2026-12-06)
+
+The M engine function Excel.Workbook (Power BI measured: 303 answers in two passes, 277 replayed as tests). Engine only: a pasted query that names Excel.Workbook is still refused with the old text until XL2c. Commits bf454dc, e198695, 4522599, 23b84e0. Gate: 67,919 passed, 575 measures equal, 831,798 saved answers DIFF 0. Known differences: 7 datetime type changes (XL2b), 2 name-equals-table kinds (guess).
