@@ -8,6 +8,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, QPointF, QSettings, Qt, QUrl
+from PySide6.QtGui import QPointingDevice, QWheelEvent
 from PySide6.QtQml import QQmlComponent, QQmlEngine, QQmlExpression
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -38,6 +39,15 @@ def _named(root: QQuickItem, name: str) -> QQuickItem:
     return found[0]
 
 
+def _under(item: QQuickItem, ancestor: QQuickItem) -> bool:
+    parent = item.parentItem()
+    while parent is not None:
+        if parent is ancestor:
+            return True
+        parent = parent.parentItem()
+    return False
+
+
 def _controller(tmp_path: Path, visual_count: int) -> StudioController:
     csv_path = tmp_path / "sales.csv"
     csv_path.write_text("Category,Amount,Region\nA,10,North\nA,20,South\nB,50,East\n", encoding="utf-8")
@@ -56,15 +66,17 @@ def _controller(tmp_path: Path, visual_count: int) -> StudioController:
     return controller
 
 
-def _load(controller: StudioController):
+def _load(controller: StudioController, width: int = 1600, height: int = 900):
     engine = QQmlEngine()
     component = QQmlComponent(engine)
     component.loadUrl(QUrl.fromLocalFile(str(QML_PATH)))
     assert not component.isError(), "\n".join(e.toString() for e in component.errors())
     window = component.createWithInitialProperties({"studioController": controller})
     assert window is not None, "\n".join(e.toString() for e in component.errors())
-    window.resize(1600, 900)
+    window.setProperty("dataPaneExpanded", True)
+    window.resize(width, height)
     window.show()
+    QTest.qWaitForWindowExposed(window)
     _app().processEvents()
     return engine, component, window
 
@@ -78,15 +90,50 @@ def _close(engine, component, window, controller: StudioController) -> None:
     _app().processEvents()
 
 
-def _scroll_to(flick: QQuickItem, y: float) -> None:
-    """Move the pane's scroll position, as a wheel or scroll bar drag would."""
-    limit = max(0.0, float(flick.property("contentHeight")) - float(flick.property("height")))
-    flick.setProperty("contentY", min(y, limit))
+def _settle(flick: QQuickItem) -> None:
+    """Let the Flickable wheel animation finish (bounded)."""
+    last = None
+    for _ in range(100):
+        QTest.qWait(20)
+        value = flick.property("contentY")
+        if value == last:
+            return
+        last = value
+
+
+def _wheel(window, scene_point: QPointF, dy: int) -> None:
+    event = QWheelEvent(
+        scene_point,
+        scene_point,
+        QPoint(0, 0),
+        QPoint(0, dy),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.NoScrollPhase,
+        False,
+        Qt.MouseEventSource.MouseEventNotSynthesized,
+        QPointingDevice.primaryPointingDevice(),
+    )
+    QApplication.sendEvent(window, event)
     _app().processEvents()
 
 
-def _click(window, item: QQuickItem, *, local: QPointF | None = None) -> None:
-    point = item.mapToScene(local or QPointF(item.width() / 2, item.height() / 2))
+def _wheel_pane(window, pane: QQuickItem, dy: int) -> None:
+    _wheel(window, pane.mapToScene(QPointF(pane.width() / 2, 200)), dy)
+
+
+def _scroll_to_bottom(window, pane: QQuickItem, flick: QQuickItem) -> None:
+    for _ in range(300):
+        before = flick.property("contentY")
+        _wheel_pane(window, pane, -120)
+        _settle(flick)
+        if flick.property("contentY") == before:
+            return
+    raise AssertionError("wheel did not reach the bottom of the pane")
+
+
+def _click(window, item: QQuickItem) -> None:
+    point = item.mapToScene(QPointF(item.width() / 2, item.height() / 2))
     QTest.mouseClick(
         window,
         Qt.MouseButton.LeftButton,
@@ -103,6 +150,24 @@ def _interaction_modes(root: QQuickItem) -> list[QQuickItem]:
     ]
 
 
+def _drag_field(window, root: QQuickItem, binding: str, target: QPointF) -> None:
+    """Press on a Data pane field, move in steps, release at target (scene coordinates)."""
+    source = _named(root, "reportFieldName_" + binding)
+    start = source.mapToScene(QPointF(source.width() / 2, source.height() / 2))
+    QTest.mousePress(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                     QPoint(round(start.x()), round(start.y())))
+    for step in range(1, 9):
+        frac = step / 8
+        QTest.mouseMove(window, QPoint(
+            round(start.x() + (target.x() - start.x()) * frac),
+            round(start.y() + (target.y() - start.y()) * frac),
+        ))
+        QTest.qWait(10)
+    QTest.mouseRelease(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                       QPoint(round(target.x()), round(target.y())))
+    _app().processEvents()
+
+
 def test_last_interaction_box_scrolls_into_view_and_pick_applies(tmp_path: Path) -> None:
     controller = _controller(tmp_path, 11)
     engine, component, window = _load(controller)
@@ -112,19 +177,27 @@ def test_last_interaction_box_scrolls_into_view_and_pick_applies(tmp_path: Path)
         flick = _named(root, "visualizationsScroll")
         assert flick.property("contentHeight") > flick.property("height")
 
-        _scroll_to(flick, float(flick.property("contentHeight")))
+        _scroll_to_bottom(window, pane, flick)
         assert flick.property("contentY") > 0
 
         modes = _interaction_modes(root)
         assert len(modes) == 10
         last = modes[-1]
-        point = last.mapToItem(window.contentItem(), 0, 0)
+        point = last.mapToItem(root, 0, 0)
         assert 0 <= point.y() and point.y() + last.height() <= window.height(), (
             "last interaction box is not inside the window after scrolling"
         )
 
-        # Offscreen, a synthetic click never reaches a ComboBox (the overlay takes it), so the pick
-        # runs through the same function the combo calls when the user chooses a row.
+        # A real press lands on the scrolled combo (pressed is set). Offscreen the ComboBox popup does
+        # not open from synthetic events, so the pick runs the function the combo calls when a row is chosen.
+        center = last.mapToScene(QPointF(last.width() / 2, last.height() / 2))
+        QTest.mousePress(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         QPoint(round(center.x()), round(center.y())))
+        _app().processEvents()
+        assert last.property("pressed"), "real press did not reach the scrolled interaction box"
+        QTest.mouseRelease(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                           QPoint(round(center.x()), round(center.y())))
+        _app().processEvents()
         pick = QQmlExpression(engine.rootContext(), last, "chooseInteraction(1)")
         pick.evaluate()
         assert not pick.hasError(), pick.error().toString()
@@ -156,7 +229,8 @@ def test_pane_does_not_scroll_when_content_fits(tmp_path: Path) -> None:
         def positions() -> list[tuple[float, float]]:
             spots = [
                 item for item in _items(pane)
-                if item.isVisible() and item.objectName() in ("visualInteractionMode", "visualizationsScroll")
+                if item.isVisible()
+                and item.objectName() in ("visualInteractionMode", "visualizationsScroll", "visualTab_build")
             ]
             return [
                 (round(spot.mapToItem(pane, 0, 0).x(), 2), round(spot.mapToItem(pane, 0, 0).y(), 2))
@@ -164,7 +238,8 @@ def test_pane_does_not_scroll_when_content_fits(tmp_path: Path) -> None:
             ]
 
         before = positions()
-        _scroll_to(flick, 400.0)
+        _wheel_pane(window, pane, -120)
+        _settle(flick)
         assert flick.property("contentY") == 0
         assert positions() == before
 
@@ -178,6 +253,75 @@ def test_pane_does_not_scroll_when_content_fits(tmp_path: Path) -> None:
         _close(engine, component, window, controller)
 
 
+def test_tab_row_stays_fixed_while_content_scrolls(tmp_path: Path) -> None:
+    controller = _controller(tmp_path, 11)
+    engine, component, window = _load(controller)
+    try:
+        root = window.contentItem()
+        pane = _named(root, "visualizationsPane")
+        flick = _named(root, "visualizationsScroll")
+        tab = _named(root, "visualTab_build")
+        before = tab.mapToItem(pane, 0, 0).y()
+        _scroll_to_bottom(window, pane, flick)
+        assert tab.mapToItem(pane, 0, 0).y() == before
+    finally:
+        _close(engine, component, window, controller)
+
+
+def test_selecting_another_visual_starts_the_pane_at_the_top(tmp_path: Path) -> None:
+    controller = _controller(tmp_path, 11)
+    engine, component, window = _load(controller)
+    try:
+        pane = _named(window.contentItem(), "visualizationsPane")
+        flick = _named(window.contentItem(), "visualizationsScroll")
+        _scroll_to_bottom(window, pane, flick)
+        assert flick.property("contentY") > 0
+
+        controller.selectVisual("Visual 03")
+        _app().processEvents()
+        assert flick.property("contentY") == 0
+    finally:
+        _close(engine, component, window, controller)
+
+
+def test_first_state_change_keeps_scroll_when_a_visual_is_already_selected(tmp_path: Path) -> None:
+    controller = _controller(tmp_path, 11)
+    engine, component, window = _load(controller)
+    try:
+        pane = _named(window.contentItem(), "visualizationsPane")
+        flick = _named(window.contentItem(), "visualizationsScroll")
+        _scroll_to_bottom(window, pane, flick)
+        scrolled = flick.property("contentY")
+        assert scrolled > 0
+
+        controller.setCurrentView("Report")
+        _app().processEvents()
+        assert flick.property("contentY") == scrolled
+    finally:
+        _close(engine, component, window, controller)
+
+
+def test_left_drag_on_empty_pane_space_does_not_pan(tmp_path: Path) -> None:
+    controller = _controller(tmp_path, 11)
+    engine, component, window = _load(controller)
+    try:
+        root = window.contentItem()
+        pane = _named(root, "visualizationsPane")
+        flick = _named(root, "visualizationsScroll")
+        start = pane.mapToScene(QPointF(pane.width() / 2, 300))
+        QTest.mousePress(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         QPoint(round(start.x()), round(start.y())))
+        for step in range(1, 11):
+            QTest.mouseMove(window, QPoint(round(start.x()), round(start.y() - step * 12)))
+            QTest.qWait(10)
+        QTest.mouseRelease(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                           QPoint(round(start.x()), round(start.y() - 120)))
+        _settle(flick)
+        assert flick.property("contentY") == 0
+    finally:
+        _close(engine, component, window, controller)
+
+
 def test_field_drops_onto_well_after_scrolling(tmp_path: Path) -> None:
     controller = _controller(tmp_path, 11)
     engine, component, window = _load(controller)
@@ -185,27 +329,15 @@ def test_field_drops_onto_well_after_scrolling(tmp_path: Path) -> None:
         root = window.contentItem()
         pane = _named(root, "visualizationsPane")
         flick = _named(root, "visualizationsScroll")
-        _scroll_to(flick, float(flick.property("contentHeight")))
-        _scroll_to(flick, flick.property("contentY") - 120.0)
+        _scroll_to_bottom(window, pane, flick)
+        _wheel_pane(window, pane, 120)
+        _settle(flick)
         assert flick.property("contentY") > 0
 
-        binding = next(
-            node["binding"]
-            for node in controller.fieldTreeFlatNodes
-            if isinstance(node, dict) and node.get("binding") == "Region"
-        )
         well = _named(root, "visualFieldDrop_Legend")
         center = well.mapToScene(QPointF(well.width() / 2, well.height() / 2))
         assert 0 <= center.y() <= window.height()
-
-        for code in (
-            f'beginFieldDrag("{binding}", "Region", {center.x()}, {center.y()})',
-            f'finishFieldDrag("{binding}")',
-        ):
-            expression = QQmlExpression(engine.rootContext(), window, code)
-            expression.evaluate()
-            assert not expression.hasError(), expression.error().toString()
-        _app().processEvents()
+        _drag_field(window, root, "Region", center)
 
         legend = next(
             well_entry for well_entry in controller.activeVisualWells
@@ -216,16 +348,52 @@ def test_field_drops_onto_well_after_scrolling(tmp_path: Path) -> None:
         _close(engine, component, window, controller)
 
 
-def test_selecting_another_visual_starts_the_pane_at_the_top(tmp_path: Path) -> None:
+def test_drop_above_scrolled_pane_is_refused(tmp_path: Path) -> None:
+    controller = _controller(tmp_path, 11)
+    controller.add_field_to_well("Legend", "Category")
+    engine, component, window = _load(controller, 1280, 650)
+    try:
+        root = window.contentItem()
+        pane = _named(root, "visualizationsPane")
+        flick = _named(root, "visualizationsScroll")
+        _scroll_to_bottom(window, pane, flick)
+        before = str(next(e for e in controller.activeVisualWells if e.get("name") == "Legend"))
+
+        # The Legend well has scrolled above the Build content but its own rectangle still sits in the
+        # pane header area. Releasing on it must not add the field.
+        well = _named(root, "visualFieldDrop_Legend")
+        well_center = well.mapToScene(QPointF(well.width() / 2, well.height() / 2))
+        flick_top = flick.mapToScene(QPointF(0, 0)).y()
+        assert well_center.y() < flick_top, "the Legend well should be scrolled above the pane body"
+        _drag_field(window, root, "Region", well_center)
+
+        after = str(next(e for e in controller.activeVisualWells if e.get("name") == "Legend"))
+        assert "Region" not in after
+        assert after == before
+    finally:
+        _close(engine, component, window, controller)
+
+
+def test_scroll_bar_drag_still_scrolls_the_pane(tmp_path: Path) -> None:
     controller = _controller(tmp_path, 11)
     engine, component, window = _load(controller)
     try:
-        flick = _named(window.contentItem(), "visualizationsScroll")
-        _scroll_to(flick, float(flick.property("contentHeight")))
+        root = window.contentItem()
+        flick = _named(root, "visualizationsScroll")
+        bar = next(
+            item for item in _items(flick)
+            if item.metaObject().className().startswith("ScrollBar") and item.isVisible()
+        )
+        handle = bar.property("contentItem")
+        center = handle.mapToScene(QPointF(handle.width() / 2, handle.height() / 2))
+        QTest.mousePress(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         QPoint(round(center.x()), round(center.y())))
+        for step in range(1, 9):
+            QTest.mouseMove(window, QPoint(round(center.x()), round(center.y() + step * 10)))
+            QTest.qWait(10)
+        QTest.mouseRelease(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                           QPoint(round(center.x()), round(center.y() + 80)))
+        _settle(flick)
         assert flick.property("contentY") > 0
-
-        controller.selectVisual("Visual 03")
-        _app().processEvents()
-        assert flick.property("contentY") == 0
     finally:
         _close(engine, component, window, controller)

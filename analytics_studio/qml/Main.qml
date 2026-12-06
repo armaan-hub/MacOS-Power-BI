@@ -230,7 +230,19 @@ ApplicationWindow {
         if (!item || !item.visible || !item.enabled)
             return false
         const point = item.mapFromItem(null, fieldDragPosition.x, fieldDragPosition.y)
-        return point.x >= 0 && point.y >= 0 && point.x <= item.width && point.y <= item.height
+        if (!(point.x >= 0 && point.y >= 0 && point.x <= item.width && point.y <= item.height))
+            return false
+        // A point scrolled out of a clipping ancestor (for example the Visualizations pane) is not a drop target.
+        let ancestor = item.parent
+        while (ancestor) {
+            if (ancestor.clip) {
+                const inside = ancestor.mapFromItem(null, fieldDragPosition.x, fieldDragPosition.y)
+                if (!(inside.x >= 0 && inside.y >= 0 && inside.x <= ancestor.width && inside.y <= ancestor.height))
+                    return false
+            }
+            ancestor = ancestor.parent
+        }
+        return true
     }
 
     function registerVisualWellDropTarget(wellName, item) {
@@ -3890,48 +3902,15 @@ ApplicationWindow {
                                     }
                                 }
                                 Rectangle { visible: mainWindow.visualizationsVisible; Layout.fillWidth: true; Layout.topMargin: -4; height: 1; color: "#e1e5e8" }
-                                // Build and Format content scrolls vertically under the fixed header and tab row.
-                                Flickable {
-                                    id: visualizationsFlick
-                                    objectName: "visualizationsScroll"
-                                    visible: mainWindow.visualizationsVisible
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: visualizationsBody.height
-                                    Layout.maximumHeight: parent.height - y
-                                    Layout.alignment: Qt.AlignTop
-                                    clip: true
-                                    boundsBehavior: Flickable.StopAtBounds
-                                    contentWidth: width
-                                    contentHeight: visualizationsBody.height
-                                    property string shownVisual: ""
-                                    ScrollBar.vertical: ScrollBar {
-                                        policy: visualizationsFlick.contentHeight > visualizationsFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
-                                        width: 6
-                                    }
-                                    Connections {
-                                        target: mainWindow.studioController
-                                        function onStateChanged() {
-                                            const selected = String(mainWindow.studioController.selectedVisual)
-                                            if (selected !== visualizationsFlick.shownVisual) {
-                                                visualizationsFlick.shownVisual = selected
-                                                visualizationsFlick.contentY = 0
-                                            }
-                                        }
-                                    }
-                                ColumnLayout {
-                                    id: visualizationsBody
-                                    width: visualizationsFlick.width
-                                    height: implicitHeight
-                                    spacing: 0
+                                // Fixed above the scroll area: the Build visual label and the Build/Format/Analytics tab row.
                                 ColumnLayout {
                                     visible: mainWindow.visualizationsVisible
                                     Layout.fillWidth: true
-                                    Layout.fillHeight: false
                                     Layout.alignment: Qt.AlignTop
                                     Layout.leftMargin: 4
                                     Layout.rightMargin: 6.5
                                     Layout.topMargin: 4
-                                    Layout.bottomMargin: 4
+                                    Layout.bottomMargin: 1
                                     spacing: 4
                                     Text {
                                         Layout.fillWidth: true
@@ -4014,6 +3993,61 @@ ApplicationWindow {
                                             }
                                         }
                                     }
+                                }
+                                // Build and Format content scrolls vertically under the fixed header and tab row.
+                                Flickable {
+                                    id: visualizationsFlick
+                                    objectName: "visualizationsScroll"
+                                    visible: mainWindow.visualizationsVisible
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: visualizationsBody.height
+                                    Layout.maximumHeight: parent.height - y
+                                    Layout.alignment: Qt.AlignTop
+                                    clip: true
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    interactive: false
+                                    contentWidth: width
+                                    contentHeight: visualizationsBody.height
+                                    property string shownVisual: ""
+                                    Component.onCompleted: shownVisual = String(mainWindow.studioController.selectedVisual)
+                                    ScrollBar.vertical: ScrollBar {
+                                        policy: visualizationsFlick.contentHeight > visualizationsFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                                        width: 6
+                                    }
+                                    // Drag on empty space must not pan the pane (interactive is off); the wheel still scrolls.
+                                    WheelHandler {
+                                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                                        onWheel: function(event) {
+                                            const delta = event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y / 120 * 48
+                                            const limit = Math.max(0, visualizationsFlick.contentHeight - visualizationsFlick.height)
+                                            visualizationsFlick.contentY = Math.max(0, Math.min(limit, visualizationsFlick.contentY - delta))
+                                        }
+                                    }
+                                    Connections {
+                                        target: mainWindow.studioController
+                                        function onStateChanged() {
+                                            const selected = String(mainWindow.studioController.selectedVisual)
+                                            if (selected !== visualizationsFlick.shownVisual) {
+                                                visualizationsFlick.shownVisual = selected
+                                                visualizationsFlick.contentY = 0
+                                            }
+                                        }
+                                    }
+                                ColumnLayout {
+                                    id: visualizationsBody
+                                    width: visualizationsFlick.width
+                                    height: implicitHeight
+                                    spacing: 0
+                                ColumnLayout {
+                                    visible: mainWindow.visualizationsVisible
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: false
+                                    Layout.alignment: Qt.AlignTop
+                                    Layout.leftMargin: 4
+                                    Layout.rightMargin: 6.5
+                                    Layout.topMargin: 0
+                                    Layout.bottomMargin: 4
+                                    spacing: 4
                                     Rectangle { Layout.fillWidth: true; Layout.topMargin: 1; height: 1; color: "#e1e5e8" }
                                     Item {
                                         id: visualGallery
