@@ -19,7 +19,7 @@ import sys
 import tempfile
 import threading
 from time import monotonic as _monotonic
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 from uuid import uuid4
 
 if TYPE_CHECKING:
@@ -1402,6 +1402,62 @@ def _report_filter_matches(
         for clause in report_filter["clauses"]
     ]
     return all(results) if report_filter["logic"] == "and" else any(results)
+
+
+# SPEED1: value types whose (type, repr) fully determines the per-value filter work.
+_MEMO_VALUE_TYPES = (str, int, float, bool, Decimal, type(None), date, datetime, time)
+
+
+def _value_memo_key(raw_value: Any) -> tuple[type, str] | None:
+    """Key for one cell value; None when the value type is not memoised.
+
+    repr keeps 1, True, 1.0, "1", Decimal("1.0"), -0.0 and nan apart.
+    """
+    if type(raw_value) not in _MEMO_VALUE_TYPES:
+        return None
+    return (type(raw_value), repr(raw_value))
+
+
+def _memoised_report_filter_matcher() -> Callable[[Any, dict[str, Any], str], bool]:
+    """Return a _report_filter_matches wrapper whose memo lives for one context build only.
+
+    The caller keeps the report filter dicts alive for the matcher's lifetime, so id() is stable.
+    """
+    memo: dict[tuple[int, str, tuple[type, str]], bool] = {}
+
+    def matches(raw_value: Any, report_filter: dict[str, Any], column_type: str) -> bool:
+        key = _value_memo_key(raw_value)
+        if key is None:
+            return _report_filter_matches(raw_value, report_filter, column_type)
+        memo_key = (id(report_filter), column_type, key)
+        if memo_key not in memo:
+            memo[memo_key] = _report_filter_matches(raw_value, report_filter, column_type)
+        return memo[memo_key]
+
+    return matches
+
+
+def _page_filter_distinct_labels(rows: list[dict[str, Any]], column: str) -> dict[str, str]:
+    """SPEED1: encode and label each distinct cell value once per call, same result as a per-row loop."""
+    encoded_by_key: dict[tuple[type, str], str] = {}
+    labels: dict[str, str] = {}
+    distinct: dict[str, str] = {}
+    for row in rows:
+        raw_value = row.get(column)
+        if is_cell_error(raw_value):
+            continue
+        key = _value_memo_key(raw_value)
+        if key is None:
+            value = _encode_report_filter_value(raw_value)
+        else:
+            value = encoded_by_key.get(key)
+            if value is None:
+                value = encoded_by_key[key] = _encode_report_filter_value(raw_value)
+        label = labels.get(value)
+        if label is None:
+            label = labels[value] = _report_filter_token_label(value)
+        distinct[value] = label
+    return distinct
 
 
 def _compile_report_filter(
@@ -6432,13 +6488,7 @@ class StudioController(QObject):
         candidate = self._loaded_candidates.get(source_id)
         if candidate is None or column not in candidate.headers:
             return []
-        distinct: dict[str, str] = {}
-        for row in candidate.rows:
-            raw_value = row.get(column)
-            if is_cell_error(raw_value):
-                continue
-            value = _encode_report_filter_value(raw_value)
-            distinct[value] = _report_filter_token_label(value)
+        distinct = _page_filter_distinct_labels(candidate.rows, column)  # SPEED1
         distinct = _disambiguate_report_filter_labels(distinct)
         ordered = sorted(
             distinct.items(),
@@ -6465,13 +6515,7 @@ class StudioController(QObject):
         if candidate is None or column not in candidate.headers:
             return []
         query = (search or "").strip().casefold()
-        distinct: dict[str, str] = {}
-        for row in candidate.rows:
-            raw_value = row.get(column)
-            if is_cell_error(raw_value):
-                continue
-            value = _encode_report_filter_value(raw_value)
-            distinct[value] = _report_filter_token_label(value)
+        distinct = _page_filter_distinct_labels(candidate.rows, column)  # SPEED1
         distinct = _disambiguate_report_filter_labels(distinct)
         ordered = sorted(
             (
@@ -16631,9 +16675,10 @@ class StudioController(QObject):
                 ))
             if not compiled_conditions:
                 continue
+            match_value = _memoised_report_filter_matcher()  # SPEED1: memo lives for this table build
             filtered_rows = [
                 row for row in table["rows"]
-                if all(_report_filter_matches(
+                if all(match_value(
                     row.get(column), report_filter,
                     str(table.get("column_types", {}).get(column, "text")),
                 ) for column, report_filter in compiled_conditions)
@@ -16644,7 +16689,7 @@ class StudioController(QObject):
                     row_index
                     for row_index, row in enumerate(table["rows"])
                     if all(
-                        _report_filter_matches(
+                        match_value(
                             row.get(filtered_column), report_filter,
                             str(table.get("column_types", {}).get(filtered_column, "text")),
                         )
@@ -16656,7 +16701,7 @@ class StudioController(QObject):
             }
             table["filter_column_blank_allowed"] = {
                 column: all(
-                    _report_filter_matches(
+                    match_value(
                         "", report_filter,
                         str(table.get("column_types", {}).get(column, "text")),
                     )
