@@ -3402,3 +3402,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-06 VIEW5: the Visualizations pane scrolls. Gate PASS (67,433 tests).
 
 - 2026-12-06 STALE1: cards, tables and matrices no longer show old numbers after filters or edits. Gate PASS (67,454 tests).
+
+- 2026-12-06 TOTALS1: tables show a Total row for measures. Gate PASS (67,498 tests).
