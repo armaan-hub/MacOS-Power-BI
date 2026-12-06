@@ -160,7 +160,7 @@ def test_datetime_with_fraction_of_a_second_as_text_is_the_engine_gap() -> None:
 
 # ---- 7. XL2b review fixes (Power BI answers measured by the reviewer; each fails on 936e960) ----------------------
 
-_RANGE = "The Date operation failed because the resulting value falls outside the range of allowed values"
+_RANGE = "The Date operation failed because the resulting value falls outside the range of allowed values."
 
 
 def _dt_ticks(y: int, m: int, d: int, hh: int = 0, mm: int = 0, ss: int = 0, ticks: int = 0) -> int:
@@ -208,9 +208,32 @@ def test_culture_none_is_a_data_format_error_for_every_cell(value) -> None:
     assert (info.value.reason, str(info.value)) == ("DataFormat.Error", "The specified culture is not supported."), str(info.value)
 
 
-def test_culture_none_upper_case_is_not_refused_by_this_rule() -> None:
-    # measured only for the lower case text "none"; "None" and "NONE" keep today's behaviour (not changed here)
-    assert C.convert_cell(V.Text("x"), "Text.Type", "None").value == "x"
+@pytest.mark.parametrize("culture", ["None", "NONE", " none", "none ", "nOne"])
+def test_culture_none_any_case_and_trimmed_is_refused(culture) -> None:
+    with pytest.raises(V.MError) as info:
+        C.convert_cell(V.Null(), "Text.Type", culture)
+    assert str(info.value) == "The specified culture is not supported.", str(info.value)
+
+
+@pytest.mark.parametrize("culture", ["xx-XX", "EN-us", "en_US"])
+def test_odd_culture_names_are_still_accepted_for_text(culture) -> None:
+    assert C.convert_cell(V.Text("x"), "Text.Type", culture).value == "x"
+
+
+@pytest.mark.parametrize("ticks,expected", [
+    (_dt_ticks(1899, 12, 29, 12, 0, 0, 5_000), -1.5000000115740741),   # half up to the millisecond (negative day)
+    (_dt_ticks(1899, 12, 29, 12, 0, 0, 9_999_999), -1.500011574074074),
+    (_dt_ticks(1500, 1, 1, 12, 0, 0, 6_000), -146095.50000001158),
+])
+def test_negative_day_datetime_rounds_half_up_to_the_millisecond(ticks, expected) -> None:
+    assert C.convert_cell(V.DateTime(ticks), "Number.Type").value == expected
+
+
+def test_nbsp_is_content_in_number_and_boolean_cells(monkeypatch) -> None:
+    data = _raw_cell_book('<c r="A1"><v>&#160;5</v></c><c r="B1" t="n"><v>5&#160;</v></c>'
+                          '<c r="C1"><v>\u00a0</v></c><c r="D1" t="b"><v>\u00a0</v></c>')
+    out = run(monkeypatch, data, f'Table.ToRows({NOHDR_A}{{0}}[Data])')
+    assert out == 'V:list:[list:[text:"\u00a05",text:"5\u00a0",text:"\u00a0",text:"\u00a0"]]', repr(out)
 
 
 def _raw_cell_book(cell_xml: str) -> bytes:

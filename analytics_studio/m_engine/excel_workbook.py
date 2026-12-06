@@ -88,6 +88,11 @@ RESULT_COLS = (("Name", "text"), ("Data", "table"), ("Item", "text"), ("Kind", "
 _KINDS = ("text", "number", "logical", "date", "datetime")
 _NUMBER_TEXT = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")  # ASCII only (finding 9)
 _ASCII_INT = re.compile(r"[0-9]+")
+_XML_SPACE_CHARS = " \t\r\n"  # the only whitespace the <v> rules strip (measured: NBSP is content, not space)
+
+
+def _ascii_strip(v: str) -> str:
+    return v.strip(_XML_SPACE_CHARS)
 _CELL_REF = re.compile(r"\$?([A-Za-z]{1,3})\$?([0-9]+)")  # ASCII digits only (finding 10)
 _DOCTYPE = re.compile(rb"<!\s*(DOCTYPE|ENTITY)")
 _ESCAPE = re.compile(r"_x([0-9A-Fa-f]{4})_")
@@ -583,7 +588,7 @@ def _cell_value(book: _Book, t: str, s: Optional[str], v: Optional[str], inline:
     if v is None:
         return V.Null()
     if t == "s":
-        if not _ASCII_INT.fullmatch(v.strip()) or int(v) >= len(book.shared):
+        if not _ASCII_INT.fullmatch(_ascii_strip(v)) or int(v) >= len(book.shared):
             raise _gap(GAP_SHARED_INDEX)
         return V.Text(book.shared[int(v)])
     if t in ("str", "d"):
@@ -596,19 +601,19 @@ def _cell_value(book: _Book, t: str, s: Optional[str], v: Optional[str], inline:
         word = _bool_word(v)
         if word is not None:
             return V.Logical(word)
-        return V.Text("" if v.strip() == "" and not preserve else v)  # measured: whitespace-only is "" unless preserved
+        return V.Text("" if _ascii_strip(v) == "" and not preserve else v)  # measured: whitespace-only is "" unless preserved
     if t == "e":
         if v == "":
             return V.Text("")
         message = f"Invalid cell value '{v}'."
         return V.Thunk(lambda: _raise(V.MError("DataFormat.Error", message)))
-    if v == "" or v.strip() == "":  # measured: a whitespace-only no-t value is text "" (not " ")
+    if v == "" or _ascii_strip(v) == "":  # measured: a whitespace-only no-t value is text "" (not " ")
         return V.Text(v if preserve else "")  # xml:space="preserve" keeps the whitespace as written (measured)
     if t == "":  # a no-t true or false in any case is a logical (finding 5); padded words stay text
         word = _bool_word(v)
         if word is not None:
             return V.Logical(word)
-    s_text = v.strip()
+    s_text = _ascii_strip(v)
     if s_text == "NaN":
         return V.Number(float("nan"))
     if not _NUMBER_TEXT.fullmatch(s_text):

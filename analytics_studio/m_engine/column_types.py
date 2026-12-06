@@ -421,7 +421,7 @@ def _datetime_text(ticks: int) -> str:
     return f"{day.month}/{day.day}/{day.year} {clock}"
 
 
-_SERIAL_RANGE = "The Date operation failed because the resulting value falls outside the range of allowed values"
+_SERIAL_RANGE = ("The Date operation failed because the resulting value falls outside the range of allowed values.")
 
 
 def _serial_range_error() -> V.MError:
@@ -432,13 +432,17 @@ def _serial_range_error() -> V.MError:
 def _datetime_serial(ticks: int) -> float:
     """OLE automation serial (measured): whole days since 1899-12-30, plus the time of day in WHOLE milliseconds
     (truncated before the fraction is taken; 0.9999999 s is 0.9999... of a millisecond step, so it truncates).
-    Before 1899-12-30 the day number is kept and the fraction is subtracted (1899-12-29 12:00 -> -1.5)."""
+    Before 1899-12-30 the day number is kept and the fraction is subtracted (1899-12-29 12:00 -> -1.5). On that
+    negative branch the time rounds HALF UP to the nearest millisecond (measured: 12:00:00.0005 -> -1.5000000115740741);
+    post-epoch values truncate."""
     day = V.ticks_to_date(ticks)
     if day.year < 100:
         raise _serial_range_error()
     days = (V.date_ticks(day) - _SERIAL_EPOCH_TICKS) // _TICKS_PER_DAY
-    fraction = ((ticks % _TICKS_PER_DAY) // 10_000) / 86_400_000  # 10,000 ticks per millisecond
-    return float(days) - fraction if days < 0 else float(days) + fraction
+    if days < 0:
+        milliseconds = (ticks % _TICKS_PER_DAY + 5_000) // 10_000  # half up (measured), 10,000 ticks per millisecond
+        return float(days) - milliseconds / 86_400_000
+    return float(days) + ((ticks % _TICKS_PER_DAY) // 10_000) / 86_400_000
 
 
 def _datetime_source(value: V.DateTime, base: str, type_name: str) -> V.MValue:
@@ -499,7 +503,7 @@ def convert_cell(value: V.MValue, type_name: str, culture: Optional[str] = None)
     for every case that is not measured (the engine's explicit refusal)."""
     if type_name not in BASE_OF_TYPE:
         raise _unsupported("column type " + type_name)
-    if culture == "none":  # measured: only the lower case text; every cell errors, nulls too
+    if culture is not None and culture.strip(" \t\r\n").lower() == "none":  # measured: any case, trimmed; every cell errors
         raise V.MError("DataFormat.Error", "The specified culture is not supported.")
     if isinstance(value, V.Null):
         return value
