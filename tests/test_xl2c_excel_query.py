@@ -213,7 +213,7 @@ class WorkbookRefusalTests(ExcelQueryTestCase):
         script = book_script(path, 'Table.TransformColumnTypes(P, {{"Amount", type number}})')
         with self.assertRaises(TransformationError) as caught:
             self.run_query(script, path)
-        self.assertIn("values could not be converted", str(caught.exception))
+        self.assertIn("hold errors", str(caught.exception))  # XL2c fix 3: a source error, not a conversion
 
     def test_wrong_suffix_is_refused_and_names_the_right_ones(self) -> None:
         path = self.root / "Book.csv"

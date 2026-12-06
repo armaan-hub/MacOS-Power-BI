@@ -62,9 +62,12 @@ from . import budget as B
 from . import values as V
 
 # Safety limits (module globals, read at call time so tests can patch them with tiny values).
-MAX_WORKBOOK_EXPANDED_BYTES = 80 * 1024 * 1024  # uncompressed bytes of all parts read from one file
-MAX_WORKBOOK_PART_BYTES = 80 * 1024 * 1024  # one part
-MAX_CELLS = 500_000  # cells of one sheet or table read (same value as file_import.MAX_CELLS)
+# Lowered (XL2c fix 1, measured): a 490k-cell shared-string part took the app to ~1 GB. At these limits the worst file the
+# engine accepts (500k numeric cells, or 350k cells of text) peaks near 390 MiB in the engine, the app base is ~210 MiB.
+MAX_WORKBOOK_EXPANDED_BYTES = 32 * 1024 * 1024  # uncompressed bytes of all parts read from one file
+MAX_WORKBOOK_PART_BYTES = 32 * 1024 * 1024  # one part
+MAX_CELLS = 350_000  # cells of one sheet or table read (Excel reads only; the CSV limit in file_import stays 500,000)
+_READ_CHUNK = 64 * 1024  # a part is read in chunks and refused as soon as its limit is passed (zip bomb, fix 2)
 ROW_CAP = 1_048_576  # Excel's last row; a cell or range past it is the engine gap (review finding 1)
 COL_CAP = 16_384  # Excel's last column (XFD); past it is the engine gap (review finding 1)
 
@@ -326,13 +329,19 @@ class _Book:
         if part not in self.names:
             return None
         limit = min(MAX_WORKBOOK_PART_BYTES, MAX_WORKBOOK_EXPANDED_BYTES - self.total)
+        buffer = bytearray()
         try:
             with self.zf.open(part) as fh:
-                data = fh.read(limit + 1)
+                while True:  # the decompressed size is counted as it is produced; ZipInfo.file_size is not trusted
+                    chunk = fh.read(_READ_CHUNK)
+                    if not chunk:
+                        break
+                    buffer += chunk
+                    if len(buffer) > limit:
+                        raise _too_big()
         except (zipfile.BadZipFile, zlib.error, OSError, EOFError, RuntimeError, ValueError) as exc:
             raise V.generic_error(f"{GAP_NOT_XLSX} is not supported by this engine yet.") from exc
-        if len(data) > limit:
-            raise _too_big()
+        data = bytes(buffer)
         self.total += len(data)
         if _DOCTYPE.search(data):
             raise _gap(GAP_DOCTYPE)

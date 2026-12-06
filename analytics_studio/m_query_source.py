@@ -26,6 +26,7 @@ from analytics_studio.file_import import MAX_CELLS, MAX_DATA_ROWS, MAX_SOURCE_BY
 from analytics_studio.m_custom_column import unbound_identifiers, unbound_names
 from analytics_studio.m_engine import ast as A
 from analytics_studio.m_engine import budget as B
+from analytics_studio.m_engine import excel_workbook as XL
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
 from analytics_studio.m_engine.lexer import MSyntaxError
@@ -69,6 +70,8 @@ EXCEL_BINARY_REFUSAL = ".xls and .xlsb cannot be read; save the workbook as .xls
 EXCEL_SHAPE_REFUSAL = 'Reading an Excel workbook is only supported as Excel.Workbook(File.Contents("path"), ...).'
 EXCEL_CONTAINER_REFUSAL = "This file is not an .xlsx workbook."
 CSV_IS_EXCEL_REFUSAL = "This file is an Excel workbook, not a CSV file. Read it with Excel.Workbook instead."
+EXCEL_PATH_TEXT_NOTE = "The path must be written as text in the query, not as a parameter or a name."
+EXCEL_CELL_ERROR_TEXT = "{count} cells in the workbook hold errors (first: column {column}, row {row}). Remove or replace the errors in the script (Remove Errors / Replace Errors)."
 KIND_CSV = "csv"
 KIND_EXCEL = "excel"
 _ZIP_MAGIC = b"PK\x03\x04"
@@ -153,6 +156,8 @@ def _excel_read(call: A.Invocation) -> FileRead:
         isinstance(contents, A.Invocation) and _is_name(contents.target, "File.Contents")
         and len(contents.args) == 1 and isinstance(contents.args[0], A.TextLiteral) and contents.args[0].value
     ):
+        if isinstance(contents, A.Invocation) and _is_name(contents.target, "File.Contents"):
+            raise _refuse(f"{EXCEL_SHAPE_REFUSAL} {EXCEL_PATH_TEXT_NOTE}")  # a parameter, a name or a concatenation
         raise _refuse(EXCEL_SHAPE_REFUSAL)
     return FileRead(contents.args[0].value, None, None, KIND_EXCEL)
 
@@ -282,6 +287,9 @@ def _refuse_unconverted(headers: list[str], rows: list[dict]) -> None:
     """A file value that the engine could not convert is refused, never shown as a blank cell."""
     bad = [(header, index) for index, row in enumerate(rows, 1) for header in headers
            if isinstance(row.get(header), PowerQueryCellError)]
+    if bad and all(_is_source_error(rows[index - 1].get(header)) for header, index in bad):
+        header, index = bad[0]
+        raise _refuse(EXCEL_CELL_ERROR_TEXT.format(count=len(bad), column=header, row=index))
     if bad:
         header, index = bad[0]
         raise _refuse(
@@ -292,7 +300,11 @@ def _refuse_unconverted(headers: list[str], rows: list[dict]) -> None:
 
 def _gap_refusal() -> str:
     """The refusal for the last engine gap; a missing file or web function gets its own wording."""
-    message = _gap_text()
+    return _friendly(_gap_text())
+
+
+def _friendly(message: str) -> str:
+    """The app wording for an engine gap or error text; any other text is returned unchanged."""
     for name, text in MISSING_FUNCTION_REFUSALS.items():
         if message == f"The function {name} is not supported by this engine yet.":
             return text
@@ -300,7 +312,41 @@ def _gap_refusal() -> str:
         return QUOTE_REFUSAL
     if "Csv.Document over a binary whose chunking" in message:
         return BOM_REFUSAL
+    if XL.GAP_NOT_XLSX in message:  # a truncated zip, a non-OOXML zip or PK followed by garbage (XL2c fix 4)
+        return EXCEL_CONTAINER_REFUSAL
     return message
+
+
+def _is_source_error(value: object) -> bool:
+    """A cell error that the workbook itself holds (an Excel error such as #VALUE!), not a failed type conversion."""
+    return (
+        isinstance(value, PowerQueryCellError) and value.reason == "DataFormat.Error"
+        and str(value.message).startswith("Invalid cell value '")
+    )
+
+
+def _missing_sheet_text(node: A.LetExpr, files: dict[str, bytes]) -> str | None:
+    """The refusal for a sheet navigation that found no sheet (XL2c fix 6), or None when it does not apply. It applies
+    only when the script reads exactly one workbook and names sheets with [Item=..., Kind="Sheet"] records."""
+    excel = [read for read in scan_file_reads(node) if read.kind == KIND_EXCEL]
+    if len(excel) != 1 or excel[0].script_path not in files:
+        return None
+    wanted: list[str] = []
+    for item in _walk(node):
+        if isinstance(item, A.RecordExpr):
+            fields = {field_.name: field_.value for field_ in item.fields}
+            if isinstance(fields.get("Item"), A.TextLiteral) and isinstance(fields.get("Kind"), A.TextLiteral) \
+                    and fields["Kind"].value == "Sheet":
+                wanted.append(fields["Item"].value)
+    try:
+        book = XL._open(files[excel[0].script_path])
+    except Exception:  # noqa: BLE001 - an unreadable workbook keeps the evaluation's own refusal
+        return None
+    names = [sheet.name for sheet in book.sheets if not sheet.is_chart]
+    for name in wanted:
+        if name not in names:
+            return f"The workbook has no sheet named {name}. It has: {', '.join(names)}."
+    return None
 
 
 def _parse_let(script: str) -> A.LetExpr:
@@ -331,10 +377,17 @@ def _evaluate_table(
     try:
         value = evaluate(node, scope)
     except V.MError as err:
-        if V.engine_gap_count() != gaps_before or "is not supported by this engine yet" in (err.message or ""):
-            raise _refuse(_gap_refusal() if V.engine_gap_count() != gaps_before else err.message or _gap_refusal())
-        if "-cell limit." in (err.message or ""):  # the engine's Excel.Workbook cell limit: the import-limit wording
-            raise _refuse(CELL_REFUSAL) from err
+        message = err.message or ""
+        if V.engine_gap_count() != gaps_before or "is not supported by this engine yet" in message:
+            raise _refuse(_gap_refusal() if V.engine_gap_count() != gaps_before else _friendly(message) or _gap_refusal())
+        if "-cell limit." in message:  # the engine's Excel.Workbook cell limit: the import-limit wording
+            raise _refuse(f"The table exceeds the {XL.MAX_CELLS:,}-cell import limit.") from err
+        if "-byte limit." in message:  # the engine's Excel.Workbook byte limit: the file-size wording
+            raise _refuse(f"The file is larger than the {XL.MAX_WORKBOOK_EXPANDED_BYTES // (1024 * 1024)} MiB import limit.") from err
+        if "didn't match any rows" in message and files is not None and node is not None:
+            missing = _missing_sheet_text(node, files)
+            if missing is not None:
+                raise _refuse(missing) from err
         raise _refuse(f"The M script failed: {err.message or err.reason}") from err
     except RecursionError as exc:
         raise _refuse("The M script is nested too deeply for this engine.") from exc
