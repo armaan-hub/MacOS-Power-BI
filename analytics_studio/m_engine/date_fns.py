@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import calendar
 import datetime as _dt
+import decimal as _decimal
 import math
 import re
 from dataclasses import dataclass
@@ -887,34 +888,42 @@ def _oa_number(value: MValue) -> float:
     return x
 
 
-def _oa_milliseconds(x: float) -> int:
-    """x days (OLE automation) in whole milliseconds; a fraction that is not whole milliseconds is refused."""
-    scaled = x * 86400000.0
-    rounded = round(scaled)
-    if abs(scaled - rounded) > 1e-6:
-        raise _unsupported("fraction of a day finer than a millisecond")
-    return rounded
+def _oa_ticks(x: float) -> int:
+    """OLE automation days x (may be negative) as ticks from 0001-01-01, the fraction rounded to whole milliseconds.
+
+    Measured (Power BI, DateTime.From, Date.From, type datetime, type date): the day part is truncated toward zero and
+    the fraction is added by its ABSOLUTE value (-0.5 -> 1899-12-30T12:00, -1.25 -> 1899-12-29T06:00). The fraction
+    rounds half up to a whole millisecond, and one that rounds to a full day moves to the next day
+    (45356.9999999999 -> 2024-03-06). Same rounding as the Excel.Workbook reader (excel_workbook._serial_value).
+    """
+    whole = math.trunc(x)
+    milliseconds = math.floor((abs(x) - abs(whole)) * 86400000.0 + 0.5)
+    if milliseconds >= 86400000:
+        whole, milliseconds = whole + 1, milliseconds - 86400000
+    return (_OA_DAY0 + whole - 1) * TPD + milliseconds * 10000
 
 
 def _date_from_number(x: float) -> MValue:
     if not _OA_MIN <= x < _OA_MAX:
         raise MError("DataFormat.Error", "We couldn't convert to Date.")
-    return V.Date(_dt.date.fromordinal(_OA_DAY0 + math.floor(x)))
+    return V.Date(V.ticks_to_date(_oa_ticks(x)))
 
 
 def _datetime_from_number(x: float) -> MValue:
     if not _OA_MIN <= x < _OA_MAX:
         raise _unsupported("number outside the OLE automation date range")
-    return V.make_datetime((_OA_DAY0 - 1) * TPD + _oa_milliseconds(x) * 10000)
+    return V.make_datetime(_oa_ticks(x))
 
 
 def _time_from_number(x: float) -> MValue:
     if not 0 <= x < 1:
-        raise _unsupported("number outside one day as a time")
-    milliseconds = _oa_milliseconds(x)
-    if milliseconds >= 86400000:
-        raise _unsupported("time at the end of the day")
-    return V.Time(milliseconds * 10000)
+        raise MError("DataFormat.Error", "We couldn't convert to Time.")
+    # 0 <= x < 1: the fraction of the day in 100 ns ticks, rounded to the nearest tick (guess: the half-tick rule is
+    # not measured)
+    ticks = int((_decimal.Decimal(repr(x)) * TPD).to_integral_value(_decimal.ROUND_HALF_EVEN))
+    if ticks >= TPD:  # a fraction that rounds up to the end of the day (guess: no time of day)
+        raise MError("DataFormat.Error", "We couldn't convert to Time.")
+    return V.Time(ticks)
 
 
 # ---- the From functions -----------------------------------------------------

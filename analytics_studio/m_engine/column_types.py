@@ -44,7 +44,6 @@ _CONVERT = {"date": "We couldn't convert to Date.", "datetime": "We couldn't con
 _TICKS_PER_DAY = V.TICKS_PER_DAY
 _SERIAL_EPOCH = _dt.date(1899, 12, 30)  # a number of days is counted from here (measured: 12 is 1900-01-11)
 _SERIAL_EPOCH_TICKS = V.date_ticks(_SERIAL_EPOCH)
-_MAX_SERIAL_DAYS = (_dt.date(9999, 12, 31) - _SERIAL_EPOCH).days
 _MAX_DURATION_DAYS = 10675199  # the days a 64-bit tick count holds
 
 # ---- the family of a source text --------------------------------------------------------------
@@ -362,9 +361,11 @@ def _serial_days(value: V.Date) -> int:
 
 def _number_to_date(value: V.Number) -> V.MValue:
     x = value.value
-    if not math.isfinite(x) or x < 0 or x >= _MAX_SERIAL_DAYS + 1:
+    from .date_fns import _OA_MAX, _OA_MIN, _date_from_number  # local import: date_fns is loaded after this module
+
+    if not math.isfinite(x) or not _OA_MIN <= x < _OA_MAX:
         raise _unsupported("number as a date")
-    return V.make_date_from_ticks(_SERIAL_EPOCH_TICKS + math.floor(x) * _TICKS_PER_DAY)  # measured: 12, 1.5
+    return _date_from_number(x)  # same rounding and negative-serial rule as Date.From (measured: 12, 1.5, -0.5)
 
 
 def _number_to_duration(value: V.Number) -> V.MValue:
@@ -378,13 +379,18 @@ def _number_to_duration(value: V.Number) -> V.MValue:
 
 
 def _number_to_time(value: V.Number) -> V.MValue:
-    if math.isfinite(value.value) and value.value >= 1:
-        raise _data_format(_CONVERT["time"])  # a whole day or more is no time of day (measured for 12 and 1.5)
-    raise _unsupported("number as a Time")
+    x = value.value
+    if not math.isfinite(x):
+        raise _unsupported("number as a Time")
+    if not 0 <= x < 1:
+        raise _data_format(_CONVERT["time"])  # a day or more, or a negative number, is no time of day (measured)
+    from .date_fns import _time_from_number  # local import: date_fns is loaded after this module
+
+    return _time_from_number(x)
 
 
 def _number_to_datetime(value: V.Number) -> V.MValue:
-    if not math.isfinite(value.value) or value.value < 0:
+    if not math.isfinite(value.value):
         raise _unsupported("number as a DateTime")
     from .date_fns import _date_time_from  # local import: date_fns is loaded after this module
 

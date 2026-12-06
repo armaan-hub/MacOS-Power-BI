@@ -1,0 +1,1327 @@
+[
+ {
+  "id": "a1_tt_dt_0",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{46210.92708333334}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:2026-07-07T22:15:00.0000000]]"
+ },
+ {
+  "id": "a1_df_0",
+  "m": "DateTime.From(46210.92708333334)",
+  "answer": "V:datetime:2026-07-07T22:15:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_1",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{45356.30208333333}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:2024-03-05T07:15:00.0000000]]"
+ },
+ {
+  "id": "a1_df_1",
+  "m": "DateTime.From(45356.30208333333)",
+  "answer": "V:datetime:2024-03-05T07:15:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_2",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.1}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:1899-12-30T02:24:00.0000000]]"
+ },
+ {
+  "id": "a1_df_2",
+  "m": "DateTime.From(0.1)",
+  "answer": "V:datetime:1899-12-30T02:24:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_3",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.3}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:1899-12-30T07:12:00.0000000]]"
+ },
+ {
+  "id": "a1_df_3",
+  "m": "DateTime.From(0.3)",
+  "answer": "V:datetime:1899-12-30T07:12:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_4",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1/3}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:1899-12-30T08:00:00.0000000]]"
+ },
+ {
+  "id": "a1_df_4",
+  "m": "DateTime.From(1/3)",
+  "answer": "V:datetime:1899-12-30T08:00:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_5",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{2/3}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:1899-12-30T16:00:00.0000000]]"
+ },
+ {
+  "id": "a1_df_5",
+  "m": "DateTime.From(2/3)",
+  "answer": "V:datetime:1899-12-30T16:00:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_6",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{45356.999999999}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:2024-03-06T00:00:00.0000000]]"
+ },
+ {
+  "id": "a1_df_6",
+  "m": "DateTime.From(45356.999999999)",
+  "answer": "V:datetime:2024-03-06T00:00:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_7",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{45356.9999999999}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:2024-03-06T00:00:00.0000000]]"
+ },
+ {
+  "id": "a1_df_7",
+  "m": "DateTime.From(45356.9999999999)",
+  "answer": "V:datetime:2024-03-06T00:00:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_8",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{45356.00000000001}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:2024-03-05T00:00:00.0000000]]"
+ },
+ {
+  "id": "a1_df_8",
+  "m": "DateTime.From(45356.00000000001)",
+  "answer": "V:datetime:2024-03-05T00:00:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_9",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{.5000000001}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:1899-12-30T12:00:00.0000000]]"
+ },
+ {
+  "id": "a1_df_9",
+  "m": "DateTime.From(.5000000001)",
+  "answer": "V:datetime:1899-12-30T12:00:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_10",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{-0.5}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:1899-12-30T12:00:00.0000000]]"
+ },
+ {
+  "id": "a1_df_10",
+  "m": "DateTime.From(-0.5)",
+  "answer": "V:datetime:1899-12-30T12:00:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_11",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{-1.25}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:1899-12-29T06:00:00.0000000]]"
+ },
+ {
+  "id": "a1_df_11",
+  "m": "DateTime.From(-1.25)",
+  "answer": "V:datetime:1899-12-29T06:00:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_12",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:1899-12-30T00:00:00.0000000]]"
+ },
+ {
+  "id": "a1_df_12",
+  "m": "DateTime.From(0)",
+  "answer": "V:datetime:1899-12-30T00:00:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_13",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:1899-12-31T00:00:00.0000000]]"
+ },
+ {
+  "id": "a1_df_13",
+  "m": "DateTime.From(1)",
+  "answer": "V:datetime:1899-12-31T00:00:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_14",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{59}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:1900-02-27T00:00:00.0000000]]"
+ },
+ {
+  "id": "a1_df_14",
+  "m": "DateTime.From(59)",
+  "answer": "V:datetime:1900-02-27T00:00:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_15",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{60}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:1900-02-28T00:00:00.0000000]]"
+ },
+ {
+  "id": "a1_df_15",
+  "m": "DateTime.From(60)",
+  "answer": "V:datetime:1900-02-28T00:00:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_16",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{61}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:1900-03-01T00:00:00.0000000]]"
+ },
+ {
+  "id": "a1_df_16",
+  "m": "DateTime.From(61)",
+  "answer": "V:datetime:1900-03-01T00:00:00.0000000"
+ },
+ {
+  "id": "a1_tt_dt_17",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{2958465.99999}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:9999-12-31T23:59:59.1360000]]"
+ },
+ {
+  "id": "a1_df_17",
+  "m": "DateTime.From(2958465.99999)",
+  "answer": "V:datetime:9999-12-31T23:59:59.1360000"
+ },
+ {
+  "id": "a1_tt_dt_18",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{45356.0004}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:2024-03-05T00:00:34.5600000]]"
+ },
+ {
+  "id": "a1_df_18",
+  "m": "DateTime.From(45356.0004)",
+  "answer": "V:datetime:2024-03-05T00:00:34.5600000"
+ },
+ {
+  "id": "a1_tt_dt_19",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{45356.00000001157}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:2024-03-05T00:00:00.0010000]]"
+ },
+ {
+  "id": "a1_df_19",
+  "m": "DateTime.From(45356.00000001157)",
+  "answer": "V:datetime:2024-03-05T00:00:00.0010000"
+ },
+ {
+  "id": "a1_tt_dt_20",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{45356.5}}), {{\"C\", type datetime}})",
+  "answer": "V:table:cols=[\"C\":\"datetime\"];rows=[list:[datetime:2024-03-05T12:00:00.0000000]]"
+ },
+ {
+  "id": "a1_df_20",
+  "m": "DateTime.From(45356.5)",
+  "answer": "V:datetime:2024-03-05T12:00:00.0000000"
+ },
+ {
+  "id": "a1_da_0",
+  "m": "Date.From(46210.92708333334)",
+  "answer": "V:date:2026-07-07"
+ },
+ {
+  "id": "a1_da_1",
+  "m": "Date.From(45356.30208333333)",
+  "answer": "V:date:2024-03-05"
+ },
+ {
+  "id": "a1_da_2",
+  "m": "Date.From(0.1)",
+  "answer": "V:date:1899-12-30"
+ },
+ {
+  "id": "a1_da_3",
+  "m": "Date.From(0.3)",
+  "answer": "V:date:1899-12-30"
+ },
+ {
+  "id": "a1_da_4",
+  "m": "Date.From(1/3)",
+  "answer": "V:date:1899-12-30"
+ },
+ {
+  "id": "a1_da_5",
+  "m": "Date.From(2/3)",
+  "answer": "V:date:1899-12-30"
+ },
+ {
+  "id": "a1_da_6",
+  "m": "Date.From(45356.999999999)",
+  "answer": "V:date:2024-03-06"
+ },
+ {
+  "id": "a1_da_7",
+  "m": "Date.From(45356.9999999999)",
+  "answer": "V:date:2024-03-06"
+ },
+ {
+  "id": "a1_da_8",
+  "m": "Date.From(45356.00000000001)",
+  "answer": "V:date:2024-03-05"
+ },
+ {
+  "id": "a1_da_9",
+  "m": "Date.From(.5000000001)",
+  "answer": "V:date:1899-12-30"
+ },
+ {
+  "id": "a1_da_10",
+  "m": "Date.From(-0.5)",
+  "answer": "V:date:1899-12-30"
+ },
+ {
+  "id": "a1_da_11",
+  "m": "Date.From(-1.25)",
+  "answer": "V:date:1899-12-29"
+ },
+ {
+  "id": "a1_da_12",
+  "m": "Date.From(0)",
+  "answer": "V:date:1899-12-30"
+ },
+ {
+  "id": "a1_da_13",
+  "m": "Date.From(1)",
+  "answer": "V:date:1899-12-31"
+ },
+ {
+  "id": "a1_da_14",
+  "m": "Date.From(59)",
+  "answer": "V:date:1900-02-27"
+ },
+ {
+  "id": "a1_da_15",
+  "m": "Date.From(60)",
+  "answer": "V:date:1900-02-28"
+ },
+ {
+  "id": "a1_da_16",
+  "m": "Date.From(61)",
+  "answer": "V:date:1900-03-01"
+ },
+ {
+  "id": "a1_da_17",
+  "m": "Date.From(2958465.99999)",
+  "answer": "V:date:9999-12-31"
+ },
+ {
+  "id": "a1_da_18",
+  "m": "Date.From(45356.0004)",
+  "answer": "V:date:2024-03-05"
+ },
+ {
+  "id": "a1_da_19",
+  "m": "Date.From(45356.00000001157)",
+  "answer": "V:date:2024-03-05"
+ },
+ {
+  "id": "a1_da_20",
+  "m": "Date.From(45356.5)",
+  "answer": "V:date:2024-03-05"
+ },
+ {
+  "id": "a1_tt_d_0",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{46210.92708333334}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:2026-07-07]]"
+ },
+ {
+  "id": "a1_tt_d_1",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{45356.30208333333}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:2024-03-05]]"
+ },
+ {
+  "id": "a1_tt_d_2",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.1}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:1899-12-30]]"
+ },
+ {
+  "id": "a1_tt_d_3",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.3}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:1899-12-30]]"
+ },
+ {
+  "id": "a1_tt_d_4",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1/3}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:1899-12-30]]"
+ },
+ {
+  "id": "a1_tt_d_5",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{2/3}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:1899-12-30]]"
+ },
+ {
+  "id": "a1_tt_d_6",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{45356.999999999}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:2024-03-06]]"
+ },
+ {
+  "id": "a1_tt_d_7",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{45356.9999999999}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:2024-03-06]]"
+ },
+ {
+  "id": "a1_tt_d_8",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{45356.00000000001}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:2024-03-05]]"
+ },
+ {
+  "id": "a1_tt_d_9",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{.5000000001}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:1899-12-30]]"
+ },
+ {
+  "id": "a1_tt_d_10",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{-0.5}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:1899-12-30]]"
+ },
+ {
+  "id": "a1_tt_d_11",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{-1.25}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:1899-12-29]]"
+ },
+ {
+  "id": "a1_tt_d_12",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:1899-12-30]]"
+ },
+ {
+  "id": "a1_tt_d_13",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:1899-12-31]]"
+ },
+ {
+  "id": "a1_tt_d_14",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{59}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:1900-02-27]]"
+ },
+ {
+  "id": "a1_tt_d_15",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{60}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:1900-02-28]]"
+ },
+ {
+  "id": "a1_tt_d_16",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{61}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:1900-03-01]]"
+ },
+ {
+  "id": "a1_tt_d_17",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{2958465.99999}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:9999-12-31]]"
+ },
+ {
+  "id": "a1_tt_d_18",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{45356.0004}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:2024-03-05]]"
+ },
+ {
+  "id": "a1_tt_d_19",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{45356.00000001157}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:2024-03-05]]"
+ },
+ {
+  "id": "a1_tt_d_20",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{45356.5}}), {{\"C\", type date}})",
+  "answer": "V:table:cols=[\"C\":\"date\"];rows=[list:[date:2024-03-05]]"
+ },
+ {
+  "id": "a1_tf_0",
+  "m": "Time.From(46210.92708333334)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a1_tf_1",
+  "m": "Time.From(45356.30208333333)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a1_tt_t_2",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.1}}), {{\"C\", type time}})",
+  "answer": "V:table:cols=[\"C\":\"time\"];rows=[list:[time:02:24:00.0000000]]"
+ },
+ {
+  "id": "a1_tf_2",
+  "m": "Time.From(0.1)",
+  "answer": "V:time:02:24:00.0000000"
+ },
+ {
+  "id": "a1_tt_t_3",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.3}}), {{\"C\", type time}})",
+  "answer": "V:table:cols=[\"C\":\"time\"];rows=[list:[time:07:12:00.0000000]]"
+ },
+ {
+  "id": "a1_tf_3",
+  "m": "Time.From(0.3)",
+  "answer": "V:time:07:12:00.0000000"
+ },
+ {
+  "id": "a1_tt_t_4",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1/3}}), {{\"C\", type time}})",
+  "answer": "V:table:cols=[\"C\":\"time\"];rows=[list:[time:08:00:00.0000000]]"
+ },
+ {
+  "id": "a1_tf_4",
+  "m": "Time.From(1/3)",
+  "answer": "V:time:08:00:00.0000000"
+ },
+ {
+  "id": "a1_tt_t_5",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{2/3}}), {{\"C\", type time}})",
+  "answer": "V:table:cols=[\"C\":\"time\"];rows=[list:[time:16:00:00.0000000]]"
+ },
+ {
+  "id": "a1_tf_5",
+  "m": "Time.From(2/3)",
+  "answer": "V:time:16:00:00.0000000"
+ },
+ {
+  "id": "a1_tf_6",
+  "m": "Time.From(45356.999999999)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a1_tf_7",
+  "m": "Time.From(45356.9999999999)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a1_tf_8",
+  "m": "Time.From(45356.00000000001)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a1_tt_t_9",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{.5000000001}}), {{\"C\", type time}})",
+  "answer": "V:table:cols=[\"C\":\"time\"];rows=[list:[time:12:00:00.0000086]]"
+ },
+ {
+  "id": "a1_tf_9",
+  "m": "Time.From(.5000000001)",
+  "answer": "V:time:12:00:00.0000086"
+ },
+ {
+  "id": "a1_tf_10",
+  "m": "Time.From(-0.5)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a1_tf_11",
+  "m": "Time.From(-1.25)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a1_tt_t_12",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0}}), {{\"C\", type time}})",
+  "answer": "V:table:cols=[\"C\":\"time\"];rows=[list:[time:00:00:00.0000000]]"
+ },
+ {
+  "id": "a1_tf_12",
+  "m": "Time.From(0)",
+  "answer": "V:time:00:00:00.0000000"
+ },
+ {
+  "id": "a1_tf_13",
+  "m": "Time.From(1)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a1_tf_14",
+  "m": "Time.From(59)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a1_tf_15",
+  "m": "Time.From(60)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a1_tf_16",
+  "m": "Time.From(61)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a1_tf_17",
+  "m": "Time.From(2958465.99999)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a1_tf_18",
+  "m": "Time.From(45356.0004)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a1_tf_19",
+  "m": "Time.From(45356.00000001157)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a1_tf_20",
+  "m": "Time.From(45356.5)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Time."
+ },
+ {
+  "id": "a2_tt_0",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{69.93000000000001}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"69.93000000000001\"]]"
+ },
+ {
+  "id": "a2_tf_0",
+  "m": "Text.From(69.93000000000001)",
+  "answer": "V:text:\"69.93000000000001\""
+ },
+ {
+  "id": "a2_tt_1",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.1+0.2}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"0.30000000000000004\"]]"
+ },
+ {
+  "id": "a2_tf_1",
+  "m": "Text.From(0.1+0.2)",
+  "answer": "V:text:\"0.30000000000000004\""
+ },
+ {
+  "id": "a2_tt_2",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1/3}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"0.33333333333333331\"]]"
+ },
+ {
+  "id": "a2_tf_2",
+  "m": "Text.From(1/3)",
+  "answer": "V:text:\"0.33333333333333331\""
+ },
+ {
+  "id": "a2_tt_3",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1e15}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"1000000000000000\"]]"
+ },
+ {
+  "id": "a2_tf_3",
+  "m": "Text.From(1e15)",
+  "answer": "V:text:\"1000000000000000\""
+ },
+ {
+  "id": "a2_tt_4",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1e15*10}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"10000000000000000\"]]"
+ },
+ {
+  "id": "a2_tf_4",
+  "m": "Text.From(1e15*10)",
+  "answer": "V:text:\"10000000000000000\""
+ },
+ {
+  "id": "a2_tt_5",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{123456789012345.6}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"123456789012345.6\"]]"
+ },
+ {
+  "id": "a2_tf_5",
+  "m": "Text.From(123456789012345.6)",
+  "answer": "V:text:\"123456789012345.6\""
+ },
+ {
+  "id": "a2_tt_6",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1e-7}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"1E-07\"]]"
+ },
+ {
+  "id": "a2_tf_6",
+  "m": "Text.From(1e-7)",
+  "answer": "V:text:\"1E-07\""
+ },
+ {
+  "id": "a2_tt_7",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{-0}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"0\"]]"
+ },
+ {
+  "id": "a2_tf_7",
+  "m": "Text.From(-0)",
+  "answer": "V:text:\"0\""
+ },
+ {
+  "id": "a2_tt_8",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{100}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"100\"]]"
+ },
+ {
+  "id": "a2_tf_8",
+  "m": "Text.From(100)",
+  "answer": "V:text:\"100\""
+ },
+ {
+  "id": "a2_tt_9",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1.5}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"1.5\"]]"
+ },
+ {
+  "id": "a2_tf_9",
+  "m": "Text.From(1.5)",
+  "answer": "V:text:\"1.5\""
+ },
+ {
+  "id": "a2_tt_10",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{2.50}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"2.5\"]]"
+ },
+ {
+  "id": "a2_tf_10",
+  "m": "Text.From(2.50)",
+  "answer": "V:text:\"2.5\""
+ },
+ {
+  "id": "a2_tt_11",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.000001}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"1E-06\"]]"
+ },
+ {
+  "id": "a2_tf_11",
+  "m": "Text.From(0.000001)",
+  "answer": "V:text:\"1E-06\""
+ },
+ {
+  "id": "a2_tt_12",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1e-5}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"1E-05\"]]"
+ },
+ {
+  "id": "a2_tf_12",
+  "m": "Text.From(1e-5)",
+  "answer": "V:text:\"1E-05\""
+ },
+ {
+  "id": "a2_tt_13",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.1}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"0.1\"]]"
+ },
+ {
+  "id": "a2_tf_13",
+  "m": "Text.From(0.1)",
+  "answer": "V:text:\"0.1\""
+ },
+ {
+  "id": "a2_tt_14",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{123456.789}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"123456.789\"]]"
+ },
+ {
+  "id": "a2_tf_14",
+  "m": "Text.From(123456.789)",
+  "answer": "V:text:\"123456.789\""
+ },
+ {
+  "id": "a2_tt_15",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{2/3}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"0.66666666666666663\"]]"
+ },
+ {
+  "id": "a2_tf_15",
+  "m": "Text.From(2/3)",
+  "answer": "V:text:\"0.66666666666666663\""
+ },
+ {
+  "id": "a2_tt_16",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1234567890123.45}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"1234567890123.45\"]]"
+ },
+ {
+  "id": "a2_tf_16",
+  "m": "Text.From(1234567890123.45)",
+  "answer": "V:text:\"1234567890123.45\""
+ },
+ {
+  "id": "a2_tt_17",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{-1e-7}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"-1E-07\"]]"
+ },
+ {
+  "id": "a2_tf_17",
+  "m": "Text.From(-1e-7)",
+  "answer": "V:text:\"-1E-07\""
+ },
+ {
+  "id": "a2_tt_18",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{5e-324*0+0.30000000000000004}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"0.30000000000000004\"]]"
+ },
+ {
+  "id": "a2_tf_18",
+  "m": "Text.From(5e-324*0+0.30000000000000004)",
+  "answer": "V:text:\"0.30000000000000004\""
+ },
+ {
+  "id": "a2_tt_19",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{100000000000000.5}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"100000000000000.5\"]]"
+ },
+ {
+  "id": "a2_tf_19",
+  "m": "Text.From(100000000000000.5)",
+  "answer": "V:text:\"100000000000000.5\""
+ },
+ {
+  "id": "a2_dec_0",
+  "m": "Table.TransformColumnTypes(#table(type table [C=Decimal.Type],{{69.93000000000001}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"69.93000000000001\"]]"
+ },
+ {
+  "id": "a2_cur_0",
+  "m": "Text.From(Currency.From(69.93000000000001))",
+  "answer": "V:text:\"69.93\""
+ },
+ {
+  "id": "a2_decf_0",
+  "m": "Text.From(Decimal.From(69.93000000000001))",
+  "answer": "V:text:\"69.93000000000001\""
+ },
+ {
+  "id": "a2_ntt_0",
+  "m": "Number.ToText(69.93000000000001)",
+  "answer": "V:text:\"69.93000000000001\""
+ },
+ {
+  "id": "a2_dec_1",
+  "m": "Table.TransformColumnTypes(#table(type table [C=Decimal.Type],{{0.1+0.2}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"0.30000000000000004\"]]"
+ },
+ {
+  "id": "a2_cur_1",
+  "m": "Text.From(Currency.From(0.1+0.2))",
+  "answer": "V:text:\"0.3\""
+ },
+ {
+  "id": "a2_decf_1",
+  "m": "Text.From(Decimal.From(0.1+0.2))",
+  "answer": "V:text:\"0.3\""
+ },
+ {
+  "id": "a2_ntt_1",
+  "m": "Number.ToText(0.1+0.2)",
+  "answer": "V:text:\"0.30000000000000004\""
+ },
+ {
+  "id": "a2_dec_2",
+  "m": "Table.TransformColumnTypes(#table(type table [C=Decimal.Type],{{1/3}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"0.33333333333333331\"]]"
+ },
+ {
+  "id": "a2_cur_2",
+  "m": "Text.From(Currency.From(1/3))",
+  "answer": "V:text:\"0.3333\""
+ },
+ {
+  "id": "a2_decf_2",
+  "m": "Text.From(Decimal.From(1/3))",
+  "answer": "V:text:\"0.333333333333333\""
+ },
+ {
+  "id": "a2_ntt_2",
+  "m": "Number.ToText(1/3)",
+  "answer": "V:text:\"0.33333333333333331\""
+ },
+ {
+  "id": "a2_dec_3",
+  "m": "Table.TransformColumnTypes(#table(type table [C=Decimal.Type],{{100}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"100\"]]"
+ },
+ {
+  "id": "a2_cur_3",
+  "m": "Text.From(Currency.From(100))",
+  "answer": "V:text:\"100\""
+ },
+ {
+  "id": "a2_decf_3",
+  "m": "Text.From(Decimal.From(100))",
+  "answer": "V:text:\"100\""
+ },
+ {
+  "id": "a2_ntt_3",
+  "m": "Number.ToText(100)",
+  "answer": "V:text:\"100\""
+ },
+ {
+  "id": "a2_dec_4",
+  "m": "Table.TransformColumnTypes(#table(type table [C=Decimal.Type],{{1.5}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"1.5\"]]"
+ },
+ {
+  "id": "a2_cur_4",
+  "m": "Text.From(Currency.From(1.5))",
+  "answer": "V:text:\"1.5\""
+ },
+ {
+  "id": "a2_decf_4",
+  "m": "Text.From(Decimal.From(1.5))",
+  "answer": "V:text:\"1.5\""
+ },
+ {
+  "id": "a2_ntt_4",
+  "m": "Number.ToText(1.5)",
+  "answer": "V:text:\"1.5\""
+ },
+ {
+  "id": "a2_dec_5",
+  "m": "Table.TransformColumnTypes(#table(type table [C=Decimal.Type],{{0.000001}}), {{\"C\", type text}})",
+  "answer": "V:table:cols=[\"C\":\"text\"];rows=[list:[text:\"1E-06\"]]"
+ },
+ {
+  "id": "a2_cur_5",
+  "m": "Text.From(Currency.From(0.000001))",
+  "answer": "V:text:\"0\""
+ },
+ {
+  "id": "a2_decf_5",
+  "m": "Text.From(Decimal.From(0.000001))",
+  "answer": "V:text:\"0.000001\""
+ },
+ {
+  "id": "a2_ntt_5",
+  "m": "Number.ToText(0.000001)",
+  "answer": "V:text:\"1E-06\""
+ },
+ {
+  "id": "a3_m_0",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{0.00005,0.00005,0.00005,0.00005}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:0.00000,number:0.00005,number:5E-05,number:0.00005]]"
+ },
+ {
+  "id": "a3_i_0",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.00005}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:0]]"
+ },
+ {
+  "id": "a3_cf_0",
+  "m": "Currency.From(0.00005)",
+  "answer": "V:number:0.00000"
+ },
+ {
+  "id": "a3_m_1",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{0.00015,0.00015,0.00015,0.00015}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:0.00020,number:0.00015,number:0.00015,number:0.00015]]"
+ },
+ {
+  "id": "a3_i_1",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.00015}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:0]]"
+ },
+ {
+  "id": "a3_cf_1",
+  "m": "Currency.From(0.00015)",
+  "answer": "V:number:0.00020"
+ },
+ {
+  "id": "a3_m_2",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{0.00025,0.00025,0.00025,0.00025}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:0.00020,number:0.00025,number:0.00025,number:0.00025]]"
+ },
+ {
+  "id": "a3_i_2",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.00025}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:0]]"
+ },
+ {
+  "id": "a3_cf_2",
+  "m": "Currency.From(0.00025)",
+  "answer": "V:number:0.00020"
+ },
+ {
+  "id": "a3_m_3",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{-0.00005,-0.00005,-0.00005,-0.00005}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:0.00000,number:-0.00005,number:-5E-05,number:-0.00005]]"
+ },
+ {
+  "id": "a3_i_3",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{-0.00005}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:0]]"
+ },
+ {
+  "id": "a3_cf_3",
+  "m": "Currency.From(-0.00005)",
+  "answer": "V:number:0.00000"
+ },
+ {
+  "id": "a3_m_4",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{69.93000000000001,69.93000000000001,69.93000000000001,69.93000000000001}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:69.93,number:69.93000000000001,number:69.93000000000001,number:69.93000000000001]]"
+ },
+ {
+  "id": "a3_i_4",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{69.93000000000001}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:70]]"
+ },
+ {
+  "id": "a3_cf_4",
+  "m": "Currency.From(69.93000000000001)",
+  "answer": "V:number:69.93"
+ },
+ {
+  "id": "a3_m_5",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{1.23455,1.23455,1.23455,1.23455}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:1.23460,number:1.23455,number:1.23455,number:1.23455]]"
+ },
+ {
+  "id": "a3_i_5",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1.23455}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "a3_cf_5",
+  "m": "Currency.From(1.23455)",
+  "answer": "V:number:1.23460"
+ },
+ {
+  "id": "a3_m_6",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{1.23445,1.23445,1.23445,1.23445}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:1.23440,number:1.23445,number:1.23445,number:1.23445]]"
+ },
+ {
+  "id": "a3_i_6",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1.23445}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "a3_cf_6",
+  "m": "Currency.From(1.23445)",
+  "answer": "V:number:1.23440"
+ },
+ {
+  "id": "a3_m_7",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{0.00035,0.00035,0.00035,0.00035}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:0.00040,number:0.00035,number:0.00035,number:0.00035]]"
+ },
+ {
+  "id": "a3_i_7",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.00035}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:0]]"
+ },
+ {
+  "id": "a3_cf_7",
+  "m": "Currency.From(0.00035)",
+  "answer": "V:number:0.00040"
+ },
+ {
+  "id": "a3_m_8",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{0.00045,0.00045,0.00045,0.00045}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:0.00040,number:0.00045,number:0.00045,number:0.00045]]"
+ },
+ {
+  "id": "a3_i_8",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.00045}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:0]]"
+ },
+ {
+  "id": "a3_cf_8",
+  "m": "Currency.From(0.00045)",
+  "answer": "V:number:0.00040"
+ },
+ {
+  "id": "a3_m_9",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{2.5,2.5,2.5,2.5}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:2.5,number:2.5,number:2.5,number:2.5]]"
+ },
+ {
+  "id": "a3_i_9",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{2.5}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:2]]"
+ },
+ {
+  "id": "a3_cf_9",
+  "m": "Currency.From(2.5)",
+  "answer": "V:number:2.5"
+ },
+ {
+  "id": "a3_m_10",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{-2.5,-2.5,-2.5,-2.5}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:-2.5,number:-2.5,number:-2.5,number:-2.5]]"
+ },
+ {
+  "id": "a3_i_10",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{-2.5}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:-2]]"
+ },
+ {
+  "id": "a3_cf_10",
+  "m": "Currency.From(-2.5)",
+  "answer": "V:number:-2.5"
+ },
+ {
+  "id": "a3_m_11",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{1.23456789,1.23456789,1.23456789,1.23456789}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:1.2346,number:1.23456789,number:1.23456789,number:1.23456789]]"
+ },
+ {
+  "id": "a3_i_11",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1.23456789}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "a3_cf_11",
+  "m": "Currency.From(1.23456789)",
+  "answer": "V:number:1.2346"
+ },
+ {
+  "id": "a3_m_12",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{0.99995,0.99995,0.99995,0.99995}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:1.00000,number:0.99995,number:0.99995,number:0.99995]]"
+ },
+ {
+  "id": "a3_i_12",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.99995}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "a3_cf_12",
+  "m": "Currency.From(0.99995)",
+  "answer": "V:number:1.00000"
+ },
+ {
+  "id": "a3_m_13",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{1234.56785,1234.56785,1234.56785,1234.56785}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:1234.56780,number:1234.56785,number:1234.56785,number:1234.56785]]"
+ },
+ {
+  "id": "a3_i_13",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1234.56785}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:1235]]"
+ },
+ {
+  "id": "a3_cf_13",
+  "m": "Currency.From(1234.56785)",
+  "answer": "V:number:1234.56780"
+ },
+ {
+  "id": "a3_m_14",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{100,100,100,100}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:100,number:100,number:100,number:100]]"
+ },
+ {
+  "id": "a3_i_14",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{100}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:100]]"
+ },
+ {
+  "id": "a3_cf_14",
+  "m": "Currency.From(100)",
+  "answer": "V:number:100"
+ },
+ {
+  "id": "a3_m_15",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{-0.00015,-0.00015,-0.00015,-0.00015}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:-0.00020,number:-0.00015,number:-0.00015,number:-0.00015]]"
+ },
+ {
+  "id": "a3_i_15",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{-0.00015}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:0]]"
+ },
+ {
+  "id": "a3_cf_15",
+  "m": "Currency.From(-0.00015)",
+  "answer": "V:number:-0.00020"
+ },
+ {
+  "id": "a3_m_16",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{0.12345,0.12345,0.12345,0.12345}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:0.12340,number:0.12345,number:0.12345,number:0.12345]]"
+ },
+ {
+  "id": "a3_i_16",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.12345}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:0]]"
+ },
+ {
+  "id": "a3_cf_16",
+  "m": "Currency.From(0.12345)",
+  "answer": "V:number:0.12340"
+ },
+ {
+  "id": "a3_m_17",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"D\",\"E\"},{{0.1+0.2,0.1+0.2,0.1+0.2,0.1+0.2}}), {{\"A\",Currency.Type},{\"B\",Percentage.Type},{\"D\",type number},{\"E\",Decimal.Type}})",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"number\",\"D\":\"number\",\"E\":\"number\"];rows=[list:[number:0.3,number:0.3,number:0.30000000000000004,number:0.3]]"
+ },
+ {
+  "id": "a3_i_17",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.1+0.2}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:0]]"
+ },
+ {
+  "id": "a3_cf_17",
+  "m": "Currency.From(0.1+0.2)",
+  "answer": "V:number:0.3"
+ },
+ {
+  "id": "a3_ir_0",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.5}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:0]]"
+ },
+ {
+  "id": "a3_ir_1",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{1.5}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:2]]"
+ },
+ {
+  "id": "a3_ir_2",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{2.5}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:2]]"
+ },
+ {
+  "id": "a3_ir_3",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{3.5}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:4]]"
+ },
+ {
+  "id": "a3_ir_4",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{-0.5}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:0]]"
+ },
+ {
+  "id": "a3_ir_5",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{-1.5}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:-2]]"
+ },
+ {
+  "id": "a3_ir_6",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{-2.5}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:-2]]"
+ },
+ {
+  "id": "a3_ir_7",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.49999999999999994}}), {{\"C\", Int64.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:0]]"
+ },
+ {
+  "id": "a3_tx_0",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{\"12.34567\"}}), {{\"C\", Currency.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:12.3457]]"
+ },
+ {
+  "id": "a3_txp_0",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{\"12.34567\"}}), {{\"C\", Percentage.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:12.34567]]"
+ },
+ {
+  "id": "a3_txf_0",
+  "m": "Currency.From(\"12.34567\")",
+  "answer": "V:number:12.3457"
+ },
+ {
+  "id": "a3_tx_1",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{\"12.34565\"}}), {{\"C\", Currency.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:12.34560]]"
+ },
+ {
+  "id": "a3_txp_1",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{\"12.34565\"}}), {{\"C\", Percentage.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:12.34565]]"
+ },
+ {
+  "id": "a3_txf_1",
+  "m": "Currency.From(\"12.34565\")",
+  "answer": "V:number:12.34560"
+ },
+ {
+  "id": "a3_txf_2",
+  "m": "Currency.From(\"abc\")",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to Number."
+ },
+ {
+  "id": "a3_tx_3",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{\"1,234.5\"}}), {{\"C\", Currency.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:1234.5]]"
+ },
+ {
+  "id": "a3_txp_3",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{\"1,234.5\"}}), {{\"C\", Percentage.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:1234.5]]"
+ },
+ {
+  "id": "a3_txf_3",
+  "m": "Currency.From(\"1,234.5\")",
+  "answer": "V:number:1234.5"
+ },
+ {
+  "id": "a3_tx_4",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{#date(2024,1,1)}}), {{\"C\", Currency.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:45292]]"
+ },
+ {
+  "id": "a3_txp_4",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{#date(2024,1,1)}}), {{\"C\", Percentage.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:45292]]"
+ },
+ {
+  "id": "a3_txf_4",
+  "m": "Currency.From(#date(2024,1,1))",
+  "answer": "V:number:45292"
+ },
+ {
+  "id": "a3_tx_5",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{#datetime(2024,1,1,10,0,0)}}), {{\"C\", Currency.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:45292.4167]]"
+ },
+ {
+  "id": "a3_txp_5",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{#datetime(2024,1,1,10,0,0)}}), {{\"C\", Percentage.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:45292.4166666667]]"
+ },
+ {
+  "id": "a3_txf_5",
+  "m": "Currency.From(#datetime(2024,1,1,10,0,0))",
+  "answer": "V:number:45292.4167"
+ },
+ {
+  "id": "a3_tx_6",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{null}}), {{\"C\", Currency.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[null]]"
+ },
+ {
+  "id": "a3_txp_6",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{null}}), {{\"C\", Percentage.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[null]]"
+ },
+ {
+  "id": "a3_txf_6",
+  "m": "Currency.From(null)",
+  "answer": "V:null"
+ },
+ {
+  "id": "a3_tx_7",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{true}}), {{\"C\", Currency.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "a3_txp_7",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{true}}), {{\"C\", Percentage.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:1]]"
+ },
+ {
+  "id": "a3_txf_7",
+  "m": "Currency.From(true)",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "a3_tx_8",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{\"  7.1 \"}}), {{\"C\", Currency.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:7.1]]"
+ },
+ {
+  "id": "a3_txp_8",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{\"  7.1 \"}}), {{\"C\", Percentage.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[number:7.1]]"
+ },
+ {
+  "id": "a3_txf_8",
+  "m": "Currency.From(\"  7.1 \")",
+  "answer": "V:number:7.1"
+ },
+ {
+  "id": "a3_tx_9",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{\"\"}}), {{\"C\", Currency.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[null]]"
+ },
+ {
+  "id": "a3_txp_9",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{\"\"}}), {{\"C\", Percentage.Type}})",
+  "answer": "V:table:cols=[\"C\":\"number\"];rows=[list:[null]]"
+ },
+ {
+  "id": "a3_txf_9",
+  "m": "Currency.From(\"\")",
+  "answer": "V:null"
+ }
+]
