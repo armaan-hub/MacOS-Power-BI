@@ -583,6 +583,15 @@ def _reject_power_query_error(value: Any, column: str, row: int | None) -> None:
 
 MAX_MEASURES = 5_000  # Power BI has no measure limit; this only guards the saved file and the refresh time
 MAX_CALCULATED_COLUMNS = 500
+_CALC_TEXT_RESULT_REFUSAL = "A calculated column can only return numbers or True/False for now."
+_CALC_NESTED_TOO_DEEP_REFUSAL = "This formula is nested too deeply for a calculated column."
+_CALC_UNSUPPORTED_PART_REFUSAL = "This part of the formula is not supported in calculated columns."
+_CALC_UNSUPPORTED_PARTS = {
+    "concat": "Text concatenation (&) is not supported in calculated columns. A calculated column can only return numbers or True/False for now.",
+    "let": "VAR is not supported in calculated columns for now.",
+    "in": "IN is not supported in calculated columns for now.",
+    "tableconstructor": "Table constructors ({...}) are not supported in calculated columns.",
+}
 MAX_EXPRESSION_LENGTH = 50_000
 MAX_TOKENS = 5_000
 
@@ -8529,6 +8538,14 @@ def normalize_calculated_column(name: Any, expression: Any) -> dict[str, str]:
     if not isinstance(expression, str) or not expression.strip():
         raise MeasureError("Enter a DAX expression for the calculated column.")
     clean_expression = expression.strip(_DAX_WHITESPACE)
+    try:
+        return _checked_calculated_column(clean_name, clean_expression)
+    except RecursionError as exc:
+        raise MeasureError(_CALC_NESTED_TOO_DEEP_REFUSAL) from exc
+
+
+def _checked_calculated_column(clean_name: str, clean_expression: str) -> dict[str, str]:
+    """The calculated-column checks after the name and expression are present (see normalize)."""
     parsed_expression = parse_expression(clean_expression)
     if _contains_function_call(parsed_expression, "COALESCE"):
         raise MeasureError(
@@ -8647,6 +8664,10 @@ def evaluate_calculated_columns(
                     return number
                 if kind == "blank":
                     return None
+                if kind == "string":
+                    raise MeasureError(_CALC_TEXT_RESULT_REFUSAL)
+                if kind in _CALC_UNSUPPORTED_PARTS:
+                    raise MeasureError(_CALC_UNSUPPORTED_PARTS[kind])
                 if kind == "unary":
                     operand = evaluate(node[2], row, row_index)
                     if operand is None:
@@ -8686,6 +8707,8 @@ def evaluate_calculated_columns(
                         ">": left_number > right_number,
                         ">=": left_number >= right_number,
                     }[node[1]]
+                if len(node) != 3 or not isinstance(node[1], str):
+                    raise MeasureError(_CALC_UNSUPPORTED_PART_REFUSAL)
                 _, function, arguments = node
                 if function == "IF":
                     if as_boolean(_consume_infinity(lambda: evaluate(arguments[0], row, row_index))):
@@ -8765,6 +8788,8 @@ def evaluate_calculated_columns(
                     raise MeasureError(
                         f"Calculated column {name!r} is outside the supported numeric range at row {row_index}."
                     ) from exc
+                except RecursionError as exc:
+                    raise MeasureError(_CALC_NESTED_TOO_DEEP_REFUSAL) from exc
 
             value_kinds = {"boolean" if isinstance(value, bool) else "numeric"
                            for value in result_values if value is not None}
