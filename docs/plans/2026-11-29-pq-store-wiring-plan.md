@@ -865,3 +865,7 @@ The M engine function Excel.Workbook (Power BI measured: 303 answers in two pass
 ## 13.94 XL2b shipped (2026-12-06)
 
 Type changes on Excel data (datetime, date, number, text, cultures), 1904 serials, cell value whitespace rules, empty-row budget. Commits 936e960, da1439c, 26dcf5c. Gate: 67,977 passed, 575 measures equal, 831,798 saved answers DIFF 0. Three LOW findings open (see HANDOFF.md). The app still refuses Excel.Workbook (XL2c).
+
+## 13.95 XL2c shipped (2026-12-06)
+
+Pasted queries read Excel workbooks through Excel.Workbook(File.Contents(path), ...): choose the file, preview, create, save, reopen, refresh. Commits 2480358, 894c906. Gate: 68,007 passed, 575 measures equal, 831,798 saved answers DIFF 0. Power BI comparison of 10 realistic scripts: 464 cells equal. Limits: 350,000 cells, 32 MiB unpacked. Open low items in HANDOFF.md.
