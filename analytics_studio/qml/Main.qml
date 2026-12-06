@@ -3890,6 +3890,39 @@ ApplicationWindow {
                                     }
                                 }
                                 Rectangle { visible: mainWindow.visualizationsVisible; Layout.fillWidth: true; Layout.topMargin: -4; height: 1; color: "#e1e5e8" }
+                                // Build and Format content scrolls vertically under the fixed header and tab row.
+                                Flickable {
+                                    id: visualizationsFlick
+                                    objectName: "visualizationsScroll"
+                                    visible: mainWindow.visualizationsVisible
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: visualizationsBody.height
+                                    Layout.maximumHeight: parent.height - y
+                                    Layout.alignment: Qt.AlignTop
+                                    clip: true
+                                    boundsBehavior: Flickable.StopAtBounds
+                                    contentWidth: width
+                                    contentHeight: visualizationsBody.height
+                                    property string shownVisual: ""
+                                    ScrollBar.vertical: ScrollBar {
+                                        policy: visualizationsFlick.contentHeight > visualizationsFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                                        width: 6
+                                    }
+                                    Connections {
+                                        target: mainWindow.studioController
+                                        function onStateChanged() {
+                                            const selected = String(mainWindow.studioController.selectedVisual)
+                                            if (selected !== visualizationsFlick.shownVisual) {
+                                                visualizationsFlick.shownVisual = selected
+                                                visualizationsFlick.contentY = 0
+                                            }
+                                        }
+                                    }
+                                ColumnLayout {
+                                    id: visualizationsBody
+                                    width: visualizationsFlick.width
+                                    height: implicitHeight
+                                    spacing: 0
                                 ColumnLayout {
                                     visible: mainWindow.visualizationsVisible
                                     Layout.fillWidth: true
@@ -4804,6 +4837,8 @@ ApplicationWindow {
                                             }
                                         }
                                     }
+                                }
+                                }
                                 // End of Visualizations Main ColumnLayout
                                 ToolButton {
                                     visible: !mainWindow.visualizationsVisible
