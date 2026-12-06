@@ -34,6 +34,15 @@ Review fixes (XL2a fix1, Power BI is the authority):
 - Bad ids (style, row, numFmtId, localSheetId), duplicate part names: the engine gap. External relationships are not
   parts.
 
+Re-review fixes (XL2a fix2): a cell or area name keeps all its columns; its rows run to the last row at or before the
+range's last row that has a cell in the sheet (0 rows keeps the columns); a whole-row name takes columns A to the last
+used column. A date format is one rule over all sections: an m token with another date or time letter (AM/PM is not a
+token; a [$-F800] bare dddd is the special case). A date-styled number that is not a valid serial is a plain double.
+A negative serial in (-1, 0) is 1899-12-30 plus the absolute fraction. Booleans are case-insensitive, unpadded. A
+generated header name equal to a literal header is the Power BI error "The field 'ColumnN' already exists in the
+record.". Names with outer spaces are not listed; the error tail of a range starts at its second reference. An unknown
+XML encoding is the engine gap.
+
 Guesses, all marked where they are used: the bounding box of cells as the range when InferSheetDimensions is true or no
 dimension is given; a cell with no r attribute is the next column; a whole-column name runs from row 1 to the last row.
 """
@@ -163,41 +172,30 @@ def _first_section(code: str) -> str:
     return code
 
 
-def _sections(code: str) -> list:
-    """The sections of a format code, split at unquoted ';'."""
-    out, quoted, last = [], False, 0
-    for i, ch in enumerate(code):
-        if ch == '"':
-            quoted = not quoted
-        elif ch == ";" and not quoted:
-            out.append(code[last:i])
-            last = i + 1
-    out.append(code[last:])
-    return out
-
-
-def _classify_section(section: str) -> tuple:
-    """(is_date, has_time) of one section: two or more date/time tokens outside quotes, escapes and brackets (rule 15,
-    guess). A bare dddd is a number; only the long-date form with a [$-F800] locale token is a date (finding 8b)."""
+def _classify_format(code: str) -> tuple:
+    """(is_date, has_time) of a number format code (finding 2, one rule over ALL sections, measured on the saved rows):
+    the code outside quotes, brackets and escapes is scanned as one string; it is a date/time format when it has an m
+    token (m, mm, mmm, mmmm, or m after h or before s) AND another date or time letter (d, y, h, s); AM/PM is not a
+    token. The one special case: a [$-F800] long-date code whose only date letters are one dddd run (guess, measured)."""
     runs: list = []  # [letter, length, end index]
-    i, n = 0, len(section)
+    i, n = 0, len(code)
     while i < n:
-        ch = section[i]
+        ch = code[i]
         if ch == '"':
-            j = section.find('"', i + 1)
+            j = code.find('"', i + 1)
             i = n if j < 0 else j + 1
             continue
         if ch in "\\_*":
             i += 2
             continue
         if ch == "[":
-            j = section.find("]", i + 1)
+            j = code.find("]", i + 1)
             i = n if j < 0 else j + 1
             continue
-        if section[i:i + 5].upper() == "AM/PM":
+        if code[i:i + 5].upper() == "AM/PM":
             i += 5
             continue
-        if section[i:i + 3].upper() == "A/P":
+        if code[i:i + 3].upper() == "A/P":
             i += 3
             continue
         low = ch.lower()
@@ -208,17 +206,11 @@ def _classify_section(section: str) -> tuple:
             else:
                 runs.append([low, 1, i])
         i += 1
-    long_date = "[$-F800]" in section and any(r[0] == "d" and r[1] >= 4 for r in runs)
-    is_date = len(runs) >= 2 or long_date
-    has_time = any(r[0] in "hs" for r in runs)
-    return is_date, is_date and has_time
-
-
-def _classify_format(code: str) -> tuple:
-    """(is_date, has_time) of a format code: a date format when ANY section is a date (finding 8c; a guess, the
-    reviewer's rule: 0;d-m-yy and 0.00;0.00;yyyy-mm-dd are dates)."""
-    results = [_classify_section(section) for section in _sections(code)]
-    return any(r[0] for r in results), any(r[1] for r in results)
+    letters = {r[0] for r in runs}
+    long_date = "[$-F800]" in code and len(runs) == 1 and runs[0][0] == "d" and runs[0][1] >= 4
+    is_date = ("m" in letters and bool(letters & {"d", "y", "h", "s"})) or long_date
+    has_time = is_date and bool(letters & {"h", "s"})
+    return is_date, has_time
 
 
 def _format_code_of(fid: int, custom: dict) -> str:
@@ -258,7 +250,8 @@ def _serial_value(x: float, date1904: bool, has_time: bool) -> Optional[V.MValue
         whole, ms = whole + 1, ms - 86400000
     n = sign * whole
     try:
-        day = _excel_day(n, date1904)
+        # a negative serial with no whole day is 1899-12-30 plus the fraction (finding 4); the zero day is 1899-12-31
+        day = _dt.date(1899, 12, 30) if (n == 0 and sign < 0 and not date1904) else _excel_day(n, date1904)
     except (OverflowError, ValueError):
         return None
     if ms == 0 and not has_time:  # a fraction that rounds to no milliseconds is a whole day (measured, v01)
@@ -335,7 +328,7 @@ class _Book:
             return None
         try:
             return ET.fromstring(data)
-        except ET.ParseError as exc:
+        except (ET.ParseError, LookupError, ValueError) as exc:  # unknown encoding: the gap (finding 8)
             raise _gap(GAP_NOT_XLSX) from exc
 
     def rels(self, owner: str) -> dict:
@@ -535,7 +528,7 @@ def _scan_sheet(book: _Book, part: str) -> Optional[_Scan]:
                 el.clear()
             elif tag == NS + "row":
                 el.clear()
-    except ET.ParseError as exc:
+    except (ET.ParseError, LookupError, ValueError) as exc:  # an unknown encoding is the gap too (finding 8)
         raise _gap(GAP_NOT_XLSX) from exc
     return scan
 
@@ -556,6 +549,13 @@ def _grid_of(book: _Book, sheet: _Sheet) -> tuple:
     return sheet._grid
 
 
+def _bool_word(v: str) -> Optional[bool]:
+    """true or false in any ASCII case, with no padding (finding 5); None for any other text."""
+    if v.isascii() and v.lower() in ("true", "false"):
+        return v.lower() == "true"
+    return None
+
+
 def _cell_value(book: _Book, t: str, s: Optional[str], v: Optional[str], inline: Optional[str]) -> object:
     """The value of one cell: an M value, or a Thunk that raises the cell error (t="e")."""
     if t == "inlineStr":
@@ -569,11 +569,12 @@ def _cell_value(book: _Book, t: str, s: Optional[str], v: Optional[str], inline:
     if t in ("str", "d"):
         return V.Text(_unescape(v))
     if t == "b":
-        if v in ("1", "true", "TRUE"):
+        if v == "1":
             return V.Logical(True)
-        if v in ("0", "false", "FALSE"):
+        if v == "0":
             return V.Logical(False)
-        return V.Text(v)
+        word = _bool_word(v)
+        return V.Logical(word) if word is not None else V.Text(v)
     if t == "e":
         if v == "":
             return V.Text("")
@@ -581,8 +582,10 @@ def _cell_value(book: _Book, t: str, s: Optional[str], v: Optional[str], inline:
         return V.Thunk(lambda: _raise(V.MError("DataFormat.Error", message)))
     if v == "":
         return V.Text("")
-    if t == "" and v in ("TRUE", "true"):  # a no-t TRUE/true is a logical (finding 9); other words stay text
-        return V.Logical(True)
+    if t == "":  # a no-t true or false in any case is a logical (finding 5); padded words stay text
+        word = _bool_word(v)
+        if word is not None:
+            return V.Logical(word)
     s_text = v.strip()
     if s_text == "NaN":
         return V.Number(float("nan"))
@@ -598,6 +601,7 @@ def _cell_value(book: _Book, t: str, s: Optional[str], v: Optional[str], inline:
         dated = _serial_value(float(s_text), book.date1904, has_time)
         if dated is not None:
             return dated
+        return V.Number(float(s_text))  # not a valid serial: a plain double, not the exact digits (finding 3)
     return V.number_from_literal(s_text)
 
 
@@ -670,6 +674,11 @@ def _table_from_rows(rows: list, cols: list, use_headers: bool, delay: bool) -> 
         # sheet column (the measured OnlyFmt case: B2:B2 gives Column2)
         single_empty = len(rows) == 1 and len(cols) == 1 and isinstance(head[0], V.Null)
         names = [_header_name(head[i], cols[i] if single_empty else i + 1) for i in range(len(cols))]
+        # a generated name (an empty header) that equals a literal header is an error, not a rename (finding 6)
+        literal = {names[i] for i in range(len(cols)) if not isinstance(head[i], (V.Null, V.Thunk))}
+        for i in range(len(cols)):
+            if isinstance(head[i], (V.Null, V.Thunk)) and names[i] in literal:
+                raise V.MError("Expression.Error", f"The field '{names[i]}' already exists in the record.")
     else:
         body = rows
         names = [f"Column{i + 1}" for i in range(len(cols))]
@@ -707,17 +716,21 @@ def _sheet_table(book: _Book, sheet: _Sheet, use_headers: bool, infer: bool, del
     return _range_table(cells, r0, r1, cols, use_headers, delay)
 
 
+def _last_cell_row(cells: dict, limit: int) -> Optional[int]:
+    """The last row at or before ``limit`` that has any cell in the sheet (any column), or None (finding 1, measured)."""
+    rows = [r for r, _ in cells if r <= limit]
+    return max(rows) if rows else None
+
+
 def _ref_table(book: _Book, sheet: _Sheet, ref: tuple, use_headers: bool, delay: bool) -> V.Table:
-    """A cell or area name: the area is clipped to the used range of the sheet (finding 7, measured). A range with no
-    rows or no columns left is 0 rows and the one column Column1."""
-    cells, row_nums, _ = _grid_of(book, sheet)
+    """A cell or area name (finding 1, measured on 14 cases): the columns are the range's columns, never clipped; the
+    rows run from the range's first row to the last row at or before its last row that has a cell in the sheet. No
+    such row before the range's first row gives 0 rows, and the columns are kept (a single cell range is Column1)."""
+    cells, _, _ = _grid_of(book, sheet)
     r0, c0, r1, c1 = ref
-    last_row = max(row_nums | {r for r, _ in cells}, default=0)
-    last_col = max((c for _, c in cells), default=0)
-    r1, c1 = min(r1, last_row), min(c1, last_col)
-    if r0 > r1 or c0 > c1:
-        return V.Table((("Column1", "any"),), ())
-    return _range_table(cells, r0, r1, list(range(c0, c1 + 1)), use_headers, delay)
+    last = _last_cell_row(cells, r1)
+    bottom = r0 - 1 if last is None or last < r0 else last
+    return _range_table(cells, r0, bottom, list(range(c0, c1 + 1)), use_headers, delay)
 
 
 def _listing_table(book: _Book, sheet: _Sheet, ref: str, names: list, delay: bool) -> V.Table:
@@ -782,10 +795,13 @@ def _named_reference_table(book: _Book, sheet: _Sheet, ref: str, use_headers: bo
         r1 = max(all_rows) if all_rows else 0  # a whole column: row 1 to the last row of the sheet (guess)
         return _range_table(cells, 1, r1, list(range(c0, c1 + 1)), use_headers, delay)
     if ref.count(":") == 1 and re.fullmatch(r"\$?\d+:\$?\d+", ref):
+        # a whole-row name: columns A to the last used column of the sheet; rows as an area (finding 1, measured)
         a, b = ref.replace("$", "").split(":")
         r0, r1 = sorted((int(a), int(b)))
-        cols = list(range(min(c for _, c in cells), max(c for _, c in cells) + 1)) if cells else []
-        return _range_table(cells, r0, r1, cols, use_headers, delay)
+        last_col = max((c for _, c in cells), default=0)
+        last = _last_cell_row(cells, r1)
+        bottom = r0 - 1 if last is None or last < r0 else last
+        return _range_table(cells, r0, bottom, list(range(1, last_col + 1)), use_headers, delay)
     area = _area(ref.replace("$", ""))
     if area is None:
         raise V.MError("DataSource.Error", f"The Excel source contains an invalid cell Reference: {ref}.")
@@ -804,7 +820,7 @@ def _defined_rows(book: _Book, use_headers: bool, delay: bool) -> list:
     other formula is listed and its Data raises DataSource.Error (rule A3, P1)."""
     rows = []
     for name, local, hidden, formula in book.defined:
-        text = formula.strip()
+        text = formula  # not stripped: a name with leading or trailing spaces is not listed (finding 7)
         if _CONSTANT.fullmatch(text):
             continue
         parsed = _name_formula(text)
@@ -820,7 +836,7 @@ def _defined_rows(book: _Book, use_headers: bool, delay: bool) -> list:
         if tail or sheet.is_chart:
             # a formula that is more than a reference: its Data is the DataSource error (measured n10d/n21), the
             # message shows the reference and the tail without the sheet name and $
-            shown = (ref + tail).replace("$", "")
+            shown = (ref.split(":")[-1] + tail).replace("$", "")  # the tail starts at the second reference (finding 7)
             data = V.Thunk(lambda f=shown: _raise(V.MError(
                 "DataSource.Error", f"The Excel source contains an invalid cell Reference: {f}.")))
         else:
