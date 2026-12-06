@@ -5522,15 +5522,20 @@ class StudioController(QObject):
             return str(exc)
         return None
 
-    def _cross_table_table_data(
+    def _cross_table_decision(
         self,
         visual: dict[str, Any],
         field_bindings: list[Any],
         columns: list[str],
         rows_by_table: dict[str, list[dict[str, Any]]],
         table_context: list[dict[str, Any]],
-        filter_table_ids: set[str],
-    ) -> dict[str, object] | None:
+    ) -> tuple[bool, dict[str, object] | None, tuple[str, str, str] | None]:
+        """Decide the related-table route without evaluating any measure or group.
+
+        Returns (is_cross_table, early_result, plan). early_result is what the visual shows
+        instead of rows. plan is (measure, dimension_id, dimension_column) when groups still
+        have to be evaluated.
+        """
         bound_table_id = str(
             visual.get("table_id") or self._active_model_table_id()
         )
@@ -5563,29 +5568,29 @@ class StudioController(QObject):
                 if any(table_id != measure_table_id for table_id, _column in dimensions):
                     has_cross_measure = True
             if has_cross_measure:
-                return {
+                return True, {
                     "columns": columns, "rows": [], "total_rows": 0,
                     "error": "A related-table Table visual supports one dimension field and one measure.",
-                }
-            return None
+                }, None
+            return False, None, None
 
         measure_table_id, measure_error = self._measure_reference_table_id(measures[0])
         if measure_error:
             if explicit_cross_binding:
-                return {
+                return True, {
                     "columns": columns, "rows": [], "total_rows": 0,
                     "error": measure_error,
-                }
-            return None
+                }, None
+            return False, None, None
         if measure_table_id is None or not dimensions or all(
             table_id == measure_table_id for table_id, _column in dimensions
         ):
-            return None
+            return False, None, None
         if len(dimensions) != 1:
-            return {
+            return True, {
                 "columns": columns, "rows": [], "total_rows": 0,
                 "error": "A related-table Table visual supports one dimension field and one measure.",
-            }
+            }, None
 
         dimension_id, dimension_column = dimensions[0]
         relationship_error = self._cross_table_relationship_error(
@@ -5595,27 +5600,47 @@ class StudioController(QObject):
             self._project.get("model", {}).get("relationships", []),
         )
         if relationship_error:
-            return {
+            return True, {
                 "columns": columns, "rows": [], "total_rows": 0,
                 "error": relationship_error,
-            }
+            }, None
 
         dimension_context = next((
             table for table in table_context
             if str(table.get("id", "")) == dimension_id
         ), None)
         if dimension_context is None or dimension_column not in dimension_context["headers"]:
-            return {
+            return True, {
                 "columns": columns, "rows": [], "total_rows": 0,
                 "error": f"Dimension field {dimension_column!r} is no longer available.",
-            }
+            }, None
         source_rows = rows_by_table.get(dimension_id, [])
         if any(is_cell_error(row.get(dimension_column)) for row in source_rows):
-            return {
+            return True, {
                 "columns": columns, "rows": [], "total_rows": 0,
                 "error": "Power Query errors are present in this visual's data.",
-            }
+            }, None
 
+        return True, None, (measures[0], dimension_id, dimension_column)
+
+    def _cross_table_table_data(
+        self,
+        visual: dict[str, Any],
+        field_bindings: list[Any],
+        columns: list[str],
+        rows_by_table: dict[str, list[dict[str, Any]]],
+        table_context: list[dict[str, Any]],
+        filter_table_ids: set[str],
+    ) -> dict[str, object] | None:
+        is_cross_table, early_result, plan = self._cross_table_decision(
+            visual, field_bindings, columns, rows_by_table, table_context,
+        )
+        if not is_cross_table:
+            return None
+        if early_result is not None:
+            return early_result
+        measure_name, dimension_id, dimension_column = plan
+        source_rows = rows_by_table.get(dimension_id, [])
         page = self._active_page()
         has_highlight = any(
             selected
@@ -5648,7 +5673,7 @@ class StudioController(QObject):
         for key in list(grouped_rows)[:50]:
             try:
                 value = self._measure_value_for_visual_group(
-                    measures[0],
+                    measure_name,
                     table_context,
                     set(filter_table_ids),
                     {dimension_column: group_values[key]},
@@ -5663,14 +5688,14 @@ class StudioController(QObject):
                 detail = str(exc).strip() or "evaluation failed"
                 return {
                     "columns": columns, "rows": [], "total_rows": 0,
-                    "error": f"Measure {measures[0]!r} could not be evaluated: {detail}",
+                    "error": f"Measure {measure_name!r} could not be evaluated: {detail}",
                 }
 
             values: list[str] = []
             for binding in field_bindings:
                 column = _visual_field_column(binding)
                 if _visual_measure_name(column) is not None:
-                    values.append("" if value is None else _format_report_number(value, self._measure_format(measures[0])))
+                    values.append("" if value is None else _format_report_number(value, self._measure_format(measure_name)))
                 else:
                     values.append(self._visual_column_text(visual, binding, column, grouped_rows[key].get(column)))
             rows.append({
@@ -5889,9 +5914,10 @@ class StudioController(QObject):
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         rows_by_table, measure_context, filter_table_ids = self._report_filter_context(visual_name)
         columns = [measure_names[binding] or binding for binding in bindings]
-        if self._cross_table_table_data(
-            visual, field_bindings, columns, rows_by_table, measure_context, filter_table_ids,
-        ) is not None:
+        is_cross_table, _early_result, _plan = self._cross_table_decision(
+            visual, field_bindings, columns, rows_by_table, measure_context,
+        )
+        if is_cross_table:
             return {}
         if not rows_by_table.get(bound_table_id, []):
             return {}

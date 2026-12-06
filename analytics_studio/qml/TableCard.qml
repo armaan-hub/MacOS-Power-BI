@@ -14,7 +14,9 @@ Rectangle {
     // Total cells come from controller.visualTableTotals; an empty object means no total row.
     property var totalsData: ({})
     readonly property var totalCells: totalsData.cells || []
-    readonly property int totalMinHeight: 140
+    // Card margins 24, title 17, total row 26, two gaps of 7, plus the "Showing" line 19 when rows are cut:
+    // 154 px leaves the scroll area its header (28) and one full row (26).
+    readonly property int totalMinHeight: 160
     readonly property bool showTotal: tableError.length === 0 && columns.length > 0 && rows.length > 0
             && totalCells.length === columns.length && root.height >= totalMinHeight
     property var activeFilters: []
@@ -83,6 +85,7 @@ Rectangle {
 
         Flickable {
             id: tableView
+            objectName: "tableScroll_" + root.visualName
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.tableError.length === 0

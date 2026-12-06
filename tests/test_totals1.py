@@ -267,12 +267,78 @@ def test_total_updates_after_measure_edit_in_window(qml_scene: tuple[StudioContr
 
 def test_total_row_hidden_when_visual_too_small(qml_scene: tuple[StudioController, _Window, str]) -> None:
     _controller, window, table = qml_scene
-    card = window.item(f"tableCard_{table}")
-    holder = card.parentItem()
-    assert window.item(f"tableTotal_{table}").property("visible") is True
-    holder.setProperty("height", 100)
+    holder = window.item(f"tableCard_{table}").parentItem()
+    total = window.item(f"tableTotal_{table}")
+    assert total.property("visible") is True
+    holder.setProperty("height", 140)  # the 330x140 card: header and one row would not fit
+    holder.setProperty("width", 330)
     window.pump()
-    assert window.item(f"tableTotal_{table}").property("visible") is False
+    assert total.property("visible") is False
     holder.setProperty("height", 260)
+    holder.setProperty("width", 420)
     window.pump()
-    assert window.item(f"tableTotal_{table}").property("visible") is True
+    assert total.property("visible") is True
+
+
+def test_total_scroll_area_keeps_header_and_one_row(qml_scene: tuple[StudioController, _Window, str]) -> None:
+    _controller, window, table = qml_scene
+    holder = window.item(f"tableCard_{table}").parentItem()
+    total = window.item(f"tableTotal_{table}")
+    scroll = window.item(f"tableScroll_{table}")
+    shown_at_least_once = False
+    for height in range(120, 301, 10):
+        holder.setProperty("height", height)
+        window.pump()
+        if total.property("visible") is True:
+            shown_at_least_once = True
+            # Header (28) plus one full row (26) must fit in the scroll area.
+            assert scroll.property("height") >= 54, f"height {height}: scroll area {scroll.property('height')}"
+    assert shown_at_least_once
+
+
+class _CallCounter:
+    def __init__(self, controller: StudioController, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.calls = 0
+        original = controller._measure_value_for_visual_group
+
+        def counted(*args: Any, **kwargs: Any) -> Any:
+            self.calls += 1
+            return original(*args, **kwargs)
+
+        monkeypatch.setattr(controller, "_measure_value_for_visual_group", counted)
+
+
+def test_related_table_total_evaluates_no_measure(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Reuses the related-table fixture of the cross-table lifecycle tests (regions 2, orders 3).
+    import test_cross_table_table_visual_lifecycle as cross
+
+    case = cross.CrossTableTableVisualLifecycleTests(
+        methodName="test_related_region_column_groups_qualified_measure_across_lifecycle"
+    )
+    cross.CrossTableTableVisualLifecycleTests.setUpClass()
+    case.setUp()
+    try:
+        controller = case.controller("cross-totals.ini")
+        case.import_sources(controller, case.regions_path, case.orders_path)
+        regions_id = case.source_id(controller, case.regions_path.name)
+        assert case.add_relationship(
+            controller,
+            from_source=case.regions_path.name,
+            from_column="RegionID",
+            to_source=case.orders_path.name,
+            to_column="RegionID",
+            cardinality="one_to_many",
+            cross_filter="single",
+        )
+        case.add_order_amount_table_visual(controller, regions_source_id=regions_id)
+        counter = _CallCounter(controller, monkeypatch)
+
+        data = controller.visualTableData("Orders by region")
+        assert len(data["rows"]) == 2
+        assert counter.calls == 2  # the rows path evaluates one measure per group, as before
+
+        counter.calls = 0
+        assert controller.visualTableTotals("Orders by region") == {}
+        assert counter.calls == 0  # a related-table total evaluates no measure at all
+    finally:
+        case.tearDown()
