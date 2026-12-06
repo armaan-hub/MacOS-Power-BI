@@ -5850,6 +5850,87 @@ class StudioController(QObject):
         return {"columns": columns, "rows": rows, "total_rows": len(group_keys)}
 
     @Slot(str, result="QVariantMap")
+    def visualTableTotals(self, visual_name: str) -> dict[str, object]:  # noqa: N802
+        """Total cells of a Table visual: each measure once over the whole filter context.
+
+        Returns {} when there is no total row: no rows left after filtering, a refusal, a
+        cross-table visual, a missing dimension, or a Table without both a dimension and a measure.
+        """
+        if self._store_tables_loaded():
+            self._notice_silent_refusal("Report visual data")
+            return {}
+        page = self._active_page()
+        visual = next((
+            item for item in (page.get("visuals", []) if page else [])
+            if isinstance(item, dict) and item.get("title") == visual_name
+        ), None)
+        if visual is None or visual.get("type") != "table":
+            return {}
+
+        fields = visual.get("fields", {}).get("Fields", [])
+        field_bindings: list[Any] = []
+        for binding in fields:
+            field = _visual_field_column(binding)
+            if field and all(
+                _visual_field_column(existing) != field
+                or (
+                    isinstance(existing, dict) and isinstance(binding, dict)
+                    and str(existing.get("table_id", "")) != str(binding.get("table_id", ""))
+                )
+                for existing in field_bindings
+            ):
+                field_bindings.append(binding)
+        bindings = [_visual_field_column(binding) for binding in field_bindings]
+        measure_names = {binding: _visual_measure_name(binding) for binding in bindings}
+        dimension_columns = [binding for binding in bindings if measure_names[binding] is None]
+        if not dimension_columns or not any(measure_names.values()):
+            return {}
+
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        rows_by_table, measure_context, filter_table_ids = self._report_filter_context(visual_name)
+        columns = [measure_names[binding] or binding for binding in bindings]
+        if self._cross_table_table_data(
+            visual, field_bindings, columns, rows_by_table, measure_context, filter_table_ids,
+        ) is not None:
+            return {}
+        if not rows_by_table.get(bound_table_id, []):
+            return {}
+        model_table = next((
+            item for item in self._table_catalog
+            if str(item.get("id", "")) == bound_table_id
+        ), None)
+        candidate = self._loaded_candidates.get(
+            str(model_table.get("sourceId", ""))
+        ) if model_table else None
+        available_columns = set(candidate.headers) if candidate else set()
+        if any(column not in available_columns for column in dimension_columns):
+            return {}
+
+        cells: list[str] = []
+        for binding in bindings:
+            measure_name = measure_names[binding]
+            if measure_name is None:
+                cells.append("")
+                continue
+            try:
+                value = self._measure_value_for_visual_group(
+                    measure_name, measure_context, filter_table_ids, {}, bound_table_id,
+                )
+            except LargeTableError:
+                return {}
+            except (MeasureError, KeyError, TypeError, ValueError):
+                cells.append("Error")
+                continue
+            cells.append(
+                "" if value is None else _format_report_number(value, self._measure_format(measure_name))
+            )
+        first_dimension = next(
+            index for index, binding in enumerate(bindings) if measure_names[binding] is None
+        )
+        cells[first_dimension] = "Total"
+        return {"cells": cells}
+
+    @Slot(str, result="QVariantMap")
     def visualMatrixData(self, visual_name: str) -> dict[str, object]:  # noqa: N802
         if self._store_tables_loaded():
             self._notice_silent_refusal("Report visual data")

@@ -11,6 +11,12 @@ Rectangle {
     property var rows: tableData.rows || []
     property int totalRows: Number(tableData.total_rows || 0)
     property string tableError: String(tableData.error || "")
+    // Total cells come from controller.visualTableTotals; an empty object means no total row.
+    property var totalsData: ({})
+    readonly property var totalCells: totalsData.cells || []
+    readonly property int totalMinHeight: 140
+    readonly property bool showTotal: tableError.length === 0 && columns.length > 0 && rows.length > 0
+            && totalCells.length === columns.length && root.height >= totalMinHeight
     property var activeFilters: []
     property bool selected: false
     property bool filterOnCategory: true
@@ -184,6 +190,54 @@ Rectangle {
                 text: "No rows match the current filters."
                 color: "#647382"
                 font.pixelSize: 11
+            }
+        }
+
+        // Pinned below the scrolling rows: no MouseArea, so it never filters or selects a row.
+        // Its horizontal position follows the rows; it does not scroll vertically.
+        Flickable {
+            id: totalsView
+            objectName: "tableTotal_" + root.visualName
+            Layout.fillWidth: true
+            Layout.preferredHeight: 26
+            Layout.minimumHeight: 26
+            Layout.maximumHeight: 26
+            visible: root.showTotal
+            clip: true
+            interactive: false
+            contentWidth: tableView.contentWidth
+            contentHeight: 26
+            contentX: tableView.contentX
+
+            Rectangle {
+                width: totalsView.contentWidth
+                height: 26
+                color: "#eef3f6"
+                border.width: 0.5
+                border.color: "#d9e0e6"
+                Row {
+                    anchors.fill: parent
+                    Repeater {
+                        model: root.columns
+                        delegate: Rectangle {
+                            required property int index
+                            width: 130
+                            height: 26
+                            color: "transparent"
+                            Text {
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 6
+                                verticalAlignment: Text.AlignVCenter
+                                text: String(root.totalCells[index] || "")
+                                color: "#283746"
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+                }
             }
         }
 

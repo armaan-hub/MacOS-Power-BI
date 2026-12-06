@@ -92,6 +92,7 @@ CLASSIFIED: dict[str, str] = {
     "visualScatterData": "refuse",
     "visualShapeMapData": "refuse",
     "visualTableData": "refuse",
+    "visualTableTotals": "refuse",
 }
 
 
@@ -253,6 +254,7 @@ EXPECTED_CALL_SITE_COUNTS: dict[str, dict[str, int]] = {
     "visualScatterData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualShapeMapData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
     "visualTableData": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
+    "visualTableTotals": {"_store_tables_loaded": 1, "_large_data_refusal": 0},
 }
 
 

@@ -2027,6 +2027,14 @@ ApplicationWindow {
                                                                 return { columns: [], rows: [], total_rows: 0, error: "The visual data could not be read." }
                                                             })
                                                         : ({ columns: [], rows: [], total_rows: 0 })
+                                                    totalsData: modelData.type === "table"
+                                                        ? mainWindow.cachedVisualData(
+                                                            "totals:" + String(modelData.title),
+                                                            function() {
+                                                                return mainWindow.studioController.visualTableTotals(String(modelData.title))
+                                                            },
+                                                            function() { return ({}) })
+                                                        : ({})
                                                     selected: mainWindow.studioController.selectedVisualIds.indexOf(String(modelData.id)) !== -1
                                                     activeFilters: {
                                                         const visuals = mainWindow.studioController.activeVisualObjects
