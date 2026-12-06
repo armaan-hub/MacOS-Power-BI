@@ -22,13 +22,14 @@ import re
 from typing import Optional
 
 from . import values as V
-from .canonical import number_text
-from .number import NOT_LOGICAL_TEXT, NOT_NUMBER_TEXT, _integer_from, _logical_from, _logical_from_text, _parse_text
+from .canonical import number_text, number_text_of
+from .number import (NOT_LOGICAL_TEXT, NOT_NUMBER_TEXT, _currency_from, _integer_from, _logical_from, _logical_from_text,
+                     _parse_text)
 
 # target TypeName -> the base of the value it produces (the Table.Schema TypeNames the engine can build)
 BASE_OF_TYPE = {
     "Number.Type": "number", "Int64.Type": "number", "Currency.Type": "number", "Percentage.Type": "number",
-    "Text.Type": "text", "Logical.Type": "logical", "Date.Type": "date", "DateTime.Type": "datetime",
+    "Decimal.Type": "number", "Text.Type": "text", "Logical.Type": "logical", "Date.Type": "date", "DateTime.Type": "datetime",
     "Time.Type": "time", "Duration.Type": "duration",
 }
 _CULTURES = {"Number.Type": "de-DE", "Date.Type": "en-GB"}  # the only non-default cultures measured, per target
@@ -161,13 +162,31 @@ def _number_target(number: V.Number, type_name: str) -> V.MValue:
     x = number.value
     if type_name == "Int64.Type":
         return _integer_from("a 64 bit integer value", V.INT64_MIN, V.INT64_MAX, False)(number)  # ties to even
-    if type_name in ("Currency.Type", "Percentage.Type"):
+    if type_name == "Currency.Type":
+        return _currency_from(number)  # the 4 place rule of Currency.From (number.py), ties to even (measured)
+    if type_name in ("Percentage.Type", "Decimal.Type") and number.exact is None and math.isfinite(x) \
+            and abs(x) < 1e15:
+        return _double_as_decimal(x)
+    if type_name == "Percentage.Type":
         if math.isnan(x):
             raise V.MError("Expression.Error", "The number is out of range of a decimal value.")
-        exact = math.isfinite(x) and abs(x) < 1e15 and float("%.15g" % x) == x
-        if not exact or type_name == "Currency.Type" and round(x, 4) != x:
-            raise _unsupported("number as this column type")  # fixed-decimal rounding and range are not measured
+        if not math.isfinite(x) or abs(x) >= 1e15:
+            raise _unsupported("number as this column type")  # range is not measured
     return number
+
+
+def _double_as_decimal(x: float) -> V.Number:
+    """A double as a decimal for Percentage.Type and Decimal.Type (measured): its shortest text when that has at most
+    16 significant digits (69.93000000000001 stays), else its 15 significant digits (0.1+0.2 is 0.3, 45292.4166666667);
+    written in fixed-point digits (0.00005, not 5E-05). Number.Type keeps the double."""
+    if x == 0:
+        decimal_value = _decimal.Decimal(0)
+    else:
+        text = repr(x)
+        if len(_decimal.Decimal(text).normalize().as_tuple().digits) > 16:
+            text = "%.15g" % x
+        decimal_value = _decimal.Decimal(text).normalize()
+    return V.Number(float(decimal_value), exact=format(decimal_value, "f"))
 
 
 def _text_to_date(s: str, padded: bool, culture: str) -> V.MValue:
@@ -399,7 +418,7 @@ def _number_to_datetime(value: V.Number) -> V.MValue:
 
 def _number_source(value: V.Number, base: str, type_name: str) -> V.MValue:
     if base == "text":
-        return V.Text(number_text(value.value))
+        return V.Text(number_text_of(value))  # the same digits as Text.From (measured: 1/3 has 17 digits)
     if base == "number":
         return _number_target(value, type_name)
     if base == "logical":
@@ -460,6 +479,8 @@ def _datetime_source(value: V.DateTime, base: str, type_name: str) -> V.MValue:
         return V.Text(_datetime_text(value.ticks))
     if base == "number" and type_name == "Number.Type":
         return V.Number(_datetime_serial(value.ticks))  # measured for Number.Type only
+    if base == "number" and type_name in ("Currency.Type", "Percentage.Type"):
+        return _number_target(V.Number(_datetime_serial(value.ticks)), type_name)  # measured: 45292.4167 / 45292.4166666667
     raise _unsupported(f"DateTime value as {type_name}")
 
 

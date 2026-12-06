@@ -26,7 +26,7 @@ ROW_BY_ID = {row["id"]: row for row in ROWS}
 
 # Prefixes of the ids that a later pass still has to fix. Pass 1 fixes a1_*; pass 2 fixes a2_* and a3_*. Empty once
 # the last pass is done; PENDING is then empty too.
-PENDING_PREFIXES: tuple = ("a2_", "a3_")
+PENDING_PREFIXES: tuple = ()
 PENDING: set = {row["id"] for row in ROWS if row["id"].startswith(PENDING_PREFIXES)}
 
 

@@ -884,6 +884,11 @@ def _currency_from(value: MValue, culture: MValue = V.Null()) -> MValue:
         raise _range("a decimal value")
     if abs(number.value) >= 2.0 ** 96:
         raise _range("a decimal value")
+    if isinstance(value, V.Number) and number.exact is not None \
+            and len(number.exact.lstrip("+-").replace(".", "").lstrip("0")) > 15:
+        # measured (Power BI): a source with more than 15 significant digits is a double read at 15 digits, so
+        # 69.93000000000001 is 69.93 and its 4 places are 69.93, not 69.9300
+        number = V.Number(number.value)
     return _round_nearest(number, 4, "ToEven")
 
 
