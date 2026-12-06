@@ -849,3 +849,7 @@ Severe display fault found by a user-workflow test: card, table and matrix bindi
 ## 13.90 TOTALS1 shipped (2026-12-06)
 
 Table totals row. Commits 49122fd, e7a01ae (TABLE0, 2487963, not merged, recorded in HANDOFF.md). Gate: 67,498 passed, 575 measures equal, 831,798 saved answers DIFF 0. Not compared with Power BI.
+
+## 13.91 CALCERR1 shipped (2026-12-06)
+
+Plain refusal sentences for calculated columns instead of raw Python messages (measures.py, calculated-column paths only). Commit 87bd23e. Gate: 67,514 passed, 575 measures equal, 831,798 saved answers DIFF 0.
