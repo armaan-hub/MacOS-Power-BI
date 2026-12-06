@@ -32,13 +32,6 @@ _GAP_NAME_TABLE = ("defined name whose range equals a table: Power BI gives the 
                    "ours any; cell values identical")
 # id -> reason. Each row must differ, and must show the explicit engine gap text (never a wrong value).
 KNOWN_DIFFERENT: dict = {
-    "u05_types_full": _GAP_DATETIME,
-    "u06_types_full_enus": _GAP_DATETIME,
-    "u07_types_full_other_culture": _GAP_DATETIME,
-    "u13_text_on_C": _GAP_DATETIME,
-    "u14_number_on_C": _GAP_DATETIME,
-    "u15_datetime_on_C": _GAP_DATETIME,
-    "u19_hdr_true_types": _GAP_DATETIME,
     "n08_name_range_raw": _GAP_NAME_TABLE,
     "n12_name_local": _GAP_NAME_TABLE,
 }
@@ -118,7 +111,7 @@ def test_rows_and_known_list() -> None:
     assert len({row["id"] for row in ROWS}) == len(ROWS)
     assert set(KNOWN_DIFFERENT) <= set(ROW_BY_ID)
     assert len(KNOWN_DIFFERENT) <= 16
-    assert len(KNOWN_DIFFERENT) == 9
+    assert len(KNOWN_DIFFERENT) == 2  # XL2b: the seven datetime rows now equal Power BI's answers
     dropped = {"n10", "n11", "n19", "n20", "x03", "x04", "x09", "n23", "n24", "e02", "e03", "e04", "e07"}
     assert not {row["id"].split("_")[0] for row in ROWS} & dropped
 

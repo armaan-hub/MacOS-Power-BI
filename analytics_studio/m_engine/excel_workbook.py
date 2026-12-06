@@ -221,6 +221,10 @@ def _format_code_of(fid: int, custom: dict) -> str:
     return _BUILTIN_FORMATS.get(fid, "General")
 
 
+_LAST_1904_SERIAL = (_dt.date(9999, 12, 31) - _dt.date(1904, 1, 1)).days  # 2957003 (the 1900 system ends at 2958465)
+_SERIAL_1904_SHIFT = 1462  # the 1900 and 1904 systems differ by 1462 days (Power BI: past the 1904 limit, number + 1462)
+
+
 def _excel_day(n: int, date1904: bool) -> _dt.date:
     """The calendar day of whole serial n. 1900 system: 0 is 1899-12-31, 60 is 1900-03-01 (the phantom day)."""
     if date1904:
@@ -241,10 +245,16 @@ def _serial_value(x: float, date1904: bool, has_time: bool) -> Optional[V.MValue
         return None
     # the magnitude is split into whole days and a fraction, and the sign goes on the whole days (finding 9e: a
     # negative serial uses the absolute fraction, -123.4567 -> day -123 and the fraction 0.4567)
-    sign = -1 if x < 0 else 1
-    magnitude = abs(x)
-    whole = math.floor(magnitude)
-    frac = magnitude - whole
+    if date1904 and x < 0:
+        # 1904 system (measured): a negative serial is floor arithmetic from 1904-01-01, -0.5 -> 1903-12-31 12:00
+        whole = math.floor(x)
+        sign = 1
+        frac = x - whole
+    else:
+        sign = -1 if x < 0 else 1
+        magnitude = abs(x)
+        whole = math.floor(magnitude)
+        frac = magnitude - whole
     ms = math.floor(frac * 86400000 + 0.5)
     if ms >= 86400000:
         whole, ms = whole + 1, ms - 86400000
@@ -490,6 +500,8 @@ def _scan_sheet(book: _Book, part: str) -> Optional[_Scan]:
     row_r = 0
     previous_col = 0
     count = 0
+    cells_at_row_start = 0
+    empty_rows = 0  # rows with no cells count against the same budget (measured residual: 1,048,576 empty rows)
     try:
         for event, el in ET.iterparse(io.BytesIO(data), events=("start", "end")):
             tag = el.tag
@@ -501,6 +513,7 @@ def _scan_sheet(book: _Book, part: str) -> Optional[_Scan]:
                         raise _bounds_gap()
                     previous_row = row_r
                     previous_col = 0
+                    cells_at_row_start = count
                     scan.row_nums.add(row_r)
                 continue
             if tag == NS + "dimension":
@@ -527,6 +540,10 @@ def _scan_sheet(book: _Book, part: str) -> Optional[_Scan]:
                                      _inline_text(el.find(NS + "is")) if el.find(NS + "is") is not None else None))
                 el.clear()
             elif tag == NS + "row":
+                if count == cells_at_row_start:
+                    empty_rows += 1
+                    if count + empty_rows > MAX_CELLS:
+                        raise _too_many_cells()
                 el.clear()
     except (ET.ParseError, LookupError, ValueError) as exc:  # an unknown encoding is the gap too (finding 8)
         raise _gap(GAP_NOT_XLSX) from exc
@@ -574,13 +591,15 @@ def _cell_value(book: _Book, t: str, s: Optional[str], v: Optional[str], inline:
         if v == "0":
             return V.Logical(False)
         word = _bool_word(v)
-        return V.Logical(word) if word is not None else V.Text(v)
+        if word is not None:
+            return V.Logical(word)
+        return V.Text("" if v.strip() == "" else v)  # measured: a whitespace-only value is text ""
     if t == "e":
         if v == "":
             return V.Text("")
         message = f"Invalid cell value '{v}'."
         return V.Thunk(lambda: _raise(V.MError("DataFormat.Error", message)))
-    if v == "":
+    if v == "" or v.strip() == "":  # measured: a whitespace-only no-t value is text "" (not " ")
         return V.Text("")
     if t == "":  # a no-t true or false in any case is a logical (finding 5); padded words stay text
         word = _bool_word(v)
@@ -598,10 +617,13 @@ def _cell_value(book: _Book, t: str, s: Optional[str], v: Optional[str], inline:
     if is_text and t != "n":  # a text format with no t gives text; an explicit t="n" keeps a number (measured)
         return V.Text(s_text)
     if t == "" and is_date:  # explicit t="n" keeps the plain number (rule 14, P11)
-        dated = _serial_value(float(s_text), book.date1904, has_time)
+        number = float(s_text)
+        dated = _serial_value(number, book.date1904, has_time)
         if dated is not None:
             return dated
-        return V.Number(float(s_text))  # not a valid serial: a plain double, not the exact digits (finding 3)
+        if book.date1904 and number > _LAST_1904_SERIAL:  # measured: past 9999-12-31 the value is the number + 1462
+            return V.Number(number + _SERIAL_1904_SHIFT)
+        return V.Number(number)  # not a valid serial: a plain double, not the exact digits (finding 3)
     return V.number_from_literal(s_text)
 
 
@@ -675,10 +697,15 @@ def _table_from_rows(rows: list, cols: list, use_headers: bool, delay: bool) -> 
         single_empty = len(rows) == 1 and len(cols) == 1 and isinstance(head[0], V.Null)
         names = [_header_name(head[i], cols[i] if single_empty else i + 1) for i in range(len(cols))]
         # a generated name (an empty header) that equals a literal header is an error, not a rename (finding 6)
-        literal = {names[i] for i in range(len(cols)) if not isinstance(head[i], (V.Null, V.Thunk))}
+        # the record's fields are added left to right: a name that equals an earlier name is an error when either of
+        # the two is generated (measured: [empty,"Column3",empty,"Column1"] names Column3); two literals are renamed
+        taken: dict = {}  # name -> True when an earlier field of that name was generated
         for i in range(len(cols)):
-            if isinstance(head[i], (V.Null, V.Thunk)) and names[i] in literal:
-                raise V.MError("Expression.Error", f"The field '{names[i]}' already exists in the record.")
+            generated = isinstance(head[i], (V.Null, V.Thunk))
+            name = names[i]
+            if name in taken and (generated or taken[name]):
+                raise V.MError("Expression.Error", f"The field '{name}' already exists in the record.")
+            taken[name] = taken.get(name, False) or generated
     else:
         body = rows
         names = [f"Column{i + 1}" for i in range(len(cols))]

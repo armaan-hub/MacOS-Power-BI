@@ -317,20 +317,28 @@ def _text_to_logical(s: str, padded: bool) -> V.MValue:
     raise V.MError("Expression.Error", NOT_LOGICAL_TEXT)  # measured for numbers, dates, times and words
 
 
+def _culture_accepted(s: str, type_name: str, culture: str) -> bool:
+    """en-US is the engine's default culture. de-DE is measured for Number.Type; for Int64.Type it is accepted only
+    for plain digits, where no separator can change the reading (measured: "12" and "7")."""
+    if culture == "en-US":
+        return True
+    if _CULTURES.get(type_name) == culture:
+        return True
+    return type_name == "Int64.Type" and culture == "de-DE" and re.fullmatch(r"[+-]?[0-9]+", s) is not None
+
+
 def _convert_text(text: str, type_name: str, base: str, culture: Optional[str]) -> V.MValue:
     if base == "text":
-        if culture is not None:
-            raise _unsupported("culture argument")
-        return V.Text(text)  # measured: text stays text, blank or not
+        return V.Text(text)  # measured for en-US and de-DE: a culture does not change text  # measured: text stays text, blank or not
     if text.strip(" ") == "":
-        if culture is not None:
+        if culture is not None and culture != "en-US":
             raise _unsupported("culture argument")
         return V.Null()  # measured: empty and space-only text is null for every other type
     s = text.strip(" \t")
     if s == "":
         raise _unsupported("blank text of this kind")
     padded = s != text
-    if culture is not None and _CULTURES.get(type_name) != culture:
+    if culture is not None and not _culture_accepted(s, type_name, culture):
         raise _unsupported("culture argument")
     use = culture or "en-US"
     if base == "number":
@@ -399,6 +407,38 @@ def _number_source(value: V.Number, base: str, type_name: str) -> V.MValue:
     return _number_to_duration(value)
 
 
+def _datetime_text(ticks: int) -> str:
+    """en-US general date and time (measured: 3/5/2024 1:00:00 PM). Fractions of a second are not measured."""
+    if ticks % V.TICKS_PER_SECOND:
+        raise _unsupported("DateTime value with fractions of a second as text")
+    day = V.ticks_to_date(ticks)
+    if day.year < 1000:
+        raise _unsupported("date value below the year 1000 as text")
+    seconds = (ticks % V.TICKS_PER_DAY) // V.TICKS_PER_SECOND
+    hour, rest = divmod(seconds, 3600)
+    minute, second = divmod(rest, 60)
+    clock = f"{hour % 12 or 12}:{minute:02d}:{second:02d} {'AM' if hour < 12 else 'PM'}"  # (guess) beyond 13:00
+    return f"{day.month}/{day.day}/{day.year} {clock}"
+
+
+def _datetime_serial(ticks: int) -> float:
+    """OLE automation serial: whole days since 1899-12-30 plus the fraction of the day (measured: 13:00 -> .5416...)."""
+    days = (V.date_ticks(V.ticks_to_date(ticks)) - _SERIAL_EPOCH_TICKS) // _TICKS_PER_DAY
+    return float(days) + (ticks % _TICKS_PER_DAY) / _TICKS_PER_DAY
+
+
+def _datetime_source(value: V.DateTime, base: str, type_name: str) -> V.MValue:
+    if base == "datetime":
+        return value  # measured: 13:00 stays 13:00
+    if base == "date":
+        return V.make_date_from_ticks(value.ticks)  # measured: datetime -> date truncates to the day
+    if base == "text":
+        return V.Text(_datetime_text(value.ticks))
+    if base == "number" and type_name == "Number.Type":
+        return V.Number(_datetime_serial(value.ticks))  # measured for Number.Type only
+    raise _unsupported(f"DateTime value as {type_name}")
+
+
 def _logical_source(value: V.Logical, base: str, type_name: str) -> V.MValue:
     if base == "logical":
         return value
@@ -423,6 +463,21 @@ def _date_source(value: V.Date, base: str, type_name: str) -> V.MValue:
     raise _data_format(_CONVERT[base])  # measured: no time, logical or duration
 
 
+def _culture_free(value: V.MValue, base: str) -> bool:
+    """Non-text sources whose conversion a culture does not change (measured with en-US and de-DE in the saved
+    answers): number to number, date to date, datetime to date or datetime."""
+    if isinstance(value, V.Number):
+        # (guess) whole numbers only for text: the separator of a fraction is the one thing a culture changes;
+        # measured: 3 -> "3" under de-DE
+        whole = math.isfinite(value.value) and value.value == int(value.value) and abs(value.value) < 1e15
+        return base == "number" or base == "text" and whole
+    if isinstance(value, V.Date):
+        return base == "date"
+    if isinstance(value, V.DateTime):
+        return base in ("date", "datetime")
+    return False
+
+
 def convert_cell(value: V.MValue, type_name: str, culture: Optional[str] = None) -> V.MValue:
     """The value of one cell after its column is converted to ``type_name``. Raises MError for Power BI's error and
     for every case that is not measured (the engine's explicit refusal)."""
@@ -433,12 +488,14 @@ def convert_cell(value: V.MValue, type_name: str, culture: Optional[str] = None)
     base = BASE_OF_TYPE[type_name]
     if isinstance(value, V.Text):
         return _convert_text(value.value, type_name, base, culture)
-    if culture is not None:
-        raise _unsupported("culture argument")  # a culture is only measured for text sources
+    if culture is not None and (culture not in ("en-US", "de-DE", "en-GB") or not _culture_free(value, base)):
+        raise _unsupported("culture argument")  # measured only for the pairs in _culture_free
     if isinstance(value, V.Number):
         return _number_source(value, base, type_name)
     if isinstance(value, V.Logical):
         return _logical_source(value, base, type_name)
     if isinstance(value, V.Date):
         return _date_source(value, base, type_name)
+    if isinstance(value, V.DateTime):
+        return _datetime_source(value, base, type_name)
     raise _unsupported(f"{V.type_display(value)} value as {type_name}")
