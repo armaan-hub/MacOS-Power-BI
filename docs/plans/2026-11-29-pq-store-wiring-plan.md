@@ -833,3 +833,7 @@ A pasted query starting from another query is stored as a reference query plus o
 ## 13.86 VIEW3 shipped (2026-12-06)
 
 Right-hand panes: measure names shown, interaction titles wider. Commits 89b6cd0, d9b6529, f9dfd2c, 96b1aeb. Gate: 67,416 passed, 575 measures equal, 831,798 saved answers DIFF 0. Not compared with Power BI.
+
+## 13.87 VIEW4 shipped (2026-12-06)
+
+Smaller field-list check box. Commits 42f7d73, 6e0c229. Gate: 67,422 passed, 575 measures equal, 831,798 saved answers DIFF 0.

@@ -3396,3 +3396,5 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-06 REF2: a pasted query can start from another query. Gate PASS (67,405 tests).
 
 - 2026-12-06 VIEW3: measures can be told apart in the right-hand panes. Gate PASS (67,416 tests).
+
+- 2026-12-06 VIEW4: smaller field check box, a little more room for names. Gate PASS (67,422 tests).
