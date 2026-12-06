@@ -853,3 +853,7 @@ Table totals row. Commits 49122fd, e7a01ae (TABLE0, 2487963, not merged, recorde
 ## 13.91 CALCERR1 shipped (2026-12-06)
 
 Plain refusal sentences for calculated columns instead of raw Python messages (measures.py, calculated-column paths only). Commit 87bd23e. Gate: 67,514 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.92 SPEED1a shipped (2026-12-06)
+
+Memoised per-value filter matching inside one context build and page filter labels. Commit 4685629. Gate: 67,520 passed, 575 measures equal, 831,798 saved answers DIFF 0. Slicer click 554 to 170 ms (5,000 rows, 11 visuals).
