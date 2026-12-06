@@ -765,15 +765,34 @@ ApplicationWindow {
         mainWindow.studioController.setCurrentView(viewName)
     }
 
-    // Card and table visuals read their data through controller slots. A slot call does not
-    // register a QML dependency, so reading activeVisualObjects here (the same notification the
-    // charts follow) makes the binding re-run whenever the controller reports a change. A result
-    // equal to the last one is returned unchanged, so the table's Repeater of rows is not rebuilt
-    // when its data did not change.
+    // Card, table and matrix visuals read their data through controller slots. A slot call does
+    // not register a QML dependency, so these bindings read visualRevision instead. The revision
+    // moves once per event-loop turn however many stateChanged notifications one action sends, so
+    // each visual computes at most once per action. A result equal to the last one is returned
+    // unchanged, so an unchanged table's rows are not rebuilt. A slot that fails (PySide prints the
+    // traceback and returns nothing) shows the explicit failure object, never the old numbers.
+    property int visualRevision: 0
+    property bool visualRevisionQueued: false
     property var visualDataCache: ({})
-    function cachedVisualData(key, read) {
-        mainWindow.studioController.activeVisualObjects
-        const fresh = read()
+    function queueVisualRevision() {
+        if (mainWindow.visualRevisionQueued)
+            return
+        mainWindow.visualRevisionQueued = true
+        Qt.callLater(function() {
+            mainWindow.visualRevisionQueued = false
+            mainWindow.visualRevision += 1
+        })
+    }
+    function cachedVisualData(key, read, failure) {
+        mainWindow.visualRevision
+        let fresh
+        try {
+            fresh = read()
+        } catch (error) {
+            fresh = undefined
+        }
+        if (fresh === undefined || fresh === null)
+            fresh = failure()
         const json = JSON.stringify(fresh)
         const entry = mainWindow.visualDataCache[key]
         if (entry && entry.json === json)
@@ -785,6 +804,7 @@ ApplicationWindow {
     Connections {
         target: mainWindow.studioController
         function onStateChanged() {
+            mainWindow.queueVisualRevision()
             const viewName = String(mainWindow.studioController.currentView)
             if (mainWindow.lastWorkspaceView !== viewName) {
                 mainWindow.lastWorkspaceView = viewName
@@ -1995,13 +2015,18 @@ ApplicationWindow {
                                                     anchors.fill: parent
                                                     title: String(modelData.title)
                                                     visualName: String(modelData.title)
-                                                    tableData: mainWindow.cachedVisualData(
-                                                        "table:" + String(modelData.title),
-                                                        function() {
-                                                            return modelData.type === "matrix"
-                                                                ? mainWindow.studioController.visualMatrixData(String(modelData.title))
-                                                                : mainWindow.studioController.visualTableData(String(modelData.title))
-                                                        })
+                                                    tableData: modelData.type === "table" || modelData.type === "matrix"
+                                                        ? mainWindow.cachedVisualData(
+                                                            "table:" + String(modelData.title),
+                                                            function() {
+                                                                return modelData.type === "matrix"
+                                                                    ? mainWindow.studioController.visualMatrixData(String(modelData.title))
+                                                                    : mainWindow.studioController.visualTableData(String(modelData.title))
+                                                            },
+                                                            function() {
+                                                                return { columns: [], rows: [], total_rows: 0, error: "The visual data could not be read." }
+                                                            })
+                                                        : ({ columns: [], rows: [], total_rows: 0 })
                                                     selected: mainWindow.studioController.selectedVisualIds.indexOf(String(modelData.id)) !== -1
                                                     activeFilters: {
                                                         const visuals = mainWindow.studioController.activeVisualObjects
@@ -2035,9 +2060,14 @@ ApplicationWindow {
                                                     anchors.fill: parent
                                                     title: String(modelData.title)
                                                     visualName: String(modelData.title)
-                                                    cardData: mainWindow.cachedVisualData(
-                                                        "card:" + String(modelData.title),
-                                                        function() { return mainWindow.studioController.visualCardData(String(modelData.title)) })
+                                                    cardData: modelData.type === "card"
+                                                        ? mainWindow.cachedVisualData(
+                                                            "card:" + String(modelData.title),
+                                                            function() { return mainWindow.studioController.visualCardData(String(modelData.title)) },
+                                                            function() {
+                                                                return { label: "", value: "Error", aggregation: "", highlight_value: "", has_highlights: false }
+                                                            })
+                                                        : ({ label: "", value: "", aggregation: "", highlight_value: "", has_highlights: false })
                                                     valueColor: modelData.color ? String(modelData.color) : "#0078D4"
                                                     selected: mainWindow.studioController.selectedVisualIds.indexOf(String(modelData.id)) !== -1
 

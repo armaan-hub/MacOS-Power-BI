@@ -5798,6 +5798,7 @@ class StudioController(QObject):
         group_keys = list(grouped_rows)
         if not dimension_columns:
             group_keys = [()]  # A measure-only Table shows its total context.
+            group_values.setdefault((), ())  # Also when no source row is left.
 
         rows: list[dict[str, object]] = []
         binding_of_column = dict(zip(bindings, field_bindings))

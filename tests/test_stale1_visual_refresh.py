@@ -7,8 +7,9 @@ from typing import Any, Callable, Iterator
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QObject, QSettings, QUrl
+from PySide6.QtCore import QObject, QPointF, QSettings, Qt, QUrl
 from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtTest import QTest
 from PySide6.QtQuick import QQuickItem
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QMessageBox
@@ -37,12 +38,12 @@ def _items(item: QQuickItem) -> Iterator[QQuickItem]:
 
 
 class _Scene:
-    def __init__(self, tmp_path: Path, tag: str) -> None:
+    def __init__(self, tmp_path: Path, tag: str, csv_text: str = SALES_CSV) -> None:
         self.app = QApplication.instance() or QApplication(["stale1 visual refresh"])
         self.dir = tmp_path / tag
         self.dir.mkdir()
         self.source = self.dir / "sales.csv"
-        self.source.write_text(SALES_CSV, encoding="utf-8")
+        self.source.write_text(csv_text, encoding="utf-8")
         self.controller = StudioController(
             self.app, QSettings(str(self.dir / "settings.ini"), QSettings.Format.IniFormat)
         )
@@ -76,6 +77,8 @@ class _Scene:
         c.add_field_to_well("Y-axis", "Amount")
         c.add_visual("slicer", "Region slicer", 14, 500, 200, 200)
         c.add_field_to_well("Fields", "Region")
+        c.add_visual("slicer", "Category slicer", 230, 500, 200, 200)
+        c.add_field_to_well("Fields", "Category")
 
     def pump(self) -> None:
         for _ in range(3):
@@ -184,3 +187,138 @@ def test_unchanged_table_keeps_scroll_position_and_rows(tmp_path: Path) -> None:
     assert flick.property("contentY") == 12.0
     assert scene.item("tableRow_Sales table_0") is row
     assert scene.displayed_problems() == []
+
+
+
+def _click_slicer(scene: _Scene, slicer_title: str, label: str) -> None:
+    """Sends a real left click to the slicer row that shows label."""
+    slicer = next(
+        item for item in _items(scene.window.contentItem())
+        if item.property("visualTitle") == slicer_title
+    )
+    text = next(
+        item for item in _items(slicer)
+        if item.property("text") == label and item.isVisible()
+    )
+    point = text.mapToScene(QPointF(text.width() / 2, text.height() / 2)).toPoint()
+    QTest.mouseClick(scene.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)
+    scene.pump()
+
+
+def _drawn_texts(scene: _Scene, object_name: str) -> list[str]:
+    return scene.texts_under(scene.item(object_name))
+
+
+BLANK_AMOUNT_CSV = "Category,Amount,Region\nA,,North\nB,25,South\nA,,South\nB,,North\n"
+
+
+def test_blank_measure_after_slicer_clicks_draws_dash_everywhere(tmp_path: Path) -> None:
+    scene = _Scene(tmp_path, "blank_measure", BLANK_AMOUNT_CSV)
+    controller = scene.controller
+    controller.add_visual("table", "Measure table", 150, 260, 300, 120)
+    controller.add_field_to_well("Fields", _visual_measure_binding("Measure total"))
+    scene.pump()
+    _click_slicer(scene, "Region slicer", "South")
+    assert controller.visualTableData("Measure table")["rows"][0]["values"] == ["25"]
+    assert "25" in _drawn_texts(scene, "tableCard_Measure table")
+    # South with Category A holds only blank amounts: the measure is blank, as the card draws it.
+    _click_slicer(scene, "Category slicer", "A")
+    assert scene.displayed_problems() == []
+    assert controller.visualTableData("Measure table")["rows"][0]["values"] == [""]
+    assert "25" not in _drawn_texts(scene, "tableCard_Measure table")
+    assert "—" in _drawn_texts(scene, "cardVisual_Measure card")
+
+
+def test_matrix_after_slicer_clicks_draws_no_old_value(tmp_path: Path) -> None:
+    scene = _Scene(tmp_path, "matrix_blank", BLANK_AMOUNT_CSV)
+    controller = scene.controller
+    controller.add_visual("matrix", "Region matrix", 150, 260, 300, 120)
+    controller.add_field_to_well("Rows", "Category")
+    controller.add_field_to_well("Columns", "Region")
+    controller.add_field_to_well("Values", "Amount")
+    scene.pump()
+    _click_slicer(scene, "Region slicer", "South")
+    assert "25" in _drawn_texts(scene, "matrixCard_Region matrix")
+    _click_slicer(scene, "Category slicer", "A")
+    # Category A has no South row left: the matrix cell has no group and draws blank.
+    assert controller.visualMatrixData("Region matrix")["rows"][0]["values"] == ["A", ""]
+    assert "25" not in _drawn_texts(scene, "matrixCard_Region matrix")
+
+
+def test_each_visual_reads_its_data_once_per_action(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    counts: dict[str, int] = {"visualCardData": 0, "visualTableData": 0, "visualMatrixData": 0}
+
+    def counted(name: str) -> None:
+        original = getattr(StudioController, name)
+
+        def wrapper(self: StudioController, *args: Any, **kwargs: Any) -> Any:
+            counts[name] += 1
+            return original(self, *args, **kwargs)
+
+        monkeypatch.setattr(StudioController, name, wrapper)
+
+    for name in counts:
+        counted(name)
+    scene = _Scene(tmp_path, "call_count")
+    scene.pump()
+    # The scene has two card visuals, one table and one matrix. One controller action moves the
+    # revision once, so each visual reads its data once.
+    for name in counts:
+        counts[name] = 0
+    scene.controller.toggle_cross_filter("Region slicer", "North")
+    scene.pump()
+    assert counts == {"visualCardData": 2, "visualTableData": 1, "visualMatrixData": 1}
+    for name in counts:
+        counts[name] = 0
+    scene.controller.selectVisual("Sales table")
+    scene.pump()
+    assert counts == {"visualCardData": 2, "visualTableData": 1, "visualMatrixData": 1}
+    # A mouse click on a slicer can move the revision twice (an asynchronous refresh reports a
+    # second change), so it reads at most twice per visual.
+    for name in counts:
+        counts[name] = 0
+    _click_slicer(scene, "Region slicer", "South")
+    assert counts["visualCardData"] <= 4 and counts["visualTableData"] <= 2 and counts["visualMatrixData"] <= 2
+
+
+def test_measure_only_table_with_no_source_rows_draws_dash(tmp_path: Path) -> None:
+    scene = _Scene(tmp_path, "no_source_rows")
+    controller = scene.controller
+    controller.add_visual("table", "Measure table", 150, 260, 300, 120)
+    controller.add_field_to_well("Fields", _visual_measure_binding("Measure total"))
+    scene.pump()
+    assert controller.addPageFilter(controller._table_catalog[0]["id"], "Region", "Nowhere")
+    scene.pump()
+    table = controller.visualTableData("Measure table")
+    assert "error" not in table
+    assert table["rows"][0]["values"] == [""]
+    assert scene.displayed_problems() == []
+
+
+def test_failing_slot_never_leaves_old_numbers_drawn(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    scene = _Scene(tmp_path, "failing_slot")
+    controller = scene.controller
+    assert "47" in _drawn_texts(scene, "cardVisual_Total KPI")
+    original_card = StudioController.visualCardData
+    original_table = StudioController.visualTableData
+    failing = {"on": False}
+
+    def card(self: StudioController, name: str) -> dict[str, object]:
+        if failing["on"] and name == "Total KPI":
+            raise KeyError("simulated slot failure")
+        return original_card(self, name)
+
+    def table(self: StudioController, name: str) -> dict[str, object]:
+        if failing["on"] and name == "Sales table":
+            raise KeyError("simulated slot failure")
+        return original_table(self, name)
+
+    monkeypatch.setattr(StudioController, "visualCardData", card)
+    monkeypatch.setattr(StudioController, "visualTableData", table)
+    failing["on"] = True
+    controller.toggle_cross_filter("Region slicer", "North")
+    scene.pump()
+    assert "47" not in _drawn_texts(scene, "cardVisual_Total KPI")
+    assert "Error" in _drawn_texts(scene, "cardVisual_Total KPI")
+    assert "could not be read" in " ".join(_drawn_texts(scene, "tableCard_Sales table"))
+    assert "22" not in _drawn_texts(scene, "tableCard_Sales table")
