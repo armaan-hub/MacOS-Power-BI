@@ -69,6 +69,7 @@ ROW_CAP = 1_048_576  # Excel's last row; a cell or range past it is the engine g
 COL_CAP = 16_384  # Excel's last column (XFD); past it is the engine gap (review finding 1)
 
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+XML_SPACE = "{http://www.w3.org/XML/1998/namespace}space"
 RNS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 PKG_RELS_NS = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 
@@ -281,7 +282,7 @@ class _Scan:
         self.dim = None
         self.table_ids: list = []
         self.row_nums: set = set()
-        self.records: list = []  # (row, col, t, s, v or None, inline text or None)
+        self.records: list = []  # (row, col, t, s, v or None, inline text or None, xml:space preserve on v)
 
 
 class _Sheet:
@@ -536,6 +537,7 @@ def _scan_sheet(book: _Book, part: str) -> Optional[_Scan]:
                     raise _too_many_cells()
                 v_node = el.find(NS + "v")
                 scan.records.append((pos[0], pos[1], el.get("t", ""), el.get("s"),
+                                     v_node is not None and v_node.get(XML_SPACE) == "preserve",
                                      None if v_node is None else (v_node.text or ""),
                                      _inline_text(el.find(NS + "is")) if el.find(NS + "is") is not None else None))
                 el.clear()
@@ -559,8 +561,8 @@ def _grid_of(book: _Book, sheet: _Sheet) -> tuple:
         sheet._grid = ({}, set(), None)
         return sheet._grid
     cells: dict = {}
-    for row, col, t, s, v, inline in scan.records:
-        cells[(row, col)] = _cell_value(book, t, s, v, inline)
+    for row, col, t, s, preserve, v, inline in scan.records:
+        cells[(row, col)] = _cell_value(book, t, s, v, inline, preserve)
     B.items(len(cells))
     sheet._grid = (cells, set(scan.row_nums), scan.dim)
     return sheet._grid
@@ -573,7 +575,8 @@ def _bool_word(v: str) -> Optional[bool]:
     return None
 
 
-def _cell_value(book: _Book, t: str, s: Optional[str], v: Optional[str], inline: Optional[str]) -> object:
+def _cell_value(book: _Book, t: str, s: Optional[str], v: Optional[str], inline: Optional[str],
+                preserve: bool = False) -> object:
     """The value of one cell: an M value, or a Thunk that raises the cell error (t="e")."""
     if t == "inlineStr":
         return V.Null() if inline is None else V.Text(inline)
@@ -593,14 +596,14 @@ def _cell_value(book: _Book, t: str, s: Optional[str], v: Optional[str], inline:
         word = _bool_word(v)
         if word is not None:
             return V.Logical(word)
-        return V.Text("" if v.strip() == "" else v)  # measured: a whitespace-only value is text ""
+        return V.Text("" if v.strip() == "" and not preserve else v)  # measured: whitespace-only is "" unless preserved
     if t == "e":
         if v == "":
             return V.Text("")
         message = f"Invalid cell value '{v}'."
         return V.Thunk(lambda: _raise(V.MError("DataFormat.Error", message)))
     if v == "" or v.strip() == "":  # measured: a whitespace-only no-t value is text "" (not " ")
-        return V.Text("")
+        return V.Text(v if preserve else "")  # xml:space="preserve" keeps the whitespace as written (measured)
     if t == "":  # a no-t true or false in any case is a logical (finding 5); padded words stay text
         word = _bool_word(v)
         if word is not None:

@@ -156,3 +156,77 @@ def test_datetime_with_fraction_of_a_second_as_text_is_the_engine_gap() -> None:
     with pytest.raises(V.MError) as info:
         C.convert_cell(V.DateTime(V.date_ticks(dt.date(2024, 3, 5)) + 1), "Text.Type")
     assert "is not supported by this engine yet" in str(info.value), str(info.value)
+
+
+# ---- 7. XL2b review fixes (Power BI answers measured by the reviewer; each fails on 936e960) ----------------------
+
+_RANGE = "The Date operation failed because the resulting value falls outside the range of allowed values"
+
+
+def _dt_ticks(y: int, m: int, d: int, hh: int = 0, mm: int = 0, ss: int = 0, ticks: int = 0) -> int:
+    return V.date_ticks(dt.date(y, m, d)) + hh * V.TICKS_PER_HOUR + mm * V.TICKS_PER_MINUTE + ss * V.TICKS_PER_SECOND + ticks
+
+
+@pytest.mark.parametrize("ticks", [_dt_ticks(1, 1, 1, 12), _dt_ticks(99, 12, 31)])
+def test_datetime_before_year_100_to_number_is_the_range_error(ticks) -> None:
+    with pytest.raises(V.MError) as info:
+        C.convert_cell(V.DateTime(ticks), "Number.Type")
+    assert (info.value.reason, str(info.value)) == ("Expression.Error", _RANGE), str(info.value)
+
+
+def test_date_before_year_100_to_number_is_the_range_error() -> None:
+    with pytest.raises(V.MError) as info:
+        C.convert_cell(V.Date(dt.date(1, 1, 1)), "Number.Type")
+    assert (info.value.reason, str(info.value)) == ("Expression.Error", _RANGE), str(info.value)
+
+
+def test_year_100_converts() -> None:
+    assert isinstance(C.convert_cell(V.DateTime(_dt_ticks(100, 1, 1, 12)), "Number.Type"), V.Number)
+
+
+@pytest.mark.parametrize("ticks,expected", [
+    (_dt_ticks(1899, 12, 29, 12), -1.5),  # day number kept, fraction subtracted before 1899-12-30
+    (_dt_ticks(1899, 12, 29), -1.0),      # zero time before 1899-12-30 stays as is
+    (_dt_ticks(1800, 1, 1, 6), -36522.25),
+    (_dt_ticks(2024, 3, 5, 23, 59, 59, 9_999_999), 45356.999999988424),  # sub-millisecond ticks truncate
+    (_dt_ticks(9999, 12, 31, 23, 59, 59, 9_999_999), 2958465.9999999884),
+    (_dt_ticks(2024, 3, 5, 0, 0, 0, 5_000), 45356.0),           # 0.0005 s past midnight
+    (_dt_ticks(2024, 3, 5, 0, 0, 0, 15_000), 45356.000000011576),  # 1.5 ms past midnight
+    (_dt_ticks(2024, 3, 5, 6, 0, 0, 9_990_000), 45356.2500115625),  # 0.999 s after 06:00 (whole ms: 999)
+    (_dt_ticks(2024, 3, 5, 6, 0, 0, 9_995_000), 45356.2500115625),  # 0.9995 s after 06:00 (whole ms: 999)
+    (_dt_ticks(2024, 3, 5, 12, 0, 0, 0), 45356.5),                  # normal values unchanged
+])
+def test_datetime_to_number_serial_rules(ticks, expected) -> None:
+    got = C.convert_cell(V.DateTime(ticks), "Number.Type")
+    assert got.value == expected, (got.value, expected)
+
+
+@pytest.mark.parametrize("value", [V.Null(), V.Text("x"), V.Number(1.0)])
+def test_culture_none_is_a_data_format_error_for_every_cell(value) -> None:
+    with pytest.raises(V.MError) as info:
+        C.convert_cell(value, "Text.Type", "none")
+    assert (info.value.reason, str(info.value)) == ("DataFormat.Error", "The specified culture is not supported."), str(info.value)
+
+
+def test_culture_none_upper_case_is_not_refused_by_this_rule() -> None:
+    # measured only for the lower case text "none"; "None" and "NONE" keep today's behaviour (not changed here)
+    assert C.convert_cell(V.Text("x"), "Text.Type", "None").value == "x"
+
+
+def _raw_cell_book(cell_xml: str) -> bytes:
+    return make_xlsx([("S", f"<sheetData><row r=\"1\">{cell_xml}</row></sheetData>")])
+
+
+def test_whitespace_kept_when_xml_space_preserve(monkeypatch) -> None:
+    data = _raw_cell_book('<c r="A1" t="b"><v xml:space="preserve"> </v></c>'
+                          '<c r="B1"><v xml:space="preserve">\t</v></c>'
+                          '<c r="C1"><v xml:space="preserve">\n</v></c>'
+                          '<c r="D1"><v xml:space="preserve"> </v></c>')
+    out = run(monkeypatch, data, f'Table.ToRows({NOHDR_A}{{0}}[Data])')
+    assert out == 'V:list:[list:[text:" ",text:"\\t",text:"\\n",text:"\u00a0"]]', repr(out)
+
+
+def test_whitespace_without_preserve_is_empty_text(monkeypatch) -> None:
+    data = _raw_cell_book('<c r="A1"><v>\t</v></c><c r="B1"><v>\n</v></c>')
+    out = run(monkeypatch, data, f'Table.ToRows({NOHDR_A}{{0}}[Data])')
+    assert out == 'V:list:[list:[text:"",text:""]]', repr(out)

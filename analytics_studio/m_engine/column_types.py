@@ -421,10 +421,24 @@ def _datetime_text(ticks: int) -> str:
     return f"{day.month}/{day.day}/{day.year} {clock}"
 
 
+_SERIAL_RANGE = "The Date operation failed because the resulting value falls outside the range of allowed values"
+
+
+def _serial_range_error() -> V.MError:
+    """Power BI's error for a date or datetime before the year 100 converted to a number (measured for years 1 to 99)."""
+    return V.MError("Expression.Error", _SERIAL_RANGE)
+
+
 def _datetime_serial(ticks: int) -> float:
-    """OLE automation serial: whole days since 1899-12-30 plus the fraction of the day (measured: 13:00 -> .5416...)."""
-    days = (V.date_ticks(V.ticks_to_date(ticks)) - _SERIAL_EPOCH_TICKS) // _TICKS_PER_DAY
-    return float(days) + (ticks % _TICKS_PER_DAY) / _TICKS_PER_DAY
+    """OLE automation serial (measured): whole days since 1899-12-30, plus the time of day in WHOLE milliseconds
+    (truncated before the fraction is taken; 0.9999999 s is 0.9999... of a millisecond step, so it truncates).
+    Before 1899-12-30 the day number is kept and the fraction is subtracted (1899-12-29 12:00 -> -1.5)."""
+    day = V.ticks_to_date(ticks)
+    if day.year < 100:
+        raise _serial_range_error()
+    days = (V.date_ticks(day) - _SERIAL_EPOCH_TICKS) // _TICKS_PER_DAY
+    fraction = ((ticks % _TICKS_PER_DAY) // 10_000) / 86_400_000  # 10,000 ticks per millisecond
+    return float(days) - fraction if days < 0 else float(days) + fraction
 
 
 def _datetime_source(value: V.DateTime, base: str, type_name: str) -> V.MValue:
@@ -455,6 +469,8 @@ def _date_source(value: V.Date, base: str, type_name: str) -> V.MValue:
     if base == "datetime":
         return V.DateTime(V.date_ticks(value.value))
     if base == "number":
+        if value.value.year < 100:
+            raise _serial_range_error()  # measured: #date(1,1,1) is an error, not -693593
         return _number_target(V.Number(float(_serial_days(value))), type_name)
     if base == "text":
         if value.value.year < 1000:
@@ -483,6 +499,8 @@ def convert_cell(value: V.MValue, type_name: str, culture: Optional[str] = None)
     for every case that is not measured (the engine's explicit refusal)."""
     if type_name not in BASE_OF_TYPE:
         raise _unsupported("column type " + type_name)
+    if culture == "none":  # measured: only the lower case text; every cell errors, nulls too
+        raise V.MError("DataFormat.Error", "The specified culture is not supported.")
     if isinstance(value, V.Null):
         return value
     base = BASE_OF_TYPE[type_name]
