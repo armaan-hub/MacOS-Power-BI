@@ -841,3 +841,7 @@ Smaller field-list check box. Commits 42f7d73, 6e0c229. Gate: 67,422 passed, 575
 ## 13.88 VIEW5 shipped (2026-12-06)
 
 Visualizations pane scrolling. Commits dd81eae, c133728, 153bd9b, f8b7cf0. Gate: 67,433 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.89 STALE1 shipped (2026-12-06)
+
+Severe display fault found by a user-workflow test: card, table and matrix bindings never re-ran. One revision moved once per event-loop turn. Commits 922f196, 3eda235. Gate: 67,454 passed, 575 measures equal, 831,798 saved answers DIFF 0. Earlier tests asserted controller returns only, so they could not see it.
