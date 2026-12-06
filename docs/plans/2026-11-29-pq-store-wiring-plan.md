@@ -837,3 +837,7 @@ Right-hand panes: measure names shown, interaction titles wider. Commits 89b6cd0
 ## 13.87 VIEW4 shipped (2026-12-06)
 
 Smaller field-list check box. Commits 42f7d73, 6e0c229. Gate: 67,422 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.88 VIEW5 shipped (2026-12-06)
+
+Visualizations pane scrolling. Commits dd81eae, c133728, 153bd9b, f8b7cf0. Gate: 67,433 passed, 575 measures equal, 831,798 saved answers DIFF 0.
