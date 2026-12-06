@@ -11,9 +11,31 @@ unsafe member path, an XML part with a DOCTYPE or entity declaration, and a .xls
 "not supported by this engine yet" errors), never guessed values. Cell errors (t="e") are lazy cell errors (a Thunk that
 raises DataFormat.Error), as Table.TransformColumnTypes does.
 
-Guesses, all marked where they are used: the two-token date rule with the dddd exception (rule 15, P12); the serial
-mapping of built-in date ids 27-36 and 50-58 (treated as yyyy-mm-dd); the bounding box of cells as the range when
-InferSheetDimensions is true or no dimension is given; the Column name of a sheet column as its absolute position.
+Review fixes (XL2a fix1, Power BI is the authority):
+- Limits: a rectangle is checked against MAX_CELLS before any grid is built; a cell or range past row 1,048,576 or
+  column 16,384 is the engine gap. The sheet is read in one pass (iterparse) and its cells are counted while reading,
+  so Excel.Workbook refuses an oversized sheet before any Data is read.
+- Header dedupe (_dedupe, also the result Name column): walk left to right; a name already taken gets the name plus the
+  next value of ONE counter shared by the whole list; a candidate already taken is skipped and the counter keeps going.
+  Measured: x,x,y,y,x -> x,x1,y,y2,x3; x,x,x,y,y,x1,x -> x,x1,x2,y,y3,x14,x5. For the result Name column the same walk
+  over sheets, tables and names in order gives Sales, Sales1 (sheet Sales and table Sales) and Inv, Inv2 only after the
+  Sales collision (one shared counter; a lone Inv collision would be Inv1 by this rule, not measured).
+- Empty header: named by its position inside the range (Column2 for the second column of D1:G3). A range that is one
+  empty cell keeps its sheet column (measured: B2:B2 gives Column2).
+- Defined names: listed only when the formula STARTS with a reference to an existing sheet (case-sensitive; no ':' in
+  the sheet name, so no 3-D); a tail after the reference is allowed only after an operator (Plain!$A$1*2 is listed with
+  the DataSource error); #REF!, unions, functions, names and unknown sheets are not listed.
+- A cell or area name is clipped to the used range of its sheet; an empty result is 0 rows and Column1 (guess: the
+  columns are clipped too).
+- Date format: a format is a date when ANY section has two or more date/time tokens (guess); a bare dddd is a number,
+  only [$-F800] long-date forms are dates; built-in ids 27-36 and 50-58 are plain numbers.
+- Cells: inline strings ignore phonetic runs; an empty is element is null; TRUE/true with no t is a logical; t="e" with
+  an empty v is text; number parsing is ASCII only; a negative serial takes the absolute fraction.
+- Bad ids (style, row, numFmtId, localSheetId), duplicate part names: the engine gap. External relationships are not
+  parts.
+
+Guesses, all marked where they are used: the bounding box of cells as the range when InferSheetDimensions is true or no
+dimension is given; a cell with no r attribute is the next column; a whole-column name runs from row 1 to the last row.
 """
 from __future__ import annotations
 
@@ -34,6 +56,8 @@ from . import values as V
 MAX_WORKBOOK_EXPANDED_BYTES = 80 * 1024 * 1024  # uncompressed bytes of all parts read from one file
 MAX_WORKBOOK_PART_BYTES = 80 * 1024 * 1024  # one part
 MAX_CELLS = 500_000  # cells of one sheet or table read (same value as file_import.MAX_CELLS)
+ROW_CAP = 1_048_576  # Excel's last row; a cell or range past it is the engine gap (review finding 1)
+COL_CAP = 16_384  # Excel's last column (XFD); past it is the engine gap (review finding 1)
 
 NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 RNS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
@@ -43,18 +67,22 @@ GAP_NOT_XLSX = "Excel.Workbook over a file that is not a .xlsx workbook"
 GAP_DOCTYPE = "Excel.Workbook over an XML part with a DOCTYPE or entity declaration"
 GAP_UNSAFE_PATH = "Excel.Workbook over a file with an unsafe part path"
 GAP_SHARED_INDEX = "Excel.Workbook over a shared string index that is out of range"
+GAP_BAD_NUMBER = "Excel.Workbook over a non-numeric style, row or format id"
+GAP_DUPLICATE_PART = "Excel.Workbook over a file with duplicate part names"
+GAP_SHEET_INDEX = "Excel.Workbook over a defined name whose sheet index is past the sheets"
 
 LOGICAL = V.TypeValue("logical")
 BINARY = V.TypeValue("binary")
 OPTIONS = ("UseHeaders", "DelayTypes", "InferSheetDimensions")
 RESULT_COLS = (("Name", "text"), ("Data", "table"), ("Item", "text"), ("Kind", "text"), ("Hidden", "logical"))
 _KINDS = ("text", "number", "logical", "date", "datetime")
-_NUMBER_TEXT = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?")
-_CELL_REF = re.compile(r"\$?([A-Za-z]{1,3})\$?(\d+)")
+_NUMBER_TEXT = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")  # ASCII only (finding 9)
+_ASCII_INT = re.compile(r"[0-9]+")
+_CELL_REF = re.compile(r"\$?([A-Za-z]{1,3})\$?([0-9]+)")  # ASCII digits only (finding 10)
 _DOCTYPE = re.compile(rb"<!\s*(DOCTYPE|ENTITY)")
 _ESCAPE = re.compile(r"_x([0-9A-Fa-f]{4})_")
 
-# built-in number format ids (ECMA-376 section 18.8.30); 27-36 and 50-58 are locale date formats (guess: yyyy-mm-dd)
+# built-in number format ids (ECMA-376 section 18.8.30); 27-36 and 50-58 are plain numbers in Power BI (finding 8a)
 _BUILTIN_FORMATS = {
     0: "General", 1: "0", 2: "0.00", 3: "#,##0", 4: "#,##0.00", 9: "0%", 10: "0.00%", 11: "0.00E+00",
     12: "# ?/?", 13: "# ??/??", 14: "mm-dd-yy", 15: "d-mmm-yy", 16: "d-mmm", 17: "mmm-yy", 18: "h:mm AM/PM",
@@ -72,8 +100,21 @@ def _too_big() -> V.MError:
     return V.MError("Expression.Error", f"The Excel source exceeds the {MAX_WORKBOOK_EXPANDED_BYTES:,}-byte limit.")
 
 
+def _bounds_gap() -> V.MError:
+    return _gap(f"Excel.Workbook over a cell beyond row {ROW_CAP:,} or column {COL_CAP:,}")
+
+
 def _too_many_cells() -> V.MError:
     return V.MError("Expression.Error", f"The Excel source exceeds the {MAX_CELLS:,}-cell limit.")
+
+
+def _ascii_int(value: Optional[str], default: int, what: str = GAP_BAD_NUMBER) -> int:
+    """An attribute read as an ASCII integer; anything else is the engine gap (finding 10)."""
+    if value is None:
+        return default
+    if not _ASCII_INT.fullmatch(value):
+        raise _gap(what)
+    return int(value)
 
 
 def _unsafe_name(name: str) -> bool:
@@ -122,10 +163,22 @@ def _first_section(code: str) -> str:
     return code
 
 
-def _classify_format(code: str) -> tuple:
-    """(is_date, has_time) of a number format code. Two or more date/time tokens outside quotes, escapes and brackets
-    make a date format (rule 15, guess). A format with a dddd token is a date too (measured: "[$-F800]dddd"; guess)."""
-    section = _first_section(code)
+def _sections(code: str) -> list:
+    """The sections of a format code, split at unquoted ';'."""
+    out, quoted, last = [], False, 0
+    for i, ch in enumerate(code):
+        if ch == '"':
+            quoted = not quoted
+        elif ch == ";" and not quoted:
+            out.append(code[last:i])
+            last = i + 1
+    out.append(code[last:])
+    return out
+
+
+def _classify_section(section: str) -> tuple:
+    """(is_date, has_time) of one section: two or more date/time tokens outside quotes, escapes and brackets (rule 15,
+    guess). A bare dddd is a number; only the long-date form with a [$-F800] locale token is a date (finding 8b)."""
     runs: list = []  # [letter, length, end index]
     i, n = 0, len(section)
     while i < n:
@@ -155,16 +208,24 @@ def _classify_format(code: str) -> tuple:
             else:
                 runs.append([low, 1, i])
         i += 1
-    is_date = len(runs) >= 2 or any(r[0] == "d" and r[1] >= 4 for r in runs)
+    long_date = "[$-F800]" in section and any(r[0] == "d" and r[1] >= 4 for r in runs)
+    is_date = len(runs) >= 2 or long_date
     has_time = any(r[0] in "hs" for r in runs)
     return is_date, is_date and has_time
+
+
+def _classify_format(code: str) -> tuple:
+    """(is_date, has_time) of a format code: a date format when ANY section is a date (finding 8c; a guess, the
+    reviewer's rule: 0;d-m-yy and 0.00;0.00;yyyy-mm-dd are dates)."""
+    results = [_classify_section(section) for section in _sections(code)]
+    return any(r[0] for r in results), any(r[1] for r in results)
 
 
 def _format_code_of(fid: int, custom: dict) -> str:
     if fid in custom:
         return custom[fid]
-    if fid in _LOCALE_DATE_IDS:
-        return "yyyy-mm-dd"
+    if fid in _LOCALE_DATE_IDS:  # plain numbers in Power BI (finding 8a; was a yyyy-mm-dd guess)
+        return "General"
     return _BUILTIN_FORMATS.get(fid, "General")
 
 
@@ -186,11 +247,16 @@ def _serial_value(x: float, date1904: bool, has_time: bool) -> Optional[V.MValue
     Fractions round to whole milliseconds (rule 17). Datetime when there is a time token or a fraction (rule 16)."""
     if not math.isfinite(x):
         return None
-    n = math.floor(x)
-    frac = x - n
+    # the magnitude is split into whole days and a fraction, and the sign goes on the whole days (finding 9e: a
+    # negative serial uses the absolute fraction, -123.4567 -> day -123 and the fraction 0.4567)
+    sign = -1 if x < 0 else 1
+    magnitude = abs(x)
+    whole = math.floor(magnitude)
+    frac = magnitude - whole
     ms = math.floor(frac * 86400000 + 0.5)
     if ms >= 86400000:
-        n, ms = n + 1, ms - 86400000
+        whole, ms = whole + 1, ms - 86400000
+    n = sign * whole
     try:
         day = _excel_day(n, date1904)
     except (OverflowError, ValueError):
@@ -203,14 +269,26 @@ def _serial_value(x: float, date1904: bool, has_time: bool) -> Optional[V.MValue
         return None
 
 
-class _Sheet:
-    __slots__ = ("name", "state", "is_chart", "root", "part", "tables", "_grid", "index")
+class _Scan:
+    """What one pass over a worksheet keeps: the dimension, the table part ids, the row numbers and one record per
+    cell (position, t, s, v text, inline text). Cells are converted to values only when a table reads them."""
+    __slots__ = ("dim", "table_ids", "row_nums", "records")
 
-    def __init__(self, name: str, state: str, is_chart: bool, root, part: str, index: int) -> None:
+    def __init__(self) -> None:
+        self.dim = None
+        self.table_ids: list = []
+        self.row_nums: set = set()
+        self.records: list = []  # (row, col, t, s, v or None, inline text or None)
+
+
+class _Sheet:
+    __slots__ = ("name", "state", "is_chart", "scan", "part", "tables", "_grid", "index")
+
+    def __init__(self, name: str, state: str, is_chart: bool, scan, part: str, index: int) -> None:
         self.name = name
         self.state = state
         self.is_chart = is_chart
-        self.root = root
+        self.scan = scan
         self.part = part
         self.tables: list = []  # (name, ref, header-name list (tableColumn names), root part)
         self._grid = None
@@ -268,6 +346,8 @@ class _Book:
         if root is None:
             return out
         for rel in root.iter(PKG_RELS_NS + "Relationship"):
+            if rel.get("TargetMode") == "External":  # a link to another file is not a part (finding 11)
+                continue
             out[rel.get("Id")] = (rel.get("Type", ""), _resolve(folder, rel.get("Target", "")))
         return out
 
@@ -291,6 +371,8 @@ def _open(data: bytes) -> _Book:
     for info in infos:
         if _unsafe_name(info.filename):
             raise _gap(GAP_UNSAFE_PATH)
+    if len({info.filename for info in infos}) != len(infos):
+        raise _gap(GAP_DUPLICATE_PART)
     book = _Book(zf)
     root_rels = book.xml("_rels/.rels")
     wb_part = None
@@ -316,15 +398,14 @@ def _open(data: bytes) -> _Book:
             raise _gap(GAP_NOT_XLSX)
         rel_type, part = wb_rels[rid]
         is_chart = rel_type.endswith("/chartsheet") or rel_type.endswith("/dialogsheet")
-        sheet_root = None if is_chart else book.xml(part)
-        if not is_chart and sheet_root is None:
+        scan = None if is_chart else _scan_sheet(book, part)
+        if not is_chart and scan is None:
             raise _gap(GAP_NOT_XLSX)
-        book.sheets.append(_Sheet(node.get("name", ""), node.get("state", "visible"), is_chart, sheet_root, part,
-                                  index))
+        book.sheets.append(_Sheet(node.get("name", ""), node.get("state", "visible"), is_chart, scan, part, index))
     for sheet in book.sheets:
         if sheet.is_chart:
             continue
-        table_ids = [tp.get(RNS + "id") for tp in sheet.root.iter(NS + "tablePart")]
+        table_ids = sheet.scan.table_ids
         if not table_ids:
             continue
         srels = book.rels(sheet.part)
@@ -342,7 +423,9 @@ def _open(data: bytes) -> _Book:
     if names_node is not None:
         for node in names_node.findall(NS + "definedName"):
             local = node.get("localSheetId")
-            local_index = int(local) if local is not None and local.isdigit() else None
+            local_index = _ascii_int(local, -1, GAP_SHEET_INDEX) if local is not None else None
+            if local_index is not None and not 0 <= local_index < len(book.sheets):
+                raise _gap(GAP_SHEET_INDEX)
             hidden = node.get("hidden") in ("1", "true")
             book.defined.append((node.get("name", ""), local_index, hidden, node.text or ""))
     return book
@@ -361,11 +444,11 @@ def _load_styles_and_strings(book: _Book, wb_rels: dict) -> None:
                 nf = root.find(NS + "numFmts")
                 if nf is not None:
                     for node in nf.findall(NS + "numFmt"):
-                        custom[int(node.get("numFmtId", "0"))] = node.get("formatCode", "General")
+                        custom[_ascii_int(node.get("numFmtId"), 0)] = node.get("formatCode", "General")
                 xfs = root.find(NS + "cellXfs")
                 if xfs is not None:
                     for xf in xfs.findall(NS + "xf"):
-                        code = _format_code_of(int(xf.get("numFmtId", "0")), custom)
+                        code = _format_code_of(_ascii_int(xf.get("numFmtId"), 0), custom)
                         is_text = _first_section(code).strip() == "@"
                         is_date, has_time = _classify_format(code)
                         book.xf_info.append((is_text, is_date, has_time))
@@ -387,89 +470,135 @@ def _si_text(si: ET.Element) -> str:
     return _unescape("".join(parts))
 
 
-def _inline_text(is_node: ET.Element) -> str:
-    return _unescape("".join(t.text or "" for t in is_node.iter(NS + "t")))
+def _inline_text(is_node: ET.Element) -> Optional[str]:
+    """Text of an inline string: t runs and rich runs, phonetic runs (rPh) ignored (finding 9); None when there is no
+    t run at all (an empty is element is null)."""
+    parts = []
+    found = False
+    for child in is_node:
+        if child.tag == NS + "t":
+            found = True
+            parts.append(child.text or "")
+        elif child.tag == NS + "r":
+            for t in child.findall(NS + "t"):
+                found = True
+                parts.append(t.text or "")
+    return _unescape("".join(parts)) if found else None
+
+
+def _scan_sheet(book: _Book, part: str) -> Optional[_Scan]:
+    """One pass over a worksheet part (iterparse; each row and cell element is cleared after it is read). The cell
+    count is checked while reading, so a sheet past the limit is refused before any Data is read (finding 2)."""
+    data = book.read(part)
+    if data is None:
+        return None
+    scan = _Scan()
+    previous_row = 0
+    row_r = 0
+    previous_col = 0
+    count = 0
+    try:
+        for event, el in ET.iterparse(io.BytesIO(data), events=("start", "end")):
+            tag = el.tag
+            if event == "start":
+                if tag == NS + "row":
+                    text = el.get("r")
+                    row_r = _ascii_int(text, previous_row + 1) if text is not None else previous_row + 1
+                    if row_r > ROW_CAP:
+                        raise _bounds_gap()
+                    previous_row = row_r
+                    previous_col = 0
+                    scan.row_nums.add(row_r)
+                continue
+            if tag == NS + "dimension":
+                if el.get("ref"):
+                    scan.dim = _area(el.get("ref"))
+                    if scan.dim is not None and (scan.dim[2] > ROW_CAP or scan.dim[3] > COL_CAP):
+                        raise _bounds_gap()
+            elif tag == NS + "tablePart":
+                scan.table_ids.append(el.get(RNS + "id"))
+            elif tag == NS + "c":
+                ref = el.get("r")
+                pos = _cell_pos(ref) if ref else None
+                if pos is None:
+                    pos = (row_r, previous_col + 1)  # a cell without r: the next column (guess, not measured)
+                if pos[0] > ROW_CAP or pos[1] > COL_CAP:
+                    raise _bounds_gap()
+                previous_col = pos[1]
+                count += 1
+                if count > MAX_CELLS:
+                    raise _too_many_cells()
+                v_node = el.find(NS + "v")
+                scan.records.append((pos[0], pos[1], el.get("t", ""), el.get("s"),
+                                     None if v_node is None else (v_node.text or ""),
+                                     _inline_text(el.find(NS + "is")) if el.find(NS + "is") is not None else None))
+                el.clear()
+            elif tag == NS + "row":
+                el.clear()
+    except ET.ParseError as exc:
+        raise _gap(GAP_NOT_XLSX) from exc
+    return scan
 
 
 def _grid_of(book: _Book, sheet: _Sheet) -> tuple:
     """(cells {(row, col): value or Thunk}, row numbers, dimension (r0, c0, r1, c1) or None) of a worksheet."""
     if sheet._grid is not None:
         return sheet._grid
-    cells: dict = {}
-    row_nums: set = set()
-    dim = None
-    if sheet.root is None:
-        sheet._grid = (cells, row_nums, dim)
+    scan = sheet.scan
+    if scan is None:
+        sheet._grid = ({}, set(), None)
         return sheet._grid
-    dnode = sheet.root.find(NS + "dimension")
-    if dnode is not None and dnode.get("ref"):
-        dim = _area(dnode.get("ref"))
-    data = sheet.root.find(NS + "sheetData")
-    count = 0
-    if data is not None:
-        previous_row = 0
-        for row in data.findall(NS + "row"):
-            r = int(row.get("r")) if (row.get("r") or "").isdigit() else previous_row + 1
-            previous_row = r
-            row_nums.add(r)
-            previous_col = 0
-            for c in row.findall(NS + "c"):
-                pos = _cell_pos(c.get("r")) if c.get("r") else None
-                if pos is None:
-                    pos = (r, previous_col + 1)  # a cell without r: the next column (guess, not measured)
-                previous_col = pos[1]
-                count += 1
-                if count > MAX_CELLS:
-                    raise _too_many_cells()
-                cells[pos] = _cell_value(book, c)
+    cells: dict = {}
+    for row, col, t, s, v, inline in scan.records:
+        cells[(row, col)] = _cell_value(book, t, s, v, inline)
     B.items(len(cells))
-    sheet._grid = (cells, row_nums, dim)
+    sheet._grid = (cells, set(scan.row_nums), scan.dim)
     return sheet._grid
 
 
-def _cell_value(book: _Book, c: ET.Element) -> object:
+def _cell_value(book: _Book, t: str, s: Optional[str], v: Optional[str], inline: Optional[str]) -> object:
     """The value of one cell: an M value, or a Thunk that raises the cell error (t="e")."""
-    t = c.get("t", "")
-    v_node = c.find(NS + "v")
-    v = None if v_node is None else (v_node.text or "")
     if t == "inlineStr":
-        is_node = c.find(NS + "is")
-        return V.Null() if is_node is None else V.Text(_inline_text(is_node))
+        return V.Null() if inline is None else V.Text(inline)
     if v is None:
         return V.Null()
     if t == "s":
-        if not v.strip().isdigit() or int(v) >= len(book.shared):
+        if not _ASCII_INT.fullmatch(v.strip()) or int(v) >= len(book.shared):
             raise _gap(GAP_SHARED_INDEX)
         return V.Text(book.shared[int(v)])
     if t in ("str", "d"):
         return V.Text(_unescape(v))
     if t == "b":
-        if v in ("1", "true"):
+        if v in ("1", "true", "TRUE"):
             return V.Logical(True)
-        if v in ("0", "false"):
+        if v in ("0", "false", "FALSE"):
             return V.Logical(False)
         return V.Text(v)
     if t == "e":
+        if v == "":
+            return V.Text("")
         message = f"Invalid cell value '{v}'."
         return V.Thunk(lambda: _raise(V.MError("DataFormat.Error", message)))
     if v == "":
         return V.Text("")
-    s = v.strip()
-    if s == "NaN":
+    if t == "" and v in ("TRUE", "true"):  # a no-t TRUE/true is a logical (finding 9); other words stay text
+        return V.Logical(True)
+    s_text = v.strip()
+    if s_text == "NaN":
         return V.Number(float("nan"))
-    if not _NUMBER_TEXT.fullmatch(s):
+    if not _NUMBER_TEXT.fullmatch(s_text):
         return V.Text(v)
     is_text, is_date, has_time = (False, False, False)
-    style = int(c.get("s", "0") or 0)
+    style = _ascii_int(s, 0)
     if 0 <= style < len(book.xf_info):
         is_text, is_date, has_time = book.xf_info[style]
     if is_text and t != "n":  # a text format with no t gives text; an explicit t="n" keeps a number (measured)
-        return V.Text(s)
+        return V.Text(s_text)
     if t == "" and is_date:  # explicit t="n" keeps the plain number (rule 14, P11)
-        dated = _serial_value(float(s), book.date1904, has_time)
+        dated = _serial_value(float(s_text), book.date1904, has_time)
         if dated is not None:
             return dated
-    return V.number_from_literal(s)
+    return V.number_from_literal(s_text)
 
 
 def _raise(err: V.MError):
@@ -494,21 +623,23 @@ def _header_name(value: object, position: int) -> str:
 
 
 def _dedupe(names: list) -> list:
-    """Duplicate headers get the occurrence number: a, a, A, a -> a, a1, A, a2 (P rule G24, measured)."""
+    """Duplicate names get the next value of ONE counter shared by the whole list (review finding 3, measured:
+    x,x,y,y,x -> x,x1,y,y2,x3; x,x,x,y,y,x1,x -> x,x1,x2,y,y3,x14,x5). Walk left to right; a name already taken gets
+    the name plus the next counter value, and a candidate that is already taken is skipped (the counter keeps going).
+    The same function names the Name column of the result table (finding 5), over sheets, tables and names in order."""
     used: set = set()
-    counts: dict = {}
+    counter = 0
     out = []
     for name in names:
         if name not in used:
             used.add(name)
             out.append(name)
             continue
-        k = counts.get(name, 0) + 1
-        candidate = f"{name}{k}"
+        counter += 1
+        candidate = f"{name}{counter}"
         while candidate in used:
-            k += 1
-            candidate = f"{name}{k}"
-        counts[name] = k
+            counter += 1
+            candidate = f"{name}{counter}"
         used.add(candidate)
         out.append(candidate)
     return out
@@ -535,7 +666,10 @@ def _table_from_rows(rows: list, cols: list, use_headers: bool, delay: bool) -> 
     B.items(len(rows))
     if use_headers and rows:
         head, body = rows[0], rows[1:]
-        names = [_header_name(head[i], cols[i]) for i in range(len(cols))]  # an empty header: its sheet column (measured)
+        # an empty header is named by its position in the range (finding 4); a range that is one empty cell keeps its
+        # sheet column (the measured OnlyFmt case: B2:B2 gives Column2)
+        single_empty = len(rows) == 1 and len(cols) == 1 and isinstance(head[0], V.Null)
+        names = [_header_name(head[i], cols[i] if single_empty else i + 1) for i in range(len(cols))]
     else:
         body = rows
         names = [f"Column{i + 1}" for i in range(len(cols))]
@@ -545,6 +679,11 @@ def _table_from_rows(rows: list, cols: list, use_headers: bool, delay: bool) -> 
 
 
 def _range_table(cells: dict, r0: int, r1: int, cols: list, use_headers: bool, delay: bool) -> V.Table:
+    """The table of a rectangle. The size is checked before any cell is read, so no grid is built past the limit."""
+    if r1 > ROW_CAP or (cols and max(cols) > COL_CAP):
+        raise _bounds_gap()
+    if max(r1 - r0 + 1, 0) * len(cols) > MAX_CELLS:
+        raise _too_many_cells()
     rows = [tuple(_pos_of(cells, r, c) for c in cols) for r in range(r0, r1 + 1)]
     return _table_from_rows(rows, cols, use_headers, delay)
 
@@ -569,8 +708,15 @@ def _sheet_table(book: _Book, sheet: _Sheet, use_headers: bool, infer: bool, del
 
 
 def _ref_table(book: _Book, sheet: _Sheet, ref: tuple, use_headers: bool, delay: bool) -> V.Table:
+    """A cell or area name: the area is clipped to the used range of the sheet (finding 7, measured). A range with no
+    rows or no columns left is 0 rows and the one column Column1."""
     cells, row_nums, _ = _grid_of(book, sheet)
     r0, c0, r1, c1 = ref
+    last_row = max(row_nums | {r for r, _ in cells}, default=0)
+    last_col = max((c for _, c in cells), default=0)
+    r1, c1 = min(r1, last_row), min(c1, last_col)
+    if r0 > r1 or c0 > c1:
+        return V.Table((("Column1", "any"),), ())
     return _range_table(cells, r0, r1, list(range(c0, c1 + 1)), use_headers, delay)
 
 
@@ -587,28 +733,38 @@ def _listing_table(book: _Book, sheet: _Sheet, ref: str, names: list, delay: boo
     column_names = []
     for i, c in enumerate(cols):
         value = _pos_of(cells, r0, c)
-        if isinstance(value, (V.Null, V.Thunk)):  # no header cell: the table's own column name (guess)
-            column_names.append(names[i] if i < len(names) else f"Column{c}")
+        if isinstance(value, (V.Null, V.Thunk)):  # no header cell: the table's own column name (guess), else position
+            column_names.append(names[i] if i < len(names) else f"Column{i + 1}")
         else:
-            column_names.append(_header_name(value, c))
+            column_names.append(_header_name(value, i + 1))
     column_names = _dedupe(column_names)
     body = [tuple(_pos_of(cells, r, c) for c in cols) for r in range(r0 + 1, r1 + 1)]
     kinds = ["any"] * len(cols) if delay else [_kind_of_column(body, i) for i in range(len(cols))]
     return V.Table(tuple(zip(column_names, kinds)), tuple(body))
 
 
-def _split_sheet_name(text: str) -> Optional[tuple]:
-    """(sheet name or None, reference text) for a defined-name formula, or None for a 3-D or non-reference formula."""
-    if "!" not in text:
-        return None, text
-    head, _, ref = text.rpartition("!")
-    if head.startswith("'") and head.endswith("'") and len(head) >= 2:
-        sheet = head[1:-1].replace("''", "'")
-    else:
-        if ":" in head:
-            return "3D"  # a 3-D reference: not listed (P1)
-        sheet = head
-    return sheet, ref
+# A defined-name formula that STARTS with a reference to a sheet: sheet (quoted or plain), the reference, and a tail
+# (finding 6). A plain sheet name has no ':' or delimiters; a quoted one may hold anything but the closing quote.
+_NAME_REFERENCE = re.compile(
+    r"('(?:[^']|'')+'|[^'!\s:,()\[\]#]+)!"
+    r"(\$?[A-Za-z]{1,3}\$?[0-9]+(?::\$?[A-Za-z]{1,3}\$?[0-9]+)?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?[0-9]+:\$?[0-9]+)"
+    r"(.*)", re.DOTALL)
+
+
+def _name_formula(text: str) -> Optional[tuple]:
+    """(sheet name, reference, tail) for a formula that starts with a reference to an existing-looking sheet name, or
+    None (not listed). A tail is allowed only after an arithmetic or text operator (Plain!$A$1*2 is listed)."""
+    m = _NAME_REFERENCE.fullmatch(text)
+    if m is None:
+        return None
+    sheet, ref, tail = m.group(1), m.group(2), m.group(3)
+    if sheet.startswith("'"):
+        sheet = sheet[1:-1].replace("''", "'")
+    if ":" in sheet:  # a 3-D reference, quoted or not: not listed (finding 6)
+        return None
+    if tail and (tail[0] not in "+-*/^&<>=" or any(c in tail for c in ",(:!")):
+        return None
+    return sheet, ref, tail
 
 
 _CONSTANT = re.compile(r'[+-]?\d[\d.]*(?:[eE][+-]?\d+)?|"(?:[^"]|"")*"|TRUE|FALSE|\{.*\}', re.IGNORECASE | re.DOTALL)
@@ -651,21 +807,20 @@ def _defined_rows(book: _Book, use_headers: bool, delay: bool) -> list:
         text = formula.strip()
         if _CONSTANT.fullmatch(text):
             continue
-        split = _split_sheet_name(text)
-        if split == "3D":
+        parsed = _name_formula(text)
+        if parsed is None:  # not listed: #REF!, unions, functions, names, unknown or wrong-case sheets, 3-D (finding 6)
             continue
-        sheet_name, ref = split
-        if sheet_name is None and local is not None:
-            sheet = book.sheets[local]
-        elif sheet_name is not None:
-            sheet = _sheet_by_name(book, sheet_name)
-        else:
-            sheet = None
+        sheet_name, ref, tail = parsed
+        sheet = _sheet_by_name(book, sheet_name)
+        if sheet is None:
+            continue
         if name == "_xlnm._FilterDatabase":
             hidden = True
         scope = name if local is None else f"{book.sheets[local].name}!{name}"
-        if sheet is None or sheet.is_chart or not _is_reference(ref):
-            shown = ref.replace("$", "")  # the message shows the reference without the sheet name and $ (measured)
+        if tail or sheet.is_chart:
+            # a formula that is more than a reference: its Data is the DataSource error (measured n10d/n21), the
+            # message shows the reference and the tail without the sheet name and $
+            shown = (ref + tail).replace("$", "")
             data = V.Thunk(lambda f=shown: _raise(V.MError(
                 "DataSource.Error", f"The Excel source contains an invalid cell Reference: {f}.")))
         else:
@@ -693,7 +848,9 @@ def _open_rows(book: _Book, use_headers: bool, infer: bool, delay: bool) -> list
                      V.Thunk(lambda s=sheet, r=ref, n=names: _listing_table(book, s, r, n, delay)),
                      V.Text(tname), V.Text("Table"), V.Logical(sheet.hidden)))
     rows.extend(_defined_rows(book, use_headers, delay))
-    return rows
+    # the Name column is deduplicated over all rows in order (finding 5); Item is not changed
+    names = _dedupe([row[0].value for row in rows])
+    return [(V.Text(name), row[1], row[2], row[3], row[4]) for name, row in zip(names, rows)]
 
 
 def _option_value(options: V.Record, name: str) -> Optional[bool]:
