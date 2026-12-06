@@ -3902,10 +3902,18 @@ ApplicationWindow {
                                     }
                                 }
                                 Rectangle { visible: mainWindow.visualizationsVisible; Layout.fillWidth: true; Layout.topMargin: -4; height: 1; color: "#e1e5e8" }
+                                // One cell for the tab row and the scroll area, so spare pane height is not spread between them.
+                                ColumnLayout {
+                                    visible: mainWindow.visualizationsVisible
+                                    Layout.fillWidth: true
+                                    Layout.alignment: Qt.AlignTop
+                                    Layout.maximumHeight: parent.height - y
+                                    spacing: 0
                                 // Fixed above the scroll area: the Build visual label and the Build/Format/Analytics tab row.
                                 ColumnLayout {
                                     visible: mainWindow.visualizationsVisible
                                     Layout.fillWidth: true
+                                    Layout.fillHeight: false
                                     Layout.alignment: Qt.AlignTop
                                     Layout.leftMargin: 4
                                     Layout.rightMargin: 6.5
@@ -4001,7 +4009,7 @@ ApplicationWindow {
                                     visible: mainWindow.visualizationsVisible
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: visualizationsBody.height
-                                    Layout.maximumHeight: parent.height - y
+                                    Layout.fillHeight: true
                                     Layout.alignment: Qt.AlignTop
                                     clip: true
                                     boundsBehavior: Flickable.StopAtBounds
@@ -4871,6 +4879,7 @@ ApplicationWindow {
                                             }
                                         }
                                     }
+                                }
                                 }
                                 }
                                 // End of Visualizations Main ColumnLayout

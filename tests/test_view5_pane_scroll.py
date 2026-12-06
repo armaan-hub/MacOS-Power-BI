@@ -397,3 +397,26 @@ def test_scroll_bar_drag_still_scrolls_the_pane(tmp_path: Path) -> None:
         assert flick.property("contentY") > 0
     finally:
         _close(engine, component, window, controller)
+
+
+def test_gallery_sits_right_under_tab_row_with_and_without_visuals(tmp_path: Path) -> None:
+    gaps = []
+    tab_tops = []
+    for count in (0, 1, 2, 11):
+        folder = tmp_path / str(count)
+        folder.mkdir()
+        controller = _controller(folder, count)
+        engine, component, window = _load(controller, 1600, 1000)
+        try:
+            root = window.contentItem()
+            tab = _named(root, "visualTab_build")
+            tile = _named(root, "visualTypeTile_bar")
+            tab_top = tab.mapToItem(root, 0, 0).y()
+            tab_tops.append(tab_top)
+            gaps.append(tile.mapToItem(root, 0, 0).y() - (tab_top + tab.height()))
+        finally:
+            _close(engine, component, window, controller)
+
+    assert max(gaps) - min(gaps) <= 1, f"gap between tab row and gallery changes: {gaps}"
+    assert 0 <= max(gaps) <= 20, f"blank band between tab row and gallery: {gaps}"
+    assert max(tab_tops) - min(tab_tops) <= 1, f"tab row moves with the content: {tab_tops}"
