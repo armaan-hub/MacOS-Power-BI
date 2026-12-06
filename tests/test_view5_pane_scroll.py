@@ -420,3 +420,27 @@ def test_gallery_sits_right_under_tab_row_with_and_without_visuals(tmp_path: Pat
     assert max(gaps) - min(gaps) <= 1, f"gap between tab row and gallery changes: {gaps}"
     assert 0 <= max(gaps) <= 20, f"blank band between tab row and gallery: {gaps}"
     assert max(tab_tops) - min(tab_tops) <= 1, f"tab row moves with the content: {tab_tops}"
+
+
+def test_header_separator_does_not_cross_the_pane_title(tmp_path: Path) -> None:
+    for count in (0, 2):
+        folder = tmp_path / str(count)
+        folder.mkdir()
+        controller = _controller(folder, count)
+        engine, component, window = _load(controller)
+        try:
+            pane = _named(window.contentItem(), "visualizationsPane")
+            title = next(
+                item for item in _items(pane)
+                if item.property("text") == "Visualizations" and item.isVisible() and item.rotation() == 0
+            )
+            header = title.parentItem()
+            rows = header.parentItem().childItems()
+            separator = rows[rows.index(header) + 1]
+            assert separator.height() == 1
+            # The title has no descenders, so its drawn text ends at the baseline, not at the item's box.
+            baseline = title.mapToScene(QPointF(0, title.property("baselineOffset"))).y()
+            line = separator.mapToScene(QPointF(0, 0)).y()
+            assert line >= baseline + 1, f"separator at {line} crosses the title (baseline {baseline})"
+        finally:
+            _close(engine, component, window, controller)

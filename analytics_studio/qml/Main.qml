@@ -3901,7 +3901,7 @@ ApplicationWindow {
                                         contentItem: Icon { name: "collapsePane"; color: "#657784"; implicitWidth: 16; implicitHeight: 16 }
                                     }
                                 }
-                                Rectangle { visible: mainWindow.visualizationsVisible; Layout.fillWidth: true; Layout.topMargin: -4; height: 1; color: "#e1e5e8" }
+                                Rectangle { visible: mainWindow.visualizationsVisible; Layout.fillWidth: true; Layout.topMargin: 0; height: 1; color: "#e1e5e8" }
                                 // One cell for the tab row and the scroll area, so spare pane height is not spread between them.
                                 ColumnLayout {
                                     visible: mainWindow.visualizationsVisible
