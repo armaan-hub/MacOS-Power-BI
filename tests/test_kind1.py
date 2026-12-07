@@ -187,3 +187,31 @@ def test_pass2_same_declared_nested_type_survives_plain_combine() -> None:
          '{{"All", each _, type table [V=number]}}), Table.Group(#table({"K","V"}, {{3,4}}), {"K"}, '
          '{{"All", each _, type table [V=number]}})}), "All", {"V"}, {"VV"})')
     assert ("VV", "number") in _kinds(m)
+
+
+# ---- review fixes: _ShownKind pickling and SplitColumn part kinds
+
+def test_shown_kind_copy_and_pickle_keep_natural_kind() -> None:
+    import copy
+    import pickle
+    from analytics_studio.m_engine.table_fns import _ShownKind
+    kind = _ShownKind("any", "text")
+    for clone in (copy.copy(kind), copy.deepcopy(kind), pickle.loads(pickle.dumps(kind, protocol=2)),
+                  pickle.loads(pickle.dumps(kind))):
+        assert str(clone) == "any" and clone.natural == "text"
+
+
+def test_split_by_nothing_non_text_with_extra_list_keeps_the_value() -> None:
+    out = evaluate_to_text('Table.SplitColumn(#table({"K","V"}, {{1,5}}), "V", Splitter.SplitByNothing(), {"A","B"}, null, ExtraValues.List)')
+    assert out.startswith("V:table:"), out
+    assert "number:5" in out
+
+
+def test_m_written_splitter_with_text_parts_works() -> None:
+    out = evaluate_to_text('Table.SplitColumn(#table({"K","V"}, {{1,"a"}}), "V", (t) => {t, "z"}, {"A","B"})')
+    assert out.startswith("V:table:") and 'text:"a",text:"z"' in out, out
+
+
+def test_m_written_splitter_with_non_text_parts_is_an_explicit_gap() -> None:
+    out = evaluate_to_text('Table.SplitColumn(#table({"K","V"}, {{1,"a"}}), "V", (t) => {1, 2}, {"A","B"})')
+    assert "is not supported by this engine yet" in out, out

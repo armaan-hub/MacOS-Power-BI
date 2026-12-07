@@ -380,6 +380,9 @@ class _ShownKind(str):
         obj.natural = natural
         return obj
 
+    def __getnewargs__(self):  # copy.copy, copy.deepcopy and pickle rebuild it with both arguments
+        return (str(self), self.natural)
+
 
 def _revealed(columns: tuple) -> tuple:
     return tuple((name, getattr(kind, "natural", kind)) for name, kind in columns)
@@ -1626,11 +1629,11 @@ _SPLIT_MAX_COLUMNS = 1000
 
 def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MValue, default: MValue,
                   extra: MValue) -> MValue:
-    from .value_fns import SPLIT_BY_NOTHING_VALUE  # local import: value_fns imports this module
     """Table.SplitColumn with a splitter made by the Splitter functions. Without columnNamesOrNumber the number of
     new columns is the number of parts of the FIRST row (none if that cell is null); later rows are padded with
     the default (null) or cut (ExtraValues.Ignore, the default). ExtraValues.List puts the parts from the last
     new column on into that column as a list."""
+    from .value_fns import SPLIT_BY_NOTHING_VALUE  # local import: value_fns imports this module
     t = _table(table)
     name = _text(column)
     names = _names_of(t)
@@ -1654,8 +1657,22 @@ def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MV
         if isinstance(cell, V.Null):
             return None
         if splitter is SPLIT_BY_NOTHING_VALUE:  # KIND1 (sc12_T_Ncol): SplitByNothing keeps a non-text value as the part
-            return [part if not isinstance(V.force(part), V.Text) else _text(part) for part in _items(_apply(splitter, cell))]
+            return [_text(part) if isinstance(V.force(part), V.Text) else V.force(part) for part in _items(_apply(splitter, cell))]
+        if splitter.origin is not None:  # M-written splitter: text and null parts only (unmeasured otherwise)
+            out = []
+            for part in _items(_apply(splitter, cell)):
+                value = V.force(part)
+                if isinstance(value, V.Text):
+                    out.append(value.value)
+                elif isinstance(value, V.Null):
+                    out.append(V.Null())
+                else:
+                    raise _unsupported("M-written splitter whose parts are not text")
+            return out
         return [_text(part) for part in _items(_apply(splitter, cell))]
+
+    def _part_cell(part) -> MValue:
+        return part if isinstance(part, MValue) else V.Text(part)
 
     new_names = None
     if isinstance(names_arg, V.Null):
@@ -1712,7 +1729,7 @@ def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MV
                 continue
             for k in range(count):
                 if mode == _EXTRA_LIST and k == count - 1:
-                    cells.append(V.List(tuple(V.Text(part) for part in (parts or [])[k:])))
+                    cells.append(V.List(tuple(_part_cell(part) for part in (parts or [])[k:])))
                 elif parts is not None and k < len(parts):
                     cells.append(parts[k] if isinstance(parts[k], MValue) else V.Text(parts[k]))
                 else:
