@@ -1,0 +1,727 @@
+[
+ {
+  "id": "01:a02",
+  "m": "#table(type table [a=duration],{{#duration(1,0,0,0)}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|a{String}|8{Int64}|19{Int64}|1{Int64}|a{String}\nDATA\nH|MWire__[a]:Double\nR|1{Double}\nDROPPED"
+ },
+ {
+  "id": "02:b01",
+  "m": "let T=#table(type table [id=Int64.Type,d=duration],{{1,#duration(1,0,0,0)},{2,#duration(1,12,0,0)},{3,#duration(-1,0,0,0)},{4,#duration(0,0,0,0)},{5,null},{6,#duration(123,0,0,0)},{7,#duration(0,0,0,1)},{8,#duration(0,2,24,0)},{9,#duration(1,2,3,4.5)},{10,#duration(0,0,0,0.001)},{11,#duration(-2,-3,-4,-5)}}) in\nTable.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(T,\n\"dd\",each [d],type duration),\"ds\",each [d],type duration),\"di\",each [d],type duration),\"dt\",each [d],type duration),\n\"tx\",each if [d]=null then null else Number.ToText(Duration.TotalDays([d]),\"R\",\"en-US\"),type text),\n\"td\",each Duration.TotalDays([d]),type number),\"th\",each Duration.TotalHours([d]),type number),\n\"dy\",each Duration.Days([d]),Int64.Type),\"hr\",each Duration.Hours([d]),Int64.Type)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|d{String}|8{Int64}|19{Int64}|1{Int64}|d{String}\nR|dd{String}|10{Int64}|19{Int64}|1{Int64}|dd{String}\nR|ds{String}|2{Int64}|19{Int64}|1{Int64}|ds{String}\nR|di{String}|6{Int64}|19{Int64}|1{Int64}|di{String}\nR|dt{String}|9{Int64}|19{Int64}|1{Int64}|dt{String}\nR|tx{String}|2{Int64}|19{Int64}|1{Int64}|tx{String}\nR|td{String}|8{Int64}|19{Int64}|1{Int64}|td{String}\nR|th{String}|8{Int64}|19{Int64}|1{Int64}|th{String}\nR|dy{String}|6{Int64}|19{Int64}|1{Int64}|dy{String}\nR|hr{String}|6{Int64}|19{Int64}|1{Int64}|hr{String}\nDATA\nH|MWire__[id]:Int64|MWire__[d]:Double|MWire__[dd]:Decimal|MWire__[ds]:String|MWire__[di]:Int64|MWire__[dt]:DateTime|MWire__[tx]:String|MWire__[td]:Double|MWire__[th]:Double|MWire__[dy]:Int64|MWire__[hr]:Int64\nR|1{Int64}|1{Double}|1{Decimal}|1{String}|1{Int64}|12/31/1899 00:00:00{DateTime}|1{String}|1{Double}|24{Double}|1{Int64}|0{Int64}\nR|2{Int64}|1.5{Double}|1.5{Decimal}|1.5{String}|2{Int64}|12/31/1899 12:00:00{DateTime}|1.5{String}|1.5{Double}|36{Double}|1{Int64}|12{Int64}\nR|3{Int64}|-1{Double}|-1{Decimal}|-1{String}|-1{Int64}|12/29/1899 00:00:00{DateTime}|-1{String}|-1{Double}|-24{Double}|-1{Int64}|0{Int64}\nR|4{Int64}|0{Double}|0{Decimal}|0{String}|0{Int64}|12/30/1899 00:00:00{DateTime}|0{String}|0{Double}|0{Double}|0{Int64}|0{Int64}\nR|5{Int64}|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>|<null>\nR|6{Int64}|123{Double}|123{Decimal}|123{String}|123{Int64}|05/02/1900 00:00:00{DateTime}|123{String}|123{Double}|2952{Double}|123{Int64}|0{Int64}\nR|7{Int64}|1.15740740740741E-05{Double}|0{Decimal}|1.15741E-05{String}|0{Int64}|12/30/1899 00:00:01{DateTime}|1.1574074074074073E-05{String}|1.15740740740741E-05{Double}|0.000277777777777778{Double}|0{Int64}|0{Int64}\nR|8{Int64}|0.1{Double}|0.1{Decimal}|0.1{String}|0{Int64}|12/30/1899 02:24:00{DateTime}|0.099999999999999992{String}|0.1{Double}|2.4{Double}|0{Int64}|2{Int64}\nR|9{Int64}|1.08546875{Double}|1.0855{Decimal}|1.08546875{String}|1{Int64}|12/31/1899 02:03:04{DateTime}|1.08546875{String}|1.08546875{Double}|26.05125{Double}|1{Int64}|2{Int64}\nR|10{Int64}|1.15740740740741E-08{Double}|0{Decimal}|1.15741E-08{String}|0{Int64}|12/30/1899 00:00:00{DateTime}|1.1574074074074074E-08{String}|1.15740740740741E-08{Double}|2.77777777777778E-07{Double}|0{Int64}|0{Int64}\nR|11{Int64}|-2.12783564814815{Double}|-2.1278{Decimal}|-2.127835648{String}|-2{Int64}|12/28/1899 03:04:05{DateTime}|-2.1278356481481482{String}|-2.12783564814815{Double}|-51.0680555555556{Double}|-2{Int64}|-3{Int64}\nDROPPED"
+ },
+ {
+  "id": "03:c01",
+  "m": "let T=#table(type table [id=Int64.Type,d=duration],{{1,#duration(0,0,0,0.5)},{2,#duration(0,0,0,1)},{3,#duration(0,0,0,0.0000001)},{4,#duration(0,0,0,86400)},{5,#duration(1,0,0,0.5)},{6,#duration(0,2,24,0)},{7,#duration(0,0,0,43200)},{8,#duration(0,0,0,129600)},{9,#duration(-1,0,0,0.5)},{10,#duration(0,0,0,216000)}}) in\nTable.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(T,\n\"dd\",each [d],type duration),\"ds\",each [d],type duration),\"di\",each [d],type duration),\n\"tx\",each Number.ToText(Duration.TotalDays([d]),\"R\",\"en-US\"),type text)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|d{String}|8{Int64}|19{Int64}|1{Int64}|d{String}\nR|dd{String}|10{Int64}|19{Int64}|1{Int64}|dd{String}\nR|ds{String}|2{Int64}|19{Int64}|1{Int64}|ds{String}\nR|di{String}|6{Int64}|19{Int64}|1{Int64}|di{String}\nR|tx{String}|2{Int64}|19{Int64}|1{Int64}|tx{String}\nDATA\nH|MWire__[id]:Int64|MWire__[d]:Double|MWire__[dd]:Decimal|MWire__[ds]:String|MWire__[di]:Int64|MWire__[tx]:String\nR|1{Int64}|5.7870370370370367E-06{Double}|0{Decimal}|5.78704E-06{String}|0{Int64}|5.7870370370370367E-06{String}\nR|2{Int64}|1.1574074074074073E-05{Double}|0{Decimal}|1.15741E-05{String}|0{Int64}|1.1574074074074073E-05{String}\nR|3{Int64}|1.1574074074074074E-12{Double}|0{Decimal}|1.15741E-12{String}|0{Int64}|1.1574074074074074E-12{String}\nR|4{Int64}|1{Double}|1{Decimal}|1{String}|1{Int64}|1{String}\nR|5{Int64}|1.0000057870370371{Double}|1{Decimal}|1.000005787{String}|1{Int64}|1.0000057870370369{String}\nR|6{Int64}|0.1{Double}|0.1{Decimal}|0.1{String}|0{Int64}|0.099999999999999992{String}\nR|7{Int64}|0.5{Double}|0.5{Decimal}|0.5{String}|1{Int64}|0.5{String}\nR|8{Int64}|1.5{Double}|1.5{Decimal}|1.5{String}|2{Int64}|1.5{String}\nR|9{Int64}|-0.999994212962963{Double}|-1{Decimal}|-0.999994213{String}|-1{Int64}|-0.99999421296296287{String}\nR|10{Int64}|2.5{Double}|2.5{Decimal}|2.5{String}|3{Int64}|2.5{String}\nDROPPED"
+ },
+ {
+  "id": "04:d01",
+  "m": "let T=#table(type table [id=Int64.Type,ticks=Int64.Type],{{1,3890572127543},{2,-7204257712},{3,-207964800000},{4,30342939370000000},{5,-2447268073739},{6,-9838957352},{7,47692800000},{8,23678011560000000},{9,-6807805659356},{10,5251631822},{11,-217382400000},{12,7009924600000000},{13,3956863625973},{14,-9050460784},{15,134784000000},{16,7540507590000000},{17,-4925843434942},{18,-7677771796},{19,144806400000},{20,17467358340000000},{21,-6374271388277},{22,9677822865},{23,192931200000},{24,10638056100000000},{25,9271936718290},{26,-6941507550},{27,140227200000},{28,3375595340000000},{29,7464221611487},{30,4234153711},{31,155174400000},{32,25660409930000000},{33,-1258454063187},{34,-2293198809},{35,235526400000},{36,13821515280000000},{37,563791711919},{38,5140603681},{39,-16156800000},{40,25414073400000000},{41,0},{42,432000000000},{43,-432000000000},{44,1296000000000},{45,-1296000000000},{46,2160000000000},{47,-2160000000000},{48,4320000000},{49,12960000000},{50,21600000000},{51,-4320000000},{52,-12960000000},{53,1}}),\nU=Table.AddColumn(T,\"d\",each #duration(0,0,0,[ticks]/10000000),type duration) in\nTable.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(U,\n\"dd\",each [d],type duration),\"ds\",each [d],type duration),\"di\",each [d],type duration),\n\"tx\",each Number.ToText(Duration.TotalDays([d]),\"R\",\"en-US\"),type text)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|ticks{String}|6{Int64}|19{Int64}|1{Int64}|ticks{String}\nR|d{String}|8{Int64}|19{Int64}|1{Int64}|d{String}\nR|dd{String}|10{Int64}|19{Int64}|1{Int64}|dd{String}\nR|ds{String}|2{Int64}|19{Int64}|1{Int64}|ds{String}\nR|di{String}|6{Int64}|19{Int64}|1{Int64}|di{String}\nR|tx{String}|2{Int64}|19{Int64}|1{Int64}|tx{String}\nDATA\nH|MWire__[id]:Int64|MWire__[ticks]:Int64|MWire__[d]:Double|MWire__[dd]:Decimal|MWire__[ds]:String|MWire__[di]:Int64|MWire__[tx]:String\nR|1{Int64}|3890572127543{Int64}|4.5029769994710644{Double}|4.503{Decimal}|4.502976999{String}|5{Int64}|4.5029769994710644{String}\nR|2{Int64}|-7204257712{Int64}|-0.0083382612407407412{Double}|-0.0083{Decimal}|-0.008338261{String}|0{Int64}|-0.0083382612407407412{String}\nR|3{Int64}|-207964800000{Int64}|-0.2407{Double}|-0.2407{Decimal}|-0.2407{String}|0{Int64}|-0.2407{String}\nR|4{Int64}|30342939370000000{Int64}|35119.142789351848{Double}|35119.1428{Decimal}|35119.14279{String}|35119{Int64}|35119.142789351848{String}\nR|5{Int64}|-2447268073739{Int64}|-2.8324861964571761{Double}|-2.8325{Decimal}|-2.832486196{String}|-3{Int64}|-2.8324861964571757{String}\nR|6{Int64}|-9838957352{Int64}|-0.01138768212037037{Double}|-0.0114{Decimal}|-0.011387682{String}|0{Int64}|-0.01138768212037037{String}\nR|7{Int64}|47692800000{Int64}|0.0552{Double}|0.0552{Decimal}|0.0552{String}|0{Int64}|0.0552{String}\nR|8{Int64}|23678011560000000{Int64}|27405.105972222223{Double}|27405.106{Decimal}|27405.10597{String}|27405{Int64}|27405.10597222222{String}\nR|9{Int64}|-6807805659356{Int64}|-7.8794046983287034{Double}|-7.8794{Decimal}|-7.879404698{String}|-8{Int64}|-7.8794046983287034{String}\nR|10{Int64}|5251631822{Int64}|0.0060782775717592588{Double}|0.0061{Decimal}|0.006078278{String}|0{Int64}|0.0060782775717592588{String}\nR|11{Int64}|-217382400000{Int64}|-0.2516{Double}|-0.2516{Decimal}|-0.2516{String}|0{Int64}|-0.2516{String}\nR|12{Int64}|7009924600000000{Int64}|8113.3386574074075{Double}|8113.3387{Decimal}|8113.338657{String}|8113{Int64}|8113.3386574074075{String}\nR|13{Int64}|3956863625973{Int64}|4.5797032708020833{Double}|4.5797{Decimal}|4.579703271{String}|5{Int64}|4.5797032708020833{String}\nR|14{Int64}|-9050460784{Int64}|-0.010475070351851851{Double}|-0.0105{Decimal}|-0.01047507{String}|0{Int64}|-0.010475070351851851{String}\nR|15{Int64}|134784000000{Int64}|0.156{Double}|0.156{Decimal}|0.156{String}|0{Int64}|0.156{String}\nR|16{Int64}|7540507590000000{Int64}|8727.4393402777787{Double}|8727.4393{Decimal}|8727.43934{String}|8727{Int64}|8727.4393402777769{String}\nR|17{Int64}|-4925843434942{Int64}|-5.7012076793310182{Double}|-5.7012{Decimal}|-5.701207679{String}|-6{Int64}|-5.7012076793310182{String}\nR|18{Int64}|-7677771796{Int64}|-0.0088863099490740748{Double}|-0.0089{Decimal}|-0.00888631{String}|0{Int64}|-0.008886309949074073{String}\nR|19{Int64}|144806400000{Int64}|0.1676{Double}|0.1676{Decimal}|0.1676{String}|0{Int64}|0.1676{String}\nR|20{Int64}|17467358340000000{Int64}|20216.849930555556{Double}|20216.8499{Decimal}|20216.84993{String}|20217{Int64}|20216.849930555556{String}\nR|21{Int64}|-6374271388277{Int64}|-7.377628921616898{Double}|-7.3776{Decimal}|-7.377628922{String}|-7{Int64}|-7.377628921616898{String}\nR|22{Int64}|9677822865{Int64}|0.011201183871527777{Double}|0.0112{Decimal}|0.011201184{String}|0{Int64}|0.011201183871527777{String}\nR|23{Int64}|192931200000{Int64}|0.2233{Double}|0.2233{Decimal}|0.2233{String}|0{Int64}|0.2233{String}\nR|24{Int64}|10638056100000000{Int64}|12312.564930555556{Double}|12312.5649{Decimal}|12312.56493{String}|12313{Int64}|12312.564930555554{String}\nR|25{Int64}|9271936718290{Int64}|10.731408238761574{Double}|10.7314{Decimal}|10.73140824{String}|11{Int64}|10.731408238761574{String}\nR|26{Int64}|-6941507550{Int64}|-0.0080341522569444442{Double}|-0.008{Decimal}|-0.008034152{String}|0{Int64}|-0.0080341522569444442{String}\nR|27{Int64}|140227200000{Int64}|0.1623{Double}|0.1623{Decimal}|0.1623{String}|0{Int64}|0.1623{String}\nR|28{Int64}|3375595340000000{Int64}|3906.939050925926{Double}|3906.9391{Decimal}|3906.939051{String}|3907{Int64}|3906.9390509259256{String}\nR|29{Int64}|7464221611487{Int64}|8.63914538366551{Double}|8.6391{Decimal}|8.639145384{String}|9{Int64}|8.63914538366551{String}\nR|30{Int64}|4234153711{Int64}|0.0049006408692129633{Double}|0.0049{Decimal}|0.004900641{String}|0{Int64}|0.0049006408692129624{String}\nR|31{Int64}|155174400000{Int64}|0.1796{Double}|0.1796{Decimal}|0.1796{String}|0{Int64}|0.17959999999999998{String}\nR|32{Int64}|25660409930000000{Int64}|29699.548530092594{Double}|29699.5485{Decimal}|29699.54853{String}|29700{Int64}|29699.54853009259{String}\nR|33{Int64}|-1258454063187{Int64}|-1.4565440546145834{Double}|-1.4565{Decimal}|-1.456544055{String}|-1{Int64}|-1.4565440546145834{String}\nR|34{Int64}|-2293198809{Int64}|-0.0026541652881944444{Double}|-0.0027{Decimal}|-0.002654165{String}|0{Int64}|-0.0026541652881944444{String}\nR|35{Int64}|235526400000{Int64}|0.2726{Double}|0.2726{Decimal}|0.2726{String}|0{Int64}|0.2726{String}\nR|36{Int64}|13821515280000000{Int64}|15997.124166666666{Double}|15997.1242{Decimal}|15997.12417{String}|15997{Int64}|15997.124166666666{String}\nR|37{Int64}|563791711919{Int64}|0.65253670360995375{Double}|0.6525{Decimal}|0.652536704{String}|1{Int64}|0.65253670360995364{String}\nR|38{Int64}|5140603681{Int64}|0.0059497727789351853{Double}|0.0059{Decimal}|0.005949773{String}|0{Int64}|0.0059497727789351853{String}\nR|39{Int64}|-16156800000{Int64}|-0.0187{Double}|-0.0187{Decimal}|-0.0187{String}|0{Int64}|-0.018699999999999998{String}\nR|40{Int64}|25414073400000000{Int64}|29414.436805555557{Double}|29414.4368{Decimal}|29414.43681{String}|29414{Int64}|29414.436805555553{String}\nR|41{Int64}|0{Int64}|0{Double}|0{Decimal}|0{String}|0{Int64}|0{String}\nR|42{Int64}|432000000000{Int64}|0.5{Double}|0.5{Decimal}|0.5{String}|1{Int64}|0.5{String}\nR|43{Int64}|-432000000000{Int64}|-0.5{Double}|-0.5{Decimal}|-0.5{String}|-1{Int64}|-0.5{String}\nR|44{Int64}|1296000000000{Int64}|1.5{Double}|1.5{Decimal}|1.5{String}|2{Int64}|1.5{String}\nR|45{Int64}|-1296000000000{Int64}|-1.5{Double}|-1.5{Decimal}|-1.5{String}|-2{Int64}|-1.5{String}\nR|46{Int64}|2160000000000{Int64}|2.5{Double}|2.5{Decimal}|2.5{String}|3{Int64}|2.5{String}\nR|47{Int64}|-2160000000000{Int64}|-2.5{Double}|-2.5{Decimal}|-2.5{String}|-3{Int64}|-2.5{String}\nR|48{Int64}|4320000000{Int64}|0.005{Double}|0.005{Decimal}|0.005{String}|0{Int64}|0.005{String}\nR|49{Int64}|12960000000{Int64}|0.015{Double}|0.015{Decimal}|0.015{String}|0{Int64}|0.015{String}\nR|50{Int64}|21600000000{Int64}|0.025{Double}|0.025{Decimal}|0.025{String}|0{Int64}|0.024999999999999998{String}\nR|51{Int64}|-4320000000{Int64}|-0.005{Double}|-0.005{Decimal}|-0.005{String}|0{Int64}|-0.005{String}\nR|52{Int64}|-12960000000{Int64}|-0.015{Double}|-0.015{Decimal}|-0.015{String}|0{Int64}|-0.015{String}\nR|53{Int64}|1{Int64}|1.1574074074074074E-12{Double}|0{Decimal}|1.15741E-12{String}|0{Int64}|1.1574074074074074E-12{String}\nDROPPED"
+ },
+ {
+  "id": "05_anyn_anyt:anyn_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,1.5},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|1.5{String}\nDROPPED"
+ },
+ {
+  "id": "05_anyn_anyt:anyn_D",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,1.5},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|2{Int64}|<null>\nR|1{Int64}|1.5{Double}\nDROPPED"
+ },
+ {
+  "id": "05_anyn_anyt:anyn_F",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,1.5},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|10{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Decimal\nR|2{Int64}|<null>\nR|1{Int64}|1.5{Decimal}\nDROPPED"
+ },
+ {
+  "id": "05_anyn_anyt:anyn_I",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,1.5},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|6{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Int64\nR|2{Int64}|<null>\nR|1{Int64}|2{Int64}\nDROPPED"
+ },
+ {
+  "id": "05_anyn_anyt:anyn_T",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,1.5},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|2{Int64}|<null>\nR|1{Int64}|1899-12-31T12:00:00.0000000{DateTime}\nDROPPED"
+ },
+ {
+  "id": "05_anyn_anyt:anyn_B",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,1.5},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|2{Int64}|<null>\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "05_anyn_anyt:anyt_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"abc\"},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|abc{String}\nDROPPED"
+ },
+ {
+  "id": "05_date_dt:date_S",
+  "m": "#table(type table [id=Int64.Type,c=date],{{1,#date(2026,1,2)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|1/2/2026{String}\nDROPPED"
+ },
+ {
+  "id": "05_date_dt:date_D",
+  "m": "#table(type table [id=Int64.Type,c=date],{{1,#date(2026,1,2)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|2{Int64}|<null>\nR|1{Int64}|46024{Double}\nDROPPED"
+ },
+ {
+  "id": "05_date_dt:date_I",
+  "m": "#table(type table [id=Int64.Type,c=date],{{1,#date(2026,1,2)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|6{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Int64\nR|2{Int64}|<null>\nR|1{Int64}|46024{Int64}\nDROPPED"
+ },
+ {
+  "id": "05_date_dt:date_T",
+  "m": "#table(type table [id=Int64.Type,c=date],{{1,#date(2026,1,2)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|2{Int64}|<null>\nR|1{Int64}|2026-01-02T00:00:00.0000000{DateTime}\nDROPPED"
+ },
+ {
+  "id": "05_date_dt:date_B",
+  "m": "#table(type table [id=Int64.Type,c=date],{{1,#date(2026,1,2)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|2{Int64}|<null>\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "05_date_dt:dt_S",
+  "m": "#table(type table [id=Int64.Type,c=datetime],{{1,#datetime(2026,1,2,3,4,5.5)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|1/2/2026 3:04:06 AM{String}\nDROPPED"
+ },
+ {
+  "id": "05_date_dt:dt_T",
+  "m": "#table(type table [id=Int64.Type,c=datetime],{{1,#datetime(2026,1,2,3,4,5.5)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|2{Int64}|<null>\nR|1{Int64}|2026-01-02T03:04:05.5000000{DateTime}\nDROPPED"
+ },
+ {
+  "id": "05_dtz8_time:dtz8_S",
+  "m": "#table(type table [id=Int64.Type,c=datetimezone],{{1,#datetimezone(2026,1,2,23,4,5,-8,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|1/2/2026 11:04:05 PM -08:00{String}\nDROPPED"
+ },
+ {
+  "id": "05_dtz8_time:dtz8_D",
+  "m": "#table(type table [id=Int64.Type,c=datetimezone],{{1,#datetimezone(2026,1,2,23,4,5,-8,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|2{Int64}|<null>\nR|1{Int64}|46024.961168981485{Double}\nDROPPED"
+ },
+ {
+  "id": "05_dtz8_time:dtz8_I",
+  "m": "#table(type table [id=Int64.Type,c=datetimezone],{{1,#datetimezone(2026,1,2,23,4,5,-8,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|6{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Int64\nR|2{Int64}|<null>\nR|1{Int64}|46025{Int64}\nDROPPED"
+ },
+ {
+  "id": "05_dtz8_time:dtz8_T",
+  "m": "#table(type table [id=Int64.Type,c=datetimezone],{{1,#datetimezone(2026,1,2,23,4,5,-8,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|2{Int64}|<null>\nR|1{Int64}|2026-01-02T23:04:05.0000000{DateTime}\nDROPPED"
+ },
+ {
+  "id": "05_dtz8_time:dtz8_B",
+  "m": "#table(type table [id=Int64.Type,c=datetimezone],{{1,#datetimezone(2026,1,2,23,4,5,-8,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|2{Int64}|<null>\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "05_dtz8_time:time_S",
+  "m": "#table(type table [id=Int64.Type,c=time],{{1,#time(13,14,15.25)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|1:14:15 PM{String}\nDROPPED"
+ },
+ {
+  "id": "05_dtz8_time:time_D",
+  "m": "#table(type table [id=Int64.Type,c=time],{{1,#time(13,14,15.25)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|2{Int64}|<null>\nR|1{Int64}|0.55156539351851852{Double}\nDROPPED"
+ },
+ {
+  "id": "05_dtz8_time:time_I",
+  "m": "#table(type table [id=Int64.Type,c=time],{{1,#time(13,14,15.25)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|6{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Int64\nR|2{Int64}|<null>\nR|1{Int64}|1{Int64}\nDROPPED"
+ },
+ {
+  "id": "05_dtz8_time:time_T",
+  "m": "#table(type table [id=Int64.Type,c=time],{{1,#time(13,14,15.25)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|2{Int64}|<null>\nR|1{Int64}|1899-12-30T13:14:15.2500000{DateTime}\nDROPPED"
+ },
+ {
+  "id": "05_dtz8_time:time_B",
+  "m": "#table(type table [id=Int64.Type,c=time],{{1,#time(13,14,15.25)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|2{Int64}|<null>\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "05_durA_dtzA:durA_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#duration(1,2,3,4.5)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|1.08546875{String}\nDROPPED"
+ },
+ {
+  "id": "05_durA_dtzA:durA_D",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#duration(1,2,3,4.5)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|2{Int64}|<null>\nR|1{Int64}|1.08546875{Double}\nDROPPED"
+ },
+ {
+  "id": "05_durA_dtzA:durA_F",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#duration(1,2,3,4.5)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|10{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Decimal\nR|2{Int64}|<null>\nR|1{Int64}|1.0855{Decimal}\nDROPPED"
+ },
+ {
+  "id": "05_durA_dtzA:durA_I",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#duration(1,2,3,4.5)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|6{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Int64\nR|2{Int64}|<null>\nR|1{Int64}|1{Int64}\nDROPPED"
+ },
+ {
+  "id": "05_durA_dtzA:durA_T",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#duration(1,2,3,4.5)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|2{Int64}|<null>\nR|1{Int64}|1899-12-31T02:03:04.5000000{DateTime}\nDROPPED"
+ },
+ {
+  "id": "05_durA_dtzA:durA_B",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#duration(1,2,3,4.5)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|2{Int64}|<null>\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "05_durA_dtzA:dtzA_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#datetimezone(2026,1,2,3,4,5,4,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|1/2/2026 3:04:05 AM +04:00{String}\nDROPPED"
+ },
+ {
+  "id": "05_durA_dtzA:dtzA_D",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#datetimezone(2026,1,2,3,4,5,4,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|2{Int64}|<null>\nR|1{Int64}|46024.127835648149{Double}\nDROPPED"
+ },
+ {
+  "id": "05_durA_dtzA:dtzA_I",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#datetimezone(2026,1,2,3,4,5,4,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|6{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Int64\nR|2{Int64}|<null>\nR|1{Int64}|46024{Int64}\nDROPPED"
+ },
+ {
+  "id": "05_durA_dtzA:dtzA_T",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#datetimezone(2026,1,2,3,4,5,4,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|2{Int64}|<null>\nR|1{Int64}|2026-01-02T03:04:05.0000000{DateTime}\nDROPPED"
+ },
+ {
+  "id": "05_durA_dtzA:dtzA_B",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#datetimezone(2026,1,2,3,4,5,4,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|2{Int64}|<null>\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "05_dur_dtz:dur_S",
+  "m": "#table(type table [id=Int64.Type,c=duration],{{1,#duration(1,2,3,4.5)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|1.08546875{String}\nDROPPED"
+ },
+ {
+  "id": "05_dur_dtz:dur_D",
+  "m": "#table(type table [id=Int64.Type,c=duration],{{1,#duration(1,2,3,4.5)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|2{Int64}|<null>\nR|1{Int64}|1.08546875{Double}\nDROPPED"
+ },
+ {
+  "id": "05_dur_dtz:dur_F",
+  "m": "#table(type table [id=Int64.Type,c=duration],{{1,#duration(1,2,3,4.5)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|10{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Decimal\nR|2{Int64}|<null>\nR|1{Int64}|1.0855{Decimal}\nDROPPED"
+ },
+ {
+  "id": "05_dur_dtz:dur_I",
+  "m": "#table(type table [id=Int64.Type,c=duration],{{1,#duration(1,2,3,4.5)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|6{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Int64\nR|2{Int64}|<null>\nR|1{Int64}|1{Int64}\nDROPPED"
+ },
+ {
+  "id": "05_dur_dtz:dur_T",
+  "m": "#table(type table [id=Int64.Type,c=duration],{{1,#duration(1,2,3,4.5)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|2{Int64}|<null>\nR|1{Int64}|1899-12-31T02:03:04.5000000{DateTime}\nDROPPED"
+ },
+ {
+  "id": "05_dur_dtz:dur_B",
+  "m": "#table(type table [id=Int64.Type,c=duration],{{1,#duration(1,2,3,4.5)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|2{Int64}|<null>\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "05_dur_dtz:dtz_S",
+  "m": "#table(type table [id=Int64.Type,c=datetimezone],{{1,#datetimezone(2026,1,2,3,4,5,4,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|1/2/2026 3:04:05 AM +04:00{String}\nDROPPED"
+ },
+ {
+  "id": "05_dur_dtz:dtz_D",
+  "m": "#table(type table [id=Int64.Type,c=datetimezone],{{1,#datetimezone(2026,1,2,3,4,5,4,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|2{Int64}|<null>\nR|1{Int64}|46024.127835648149{Double}\nDROPPED"
+ },
+ {
+  "id": "05_dur_dtz:dtz_I",
+  "m": "#table(type table [id=Int64.Type,c=datetimezone],{{1,#datetimezone(2026,1,2,3,4,5,4,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|6{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Int64\nR|2{Int64}|<null>\nR|1{Int64}|46024{Int64}\nDROPPED"
+ },
+ {
+  "id": "05_dur_dtz:dtz_T",
+  "m": "#table(type table [id=Int64.Type,c=datetimezone],{{1,#datetimezone(2026,1,2,3,4,5,4,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|2{Int64}|<null>\nR|1{Int64}|2026-01-02T03:04:05.0000000{DateTime}\nDROPPED"
+ },
+ {
+  "id": "05_dur_dtz:dtz_B",
+  "m": "#table(type table [id=Int64.Type,c=datetimezone],{{1,#datetimezone(2026,1,2,3,4,5,4,0)},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|2{Int64}|<null>\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "05_fnA_typA:fnA_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,(x)=>x},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|[Function]{String}\nDROPPED"
+ },
+ {
+  "id": "05_fnA_typA:typA_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,type number},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|[Type]{String}\nDROPPED"
+ },
+ {
+  "id": "05_fn_typ:fn_S",
+  "m": "#table(type table [id=Int64.Type,c=function],{{1,(x)=>x},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|1{Int64}|[Function]{String}\nR|2{Int64}|[Function]{String}\nDROPPED"
+ },
+ {
+  "id": "05_fn_typ:typ_S",
+  "m": "#table(type table [id=Int64.Type,c=type],{{1,type number},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|1{Int64}|[Type]{String}\nR|2{Int64}|[Type]{String}\nDROPPED"
+ },
+ {
+  "id": "05_listA_recA:listA_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,{1,2}},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|[List]{String}\nDROPPED"
+ },
+ {
+  "id": "05_listA_recA:recA_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,[a=1]},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|[Record]{String}\nDROPPED"
+ },
+ {
+  "id": "05_num_int:num_S",
+  "m": "#table(type table [id=Int64.Type,c=number],{{1,1.5},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|1.5{String}\nDROPPED"
+ },
+ {
+  "id": "05_num_int:num_D",
+  "m": "#table(type table [id=Int64.Type,c=number],{{1,1.5},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|2{Int64}|<null>\nR|1{Int64}|1.5{Double}\nDROPPED"
+ },
+ {
+  "id": "05_num_int:num_F",
+  "m": "#table(type table [id=Int64.Type,c=number],{{1,1.5},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|10{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Decimal\nR|2{Int64}|<null>\nR|1{Int64}|1.5{Decimal}\nDROPPED"
+ },
+ {
+  "id": "05_num_int:num_I",
+  "m": "#table(type table [id=Int64.Type,c=number],{{1,1.5},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|6{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Int64\nR|2{Int64}|<null>\nR|1{Int64}|2{Int64}\nDROPPED"
+ },
+ {
+  "id": "05_num_int:num_T",
+  "m": "#table(type table [id=Int64.Type,c=number],{{1,1.5},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|2{Int64}|<null>\nR|1{Int64}|1899-12-31T12:00:00.0000000{DateTime}\nDROPPED"
+ },
+ {
+  "id": "05_num_int:num_B",
+  "m": "#table(type table [id=Int64.Type,c=number],{{1,1.5},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|2{Int64}|<null>\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "05_num_int:int_S",
+  "m": "#table(type table [id=Int64.Type,c=Int64.Type],{{1,7},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|7{String}\nDROPPED"
+ },
+ {
+  "id": "05_num_int:int_D",
+  "m": "#table(type table [id=Int64.Type,c=Int64.Type],{{1,7},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|2{Int64}|<null>\nR|1{Int64}|7{Double}\nDROPPED"
+ },
+ {
+  "id": "05_num_int:int_F",
+  "m": "#table(type table [id=Int64.Type,c=Int64.Type],{{1,7},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|10{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Decimal\nR|2{Int64}|<null>\nR|1{Int64}|7{Decimal}\nDROPPED"
+ },
+ {
+  "id": "05_num_int:int_I",
+  "m": "#table(type table [id=Int64.Type,c=Int64.Type],{{1,7},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|6{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Int64\nR|2{Int64}|<null>\nR|1{Int64}|7{Int64}\nDROPPED"
+ },
+ {
+  "id": "05_num_int:int_B",
+  "m": "#table(type table [id=Int64.Type,c=Int64.Type],{{1,7},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|2{Int64}|<null>\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "05_tblA_binA:tblA_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#table({\"x\"},{{1}})},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|[Table]{String}\nDROPPED"
+ },
+ {
+  "id": "05_tblA_binA:binA_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#binary({1,2})},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|0102{String}\nDROPPED"
+ },
+ {
+  "id": "05_tbl_bin:bin_S",
+  "m": "#table(type table [id=Int64.Type,c=binary],{{1,#binary({1,2})},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|0102{String}\nDROPPED"
+ },
+ {
+  "id": "05_txt_bool:txt_S",
+  "m": "#table(type table [id=Int64.Type,c=text],{{1,\"abc\"},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|abc{String}\nDROPPED"
+ },
+ {
+  "id": "05_txt_bool:bool_S",
+  "m": "#table(type table [id=Int64.Type,c=logical],{{1,true},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|TRUE{String}\nDROPPED"
+ },
+ {
+  "id": "05_txt_bool:bool_D",
+  "m": "#table(type table [id=Int64.Type,c=logical],{{1,true},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|2{Int64}|<null>\nR|1{Int64}|-1{Double}\nDROPPED"
+ },
+ {
+  "id": "05_txt_bool:bool_F",
+  "m": "#table(type table [id=Int64.Type,c=logical],{{1,true},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|10{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Decimal\nR|2{Int64}|<null>\nR|1{Int64}|-1{Decimal}\nDROPPED"
+ },
+ {
+  "id": "05_txt_bool:bool_I",
+  "m": "#table(type table [id=Int64.Type,c=logical],{{1,true},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|6{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Int64\nR|2{Int64}|<null>\nR|1{Int64}|-1{Int64}\nDROPPED"
+ },
+ {
+  "id": "05_txt_bool:bool_T",
+  "m": "#table(type table [id=Int64.Type,c=logical],{{1,true},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|2{Int64}|<null>\nR|1{Int64}|1899-12-29T00:00:00.0000000{DateTime}\nDROPPED"
+ },
+ {
+  "id": "05_txt_bool:bool_B",
+  "m": "#table(type table [id=Int64.Type,c=logical],{{1,true},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|2{Int64}|<null>\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "06_n1_n2_n3_n4:n1_S",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|2{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:String\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n1_n2_n3_n4:n1_D",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|8{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Double\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n1_n2_n3_n4:n1_I",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|6{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Int64\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n1_n2_n3_n4:n2_S",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type text)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|2{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:String\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n1_n2_n3_n4:n2_D",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type text)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|8{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Double\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n1_n2_n3_n4:n2_I",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type text)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|6{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Int64\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n1_n2_n3_n4:n3_S",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type number)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|2{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:String\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n1_n2_n3_n4:n3_D",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type number)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|8{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Double\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n1_n2_n3_n4:n3_I",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type number)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|6{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Int64\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n1_n2_n3_n4:n4_S",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type any)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|2{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:String\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n1_n2_n3_n4:n4_D",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type any)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|8{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Double\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n1_n2_n3_n4:n4_I",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type any)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|6{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Int64\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n5_n6_n7_n8:n5_S",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type null)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|2{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:String\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n5_n6_n7_n8:n5_D",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type null)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|8{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Double\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n5_n6_n7_n8:n5_I",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type null)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|6{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Int64\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n5_n6_n7_n8:n6_S",
+  "m": "Table.SelectColumns(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),{\"id\",\"Nope\",\"Amount\"},MissingField.UseNull)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Nope{String}|2{Int64}|19{Int64}|1{Int64}|Nope{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Nope]:String|MWire__[Amount]:Double\nR|1{Int64}|<null>|10{Double}\nR|2{Int64}|<null>|20{Double}\nDROPPED"
+ },
+ {
+  "id": "06_n5_n6_n7_n8:n6_D",
+  "m": "Table.SelectColumns(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),{\"id\",\"Nope\",\"Amount\"},MissingField.UseNull)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Nope{String}|8{Int64}|19{Int64}|1{Int64}|Nope{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Nope]:Double|MWire__[Amount]:Double\nR|1{Int64}|<null>|10{Double}\nR|2{Int64}|<null>|20{Double}\nDROPPED"
+ },
+ {
+  "id": "06_n5_n6_n7_n8:n6_I",
+  "m": "Table.SelectColumns(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),{\"id\",\"Nope\",\"Amount\"},MissingField.UseNull)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Nope{String}|6{Int64}|19{Int64}|1{Int64}|Nope{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Nope]:Int64|MWire__[Amount]:Double\nR|1{Int64}|<null>|10{Double}\nR|2{Int64}|<null>|20{Double}\nDROPPED"
+ },
+ {
+  "id": "06_n5_n6_n7_n8:n7_S",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type logical)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|2{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:String\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n5_n6_n7_n8:n7_D",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type logical)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|8{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Double\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n5_n6_n7_n8:n7_I",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,type logical)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|6{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Int64\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n5_n6_n7_n8:n8_S",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,Int64.Type)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|2{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:String\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n5_n6_n7_n8:n8_D",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,Int64.Type)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|8{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Double\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n5_n6_n7_n8:n8_I",
+  "m": "Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null,Int64.Type)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|6{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Int64\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n9_n10_n11_n12:n9_S",
+  "m": "#table(type table [id=Int64.Type,x=nullable text],{{1,null},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|x{String}|2{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[x]:String\nR|1{Int64}|<null>\nR|2{Int64}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n9_n10_n11_n12:n9_D",
+  "m": "#table(type table [id=Int64.Type,x=nullable text],{{1,null},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|x{String}|8{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[x]:Double\nR|1{Int64}|<null>\nR|2{Int64}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n9_n10_n11_n12:n9_I",
+  "m": "#table(type table [id=Int64.Type,x=nullable text],{{1,null},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|x{String}|6{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[x]:Int64\nR|1{Int64}|<null>\nR|2{Int64}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n9_n10_n11_n12:n10_S",
+  "m": "#table({\"id\",\"x\"},{{1,null},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|x{String}|2{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[x]:String\nR|1{Int64}|<null>\nR|2{Int64}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n9_n10_n11_n12:n10_D",
+  "m": "#table({\"id\",\"x\"},{{1,null},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|x{String}|8{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[x]:Double\nR|1{Int64}|<null>\nR|2{Int64}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n9_n10_n11_n12:n10_I",
+  "m": "#table({\"id\",\"x\"},{{1,null},{2,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|x{String}|6{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[x]:Int64\nR|1{Int64}|<null>\nR|2{Int64}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n9_n10_n11_n12:n11_S",
+  "m": "Table.TransformColumnTypes(Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null),{{\"x\",type text}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|2{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:String\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n9_n10_n11_n12:n11_D",
+  "m": "Table.TransformColumnTypes(Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null),{{\"x\",type text}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|8{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Double\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n9_n10_n11_n12:n11_I",
+  "m": "Table.TransformColumnTypes(Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null),{{\"x\",type text}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|6{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Int64\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n9_n10_n11_n12:n12_S",
+  "m": "Table.TransformColumnTypes(Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null),{{\"x\",type number}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|2{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:String\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n9_n10_n11_n12:n12_D",
+  "m": "Table.TransformColumnTypes(Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null),{{\"x\",type number}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|8{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Double\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "06_n9_n10_n11_n12:n12_I",
+  "m": "Table.TransformColumnTypes(Table.AddColumn(#table(type table [id=Int64.Type,Amount=number],{{1,10},{2,20}}),\"x\",each null),{{\"x\",type number}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|Amount{String}|8{Int64}|19{Int64}|1{Int64}|Amount{String}\nR|x{String}|6{Int64}|19{Int64}|1{Int64}|x{String}\nDATA\nH|MWire__[id]:Int64|MWire__[Amount]:Double|MWire__[x]:Int64\nR|1{Int64}|10{Double}|<null>\nR|2{Int64}|20{Double}|<null>\nDROPPED"
+ },
+ {
+  "id": "07_m1_m2_m3_m4:m1_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,1},{2,\"a\"},{3,2.5},{4,null},{5,true}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|4{Int64}|<null>\nR|1{Int64}|1{String}\nR|2{Int64}|a{String}\nR|3{Int64}|2.5{String}\nR|5{Int64}|TRUE{String}\nDROPPED"
+ },
+ {
+  "id": "07_m1_m2_m3_m4:m2_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#date(2026,1,2)},{2,5},{3,null},{4,#datetime(2026,1,2,3,4,5)},{5,#time(1,2,3)}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|3{Int64}|<null>\nR|1{Int64}|1/2/2026{String}\nR|2{Int64}|5{String}\nR|4{Int64}|1/2/2026 3:04:05 AM{String}\nR|5{Int64}|1:02:03 AM{String}\nDROPPED"
+ },
+ {
+  "id": "07_m1_m2_m3_m4:m2_T",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#date(2026,1,2)},{2,5},{3,null},{4,#datetime(2026,1,2,3,4,5)},{5,#time(1,2,3)}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|3{Int64}|<null>\nR|1{Int64}|2026-01-02T00:00:00.0000000{DateTime}\nR|2{Int64}|1900-01-04T00:00:00.0000000{DateTime}\nR|4{Int64}|2026-01-02T03:04:05.0000000{DateTime}\nR|5{Int64}|1899-12-30T01:02:03.0000000{DateTime}\nDROPPED"
+ },
+ {
+  "id": "07_m1_m2_m3_m4:m3_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#duration(1,0,0,0)},{2,1},{3,\"a\"},{4,#datetimezone(2026,1,2,3,4,5,4,0)}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|1{Int64}|1{String}\nR|2{Int64}|1{String}\nR|3{Int64}|a{String}\nR|4{Int64}|1/2/2026 3:04:05 AM +04:00{String}\nDROPPED"
+ },
+ {
+  "id": "07_m1_m2_m3_m4:m4_D",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,1},{2,\"2\"},{3,3.5}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|1{Int64}|1{Double}\nR|2{Int64}|2{Double}\nR|3{Int64}|3.5{Double}\nDROPPED"
+ },
+ {
+  "id": "07_m1_m2_m3_m4:m4_I",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,1},{2,\"2\"},{3,3.5}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|6{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Int64\nR|1{Int64}|1{Int64}\nR|2{Int64}|2{Int64}\nR|3{Int64}|4{Int64}\nDROPPED"
+ },
+ {
+  "id": "07_m5_m6_m7_m8:m6_T",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"2026-01-02\"},{2,\"1/2/2026\"},{3,\"2026-01-02 03:04:05\"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|1{Int64}|2026-01-02T00:00:00.0000000{DateTime}\nR|2{Int64}|2026-01-02T00:00:00.0000000{DateTime}\nR|3{Int64}|2026-01-02T03:04:05.0000000{DateTime}\nDROPPED"
+ },
+ {
+  "id": "07_m5_m6_m7_m8:m8_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,1},{2,error \"boom\"},{3,3}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|2{Int64}|<null>\nR|1{Int64}|1{String}\nR|3{Int64}|3{String}\nDROPPED"
+ },
+ {
+  "id": "07_m5_m6_m7_m8:m8_D",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,1},{2,error \"boom\"},{3,3}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|2{Int64}|<null>\nR|1{Int64}|1{Double}\nR|3{Int64}|3{Double}\nDROPPED"
+ },
+ {
+  "id": "07_m9_m10_m11:m9_I",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,1.5},{2,2.5},{3,-0.5},{4,-1.5},{5,0.5},{6,-2.5},{7,1e15},{8,123456789.987654321}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|6{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Int64\nR|1{Int64}|2{Int64}\nR|2{Int64}|3{Int64}\nR|3{Int64}|-1{Int64}\nR|4{Int64}|-2{Int64}\nR|5{Int64}|1{Int64}\nR|6{Int64}|-3{Int64}\nR|7{Int64}|1000000000000000{Int64}\nR|8{Int64}|123456790{Int64}\nDROPPED"
+ },
+ {
+  "id": "07_m9_m10_m11:m9_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,1.5},{2,2.5},{3,-0.5},{4,-1.5},{5,0.5},{6,-2.5},{7,1e15},{8,123456789.987654321}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|1{Int64}|1.5{String}\nR|2{Int64}|2.5{String}\nR|3{Int64}|-0.5{String}\nR|4{Int64}|-1.5{String}\nR|5{Int64}|0.5{String}\nR|6{Int64}|-2.5{String}\nR|7{Int64}|1.0E+15{String}\nR|8{Int64}|123456790{String}\nDROPPED"
+ },
+ {
+  "id": "07_m9_m10_m11:m10_F",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,0.00005},{2,0.00015},{3,0.00025},{4,-0.00005},{5,-0.00015},{6,0.12345},{7,0.12355}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|10{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Decimal\nR|1{Int64}|0.0001{Decimal}\nR|2{Int64}|0.0001{Decimal}\nR|3{Int64}|0.0003{Decimal}\nR|4{Int64}|-0.0001{Decimal}\nR|5{Int64}|-0.0001{Decimal}\nR|6{Int64}|0.1235{Decimal}\nR|7{Int64}|0.1235{Decimal}\nDROPPED"
+ },
+ {
+  "id": "07_m9_m10_m11:m11_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"é\"},{2,\"ab\\r\\ncd\"},{3,\"  x  \"},{4,\"\"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|1{Int64}|�{String}\nR|2{Int64}|ab\\r\\ncd{String}\nR|3{Int64}|  x{String}\nR|4{Int64}|{String}\nDROPPED"
+ },
+ {
+  "id": "08:t0_D",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"1.5\"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|1{Int64}|1.5{Double}\nDROPPED"
+ },
+ {
+  "id": "08:t1_D",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"-3\"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|1{Int64}|-3{Double}\nDROPPED"
+ },
+ {
+  "id": "08:t2_D",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\" 4 \"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|1{Int64}|4{Double}\nDROPPED"
+ },
+ {
+  "id": "08:t3_D",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"1e2\"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|1{Int64}|100{Double}\nDROPPED"
+ },
+ {
+  "id": "08:t5_D",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"1,5\"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|1{Int64}|15{Double}\nDROPPED"
+ },
+ {
+  "id": "08:t6_D",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"1,000\"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|1{Int64}|1000{Double}\nDROPPED"
+ },
+ {
+  "id": "08:b0_B",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"true\"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "08:b1_B",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"TRUE\"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "08:b2_B",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"1\"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "08:b3_B",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"0\"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|1{Int64}|False{Boolean}\nDROPPED"
+ },
+ {
+  "id": "08:b5_B",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"false\"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|1{Int64}|False{Boolean}\nDROPPED"
+ },
+ {
+  "id": "08:b6_B",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"-1\"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "08:b7_B",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,\"2\"}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|11{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Boolean\nR|1{Int64}|True{Boolean}\nDROPPED"
+ },
+ {
+  "id": "11:e01",
+  "m": "let T=#table(type table [id=Int64.Type,d=duration],{{1,#duration(1,0,0,0)},{2,#duration(1,12,0,0)},{3,#duration(-1,0,0,0)},{4,#duration(0,0,0,0)},{5,null},{6,#duration(123,0,0,0)},{7,#duration(0,0,0,1)},{8,#duration(0,2,24,0)},{9,#duration(1,2,3,4)}}) in\nTable.AddColumn(Table.AddColumn(Table.AddColumn(Table.AddColumn(T,\"td\",each Duration.TotalDays([d]),type number),\"th\",each Duration.TotalHours([d]),type number),\"dy\",each Duration.Days([d]),Int64.Type),\"dtx\",each Duration.ToText([d]),type text)",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|d{String}|8{Int64}|19{Int64}|1{Int64}|d{String}\nR|td{String}|8{Int64}|19{Int64}|1{Int64}|td{String}\nR|th{String}|8{Int64}|19{Int64}|1{Int64}|th{String}\nR|dy{String}|6{Int64}|19{Int64}|1{Int64}|dy{String}\nR|dtx{String}|2{Int64}|19{Int64}|1{Int64}|dtx{String}\nDATA\nH|MWire__[id]:Int64|MWire__[d]:Double|MWire__[td]:Double|MWire__[th]:Double|MWire__[dy]:Int64|MWire__[dtx]:String\nR|1{Int64}|1{Double}|1{Double}|24{Double}|1{Int64}|1.00:00:00{String}\nR|2{Int64}|1.5{Double}|1.5{Double}|36{Double}|1{Int64}|1.12:00:00{String}\nR|3{Int64}|-1{Double}|-1{Double}|-24{Double}|-1{Int64}|-1.00:00:00{String}\nR|4{Int64}|0{Double}|0{Double}|0{Double}|0{Int64}|00:00:00{String}\nR|5{Int64}|<null>|<null>|<null>|<null>|<null>\nR|6{Int64}|123{Double}|123{Double}|2952{Double}|123{Int64}|123.00:00:00{String}\nR|7{Int64}|1.1574074074074073E-05{Double}|1.1574074074074073E-05{Double}|0.00027777777777777778{Double}|0{Int64}|00:00:01{String}\nR|8{Int64}|0.1{Double}|0.099999999999999992{Double}|2.4{Double}|0{Int64}|02:24:00{String}\nR|9{Int64}|1.0854629629629631{Double}|1.0854629629629629{Double}|26.051111111111108{Double}|1{Int64}|1.02:03:04{String}\nXQ|EVALUATE ROW(\"s\",SUM(MWire__[d]),\"mx\",MAX(MWire__[d]),\"mn\",MIN(MWire__[d]),\"av\",AVERAGE(MWire__[d]),\"c\",COUNT(MWire__[d]),\"cr\",COUNTROWS(MWire__),\"sdy\",SUM(MWire__[dy]),\"std\",SUM(MWire__[td]))\nH|[s]:Double|[mx]:Double|[mn]:Double|[av]:Double|[c]:Int64|[cr]:Int64|[sdy]:Int64|[std]:Double\nR|125.68547453703704{Double}|123{Double}|-1{Double}|15.71068431712963{Double}|8{Int64}|9{Int64}|125{Int64}|125.68547453703704{Double}\nXQ|EVALUATE ROW(\"a\",DATE(2026,1,1)+MAX(MWire__[d]),\"b\",MAX(MWire__[d])*24,\"c\",FORMAT(MAX(MWire__[d]),\"0.000000\"),\"dd\",DATEDIFF(DATE(2026,1,1),DATE(2026,1,1)+MAX(MWire__[d]),SECOND))\nH|[a]:DateTime|[b]:Double|[c]:String|[dd]:Int64\nR|2026-05-04T00:00:00.0000000{DateTime}|2952{Double}|123.000000{String}|10627200{Int64}\nXQ|EVALUATE SELECTCOLUMNS(MWire__,\"id\",[id],\"d\",[d],\"isb\",ISBLANK([d]),\"z\",[d]=0)\nH|[id]:Int64|[d]:Double|[isb]:Boolean|[z]:Boolean\nR|5{Int64}|<null>|True{Boolean}|True{Boolean}\nR|1{Int64}|1{Double}|False{Boolean}|False{Boolean}\nR|2{Int64}|1.5{Double}|False{Boolean}|False{Boolean}\nR|3{Int64}|-1{Double}|False{Boolean}|False{Boolean}\nR|4{Int64}|0{Double}|False{Boolean}|True{Boolean}\nR|6{Int64}|123{Double}|False{Boolean}|False{Boolean}\nR|7{Int64}|1.1574074074074073E-05{Double}|False{Boolean}|False{Boolean}\nR|8{Int64}|0.1{Double}|False{Boolean}|False{Boolean}\nR|9{Int64}|1.0854629629629631{Double}|False{Boolean}|False{Boolean}\nDROPPED"
+ },
+ {
+  "id": "12:q1_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,true},{2,false},{3,null}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|3{Int64}|<null>\nR|1{Int64}|TRUE{String}\nR|2{Int64}|FALSE{String}\nDROPPED"
+ },
+ {
+  "id": "12:q2_T",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#datetimezone(2026,1,2,3,4,5,5,30)},{2,#datetimezone(2026,7,2,23,59,59,-12,0)},{3,#datetimezone(2026,1,2,3,4,5.987,0,0)}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|1{Int64}|2026-01-02T03:04:05.0000000{DateTime}\nR|2{Int64}|2026-07-02T23:59:59.0000000{DateTime}\nR|3{Int64}|2026-01-02T03:04:05.9866670{DateTime}\nDROPPED"
+ },
+ {
+  "id": "12:q3_S",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#datetimezone(2026,1,2,3,4,5,5,30)},{2,#time(23,59,59.999)},{3,#date(1900,1,1)},{4,#datetime(2026,1,2,3,4,5.987)}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|2{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:String\nR|1{Int64}|1/2/2026 3:04:05 AM +05:30{String}\nR|2{Int64}|12:00:00 AM{String}\nR|3{Int64}|1/1/1900{String}\nR|4{Int64}|1/2/2026 3:04:06 AM{String}\nDROPPED"
+ },
+ {
+  "id": "12:q4_T",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#time(23,59,59.999)},{2,#date(1900,1,1)},{3,#date(9999,12,31)},{4,#datetime(1900,1,1,0,0,0.001)}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|9{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:DateTime\nR|1{Int64}|1899-12-31T00:00:00.0000000{DateTime}\nR|2{Int64}|1900-01-01T00:00:00.0000000{DateTime}\nR|3{Int64}|9999-12-31T00:00:00.0000000{DateTime}\nR|4{Int64}|1900-01-01T00:00:00.0000000{DateTime}\nDROPPED"
+ },
+ {
+  "id": "12:q5_D",
+  "m": "#table(type table [id=Int64.Type,c=any],{{1,#date(1900,1,1)},{2,#date(1899,12,30)},{3,#date(1899,12,29)},{4,#date(1,1,1)}})",
+  "answer": "CREATED\nREFRESHED\nCOLS\nH|[n]:String|[edt]:Int64|[idt]:Int64|[type]:Int64|[src]:String\nR|RowNumber-2662979B-1795-4F74-8F37-6A1BA8059B61{String}|6{Int64}|19{Int64}|3{Int64}|<null>\nR|id{String}|6{Int64}|19{Int64}|1{Int64}|id{String}\nR|c{String}|8{Int64}|19{Int64}|1{Int64}|c{String}\nDATA\nH|MWire__[id]:Int64|MWire__[c]:Double\nR|4{Int64}|<null>\nR|3{Int64}|-1{Double}\nR|2{Int64}|0{Double}\nR|1{Int64}|2{Double}\nDROPPED"
+ }
+]

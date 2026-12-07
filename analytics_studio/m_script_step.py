@@ -51,7 +51,10 @@ _KIND_OF_APP_TYPE = {
 }
 _APP_TYPE_OF_BASE = {
     "text": "text", "logical": "boolean", "date": "date", "datetime": "datetime", "time": "time", "any": "any",
+    # WIRE1: Power BI loads a duration column as a double number of days (MEASURED); an all-null column is blank
+    "duration": "decimal_number", "null": "any",
 }
+_DURATION_REFUSAL = "A duration value cannot be stored in a custom column."
 _NUMBER_TYPE_NAMES = {"Number.Type": "decimal_number", "Currency.Type": "decimal_number",
                       "Percentage.Type": "decimal_number", "Int64.Type": "whole_number"}
 
@@ -255,9 +258,16 @@ def stored_table(
     gaps_before_rows = V.engine_gap_count()
     source_rows = table.rows if max_rows is None else islice(table.rows, max_rows)
     try:
+        forced_rows = [[_forced_cell(cell) for cell in row] for row in source_rows]
+        stored_columns: list[list[Any]] = []
+        for index, app_type in enumerate(out_types):
+            column = [row[index] for row in forced_rows]
+            if app_type == "any":
+                _refuse_mixed_durations(column)
+            stored_columns.append([_stored_cell(forced, app_type) for forced in column])
         out_rows = [
-            {name: _stored_cell(cell, app_type) for name, app_type, cell in zip(out_headers, out_types, row)}
-            for row in source_rows
+            {name: stored_columns[index][row_index] for index, name in enumerate(out_headers)}
+            for row_index in range(len(forced_rows))
         ]
     except TransformationError as exc:
         if V.engine_gap_count() != gaps_before_rows and "is not supported by this engine yet" not in str(exc):
@@ -296,18 +306,48 @@ def run_m_script(candidate: Any, script: str, source_binding: str, column_types:
     )
 
 
-def _stored_cell(cell: Any, app_type: str) -> Any:
-    """A table cell as the app stores it. A genuine M error is an error cell; a value of the wrong type is refused."""
+def _forced_cell(cell: Any) -> tuple[Any, Any]:
+    """A table cell forced once: (value, None), or (None, error) for a genuine M error."""
     try:
-        value = V.force(cell)
+        return V.force(cell), None
     except V.MError as err:
         if "is not supported by this engine yet" in (err.message or ""):
             raise _refuse(err.message or "The M script uses a function that is not supported by this engine yet.")
+        return None, err
+
+
+def _duration_days(value: V.Duration) -> Decimal:
+    """WIRE1 (MEASURED): a duration loads as a double number of days, the correctly rounded ticks / 864e9."""
+    from fractions import Fraction
+
+    return Decimal(repr(float(Fraction(value.ticks, V.TICKS_PER_DAY))))
+
+
+def _refuse_mixed_durations(column: list[tuple[Any, Any]]) -> None:
+    """A column of kind any that holds durations is stored only when every non-null cell is a duration (WIRE1)."""
+    has_duration = False
+    has_other = False
+    for value, err in column:
+        if err is not None or (value is not None and not isinstance(value, (V.Null, V.Duration))):
+            has_other = True
+        elif isinstance(value, V.Duration):
+            has_duration = True
+    if has_duration and has_other:
+        raise _refuse(_DURATION_REFUSAL)
+
+
+def _stored_cell(forced: tuple[Any, Any], app_type: str) -> Any:
+    """A table cell as the app stores it. A genuine M error is an error cell; a value of the wrong type is refused."""
+    value, err = forced
+    if err is not None:
         return PowerQueryCellError(reason=err.reason, message=err.message or "")
-    try:
-        stored = m_to_cell(value)
-    except MStorageRefused as exc:
-        raise _refuse(str(exc)) from exc
+    if isinstance(value, V.Duration) and app_type in ("decimal_number", "any"):
+        stored: Any = _duration_days(value)
+    else:
+        try:
+            stored = m_to_cell(value)
+        except MStorageRefused as exc:
+            raise _refuse(str(exc)) from exc
     if stored is None:
         return None
     if app_type == "whole_number":
