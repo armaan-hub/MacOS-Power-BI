@@ -92,6 +92,8 @@ def _missing_option(value: MValue) -> int:
         return MISSING_ERROR
     if isinstance(value, V.Number) and value.value in (0.0, 1.0, 2.0):
         return int(value.value)
+    if not isinstance(value, V.Number):  # measured (t8_tc_default_type): a non-number is Power BI's conversion error
+        raise V.convert_error(value, V.TypeValue("number"))
     raise _unsupported("MissingField option")
 
 

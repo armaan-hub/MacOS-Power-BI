@@ -297,13 +297,13 @@ def _unsupported(what: str) -> MError:
 # Table.Schema prints the TypeName and IsNullable, the table value prints the kind.
 
 _PRIMITIVES = ("any", "anynonnull", "number", "text", "logical", "date", "time", "datetime", "datetimezone",
-               "duration", "binary", "list", "record", "table", "function", "type", "null")
+               "duration", "binary", "list", "record", "table", "function", "type", "null", "none")
 _NUMBER_TYPE_NAMES = ("Number", "Int8", "Int16", "Int32", "Int64", "Byte", "Double", "Decimal", "Currency",
                       "Percentage", "Single")
 _PRIMITIVE_TYPE_NAMES = {"any": "Any", "number": "Number", "text": "Text", "logical": "Logical", "date": "Date",
                          "time": "Time", "datetime": "DateTime", "datetimezone": "DateTimeZone",
                          "duration": "Duration", "binary": "Binary", "list": "List", "record": "Record",
-                         "table": "Table", "function": "Function", "type": "Type", "null": "Null"}
+                         "table": "Table", "function": "Function", "type": "Type", "null": "Null", "none": "None"}
 _KIND_OF_TYPE_NAME = {name + ".Type": kind for kind, name in _PRIMITIVE_TYPE_NAMES.items()}
 _KIND_OF_TYPE_NAME.update({name + ".Type": "number" for name in _NUMBER_TYPE_NAMES})
 _KIND_OF_TYPE_NAME["Character.Type"] = "text"
@@ -339,8 +339,45 @@ def _plain(kind: str) -> str:
     return kind
 
 
+class _DeclKind(str):
+    """A column kind string that also carries the nested type declared for the column (KIND1). ``decl`` is
+    ("table", ((name, kind), ...)) for a declared table type, ("record", ...) for a declared record type, and
+    ("item", kind) for a declared list type.
+    It is a plain str everywhere else: comparisons, canonical text and every step that copies the columns keep it, and
+    a step that builds a new kind (a non-identity TransformColumns, TransformColumnTypes) drops it."""
+
+    def __new__(cls, kind: str, decl: Optional[tuple] = None):
+        obj = str.__new__(cls, kind)
+        obj.decl = decl
+        return obj
+
+
+def _declared_nested(type_value: MValue) -> Optional[tuple]:
+    """The declared nested type of a type value (KIND1): its field kinds for a typed table or record, its item kind for
+    a list. A plain ``type table``, ``type list`` or primitive has none."""
+    if not isinstance(type_value, V.TypeValue):
+        return None
+    if type_value.name in ("table", "record") and type_value.fields:
+        fields = tuple((name, _type_spec(field_type)) for name, field_type, _optional in type_value.fields)
+        return (type_value.name, fields)
+    if type_value.name == "list" and type_value.item is not None:
+        return ("item", _type_spec(type_value.item))
+    return None
+
+
+def _decl_of(kind: str) -> Optional[tuple]:
+    return getattr(kind, "decl", None)
+
+
 def _type_spec(type_value: MValue) -> str:
-    """The column kind a type value ascribes: ``type nullable text`` is a nullable Text.Type column."""
+    """The column kind a type value ascribes: ``type nullable text`` is a nullable Text.Type column. A declared nested
+    type is carried on the kind (KIND1)."""
+    kind = _plain_type_spec(type_value)
+    decl = _declared_nested(type_value)
+    return _DeclKind(kind, decl) if decl is not None else kind
+
+
+def _plain_type_spec(type_value: MValue) -> str:
     if not isinstance(type_value, V.TypeValue) or type_value.name not in _PRIMITIVES:
         raise _unsupported("column type")
     if type_value.name == "anynonnull":
@@ -383,6 +420,8 @@ def _function_spec(fn: V.Function) -> str:
     name = _library_name(fn)
     if name in RETURN_TYPES:
         return _col(*RETURN_TYPES[name])
+    if fn.return_type is not None and fn.return_type.name == "list":
+        return "any"  # KIND1 (measured s6_tc_none): a splitter made by Splitter.* used as a transform gives any
     if fn.return_type is not None:  # a combiner made by Combiner.CombineTextByDelimiter
         return _type_spec(fn.return_type)
     raise _unsupported("column type of this function")
@@ -1278,12 +1317,30 @@ def _transform_pairs(transforms: MValue) -> list:
     return pairs
 
 
+def _identity_body(fn: V.Function) -> bool:
+    """A function whose body is just its only parameter (``each _``, ``(x as number) as number => x``) (KIND1)."""
+    body = fn.ast
+    return (fn.origin == "identity" or (isinstance(body, A.Identifier) and not body.inclusive
+                                         and len(fn.params) == 1 and body.name == fn.params[0].name))
+
+
 def _transformed_kind(fn: V.Function, explicit: Optional[str], old: str) -> str:
     """The kind of a column rewritten by ``fn``. A function that only returns its argument (``each _``) leaves the
-    column as it is. Otherwise an explicit type wins, then the function's declared return type."""
-    if fn.origin == "identity":
+    column as it is when its declared parameter and return kinds admit the column (KIND1: an absent or any declared
+    kind admits every column). Otherwise an explicit type wins, then the function's declared return type."""
+    if _identity_body(fn) and _identity_admits(fn, old):
         return old
     return explicit if explicit is not None else _function_spec(fn)
+
+
+def _identity_admits(fn: V.Function, old: str) -> bool:
+    declared = [param.type_ for param in fn.params[:1] if param.type_ is not None] + \
+        ([fn.return_type] if fn.return_type is not None else [])
+    for type_value in declared:
+        kind = _base(_plain_type_spec(type_value))
+        if kind not in ("any", _base(old)):
+            return False
+    return True
 
 
 def _transform_cell(fn: V.Function, cell: MValue) -> MValue:
@@ -1320,7 +1377,7 @@ def _transform_columns(table: MValue, transforms: MValue, default: MValue, missi
     for row in t.rows:
         cells = list(row)
         for i, (fn, _explicit) in fns.items():
-            if fn.origin == "identity":
+            if _identity_body(fn) and _identity_admits(fn, t.columns[i][1]):
                 continue
             cells[i] = V.Thunk(lambda cell=row[i], fn=fn: _transform_cell(fn, cell))
         rows.append(tuple(cells))
@@ -1354,14 +1411,20 @@ def _transform_column_types(table: MValue, transforms: MValue, culture: MValue) 
     t = _table(table)
     use_culture = _conversion_culture(culture)
     changes: dict = {}  # column index -> target TypeName (Table.Schema)
+    anys: set = set()  # KIND1: columns given type any
     for item in _items(transforms):
         pair = _items(item)
         if len(pair) != 2 or not isinstance(pair[1], V.TypeValue):
             raise _unsupported("column type transform")
         i = _index(t, _text(pair[0]))
         type_value = pair[1]
-        if type_value.nullable or i in changes:
+        if type_value.name == "table":  # measured (c3_xl_transformed): a table type is not a column type
+            raise V.generic_error("The type specified wasn't recognized.")
+        if i in changes:
             raise _unsupported("column type transform")
+        if type_value.name == "any" and not type_value.nullable:  # KIND1 (measured v17_tct_any): type any gives any, values kept
+            anys.add(i)
+            continue
         _base_kind, type_name, _nullable = _parts(_type_spec(type_value))
         if type_name not in column_types.BASE_OF_TYPE:
             raise _unsupported("column type transform")
@@ -1374,7 +1437,7 @@ def _transform_column_types(table: MValue, transforms: MValue, culture: MValue) 
             cells[i] = V.Thunk(lambda cell=row[i], tn=type_name: column_types.convert_cell(V.force(cell), tn,
                                                                                          use_culture))
         rows.append(tuple(cells))
-    columns = tuple((name, _col(changes[i], True) if i in changes else kind)
+    columns = tuple((name, _col(changes[i], True) if i in changes else "any" if i in anys else kind)
                     for i, (name, kind) in enumerate(t.columns))
     new_keys = None
     if t.keys is not None:
@@ -1525,6 +1588,7 @@ _SPLIT_MAX_COLUMNS = 1000
 
 def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MValue, default: MValue,
                   extra: MValue) -> MValue:
+    from .value_fns import SPLIT_BY_NOTHING_VALUE  # local import: value_fns imports this module
     """Table.SplitColumn with a splitter made by the Splitter functions. Without columnNamesOrNumber the number of
     new columns is the number of parts of the FIRST row (none if that cell is null); later rows are padded with
     the default (null) or cut (ExtraValues.Ignore, the default). ExtraValues.List puts the parts from the last
@@ -1537,9 +1601,10 @@ def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MV
     i = names.index(name)
     if not isinstance(splitter, V.Function):
         raise V.convert_error(splitter, V.TypeValue("function"))
-    if splitter.origin is not None:
-        raise _unsupported("column type of a splitter written in M")
-    if isinstance(extra, V.Null):
+    # KIND1 (measured sc12_*, v17_split_nothing): new columns are text for a library text splitter; any for
+    # Splitter.SplitByNothing and for a splitter written in M, whatever the source kind
+    new_kind = _col("Text.Type", True) if splitter.origin is None and splitter is not SPLIT_BY_NOTHING_VALUE else "any"
+    if isinstance(extra, V.Null) or isinstance(extra, V.TypeValue):  # sc12_T_ttypes: a type here does not change the kinds (guess: ignored)
         mode = _EXTRA_IGNORE
     elif isinstance(extra, V.Number) and extra.value in (_EXTRA_LIST, _EXTRA_ERROR, _EXTRA_IGNORE):
         mode = int(extra.value)
@@ -1550,6 +1615,8 @@ def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MV
         cell = V.force(cell)
         if isinstance(cell, V.Null):
             return None
+        if splitter is SPLIT_BY_NOTHING_VALUE:  # KIND1 (sc12_T_Ncol): SplitByNothing keeps a non-text value as the part
+            return [part if not isinstance(V.force(part), V.Text) else _text(part) for part in _items(_apply(splitter, cell))]
         return [_text(part) for part in _items(_apply(splitter, cell))]
 
     new_names = None
@@ -1595,7 +1662,7 @@ def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MV
     columns = []
     for j, (cname, kind) in enumerate(t.columns):
         if j == i:
-            columns += [(new, _col("Text.Type", True)) for new in new_names]
+            columns += [(new, new_kind) for new in new_names]
         else:
             columns.append((cname, kind))
     rows = []
@@ -1609,7 +1676,7 @@ def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MV
                 if mode == _EXTRA_LIST and k == count - 1:
                     cells.append(V.List(tuple(V.Text(part) for part in (parts or [])[k:])))
                 elif parts is not None and k < len(parts):
-                    cells.append(V.Text(parts[k]))
+                    cells.append(parts[k] if isinstance(parts[k], MValue) else V.Text(parts[k]))
                 else:
                     cells.append(default)
         rows.append(tuple(cells))
@@ -1663,18 +1730,23 @@ def _expand_record_column(table: MValue, column: MValue, fields: MValue, new_nam
         raise _unsupported("expansion with a different number of new names")
     rest = [name for j, name in enumerate(names) if j != i]
     _unique_or_refuse(rest + out_names)
-    columns = list(t.columns[:i]) + [(name, "any") for name in out_names] + list(t.columns[i + 1:])
+    decl = _decl_of(t.columns[i][1])  # KIND1: the field kinds of a declared record type; otherwise any
+    declared = dict(decl[1]) if decl is not None and decl[0] == "record" else {}
+    columns = list(t.columns[:i]) + [(name, declared.get(field, "any")) for name, field in zip(out_names, field_names)] \
+        + list(t.columns[i + 1:])
     B.will_items(len(t.rows) * max(1, len(field_names)))  # LIM1: rows x fields, before the cells are built
     rows = []
     for row in t.rows:
         cell = V.force(row[i])
+        if isinstance(cell, V.Null):  # measured (r7_tbl_nullrow): a null record gives null in every new column
+            rows.append(tuple(row[:i]) + (V.Null(),) * len(field_names) + tuple(row[i + 1:]))
+            continue
         if not isinstance(cell, V.Record):
             raise V.convert_error(cell, V.TypeValue("record"))
         values = []
         for field in field_names:
-            if not cell.has(field):
-                raise _unsupported("expanded field that the record lacks")
-            values.append(cell.get(field))
+            # measured (r7_ac_rec_missing): a field the record lacks is null
+            values.append(cell.get(field) if cell.has(field) else V.Null())
         rows.append(tuple(row[:i]) + tuple(values) + tuple(row[i + 1:]))
     return V.Table(tuple(columns), tuple(rows))
 
@@ -1761,9 +1833,11 @@ def _expand_table_column(table: MValue, column: MValue, names_arg: MValue, new_a
             rows.append(before + values + after)
     # Power BI's kind comes from the DECLARED nested type (model.expanded_column_kind): the typed right table of a
     # NestedJoin; an untyped nested column is "any" (cell tables do not decide it); a name not in the declared type is "null"
+    decl = _decl_of(t.columns[i][1])  # KIND1: a declared nested table type gives the field kinds; otherwise any
+    declared = dict(decl[1]) if decl is not None and decl[0] == "table" else {}
     kinds = []
     for source, name in zip(field_names, out_names):
-        kinds.append((name, static.get(source, "null") if tagged else "any"))
+        kinds.append((name, static.get(source, "null") if tagged else declared.get(source, "any")))
     columns = tuple(t.columns[:i]) + tuple(kinds) + tuple(t.columns[i + 1:])
     return V.Table(columns, tuple(rows))
 
@@ -2411,7 +2485,13 @@ def _expand_list_column(table: MValue, column: MValue) -> MValue:
         base, type_name, _ = _parts(t.columns[idx][1])
         if base == "list" or type_name == "List.Type":
             raise _unsupported("Table.ExpandListColumn on Csv.Document table with ExtraValues.List")
-    col_type = "any"
+    decl = _decl_of(t.columns[idx][1])  # KIND1: the item kind of a declared list type; otherwise any
+    if decl is not None and decl[0] == "table":  # guess (measured l5_T_tbl): a list of a declared table type gives record
+        col_type = _col("Record.Type", True)
+    elif decl is not None and decl[0] == "item":  # the expanded items are nullable (measured r3_r3_r3_eln_4: IsNullable true)
+        col_type = _col(_parts(decl[1])[1], True)
+    else:
+        col_type = "any"
     columns = tuple(t.columns[:idx]) + ((col_name, col_type),) + tuple(t.columns[idx + 1:])
     rows = []
     for row in t.rows:

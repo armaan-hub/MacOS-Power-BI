@@ -29,23 +29,12 @@ ROW_BY_ID = {row["id"]: row for row in ROWS}
 #     error value in a cell). A refusal, never a wrong value. Checked: the engine answer is an ERR.
 #   outside-pivot: Table.Pivot is not supported by this engine. Checked: the engine answer is an ERR with that text.
 KNOWN_DIFFERENT: dict = {
-    "t95x_b1_c23": ("typed-kind", "typed nested table column: Power BI gives number, engine any"),
-    "t95x_b1_c24b": ("typed-kind", "typed nested table column: Power BI gives number and text, engine any"),
-    "t95x_b2_e01": ("typed-kind", "typed nested table column: Power BI gives number and text, engine any"),
-    "t95x_b2_e02": ("typed-kind", "typed nested table column: Power BI gives text for yy, engine any"),
-    "t95x_b2_e03": ("typed-kind", "typed nested table column: Power BI gives number for x, engine any"),
-    "t95x_b2_e04": ("typed-kind", "typed nested table column: Power BI gives number for x, engine any"),
-    "t95x_b2_e06": ("typed-kind", "typed nullable nested table column: Power BI gives number for x, engine any"),
-    "t95x_b2_e08": ("typed-kind", "typed nested table column: Power BI gives number for x, engine any"),
-    "t95x_s1_g02": ("typed-kind", "typed nested table column: Power BI gives number for x, engine any"),
-    "t95x_s1_g04": ("typed-kind", "typed nested table column: Power BI gives number for k, engine any"),
     "t95x_b2_d02": ("eager-error", "lazy per row: a text cell in row 2 gives a value in Power BI; engine raises eagerly"),
     "t95x_b2_d03": ("eager-error", "lazy per row: record lookup of row 1 gives a value in Power BI; engine raises eagerly"),
     "t95x_b2_d10": ("eager-error", "lazy per row: a selection of row 1 gives a value in Power BI; engine raises eagerly"),
     "t95x_b2_d16": ("eager-error", "lazy per row: a field of row 1 gives a value in Power BI; engine raises eagerly"),
     "t95x_b2_d15": ("eager-error", "error value inside a cell table: Power BI RowCount gives 1; engine raises"),
     "t95x_s1_s31": ("outside-pivot", "Table.Pivot after an expansion: engine refuses (pivot over the value column)"),
-    "t95x_b1_c24": ("typed-schema", "Table.Schema of a typed expansion: Kind and TypeName of x and y differ (engine any / Any.Type)"),
 }
 
 
@@ -105,7 +94,7 @@ def test_known_different_counts_by_kind() -> None:
     by_kind: dict = {}
     for kind, _reason in KNOWN_DIFFERENT.values():
         by_kind[kind] = by_kind.get(kind, 0) + 1
-    assert by_kind == {"typed-kind": 10, "eager-error": 5, "outside-pivot": 1, "typed-schema": 1}
+    assert by_kind == {"eager-error": 5, "outside-pivot": 1}
     assert set(KNOWN_DIFFERENT) <= set(ROW_BY_ID)
 
 

@@ -312,24 +312,38 @@ def _table_from_records(records: MValue, columns: MValue = V.Null(), missing: MV
     for row in rows:
         if not isinstance(row, V.Record):
             raise V.convert_error(row, V.TypeValue("record"))
+    declared = None
     if isinstance(columns, V.Null):
         names = list(rows[0].names())
     elif isinstance(columns, V.List):
         names = [_text(V.force(item)) for item in columns.items]
+    elif isinstance(columns, V.TypeValue) and columns.name == "table" and columns.fields:
+        # KIND1 (measured f14_fromrecs_type*, r7_fromrec_typed): the declared columns and kinds; MissingField.UseNull
+        # needs nullable columns (measured f14_fromrecs_type_missing)
+        from .table_fns import _literal_columns  # local import: table_fns is loaded with the stdlib
+        declared = _literal_columns(columns)
+        names = [name for name, _kind in declared]
+        if isinstance(missing, V.Number) and missing.value == 2.0 and not all(
+                field_type.nullable or field_type.name == "any" for _n, field_type, _o in columns.fields):
+            raise MError("Expression.Error", "The columns of the specified table type must be nullable.")
     else:
         raise MError("Expression.Error", "Table.FromRecords with a table type for the columns is not supported by this engine yet.")
+
+    use_null = isinstance(missing, V.Number) and missing.value == 2.0  # MissingField.UseNull (KIND1 f14)
 
     def cell(row: V.Record, name: str):
         if row.has(name):
             for field_name, item in row.fields:
                 if field_name == name:
                     return item
+        if use_null:
+            return V.Null()
         return V.Thunk(lambda: (_ for _ in ()).throw(MError(
             "Expression.Error", f"The field '{name}' of the record wasn't found.")))
 
     B.will_items(len(rows) * max(1, len(names)))  # LIM1: rows x columns, before the cells are built
     table_rows = tuple(tuple(cell(row, name) for name in names) for row in rows)
-    return V.Table(tuple((name, "any") for name in names), table_rows)
+    return V.Table(tuple(declared) if declared is not None else tuple((name, "any") for name in names), table_rows)
 
 
 def _list_sum(values: MValue, precision: MValue = V.Null()) -> MValue:

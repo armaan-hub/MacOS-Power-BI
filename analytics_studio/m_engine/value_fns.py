@@ -433,7 +433,7 @@ def _split_by_nothing() -> MValue:
             return V.List((V.Null(),))
         if isinstance(value, V.Text):
             return V.List((V.Text(value.value),))
-        raise _unsupported("SplitByNothing of a value that is not text")
+        return V.List((value,))  # KIND1 (guess, sc12_T_Ncol: the kinds are any): a non-text value is kept as the one part
 
     return _native((("text", False),), run, V.TypeValue("list"))
 
@@ -2598,6 +2598,9 @@ _TYPE_CONSTANTS.update({
     "Function.Type": V.TypeValue("function"),
     "Record.Type": V.TypeValue("record"),
     "List.Type": V.TypeValue("list"),
+    "Character.Type": V.TypeValue("text", label="Character.Type"),  # KIND1 (ty20): the type names of the kind survey
+    "Type.Type": V.TypeValue("type"),
+    "None.Type": V.TypeValue("none"),
 })
 
 
