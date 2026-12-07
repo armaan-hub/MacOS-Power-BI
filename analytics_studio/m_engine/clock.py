@@ -50,7 +50,12 @@ _state = _State()
 
 
 def _machine_offset_minutes(utc_ticks: int) -> int:
-    """The machine's zone offset at a UTC instant (the zone rules of the platform; DST at that instant is a guess)."""
+    """The machine's zone offset at a UTC instant (the zone rules of the platform; DST at that instant is a guess).
+
+    An instant before 1970-01-01 gets the offset the zone has at 1970-01-01 (guess): the platform's pre-standard local
+    mean time (e.g. +03:41 for Asia/Dubai) is not used."""
+    if utc_ticks < EPOCH_TICKS:
+        utc_ticks = EPOCH_TICKS
     epoch_seconds = (utc_ticks - EPOCH_TICKS) // 10_000_000
     try:
         return int(time.localtime(epoch_seconds).tm_gmtoff // 60)

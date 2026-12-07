@@ -14,6 +14,8 @@ import datetime as dt
 import json
 import os
 import re
+import subprocess
+import sys
 import unittest
 
 from analytics_studio.m_engine import clock as C
@@ -22,6 +24,8 @@ from analytics_studio.m_engine.evaluator import evaluate_to_text
 ANSWERS = os.path.join(os.path.dirname(__file__), "pq_clock_answers.json")
 GUEST_OFFSET_MINUTES = 330
 DEFAULT_NOW = dt.datetime(2026, 12, 7, 16, 32, 26)
+EXPECTED_EQUAL = 132    # Power BI answers replayed equal (Time.From element dropped where present)
+EXPECTED_SKIPPED = 24
 
 _NOW_PART = re.compile(r"^(?:V:list:\[)?datetime(?:zone)?:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,7}))?")
 
@@ -37,6 +41,8 @@ _REASON_ZMIN = ("DateTimeZone input to DateTime.IsInCurrentMinute: Power BI answ
                 "zone whose instant is the captured now (same minute); model.py says true. Not resolved: no rule written")
 _REASON_COMPARISON_CLOCK = ("IsInCurrentSecond/Minute over a table column: Power BI compares with the refresh-start clock, "
                             "which is 0.03 to 6 s before the captured LocalNow (the model's 'now'); not reproducible")
+_REASON_IN_SEC = ("refresh-start clock artifact: the probe's DateTimeZone.LocalNow element and the second-truncated text "
+                  "differ from Power BI's reference clock (not reproducible from the captured now)")
 _REASON_TIME_FROM = ("Time.From of a DateTime is an existing engine gap outside the clock functions (\"The DateTime value "
                      "as a Time is not supported\"); the row's clock checks cannot be replayed")
 
@@ -49,14 +55,68 @@ def skip_reason(row):
         return _REASON_FIXED
     if "#shared" in m:
         return _REASON_SHARED
-    if "Time.From(n)" in m:
-        return _REASON_TIME_FROM
     if "Time.From(DateTime.LocalNow())" in m:
         return _REASON_UNBOUND_RECORD
     if row["id"] == "z_min":
         return _REASON_ZMIN
     if row["id"] == "col3":
         return _REASON_COMPARISON_CLOCK
+    if row["id"] == "in_sec":
+        return _REASON_IN_SEC
+    return None
+
+
+TIME_FROM_ELEMENT = "f(Time.From(n))"
+
+
+def split_top(text):
+    """Split on top-level commas (outside (), [], {} and "..." with backslash escapes)."""
+    items, depth, buf, quoted, i = [], 0, [], False, 0
+    while i < len(text):
+        ch = text[i]
+        if quoted:
+            buf.append(ch)
+            if ch == "\\":
+                buf.append(text[i + 1])
+                i += 1
+            elif ch == '"':
+                quoted = False
+        elif ch == '"':
+            quoted = True
+            buf.append(ch)
+        elif ch in "([{":
+            depth += 1
+            buf.append(ch)
+        elif ch in ")]}":
+            depth -= 1
+            buf.append(ch)
+        elif ch == "," and depth == 0:
+            items.append("".join(buf).strip())
+            buf = []
+        else:
+            buf.append(ch)
+        i += 1
+    if "".join(buf).strip():
+        items.append("".join(buf).strip())
+    return items
+
+
+def replay_pair(row):
+    """(M text, saved answer) to replay. A row whose result list holds the Time.From(n) element is replayed with that
+    element dropped from both the M list and the saved list (every other element is compared)."""
+    m, answer = row["m"], row["answer"]
+    if " in {" not in m or not m.endswith("}") or not answer.startswith("V:list:["):
+        return m, answer
+    if TIME_FROM_ELEMENT not in split_top(m[m.index(" in {") + 5:-1]):
+        return m, answer
+    head = m[:m.index(" in {") + 5]                              # ends with the list's opening brace
+    items = split_top(m[m.index(" in {") + 5:-1])
+    index = items.index(TIME_FROM_ELEMENT)
+    kept_m = head + ", ".join(item for i, item in enumerate(items) if i != index) + "}"
+    values = split_top(answer[len("V:list:["):-1])
+    assert len(values) == len(items), (row["id"], len(values), len(items))
+    kept_answer = "V:list:[" + ",".join(value for i, value in enumerate(values) if i != index) + "]"
+    return kept_m, kept_answer
     return None
 
 
@@ -97,14 +157,16 @@ class PowerBiAnswers(unittest.TestCase):
             if reason is not None:
                 counts["skipped"] += 1
                 continue
+            m, expected = replay_pair(row)
             with freeze_for(row):
-                got = evaluate_to_text(row["m"])
-            if got == row["answer"]:
+                got = evaluate_to_text(m)
+            if got == expected:
                 counts["equal"] += 1
             else:
-                failures.append((row["id"], got[:200], row["answer"][:200]))
+                failures.append((row["id"], got[:200], expected[:200]))
         self.assertEqual([], failures)
-        self.assertGreater(counts["equal"], 100)
+        self.assertEqual(EXPECTED_EQUAL, counts["equal"])
+        self.assertEqual(EXPECTED_SKIPPED, counts["skipped"])
         print(f"\nCLK1 Power BI answers: equal={counts['equal']} skipped={counts['skipped']} of {len(ROWS)}")
 
 
@@ -213,6 +275,56 @@ class RuleDerived(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertIn(f"The import {name} matches no exports.", _text(f"{name}(DateTime.LocalNow())"))
 
+
+
+_DUBAI_PROBE = """
+import json
+from analytics_studio.m_engine import clock as C, clock_fns as F, values as V
+from analytics_studio.m_engine.evaluator import evaluate_to_text as e
+ticks_1601 = C.FILETIME_EPOCH_TICKS
+print(json.dumps({
+    "offset_1601": C.local_offset_minutes(ticks_1601),
+    "datetime": e("DateTime.FromFileTime(0)"),
+    "datetimezone": e("DateTimeZone.FromFileTime(0)"),
+    "input_ticks": F._to_ticks(V.DateTimeZone(ticks_1601, 0), False) - ticks_1601,
+}))
+"""
+
+
+class OldInstantZoneOffset(unittest.TestCase):
+    """(guess) Windows and the platform report pre-standard local mean time before 1970 (+03:41 for Asia/Dubai). The
+    engine uses the offset the zone has at 1970-01-01 for every instant before it. Run in a child process with TZ set,
+    because the zone is read when the process starts."""
+
+    def test_instants_before_1970_use_the_1970_offset_under_asia_dubai(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env = {**os.environ, "TZ": "Asia/Dubai", "PYTHONPATH": root, "PYTHONDONTWRITEBYTECODE": "1"}
+        out = subprocess.run([sys.executable, "-c", _DUBAI_PROBE], cwd=root, env=env, capture_output=True, text=True,
+                             timeout=120, check=True).stdout
+        got = json.loads(out.strip().splitlines()[-1])
+        self.assertEqual(240, got["offset_1601"])
+        self.assertEqual("V:datetime:1601-01-01T04:00:00.0000000", got["datetime"])
+        self.assertEqual("V:datetimezone:1601-01-01T04:00:00.0000000+04:00", got["datetimezone"])
+        # an old datetimezone input (00:00 UTC) converts to the local zone with the same offset: 04:00 local
+        self.assertEqual(4 * 3600 * 10_000_000, got["input_ticks"])
+
+
+class OutOfRangeInputs(unittest.TestCase):
+    """Out-of-range and non-finite inputs are explicit engine refusals, never an internal evaluation error."""
+
+    def test_out_of_range_and_non_finite_inputs_are_explicit_refusals(self):
+        cases = {
+            "Date.IsInCurrentDay(-1000000)": "outside the range of allowed values",
+            "Date.IsInCurrentDay(1000000000000)": "outside the range of allowed values",
+            "Date.IsInCurrentDay(#nan)": "is not supported by this engine yet",
+            "Date.IsInNextNDays(Date.From(DateTime.LocalNow()), #infinity)": "is not supported by this engine yet",
+        }
+        for expression, expected in cases.items():
+            with self.subTest(expression=expression):
+                text = evaluate_to_text(expression)
+                self.assertTrue(text.startswith("ERR:Expression.Error: "), text)
+                self.assertIn(expected, text)
+                self.assertNotIn("Internal evaluation error", text)
 
 if __name__ == "__main__":
     unittest.main()

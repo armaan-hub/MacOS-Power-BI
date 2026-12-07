@@ -87,7 +87,8 @@ def test_clock_n_names_are_in_clock_globals_and_root_env() -> None:
         assert name in env
 
 
-def test_old_clock_names_text_unchanged() -> None:
+def test_former_clock_refusal_samples_now_evaluate_with_power_bi_text() -> None:
+    # CLK1: these two names were refused before; they are implemented now (arity error and a value for one argument).
     for name, expected in OLD_CLOCK_SAMPLES.items():
         assert _text(name) == expected, name
 

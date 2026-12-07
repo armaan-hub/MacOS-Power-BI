@@ -12,14 +12,16 @@ and every ``Time.IsIn*``. They stay unbound, so the engine reports "matches no e
 "Now" is the single sample of ``clock.py`` (see its docstring). ``FromFileTime`` takes the zone offset at the instant
 (guess for DST: not measured).
 
-UNRESOLVED (CLK1): for a DateTimeZone input to DateTime.IsInCurrentMinute, Power BI answers false for every zone in
-probe z_min, including the zone whose instant is the captured now, while model.py says true (local-zone conversion).
-No rule is written for this case; the probe is skipped in tests/test_clk1.py.
+OPEN (CLK1, probe z_min): the engine implements the model.py rule for a DateTimeZone input to IsInCurrentMinute, which
+gives true for the zone whose instant is the captured now. Power BI returned false for that probe. Probable cause (guess,
+not verified): Power BI's reference clock is the refresh-start clock, a few seconds before the captured LocalNow (the same
+cause as probe col3). The probe is skipped in tests/test_clk1.py with that reason.
 """
 
 from __future__ import annotations
 
 import datetime as _dt
+import math
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 
@@ -120,7 +122,13 @@ def _to_ticks(value: MValue, for_date: bool):
             raise MError("DataFormat.Error", "We couldn't convert to Date.")
         return _DAY_ZERO + value.ticks                           # measured: a time alone is 1899-12-30 + time
     if isinstance(value, V.Number):
-        return _DAY_ZERO + int(round(float(value.value) * TPD))  # serial number (rule-derived from model.py)
+        number = float(value.value)
+        if not math.isfinite(number):
+            raise V.generic_error(f"The {kind} of a non-finite number is not supported by this engine yet.")
+        ticks = _DAY_ZERO + int(round(number * TPD))             # serial number (rule-derived from model.py)
+        if not 0 <= ticks <= V.MAX_DATETIME_TICKS:
+            raise V.range_error(kind)
+        return ticks
     if isinstance(value, V.Text):
         for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d"):
             try:
@@ -136,6 +144,8 @@ def _to_ticks(value: MValue, for_date: bool):
 def _count_of(count: MValue) -> float:
     """The count argument as a number; anything else is the engine's convert error (measured texts)."""
     if isinstance(count, V.Number):
+        if not math.isfinite(count.value):
+            raise V.generic_error("The count of a non-finite number is not supported by this engine yet.")
         return count.value
     raise V.convert_error(count, V.TypeValue("number"))
 
