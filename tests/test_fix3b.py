@@ -77,7 +77,7 @@ def test_replay_rows_equal_power_bi_or_gap(frozen):
             equal += 1
         else:
             failures.append((source, kind, culture, text, expected, got))
-    print(f"\nFIX3b replay: rows {len(rows)} equal {equal} gap {gaps} failures {len(failures)} (gap rows are not stored)")
+    print(f"\nFIX3b replay: rows {len(rows)} equal {equal} gap {gaps} failures {len(failures)} (gap rows are checked by test_gap_rows_are_gap_or_equal_never_different)")
     assert not failures, failures[:10]
     assert equal > 15000  # the master rows alone are 16,000+ equal answers
 
@@ -87,7 +87,18 @@ KNOWN_CLASSES = {
     "offset after a date-only junk text",
     "time with a partial or junk date",
     "other junk (glued or odd separators)",
+    "shaped Time text: 8-digit fraction or 1/1/0001 (de-DE, nl-NL)",
 }
+
+
+def test_gap_rows_are_gap_or_equal_never_different(frozen):
+    """Every stored gap row (status "gap") must still raise the explicit gap, or now equal Power BI's answer."""
+    different = []
+    for row in _load()["gap"]:
+        got = _outcome(row["text"], row["culture"], row["kind"])
+        if got[0] != "GAP" and got != row["expected"]:
+            different.append((row["kind"], row["culture"], row["text"], row["expected"], got))
+    assert not different, different[:10]
 
 
 def test_known_rows_still_differ_from_power_bi(frozen):
@@ -257,3 +268,76 @@ def test_no_machine_paths_in_new_files():
     for path in (T.__file__, ANSWERS):
         text = open(path, encoding="utf-8").read()
         assert ("/" + "Users") not in text and ("pbi" + "_scratch") not in text, path
+
+
+# ---- measured shapes added after the review ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("text, kind", [
+    ("005:06:07", "Time"), ("023:00", "DateTime"), ("01:005:45 pm", "Time"), ("9:00005", "Time"),
+    ("2026-03-04 005:06", "DateTime"),
+])
+def test_hour_and_minute_of_more_than_two_digits_is_a_parse_error(frozen, text, kind):
+    assert _outcome(text, None, kind)[0] == "E"
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("2026-03-04 10:30:15Z", "2026-03-04T10:30:15.0000000+05:30"),   # measured: the local zone
+    ("2026-03-04 10:30Z", "2026-03-04T10:30:00.0000000+00:00"),       # measured: +00:00
+    ("2026-03-04 10:30:15.5Z", "2026-03-04T10:30:15.5000000+00:00"),  # measured: +00:00
+])
+def test_space_z_quirk_applies_only_to_hh_mm_ss_z(frozen, text, expected):
+    assert _outcome(text, None, "DateTimeZone") == ["V", expected]
+
+
+@pytest.mark.parametrize("text, kind", [
+    ("2026-03-04T1030Z", "DateTime"), ("2026-03-04T10Z", "DateTime"), ("2026-03-04T10:30:15,5Z", "DateTime"),
+    ("20260304T10:30", "DateTimeZone"), ("2026-03-04T10:30:15,5", "DateTimeZone"),
+])
+def test_measured_iso_variant_errors(frozen, text, kind):
+    assert _outcome(text, None, kind)[0] == "E"
+
+
+def test_invalid_culture_names_are_data_format_errors():
+    from analytics_studio.m_engine.evaluator import evaluate_to_text as run
+    for name in ("zz-ZZ", "xx", "not a culture"):
+        assert run(f'Date.From("2026-03-04", "{name}")') == \
+            "ERR:DataFormat.Error: The specified culture is not supported."
+        assert run(f'Date.FromText("2026-03-04", [Culture="{name}"])') == \
+            "ERR:DataFormat.Error: The specified culture is not supported."
+
+
+def test_valid_unmodelled_culture_takes_iso_and_gaps_otherwise():
+    from analytics_studio.m_engine.evaluator import evaluate_to_text as run
+    assert run('Date.From("2026-03-04", "en-AU")') == "V:date:2026-03-04"
+    assert "not supported by this engine yet" in run('Date.From("4 mars 2026", "en-AU")')
+
+
+def _with_zone(name):
+    import time
+    previous = os.environ.get("TZ")
+    os.environ["TZ"] = name
+    time.tzset()
+    return previous
+
+
+def _restore_zone(previous):
+    import time
+    if previous is None:
+        os.environ.pop("TZ", None)
+    else:
+        os.environ["TZ"] = previous
+    time.tzset()
+
+
+@pytest.mark.parametrize("zone, text, expected", [
+    ("America/New_York", "2026-07-01T10:00:00Z", "2026-07-01T06:00:00.0000000"),  # EDT, -4
+    ("America/New_York", "2026-01-15T10:00:00Z", "2026-01-15T05:00:00.0000000"),  # EST, -5
+    ("Asia/Dubai", "2026-07-01T10:00:00Z", "2026-07-01T14:00:00.0000000"),        # +4 all year
+])
+def test_utc_mark_uses_the_zone_offset_at_that_instant(zone, text, expected):
+    """Guess, not measured: the machine's zone offset at the instant, DST included (no frozen clock here)."""
+    previous = _with_zone(zone)
+    try:
+        assert _outcome(text, None, "DateTime") == ["V", expected]
+    finally:
+        _restore_zone(previous)

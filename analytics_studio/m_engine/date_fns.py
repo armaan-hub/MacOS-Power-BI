@@ -678,11 +678,15 @@ def _parse_as(text: str, kind: str, culture: _Culture, fmt: str):
 
 
 def _culture_name(name: MValue) -> Optional[str]:
-    """The culture name of a parse option: None for null (en-US), else the text."""
+    """The culture name of a parse option: None for null (en-US), else the text. A name that is no culture at all is
+    Power BI's DataFormat.Error (the same check as the custom-format path, before any text is read)."""
     if isinstance(name, V.Null):
         return None
     if not isinstance(name, V.Text):
         raise _unsupported("culture that is not text")
+    from .stdlib import _LANGUAGES, _unsupported_culture  # local import: stdlib registers this module
+    if name.value and name.value.split("-")[0].lower() not in _LANGUAGES:
+        raise _unsupported_culture(name.value)
     return name.value or None
 
 

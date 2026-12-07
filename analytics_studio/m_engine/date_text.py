@@ -17,6 +17,13 @@ in a culture other than the five above unless it is stage-1 ISO; an AM/PM marker
 clock-form time; a year-less or day-less date with a time; a date-like text read as a Time. Texts the model still
 misreads are listed as KNOWN in the replay test (tests/test_fix3b.py).
 
+* DST (guess, unmeasured): a UTC mark or a DateTimeZone without an offset takes the machine's zone offset at that
+  instant (``clock.local_offset_minutes``); a time-only text and a time with an offset use the offset of today's clock.
+  The measured answers were all taken in a zone without DST, so the DST rule is not checked against Power BI.
+* Measured forms outside the model's reading: a DateTimeZone with a space before ``Z`` and no fraction (``HH:mm:ssZ``,
+  upper case) takes the local zone; a DateTime with a zone needs the extended time and a dot fraction; a DateTimeZone
+  without a zone needs the extended date and the colon time; an hour or a minute of more than two digits is a parse error.
+
 Results: ``parse(text, culture, kind)`` returns ``("N",)`` for null, ``("V", (tag, payload))`` for a value (payload: a
 date; ticks into the day for a time; wall ticks since 0001-01-01 for a DateTime; ``(wall_ticks, offset_minutes)`` for a
 DateTimeZone) or ``("E", reason, message)`` for Power BI's parse error. Raises ``Unsupported`` for a gap.
@@ -478,6 +485,8 @@ def _net_parse_once(run: _Run, text: str, bare: bool) -> dict:
     if idx is not None:
         q = idx
         time_start = idx
+        if len(items[q][1]) > 2 or len(items[q + 2][1]) > 2:
+            raise _Fail()  # hour and minute of at most two digits (measured: 005:06:07 is a parse error)
         hour = int(items[q][1])
         used[q] = True
         minute = int(items[q + 2][1])
@@ -600,7 +609,7 @@ def _net_parse(run: _Run, text: str) -> dict:
 def _parse_core(run: _Run, text: str, kind: str) -> dict:
     if kind == "Time" and re.fullmatch(r"\d{1,2}:\d{1,2}:\d{1,2},\d+", text):
         text = text.replace(",", ".")
-    if kind == "DateTimeZone" and re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?Z", text):
+    if kind == "DateTimeZone" and re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}Z", text):
         p = _net_parse(run, text)
         p["zone_glued_local"] = True
         return p
@@ -619,9 +628,14 @@ def _parse_core(run: _Run, text: str, kind: str) -> dict:
                     raise _Fail()
                 if basic:
                     raise _Fail()
+                # measured: a zone needs the extended time (no hhmm, no hh) and a dot fraction, not a comma
+                if not colon or "," in text:
+                    raise _Fail()
             p["off"] = offset
-        elif kind == "DateTimeZone" and not colon:
-            raise _Fail()
+        elif kind == "DateTimeZone":
+            # measured: no zone needs the colon time, the extended date and a dot fraction
+            if not colon or basic or "," in text:
+                raise _Fail()
         return p
     if kind == "Date":
         if re.fullmatch(r"\d{4}", text):
@@ -647,6 +661,11 @@ def _parse_core(run: _Run, text: str, kind: str) -> dict:
     return _net_parse(run, text)
 
 
+def _local_offset_at(run: _Run, wall: int) -> int:
+    """The machine's zone offset at a wall-clock time (DST guess: the instant is taken as wall minus the offset now)."""
+    return clock.local_offset_minutes(wall - run.local * TICKS_PER_MINUTE)
+
+
 def _finish(run: _Run, p: dict, kind: str) -> tuple:
     day, tod, offset = p.get("date"), p.get("tod"), p.get("off")
     if kind == "Date":
@@ -667,8 +686,9 @@ def _finish(run: _Run, p: dict, kind: str) -> tuple:
             day = run.today_local()
         if tod is None:
             tod = 0
-        if offset == 0:  # a UTC mark: converted to the local zone
-            wall = _ticks(day, tod) + run.local * TICKS_PER_MINUTE
+        if offset == 0:  # a UTC mark: converted to the local zone at that instant
+            utc = _ticks(day, tod)
+            wall = utc + clock.local_offset_minutes(utc) * TICKS_PER_MINUTE
             _unticks(wall)
             return ("V", ("datetime", wall))
         return ("V", ("datetime", _ticks(day, tod)))
@@ -676,16 +696,16 @@ def _finish(run: _Run, p: dict, kind: str) -> tuple:
     if tod is None:
         tod = 0
     if offset is None:
-        zone = run.local
+        zone = None  # the local zone at that wall time, below
         if time_only:
             day = run.today_local()
     else:
         zone = offset
         if time_only:
             day = run._date_at(offset)
+    if zone is None or p.get("zone_glued_local"):
+        zone = _local_offset_at(run, _ticks(day, tod))
     _unticks(_ticks(day, tod) - zone * TICKS_PER_MINUTE)  # the UTC instant must be representable
-    if p.get("zone_glued_local"):
-        zone = run.local
     return ("V", ("datetimezone", (_ticks(day, tod), zone)))
 
 
