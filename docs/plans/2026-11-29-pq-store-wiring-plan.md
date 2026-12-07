@@ -881,3 +881,7 @@ The `??` operator, MissingField options, Table.FromList options, Distinct/IsDist
 ## 13.98 JOIN1 shipped (2026-12-07)
 
 Merge Queries in the M engine: Table.Join, Table.NestedJoin and ExpandTableColumn return rows in Power BI's order with Power BI's column kinds; Table.Sort ties follow the .NET introsort; join size guard. Commits 9a50bbc, ed5f6fd, 4399ab9. Gate: 69,624 passed, 575 measures equal, 831,798 saved answers DIFF 0. 481 + 10 saved Power BI join answers replay with 0 wrong values; unmeasured shapes are explicit gaps. Open low items in HANDOFF.md.
+
+## 13.99 CLK1 shipped (2026-12-07)
+
+Clock functions in the M engine: DateTime.LocalNow, FixedLocalNow, FromFileTime, DateTimeZone.LocalNow/UtcNow/Fixed*/FromFileTime and Date.IsIn* / DateTime.IsIn* (Hour, Minute, Second) with Power BI's measured rules; the names Power BI does not have stay unbound. Commits 70ebd18, 87dda35, 8944429. Gate: 69,462 passed, 575 measures equal, 831,798 saved answers DIFF 0. 132 of 156 saved Power BI clock answers replay equal, 24 explicit skips. Open low items in HANDOFF.md.
