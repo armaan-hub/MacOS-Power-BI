@@ -313,7 +313,7 @@ _KIND_OF_TYPE_NAME.update({name + ".Type": "number" for name in _NUMBER_TYPE_NAM
 _KIND_OF_TYPE_NAME["Character.Type"] = "text"
 _NULLABLE_BY_DEFAULT = ("any", "null")
 # FIX3a (Power BI answer check 2026-12-08, b2_list_split): a Table.FromList text splitter gives nullable Text.Type
-_TEXT_SPLIT_KIND = "text"
+_TEXT_SPLIT_KIND = "text~Text.Type~1"
 
 
 def _col(type_name: str, nullable: bool) -> str:
@@ -3341,8 +3341,9 @@ def _aggregate_kind(fn: V.Function, column_kind: str) -> str:
         name = _library_name(fn)
         if name in _PIVOT_NUMBER_KIND:
             return _function_spec(fn)
-        if name in _PIVOT_VALUE_KIND:
-            return _col(_parts(column_kind)[1], True)
+        if name in _PIVOT_VALUE_KIND:  # Int64 and Currency come out as Number.Type (saved script-step answers)
+            base, type_name, _nullable = _parts(column_kind)
+            return _col("Number.Type" if base == "number" else type_name, True)
         return "any"
     return _function_spec(fn)
 
@@ -3832,11 +3833,12 @@ def _from_rows(rows: MValue, columns: MValue) -> MValue:
 
 def _list_column_kind(lst: V.List) -> str:
     """The kind Table.FromColumns gives a column made from this list: its item type, always nullable."""
-    if lst.literal:
+    if lst.literal:  # a list written in the query, or built by a producer proven literal (list_provenance.py)
         return "any"
-    if lst.item_kind is not None:
-        base, type_name, _nullable = _parts(_plain(lst.item_kind))
+    if lst.item_kind is not None:  # a list made by Table.Column of a typed table inherits the column's type
+        base, type_name, _nullable = _parts(lst.item_kind)  # (not _plain: that name is the SORT2 table helper below)
         return "any" if base == "any" else _col(type_name, True)
+    # every other list is refused unless its provenance is proven literal (list_provenance.py, FIX3a)
     raise _unsupported("column type of a list that is computed")
 
 
@@ -3877,9 +3879,7 @@ def _from_columns(lists: MValue, columns: MValue) -> MValue:
             count = _count(columns)
             raise _count_mismatch(0, count, columns)
         raise _unsupported("empty lists with columns for Table.FromColumns")
-    height = max(len(col) for col in cols)
-    if not typed and any(len(col) != height for col in cols):
-        raise _unsupported("ragged lists for Table.FromColumns without a table type")
+    height = max(len(col) for col in cols)  # FIX3a: ragged lists are padded with null, with or without a table type
     if typed:
         # A table type is used as given: its names and column types (no check of the lists against them). Ragged
         # lists are measured: the row count is the longest list and shorter lists pad with null.
@@ -3896,6 +3896,10 @@ def _from_columns(lists: MValue, columns: MValue) -> MValue:
         names = [f"Column{k}" for k in range(1, count + 1)]
     elif isinstance(columns, V.Null):
         names = [f"Column{k}" for k in range(1, len(cols) + 1)]
+    elif isinstance(columns, V.List) and any(isinstance(item, V.Null) for item in _items(columns)):
+        # FIX3a (Power BI answer check 2026-12-08, b3_namenull): a null name is the columns-argument error
+        raise V.generic_error("The columns parameter must be null, specify the number of columns, specify a list of "
+                              "column names, or specify a table type.")
     elif isinstance(columns, V.List) and all(isinstance(item, V.Text) for item in _items(columns)):
         # HEAD's names path, with the count error measured for a names list.
         names = _names(columns)
@@ -3903,7 +3907,7 @@ def _from_columns(lists: MValue, columns: MValue) -> MValue:
             raise _count_mismatch(len(cols), len(names), columns)
     else:
         raise _unsupported("columns argument of Table.FromColumns")
-    _no_repeat(names)
+    _no_repeat_exists(names)  # FIX3a: "The field 'a' already exists in the record." (b3_dupn)
     B.will_items(height * len(cols))  # LIM1: rows x columns, before the cells are built
     rows = tuple(tuple(col[r] if r < len(col) else V.Null() for col in cols) for r in range(height))
     return V.Table(tuple(zip(names, kinds)), rows)

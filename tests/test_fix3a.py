@@ -16,11 +16,8 @@ GAP_MARK = "not supported by this engine yet"
 ROWS = json.loads(DATA.read_text(encoding="utf-8"))
 ROW_IDS = [row["id"] for row in ROWS]
 
-# Part B (Table.FromColumns over computed lists): pass 2 of FIX3a. GAP_B rows must raise the explicit gap; PENDING_B
-# rows give a value that differs from the saved answer today (pass 2 removes them from this set).
-GAP_B_REASON = "Table.FromColumns over computed lists: not implemented yet (FIX3a pass 2)"
-GAP_B: dict = {i: GAP_B_REASON for i in ["b2_multi_buf", "b2_multi_dates_bool", "b2_multi_dtm_dur", "b2_multi_emptyc", "b2_multi_gen_zip", "b2_multi_mixed_lit_comp", "b2_multi_mixnull", "b2_multi_n3", "b2_multi_n3i", "b2_multi_n3n", "b2_multi_n3omit", "b2_multi_n3t", "b2_multi_rag", "b2_multi_raglit", "b2_multi_ragn", "b2_multi_ragt", "b2_multi_recs_lists", "b2_multi_tabs_gen", "b2_multi_typed_any", "b2_multi_typedmis", "b2_single_absx", "b2_single_bool", "b2_single_chars", "b2_single_comb", "b2_single_dates", "b2_single_dist", "b2_single_dtm", "b2_single_durs", "b2_single_first", "b2_single_gen", "b2_single_gentxt", "b2_single_intl", "b2_single_lists", "b2_single_mix", "b2_single_mixtxt", "b2_single_num", "b2_single_recs", "b2_single_rep", "b2_single_rev", "b2_single_rnd", "b2_single_rng", "b2_single_sel", "b2_single_skip", "b2_single_sort", "b2_single_sorttxt", "b2_single_split", "b2_single_tabs", "b2_single_tr", "b2_single_trtxt", "b2_single_txtn", "b2_single_typedtr", "b2_single_zip"]}
-PENDING_B: dict = {i: "value differs from the saved answer: Table.FromColumns rule, FIX3a pass 2" for i in ["b2_list_split", "b2_multi_tbl3", "b2_multi_tbl3t", "b2_multi_tbl5", "b2_single_tcolA", "b2_single_tcolD", "b2_single_tcolI", "b2_single_tcolL", "b2_single_tcolN", "b2_single_tcolS", "b3_namenull", "b3_dupn", "b3_fcsortedtext", "b3_rag_null", "b3_rag_names", "b3_nested_tcol_typed", "b3_coltypesplit"]}
+# Part B (Table.FromColumns and Table.FromList over computed lists): every row equals its saved answer (FIX3a pass 2)
+GAP_B: dict = {}
 GAP_C: dict = {}
 
 
@@ -35,8 +32,6 @@ def test_answer_file_is_complete_and_has_no_user_paths():
 @pytest.mark.parametrize("row", ROWS, ids=ROW_IDS)
 def test_probe_matches_power_bi(row):
     text = evaluate_to_text(row["m"])
-    if row["id"] in PENDING_B:
-        pytest.skip(PENDING_B[row["id"]])
     gap = GAP_C.get(row["id"]) or GAP_B.get(row["id"])
     if gap is not None:
         assert text.startswith("ERR:") and GAP_MARK in text, text[:200]
@@ -82,3 +77,29 @@ def test_average_of_dates_truncates_to_a_day():
     m = ('let T = #table(type table [K=text, A=text, V=date],{{"x","a",#date(2026,1,1)},{"x","a",#date(2026,1,4)}}) in '
          'Table.Pivot(T, {"a"}, "A", "V", List.Average)')
     assert 'date:2026-01-02' in evaluate_to_text(m)
+
+
+def test_list_provenance_rules():
+    # a computed list built from a typed Table.Column keeps the explicit gap (saved answers in test_m_engine_eval)
+    m = ('Table.Schema(Table.FromColumns({List.Transform(Table.Column(#table(type table [a=number],{{1}}),"a"), each _)},'
+         ' {"a"}))')
+    assert evaluate_to_text(m).startswith("ERR:") and GAP_MARK in evaluate_to_text(m)
+    assert 'TypeName":"text",' not in evaluate_to_text('Table.Schema(Table.FromColumns({Record.FieldNames([a=1])}, {"x"}))')
+    # a bare typed column inherits its type
+    assert 'number' in evaluate_to_text('Table.Schema(Table.FromColumns({Table.Column(#table(type table [a=number],{{1}}),"a")}, {"a"}))')
+
+
+def test_ragged_lists_are_padded_with_null():
+    text = evaluate_to_text("Table.FromColumns({{1,2,3},{\"x\"}}, {\"p\",\"q\"})")
+    assert text.startswith("V:table") and text.count("null") >= 2
+
+
+def test_null_name_and_duplicate_name_errors():
+    assert "The columns parameter must be null" in evaluate_to_text('Table.FromColumns({{1}}, {null, "a"})')
+    assert "The field 'a' already exists in the record." in evaluate_to_text('Table.FromColumns({{1},{2}}, {"a","a"})')
+
+
+def test_from_list_text_splitter_is_nullable_text():
+    text = evaluate_to_text('let T = Table.FromList({"a,b"}, Splitter.SplitTextByDelimiter(","), {"x","y"}) '
+                            'in Table.ToRows(Table.SelectColumns(Table.Schema(T),{"Name","TypeName","Kind","IsNullable"}))')
+    assert 'list:[text:"x",text:"Text.Type",text:"text",true]' in text

@@ -57,9 +57,6 @@ def test_fromcols_probe_counts_and_no_dangerous_answer() -> None:
 # ---- own checks for the rules whose saved rows do not cover the shape (not measured in Power BI: refused) ----
 
 @pytest.mark.parametrize("expression", [
-    # ragged lists with a names list or a number: only the table type form was measured
-    "Table.RowCount(Table.FromColumns({{1,2,3},{\"x\"}},{\"p\",\"q\"}))",
-    "Table.RowCount(Table.FromColumns({{1,2,3},{\"x\"}},2))",
     # a cell error with a names list or a number: the error is raised eagerly today, not measured
     "Table.ColumnNames(Table.FromColumns({{1,error \"e\"},{\"x\",\"y\"}},{\"p\",\"q\"}))",
 ])

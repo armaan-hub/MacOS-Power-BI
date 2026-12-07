@@ -18,6 +18,7 @@ from .canonical import duration_text, number_text_of
 from .text import TEXT_GLOBALS
 from .number import NUMBER_GLOBALS
 from .list_fns import LIST_GLOBALS
+from .list_provenance import mark_producers
 from .record_fns import RECORD_GLOBALS
 from .date_fns import DATE_TIME_GLOBALS
 from .refused_fns import REFUSED_GLOBALS
@@ -430,5 +431,6 @@ class _SharedRecord(V.Record):
                           "(#shared lacks the Power BI library names).")
 
 
+GLOBALS.update(mark_producers(GLOBALS))  # FIX3a: list provenance (list_provenance.py), in place
 GLOBALS["#shared"] = _SharedRecord(tuple(GLOBALS.items()))
 

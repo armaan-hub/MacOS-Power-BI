@@ -154,11 +154,18 @@ def test_from_columns_ragged_table_type_has_longest_row_count() -> None:
     assert _text('Table.RowCount(Table.FromColumns({{1,2},{"a"}}, type table [A=number, B=text]))') == "V:number:2"
 
 
-def test_from_columns_ragged_number_refuses() -> None:
-    _assert_refused('Table.FromColumns({{1,2},{"a"}}, 2)')
+def test_from_columns_ragged_number_pads_with_null() -> None:
+    # FIX3a (corpus 2 Part B, measured): ragged lists with a column count are padded; the row count is the longest list
+    assert _text('Table.RowCount(Table.FromColumns({{1,2},{"a"}}, 2))') == "V:number:2"
 
 
-@pytest.mark.parametrize("columns", ["true", '[a=1]', '{1, "a"}', "{null, \"a\"}", "{type number, \"a\"}",
+def test_from_columns_null_name_error() -> None:
+    # FIX3a (corpus 2 Part B, measured): a null in the names list is the columns-argument error
+    assert _text('Table.FromColumns({{1},{2}}, {null, "a"})').startswith(
+        'ERR:Expression.Error: The columns parameter must be null')
+
+
+@pytest.mark.parametrize("columns", ["true", '[a=1]', '{1, "a"}', "{type number, \"a\"}",
                                      '{{"a"}, {"b"}}'])
 def test_from_columns_bad_columns_refuse(columns: str) -> None:
     _assert_refused(f"Table.FromColumns({{{{1}}, {{2}}}}, {columns})")
