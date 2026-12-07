@@ -901,3 +901,7 @@ Duration columns and all-null columns of a Power Query script step are stored li
 ## 13.103 SORT2 shipped (2026-12-07)
 
 Table.Pivot order and cell sums, Table.Group/Pivot/Distinct after Table.Sort follow Power BI's lazy sort. Commits e7bdc6a, eeda08b, d132d1a, 42ab919. Gate: 70,562 passed, 575 measures equal, 831,798 saved answers DIFF 0. 246 saved Power BI probes (153 equal, 56 explicit gaps, 37 workbook rows replayed by hand). Open low items in HANDOFF.md.
+
+## 13.104 FIX3a shipped (2026-12-08)
+
+Table.Pivot aggregators over typed columns and Table.FromColumns over computed lists follow Power BI. Commits 28d6ff6, e65b136, b0a6c09. Gate: 70,826 passed, 575 measures equal, 831,798 saved answers DIFF 0. 242 saved Power BI probes replay equal. Open low items in HANDOFF.md.
