@@ -8,11 +8,13 @@ here in the test only; the app code never reads it.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 import unittest
 from pathlib import Path
 
+from analytics_studio.m_engine import clock as C
 from analytics_studio.m_engine import evaluate_to_text
 
 PLANS = Path(__file__).resolve().parent.parent / "docs" / "plans"
@@ -535,13 +537,15 @@ class Residual102SpecTests(unittest.TestCase):
         cases = _cases(RESIDUAL_102_SPEC)
         self.assertEqual(len(cases), 76)
         wrong, exact = [], 0
-        for case in cases:
-            expected = case["power_bi"]
-            actual = evaluate_to_text(case["expression"])
-            if actual == expected:
-                exact += 1
-            elif not actual.startswith("ERR:"):
-                wrong.append(f"{case['expression']!r}: power bi {expected!r} / ours {actual!r}")
+        # saved answer measured in a +04:00 guest zone: evaluate under a +240 minute machine zone (CLK1 freeze)
+        with C.freeze(dt.datetime(2026, 12, 7, 12, 0), 240):
+            for case in cases:
+                expected = case["power_bi"]
+                actual = evaluate_to_text(case["expression"])
+                if actual == expected:
+                    exact += 1
+                elif not actual.startswith("ERR:"):
+                    wrong.append(f"{case['expression']!r}: power bi {expected!r} / ours {actual!r}")
         self.assertEqual(wrong, [], "\n".join(wrong))
         self.assertGreaterEqual(exact, 28)
 
