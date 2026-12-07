@@ -1,0 +1,787 @@
+[
+ {
+  "id": "a5_sel_abs",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"})",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_sel_err",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"},MissingField.Error)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_sel_ign",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"},MissingField.Ignore)",
+  "answer": "V:table:cols=[\"C\":\"any\",\"A\":\"any\"];rows=[list:[number:3,number:1],list:[number:6,number:4]]"
+ },
+ {
+  "id": "a5_sel_use",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"},MissingField.UseNull)",
+  "answer": "V:table:cols=[\"C\":\"any\",\"Z\":\"null\",\"A\":\"any\"];rows=[list:[number:3,null,number:1],list:[number:6,null,number:4]]"
+ },
+ {
+  "id": "a5_sel_n0",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"},0)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_sel_n1",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"},1)",
+  "answer": "V:table:cols=[\"C\":\"any\",\"A\":\"any\"];rows=[list:[number:3,number:1],list:[number:6,number:4]]"
+ },
+ {
+  "id": "a5_sel_n2",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"},2)",
+  "answer": "V:table:cols=[\"C\":\"any\",\"Z\":\"null\",\"A\":\"any\"];rows=[list:[number:3,null,number:1],list:[number:6,null,number:4]]"
+ },
+ {
+  "id": "a5_rem_abs",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"B\",\"Z\"})",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_rem_err",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"B\",\"Z\"},MissingField.Error)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_rem_ign",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"B\",\"Z\"},MissingField.Ignore)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"C\":\"any\"];rows=[list:[number:1,number:3],list:[number:4,number:6]]"
+ },
+ {
+  "id": "a5_rem_use",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"B\",\"Z\"},MissingField.UseNull)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"C\":\"any\"];rows=[list:[number:1,number:3],list:[number:4,number:6]]"
+ },
+ {
+  "id": "a5_rem_n0",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"B\",\"Z\"},0)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_rem_n1",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"B\",\"Z\"},1)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"C\":\"any\"];rows=[list:[number:1,number:3],list:[number:4,number:6]]"
+ },
+ {
+  "id": "a5_rem_n2",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"B\",\"Z\"},2)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"C\":\"any\"];rows=[list:[number:1,number:3],list:[number:4,number:6]]"
+ },
+ {
+  "id": "a5_reo_abs",
+  "m": "Table.ReorderColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"})",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_reo_err",
+  "m": "Table.ReorderColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"},MissingField.Error)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_reo_ign",
+  "m": "Table.ReorderColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"},MissingField.Ignore)",
+  "answer": "V:table:cols=[\"C\":\"any\",\"B\":\"any\",\"A\":\"any\"];rows=[list:[number:3,number:2,number:1],list:[number:6,number:5,number:4]]"
+ },
+ {
+  "id": "a5_reo_use",
+  "m": "Table.ReorderColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"},MissingField.UseNull)",
+  "answer": "V:table:cols=[\"C\":\"any\",\"B\":\"any\",\"Z\":\"null\",\"A\":\"any\"];rows=[list:[number:3,number:2,null,number:1],list:[number:6,number:5,null,number:4]]"
+ },
+ {
+  "id": "a5_reo_n0",
+  "m": "Table.ReorderColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"},0)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_reo_n1",
+  "m": "Table.ReorderColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"},1)",
+  "answer": "V:table:cols=[\"C\":\"any\",\"B\":\"any\",\"A\":\"any\"];rows=[list:[number:3,number:2,number:1],list:[number:6,number:5,number:4]]"
+ },
+ {
+  "id": "a5_reo_n2",
+  "m": "Table.ReorderColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"},2)",
+  "answer": "V:table:cols=[\"C\":\"any\",\"B\":\"any\",\"Z\":\"null\",\"A\":\"any\"];rows=[list:[number:3,number:2,null,number:1],list:[number:6,number:5,null,number:4]]"
+ },
+ {
+  "id": "a5_ren_abs",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",\"X\"},{\"Z\",\"Y\"},{\"C\",\"W\"}})",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_ren_err",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",\"X\"},{\"Z\",\"Y\"},{\"C\",\"W\"}},MissingField.Error)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_ren_ign",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",\"X\"},{\"Z\",\"Y\"},{\"C\",\"W\"}},MissingField.Ignore)",
+  "answer": "V:table:cols=[\"X\":\"any\",\"B\":\"any\",\"W\":\"any\"];rows=[list:[number:1,number:2,number:3],list:[number:4,number:5,number:6]]"
+ },
+ {
+  "id": "a5_ren_use",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",\"X\"},{\"Z\",\"Y\"},{\"C\",\"W\"}},MissingField.UseNull)",
+  "answer": "V:table:cols=[\"X\":\"any\",\"B\":\"any\",\"W\":\"any\",\"Y\":\"null\"];rows=[list:[number:1,number:2,number:3,null],list:[number:4,number:5,number:6,null]]"
+ },
+ {
+  "id": "a5_ren_n0",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",\"X\"},{\"Z\",\"Y\"},{\"C\",\"W\"}},0)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_ren_n1",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",\"X\"},{\"Z\",\"Y\"},{\"C\",\"W\"}},1)",
+  "answer": "V:table:cols=[\"X\":\"any\",\"B\":\"any\",\"W\":\"any\"];rows=[list:[number:1,number:2,number:3],list:[number:4,number:5,number:6]]"
+ },
+ {
+  "id": "a5_ren_n2",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",\"X\"},{\"Z\",\"Y\"},{\"C\",\"W\"}},2)",
+  "answer": "V:table:cols=[\"X\":\"any\",\"B\":\"any\",\"W\":\"any\",\"Y\":\"null\"];rows=[list:[number:1,number:2,number:3,null],list:[number:4,number:5,number:6,null]]"
+ },
+ {
+  "id": "a5_tc_abs",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",each _+1},{\"Z\",each _+1}})",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_tc_err",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",each _+1},{\"Z\",each _+1}},null,MissingField.Error)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_tc_ign",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",each _+1},{\"Z\",each _+1}},null,MissingField.Ignore)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:2,number:2,number:3],list:[number:5,number:5,number:6]]"
+ },
+ {
+  "id": "a5_tc_use",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",each _+1},{\"Z\",each _+1}},null,MissingField.UseNull)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\",\"Z\":\"null\"];rows=[list:[number:2,number:2,number:3,null],list:[number:5,number:5,number:6,null]]"
+ },
+ {
+  "id": "a5_tc_n0",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",each _+1},{\"Z\",each _+1}},null,0)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_tc_n1",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",each _+1},{\"Z\",each _+1}},null,1)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:2,number:2,number:3],list:[number:5,number:5,number:6]]"
+ },
+ {
+  "id": "a5_tc_n2",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",each _+1},{\"Z\",each _+1}},null,2)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\",\"Z\":\"null\"];rows=[list:[number:2,number:2,number:3,null],list:[number:5,number:5,number:6,null]]"
+ },
+ {
+  "id": "a5_selnone_abs",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"Z\"})",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_selone_abs",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),\"Z\")",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_selnone_err",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"Z\"},MissingField.Error)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_selone_err",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),\"Z\",MissingField.Error)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_selnone_ign",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"Z\"},MissingField.Ignore)",
+  "answer": "V:table:cols=[];rows=[list:[],list:[]]"
+ },
+ {
+  "id": "a5_selone_ign",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),\"Z\",MissingField.Ignore)",
+  "answer": "V:table:cols=[];rows=[list:[],list:[]]"
+ },
+ {
+  "id": "a5_selnone_use",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"Z\"},MissingField.UseNull)",
+  "answer": "V:table:cols=[\"Z\":\"null\"];rows=[list:[null],list:[null]]"
+ },
+ {
+  "id": "a5_selone_use",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),\"Z\",MissingField.UseNull)",
+  "answer": "V:table:cols=[\"Z\":\"null\"];rows=[list:[null],list:[null]]"
+ },
+ {
+  "id": "a5_selnone_n0",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"Z\"},0)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_selone_n0",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),\"Z\",0)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_selnone_n1",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"Z\"},1)",
+  "answer": "V:table:cols=[];rows=[list:[],list:[]]"
+ },
+ {
+  "id": "a5_selone_n1",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),\"Z\",1)",
+  "answer": "V:table:cols=[];rows=[list:[],list:[]]"
+ },
+ {
+  "id": "a5_selnone_n2",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"Z\"},2)",
+  "answer": "V:table:cols=[\"Z\":\"null\"];rows=[list:[null],list:[null]]"
+ },
+ {
+  "id": "a5_selone_n2",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),\"Z\",2)",
+  "answer": "V:table:cols=[\"Z\":\"null\"];rows=[list:[null],list:[null]]"
+ },
+ {
+  "id": "a5_dup_miss",
+  "m": "Table.DuplicateColumn(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),\"Z\",\"Z2\")",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_tct_miss",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"Z\",type text}})",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_tct_miss2",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",type text},{\"Z\",type text}})",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_tct_miss_ign",
+  "m": "Table.TransformColumnTypes(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"Z\",type text}},\"en-US\",MissingField.Ignore)",
+  "answer": "ERR:Expression.Error: 4 arguments were passed to a function which expects between 2 and 3."
+ },
+ {
+  "id": "a5_remone_str",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),\"B\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"C\":\"any\"];rows=[list:[number:1,number:3],list:[number:4,number:6]]"
+ },
+ {
+  "id": "a5_remone_str_miss",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),\"Z\")",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_remone_str_miss_i",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),\"Z\",MissingField.Ignore)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:1,number:2,number:3],list:[number:4,number:5,number:6]]"
+ },
+ {
+  "id": "a5_remone_str_miss_u",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),\"Z\",MissingField.UseNull)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:1,number:2,number:3],list:[number:4,number:5,number:6]]"
+ },
+ {
+  "id": "a5_selone_ok",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),\"B\")",
+  "answer": "V:table:cols=[\"B\":\"any\"];rows=[list:[number:2],list:[number:5]]"
+ },
+ {
+  "id": "a5_selempty",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{})",
+  "answer": "V:table:cols=[];rows=[list:[],list:[]]"
+ },
+ {
+  "id": "a5_sel_dupreq",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"A\",\"A\"})",
+  "answer": "ERR:Expression.Error: The field 'A' already exists in the record."
+ },
+ {
+  "id": "a5_sel_use_order",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"Z\",\"A\",\"Y\"},MissingField.UseNull)",
+  "answer": "V:table:cols=[\"Z\":\"null\",\"A\":\"any\",\"Y\":\"null\"];rows=[list:[null,number:1,null],list:[null,number:4,null]]"
+ },
+ {
+  "id": "a5_ren_use_2",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"Z\",\"Y\"},MissingField.UseNull)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\",\"Y\":\"null\"];rows=[list:[number:1,number:2,number:3,null],list:[number:4,number:5,number:6,null]]"
+ },
+ {
+  "id": "a5_ren_single_ign",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"Z\",\"Y\"},MissingField.Ignore)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:1,number:2,number:3],list:[number:4,number:5,number:6]]"
+ },
+ {
+  "id": "a5_ren_single_err",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"Z\",\"Y\"})",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "a5_ren_dup",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"A\",\"B\"})",
+  "answer": "ERR:Expression.Error: The field 'B' already exists in the record."
+ },
+ {
+  "id": "a5_reo_use_kinds",
+  "m": "Table.Schema(Table.ReorderColumns(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{\"C\",\"Z\",\"A\"},MissingField.UseNull))",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"Position\":\"number\",\"TypeName\":\"text\",\"Kind\":\"text\",\"IsNullable\":\"logical\",\"NumericPrecisionBase\":\"number\",\"NumericPrecision\":\"number\",\"NumericScale\":\"number\",\"IsSigned\":\"logical\",\"DateTimePrecision\":\"number\",\"MaxLength\":\"number\",\"IsVariableLength\":\"logical\",\"NativeTypeName\":\"text\",\"NativeDefaultExpression\":\"text\",\"NativeExpression\":\"text\",\"Description\":\"text\",\"IsWritable\":\"logical\",\"FieldCaption\":\"text\"];rows=[list:[text:\"C\",number:0,text:\"Any.Type\",text:\"any\",true,null,null,null,null,null,null,null,null,null,null,null,null,null],list:[text:\"B\",number:1,text:\"Any.Type\",text:\"any\",true,null,null,null,null,null,null,null,null,null,null,null,null,null],list:[text:\"Z\",number:2,text:\"Null.Type\",text:\"null\",true,null,null,null,null,null,null,null,null,null,null,null,null,null],list:[text:\"A\",number:3,text:\"Any.Type\",text:\"any\",true,null,null,null,null,null,null,null,null,null,null,null,null,null]]"
+ },
+ {
+  "id": "a5_sel_use_kinds",
+  "m": "Table.Schema(Table.SelectColumns(Table.TransformColumnTypes(#table({\"A\",\"B\",\"C\"},{{1,2,3},{4,5,6}}),{{\"A\",Int64.Type}}),{\"A\",\"Z\"},MissingField.UseNull))",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"Position\":\"number\",\"TypeName\":\"text\",\"Kind\":\"text\",\"IsNullable\":\"logical\",\"NumericPrecisionBase\":\"number\",\"NumericPrecision\":\"number\",\"NumericScale\":\"number\",\"IsSigned\":\"logical\",\"DateTimePrecision\":\"number\",\"MaxLength\":\"number\",\"IsVariableLength\":\"logical\",\"NativeTypeName\":\"text\",\"NativeDefaultExpression\":\"text\",\"NativeExpression\":\"text\",\"Description\":\"text\",\"IsWritable\":\"logical\",\"FieldCaption\":\"text\"];rows=[list:[text:\"A\",number:0,text:\"Int64.Type\",text:\"number\",true,null,null,null,null,null,null,null,null,null,null,null,null,null],list:[text:\"Z\",number:1,text:\"Null.Type\",text:\"null\",true,null,null,null,null,null,null,null,null,null,null,null,null,null]]"
+ },
+ {
+  "id": "a6_00",
+  "m": "null ?? 1",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "a6_01",
+  "m": "1 ?? 2",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "a6_02",
+  "m": "error \"x\" ?? 2",
+  "answer": "ERR:Expression.Error: x"
+ },
+ {
+  "id": "a6_03",
+  "m": "(error \"x\") ?? 2",
+  "answer": "ERR:Expression.Error: x"
+ },
+ {
+  "id": "a6_04",
+  "m": "(try error \"x\" otherwise 5)",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "a6_05",
+  "m": "(try (error \"x\") otherwise 5) ?? 7",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "a6_06",
+  "m": "null ?? null ?? 3",
+  "answer": "V:number:3"
+ },
+ {
+  "id": "a6_07",
+  "m": "null ?? 2 ?? 3",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "a6_09",
+  "m": "\"\" ?? \"x\"",
+  "answer": "V:text:\"\""
+ },
+ {
+  "id": "a6_10",
+  "m": "false ?? true",
+  "answer": "V:false"
+ },
+ {
+  "id": "a6_11",
+  "m": "null ?? null",
+  "answer": "V:null"
+ },
+ {
+  "id": "a6_12",
+  "m": "0 ?? 5",
+  "answer": "V:number:0"
+ },
+ {
+  "id": "a6_13",
+  "m": "(0/0) ?? 1",
+  "answer": "V:number:NaN"
+ },
+ {
+  "id": "a6_14",
+  "m": "null ?? 1 + 2",
+  "answer": "V:number:3"
+ },
+ {
+  "id": "a6_15",
+  "m": "1 + null ?? 2",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "a6_16",
+  "m": "(1 + null) ?? 2",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "a6_17",
+  "m": "null = null ?? true",
+  "answer": "V:true"
+ },
+ {
+  "id": "a6_18",
+  "m": "\"a\" & null ?? \"b\"",
+  "answer": "V:text:\"b\""
+ },
+ {
+  "id": "a6_19",
+  "m": "\"a\" & (null ?? \"b\")",
+  "answer": "V:text:\"ab\""
+ },
+ {
+  "id": "a6_20",
+  "m": "1 ?? 2 ?? 3",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "a6_21",
+  "m": "null ?? (null ?? 5)",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "a6_22",
+  "m": "if null ?? true then 1 else 2",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "a6_23",
+  "m": "{1} ?? {2}",
+  "answer": "V:list:[number:1]"
+ },
+ {
+  "id": "a6_24",
+  "m": "null ?? {2}",
+  "answer": "V:list:[number:2]"
+ },
+ {
+  "id": "a6_25",
+  "m": "[a=1] ?? [a=2]",
+  "answer": "V:record:[\"a\"=number:1]"
+ },
+ {
+  "id": "a6_26",
+  "m": "(null ?? 1) = 1",
+  "answer": "V:true"
+ },
+ {
+  "id": "a6_27",
+  "m": "null ?? 1 = 1",
+  "answer": "V:true"
+ },
+ {
+  "id": "a6_28",
+  "m": "not (null ?? false)",
+  "answer": "V:true"
+ },
+ {
+  "id": "a6_29",
+  "m": "1 < null ?? 5",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "a6_30",
+  "m": "[a=null][a] ?? 9",
+  "answer": "V:number:9"
+ },
+ {
+  "id": "a6_31",
+  "m": "[a=1][b]? ?? 9",
+  "answer": "V:number:9"
+ },
+ {
+  "id": "a6_32",
+  "m": "[a=1][b]?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a6_33",
+  "m": "[a=1][a]?",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "a6_34",
+  "m": "[a=null][a]?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a6_35",
+  "m": "[a=1][b]",
+  "answer": "ERR:Expression.Error: The field 'b' of the record wasn't found."
+ },
+ {
+  "id": "a6_36",
+  "m": "([a=1])[b]?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a6_37",
+  "m": "{1,2}{5}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a6_38",
+  "m": "{1,2}{0}?",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "a6_39",
+  "m": "{1,2}{-1}?",
+  "answer": "ERR:Expression.Error: The index cannot be negative."
+ },
+ {
+  "id": "a6_40",
+  "m": "{}{0}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a6_41",
+  "m": "{1,2}{5}",
+  "answer": "ERR:Expression.Error: There weren't enough elements in the enumeration to complete the operation."
+ },
+ {
+  "id": "a6_42",
+  "m": "{1,2}{2}",
+  "answer": "ERR:Expression.Error: There weren't enough elements in the enumeration to complete the operation."
+ },
+ {
+  "id": "a6_43",
+  "m": "{1,2}{-1}",
+  "answer": "ERR:Expression.Error: The index cannot be negative."
+ },
+ {
+  "id": "a6_44",
+  "m": "{1,2}{1}",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "a6_45",
+  "m": "{1,2}{5}? ?? 0",
+  "answer": "V:number:0"
+ },
+ {
+  "id": "a6_46",
+  "m": "{null}{0}? ?? 0",
+  "answer": "V:number:0"
+ },
+ {
+  "id": "a6_47",
+  "m": "{1,2}{0.5}",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "a6_48",
+  "m": "{1,2}{1}?",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "a6_49",
+  "m": "null[a]?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a6_50",
+  "m": "null{0}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a6_51",
+  "m": "null[a]",
+  "answer": "ERR:Expression.Error: We cannot apply field access to the type Null."
+ },
+ {
+  "id": "a6_52",
+  "m": "(null){0}",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type List."
+ },
+ {
+  "id": "a6_53",
+  "m": "\"abc\"{0}?",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"abc\" to type List."
+ },
+ {
+  "id": "a6_54",
+  "m": "1{0}?",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type List."
+ },
+ {
+  "id": "a6_55",
+  "m": "[a=[b=1]][a][b]?",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "a6_56",
+  "m": "[a=[b=1]][c]?[b]?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a6_57",
+  "m": "[a=[b=1]][a][c]?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a6_58",
+  "m": "[a=1] [a]",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "a6_59",
+  "m": "let r=[x=1] in r[y]? ?? 5",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "a6_60",
+  "m": "let l={1,2,3} in l{3}? ?? -1",
+  "answer": "V:number:-1"
+ },
+ {
+  "id": "a6_61",
+  "m": "#table({\"A\"},{{1},{2}}){0}",
+  "answer": "V:record:[\"A\"=number:1]"
+ },
+ {
+  "id": "a6_62",
+  "m": "#table({\"A\"},{{1},{2}}){5}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a6_63",
+  "m": "#table({\"A\"},{{1},{2}}){5}",
+  "answer": "ERR:Expression.Error: There weren't enough elements in the enumeration to complete the operation."
+ },
+ {
+  "id": "a6_64",
+  "m": "#table({\"A\"},{{1},{2}}){[A=2]}",
+  "answer": "V:record:[\"A\"=number:2]"
+ },
+ {
+  "id": "a6_65",
+  "m": "#table({\"A\"},{{1},{2}}){[A=9]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a6_66",
+  "m": "#table({\"A\"},{{1},{2}}){[A=9]}",
+  "answer": "ERR:Expression.Error: The key didn't match any rows in the table."
+ },
+ {
+  "id": "a6_67",
+  "m": "#table({\"A\"},{{1},{2}}){0}[A]",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "a6_68",
+  "m": "#table({\"A\"},{{1},{2}}){0}[Z]?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a6_69",
+  "m": "#table({\"A\"},{{1},{2}}){[Z=9]}?",
+  "answer": "V:null"
+ },
+ {
+  "id": "a6_70",
+  "m": "Table.AddColumn(#table({\"B\"},{{1},{null},{3}}),\"N\",each [B] ?? \"None\")",
+  "answer": "V:table:cols=[\"B\":\"any\",\"N\":\"any\"];rows=[list:[number:1,number:1],list:[null,text:\"None\"],list:[number:3,number:3]]"
+ },
+ {
+  "id": "a6_71",
+  "m": "Table.AddColumn(#table({\"B\"},{{\"x\"},{null},{\"\"}}),\"N\",each [B] ?? \"None\")",
+  "answer": "V:table:cols=[\"B\":\"any\",\"N\":\"any\"];rows=[list:[text:\"x\",text:\"x\"],list:[null,text:\"None\"],list:[text:\"\",text:\"\"]]"
+ },
+ {
+  "id": "a6_72",
+  "m": "Table.AddColumn(#table({\"B\"},{{1},{null},{3}}),\"N\",each [B] ?? 0, type number)",
+  "answer": "V:table:cols=[\"B\":\"any\",\"N\":\"number\"];rows=[list:[number:1,number:1],list:[null,number:0],list:[number:3,number:3]]"
+ },
+ {
+  "id": "a6_73",
+  "m": "Table.TransformColumns(#table({\"B\"},{{1},{null},{3}}),{{\"B\",each _ ?? 0}})",
+  "answer": "V:table:cols=[\"B\":\"any\"];rows=[list:[number:1],list:[number:0],list:[number:3]]"
+ },
+ {
+  "id": "a6_74",
+  "m": "Table.AddColumn(#table({\"B\"},{{1},{null}}),\"N\",each [Z]? ?? \"nf\")",
+  "answer": "V:table:cols=[\"B\":\"any\",\"N\":\"any\"];rows=[list:[number:1,text:\"nf\"],list:[null,text:\"nf\"]]"
+ },
+ {
+  "id": "a6_75",
+  "m": "Table.AddColumn(#table({\"B\"},{{1},{null}}),\"N\",each try [Z] otherwise \"nf\")",
+  "answer": "V:table:cols=[\"B\":\"any\",\"N\":\"any\"];rows=[list:[number:1,text:\"nf\"],list:[null,text:\"nf\"]]"
+ },
+ {
+  "id": "a6_77",
+  "m": "Table.AddColumn(#table({\"B\"},{{1},{null}}),\"N\",each [B]? ?? 2)",
+  "answer": "V:table:cols=[\"B\":\"any\",\"N\":\"any\"];rows=[list:[number:1,number:1],list:[null,number:2]]"
+ },
+ {
+  "id": "c1_00",
+  "m": "1 ?? 2 or true",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "c1_01",
+  "m": "1 ?? \"a\" is text",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "c1_02",
+  "m": "1 ?? 5 as text",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "c1_03",
+  "m": "1 ?? 2 and true",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "c1_04",
+  "m": "true or 1 ?? 2",
+  "answer": "V:true"
+ },
+ {
+  "id": "c1_05",
+  "m": "false and 1 ?? 2",
+  "answer": "V:false"
+ },
+ {
+  "id": "c1_06",
+  "m": "1 ?? 2 is number",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "c1_09",
+  "m": "1 ?? (error \"x\")",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "c1_10",
+  "m": "if 1 = 1 then null ?? 2 else 3",
+  "answer": "V:number:2"
+ },
+ {
+  "id": "c1_11",
+  "m": "each null ?? 2",
+  "answer": "V:function"
+ },
+ {
+  "id": "c1_12",
+  "m": "let x = null ?? 4 in x",
+  "answer": "V:number:4"
+ },
+ {
+  "id": "c1_13",
+  "m": "1 meta [a=1] ?? 2",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "c1_14",
+  "m": "1 ?? 2 meta [a=1]",
+  "answer": "V:number:1"
+ },
+ {
+  "id": "c1_15",
+  "m": "null ?? 1 + 2 * 3",
+  "answer": "V:number:7"
+ }
+]

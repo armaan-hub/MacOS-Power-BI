@@ -56,8 +56,9 @@ class Identifier(Node):
 
 @dataclass(frozen=True)
 class FieldSelector(Node):
-    """Implicit-target field selector ``[name]`` (means ``_[name]`` inside ``each``)."""
+    """Implicit-target field selector ``[name]`` (means ``_[name]`` inside ``each``); ``optional`` is ``[name]?``."""
     name: str
+    optional: bool = False
 
 
 # ---- constructors -------------------------------------------------------

@@ -922,9 +922,11 @@ def project_table(table: V.Table, names: tuple) -> V.Table:
 
 def _select_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
     t = _table(table)
-    mode = _missing_mode(missing, (MISSING_ERROR, MISSING_USE_NULL))
+    mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL))
     wanted = _names(names)
-    _no_repeat(wanted)
+    for i, name in enumerate(wanted):  # measured: a repeated name is the record's duplicate-field error
+        if name in wanted[:i]:
+            raise _exists(name)
     current = _names_of(t)
     columns, picks = [], []
     for name in wanted:
@@ -934,6 +936,8 @@ def _select_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
             picks.append(i)
         elif mode == MISSING_ERROR:
             raise _column_missing(name)
+        elif mode == MISSING_IGNORE:
+            continue
         else:
             columns.append((name, "null"))
             picks.append(None)
@@ -955,13 +959,14 @@ def _select_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
 
 def _remove_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
     t = _table(table)
-    _missing_mode(missing, (MISSING_ERROR,))
+    mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL))
     wanted = _names(names)
     _no_repeat(wanted)
     current = _names_of(t)
     for name in wanted:
-        if name not in current:
+        if name not in current and mode == MISSING_ERROR:
             raise _column_missing(name)
+    wanted = [name for name in wanted if name in current]
     keep = [i for i, (name, _) in enumerate(t.columns) if name not in wanted]
     if not keep and t.rows:
         raise _unsupported("table without columns but with rows")
@@ -982,18 +987,28 @@ def _remove_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
 
 def _reorder_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
     t = _table(table)
-    _missing_mode(missing, (MISSING_ERROR,))
+    mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL))
     wanted = _names(names)
     _no_repeat(wanted)
     current = _names_of(t)
+    extra, kept = [], []
     for name in wanted:
-        if name not in current:
+        if name in current:
+            kept.append(name)
+        elif mode == MISSING_ERROR:
             raise _column_missing(name)
-    specified_slots = sorted(current.index(name) for name in wanted)
-    order = list(range(len(current)))
-    for slot, name in zip(specified_slots, wanted):
-        order[slot] = current.index(name)
-    return V.Table(tuple(t.columns[i] for i in order), tuple(tuple(row[i] for i in order) for row in t.rows),
+        elif mode == MISSING_USE_NULL:
+            extra.append(name)
+            kept.append(name)
+    # a UseNull column is appended at the end, then the named columns fill their slots in order
+    all_names = current + extra
+    specified_slots = sorted(all_names.index(name) for name in kept)
+    order = list(range(len(all_names)))
+    for slot, name in zip(specified_slots, kept):
+        order[slot] = all_names.index(name)
+    columns = list(t.columns) + [(name, "null") for name in extra]
+    rows = [tuple(row) + (V.Null(),) * len(extra) for row in t.rows]
+    return V.Table(tuple(columns[i] for i in order), tuple(tuple(row[i] for i in order) for row in rows),
                    keys=t.keys, keys_unmeasured=t.keys_unmeasured)
 
 
@@ -1014,7 +1029,7 @@ def _rename_pairs(renames: MValue) -> list:
 
 def _rename_columns(table: MValue, renames: MValue, missing: MValue) -> MValue:
     t = _table(table)
-    _missing_mode(missing, (MISSING_ERROR,))
+    mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL))
     pairs = _rename_pairs(renames)
     olds = [old for old, _ in pairs]
     _no_repeat(olds)
@@ -1022,9 +1037,17 @@ def _rename_columns(table: MValue, renames: MValue, missing: MValue) -> MValue:
         if old == new or new in olds:
             raise _unsupported("rename that chains or does nothing")
     names = _names_of(t)
+    extra = []
     for old, new in pairs:
         if old not in names:
-            raise _column_missing(old)
+            if mode == MISSING_ERROR:
+                raise _column_missing(old)
+            if mode == MISSING_IGNORE:
+                continue
+            if new in names or new in extra:
+                raise _exists(new)
+            extra.append(new)
+            continue
         if new in names:
             raise _exists(new)
         names[names.index(old)] = new
@@ -1042,8 +1065,9 @@ def _rename_columns(table: MValue, renames: MValue, missing: MValue) -> MValue:
                 ("Primary", k.get("Primary")),
             )))
         new_keys = tuple(renamed_keys)
-    return V.Table(tuple((name, kind) for name, (_, kind) in zip(names, t.columns)), t.rows,
-                   keys=new_keys, keys_unmeasured=t.keys_unmeasured)
+    columns = [(name, kind) for name, (_, kind) in zip(names, t.columns)] + [(name, "null") for name in extra]
+    rows = tuple(tuple(row) + (V.Null(),) * len(extra) for row in t.rows)
+    return V.Table(tuple(columns), rows, keys=new_keys, keys_unmeasured=t.keys_unmeasured)
 
 
 def _prefix_columns(table: MValue, prefix: MValue) -> MValue:
@@ -1090,12 +1114,15 @@ def _transform_cell(fn: V.Function, cell: MValue) -> MValue:
 
 def _transform_columns(table: MValue, transforms: MValue, default: MValue, missing: MValue) -> MValue:
     t = _table(table)
-    mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE))
+    mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL))
     if not isinstance(default, V.Null) and not isinstance(default, V.Function):
         raise _unsupported("defaultTransformation argument that is not a function")
     fns: dict = {}
+    extra: list = []
     for name, fn, explicit in _transform_pairs(transforms):
-        if name not in _names_of(t) and mode == MISSING_IGNORE:
+        if name not in _names_of(t) and mode != MISSING_ERROR:
+            if mode == MISSING_USE_NULL and name not in extra:
+                extra.append(name)
             continue
         i = _index(t, name)
         if i in fns:
@@ -1114,8 +1141,10 @@ def _transform_columns(table: MValue, transforms: MValue, default: MValue, missi
                 continue
             cells[i] = V.Thunk(lambda cell=row[i], fn=fn: _transform_cell(fn, cell))
         rows.append(tuple(cells))
-    columns = tuple((name, _transformed_kind(fns[i][0], fns[i][1], kind) if i in fns else kind)
-                    for i, (name, kind) in enumerate(t.columns))
+    columns = [(name, _transformed_kind(fns[i][0], fns[i][1], kind) if i in fns else kind)
+               for i, (name, kind) in enumerate(t.columns)]
+    columns += [(name, "null") for name in extra]
+    rows = [tuple(row) + (V.Null(),) * len(extra) for row in rows]
     new_keys = None
     if t.keys is not None:
         kept_keys = []
@@ -1126,7 +1155,7 @@ def _transform_columns(table: MValue, transforms: MValue, default: MValue, missi
             if not any(c in non_identity_transforms for c in cols):
                 kept_keys.append(k)
         new_keys = tuple(kept_keys)
-    return V.Table(columns, tuple(rows), keys=new_keys, keys_unmeasured=t.keys_unmeasured)
+    return V.Table(tuple(columns), tuple(rows), keys=new_keys, keys_unmeasured=t.keys_unmeasured)
 
 
 def _conversion_culture(culture: MValue) -> Optional[str]:
@@ -1174,7 +1203,7 @@ def _transform_column_types(table: MValue, transforms: MValue, culture: MValue) 
             if not any(c in transformed_names for c in cols):
                 kept_keys.append(k)
         new_keys = tuple(kept_keys)
-    return V.Table(columns, tuple(rows), keys=new_keys, keys_unmeasured=t.keys_unmeasured)
+    return V.Table(tuple(columns), tuple(rows), keys=new_keys, keys_unmeasured=t.keys_unmeasured)
 
 
 def _replaced_kind(replacer: V.Function, old_kind: str, new: MValue) -> str:

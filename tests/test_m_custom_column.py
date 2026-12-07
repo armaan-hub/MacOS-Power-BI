@@ -50,9 +50,9 @@ SPEC_ROWS = [
 ]
 SPEC_HEADERS = ["Name", "Amount", "Qty", "Day", "Code"]
 
-# Formulas the M engine cannot compile (here `??`, which its parser lacks) keep the small evaluator. Every other
-# spec formula goes to the M engine first, even when the small evaluator also accepts it.
-OLD_ONLY_CASES = (30, 38)
+# Formulas the M engine cannot compile keep the small evaluator. The `??` operator now compiles (CORPA2), so no spec
+# formula is old-only. Every other spec formula goes to the M engine first, even when the small evaluator also accepts it.
+OLD_ONLY_CASES = ()
 
 # Step-level refusals (nothing is stored): 1 and 31 give an infinite number, 13 a duration, 15 and 37 lists, 36 a
 # function, 33 a column the table does not have.

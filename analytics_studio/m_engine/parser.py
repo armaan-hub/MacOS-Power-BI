@@ -135,7 +135,15 @@ class _Parser:
             literal = self._try_function_literal()
             if literal is not None:
                 return literal
-        return self.logical_or()
+        return self.coalesce()
+
+    def coalesce(self) -> A.Node:
+        # a ?? b: looser than or/and/comparison/arithmetic, tighter than if/each; left associative
+        left = self.logical_or()
+        while self.at_op("??"):
+            self.advance()
+            left = A.BinaryOp("??", left, self.logical_or())
+        return left
 
     def _matching_paren(self, index: int) -> Optional[int]:
         depth = 0
@@ -376,7 +384,7 @@ class _Parser:
                                 width=len(tok.text))
         if tok.kind == "field":
             self.advance()
-            return A.FieldSelector(str(tok.value))
+            return A.FieldSelector(str(tok.value), self._take_optional())
         if self.at_op("@"):
             self.advance()
             if self.peek().kind != "ident":

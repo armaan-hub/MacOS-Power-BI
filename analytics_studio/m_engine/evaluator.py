@@ -680,7 +680,7 @@ def evaluate(node: A.Node, env: Env) -> MValue:
             value.escape("A whole-value use")  # #shared as a whole value: a gap unless the caller allows it
         return value
     if isinstance(node, A.FieldSelector):
-        return _field_access(env.lookup("_"), node.name, False)
+        return _field_access(env.lookup("_"), node.name, node.optional)
     if isinstance(node, A.RecordExpr):
         scope = Env({}, env)
         for field in node.fields:
@@ -779,6 +779,10 @@ def _binary(node: A.BinaryOp, env: Env) -> MValue:
         return _or_value(evaluate(node.left, env), node.right, env)
     if op == "and":
         return _and_value(evaluate(node.left, env), node.right, env)
+    if op == "??":
+        # right side is evaluated only when the left side is null; an error on the left is raised
+        first = evaluate(node.left, env)
+        return evaluate(node.right, env) if isinstance(first, V.Null) else first
     left = evaluate(node.left, env)
     right = evaluate(node.right, env)
     if op == "meta":
