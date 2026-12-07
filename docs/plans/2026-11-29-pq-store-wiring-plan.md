@@ -897,3 +897,7 @@ Column kinds after Expand (table, list, record), SplitColumn, TransformColumns a
 ## 13.102 WIRE1 shipped (2026-12-07)
 
 Duration columns and all-null columns of a Power Query script step are stored like Power BI loads them (decimal days; blank any column). Later steps over a stored duration column are refused. Commits cd48223, eb49dd6. Gate: 70,323 passed, 575 measures equal, 831,798 saved answers DIFF 0. 275 Power BI model-load probes. Open low items in HANDOFF.md.
+
+## 13.103 SORT2 shipped (2026-12-07)
+
+Table.Pivot order and cell sums, Table.Group/Pivot/Distinct after Table.Sort follow Power BI's lazy sort. Commits e7bdc6a, eeda08b, d132d1a, 42ab919. Gate: 70,562 passed, 575 measures equal, 831,798 saved answers DIFF 0. 246 saved Power BI probes (153 equal, 56 explicit gaps, 37 workbook rows replayed by hand). Open low items in HANDOFF.md.
