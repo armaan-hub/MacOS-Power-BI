@@ -873,3 +873,7 @@ Pasted queries read Excel workbooks through Excel.Workbook(File.Contents(path), 
 ## 13.96 CORPA1 shipped (2026-12-07)
 
 Number conversions in the M engine (dates from serials, number to text, Currency/Percentage/Decimal). Commits 3a56e9e, 9752f5a, 9321c20, 237b622. Gate: 68,577 passed, 575 measures equal, 831,798 saved answers DIFF 0. Found by corpus1 (220 realistic scripts over Excel workbooks: 164 equal to Power BI at the first run). Open low items in HANDOFF.md.
+
+## 13.97 CORPA2 shipped (2026-12-07)
+
+The `??` operator, MissingField options, Table.FromList options, Distinct/IsDistinct/RemoveMatchingRows comparers, Combine columns, FindText in records and lists. Commits 0df1acb, 77cc6d4, f133f32, d3ea6e1. Gate: 69,081 passed, 575 measures equal, 831,798 saved answers DIFF 0. Found by corpus1; low items in HANDOFF.md.
