@@ -1,0 +1,1212 @@
+[
+ {
+  "id": "b2_cols_typed_lit",
+  "m": "let T = Table.FromColumns({{1,2},{\"a\",\"b\"}}, type table [a=number,b=text]) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"a\"],list:[number:2,text:\"b\"]],list:[list:[text:\"a\",text:\"Number.Type\",text:\"number\",false],list:[text:\"b\",text:\"Text.Type\",text:\"text\",false]]]"
+ },
+ {
+  "id": "b2_list_split",
+  "m": "let T = Table.FromList({\"a,b\",\"c,d\"}, Splitter.SplitTextByDelimiter(\",\"), {\"x\",\"y\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"x\":\"text\",\"y\":\"text\"];rows=[list:[text:\"a\",text:\"b\"],list:[text:\"c\",text:\"d\"]],list:[list:[text:\"x\",text:\"Text.Type\",text:\"text\",true],list:[text:\"y\",text:\"Text.Type\",text:\"text\",true]]]"
+ },
+ {
+  "id": "b2_multi_buf",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Buffer({1,2,3}),List.Reverse({1,2,3})}, {\"a\",\"b\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,number:3],list:[number:2,number:2],list:[number:3,number:1]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_dates_bool",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Dates(#date(2026,1,1),3,#duration(1,0,0,0)),List.Transform({1,2}, each _>1)}, {\"d\",\"b\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"d\":\"any\",\"b\":\"any\"];rows=[list:[date:2026-01-01,false],list:[date:2026-01-02,true],list:[date:2026-01-03,null]],list:[list:[text:\"d\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_dtm_dur",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2}, each #datetime(2026,1,_,0,0,0)),List.Transform({1,2}, each #duration(_,0,0,0))}, {\"d\",\"u\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"d\":\"any\",\"u\":\"any\"];rows=[list:[datetime:2026-01-01T00:00:00.0000000,duration:1.00:00:00],list:[datetime:2026-01-02T00:00:00.0000000,duration:2.00:00:00]],list:[list:[text:\"d\",text:\"Any.Type\",text:\"any\",true],list:[text:\"u\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_emptyc",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({{},{1}}, {\"a\",\"b\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[null,number:1]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_emptyl",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({{},{}}, {\"a\",\"b\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_gen_zip",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Generate(()=>1, each _<=3, each _+1),List.Zip({{1,2},{3,4}}){0}}, {\"g\",\"z\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"g\":\"any\",\"z\":\"any\"];rows=[list:[number:1,number:1],list:[number:2,number:3],list:[number:3,null]],list:[list:[text:\"g\",text:\"Any.Type\",text:\"any\",true],list:[text:\"z\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_lit3",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({{1,2,3},{4,5,6},{7,8,9}}, {\"a\",\"b\",\"c\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[number:1,number:4,number:7],list:[number:2,number:5,number:8],list:[number:3,number:6,number:9]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true],list:[text:\"c\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_mixed_lit_comp",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({{1,2,3},List.Transform({1..5}, each _*2)}, {\"a\",\"b\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,number:2],list:[number:2,number:4],list:[number:3,number:6],list:[null,number:8],list:[null,number:10]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_mixnull",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2,3}, each if _=2 then null else _),{1,null,3}}, {\"m\",\"n\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"m\":\"any\",\"n\":\"any\"];rows=[list:[number:1,number:1],list:[null,null],list:[number:3,number:3]],list:[list:[text:\"m\",text:\"Any.Type\",text:\"any\",true],list:[text:\"n\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_n3",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Numbers(1,5), List.Transform({1..5}, each _*2), List.Sort({3,1,2,5,4})}, {\"a\",\"b\",\"c\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[number:1,number:2,number:1],list:[number:2,number:4,number:2],list:[number:3,number:6,number:3],list:[number:4,number:8,number:4],list:[number:5,number:10,number:5]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true],list:[text:\"c\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_n3i",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Numbers(1,5), List.Transform({1..5}, each _*2), List.Sort({3,1,2,5,4})}, 3) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"Column1\":\"any\",\"Column2\":\"any\",\"Column3\":\"any\"];rows=[list:[number:1,number:2,number:1],list:[number:2,number:4,number:2],list:[number:3,number:6,number:3],list:[number:4,number:8,number:4],list:[number:5,number:10,number:5]],list:[list:[text:\"Column1\",text:\"Any.Type\",text:\"any\",true],list:[text:\"Column2\",text:\"Any.Type\",text:\"any\",true],list:[text:\"Column3\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_n3n",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Numbers(1,5), List.Transform({1..5}, each _*2), List.Sort({3,1,2,5,4})}, null) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"Column1\":\"any\",\"Column2\":\"any\",\"Column3\":\"any\"];rows=[list:[number:1,number:2,number:1],list:[number:2,number:4,number:2],list:[number:3,number:6,number:3],list:[number:4,number:8,number:4],list:[number:5,number:10,number:5]],list:[list:[text:\"Column1\",text:\"Any.Type\",text:\"any\",true],list:[text:\"Column2\",text:\"Any.Type\",text:\"any\",true],list:[text:\"Column3\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_n3omit",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Numbers(1,5), List.Transform({1..5}, each _*2), List.Sort({3,1,2,5,4})}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"Column1\":\"any\",\"Column2\":\"any\",\"Column3\":\"any\"];rows=[list:[number:1,number:2,number:1],list:[number:2,number:4,number:2],list:[number:3,number:6,number:3],list:[number:4,number:8,number:4],list:[number:5,number:10,number:5]],list:[list:[text:\"Column1\",text:\"Any.Type\",text:\"any\",true],list:[text:\"Column2\",text:\"Any.Type\",text:\"any\",true],list:[text:\"Column3\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_n3t",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Numbers(1,5), List.Transform({1..5}, each _*2), List.Sort({3,1,2,5,4})}, type table [a=number,b=number,c=number]) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[number:1,number:2,number:1],list:[number:2,number:4,number:2],list:[number:3,number:6,number:3],list:[number:4,number:8,number:4],list:[number:5,number:10,number:5]],list:[list:[text:\"a\",text:\"Number.Type\",text:\"number\",false],list:[text:\"b\",text:\"Number.Type\",text:\"number\",false],list:[text:\"c\",text:\"Number.Type\",text:\"number\",false]]]"
+ },
+ {
+  "id": "b2_multi_rag",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Numbers(1,5), List.Numbers(1,3)}, {\"a\",\"b\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,number:1],list:[number:2,number:2],list:[number:3,number:3],list:[number:4,null],list:[number:5,null]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_raglit",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({{1,2,3},{1}}, {\"a\",\"b\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,number:1],list:[number:2,null],list:[number:3,null]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_raglitt",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({{1,2,3},{1}}, type table [a=any,b=any]) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,number:1],list:[number:2,null],list:[number:3,null]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_ragn",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Numbers(1,5), List.Numbers(1,3)}, null) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[number:1,number:1],list:[number:2,number:2],list:[number:3,number:3],list:[number:4,null],list:[number:5,null]],list:[list:[text:\"Column1\",text:\"Any.Type\",text:\"any\",true],list:[text:\"Column2\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_ragt",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Numbers(1,5), List.Numbers(1,3)}, type table [a=number,b=number]) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"number\",\"b\":\"number\"];rows=[list:[number:1,number:1],list:[number:2,number:2],list:[number:3,number:3],list:[number:4,null],list:[number:5,null]],list:[list:[text:\"a\",text:\"Number.Type\",text:\"number\",false],list:[text:\"b\",text:\"Number.Type\",text:\"number\",false]]]"
+ },
+ {
+  "id": "b2_multi_recs_lists",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2}, each [x=_]),List.Transform({1,2}, each {_,_})}, {\"r\",\"l\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"r\":\"any\",\"l\":\"any\"];rows=[list:[record:[\"x\"=number:1],list:[number:1,number:1]],list:[record:[\"x\"=number:2],list:[number:2,number:2]]],list:[list:[text:\"r\",text:\"Any.Type\",text:\"any\",true],list:[text:\"l\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_tabs_gen",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2}, each #table({\"x\"},{{_}})),List.Generate(()=>1, each _<=3, each _+1)}, {\"t\",\"g\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"t\":\"any\",\"g\":\"any\"];rows=[list:[table:cols=[\"x\":\"any\"];rows=[list:[number:1]],number:1],list:[table:cols=[\"x\":\"any\"];rows=[list:[number:2]],number:2],list:[null,number:3]],list:[list:[text:\"t\",text:\"Any.Type\",text:\"any\",true],list:[text:\"g\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_tbl3",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({Table.Column(SRC,\"N\"),Table.Column(SRC,\"S\"),Table.Column(SRC,\"D\")}, {\"n\",\"s\",\"d\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"n\":\"number\",\"s\":\"text\",\"d\":\"date\"];rows=[list:[number:1.5,text:\"a\",date:2026-01-01],list:[number:2,text:\"b\",date:2026-01-02],list:[null,null,null]],list:[list:[text:\"n\",text:\"Number.Type\",text:\"number\",true],list:[text:\"s\",text:\"Text.Type\",text:\"text\",true],list:[text:\"d\",text:\"Date.Type\",text:\"date\",true]]]"
+ },
+ {
+  "id": "b2_multi_tbl3t",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({Table.Column(SRC,\"N\"),Table.Column(SRC,\"S\"),Table.Column(SRC,\"D\")}, type table [n=number,s=text,d=date]) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"n\":\"number\",\"s\":\"text\",\"d\":\"date\"];rows=[list:[number:1.5,text:\"a\",date:2026-01-01],list:[number:2,text:\"b\",date:2026-01-02],list:[null,null,null]],list:[list:[text:\"n\",text:\"Number.Type\",text:\"number\",false],list:[text:\"s\",text:\"Text.Type\",text:\"text\",false],list:[text:\"d\",text:\"Date.Type\",text:\"date\",false]]]"
+ },
+ {
+  "id": "b2_multi_tbl5",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({Table.Column(SRC,\"L\"),Table.Column(SRC,\"I\"),Table.Column(SRC,\"Any\")}, {\"l\",\"i\",\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"l\":\"logical\",\"i\":\"number\",\"a\":\"any\"];rows=[list:[true,number:1,number:1],list:[false,number:2,text:\"x\"],list:[null,null,null]],list:[list:[text:\"l\",text:\"Logical.Type\",text:\"logical\",true],list:[text:\"i\",text:\"Int64.Type\",text:\"number\",true],list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_typed_any",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Numbers(1,5),List.Transform({1..3}, each Text.From(_))}, type table [a=any,b=any]) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,text:\"1\"],list:[number:2,text:\"2\"],list:[number:3,text:\"3\"],list:[number:4,null],list:[number:5,null]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_multi_typedmis",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1..3}, each Text.From(_)),List.Transform({1..5}, each _*2)}, type table [a=number,b=text]) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[text:\"1\",number:2],list:[text:\"2\",number:4],list:[text:\"3\",number:6],list:[null,number:8],list:[null,number:10]],list:[list:[text:\"a\",text:\"Number.Type\",text:\"number\",false],list:[text:\"b\",text:\"Text.Type\",text:\"text\",false]]]"
+ },
+ {
+  "id": "b2_recs_comp",
+  "m": "let T = Table.FromRecords(List.Transform({1,2}, each [a=_, b=Text.From(_)])) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,text:\"1\"],list:[number:2,text:\"2\"]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_recs_lit",
+  "m": "let T = Table.FromRecords({[a=1,b=\"1\"],[a=2,b=\"2\"]}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,text:\"1\"],list:[number:2,text:\"2\"]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_recs_typed",
+  "m": "let T = Table.FromRecords(List.Transform({1,2}, each [a=_, b=Text.From(_)]), type table [a=number,b=text]) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"1\"],list:[number:2,text:\"2\"]],list:[list:[text:\"a\",text:\"Number.Type\",text:\"number\",false],list:[text:\"b\",text:\"Text.Type\",text:\"text\",false]]]"
+ },
+ {
+  "id": "b2_rows_comp",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromRows(List.Transform({1,2,3}, each {_, Text.From(_)}), {\"a\",\"b\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,text:\"1\"],list:[number:2,text:\"2\"],list:[number:3,text:\"3\"]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_rows_lit",
+  "m": "let T = Table.FromRows({{1,\"1\"},{2,\"2\"}}, {\"a\",\"b\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\",\"b\":\"any\"];rows=[list:[number:1,text:\"1\"],list:[number:2,text:\"2\"]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true],list:[text:\"b\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_rows_typed",
+  "m": "let T = Table.FromRows(List.Transform({1,2}, each {_, Text.From(_)}), type table [a=number,b=text]) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"number\",\"b\":\"text\"];rows=[list:[number:1,text:\"1\"],list:[number:2,text:\"2\"]],list:[list:[text:\"a\",text:\"Number.Type\",text:\"number\",false],list:[text:\"b\",text:\"Text.Type\",text:\"text\",false]]]"
+ },
+ {
+  "id": "b2_single_absx",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({-1,2}, Number.Abs)}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[number:2]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_acc",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Accumulate({1,2,3},{},(s,c)=>s&{c})}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:3]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_bool",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2}, each _>1)}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[false],list:[true]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_buf",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Buffer({1,2,3})}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:3]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_chars",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({Text.ToList(\"abc\")}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[text:\"a\"],list:[text:\"b\"],list:[text:\"c\"]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_comb",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Combine({{1},{2,3}})}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:3]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_dates",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Dates(#date(2026,1,1),3,#duration(1,0,0,0))}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[date:2026-01-01],list:[date:2026-01-02],list:[date:2026-01-03]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_dist",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Distinct({1,1,2})}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[number:2]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_dtm",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2}, each #datetime(2026,1,_,0,0,0))}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[datetime:2026-01-01T00:00:00.0000000],list:[datetime:2026-01-02T00:00:00.0000000]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_durs",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2}, each #duration(_,0,0,0))}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[duration:1.00:00:00],list:[duration:2.00:00:00]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_empty",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({{}}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_first",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.FirstN({1,2,3},2)}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[number:2]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_gen",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Generate(()=>1, each _<=3, each _+1)}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:3]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_gentxt",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Generate(()=>\"a\", each Text.Length(_)<=3, each _&\"a\")}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[text:\"a\"],list:[text:\"aa\"],list:[text:\"aaa\"]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_intl",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2,3}, each Int64.From(_))}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:3]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_lists",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2}, each {_,_})}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[list:[number:1,number:1]],list:[list:[number:2,number:2]]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_litn",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({{1,null,3}}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[null],list:[number:3]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_lits",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({{1,2,3}}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:3]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_litt",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({{\"a\",\"b\",\"c\"}}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[text:\"a\"],list:[text:\"b\"],list:[text:\"c\"]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_mix",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2,3}, each if _=2 then null else _)}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[null],list:[number:3]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_mixtxt",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2}, each if _=1 then \"a\" else 2)}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[text:\"a\"],list:[number:2]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_num",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Numbers(1,5)}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:3],list:[number:4],list:[number:5]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_recs",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2}, each [x=_])}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[record:[\"x\"=number:1]],list:[record:[\"x\"=number:2]]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_rep",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Repeat({1,2},2)}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:1],list:[number:2]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_rev",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Reverse({1,2,3})}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:3],list:[number:2],list:[number:1]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_rnd",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1.234,2.5}, each Number.Round(_,1))}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1.2],list:[number:2.5]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_rng",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Range({1,2,3,4},1,2)}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:2],list:[number:3]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_sel",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Select({1,2,3}, each _>1)}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:2],list:[number:3]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_skip",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Skip({1,2,3},1)}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:2],list:[number:3]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_sort",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Sort({3,1,2,5,4})}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:3],list:[number:4],list:[number:5]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_sorttxt",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Sort({\"b\",\"a\"})}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[text:\"a\"],list:[text:\"b\"]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_split",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({Text.Split(\"a,b,c\",\",\")}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[text:\"a\"],list:[text:\"b\"],list:[text:\"c\"]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_sumlist",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({{List.Sum({1,2}), List.Sum({3,4})}}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:3],list:[number:7]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_tabs",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2}, each #table({\"x\"},{{_}}))}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[table:cols=[\"x\":\"any\"];rows=[list:[number:1]]],list:[table:cols=[\"x\":\"any\"];rows=[list:[number:2]]]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_tcolA",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({Table.Column(SRC,\"Any\")}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[text:\"x\"],list:[null]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_tcolD",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({Table.Column(SRC,\"D\")}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"date\"];rows=[list:[date:2026-01-01],list:[date:2026-01-02],list:[null]],list:[list:[text:\"a\",text:\"Date.Type\",text:\"date\",true]]]"
+ },
+ {
+  "id": "b2_single_tcolI",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({Table.Column(SRC,\"I\")}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"number\"];rows=[list:[number:1],list:[number:2],list:[null]],list:[list:[text:\"a\",text:\"Int64.Type\",text:\"number\",true]]]"
+ },
+ {
+  "id": "b2_single_tcolL",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({Table.Column(SRC,\"L\")}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"logical\"];rows=[list:[true],list:[false],list:[null]],list:[list:[text:\"a\",text:\"Logical.Type\",text:\"logical\",true]]]"
+ },
+ {
+  "id": "b2_single_tcolN",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({Table.Column(SRC,\"N\")}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"number\"];rows=[list:[number:1.5],list:[number:2],list:[null]],list:[list:[text:\"a\",text:\"Number.Type\",text:\"number\",true]]]"
+ },
+ {
+  "id": "b2_single_tcolS",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({Table.Column(SRC,\"S\")}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"text\"];rows=[list:[text:\"a\"],list:[text:\"b\"],list:[null]],list:[list:[text:\"a\",text:\"Text.Type\",text:\"text\",true]]]"
+ },
+ {
+  "id": "b2_single_tr",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1..5}, each _*2)}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:2],list:[number:4],list:[number:6],list:[number:8],list:[number:10]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_trtxt",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1..3}, each Text.From(_))}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[text:\"1\"],list:[text:\"2\"],list:[text:\"3\"]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_txtn",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2}, each Number.ToText(_))}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[text:\"1\"],list:[text:\"2\"]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_typedtr",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Transform({1,2}, each _ as number)}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[number:2]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b2_single_zip",
+  "m": "let SRC = #table(type table [N=number, S=text, D=date, L=logical, I=Int64.Type, Any=any],{{1.5,\"a\",#date(2026,1,1),true,1,1},{2,\"b\",#date(2026,1,2),false,2,\"x\"},{null,null,null,null,null,null}}), T = Table.FromColumns({List.Zip({{1,2},{3,4}}){0}}, {\"a\"}) in {T, Table.ToRows(Table.SelectColumns(Table.Schema(T),{\"Name\",\"TypeName\",\"Kind\",\"IsNullable\"}))}",
+  "answer": "V:list:[table:cols=[\"a\":\"any\"];rows=[list:[number:1],list:[number:3]],list:[list:[text:\"a\",text:\"Any.Type\",text:\"any\",true]]]"
+ },
+ {
+  "id": "b3_namenull",
+  "m": "let r = try (Table.FromColumns({{1,2},{3,4}},{\"a\",null})) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"ERR\",text:\"Expression.Error\",text:\"The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type.\"]"
+ },
+ {
+  "id": "b3_nameshort",
+  "m": "let r = try (Table.FromColumns({{1,2},{3,4}},{\"a\"})) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"ERR\",text:\"Expression.Error\",text:\"The count of 'columns' (2) doesn't match that of 'columnNames' (1).\"]"
+ },
+ {
+  "id": "b3_namelong",
+  "m": "let r = try (Table.FromColumns({{1,2},{3,4}},{\"a\",\"b\",\"c\"})) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"ERR\",text:\"Expression.Error\",text:\"The count of 'columns' (2) doesn't match that of 'columnNames' (3).\"]"
+ },
+ {
+  "id": "b3_dupn",
+  "m": "let r = try (Table.FromColumns({{1,2},{3,4}},{\"a\",\"a\"})) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"ERR\",text:\"Expression.Error\",text:\"The field 'a' already exists in the record.\"]"
+ },
+ {
+  "id": "b3_listcomp",
+  "m": "let r = try (Table.FromList(List.Transform({\"a\",\"b\"}, each _&\"x\"), null, {\"a\"})) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"OK\",list:[list:[text:\"ax\"],list:[text:\"bx\"]],list:[text:\"a\"],list:[list:[text:\"a\",number:0]]]"
+ },
+ {
+  "id": "b3_listlit",
+  "m": "let r = try (Table.FromList({\"a\",\"b\"}, null, {\"a\"})) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"OK\",list:[list:[text:\"a\"],list:[text:\"b\"]],list:[text:\"a\"],list:[list:[text:\"a\",number:0]]]"
+ },
+ {
+  "id": "b3_listnumsplit",
+  "m": "let r = try (Table.FromList({1,2}, Splitter.SplitByNothing(), {\"a\"})) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"OK\",list:[list:[number:1],list:[number:2]],list:[text:\"a\"],list:[list:[text:\"a\",number:0]]]"
+ },
+ {
+  "id": "b3_listdef",
+  "m": "let r = try (Table.FromList({1,2})) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"ERR\",text:\"Expression.Error\",text:\"We cannot convert the value 1 to type Text.\"]"
+ },
+ {
+  "id": "b3_listcompnum",
+  "m": "let r = try (Table.FromList(List.Transform({1,2}, each _*2), Splitter.SplitByNothing(), {\"a\"})) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"OK\",list:[list:[number:2],list:[number:4]],list:[text:\"a\"],list:[list:[text:\"a\",number:0]]]"
+ },
+ {
+  "id": "b3_fcsortedtext",
+  "m": "let r = try (Table.FromColumns({List.Sort({\"b\",\"a\"})},{\"x\"})) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"OK\",list:[list:[text:\"a\"],list:[text:\"b\"]],list:[text:\"x\"],list:[list:[text:\"x\",number:0]]]"
+ },
+ {
+  "id": "b3_rag_null",
+  "m": "let r = try (Table.FromColumns({{1,2,3},{1}})) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"OK\",list:[list:[number:1,number:1],list:[number:2,null],list:[number:3,null]],list:[text:\"Column1\",text:\"Column2\"],list:[list:[text:\"Column1\",number:0],list:[text:\"Column2\",number:1]]]"
+ },
+ {
+  "id": "b3_rag_names",
+  "m": "let r = try (Table.FromColumns({{1,2,3},{1}},{\"a\",\"b\"})) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"OK\",list:[list:[number:1,number:1],list:[number:2,null],list:[number:3,null]],list:[text:\"a\",text:\"b\"],list:[list:[text:\"a\",number:0],list:[text:\"b\",number:1]]]"
+ },
+ {
+  "id": "b3_nested_tcol_typed",
+  "m": "let r = try (Table.FromColumns({Table.Column(#table(type table [a=Int64.Type],{{1},{null}}),\"a\")},{\"x\"})) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"OK\",list:[list:[number:1],list:[null]],list:[text:\"x\"],list:[list:[text:\"x\",number:0]]]"
+ },
+ {
+  "id": "b3_rows_typedcol",
+  "m": "let r = try (Table.FromRows(Table.ToRows(#table(type table [a=Int64.Type],{{1},{null}})),{\"x\"})) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"OK\",list:[list:[number:1],list:[null]],list:[text:\"x\"],list:[list:[text:\"x\",number:0]]]"
+ },
+ {
+  "id": "b3_coltypesplit",
+  "m": "let r = try (Table.FromColumns({Table.Column(#table(type table [a=text],{{\"x\"}}),\"a\")},type table [z=any])) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"OK\",list:[list:[text:\"x\"]],list:[text:\"z\"],list:[list:[text:\"z\",number:0]]]"
+ },
+ {
+  "id": "b3_recs_tablecol",
+  "m": "let r = try (Table.FromRecords(Table.ToRecords(#table(type table [a=number],{{1}})))) in if r[HasError] then {\"ERR\", r[Error][Reason], r[Error][Message]} else {\"OK\", Table.ToRows(r[Value]), Table.ColumnNames(r[Value]), List.Transform(Table.ToRows(Table.Schema(r[Value])), each {_{0},_{1}})}",
+  "answer": "V:list:[text:\"OK\",list:[list:[number:1]],list:[text:\"a\"],list:[list:[text:\"a\",number:0]]]"
+ },
+ {
+  "id": "c2_Int64_Avg",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Average)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:15,number:30,null],list:[text:\"y\",number:50,number:60,null],list:[text:\"z\",null,null,number:70]]"
+ },
+ {
+  "id": "c2_Int64_Count",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Count)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_Int64_DistinctCount",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Count(List.Distinct(_)))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_Int64_First",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.First)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:10,number:30,null],list:[text:\"y\",number:50,null,null],list:[text:\"z\",null,null,number:70]]"
+ },
+ {
+  "id": "c2_Int64_Last",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Last)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:20,number:30,null],list:[text:\"y\",number:50,number:60,null],list:[text:\"z\",null,null,number:70]]"
+ },
+ {
+  "id": "c2_Int64_Max",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Max)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:20,number:30,null],list:[text:\"y\",number:50,number:60,null],list:[text:\"z\",null,null,number:70]]"
+ },
+ {
+  "id": "c2_Int64_Median",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Median)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:15,number:30,null],list:[text:\"y\",number:50,number:60,null],list:[text:\"z\",null,null,number:70]]"
+ },
+ {
+  "id": "c2_Int64_Min",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Min)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:10,number:30,null],list:[text:\"y\",number:50,number:60,null],list:[text:\"z\",null,null,number:70]]"
+ },
+ {
+  "id": "c2_Int64_Mode",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Mode)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:20,number:30,null],list:[text:\"y\",number:50,number:60,null],list:[text:\"z\",null,null,number:70]]"
+ },
+ {
+  "id": "c2_Int64_NonNull",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.NonNullCount)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:0],list:[text:\"y\",number:1,number:1,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_Int64_Prod",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Product)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:200,number:30,null],list:[text:\"y\",number:50,number:60,null],list:[text:\"z\",null,null,number:70]]"
+ },
+ {
+  "id": "c2_Int64_Self",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each _)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",list:[number:10,number:20],list:[number:30],list:[null]],list:[text:\"y\",list:[number:50],list:[null,number:60],list:[]],list:[text:\"z\",list:[],list:[],list:[number:70]]]"
+ },
+ {
+  "id": "c2_Int64_Std",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.StandardDeviation)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:7.0710678118654755,number:0,null],list:[text:\"y\",number:0,number:0,null],list:[text:\"z\",null,null,number:0]]"
+ },
+ {
+  "id": "c2_Int64_Sum",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Sum)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:30,number:30,null],list:[text:\"y\",number:50,number:60,null],list:[text:\"z\",null,null,number:70]]"
+ },
+ {
+  "id": "c2_Int64_Typed",
+  "m": "let T = #table(type table [K=text, A=text, V=Int64.Type],{{\"x\",\"a\",10},{\"x\",\"a\",20},{\"x\",\"b\",30},{\"x\",\"c\",null},{\"y\",\"a\",50},{\"y\",\"b\",null},{\"y\",\"b\",60},{\"z\",\"c\",70}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", (l as list) as number => List.Count(l))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_any_Avg",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Average)",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:1.5,number:3,null],list:[text:\"y\",number:5,number:6,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_any_Count",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Count)",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_any_DistinctCount",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Count(List.Distinct(_)))",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_any_First",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.First)",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:1,number:3,null],list:[text:\"y\",number:5,null,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_any_Last",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Last)",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2,number:3,null],list:[text:\"y\",number:5,number:6,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_any_Max",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Max)",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2,number:3,null],list:[text:\"y\",number:5,number:6,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_any_Median",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Median)",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:1.5,number:3,null],list:[text:\"y\",number:5,number:6,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_any_Min",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Min)",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:1,number:3,null],list:[text:\"y\",number:5,number:6,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_any_Mode",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Mode)",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2,number:3,null],list:[text:\"y\",number:5,number:6,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_any_NonNull",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.NonNullCount)",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:0],list:[text:\"y\",number:1,number:1,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_any_Prod",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Product)",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:3,null],list:[text:\"y\",number:5,number:6,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_any_Self",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each _)",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",list:[number:1,number:2],list:[number:3],list:[null]],list:[text:\"y\",list:[number:5],list:[null,number:6],list:[]],list:[text:\"z\",list:[],list:[],list:[number:7]]]"
+ },
+ {
+  "id": "c2_any_Std",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.StandardDeviation)",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:0.70710678118654757,number:0,null],list:[text:\"y\",number:0,number:0,null],list:[text:\"z\",null,null,number:0]]"
+ },
+ {
+  "id": "c2_any_Sum",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Sum)",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:3,number:3,null],list:[text:\"y\",number:5,number:6,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_any_Typed",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"a\",2},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", (l as list) as number => List.Count(l))",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_date_Avg",
+  "m": "let T = #table(type table [K=text, A=text, V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"a\",#date(2026,1,2)},{\"x\",\"b\",#date(2026,1,3)},{\"x\",\"c\",null},{\"y\",\"a\",#date(2026,1,5)},{\"y\",\"b\",null},{\"y\",\"b\",#date(2026,1,6)},{\"z\",\"c\",#date(2026,1,7)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Average)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"date\",\"b\":\"date\",\"c\":\"date\"];rows=[list:[text:\"x\",date:2026-01-01,date:2026-01-03,null],list:[text:\"y\",date:2026-01-05,date:2026-01-06,null],list:[text:\"z\",null,null,date:2026-01-07]]"
+ },
+ {
+  "id": "c2_date_Count",
+  "m": "let T = #table(type table [K=text, A=text, V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"a\",#date(2026,1,2)},{\"x\",\"b\",#date(2026,1,3)},{\"x\",\"c\",null},{\"y\",\"a\",#date(2026,1,5)},{\"y\",\"b\",null},{\"y\",\"b\",#date(2026,1,6)},{\"z\",\"c\",#date(2026,1,7)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Count)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_date_DistinctCount",
+  "m": "let T = #table(type table [K=text, A=text, V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"a\",#date(2026,1,2)},{\"x\",\"b\",#date(2026,1,3)},{\"x\",\"c\",null},{\"y\",\"a\",#date(2026,1,5)},{\"y\",\"b\",null},{\"y\",\"b\",#date(2026,1,6)},{\"z\",\"c\",#date(2026,1,7)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Count(List.Distinct(_)))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_date_First",
+  "m": "let T = #table(type table [K=text, A=text, V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"a\",#date(2026,1,2)},{\"x\",\"b\",#date(2026,1,3)},{\"x\",\"c\",null},{\"y\",\"a\",#date(2026,1,5)},{\"y\",\"b\",null},{\"y\",\"b\",#date(2026,1,6)},{\"z\",\"c\",#date(2026,1,7)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.First)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"date\",\"b\":\"date\",\"c\":\"date\"];rows=[list:[text:\"x\",date:2026-01-01,date:2026-01-03,null],list:[text:\"y\",date:2026-01-05,null,null],list:[text:\"z\",null,null,date:2026-01-07]]"
+ },
+ {
+  "id": "c2_date_Last",
+  "m": "let T = #table(type table [K=text, A=text, V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"a\",#date(2026,1,2)},{\"x\",\"b\",#date(2026,1,3)},{\"x\",\"c\",null},{\"y\",\"a\",#date(2026,1,5)},{\"y\",\"b\",null},{\"y\",\"b\",#date(2026,1,6)},{\"z\",\"c\",#date(2026,1,7)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Last)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"date\",\"b\":\"date\",\"c\":\"date\"];rows=[list:[text:\"x\",date:2026-01-02,date:2026-01-03,null],list:[text:\"y\",date:2026-01-05,date:2026-01-06,null],list:[text:\"z\",null,null,date:2026-01-07]]"
+ },
+ {
+  "id": "c2_date_Max",
+  "m": "let T = #table(type table [K=text, A=text, V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"a\",#date(2026,1,2)},{\"x\",\"b\",#date(2026,1,3)},{\"x\",\"c\",null},{\"y\",\"a\",#date(2026,1,5)},{\"y\",\"b\",null},{\"y\",\"b\",#date(2026,1,6)},{\"z\",\"c\",#date(2026,1,7)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Max)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"date\",\"b\":\"date\",\"c\":\"date\"];rows=[list:[text:\"x\",date:2026-01-02,date:2026-01-03,null],list:[text:\"y\",date:2026-01-05,date:2026-01-06,null],list:[text:\"z\",null,null,date:2026-01-07]]"
+ },
+ {
+  "id": "c2_date_Median",
+  "m": "let T = #table(type table [K=text, A=text, V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"a\",#date(2026,1,2)},{\"x\",\"b\",#date(2026,1,3)},{\"x\",\"c\",null},{\"y\",\"a\",#date(2026,1,5)},{\"y\",\"b\",null},{\"y\",\"b\",#date(2026,1,6)},{\"z\",\"c\",#date(2026,1,7)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Median)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"date\",\"b\":\"date\",\"c\":\"date\"];rows=[list:[text:\"x\",date:2026-01-01,date:2026-01-03,null],list:[text:\"y\",date:2026-01-05,date:2026-01-06,null],list:[text:\"z\",null,null,date:2026-01-07]]"
+ },
+ {
+  "id": "c2_date_Min",
+  "m": "let T = #table(type table [K=text, A=text, V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"a\",#date(2026,1,2)},{\"x\",\"b\",#date(2026,1,3)},{\"x\",\"c\",null},{\"y\",\"a\",#date(2026,1,5)},{\"y\",\"b\",null},{\"y\",\"b\",#date(2026,1,6)},{\"z\",\"c\",#date(2026,1,7)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Min)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"date\",\"b\":\"date\",\"c\":\"date\"];rows=[list:[text:\"x\",date:2026-01-01,date:2026-01-03,null],list:[text:\"y\",date:2026-01-05,date:2026-01-06,null],list:[text:\"z\",null,null,date:2026-01-07]]"
+ },
+ {
+  "id": "c2_date_Mode",
+  "m": "let T = #table(type table [K=text, A=text, V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"a\",#date(2026,1,2)},{\"x\",\"b\",#date(2026,1,3)},{\"x\",\"c\",null},{\"y\",\"a\",#date(2026,1,5)},{\"y\",\"b\",null},{\"y\",\"b\",#date(2026,1,6)},{\"z\",\"c\",#date(2026,1,7)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Mode)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"date\",\"b\":\"date\",\"c\":\"date\"];rows=[list:[text:\"x\",date:2026-01-02,date:2026-01-03,null],list:[text:\"y\",date:2026-01-05,date:2026-01-06,null],list:[text:\"z\",null,null,date:2026-01-07]]"
+ },
+ {
+  "id": "c2_date_NonNull",
+  "m": "let T = #table(type table [K=text, A=text, V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"a\",#date(2026,1,2)},{\"x\",\"b\",#date(2026,1,3)},{\"x\",\"c\",null},{\"y\",\"a\",#date(2026,1,5)},{\"y\",\"b\",null},{\"y\",\"b\",#date(2026,1,6)},{\"z\",\"c\",#date(2026,1,7)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.NonNullCount)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:0],list:[text:\"y\",number:1,number:1,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_date_Self",
+  "m": "let T = #table(type table [K=text, A=text, V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"a\",#date(2026,1,2)},{\"x\",\"b\",#date(2026,1,3)},{\"x\",\"c\",null},{\"y\",\"a\",#date(2026,1,5)},{\"y\",\"b\",null},{\"y\",\"b\",#date(2026,1,6)},{\"z\",\"c\",#date(2026,1,7)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each _)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",list:[date:2026-01-01,date:2026-01-02],list:[date:2026-01-03],list:[null]],list:[text:\"y\",list:[date:2026-01-05],list:[null,date:2026-01-06],list:[]],list:[text:\"z\",list:[],list:[],list:[date:2026-01-07]]]"
+ },
+ {
+  "id": "c2_date_Typed",
+  "m": "let T = #table(type table [K=text, A=text, V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"a\",#date(2026,1,2)},{\"x\",\"b\",#date(2026,1,3)},{\"x\",\"c\",null},{\"y\",\"a\",#date(2026,1,5)},{\"y\",\"b\",null},{\"y\",\"b\",#date(2026,1,6)},{\"z\",\"c\",#date(2026,1,7)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", (l as list) as number => List.Count(l))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_datetime_Avg",
+  "m": "let T = #table(type table [K=text, A=text, V=datetime],{{\"x\",\"a\",#datetime(2026,1,1,10,30,0)},{\"x\",\"a\",#datetime(2026,1,2,10,30,0)},{\"x\",\"b\",#datetime(2026,1,3,10,30,0)},{\"x\",\"c\",null},{\"y\",\"a\",#datetime(2026,1,5,10,30,0)},{\"y\",\"b\",null},{\"y\",\"b\",#datetime(2026,1,6,10,30,0)},{\"z\",\"c\",#datetime(2026,1,7,10,30,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Average)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"datetime\",\"b\":\"datetime\",\"c\":\"datetime\"];rows=[list:[text:\"x\",datetime:2026-01-01T22:30:00.0000000,datetime:2026-01-03T10:30:00.0000000,null],list:[text:\"y\",datetime:2026-01-05T10:30:00.0000000,datetime:2026-01-06T10:30:00.0000000,null],list:[text:\"z\",null,null,datetime:2026-01-07T10:30:00.0000000]]"
+ },
+ {
+  "id": "c2_datetime_Count",
+  "m": "let T = #table(type table [K=text, A=text, V=datetime],{{\"x\",\"a\",#datetime(2026,1,1,10,30,0)},{\"x\",\"a\",#datetime(2026,1,2,10,30,0)},{\"x\",\"b\",#datetime(2026,1,3,10,30,0)},{\"x\",\"c\",null},{\"y\",\"a\",#datetime(2026,1,5,10,30,0)},{\"y\",\"b\",null},{\"y\",\"b\",#datetime(2026,1,6,10,30,0)},{\"z\",\"c\",#datetime(2026,1,7,10,30,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Count)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_datetime_DistinctCount",
+  "m": "let T = #table(type table [K=text, A=text, V=datetime],{{\"x\",\"a\",#datetime(2026,1,1,10,30,0)},{\"x\",\"a\",#datetime(2026,1,2,10,30,0)},{\"x\",\"b\",#datetime(2026,1,3,10,30,0)},{\"x\",\"c\",null},{\"y\",\"a\",#datetime(2026,1,5,10,30,0)},{\"y\",\"b\",null},{\"y\",\"b\",#datetime(2026,1,6,10,30,0)},{\"z\",\"c\",#datetime(2026,1,7,10,30,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Count(List.Distinct(_)))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_datetime_First",
+  "m": "let T = #table(type table [K=text, A=text, V=datetime],{{\"x\",\"a\",#datetime(2026,1,1,10,30,0)},{\"x\",\"a\",#datetime(2026,1,2,10,30,0)},{\"x\",\"b\",#datetime(2026,1,3,10,30,0)},{\"x\",\"c\",null},{\"y\",\"a\",#datetime(2026,1,5,10,30,0)},{\"y\",\"b\",null},{\"y\",\"b\",#datetime(2026,1,6,10,30,0)},{\"z\",\"c\",#datetime(2026,1,7,10,30,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.First)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"datetime\",\"b\":\"datetime\",\"c\":\"datetime\"];rows=[list:[text:\"x\",datetime:2026-01-01T10:30:00.0000000,datetime:2026-01-03T10:30:00.0000000,null],list:[text:\"y\",datetime:2026-01-05T10:30:00.0000000,null,null],list:[text:\"z\",null,null,datetime:2026-01-07T10:30:00.0000000]]"
+ },
+ {
+  "id": "c2_datetime_Last",
+  "m": "let T = #table(type table [K=text, A=text, V=datetime],{{\"x\",\"a\",#datetime(2026,1,1,10,30,0)},{\"x\",\"a\",#datetime(2026,1,2,10,30,0)},{\"x\",\"b\",#datetime(2026,1,3,10,30,0)},{\"x\",\"c\",null},{\"y\",\"a\",#datetime(2026,1,5,10,30,0)},{\"y\",\"b\",null},{\"y\",\"b\",#datetime(2026,1,6,10,30,0)},{\"z\",\"c\",#datetime(2026,1,7,10,30,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Last)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"datetime\",\"b\":\"datetime\",\"c\":\"datetime\"];rows=[list:[text:\"x\",datetime:2026-01-02T10:30:00.0000000,datetime:2026-01-03T10:30:00.0000000,null],list:[text:\"y\",datetime:2026-01-05T10:30:00.0000000,datetime:2026-01-06T10:30:00.0000000,null],list:[text:\"z\",null,null,datetime:2026-01-07T10:30:00.0000000]]"
+ },
+ {
+  "id": "c2_datetime_Max",
+  "m": "let T = #table(type table [K=text, A=text, V=datetime],{{\"x\",\"a\",#datetime(2026,1,1,10,30,0)},{\"x\",\"a\",#datetime(2026,1,2,10,30,0)},{\"x\",\"b\",#datetime(2026,1,3,10,30,0)},{\"x\",\"c\",null},{\"y\",\"a\",#datetime(2026,1,5,10,30,0)},{\"y\",\"b\",null},{\"y\",\"b\",#datetime(2026,1,6,10,30,0)},{\"z\",\"c\",#datetime(2026,1,7,10,30,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Max)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"datetime\",\"b\":\"datetime\",\"c\":\"datetime\"];rows=[list:[text:\"x\",datetime:2026-01-02T10:30:00.0000000,datetime:2026-01-03T10:30:00.0000000,null],list:[text:\"y\",datetime:2026-01-05T10:30:00.0000000,datetime:2026-01-06T10:30:00.0000000,null],list:[text:\"z\",null,null,datetime:2026-01-07T10:30:00.0000000]]"
+ },
+ {
+  "id": "c2_datetime_Median",
+  "m": "let T = #table(type table [K=text, A=text, V=datetime],{{\"x\",\"a\",#datetime(2026,1,1,10,30,0)},{\"x\",\"a\",#datetime(2026,1,2,10,30,0)},{\"x\",\"b\",#datetime(2026,1,3,10,30,0)},{\"x\",\"c\",null},{\"y\",\"a\",#datetime(2026,1,5,10,30,0)},{\"y\",\"b\",null},{\"y\",\"b\",#datetime(2026,1,6,10,30,0)},{\"z\",\"c\",#datetime(2026,1,7,10,30,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Median)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"datetime\",\"b\":\"datetime\",\"c\":\"datetime\"];rows=[list:[text:\"x\",datetime:2026-01-01T22:30:00.0000000,datetime:2026-01-03T10:30:00.0000000,null],list:[text:\"y\",datetime:2026-01-05T10:30:00.0000000,datetime:2026-01-06T10:30:00.0000000,null],list:[text:\"z\",null,null,datetime:2026-01-07T10:30:00.0000000]]"
+ },
+ {
+  "id": "c2_datetime_Min",
+  "m": "let T = #table(type table [K=text, A=text, V=datetime],{{\"x\",\"a\",#datetime(2026,1,1,10,30,0)},{\"x\",\"a\",#datetime(2026,1,2,10,30,0)},{\"x\",\"b\",#datetime(2026,1,3,10,30,0)},{\"x\",\"c\",null},{\"y\",\"a\",#datetime(2026,1,5,10,30,0)},{\"y\",\"b\",null},{\"y\",\"b\",#datetime(2026,1,6,10,30,0)},{\"z\",\"c\",#datetime(2026,1,7,10,30,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Min)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"datetime\",\"b\":\"datetime\",\"c\":\"datetime\"];rows=[list:[text:\"x\",datetime:2026-01-01T10:30:00.0000000,datetime:2026-01-03T10:30:00.0000000,null],list:[text:\"y\",datetime:2026-01-05T10:30:00.0000000,datetime:2026-01-06T10:30:00.0000000,null],list:[text:\"z\",null,null,datetime:2026-01-07T10:30:00.0000000]]"
+ },
+ {
+  "id": "c2_datetime_Mode",
+  "m": "let T = #table(type table [K=text, A=text, V=datetime],{{\"x\",\"a\",#datetime(2026,1,1,10,30,0)},{\"x\",\"a\",#datetime(2026,1,2,10,30,0)},{\"x\",\"b\",#datetime(2026,1,3,10,30,0)},{\"x\",\"c\",null},{\"y\",\"a\",#datetime(2026,1,5,10,30,0)},{\"y\",\"b\",null},{\"y\",\"b\",#datetime(2026,1,6,10,30,0)},{\"z\",\"c\",#datetime(2026,1,7,10,30,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Mode)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"datetime\",\"b\":\"datetime\",\"c\":\"datetime\"];rows=[list:[text:\"x\",datetime:2026-01-02T10:30:00.0000000,datetime:2026-01-03T10:30:00.0000000,null],list:[text:\"y\",datetime:2026-01-05T10:30:00.0000000,datetime:2026-01-06T10:30:00.0000000,null],list:[text:\"z\",null,null,datetime:2026-01-07T10:30:00.0000000]]"
+ },
+ {
+  "id": "c2_datetime_NonNull",
+  "m": "let T = #table(type table [K=text, A=text, V=datetime],{{\"x\",\"a\",#datetime(2026,1,1,10,30,0)},{\"x\",\"a\",#datetime(2026,1,2,10,30,0)},{\"x\",\"b\",#datetime(2026,1,3,10,30,0)},{\"x\",\"c\",null},{\"y\",\"a\",#datetime(2026,1,5,10,30,0)},{\"y\",\"b\",null},{\"y\",\"b\",#datetime(2026,1,6,10,30,0)},{\"z\",\"c\",#datetime(2026,1,7,10,30,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.NonNullCount)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:0],list:[text:\"y\",number:1,number:1,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_datetime_Self",
+  "m": "let T = #table(type table [K=text, A=text, V=datetime],{{\"x\",\"a\",#datetime(2026,1,1,10,30,0)},{\"x\",\"a\",#datetime(2026,1,2,10,30,0)},{\"x\",\"b\",#datetime(2026,1,3,10,30,0)},{\"x\",\"c\",null},{\"y\",\"a\",#datetime(2026,1,5,10,30,0)},{\"y\",\"b\",null},{\"y\",\"b\",#datetime(2026,1,6,10,30,0)},{\"z\",\"c\",#datetime(2026,1,7,10,30,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each _)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",list:[datetime:2026-01-01T10:30:00.0000000,datetime:2026-01-02T10:30:00.0000000],list:[datetime:2026-01-03T10:30:00.0000000],list:[null]],list:[text:\"y\",list:[datetime:2026-01-05T10:30:00.0000000],list:[null,datetime:2026-01-06T10:30:00.0000000],list:[]],list:[text:\"z\",list:[],list:[],list:[datetime:2026-01-07T10:30:00.0000000]]]"
+ },
+ {
+  "id": "c2_datetime_Typed",
+  "m": "let T = #table(type table [K=text, A=text, V=datetime],{{\"x\",\"a\",#datetime(2026,1,1,10,30,0)},{\"x\",\"a\",#datetime(2026,1,2,10,30,0)},{\"x\",\"b\",#datetime(2026,1,3,10,30,0)},{\"x\",\"c\",null},{\"y\",\"a\",#datetime(2026,1,5,10,30,0)},{\"y\",\"b\",null},{\"y\",\"b\",#datetime(2026,1,6,10,30,0)},{\"z\",\"c\",#datetime(2026,1,7,10,30,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", (l as list) as number => List.Count(l))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_decimal_Avg",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Average)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:1.75,number:3.25,null],list:[text:\"y\",number:5.25,number:6.25,null],list:[text:\"z\",null,null,number:7.25]]"
+ },
+ {
+  "id": "c2_decimal_Count",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Count)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_decimal_DistinctCount",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Count(List.Distinct(_)))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_decimal_First",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.First)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:1.25,number:3.25,null],list:[text:\"y\",number:5.25,null,null],list:[text:\"z\",null,null,number:7.25]]"
+ },
+ {
+  "id": "c2_decimal_Last",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Last)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2.25,number:3.25,null],list:[text:\"y\",number:5.25,number:6.25,null],list:[text:\"z\",null,null,number:7.25]]"
+ },
+ {
+  "id": "c2_decimal_Max",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Max)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2.25,number:3.25,null],list:[text:\"y\",number:5.25,number:6.25,null],list:[text:\"z\",null,null,number:7.25]]"
+ },
+ {
+  "id": "c2_decimal_Median",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Median)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:1.75,number:3.25,null],list:[text:\"y\",number:5.25,number:6.25,null],list:[text:\"z\",null,null,number:7.25]]"
+ },
+ {
+  "id": "c2_decimal_Min",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Min)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:1.25,number:3.25,null],list:[text:\"y\",number:5.25,number:6.25,null],list:[text:\"z\",null,null,number:7.25]]"
+ },
+ {
+  "id": "c2_decimal_Mode",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Mode)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2.25,number:3.25,null],list:[text:\"y\",number:5.25,number:6.25,null],list:[text:\"z\",null,null,number:7.25]]"
+ },
+ {
+  "id": "c2_decimal_NonNull",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.NonNullCount)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:0],list:[text:\"y\",number:1,number:1,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_decimal_Prod",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Product)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2.8125,number:3.25,null],list:[text:\"y\",number:5.25,number:6.25,null],list:[text:\"z\",null,null,number:7.25]]"
+ },
+ {
+  "id": "c2_decimal_Self",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each _)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",list:[number:1.25,number:2.25],list:[number:3.25],list:[null]],list:[text:\"y\",list:[number:5.25],list:[null,number:6.25],list:[]],list:[text:\"z\",list:[],list:[],list:[number:7.25]]]"
+ },
+ {
+  "id": "c2_decimal_Std",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.StandardDeviation)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:0.70710678118654757,number:0,null],list:[text:\"y\",number:0,number:0,null],list:[text:\"z\",null,null,number:0]]"
+ },
+ {
+  "id": "c2_decimal_Sum",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Sum)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:3.5,number:3.25,null],list:[text:\"y\",number:5.25,number:6.25,null],list:[text:\"z\",null,null,number:7.25]]"
+ },
+ {
+  "id": "c2_decimal_Typed",
+  "m": "let T = #table(type table [K=text, A=text, V=Currency.Type],{{\"x\",\"a\",1.25},{\"x\",\"a\",2.25},{\"x\",\"b\",3.25},{\"x\",\"c\",null},{\"y\",\"a\",5.25},{\"y\",\"b\",null},{\"y\",\"b\",6.25},{\"z\",\"c\",7.25}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", (l as list) as number => List.Count(l))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_duration_Avg",
+  "m": "let T = #table(type table [K=text, A=text, V=duration],{{\"x\",\"a\",#duration(1,0,0,0)},{\"x\",\"a\",#duration(2,0,0,0)},{\"x\",\"b\",#duration(3,0,0,0)},{\"x\",\"c\",null},{\"y\",\"a\",#duration(5,0,0,0)},{\"y\",\"b\",null},{\"y\",\"b\",#duration(6,0,0,0)},{\"z\",\"c\",#duration(7,0,0,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Average)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"duration\",\"b\":\"duration\",\"c\":\"duration\"];rows=[list:[text:\"x\",duration:1.12:00:00,duration:3.00:00:00,null],list:[text:\"y\",duration:5.00:00:00,duration:6.00:00:00,null],list:[text:\"z\",null,null,duration:7.00:00:00]]"
+ },
+ {
+  "id": "c2_duration_Count",
+  "m": "let T = #table(type table [K=text, A=text, V=duration],{{\"x\",\"a\",#duration(1,0,0,0)},{\"x\",\"a\",#duration(2,0,0,0)},{\"x\",\"b\",#duration(3,0,0,0)},{\"x\",\"c\",null},{\"y\",\"a\",#duration(5,0,0,0)},{\"y\",\"b\",null},{\"y\",\"b\",#duration(6,0,0,0)},{\"z\",\"c\",#duration(7,0,0,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Count)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_duration_DistinctCount",
+  "m": "let T = #table(type table [K=text, A=text, V=duration],{{\"x\",\"a\",#duration(1,0,0,0)},{\"x\",\"a\",#duration(2,0,0,0)},{\"x\",\"b\",#duration(3,0,0,0)},{\"x\",\"c\",null},{\"y\",\"a\",#duration(5,0,0,0)},{\"y\",\"b\",null},{\"y\",\"b\",#duration(6,0,0,0)},{\"z\",\"c\",#duration(7,0,0,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Count(List.Distinct(_)))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_duration_First",
+  "m": "let T = #table(type table [K=text, A=text, V=duration],{{\"x\",\"a\",#duration(1,0,0,0)},{\"x\",\"a\",#duration(2,0,0,0)},{\"x\",\"b\",#duration(3,0,0,0)},{\"x\",\"c\",null},{\"y\",\"a\",#duration(5,0,0,0)},{\"y\",\"b\",null},{\"y\",\"b\",#duration(6,0,0,0)},{\"z\",\"c\",#duration(7,0,0,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.First)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"duration\",\"b\":\"duration\",\"c\":\"duration\"];rows=[list:[text:\"x\",duration:1.00:00:00,duration:3.00:00:00,null],list:[text:\"y\",duration:5.00:00:00,null,null],list:[text:\"z\",null,null,duration:7.00:00:00]]"
+ },
+ {
+  "id": "c2_duration_Last",
+  "m": "let T = #table(type table [K=text, A=text, V=duration],{{\"x\",\"a\",#duration(1,0,0,0)},{\"x\",\"a\",#duration(2,0,0,0)},{\"x\",\"b\",#duration(3,0,0,0)},{\"x\",\"c\",null},{\"y\",\"a\",#duration(5,0,0,0)},{\"y\",\"b\",null},{\"y\",\"b\",#duration(6,0,0,0)},{\"z\",\"c\",#duration(7,0,0,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Last)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"duration\",\"b\":\"duration\",\"c\":\"duration\"];rows=[list:[text:\"x\",duration:2.00:00:00,duration:3.00:00:00,null],list:[text:\"y\",duration:5.00:00:00,duration:6.00:00:00,null],list:[text:\"z\",null,null,duration:7.00:00:00]]"
+ },
+ {
+  "id": "c2_duration_Max",
+  "m": "let T = #table(type table [K=text, A=text, V=duration],{{\"x\",\"a\",#duration(1,0,0,0)},{\"x\",\"a\",#duration(2,0,0,0)},{\"x\",\"b\",#duration(3,0,0,0)},{\"x\",\"c\",null},{\"y\",\"a\",#duration(5,0,0,0)},{\"y\",\"b\",null},{\"y\",\"b\",#duration(6,0,0,0)},{\"z\",\"c\",#duration(7,0,0,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Max)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"duration\",\"b\":\"duration\",\"c\":\"duration\"];rows=[list:[text:\"x\",duration:2.00:00:00,duration:3.00:00:00,null],list:[text:\"y\",duration:5.00:00:00,duration:6.00:00:00,null],list:[text:\"z\",null,null,duration:7.00:00:00]]"
+ },
+ {
+  "id": "c2_duration_Median",
+  "m": "let T = #table(type table [K=text, A=text, V=duration],{{\"x\",\"a\",#duration(1,0,0,0)},{\"x\",\"a\",#duration(2,0,0,0)},{\"x\",\"b\",#duration(3,0,0,0)},{\"x\",\"c\",null},{\"y\",\"a\",#duration(5,0,0,0)},{\"y\",\"b\",null},{\"y\",\"b\",#duration(6,0,0,0)},{\"z\",\"c\",#duration(7,0,0,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Median)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"duration\",\"b\":\"duration\",\"c\":\"duration\"];rows=[list:[text:\"x\",duration:1.12:00:00,duration:3.00:00:00,null],list:[text:\"y\",duration:5.00:00:00,duration:6.00:00:00,null],list:[text:\"z\",null,null,duration:7.00:00:00]]"
+ },
+ {
+  "id": "c2_duration_Min",
+  "m": "let T = #table(type table [K=text, A=text, V=duration],{{\"x\",\"a\",#duration(1,0,0,0)},{\"x\",\"a\",#duration(2,0,0,0)},{\"x\",\"b\",#duration(3,0,0,0)},{\"x\",\"c\",null},{\"y\",\"a\",#duration(5,0,0,0)},{\"y\",\"b\",null},{\"y\",\"b\",#duration(6,0,0,0)},{\"z\",\"c\",#duration(7,0,0,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Min)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"duration\",\"b\":\"duration\",\"c\":\"duration\"];rows=[list:[text:\"x\",duration:1.00:00:00,duration:3.00:00:00,null],list:[text:\"y\",duration:5.00:00:00,duration:6.00:00:00,null],list:[text:\"z\",null,null,duration:7.00:00:00]]"
+ },
+ {
+  "id": "c2_duration_Mode",
+  "m": "let T = #table(type table [K=text, A=text, V=duration],{{\"x\",\"a\",#duration(1,0,0,0)},{\"x\",\"a\",#duration(2,0,0,0)},{\"x\",\"b\",#duration(3,0,0,0)},{\"x\",\"c\",null},{\"y\",\"a\",#duration(5,0,0,0)},{\"y\",\"b\",null},{\"y\",\"b\",#duration(6,0,0,0)},{\"z\",\"c\",#duration(7,0,0,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Mode)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"duration\",\"b\":\"duration\",\"c\":\"duration\"];rows=[list:[text:\"x\",duration:2.00:00:00,duration:3.00:00:00,null],list:[text:\"y\",duration:5.00:00:00,duration:6.00:00:00,null],list:[text:\"z\",null,null,duration:7.00:00:00]]"
+ },
+ {
+  "id": "c2_duration_NonNull",
+  "m": "let T = #table(type table [K=text, A=text, V=duration],{{\"x\",\"a\",#duration(1,0,0,0)},{\"x\",\"a\",#duration(2,0,0,0)},{\"x\",\"b\",#duration(3,0,0,0)},{\"x\",\"c\",null},{\"y\",\"a\",#duration(5,0,0,0)},{\"y\",\"b\",null},{\"y\",\"b\",#duration(6,0,0,0)},{\"z\",\"c\",#duration(7,0,0,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.NonNullCount)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:0],list:[text:\"y\",number:1,number:1,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_duration_Self",
+  "m": "let T = #table(type table [K=text, A=text, V=duration],{{\"x\",\"a\",#duration(1,0,0,0)},{\"x\",\"a\",#duration(2,0,0,0)},{\"x\",\"b\",#duration(3,0,0,0)},{\"x\",\"c\",null},{\"y\",\"a\",#duration(5,0,0,0)},{\"y\",\"b\",null},{\"y\",\"b\",#duration(6,0,0,0)},{\"z\",\"c\",#duration(7,0,0,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each _)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",list:[duration:1.00:00:00,duration:2.00:00:00],list:[duration:3.00:00:00],list:[null]],list:[text:\"y\",list:[duration:5.00:00:00],list:[null,duration:6.00:00:00],list:[]],list:[text:\"z\",list:[],list:[],list:[duration:7.00:00:00]]]"
+ },
+ {
+  "id": "c2_duration_Sum",
+  "m": "let T = #table(type table [K=text, A=text, V=duration],{{\"x\",\"a\",#duration(1,0,0,0)},{\"x\",\"a\",#duration(2,0,0,0)},{\"x\",\"b\",#duration(3,0,0,0)},{\"x\",\"c\",null},{\"y\",\"a\",#duration(5,0,0,0)},{\"y\",\"b\",null},{\"y\",\"b\",#duration(6,0,0,0)},{\"z\",\"c\",#duration(7,0,0,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Sum)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"duration\",\"b\":\"duration\",\"c\":\"duration\"];rows=[list:[text:\"x\",duration:3.00:00:00,duration:3.00:00:00,null],list:[text:\"y\",duration:5.00:00:00,duration:6.00:00:00,null],list:[text:\"z\",null,null,duration:7.00:00:00]]"
+ },
+ {
+  "id": "c2_duration_Typed",
+  "m": "let T = #table(type table [K=text, A=text, V=duration],{{\"x\",\"a\",#duration(1,0,0,0)},{\"x\",\"a\",#duration(2,0,0,0)},{\"x\",\"b\",#duration(3,0,0,0)},{\"x\",\"c\",null},{\"y\",\"a\",#duration(5,0,0,0)},{\"y\",\"b\",null},{\"y\",\"b\",#duration(6,0,0,0)},{\"z\",\"c\",#duration(7,0,0,0)}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", (l as list) as number => List.Count(l))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_logical_Count",
+  "m": "let T = #table(type table [K=text, A=text, V=logical],{{\"x\",\"a\",true},{\"x\",\"a\",false},{\"x\",\"b\",true},{\"x\",\"c\",null},{\"y\",\"a\",true},{\"y\",\"b\",null},{\"y\",\"b\",false},{\"z\",\"c\",true}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Count)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_logical_DistinctCount",
+  "m": "let T = #table(type table [K=text, A=text, V=logical],{{\"x\",\"a\",true},{\"x\",\"a\",false},{\"x\",\"b\",true},{\"x\",\"c\",null},{\"y\",\"a\",true},{\"y\",\"b\",null},{\"y\",\"b\",false},{\"z\",\"c\",true}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Count(List.Distinct(_)))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_logical_First",
+  "m": "let T = #table(type table [K=text, A=text, V=logical],{{\"x\",\"a\",true},{\"x\",\"a\",false},{\"x\",\"b\",true},{\"x\",\"c\",null},{\"y\",\"a\",true},{\"y\",\"b\",null},{\"y\",\"b\",false},{\"z\",\"c\",true}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.First)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"logical\",\"b\":\"logical\",\"c\":\"logical\"];rows=[list:[text:\"x\",true,true,null],list:[text:\"y\",true,null,null],list:[text:\"z\",null,null,true]]"
+ },
+ {
+  "id": "c2_logical_Last",
+  "m": "let T = #table(type table [K=text, A=text, V=logical],{{\"x\",\"a\",true},{\"x\",\"a\",false},{\"x\",\"b\",true},{\"x\",\"c\",null},{\"y\",\"a\",true},{\"y\",\"b\",null},{\"y\",\"b\",false},{\"z\",\"c\",true}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Last)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"logical\",\"b\":\"logical\",\"c\":\"logical\"];rows=[list:[text:\"x\",false,true,null],list:[text:\"y\",true,false,null],list:[text:\"z\",null,null,true]]"
+ },
+ {
+  "id": "c2_logical_Max",
+  "m": "let T = #table(type table [K=text, A=text, V=logical],{{\"x\",\"a\",true},{\"x\",\"a\",false},{\"x\",\"b\",true},{\"x\",\"c\",null},{\"y\",\"a\",true},{\"y\",\"b\",null},{\"y\",\"b\",false},{\"z\",\"c\",true}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Max)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"logical\",\"b\":\"logical\",\"c\":\"logical\"];rows=[list:[text:\"x\",true,true,null],list:[text:\"y\",true,false,null],list:[text:\"z\",null,null,true]]"
+ },
+ {
+  "id": "c2_logical_Median",
+  "m": "let T = #table(type table [K=text, A=text, V=logical],{{\"x\",\"a\",true},{\"x\",\"a\",false},{\"x\",\"b\",true},{\"x\",\"c\",null},{\"y\",\"a\",true},{\"y\",\"b\",null},{\"y\",\"b\",false},{\"z\",\"c\",true}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Median)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"logical\",\"b\":\"logical\",\"c\":\"logical\"];rows=[list:[text:\"x\",false,true,null],list:[text:\"y\",true,false,null],list:[text:\"z\",null,null,true]]"
+ },
+ {
+  "id": "c2_logical_Min",
+  "m": "let T = #table(type table [K=text, A=text, V=logical],{{\"x\",\"a\",true},{\"x\",\"a\",false},{\"x\",\"b\",true},{\"x\",\"c\",null},{\"y\",\"a\",true},{\"y\",\"b\",null},{\"y\",\"b\",false},{\"z\",\"c\",true}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Min)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"logical\",\"b\":\"logical\",\"c\":\"logical\"];rows=[list:[text:\"x\",false,true,null],list:[text:\"y\",true,false,null],list:[text:\"z\",null,null,true]]"
+ },
+ {
+  "id": "c2_logical_Mode",
+  "m": "let T = #table(type table [K=text, A=text, V=logical],{{\"x\",\"a\",true},{\"x\",\"a\",false},{\"x\",\"b\",true},{\"x\",\"c\",null},{\"y\",\"a\",true},{\"y\",\"b\",null},{\"y\",\"b\",false},{\"z\",\"c\",true}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Mode)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"logical\",\"b\":\"logical\",\"c\":\"logical\"];rows=[list:[text:\"x\",false,true,null],list:[text:\"y\",true,false,null],list:[text:\"z\",null,null,true]]"
+ },
+ {
+  "id": "c2_logical_NonNull",
+  "m": "let T = #table(type table [K=text, A=text, V=logical],{{\"x\",\"a\",true},{\"x\",\"a\",false},{\"x\",\"b\",true},{\"x\",\"c\",null},{\"y\",\"a\",true},{\"y\",\"b\",null},{\"y\",\"b\",false},{\"z\",\"c\",true}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.NonNullCount)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:0],list:[text:\"y\",number:1,number:1,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_logical_Self",
+  "m": "let T = #table(type table [K=text, A=text, V=logical],{{\"x\",\"a\",true},{\"x\",\"a\",false},{\"x\",\"b\",true},{\"x\",\"c\",null},{\"y\",\"a\",true},{\"y\",\"b\",null},{\"y\",\"b\",false},{\"z\",\"c\",true}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each _)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",list:[true,false],list:[true],list:[null]],list:[text:\"y\",list:[true],list:[null,false],list:[]],list:[text:\"z\",list:[],list:[],list:[true]]]"
+ },
+ {
+  "id": "c2_logical_Typed",
+  "m": "let T = #table(type table [K=text, A=text, V=logical],{{\"x\",\"a\",true},{\"x\",\"a\",false},{\"x\",\"b\",true},{\"x\",\"c\",null},{\"y\",\"a\",true},{\"y\",\"b\",null},{\"y\",\"b\",false},{\"z\",\"c\",true}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", (l as list) as number => List.Count(l))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_number_Avg",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Average)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:1.75,number:3,null],list:[text:\"y\",number:5,number:6.5,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_number_Cmax",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Max(_, null))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2.5,number:3,null],list:[text:\"y\",number:5,number:6.5,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_number_Cnt2",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Count(_))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_number_Combine",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Combine({_, {1}}))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",list:[number:1,number:2.5,number:1],list:[number:3,number:1],list:[null,number:1]],list:[text:\"y\",list:[number:5,number:1],list:[null,number:6.5,number:1],list:[number:1]],list:[text:\"z\",list:[number:1],list:[number:1],list:[number:7,number:1]]]"
+ },
+ {
+  "id": "c2_number_Count",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Count)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_number_Distinct",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Distinct(_))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",list:[number:1,number:2.5],list:[number:3],list:[null]],list:[text:\"y\",list:[number:5],list:[null,number:6.5],list:[]],list:[text:\"z\",list:[],list:[],list:[number:7]]]"
+ },
+ {
+  "id": "c2_number_DistinctCount",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Count(List.Distinct(_)))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_number_First",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.First)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:1,number:3,null],list:[text:\"y\",number:5,null,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_number_Last",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Last)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2.5,number:3,null],list:[text:\"y\",number:5,number:6.5,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_number_Max",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Max)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2.5,number:3,null],list:[text:\"y\",number:5,number:6.5,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_number_Median",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Median)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:1.75,number:3,null],list:[text:\"y\",number:5,number:6.5,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_number_Min",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Min)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:1,number:3,null],list:[text:\"y\",number:5,number:6.5,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_number_Mode",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Mode)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2.5,number:3,null],list:[text:\"y\",number:5,number:6.5,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_number_NonNull",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.NonNullCount)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:0],list:[text:\"y\",number:1,number:1,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_number_Num",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each Number.From(List.Count(_)))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_number_Prod",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Product)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2.5,number:3,null],list:[text:\"y\",number:5,number:6.5,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_number_Range",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Max(_) - List.Min(_))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:1.5,number:0,null],list:[text:\"y\",number:0,number:0,null],list:[text:\"z\",null,null,number:0]]"
+ },
+ {
+  "id": "c2_number_Self",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each _)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",list:[number:1,number:2.5],list:[number:3],list:[null]],list:[text:\"y\",list:[number:5],list:[null,number:6.5],list:[]],list:[text:\"z\",list:[],list:[],list:[number:7]]]"
+ },
+ {
+  "id": "c2_number_Skip",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Skip(_, 1))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",list:[number:2.5],list:[],list:[]],list:[text:\"y\",list:[],list:[number:6.5],list:[]],list:[text:\"z\",list:[],list:[],list:[]]]"
+ },
+ {
+  "id": "c2_number_Std",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.StandardDeviation)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:1.0606601717798212,number:0,null],list:[text:\"y\",number:0,number:0,null],list:[text:\"z\",null,null,number:0]]"
+ },
+ {
+  "id": "c2_number_Sum",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Sum)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:3.5,number:3,null],list:[text:\"y\",number:5,number:6.5,null],list:[text:\"z\",null,null,number:7]]"
+ },
+ {
+  "id": "c2_number_Sum0",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Sum(_) ?? 0)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:3.5,number:3,number:0],list:[text:\"y\",number:5,number:6.5,number:0],list:[text:\"z\",number:0,number:0,number:7]]"
+ },
+ {
+  "id": "c2_number_TextCombine",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each Text.Combine(List.Transform(_, each Text.From(_)), \",\"))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",text:\"1,2.5\",text:\"3\",text:\"\"],list:[text:\"y\",text:\"5\",text:\"6.5\",text:\"\"],list:[text:\"z\",text:\"\",text:\"\",text:\"7\"]]"
+ },
+ {
+  "id": "c2_number_Txt",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each Text.From(List.Count(_)))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",text:\"2\",text:\"1\",text:\"1\"],list:[text:\"y\",text:\"1\",text:\"2\",text:\"0\"],list:[text:\"z\",text:\"0\",text:\"0\",text:\"1\"]]"
+ },
+ {
+  "id": "c2_number_Typed",
+  "m": "let T = #table(type table [K=text, A=text, V=number],{{\"x\",\"a\",1},{\"x\",\"a\",2.5},{\"x\",\"b\",3},{\"x\",\"c\",null},{\"y\",\"a\",5},{\"y\",\"b\",null},{\"y\",\"b\",6.5},{\"z\",\"c\",7}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", (l as list) as number => List.Count(l))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_text_Count",
+  "m": "let T = #table(type table [K=text, A=text, V=text],{{\"x\",\"a\",\"t1\"},{\"x\",\"a\",\"t2\"},{\"x\",\"b\",\"t3\"},{\"x\",\"c\",null},{\"y\",\"a\",\"t5\"},{\"y\",\"b\",null},{\"y\",\"b\",\"t6\"},{\"z\",\"c\",\"t7\"}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Count)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_text_DistinctCount",
+  "m": "let T = #table(type table [K=text, A=text, V=text],{{\"x\",\"a\",\"t1\"},{\"x\",\"a\",\"t2\"},{\"x\",\"b\",\"t3\"},{\"x\",\"c\",null},{\"y\",\"a\",\"t5\"},{\"y\",\"b\",null},{\"y\",\"b\",\"t6\"},{\"z\",\"c\",\"t7\"}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each List.Count(List.Distinct(_)))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_text_First",
+  "m": "let T = #table(type table [K=text, A=text, V=text],{{\"x\",\"a\",\"t1\"},{\"x\",\"a\",\"t2\"},{\"x\",\"b\",\"t3\"},{\"x\",\"c\",null},{\"y\",\"a\",\"t5\"},{\"y\",\"b\",null},{\"y\",\"b\",\"t6\"},{\"z\",\"c\",\"t7\"}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.First)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"text\",\"b\":\"text\",\"c\":\"text\"];rows=[list:[text:\"x\",text:\"t1\",text:\"t3\",null],list:[text:\"y\",text:\"t5\",null,null],list:[text:\"z\",null,null,text:\"t7\"]]"
+ },
+ {
+  "id": "c2_text_Last",
+  "m": "let T = #table(type table [K=text, A=text, V=text],{{\"x\",\"a\",\"t1\"},{\"x\",\"a\",\"t2\"},{\"x\",\"b\",\"t3\"},{\"x\",\"c\",null},{\"y\",\"a\",\"t5\"},{\"y\",\"b\",null},{\"y\",\"b\",\"t6\"},{\"z\",\"c\",\"t7\"}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Last)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"text\",\"b\":\"text\",\"c\":\"text\"];rows=[list:[text:\"x\",text:\"t2\",text:\"t3\",null],list:[text:\"y\",text:\"t5\",text:\"t6\",null],list:[text:\"z\",null,null,text:\"t7\"]]"
+ },
+ {
+  "id": "c2_text_Max",
+  "m": "let T = #table(type table [K=text, A=text, V=text],{{\"x\",\"a\",\"t1\"},{\"x\",\"a\",\"t2\"},{\"x\",\"b\",\"t3\"},{\"x\",\"c\",null},{\"y\",\"a\",\"t5\"},{\"y\",\"b\",null},{\"y\",\"b\",\"t6\"},{\"z\",\"c\",\"t7\"}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Max)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"text\",\"b\":\"text\",\"c\":\"text\"];rows=[list:[text:\"x\",text:\"t2\",text:\"t3\",null],list:[text:\"y\",text:\"t5\",text:\"t6\",null],list:[text:\"z\",null,null,text:\"t7\"]]"
+ },
+ {
+  "id": "c2_text_Median",
+  "m": "let T = #table(type table [K=text, A=text, V=text],{{\"x\",\"a\",\"t1\"},{\"x\",\"a\",\"t2\"},{\"x\",\"b\",\"t3\"},{\"x\",\"c\",null},{\"y\",\"a\",\"t5\"},{\"y\",\"b\",null},{\"y\",\"b\",\"t6\"},{\"z\",\"c\",\"t7\"}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Median)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"text\",\"b\":\"text\",\"c\":\"text\"];rows=[list:[text:\"x\",text:\"t1\",text:\"t3\",null],list:[text:\"y\",text:\"t5\",text:\"t6\",null],list:[text:\"z\",null,null,text:\"t7\"]]"
+ },
+ {
+  "id": "c2_text_Min",
+  "m": "let T = #table(type table [K=text, A=text, V=text],{{\"x\",\"a\",\"t1\"},{\"x\",\"a\",\"t2\"},{\"x\",\"b\",\"t3\"},{\"x\",\"c\",null},{\"y\",\"a\",\"t5\"},{\"y\",\"b\",null},{\"y\",\"b\",\"t6\"},{\"z\",\"c\",\"t7\"}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Min)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"text\",\"b\":\"text\",\"c\":\"text\"];rows=[list:[text:\"x\",text:\"t1\",text:\"t3\",null],list:[text:\"y\",text:\"t5\",text:\"t6\",null],list:[text:\"z\",null,null,text:\"t7\"]]"
+ },
+ {
+  "id": "c2_text_Mode",
+  "m": "let T = #table(type table [K=text, A=text, V=text],{{\"x\",\"a\",\"t1\"},{\"x\",\"a\",\"t2\"},{\"x\",\"b\",\"t3\"},{\"x\",\"c\",null},{\"y\",\"a\",\"t5\"},{\"y\",\"b\",null},{\"y\",\"b\",\"t6\"},{\"z\",\"c\",\"t7\"}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.Mode)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"text\",\"b\":\"text\",\"c\":\"text\"];rows=[list:[text:\"x\",text:\"t2\",text:\"t3\",null],list:[text:\"y\",text:\"t5\",text:\"t6\",null],list:[text:\"z\",null,null,text:\"t7\"]]"
+ },
+ {
+  "id": "c2_text_NonNull",
+  "m": "let T = #table(type table [K=text, A=text, V=text],{{\"x\",\"a\",\"t1\"},{\"x\",\"a\",\"t2\"},{\"x\",\"b\",\"t3\"},{\"x\",\"c\",null},{\"y\",\"a\",\"t5\"},{\"y\",\"b\",null},{\"y\",\"b\",\"t6\"},{\"z\",\"c\",\"t7\"}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", List.NonNullCount)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:0],list:[text:\"y\",number:1,number:1,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c2_text_Self",
+  "m": "let T = #table(type table [K=text, A=text, V=text],{{\"x\",\"a\",\"t1\"},{\"x\",\"a\",\"t2\"},{\"x\",\"b\",\"t3\"},{\"x\",\"c\",null},{\"y\",\"a\",\"t5\"},{\"y\",\"b\",null},{\"y\",\"b\",\"t6\"},{\"z\",\"c\",\"t7\"}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", each _)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\",\"c\":\"any\"];rows=[list:[text:\"x\",list:[text:\"t1\",text:\"t2\"],list:[text:\"t3\"],list:[null]],list:[text:\"y\",list:[text:\"t5\"],list:[null,text:\"t6\"],list:[]],list:[text:\"z\",list:[],list:[],list:[text:\"t7\"]]]"
+ },
+ {
+  "id": "c2_text_Typed",
+  "m": "let T = #table(type table [K=text, A=text, V=text],{{\"x\",\"a\",\"t1\"},{\"x\",\"a\",\"t2\"},{\"x\",\"b\",\"t3\"},{\"x\",\"c\",null},{\"y\",\"a\",\"t5\"},{\"y\",\"b\",null},{\"y\",\"b\",\"t6\"},{\"z\",\"c\",\"t7\"}}) in Table.Pivot(T, {\"a\",\"b\",\"c\"}, \"A\", \"V\", (l as list) as number => List.Count(l))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\",\"c\":\"number\"];rows=[list:[text:\"x\",number:2,number:1,number:1],list:[text:\"y\",number:1,number:2,number:0],list:[text:\"z\",number:0,number:0,number:1]]"
+ },
+ {
+  "id": "c3_Int64_Null",
+  "m": "let T = #table(type table [K=text,A=text,V=Int64.Type],{{\"x\",\"a\",1},{\"x\",\"b\",2},{\"y\",\"a\",3}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\", null)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\"];rows=[list:[text:\"x\",number:1,number:2],list:[text:\"y\",number:3,null]]"
+ },
+ {
+  "id": "c3_Int64_Omit",
+  "m": "let T = #table(type table [K=text,A=text,V=Int64.Type],{{\"x\",\"a\",1},{\"x\",\"b\",2},{\"y\",\"a\",3}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\")",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\"];rows=[list:[text:\"x\",number:1,number:2],list:[text:\"y\",number:3,null]]"
+ },
+ {
+  "id": "c3_Int64_Range",
+  "m": "let T = #table(type table [K=text,A=text,V=Int64.Type],{{\"x\",\"a\",1},{\"x\",\"b\",2},{\"y\",\"a\",3}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\", each List.Max(_) - List.Min(_))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\"];rows=[list:[text:\"x\",number:0,number:0],list:[text:\"y\",number:0,null]]"
+ },
+ {
+  "id": "c3_Int64_Self",
+  "m": "let T = #table(type table [K=text,A=text,V=Int64.Type],{{\"x\",\"a\",1},{\"x\",\"b\",2},{\"y\",\"a\",3}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\", each List.First(_))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\"];rows=[list:[text:\"x\",number:1,number:2],list:[text:\"y\",number:3,null]]"
+ },
+ {
+  "id": "c3_any_Null",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"b\",\"b\"},{\"y\",\"a\",null}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\", null)",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"any\",\"b\":\"any\"];rows=[list:[text:\"x\",number:1,text:\"b\"],list:[text:\"y\",null,null]]"
+ },
+ {
+  "id": "c3_any_Omit",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"b\",\"b\"},{\"y\",\"a\",null}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\")",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"any\",\"b\":\"any\"];rows=[list:[text:\"x\",number:1,text:\"b\"],list:[text:\"y\",null,null]]"
+ },
+ {
+  "id": "c3_any_Self",
+  "m": "let T = #table({\"K\",\"A\",\"V\"},{{\"x\",\"a\",1},{\"x\",\"b\",\"b\"},{\"y\",\"a\",null}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\", each List.First(_))",
+  "answer": "V:table:cols=[\"K\":\"any\",\"a\":\"any\",\"b\":\"any\"];rows=[list:[text:\"x\",number:1,text:\"b\"],list:[text:\"y\",null,null]]"
+ },
+ {
+  "id": "c3_date_Null",
+  "m": "let T = #table(type table [K=text,A=text,V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"b\",#date(2026,1,2)},{\"y\",\"a\",null}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\", null)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"date\",\"b\":\"date\"];rows=[list:[text:\"x\",date:2026-01-01,date:2026-01-02],list:[text:\"y\",null,null]]"
+ },
+ {
+  "id": "c3_date_Omit",
+  "m": "let T = #table(type table [K=text,A=text,V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"b\",#date(2026,1,2)},{\"y\",\"a\",null}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\")",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"date\",\"b\":\"date\"];rows=[list:[text:\"x\",date:2026-01-01,date:2026-01-02],list:[text:\"y\",null,null]]"
+ },
+ {
+  "id": "c3_date_Range",
+  "m": "let T = #table(type table [K=text,A=text,V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"b\",#date(2026,1,2)},{\"y\",\"a\",null}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\", each List.Max(_) - List.Min(_))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\"];rows=[list:[text:\"x\",duration:00:00:00,duration:00:00:00],list:[text:\"y\",null,null]]"
+ },
+ {
+  "id": "c3_date_Self",
+  "m": "let T = #table(type table [K=text,A=text,V=date],{{\"x\",\"a\",#date(2026,1,1)},{\"x\",\"b\",#date(2026,1,2)},{\"y\",\"a\",null}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\", each List.First(_))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\"];rows=[list:[text:\"x\",date:2026-01-01,date:2026-01-02],list:[text:\"y\",null,null]]"
+ },
+ {
+  "id": "c3_number_Null",
+  "m": "let T = #table(type table [K=text,A=text,V=number],{{\"x\",\"a\",1.5},{\"x\",\"b\",2},{\"y\",\"a\",null}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\", null)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\"];rows=[list:[text:\"x\",number:1.5,number:2],list:[text:\"y\",null,null]]"
+ },
+ {
+  "id": "c3_number_Omit",
+  "m": "let T = #table(type table [K=text,A=text,V=number],{{\"x\",\"a\",1.5},{\"x\",\"b\",2},{\"y\",\"a\",null}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\")",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"number\",\"b\":\"number\"];rows=[list:[text:\"x\",number:1.5,number:2],list:[text:\"y\",null,null]]"
+ },
+ {
+  "id": "c3_number_Range",
+  "m": "let T = #table(type table [K=text,A=text,V=number],{{\"x\",\"a\",1.5},{\"x\",\"b\",2},{\"y\",\"a\",null}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\", each List.Max(_) - List.Min(_))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\"];rows=[list:[text:\"x\",number:0,number:0],list:[text:\"y\",null,null]]"
+ },
+ {
+  "id": "c3_number_Self",
+  "m": "let T = #table(type table [K=text,A=text,V=number],{{\"x\",\"a\",1.5},{\"x\",\"b\",2},{\"y\",\"a\",null}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\", each List.First(_))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\"];rows=[list:[text:\"x\",number:1.5,number:2],list:[text:\"y\",null,null]]"
+ },
+ {
+  "id": "c3_text_Null",
+  "m": "let T = #table(type table [K=text,A=text,V=text],{{\"x\",\"a\",\"a\"},{\"x\",\"b\",\"b\"},{\"y\",\"a\",null}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\", null)",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"text\",\"b\":\"text\"];rows=[list:[text:\"x\",text:\"a\",text:\"b\"],list:[text:\"y\",null,null]]"
+ },
+ {
+  "id": "c3_text_Omit",
+  "m": "let T = #table(type table [K=text,A=text,V=text],{{\"x\",\"a\",\"a\"},{\"x\",\"b\",\"b\"},{\"y\",\"a\",null}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\")",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"text\",\"b\":\"text\"];rows=[list:[text:\"x\",text:\"a\",text:\"b\"],list:[text:\"y\",null,null]]"
+ },
+ {
+  "id": "c3_text_Self",
+  "m": "let T = #table(type table [K=text,A=text,V=text],{{\"x\",\"a\",\"a\"},{\"x\",\"b\",\"b\"},{\"y\",\"a\",null}}) in Table.Pivot(T, {\"a\",\"b\"}, \"A\", \"V\", each List.First(_))",
+  "answer": "V:table:cols=[\"K\":\"text\",\"a\":\"any\",\"b\":\"any\"];rows=[list:[text:\"x\",text:\"a\",text:\"b\"],list:[text:\"y\",null,null]]"
+ }
+]

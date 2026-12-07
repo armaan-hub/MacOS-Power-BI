@@ -329,9 +329,31 @@ def _drop_while(items: list, predicate: MValue) -> list:
     return items[position:]
 
 
+def _trunc_div(total: int, count: int) -> int:
+    """Integer division that truncates toward zero."""
+    return abs(total) // count * (1 if total >= 0 else -1)
+
+
+def _temporal_average(values: list):
+    """FIX3a (Power BI answer check 2026-12-08, pivot cells): the mean of durations (truncated ticks), of dates (the
+    mean of the day numbers, truncated to a day) and of datetimes (the first value plus the truncated mean of the
+    differences from it). None for any other list, so the caller keeps its rule."""
+    if all(isinstance(v, V.Duration) for v in values):
+        return V.make_duration(_trunc_div(sum(v.ticks for v in values), len(values)))
+    if all(isinstance(v, V.Date) for v in values):
+        return V.make_date_from_ticks(sum(V.date_ticks(v.value) for v in values) // len(values))
+    if all(isinstance(v, V.DateTime) for v in values):
+        base = values[0].ticks
+        return V.make_datetime(base + _trunc_div(sum(v.ticks - base for v in values), len(values)))
+    return None
+
+
 def _average(values: list) -> MValue:
     """Average as Power BI computes it: the first item plus the mean of the differences from it. Each difference is
     an operator subtraction, so the first kind that cannot be subtracted gives the operator error."""
+    temporal = _temporal_average(values)
+    if temporal is not None:
+        return temporal
     first = values[0]
     total = 0.0
     for value in values:
@@ -921,6 +943,8 @@ def _median(lst: MValue) -> MValue:
     middle = len(ordered) // 2
     if len(ordered) % 2:
         return ordered[middle]
+    if isinstance(ordered[0], (V.Text, V.Logical)):  # FIX3a (measured on pivot cells): the lower middle value
+        return ordered[middle - 1]
     return _average([ordered[middle - 1], ordered[middle]])
 
 

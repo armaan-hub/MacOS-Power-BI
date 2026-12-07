@@ -257,6 +257,7 @@ class Table(MValue):
     expand_order: Optional[tuple] = None  # JOIN1: (rows, ((row, nested position or None), ...)) of a NestedJoin
     top_tag: Optional[object] = None  # SORT1: pending Table.Sort for the fused top-N (FirstN, Range(0, n), MaxN)
     pend: Optional[object] = None  # SORT2: a pending Table.Sort (table_fns._Pend): Group, Pivot, Distinct read its base
+    sort_dropped: bool = False  # FIX3a: a projection dropped the key of a pending Table.Sort (the sort is applied)
 
     def __post_init__(self) -> None:
         if _budget_engaged[0] and _budget_local.budget is not None:

@@ -22,7 +22,8 @@ GAP_MARK = "not supported by this engine yet"
 PENDING_REASON = ("a pending Table.Sort followed by a step whose effect on the sort is not measured (AddColumn, "
                   "DuplicateColumn, a column rename or reorder, a projection that changes the order): the engine "
                   "decides by comparing the sorted view with the base rows, and they differ here")
-TYPED_REASON = "pivot aggregation over a typed column: the engine refuses it (unchanged)"
+TYPED_REASON = ("pending Table.Sort, a projection removes its key column, then Table.Pivot: Power BI ignores the sort "
+                "here and the engine's rule does not (FIX3a: explicit gap)")
 CRITERIA_REASON = "sort criteria with a comparer: the engine refuses it (unchanged)"
 EMPTY_KEY_REASON = "grouping without key columns: the engine refuses it (unchanged)"
 SKIP_REASON = "reads a workbook through File.Contents (corp_sales / corp_monthly, not in the repository)"
@@ -72,19 +73,7 @@ GAP_PENDING: frozenset[str] = frozenset({
 })
 
 GAP_TYPED: frozenset[str] = frozenset({
-    "pivot_ord",
     "pivot_ord_id",
-    "pivot_ord_idbuf",
-    "pv_2key_n100",
-    "pv_2key_n40",
-    "pv_avg",
-    "pv_n100_k8",
-    "pv_n10_k3",
-    "pv_n16_k4",
-    "pv_n17_k4",
-    "pv_n20_k3",
-    "pv_n40_k5",
-    "pv_sum_each",
 })
 
 GAP_CRITERIA: frozenset[str] = frozenset({
@@ -155,7 +144,7 @@ def test_answer_file_is_complete_and_has_no_user_paths():
 
 def test_gap_and_skip_counts():
     assert len(GAP_PENDING) == 41
-    assert len(GAP_TYPED) == 13
+    assert len(GAP_TYPED) == 1
     assert len(SKIP_WORKBOOK) == 37
 
 

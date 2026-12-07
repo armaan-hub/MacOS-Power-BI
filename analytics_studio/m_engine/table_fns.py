@@ -312,6 +312,8 @@ _KIND_OF_TYPE_NAME = {name + ".Type": kind for kind, name in _PRIMITIVE_TYPE_NAM
 _KIND_OF_TYPE_NAME.update({name + ".Type": "number" for name in _NUMBER_TYPE_NAMES})
 _KIND_OF_TYPE_NAME["Character.Type"] = "text"
 _NULLABLE_BY_DEFAULT = ("any", "null")
+# FIX3a (Power BI answer check 2026-12-08, b2_list_split): a Table.FromList text splitter gives nullable Text.Type
+_TEXT_SPLIT_KIND = "text"
 
 
 def _col(type_name: str, nullable: bool) -> str:
@@ -2435,8 +2437,8 @@ def _propagate_pend(fn, fn_name: str, args: list, result):
                 passed = True
             else:
                 passed = None  # keeps the keys, changes the column order: decided by comparison
-    if passed is False:
-        return dataclasses.replace(result, pend=None)
+    if passed is False:  # FIX3a: marked, so that a Table.Pivot right after it refuses (pivot_ord_id, see _pivot)
+        return dataclasses.replace(result, pend=None, sort_dropped=True)
     gap = p.gap or passed is None
     if base_res is None:
         base = None
@@ -3325,17 +3327,24 @@ def _group(table: MValue, keys: MValue, aggregates: MValue, kind: MValue, compar
     return V.Table(columns, tuple(rows), keys=(group_key_record,), keys_unmeasured=False)
 
 
+# FIX3a (Power BI answer check 2026-12-08, corpus 2 Part C, 129 + 18 probes): the kind of a Table.Pivot column made by
+# an aggregation. A library List function in _PIVOT_NUMBER_KIND gives number over any column; one in _PIVOT_VALUE_KIND
+# gives the value column's kind (Int64 and Currency come out as number, an untyped column as any); any other function,
+# including each ..., gives the kind of its declared return type, or any when it declares none.
+_PIVOT_NUMBER_KIND = ("List.Count", "List.NonNullCount", "List.Product", "List.StandardDeviation")
+_PIVOT_VALUE_KIND = ("List.Sum", "List.Average", "List.Median", "List.Max", "List.Min", "List.First", "List.Last",
+                     "List.Mode")
+
+
 def _aggregate_kind(fn: V.Function, column_kind: str) -> str:
-    """The kind of a Table.Pivot column made by an aggregation. Measured: over an untyped column List.Sum and a
-    custom function give any; over an Int64 column List.Sum gives number. Other typed cases are not measured."""
-    base = _base(column_kind)
-    if base == "any":
-        return _function_spec(fn)
-    if _is_library(fn, "List.Count"):
-        return _function_spec(fn)
-    if _is_library(fn, "List.Sum") and base == "number":
-        return _col("Number.Type", True)
-    raise _unsupported("pivot aggregation over a typed column")
+    if fn.origin is None:  # a library function
+        name = _library_name(fn)
+        if name in _PIVOT_NUMBER_KIND:
+            return _function_spec(fn)
+        if name in _PIVOT_VALUE_KIND:
+            return _col(_parts(column_kind)[1], True)
+        return "any"
+    return _function_spec(fn)
 
 
 def _pivot_sorted_rows(t: V.Table, others: list) -> list:
@@ -3364,6 +3373,8 @@ def _pivot(table: MValue, values: MValue, attribute: MValue, value_column: MValu
         raise _unsupported("aggregationFunction argument")
     fn = aggregate if isinstance(aggregate, V.Function) else None
     t = _table(table)
+    if t.sort_dropped:  # FIX3a: Power BI (saved answer pivot_ord_id) ignores the sort here; the engine's rule does not
+        raise _unsupported("Table.Pivot after a pending Table.Sort whose key column a projection removed")
     pivots = _names(values)
     _no_repeat(pivots)
     ai = _index(t, _text(attribute))
@@ -3960,14 +3971,14 @@ def _from_list(items: MValue, splitter: MValue, columns: MValue, default: MValue
         # the column count is the first item's cell count (measured: later longer items give error cells)
         width = len(split[0]) if split else 0
         names = [f"Column{k}" for k in range(1, width + 1)]
-        kinds = ["text" if text_parts else "any"] * width
+        kinds = [_TEXT_SPLIT_KIND if text_parts else "any"] * width
     elif isinstance(columns, V.TypeValue):
         typed = _literal_columns(columns)
         names = [name for name, _ in typed]
         kinds = [kind for _, kind in typed]
     else:
         names = [f"Column{k}" for k in range(1, _count(columns) + 1)] if isinstance(columns, V.Number) else _names(columns)
-        kinds = ["text" if text_parts else "any"] * len(names)
+        kinds = [_TEXT_SPLIT_KIND if text_parts else "any"] * len(names)
     for i, name in enumerate(names):
         if name in names[:i]:
             raise _exists(name)
