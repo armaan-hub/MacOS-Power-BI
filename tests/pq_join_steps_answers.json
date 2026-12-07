@@ -1,0 +1,52 @@
+[
+ {
+  "id": "step_direct",
+  "m": "Table.ExpandTableColumn(Table.NestedJoin(#table({\"k\",\"a\"},{{1,\"x\"},{2,\"y\"},{3,\"z\"}}),\"k\",#table({\"k\",\"v\"},{{3,\"c\"},{1,\"a\"},{1,\"b\"}}),\"k\",\"j\",JoinKind.LeftOuter),\"j\",{\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"a\":\"any\",\"v\":\"any\"];rows=[list:[number:1,text:\"x\",text:\"a\"],list:[number:1,text:\"x\",text:\"b\"],list:[number:3,text:\"z\",text:\"c\"],list:[number:2,text:\"y\",null]]"
+ },
+ {
+  "id": "step_select",
+  "m": "Table.ExpandTableColumn(Table.SelectRows(Table.NestedJoin(#table({\"k\",\"a\"},{{1,\"x\"},{2,\"y\"},{3,\"z\"}}),\"k\",#table({\"k\",\"v\"},{{3,\"c\"},{1,\"a\"},{1,\"b\"}}),\"k\",\"j\",JoinKind.LeftOuter),each true),\"j\",{\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"a\":\"any\",\"v\":\"any\"];rows=[list:[number:1,text:\"x\",text:\"a\"],list:[number:1,text:\"x\",text:\"b\"],list:[number:3,text:\"z\",text:\"c\"],list:[number:2,text:\"y\",null]]"
+ },
+ {
+  "id": "step_rename",
+  "m": "Table.ExpandTableColumn(Table.RenameColumns(Table.NestedJoin(#table({\"k\",\"a\"},{{1,\"x\"},{2,\"y\"},{3,\"z\"}}),\"k\",#table({\"k\",\"v\"},{{3,\"c\"},{1,\"a\"},{1,\"b\"}}),\"k\",\"j\",JoinKind.LeftOuter),{{\"a\",\"a2\"}}),\"j\",{\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"a2\":\"any\",\"v\":\"any\"];rows=[list:[number:1,text:\"x\",text:\"a\"],list:[number:1,text:\"x\",text:\"b\"],list:[number:3,text:\"z\",text:\"c\"],list:[number:2,text:\"y\",null]]"
+ },
+ {
+  "id": "step_remove",
+  "m": "Table.ExpandTableColumn(Table.RemoveColumns(Table.NestedJoin(#table({\"k\",\"a\"},{{1,\"x\"},{2,\"y\"},{3,\"z\"}}),\"k\",#table({\"k\",\"v\"},{{3,\"c\"},{1,\"a\"},{1,\"b\"}}),\"k\",\"j\",JoinKind.LeftOuter),{\"a\"}),\"j\",{\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"v\":\"any\"];rows=[list:[number:1,text:\"a\"],list:[number:1,text:\"b\"],list:[number:3,text:\"c\"],list:[number:2,null]]"
+ },
+ {
+  "id": "step_reorder",
+  "m": "Table.ExpandTableColumn(Table.ReorderColumns(Table.NestedJoin(#table({\"k\",\"a\"},{{1,\"x\"},{2,\"y\"},{3,\"z\"}}),\"k\",#table({\"k\",\"v\"},{{3,\"c\"},{1,\"a\"},{1,\"b\"}}),\"k\",\"j\",JoinKind.LeftOuter),{\"a\",\"k\",\"j\"}),\"j\",{\"v\"})",
+  "answer": "V:table:cols=[\"a\":\"any\",\"k\":\"any\",\"v\":\"any\"];rows=[list:[text:\"x\",number:1,text:\"a\"],list:[text:\"x\",number:1,text:\"b\"],list:[text:\"z\",number:3,text:\"c\"],list:[text:\"y\",number:2,null]]"
+ },
+ {
+  "id": "step_addcol",
+  "m": "Table.ExpandTableColumn(Table.AddColumn(Table.NestedJoin(#table({\"k\",\"a\"},{{1,\"x\"},{2,\"y\"},{3,\"z\"}}),\"k\",#table({\"k\",\"v\"},{{3,\"c\"},{1,\"a\"},{1,\"b\"}}),\"k\",\"j\",JoinKind.LeftOuter),\"z\",each 1),\"j\",{\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"a\":\"any\",\"v\":\"any\",\"z\":\"any\"];rows=[list:[number:1,text:\"x\",text:\"a\",number:1],list:[number:1,text:\"x\",text:\"b\",number:1],list:[number:3,text:\"z\",text:\"c\",number:1],list:[number:2,text:\"y\",null,number:1]]"
+ },
+ {
+  "id": "step_transtype",
+  "m": "Table.ExpandTableColumn(Table.TransformColumnTypes(Table.NestedJoin(#table({\"k\",\"a\"},{{1,\"x\"},{2,\"y\"},{3,\"z\"}}),\"k\",#table({\"k\",\"v\"},{{3,\"c\"},{1,\"a\"},{1,\"b\"}}),\"k\",\"j\",JoinKind.LeftOuter),{{\"k\",Int64.Type}}),\"j\",{\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"number\",\"a\":\"any\",\"v\":\"any\"];rows=[list:[number:1,text:\"x\",text:\"a\"],list:[number:1,text:\"x\",text:\"b\"],list:[number:3,text:\"z\",text:\"c\"],list:[number:2,text:\"y\",null]]"
+ },
+ {
+  "id": "step_buffer",
+  "m": "Table.ExpandTableColumn(Table.Buffer(Table.NestedJoin(#table({\"k\",\"a\"},{{1,\"x\"},{2,\"y\"},{3,\"z\"}}),\"k\",#table({\"k\",\"v\"},{{3,\"c\"},{1,\"a\"},{1,\"b\"}}),\"k\",\"j\",JoinKind.LeftOuter)),\"j\",{\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"a\":\"any\",\"v\":\"any\"];rows=[list:[number:1,text:\"x\",text:\"a\"],list:[number:1,text:\"x\",text:\"b\"],list:[number:2,text:\"y\",null],list:[number:3,text:\"z\",text:\"c\"]]"
+ },
+ {
+  "id": "step_sortfused_select",
+  "m": "Table.ExpandTableColumn(Table.SelectRows(Table.NestedJoin(Table.Sort(#table({\"k\",\"a\"},{{1,\"x\"},{2,\"y\"},{3,\"z\"}}),{\"k\",Order.Descending}),\"k\",#table({\"k\",\"v\"},{{3,\"c\"},{1,\"a\"},{1,\"b\"}}),\"k\",\"j\",JoinKind.LeftOuter),each true),\"j\",{\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"a\":\"any\",\"v\":\"any\"];rows=[list:[number:3,text:\"z\",text:\"c\"],list:[number:2,text:\"y\",null],list:[number:1,text:\"x\",text:\"a\"],list:[number:1,text:\"x\",text:\"b\"]]"
+ },
+ {
+  "id": "step_sortfused_direct",
+  "m": "Table.ExpandTableColumn(Table.NestedJoin(Table.Sort(#table({\"k\",\"a\"},{{1,\"x\"},{2,\"y\"},{3,\"z\"}}),{\"k\",Order.Descending}),\"k\",#table({\"k\",\"v\"},{{3,\"c\"},{1,\"a\"},{1,\"b\"}}),\"k\",\"j\",JoinKind.LeftOuter),\"j\",{\"v\"})",
+  "answer": "V:table:cols=[\"k\":\"any\",\"a\":\"any\",\"v\":\"any\"];rows=[list:[number:3,text:\"z\",text:\"c\"],list:[number:2,text:\"y\",null],list:[number:1,text:\"x\",text:\"a\"],list:[number:1,text:\"x\",text:\"b\"]]"
+ }
+]

@@ -114,6 +114,16 @@ def _native(params: tuple, fn: Callable[..., MValue], return_type: Optional[V.Ty
                 result = _mark_unmeasured(result)
         # JOIN1 central sort-tag propagation: the unbuffered result of Table.Sort taints the tables derived from it
         # until a step that removes the effect (_SORT_TAG_CLEARERS). Table.Sort itself sets its own tag.
+        tagged_args = [a for a in args if isinstance(a, V.Table) and a.expand_order is not None]
+        if tagged_args and fn_name not in _EXPAND_CONSUMERS:
+            tag = tagged_args[0].expand_order
+            if fn_name in _EXPAND_CLEARERS:
+                result = _set_expand_tag(result, None)
+            elif fn_name in _EXPAND_KEEPERS and isinstance(result, V.Table) \
+                    and not tag.refuse and len(result.rows) == len(tagged_args[0].rows):
+                result = _set_expand_tag(result, tag)
+            else:
+                result = _set_expand_tag(result, _REFUSED_EXPAND)
         if fn_name in _SORT_TAG_CLEARERS:
             result = _set_sort_tag(result, None)
         elif fn_name not in _SORT_TAG_JOINS and fn_name != "_sort" and any(_has_sort_tag(a) for a in args):
@@ -137,6 +147,43 @@ def _has_sort_tag(val) -> bool:
     if isinstance(val, V.List):
         return any(not isinstance(item, V.Thunk) and _has_sort_tag(item) for item in val.items)
     return False
+
+
+class _ExpandTag:
+    """JOIN1 (LIM-step): the expanded order of a Table.NestedJoin result. order = (row, nested position or None) in
+    the join's own order, static = the declared kinds of the nested columns, cells = the nested cell of each row (its
+    identity finds the column after keeper steps). refuse: a step whose effect on the order is not measured."""
+
+    __slots__ = ("order", "static", "cells", "refuse")
+
+    def __init__(self, order: tuple, static: tuple, cells: tuple, refuse: bool) -> None:
+        self.order, self.static, self.cells, self.refuse = order, static, cells, refuse
+
+
+_REFUSED_EXPAND = _ExpandTag((), (), (), True)
+# steps that keep every row in place (Power BI keeps the join's order through them, measured): the tag moves with them
+_EXPAND_KEEPERS = frozenset({"_select_rows", "_rename_columns", "_remove_columns", "_reorder_columns", "_add_column",
+                             "_transform_column_types"})
+_EXPAND_CLEARERS = frozenset({"_buffer"})  # Table.Buffer: the expansion takes the left order (measured)
+_EXPAND_CONSUMERS = frozenset({"_join", "_join_algorithm", "_nested_join", "_nested_join_checked",
+                               "_expand_table_column"})  # they build their own tables
+
+
+def _tag_column(t: V.Table, tag: _ExpandTag):
+    """The column whose cells are the tag's nested cells, row by row (None when the rows no longer match)."""
+    if len(t.rows) != len(tag.cells):
+        return None
+    for j in range(len(t.columns)):
+        if all(row[j] is cell for row, cell in zip(t.rows, tag.cells)):
+            return j
+    return None
+
+
+def _set_expand_tag(val: MValue, tag) -> MValue:
+    if isinstance(val, V.Table):
+        import dataclasses
+        return dataclasses.replace(val, expand_order=tag)
+    return val
 
 
 def _set_sort_tag(val: MValue, tag) -> MValue:
@@ -1562,10 +1609,21 @@ def _expand_table_column(table: MValue, column: MValue, names_arg: MValue, new_a
     null_filled = [False] * count
     # JOIN1: a NestedJoin result expands in the join's own order (entries of (row, nested position or None));
     # any other table expands row by row
-    tagged = t.expand_order is not None and t.expand_order[0] is t.rows and i == len(t.columns) - 1
-    entries = list(t.expand_order[1]) if tagged else [(r, _ALL_NESTED) for r in range(len(t.rows))]
+    tag = t.expand_order
+    tagged = False
+    if tag is not None:
+        if tag.refuse:
+            raise _unsupported("expansion of a join after a step that changes the order of its rows")
+        if t.rows:
+            found = _tag_column(t, tag)
+            if found is None:
+                raise _unsupported("expansion of a join after a step that changes its rows")
+            tagged = found == i
+        else:
+            tagged = True  # no rows: only the declared kinds of the nested table matter
+    entries = list(tag.order) if tagged else [(r, _ALL_NESTED) for r in range(len(t.rows))]
     if tagged:  # the static column types of the join's nested table (they hold even when no row is left)
-        static = dict(t.expand_order[2])
+        static = dict(tag.static)
         source_kind = [static.get(name) for name in field_names]
     rows = []
     for r, pos in entries:
@@ -3049,6 +3107,16 @@ def _join_row_keys(table: V.Table, indexes: list, side: str) -> list:
     return keys
 
 
+def _guard_join_size(left_keys: list, right_keys: list) -> None:
+    """LIM1: a many-to-many join refuses with the standard limit before its rows are built (the pair count is
+    counted from the keys first; nothing is allocated)."""
+    counts: dict = {}
+    for key in right_keys:
+        counts[key] = counts.get(key, 0) + 1
+    pairs = sum(counts.get(key, 0) for key in left_keys)
+    B.will_items(pairs + len(left_keys) + len(right_keys))
+
+
 def _nullable_columns(columns: tuple) -> tuple:
     return tuple((name, _col(_parts(kind)[1], True)) for name, kind in columns)
 
@@ -3140,6 +3208,7 @@ def _join(table1: MValue, key1: MValue, table2: MValue, key2: MValue, kind: MVal
 
     left_keys = _join_row_keys(left, left_idx, "L")
     right_keys = _join_row_keys(right, right_idx, "R")
+    _guard_join_size(left_keys, right_keys)
     absent_left = (V.Null(),) * len(left.columns)
     absent_right = (V.Null(),) * len(right_cols)
 
@@ -3186,6 +3255,7 @@ def _nested_join(table1: MValue, key1: MValue, table2: MValue, key2: MValue, new
     # the nested table rows are read from the rows as they are: a sorted input is its physical (sorted) order
     left_keys = _join_row_keys(left, left_idx, "L")
     right_keys = _join_row_keys(right, right_idx, "R")
+    _guard_join_size(left_keys, right_keys)
     null_left = (V.Null(),) * len(left.columns)
     null_right = (V.Null(),) * len(right.columns)
     rows = []
@@ -3222,8 +3292,9 @@ def _nested_join(table1: MValue, key1: MValue, table2: MValue, key2: MValue, new
     rows_t = tuple(rows)
     static = _nullable_columns(right.columns) if join_kind in (_JOIN_LEFT_OUTER, _JOIN_FULL_OUTER, _JOIN_LEFT_ANTI) \
         else tuple(right.columns)
+    cells = tuple(row[-1] for row in rows_t)
     return V.Table(left.columns + ((new, "table"),), rows_t,
-                   expand_order=(rows_t, tuple(order), tuple(static)))
+                   expand_order=_ExpandTag(tuple(order), tuple(static), cells, False))
 
 
 def _fused_pair_cmp(fused: "_SortTag"):
