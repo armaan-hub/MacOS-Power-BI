@@ -11,6 +11,7 @@ import base64
 import contextlib
 import fcntl
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -99,10 +100,31 @@ def guest(script: str) -> str:
     return "\n".join(line for line in out.splitlines() if not line.startswith(("#< CLIXML", "<Objs")))
 
 
+_LISTEN_PORT_PS = ("(Get-NetTCPConnection -State Listen -OwningProcess (Get-Process msmdsrv | Sort-Object StartTime "
+                   "| Select-Object -First 1).Id | Select -First 1).LocalPort")
+_OLDEST_MSMDSRV_PID_PS = "(Get-Process msmdsrv | Sort-Object StartTime | Select-Object -First 1).Id"
+
+
+def _last_line(out: str) -> str:
+    lines = out.strip().splitlines()
+    return lines[-1].strip() if lines else ""
+
+
 def port() -> str:
+    """The listening port of the oldest msmdsrv (Power BI) instance, as text. Get-NetTCPConnection sometimes returns
+    nothing in the guest, so it is tried up to three times, then the port is read from netstat -ano for that PID."""
     # always the oldest Power BI instance, so a second project opened later on the guest is never touched
-    out = guest("(Get-NetTCPConnection -State Listen -OwningProcess (Get-Process msmdsrv | Sort-Object StartTime | Select-Object -First 1).Id | Select -First 1).LocalPort")
-    return out.strip().splitlines()[-1].strip()
+    for _attempt in range(3):
+        found = _last_line(guest(_LISTEN_PORT_PS))
+        if found.isdigit():
+            return found
+    pid = _last_line(guest(_OLDEST_MSMDSRV_PID_PS))
+    if not pid.isdigit():
+        raise SystemExit("could not find the Power BI engine process in the guest")
+    match = re.search(rf"127\.0\.0\.1:(\d+)\s+0\.0\.0\.0:0\s+LISTENING\s+{pid}\b", guest("netstat -ano"))
+    if match is None:
+        raise SystemExit(f"could not find the listening port of the Power BI engine (PID {pid}) in netstat")
+    return match.group(1)
 
 
 def ensure_facts(port_: str) -> None:

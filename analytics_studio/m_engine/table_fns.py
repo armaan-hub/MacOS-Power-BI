@@ -321,6 +321,13 @@ def _no_repeat(names: list) -> None:
         raise _unsupported("column list with a repeated name")
 
 
+def _no_repeat_exists(names: list) -> None:
+    """The duplicate-field error for the first repeated name (measured: review 3 rows r3_136..r3_161)."""
+    for i, name in enumerate(names):
+        if name in names[:i]:
+            raise _exists(name)
+
+
 def _unique_or_refuse(names: list) -> None:
     if len(set(names)) != len(names):
         raise _unsupported("result with a repeated column name")
@@ -924,9 +931,6 @@ def _select_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
     t = _table(table)
     mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL))
     wanted = _names(names)
-    for i, name in enumerate(wanted):  # measured: a repeated name is the record's duplicate-field error
-        if name in wanted[:i]:
-            raise _exists(name)
     current = _names_of(t)
     columns, picks = [], []
     for name in wanted:
@@ -941,6 +945,9 @@ def _select_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
         else:
             columns.append((name, "null"))
             picks.append(None)
+    # measured: a repeated name in the result is the record's duplicate-field error; repeated missing names under
+    # Ignore leave no column and no error (r3_149, r3_151, r3_161)
+    _no_repeat_exists([name for name, _ in columns])
     if None in picks:
         B.will_items(len(t.rows) * len(picks))  # LIM1: rows x names asked for, before the cells are built
     rows = tuple(tuple(row[i] if i is not None else V.Null() for i in picks) for row in t.rows)
@@ -961,15 +968,13 @@ def _remove_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
     t = _table(table)
     mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL))
     wanted = _names(names)
-    _no_repeat(wanted)
     current = _names_of(t)
     for name in wanted:
         if name not in current and mode == MISSING_ERROR:
             raise _column_missing(name)
     wanted = [name for name in wanted if name in current]
+    _no_repeat_exists(wanted)  # measured (r3_155..r3_159): repeated missing names are no error; all columns removed
     keep = [i for i, (name, _) in enumerate(t.columns) if name not in wanted]
-    if not keep and t.rows:
-        raise _unsupported("table without columns but with rows")
     # Key propagation: RemoveColumns of a key column drops that key
     new_keys = None
     if t.keys is not None:
@@ -989,7 +994,6 @@ def _reorder_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
     t = _table(table)
     mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL))
     wanted = _names(names)
-    _no_repeat(wanted)
     current = _names_of(t)
     extra, kept = [], []
     for name in wanted:
@@ -1000,6 +1004,7 @@ def _reorder_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
         elif mode == MISSING_USE_NULL:
             extra.append(name)
             kept.append(name)
+    _no_repeat_exists(kept)  # measured (r3_160, r3_161): a repeated name is the duplicate-field error
     # a UseNull column is appended at the end, then the named columns fill their slots in order
     all_names = current + extra
     specified_slots = sorted(all_names.index(name) for name in kept)
@@ -1031,26 +1036,21 @@ def _rename_columns(table: MValue, renames: MValue, missing: MValue) -> MValue:
     t = _table(table)
     mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL))
     pairs = _rename_pairs(renames)
-    olds = [old for old, _ in pairs]
-    _no_repeat(olds)
-    for old, new in pairs:
-        if old == new or new in olds:
-            raise _unsupported("rename that chains or does nothing")
-    names = _names_of(t)
+    _no_repeat_exists([old for old, _ in pairs])  # measured (r3_136): a repeated source name is the duplicate error
+    # measured (r3_137..r3_139): every source is looked up in the original names, so a rename never chains
+    original = _names_of(t)
+    names = list(original)
     extra = []
     for old, new in pairs:
-        if old not in names:
-            if mode == MISSING_ERROR:
-                raise _column_missing(old)
-            if mode == MISSING_IGNORE:
-                continue
-            if new in names or new in extra:
-                raise _exists(new)
-            extra.append(new)
+        if old in original:
+            names[original.index(old)] = new
             continue
-        if new in names:
-            raise _exists(new)
-        names[names.index(old)] = new
+        if mode == MISSING_ERROR:
+            raise _column_missing(old)
+        if mode == MISSING_IGNORE:
+            continue
+        extra.append(new)  # UseNull: the new name is appended at the end as a null column
+    _no_repeat_exists(names + extra)  # measured (r3_129): a target name that repeats is the duplicate error
     # Key propagation: RenameColumns renames the key's column names
     new_keys = None
     if t.keys is not None:
@@ -1119,7 +1119,9 @@ def _transform_columns(table: MValue, transforms: MValue, default: MValue, missi
         raise _unsupported("defaultTransformation argument that is not a function")
     fns: dict = {}
     extra: list = []
-    for name, fn, explicit in _transform_pairs(transforms):
+    pairs = list(_transform_pairs(transforms))
+    _no_repeat_exists([name for name, _fn, _explicit in pairs])  # measured (r3_141..r3_146): checked before missing
+    for name, fn, explicit in pairs:
         if name not in _names_of(t) and mode != MISSING_ERROR:
             if mode == MISSING_USE_NULL and name not in extra:
                 extra.append(name)
@@ -1639,13 +1641,35 @@ def _first_of_groups(table: V.Table, indexes: list, comparers: list) -> list:
     return keep
 
 
+def _same_bare(comparer: MValue, x: MValue, y: MValue) -> bool:
+    """Cell equality of a bare comparer (Table.Distinct, Table.IsDistinct, Table.RemoveMatchingRows, measured in the
+    review 3 rows r3_074..r3_126): two text cells compare with the comparer; every other pair is exact (1 and 1.0 are
+    equal, 1 and "1" are not, nulls are one group)."""
+    x, y = V.force(x), V.force(y)
+    if isinstance(x, V.Text) and isinstance(y, V.Text):
+        return _same_by(comparer, x, y)
+    return _key((x,)) == _key((y,))
+
+
+def _first_of_bare_rows(table: V.Table, comparer: MValue) -> list:
+    """The first row of each group of whole rows equal under a bare comparer (every column compared)."""
+    reps, keep = [], []
+    for row in table.rows:
+        values = [V.force(cell) for cell in row]
+        if any(all(_same_bare(comparer, r, v) for r, v in zip(rep, values)) for rep in reps):
+            continue
+        reps.append(values)
+        keep.append(row)
+    return keep
+
+
 def _distinct(table: MValue, criteria: MValue) -> MValue:
     t = _table(table)
     if isinstance(criteria, V.Function):
-        # measured: a bare comparer as the criteria dedupes nothing; a function written in M is invalid
+        # measured: a bare comparer compares whole rows (r3_074..r3_093); a function written in M is invalid
         if not _is_library_comparer(criteria):
             raise _distinct_invalid()
-        return V.Table(t.columns, t.rows, keys=t.keys, keys_unmeasured=t.keys_unmeasured)
+        return V.Table(t.columns, tuple(_first_of_bare_rows(t, criteria)), keys=t.keys, keys_unmeasured=t.keys_unmeasured)
     indexes, comparers = _distinct_criteria(t, criteria)
     rows = _first_of_groups(t, indexes, comparers)
     return V.Table(t.columns, tuple(rows), keys=t.keys, keys_unmeasured=t.keys_unmeasured)
@@ -1653,6 +1677,8 @@ def _distinct(table: MValue, criteria: MValue) -> MValue:
 
 def _is_distinct(table: MValue, criteria: MValue) -> MValue:
     t = _table(table)
+    if isinstance(criteria, V.Function) and _is_library_comparer(criteria):
+        return V.Logical(len(_first_of_bare_rows(t, criteria)) == len(t.rows))
     indexes, comparers = _distinct_criteria(t, criteria)
     return V.Logical(len(_first_of_groups(t, indexes, comparers)) == len(t.rows))
 
@@ -1923,12 +1949,22 @@ def _matches_any_rows(table: MValue, predicate: MValue) -> MValue:
     return V.Logical(False)
 
 
-def _row_has_text(row: tuple, needle: str) -> bool:
-    for cell in row:
-        value = V.force(cell)
-        if isinstance(value, V.Text) and needle in value.value:
-            return True
+def _cell_has_text(value: MValue, needle: str) -> bool:
+    """Table.FindText looks at text inside a cell: a text value, or text inside a record's fields or a list's items
+    (any depth). Numbers, dates and logicals never match, and a nested table is not searched (review 3 rows
+    r3_162..r3_176)."""
+    value = V.force(value)
+    if isinstance(value, V.Text):
+        return needle in value.value
+    if isinstance(value, V.Record):
+        return any(_cell_has_text(value.get(field), needle) for field in value.names())
+    if isinstance(value, V.List):
+        return any(_cell_has_text(item, needle) for item in value.items)
     return False
+
+
+def _row_has_text(row: tuple, needle: str) -> bool:
+    return any(_cell_has_text(cell, needle) for cell in row)
 
 
 def _find_text(table: MValue, text: MValue) -> MValue:
@@ -2362,10 +2398,19 @@ def _rmr_criteria(table: V.Table, criteria: MValue) -> tuple:
 def _remove_matching_rows(table: MValue, records: MValue, criteria_fn: MValue) -> MValue:
     t = _table(table)
     if isinstance(criteria_fn, V.Function):
-        # measured: a bare comparer as the criteria removes nothing
+        # measured: a bare comparer compares whole rows with each criteria record (r3_104..r3_126)
         if not _is_library_comparer(criteria_fn):
             raise _unsupported("equationCriteria function written in M")
-        return V.Table(t.columns, t.rows, keys=t.keys, keys_unmeasured=t.keys_unmeasured)
+        names = _names_of(t)
+        # measured (r3_121..r3_123): a criteria record without exactly the table's columns matches no row
+        bare_records = [record for record in (_record_arg(item) for item in _items(records))
+                        if sorted(record.names()) == sorted(names)]
+
+        def bare_matches(row: tuple) -> bool:
+            return any(all(_same_bare(criteria_fn, row[i], record.get(name)) for i, name in enumerate(names))
+                       for record in bare_records)
+
+        return V.Table(t.columns, tuple(row for row in t.rows if not bare_matches(row)))
     names = _names_of(t)
     columns, comparers = _rmr_criteria(t, criteria_fn)
     criteria = [_record_arg(item) for item in _items(records)]
@@ -2377,6 +2422,10 @@ def _remove_matching_rows(table: MValue, records: MValue, criteria_fn: MValue) -
         for record in criteria:
             if isinstance(criteria_fn, V.Null) and sorted(record.names()) != sorted(names):
                 continue
+            if any(name not in record.names() for name in columns):
+                # no measured Power BI message for a criteria record that misses a criteria column (the rows are
+                # UNREPRESENTABLE): an explicit engine gap, not an internal error
+                raise _unsupported("criteria record without one of the criteria columns")
             if all(same(c, V.force(row[names.index(name)]), record.get(name))
                    for name, c in zip(columns, comparers)):
                 return True
@@ -2793,16 +2842,32 @@ def _presence_kind(name: str, parts: list) -> str:
     return _col(type_name, nullable)
 
 
+_COMBINE_COLUMNS_MESSAGE = ("The columns parameter must be null, specify the number of columns, specify a list of "
+                            "column names, or specify a table type.")  # measured: review 3 rows r3_179..r3_199
+
+
 def _combine_with_columns(parts: list, columns: MValue) -> MValue:
     """Table.Combine(tables, columns): the named columns in that order, a missing column is null, extra columns are
-    dropped; a table type gives the names and declared kinds. A repeated name is the duplicate-field error."""
-    if isinstance(columns, V.TypeValue):
+    dropped; a table type gives the names and declared kinds. A repeated name is the duplicate-field error. A number n
+    gives Column1..Columnn (all null); a text, a list with a non-text item, or any other value is the columns error."""
+    if isinstance(columns, V.TypeValue) and columns.name == "table" and not columns.fields:
+        names, kinds = [], []  # measured (r3_198): a table type without columns gives no columns, rows kept
+    elif isinstance(columns, V.TypeValue) and columns.name == "table":
         typed = _literal_columns(columns)
         names = [name for name, _ in typed]
         kinds = [kind for _, kind in typed]
-    else:
+    elif isinstance(columns, V.Number):
+        if columns.value != math.floor(columns.value):
+            raise V.generic_error("The number is out of range of a 32 bit integer value.")
+        if columns.value < 0:
+            raise V.generic_error(_COMBINE_COLUMNS_MESSAGE)
+        names = [f"Column{k}" for k in range(1, int(columns.value) + 1)]
+        kinds = [_presence_kind(name, parts) for name in names]
+    elif isinstance(columns, V.List) and all(isinstance(item, V.Text) for item in columns.items):
         names = _names(columns)
         kinds = [_presence_kind(name, parts) for name in names]
+    else:
+        raise V.generic_error(_COMBINE_COLUMNS_MESSAGE)
     for i, name in enumerate(names):
         if name in names[:i]:
             raise _exists(name)
@@ -3085,9 +3150,10 @@ def _extra_values_mode(value: MValue) -> int:
 
 
 def _from_list_parts(item: MValue, splitter: MValue) -> list:
-    """The cells one list item splits into. SplitByNothing keeps the item as one cell of any type; a null splitter
-    takes text items only (null gives no cells); a null item gives no cells for any other splitter."""
-    from .value_fns import SPLIT_BY_NOTHING_VALUE  # local import: value_fns is loaded before this module's use
+    """The cells one list item splits into. SplitByNothing keeps the item as one cell of any type. A null splitter
+    (the default) splits text items on "," with CSV quoting (measured, review 3 rows r3_*: a null item gives no cells,
+    the same as any other splitter's null item, and a non-text item is the convert error)."""
+    from .value_fns import SPLIT_BY_NOTHING_VALUE, _split_by_delimiter  # local import: value_fns loads before this module
     if splitter is SPLIT_BY_NOTHING_VALUE:
         return [item]
     if isinstance(splitter, V.Null):
@@ -3095,10 +3161,21 @@ def _from_list_parts(item: MValue, splitter: MValue) -> list:
             return []
         if not isinstance(item, V.Text):
             raise V.convert_error(item, V.TypeValue("text"))
-        return [item]
+        return _items(_apply(_split_by_delimiter(V.Text(","), V.Null(), V.Null()), item))
     if isinstance(item, V.Null):
         return []
     return _items(_apply(splitter, item))
+
+
+_SURPLUS_CELL_MESSAGE = "The list item has more values than the table has columns."  # text not measured (guess)
+
+
+def _surplus_cell() -> V.Thunk:
+    """An error cell for a row with surplus values under ExtraValues.Error: raised only when read, like the
+    Table.Pivot error cell (review 3 rows r3_016, r3_026: every cell of such a row reads as an error)."""
+    def fail() -> MValue:
+        raise MError("Expression.Error", _SURPLUS_CELL_MESSAGE, fmt=_SURPLUS_CELL_MESSAGE)
+    return V.Thunk(fail)
 
 
 def _from_list(items: MValue, splitter: MValue, columns: MValue, default: MValue, extra: MValue) -> MValue:
@@ -3113,9 +3190,14 @@ def _from_list(items: MValue, splitter: MValue, columns: MValue, default: MValue
     # a text splitter (not SplitByNothing, not null) makes text columns when every part is text; other cells are any
     from .value_fns import SPLIT_BY_NOTHING_VALUE  # local import: value_fns is loaded before this module's use
     parts_all = [part for parts in split for part in parts]
-    text_parts = (not isinstance(splitter, V.Null) and splitter is not SPLIT_BY_NOTHING_VALUE and bool(parts_all)
+    # an empty or all-null list with a text splitter still makes text columns (CORPA2 fix 1, item 8)
+    text_parts = (not isinstance(splitter, V.Null) and splitter is not SPLIT_BY_NOTHING_VALUE
                   and all(isinstance(part, (V.Text, V.Null)) for part in parts_all))
+    # the null splitter pads short rows with "" (the default argument is not used there); other splitters pad with
+    # the default argument (measured, review 3 rows r3_020..r3_023, r3_050)
+    null_splitter = isinstance(splitter, V.Null)
     if isinstance(columns, V.Null):
+        # the column count is the first item's cell count (measured: later longer items give error cells)
         width = len(split[0]) if split else 0
         names = [f"Column{k}" for k in range(1, width + 1)]
         kinds = ["text" if text_parts else "any"] * width
@@ -3129,24 +3211,36 @@ def _from_list(items: MValue, splitter: MValue, columns: MValue, default: MValue
     for i, name in enumerate(names):
         if name in names[:i]:
             raise _exists(name)
-    width = len(names)
-    if mode == 0 and width:
+    # ExtraValues.List with columns null: a trailing list column after the data columns (measured, review 3 rows
+    # r3_057..r3_071); its surplus values are not measured, so a surplus value there is an engine gap
+    trailing_list = mode == 0 and isinstance(columns, V.Null)
+    if trailing_list:
+        names.append(f"Column{len(names) + 1}")
+        kinds.append("list")
+    width = len(names) - (1 if trailing_list else 0)
+    if mode == 0 and not trailing_list and width:
         kinds[-1] = "list"  # ExtraValues.List: the last column holds the surplus as a list
     rows = []
     for parts in split:
         if mode == 1 and len(parts) > width:
-            # ExtraValues.Error with surplus values: the error cell text is not measured
-            raise _unsupported("Table.FromList surplus values with ExtraValues.Error")
+            rows.append(tuple(_surplus_cell() for _ in names))  # surplus under ExtraValues.Error: an error row
+            continue
+        if trailing_list and len(parts) > width:
+            raise _unsupported("surplus values with ExtraValues.List and columns null")
         cells = []
         for i in range(width):
-            if mode == 0 and i == width - 1:
+            if mode == 0 and not trailing_list and i == width - 1:
                 cells.append(V.List(tuple(parts[i:])))
             elif i < len(parts):
                 cells.append(parts[i])
+            elif null_splitter:
+                cells.append(V.Text(""))
             else:
                 cells.append(V.force(default) if not isinstance(default, V.Null) else V.Null())
+        if trailing_list:
+            cells.append(V.List(()))
         rows.append(tuple(cells))
-    B.will_items(len(rows) * width)  # LIM1: rows x columns, before the cells are built
+    B.will_items(len(rows) * len(names))  # LIM1: rows x columns, before the cells are built
     return V.Table(tuple(zip(names, kinds)), tuple(rows))
 
 

@@ -1,0 +1,1197 @@
+[
+ {
+  "id": "r3_000",
+  "m": "Table.FromList({\"a,b\",\"c,d\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[text:\"a\",text:\"b\"],list:[text:\"c\",text:\"d\"]]"
+ },
+ {
+  "id": "r3_001",
+  "m": "Table.FromList({\"a, b\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[text:\"a\",text:\" b\"]]"
+ },
+ {
+  "id": "r3_002",
+  "m": "Table.FromList({\"a,b,c\",\"d\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\",\"Column3\":\"any\"];rows=[list:[text:\"a\",text:\"b\",text:\"c\"],list:[text:\"d\",text:\"\",text:\"\"]]"
+ },
+ {
+  "id": "r3_003",
+  "m": "Table.FromList({\"a\",\"b\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[text:\"a\"],list:[text:\"b\"]]"
+ },
+ {
+  "id": "r3_004",
+  "m": "Table.FromList({\"a\",null,\"c\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[text:\"a\"],list:[text:\"\"],list:[text:\"c\"]]"
+ },
+ {
+  "id": "r3_005",
+  "m": "Table.FromList({\"a,b\",null})",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[text:\"a\",text:\"b\"],list:[text:\"\",text:\"\"]]"
+ },
+ {
+  "id": "r3_006",
+  "m": "Table.FromList({null,\"a,b\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_007",
+  "m": "Table.FromList({null,null})",
+  "answer": "V:table:cols=[];rows=[list:[],list:[]]"
+ },
+ {
+  "id": "r3_008",
+  "m": "Table.FromList({\"\",\"a\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[text:\"\"],list:[text:\"a\"]]"
+ },
+ {
+  "id": "r3_009",
+  "m": "Table.FromList({\",\",\"a\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[text:\"\",text:\"\"],list:[text:\"a\",text:\"\"]]"
+ },
+ {
+  "id": "r3_010",
+  "m": "Table.FromList({\"a,\",\",b\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[text:\"a\",text:\"\"],list:[text:\"\",text:\"b\"]]"
+ },
+ {
+  "id": "r3_011",
+  "m": "Table.FromList({\" a , b \"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[text:\" a \",text:\" b \"]]"
+ },
+ {
+  "id": "r3_012",
+  "m": "Table.FromList({\"a;b\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[text:\"a;b\"]]"
+ },
+ {
+  "id": "r3_013",
+  "m": "Table.FromList({\"a,b\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[text:\"a\",text:\"b\"]]"
+ },
+ {
+  "id": "r3_014",
+  "m": "Table.FromList({\"a,b,c\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\",\"Column3\":\"any\"];rows=[list:[text:\"a\",text:\"b\",text:\"c\"]]"
+ },
+ {
+  "id": "r3_015",
+  "m": "Table.FromList({})",
+  "answer": "V:table:cols=[];rows=[]"
+ },
+ {
+  "id": "r3_016",
+  "m": "let t = Table.FromList({\"a,b\",\"c,d,e\"}) in List.Transform(List.Numbers(0, Table.RowCount(t)), (i) => List.Transform(Table.ColumnNames(t), (c) => try Record.Field(t{i}, c) otherwise \"#ERR\"))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"#ERR\",text:\"#ERR\"]]"
+ },
+ {
+  "id": "r3_017",
+  "m": "let t = Table.FromList({\"a,b\"}, null, {\"X\"}) in List.Transform(List.Numbers(0, Table.RowCount(t)), (i) => List.Transform(Table.ColumnNames(t), (c) => try Record.Field(t{i}, c) otherwise \"#ERR\"))",
+  "answer": "V:list:[list:[text:\"#ERR\"]]"
+ },
+ {
+  "id": "r3_018",
+  "m": "Table.FromList({\"a,b\"}, null, {\"X\"}, null, ExtraValues.Ignore)",
+  "answer": "V:table:cols=[\"X\":\"any\"];rows=[list:[text:\"a\"]]"
+ },
+ {
+  "id": "r3_019",
+  "m": "Table.FromList({\"a,b\"}, null, {\"X\"}, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"X\":\"list\"];rows=[list:[list:[text:\"a\",text:\"b\"]]]"
+ },
+ {
+  "id": "r3_020",
+  "m": "Table.FromList({\"a,b\"}, null, {\"X\",\"Y\",\"Z\"})",
+  "answer": "V:table:cols=[\"X\":\"any\",\"Y\":\"any\",\"Z\":\"any\"];rows=[list:[text:\"a\",text:\"b\",text:\"\"]]"
+ },
+ {
+  "id": "r3_021",
+  "m": "Table.FromList({\"a,b\"}, null, {\"X\",\"Y\",\"Z\"}, \"d\")",
+  "answer": "V:table:cols=[\"X\":\"any\",\"Y\":\"any\",\"Z\":\"any\"];rows=[list:[text:\"a\",text:\"b\",text:\"\"]]"
+ },
+ {
+  "id": "r3_022",
+  "m": "Table.FromList({\"a\",\"b\"}, null, 3, \"d\")",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\",\"Column3\":\"any\"];rows=[list:[text:\"a\",text:\"\",text:\"\"],list:[text:\"b\",text:\"\",text:\"\"]]"
+ },
+ {
+  "id": "r3_023",
+  "m": "Table.FromList({\"a\",\"b\"}, null, 3)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\",\"Column3\":\"any\"];rows=[list:[text:\"a\",text:\"\",text:\"\"],list:[text:\"b\",text:\"\",text:\"\"]]"
+ },
+ {
+  "id": "r3_024",
+  "m": "Table.FromList({\"a,b,c\",\"d\"}, null, 2, null, ExtraValues.Ignore)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[text:\"a\",text:\"b\"],list:[text:\"d\",text:\"\"]]"
+ },
+ {
+  "id": "r3_025",
+  "m": "Table.FromList({\"a,b,c\",\"d\"}, null, 2, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"list\"];rows=[list:[text:\"a\",list:[text:\"b\",text:\"c\"]],list:[text:\"d\",list:[]]]"
+ },
+ {
+  "id": "r3_026",
+  "m": "let t = Table.FromList({\"a,b,c\",\"d\"}, null, 2, null, ExtraValues.Error) in List.Transform(List.Numbers(0, Table.RowCount(t)), (i) => List.Transform(Table.ColumnNames(t), (c) => try Record.Field(t{i}, c) otherwise \"#ERR\"))",
+  "answer": "V:list:[list:[text:\"#ERR\",text:\"#ERR\"],list:[text:\"d\",text:\"\"]]"
+ },
+ {
+  "id": "r3_027",
+  "m": "let t = Table.FromList({\"a,b,c\",\"d\"}, null, 2, null, null) in List.Transform(List.Numbers(0, Table.RowCount(t)), (i) => List.Transform(Table.ColumnNames(t), (c) => try Record.Field(t{i}, c) otherwise \"#ERR\"))",
+  "answer": "V:list:[list:[text:\"#ERR\",text:\"#ERR\"],list:[text:\"d\",text:\"\"]]"
+ },
+ {
+  "id": "r3_028",
+  "m": "let t = Table.FromList({\"a,b,c\",\"d\"}, null, 2) in List.Transform(List.Numbers(0, Table.RowCount(t)), (i) => List.Transform(Table.ColumnNames(t), (c) => try Record.Field(t{i}, c) otherwise \"#ERR\"))",
+  "answer": "V:list:[list:[text:\"#ERR\",text:\"#ERR\"],list:[text:\"d\",text:\"\"]]"
+ },
+ {
+  "id": "r3_029",
+  "m": "Table.FromList({\"1,2\",\"3\"}, null, type table [X=number,Y=number])",
+  "answer": "V:table:cols=[\"X\":\"number\",\"Y\":\"number\"];rows=[list:[text:\"1\",text:\"2\"],list:[text:\"3\",text:\"\"]]"
+ },
+ {
+  "id": "r3_030",
+  "m": "Table.FromList({\"a,b\"}, null, type table [X=text,Y=text,Z=text])",
+  "answer": "V:table:cols=[\"X\":\"text\",\"Y\":\"text\",\"Z\":\"text\"];rows=[list:[text:\"a\",text:\"b\",text:\"\"]]"
+ },
+ {
+  "id": "r3_031",
+  "m": "Table.FromList({\"a,b\",\"c\"}, null, type table [X=text,Y=text,Z=text], \"q\")",
+  "answer": "V:table:cols=[\"X\":\"text\",\"Y\":\"text\",\"Z\":\"text\"];rows=[list:[text:\"a\",text:\"b\",text:\"\"],list:[text:\"c\",text:\"\",text:\"\"]]"
+ },
+ {
+  "id": "r3_032",
+  "m": "let t = Table.FromList({\"a,b\",\"c\"}, null, type table [X=text]) in List.Transform(List.Numbers(0, Table.RowCount(t)), (i) => List.Transform(Table.ColumnNames(t), (c) => try Record.Field(t{i}, c) otherwise \"#ERR\"))",
+  "answer": "V:list:[list:[text:\"#ERR\"],list:[text:\"c\"]]"
+ },
+ {
+  "id": "r3_033",
+  "m": "Table.FromList({\"a,b\",\"c\"}, null, type table [X=text], null, ExtraValues.Ignore)",
+  "answer": "V:table:cols=[\"X\":\"text\"];rows=[list:[text:\"a\"],list:[text:\"c\"]]"
+ },
+ {
+  "id": "r3_034",
+  "m": "Table.FromList({\"\"\"a,b\"\",c\",\"x\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[text:\"a,b\",text:\"c\"],list:[text:\"x\",text:\"\"]]"
+ },
+ {
+  "id": "r3_035",
+  "m": "Table.FromList({\"a\"\"b\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[text:\"ab\"]]"
+ },
+ {
+  "id": "r3_036",
+  "m": "Table.FromList({\"\"\"a\"\"\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[text:\"a\"]]"
+ },
+ {
+  "id": "r3_037",
+  "m": "Table.FromList({\"x,\"\"y\"\"\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[text:\"x\",text:\"y\"]]"
+ },
+ {
+  "id": "r3_038",
+  "m": "Table.FromList({\"\"\"a,b\"\"\"})",
+  "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[text:\"a,b\"]]"
+ },
+ {
+  "id": "r3_039",
+  "m": "Table.FromList({\"a\",1})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_040",
+  "m": "Table.FromList({1,2})",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+ },
+ {
+  "id": "r3_041",
+  "m": "Table.FromList({#date(2020,1,1)})",
+  "answer": "ERR:Expression.Error: We cannot convert the value #date(2020, 1, 1) to type Text."
+ },
+ {
+  "id": "r3_042",
+  "m": "Table.FromList({\"a,b\"}, null, 2, \"d\", ExtraValues.Ignore)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[text:\"a\",text:\"b\"]]"
+ },
+ {
+  "id": "r3_043",
+  "m": "Table.FromList({\"a,b\"}, null, {\"X\",\"X\"})",
+  "answer": "ERR:Expression.Error: The field 'X' already exists in the record."
+ },
+ {
+  "id": "r3_044",
+  "m": "Table.FromList({}, null)",
+  "answer": "V:table:cols=[];rows=[]"
+ },
+ {
+  "id": "r3_045",
+  "m": "Table.FromList({}, null, 2)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r3_046",
+  "m": "Table.FromList({}, null, {\"A\",\"B\"})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r3_047",
+  "m": "Table.FromList({\"a\",\"b\"}, null, null, null, 5)",
+  "answer": "ERR:Expression.Error: The value for a 'ExtraValues.Type' enumeration was not one of the allowed values: 'ExtraValues.List, ExtraValues.Error, ExtraValues.Ignore'."
+ },
+ {
+  "id": "r3_048",
+  "m": "Table.FromList({\"a,b\"}, null, 0)",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_049",
+  "m": "Table.FromList({\"a,b\"}, null, -1)",
+  "answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+ },
+ {
+  "id": "r3_050",
+  "m": "Table.FromList({\"a,b\",\"c\"}, null, null, \"d\")",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[text:\"a\",text:\"b\"],list:[text:\"c\",text:\"\"]]"
+ },
+ {
+  "id": "r3_051",
+  "m": "Table.FromList({\"a\",\"b\"}, null, null, \"d\", ExtraValues.Ignore)",
+  "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[text:\"a\"],list:[text:\"b\"]]"
+ },
+ {
+  "id": "r3_052",
+  "m": "Table.FromList({\"a\",\"\"}, null, 2)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[text:\"a\",text:\"\"],list:[text:\"\",text:\"\"]]"
+ },
+ {
+  "id": "r3_053",
+  "m": "Table.FromList({\"a\",null}, null, {\"X\",\"Y\"}, \"d\")",
+  "answer": "V:table:cols=[\"X\":\"any\",\"Y\":\"any\"];rows=[list:[text:\"a\",text:\"\"],list:[text:\"\",text:\"\"]]"
+ },
+ {
+  "id": "r3_054",
+  "m": "Table.FromList({\" \"}, null, 2)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[text:\" \",text:\"\"]]"
+ },
+ {
+  "id": "r3_055",
+  "m": "Table.ToRows(Table.FromList({\"a,b\",\"c\"}))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"c\",text:\"\"]]"
+ },
+ {
+  "id": "r3_056",
+  "m": "Table.Schema(Table.FromList({\"a,b\",\"c\"}))[Kind]",
+  "answer": "V:list:[text:\"any\",text:\"any\"]"
+ },
+ {
+  "id": "r3_057",
+  "m": "Table.FromList({\"a,b\",\"c\"}, Splitter.SplitTextByDelimiter(\",\"), null, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"text\",\"Column2\":\"text\",\"Column3\":\"list\"];rows=[list:[text:\"a\",text:\"b\",list:[]],list:[text:\"c\",null,list:[]]]"
+ },
+ {
+  "id": "r3_058",
+  "m": "Table.FromList({\"a\"}, Splitter.SplitTextByDelimiter(\",\"), null, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"text\",\"Column2\":\"list\"];rows=[list:[text:\"a\",list:[]]]"
+ },
+ {
+  "id": "r3_059",
+  "m": "Table.FromList({\"a,b,c\",\"d,e\",\"f\"}, Splitter.SplitTextByDelimiter(\",\"), null, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"text\",\"Column2\":\"text\",\"Column3\":\"text\",\"Column4\":\"list\"];rows=[list:[text:\"a\",text:\"b\",text:\"c\",list:[]],list:[text:\"d\",text:\"e\",null,list:[]],list:[text:\"f\",null,null,list:[]]]"
+ },
+ {
+  "id": "r3_060",
+  "m": "Table.FromList({\"a,b\"}, Splitter.SplitTextByDelimiter(\",\"), null, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"text\",\"Column2\":\"text\",\"Column3\":\"list\"];rows=[list:[text:\"a\",text:\"b\",list:[]]]"
+ },
+ {
+  "id": "r3_061",
+  "m": "Table.FromList({\"a,b\",\"c\"}, Splitter.SplitByNothing(), null, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"list\"];rows=[list:[text:\"a,b\",list:[]],list:[text:\"c\",list:[]]]"
+ },
+ {
+  "id": "r3_062",
+  "m": "Table.FromList({\"a\"}, Splitter.SplitByNothing(), null, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"list\"];rows=[list:[text:\"a\",list:[]]]"
+ },
+ {
+  "id": "r3_063",
+  "m": "Table.FromList({\"a,b,c\",\"d,e\",\"f\"}, Splitter.SplitByNothing(), null, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"list\"];rows=[list:[text:\"a,b,c\",list:[]],list:[text:\"d,e\",list:[]],list:[text:\"f\",list:[]]]"
+ },
+ {
+  "id": "r3_064",
+  "m": "Table.FromList({\"a,b\"}, Splitter.SplitByNothing(), null, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"list\"];rows=[list:[text:\"a,b\",list:[]]]"
+ },
+ {
+  "id": "r3_065",
+  "m": "Table.FromList({\"a,b\",\"c\"}, null, null, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\",\"Column3\":\"list\"];rows=[list:[text:\"a\",text:\"b\",list:[]],list:[text:\"c\",text:\"\",list:[]]]"
+ },
+ {
+  "id": "r3_066",
+  "m": "Table.FromList({\"a\"}, null, null, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"list\"];rows=[list:[text:\"a\",list:[]]]"
+ },
+ {
+  "id": "r3_067",
+  "m": "Table.FromList({\"a,b,c\",\"d,e\",\"f\"}, null, null, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\",\"Column3\":\"any\",\"Column4\":\"list\"];rows=[list:[text:\"a\",text:\"b\",text:\"c\",list:[]],list:[text:\"d\",text:\"e\",text:\"\",list:[]],list:[text:\"f\",text:\"\",text:\"\",list:[]]]"
+ },
+ {
+  "id": "r3_068",
+  "m": "Table.FromList({\"a,b\"}, null, null, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\",\"Column3\":\"list\"];rows=[list:[text:\"a\",text:\"b\",list:[]]]"
+ },
+ {
+  "id": "r3_069",
+  "m": "Table.FromList({\"a\",\"b\"}, Splitter.SplitByNothing(), null, \"d\", ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"list\"];rows=[list:[text:\"a\",list:[]],list:[text:\"b\",list:[]]]"
+ },
+ {
+  "id": "r3_070",
+  "m": "Table.FromList({{1,2},{3}}, Splitter.SplitByNothing(), null, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"list\"];rows=[list:[list:[number:1,number:2],list:[]],list:[list:[number:3],list:[]]]"
+ },
+ {
+  "id": "r3_071",
+  "m": "Table.FromList({}, Splitter.SplitTextByDelimiter(\",\"), null, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"list\"];rows=[]"
+ },
+ {
+  "id": "r3_072",
+  "m": "Table.FromList({\"a,b\",\"c\"}, Splitter.SplitTextByDelimiter(\",\"), null, \"z\", ExtraValues.List)",
+  "answer": "V:table:cols=[\"Column1\":\"text\",\"Column2\":\"text\",\"Column3\":\"list\"];rows=[list:[text:\"a\",text:\"b\",list:[]],list:[text:\"c\",text:\"z\",list:[]]]"
+ },
+ {
+  "id": "r3_073",
+  "m": "Table.FromList({\"a,b\",\"c\"}, Splitter.SplitTextByDelimiter(\",\"), null, \"z\", ExtraValues.Ignore)",
+  "answer": "V:table:cols=[\"Column1\":\"text\",\"Column2\":\"text\"];rows=[list:[text:\"a\",text:\"b\"],list:[text:\"c\",text:\"z\"]]"
+ },
+ {
+  "id": "r3_074",
+  "m": "Table.Distinct(#table({\"A\"},{{\"a\"},{\"A\"},{\"a\"},{\"b\"},{null},{null}}), Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[text:\"a\"],list:[text:\"b\"],list:[null]]"
+ },
+ {
+  "id": "r3_075",
+  "m": "Table.Distinct(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"a\",number:2],list:[null,number:3]]"
+ },
+ {
+  "id": "r3_076",
+  "m": "Table.Distinct(#table({\"A\",\"B\",\"C\"},{{\"a\",1,\"x\"},{\"A\",1,\"X\"},{\"a\",1,\"x\"},{\"a\",1,\"y\"}}), Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[text:\"a\",number:1,text:\"x\"],list:[text:\"a\",number:1,text:\"y\"]]"
+ },
+ {
+  "id": "r3_077",
+  "m": "Table.Distinct(#table({\"A\",\"B\"},{{1,\"a\"},{1,\"A\"},{2,null},{null,null}}), Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[number:1,text:\"a\"],list:[number:2,null],list:[null,null]]"
+ },
+ {
+  "id": "r3_078",
+  "m": "Table.Distinct(#table({\"A\"},{{1},{1.0},{\"1\"},{#date(2020,1,1)},{null},{true},{\"a\"},{\"A\"}}), Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[number:1],list:[text:\"1\"],list:[date:2020-01-01],list:[null],list:[true],list:[text:\"a\"]]"
+ },
+ {
+  "id": "r3_079",
+  "m": "Table.Distinct(#table({\"A\"},{{\"a\"},{\"A\"},{\"a\"},{\"b\"},{null},{null}}), Comparer.Ordinal)",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[text:\"a\"],list:[text:\"A\"],list:[text:\"b\"],list:[null]]"
+ },
+ {
+  "id": "r3_080",
+  "m": "Table.Distinct(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), Comparer.Ordinal)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:1],list:[text:\"a\",number:2],list:[null,number:3]]"
+ },
+ {
+  "id": "r3_081",
+  "m": "Table.Distinct(#table({\"A\",\"B\",\"C\"},{{\"a\",1,\"x\"},{\"A\",1,\"X\"},{\"a\",1,\"x\"},{\"a\",1,\"y\"}}), Comparer.Ordinal)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[text:\"a\",number:1,text:\"x\"],list:[text:\"A\",number:1,text:\"X\"],list:[text:\"a\",number:1,text:\"y\"]]"
+ },
+ {
+  "id": "r3_082",
+  "m": "Table.Distinct(#table({\"A\",\"B\"},{{1,\"a\"},{1,\"A\"},{2,null},{null,null}}), Comparer.Ordinal)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[number:1,text:\"a\"],list:[number:1,text:\"A\"],list:[number:2,null],list:[null,null]]"
+ },
+ {
+  "id": "r3_083",
+  "m": "Table.Distinct(#table({\"A\"},{{1},{1.0},{\"1\"},{#date(2020,1,1)},{null},{true},{\"a\"},{\"A\"}}), Comparer.Ordinal)",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[number:1],list:[text:\"1\"],list:[date:2020-01-01],list:[null],list:[true],list:[text:\"a\"],list:[text:\"A\"]]"
+ },
+ {
+  "id": "r3_084",
+  "m": "Table.Distinct(#table({\"A\"},{{\"a\"},{\"A\"},{\"a\"},{\"b\"},{null},{null}}), Comparer.FromCulture(\"en-US\", true))",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[text:\"a\"],list:[text:\"b\"],list:[null]]"
+ },
+ {
+  "id": "r3_085",
+  "m": "Table.Distinct(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), Comparer.FromCulture(\"en-US\", true))",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"a\",number:2],list:[null,number:3]]"
+ },
+ {
+  "id": "r3_086",
+  "m": "Table.Distinct(#table({\"A\",\"B\",\"C\"},{{\"a\",1,\"x\"},{\"A\",1,\"X\"},{\"a\",1,\"x\"},{\"a\",1,\"y\"}}), Comparer.FromCulture(\"en-US\", true))",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[text:\"a\",number:1,text:\"x\"],list:[text:\"a\",number:1,text:\"y\"]]"
+ },
+ {
+  "id": "r3_087",
+  "m": "Table.Distinct(#table({\"A\",\"B\"},{{1,\"a\"},{1,\"A\"},{2,null},{null,null}}), Comparer.FromCulture(\"en-US\", true))",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[number:1,text:\"a\"],list:[number:2,null],list:[null,null]]"
+ },
+ {
+  "id": "r3_088",
+  "m": "Table.Distinct(#table({\"A\"},{{1},{1.0},{\"1\"},{#date(2020,1,1)},{null},{true},{\"a\"},{\"A\"}}), Comparer.FromCulture(\"en-US\", true))",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[number:1],list:[text:\"1\"],list:[date:2020-01-01],list:[null],list:[true],list:[text:\"a\"]]"
+ },
+ {
+  "id": "r3_089",
+  "m": "Table.Distinct(#table({\"A\"},{{\"a\"},{\"A\"},{\"a\"},{\"b\"},{null},{null}}), Comparer.FromCulture(\"en-US\", false))",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[text:\"a\"],list:[text:\"A\"],list:[text:\"b\"],list:[null]]"
+ },
+ {
+  "id": "r3_090",
+  "m": "Table.Distinct(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), Comparer.FromCulture(\"en-US\", false))",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:1],list:[text:\"a\",number:2],list:[null,number:3]]"
+ },
+ {
+  "id": "r3_091",
+  "m": "Table.Distinct(#table({\"A\",\"B\",\"C\"},{{\"a\",1,\"x\"},{\"A\",1,\"X\"},{\"a\",1,\"x\"},{\"a\",1,\"y\"}}), Comparer.FromCulture(\"en-US\", false))",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[text:\"a\",number:1,text:\"x\"],list:[text:\"A\",number:1,text:\"X\"],list:[text:\"a\",number:1,text:\"y\"]]"
+ },
+ {
+  "id": "r3_092",
+  "m": "Table.Distinct(#table({\"A\",\"B\"},{{1,\"a\"},{1,\"A\"},{2,null},{null,null}}), Comparer.FromCulture(\"en-US\", false))",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[number:1,text:\"a\"],list:[number:1,text:\"A\"],list:[number:2,null],list:[null,null]]"
+ },
+ {
+  "id": "r3_093",
+  "m": "Table.Distinct(#table({\"A\"},{{1},{1.0},{\"1\"},{#date(2020,1,1)},{null},{true},{\"a\"},{\"A\"}}), Comparer.FromCulture(\"en-US\", false))",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[number:1],list:[text:\"1\"],list:[date:2020-01-01],list:[null],list:[true],list:[text:\"a\"],list:[text:\"A\"]]"
+ },
+ {
+  "id": "r3_094",
+  "m": "Table.IsDistinct(#table({\"A\"},{{\"a\"},{\"A\"},{\"a\"},{\"b\"},{null},{null}}), Comparer.OrdinalIgnoreCase)",
+  "answer": "V:false"
+ },
+ {
+  "id": "r3_095",
+  "m": "Table.IsDistinct(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), Comparer.OrdinalIgnoreCase)",
+  "answer": "V:false"
+ },
+ {
+  "id": "r3_096",
+  "m": "Table.IsDistinct(#table({\"A\",\"B\",\"C\"},{{\"a\",1,\"x\"},{\"A\",1,\"X\"},{\"a\",1,\"x\"},{\"a\",1,\"y\"}}), Comparer.OrdinalIgnoreCase)",
+  "answer": "V:false"
+ },
+ {
+  "id": "r3_097",
+  "m": "Table.IsDistinct(#table({\"A\"},{{\"a\"},{\"b\"}}), Comparer.OrdinalIgnoreCase)",
+  "answer": "V:true"
+ },
+ {
+  "id": "r3_098",
+  "m": "Table.IsDistinct(#table({\"A\"},{}), Comparer.OrdinalIgnoreCase)",
+  "answer": "V:true"
+ },
+ {
+  "id": "r3_099",
+  "m": "Table.IsDistinct(#table({\"A\"},{{\"a\"},{\"A\"},{\"a\"},{\"b\"},{null},{null}}), Comparer.Ordinal)",
+  "answer": "V:false"
+ },
+ {
+  "id": "r3_100",
+  "m": "Table.IsDistinct(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), Comparer.Ordinal)",
+  "answer": "V:false"
+ },
+ {
+  "id": "r3_101",
+  "m": "Table.IsDistinct(#table({\"A\",\"B\",\"C\"},{{\"a\",1,\"x\"},{\"A\",1,\"X\"},{\"a\",1,\"x\"},{\"a\",1,\"y\"}}), Comparer.Ordinal)",
+  "answer": "V:false"
+ },
+ {
+  "id": "r3_102",
+  "m": "Table.IsDistinct(#table({\"A\"},{{\"a\"},{\"b\"}}), Comparer.Ordinal)",
+  "answer": "V:true"
+ },
+ {
+  "id": "r3_103",
+  "m": "Table.IsDistinct(#table({\"A\"},{}), Comparer.Ordinal)",
+  "answer": "V:true"
+ },
+ {
+  "id": "r3_104",
+  "m": "Table.RemoveMatchingRows(#table({\"A\"},{{\"a\"},{\"A\"},{\"a\"},{\"b\"},{null},{null}}), {[A=\"A\"]}, Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[text:\"b\"],list:[null],list:[null]]"
+ },
+ {
+  "id": "r3_105",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), {[A=\"A\",B=1]}, Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:2],list:[null,number:3],list:[null,number:3]]"
+ },
+ {
+  "id": "r3_106",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\",\"C\"},{{\"a\",1,\"x\"},{\"A\",1,\"X\"},{\"a\",1,\"x\"},{\"a\",1,\"y\"}}), {[A=\"a\",B=1,C=\"X\"]}, Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[text:\"a\",number:1,text:\"y\"]]"
+ },
+ {
+  "id": "r3_107",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{1,\"a\"},{1,\"A\"},{2,null},{null,null}}), {[A=null,B=null]}, Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[number:1,text:\"a\"],list:[number:1,text:\"A\"],list:[number:2,null]]"
+ },
+ {
+  "id": "r3_108",
+  "m": "Table.RemoveMatchingRows(#table({\"A\"},{{\"a\"},{\"A\"},{\"a\"},{\"b\"},{null},{null}}), {[A=\"A\"]}, Comparer.Ordinal)",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[text:\"a\"],list:[text:\"a\"],list:[text:\"b\"],list:[null],list:[null]]"
+ },
+ {
+  "id": "r3_109",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), {[A=\"A\",B=1]}, Comparer.Ordinal)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"a\",number:1],list:[text:\"a\",number:2],list:[null,number:3],list:[null,number:3]]"
+ },
+ {
+  "id": "r3_110",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\",\"C\"},{{\"a\",1,\"x\"},{\"A\",1,\"X\"},{\"a\",1,\"x\"},{\"a\",1,\"y\"}}), {[A=\"a\",B=1,C=\"X\"]}, Comparer.Ordinal)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[text:\"a\",number:1,text:\"x\"],list:[text:\"A\",number:1,text:\"X\"],list:[text:\"a\",number:1,text:\"x\"],list:[text:\"a\",number:1,text:\"y\"]]"
+ },
+ {
+  "id": "r3_111",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{1,\"a\"},{1,\"A\"},{2,null},{null,null}}), {[A=null,B=null]}, Comparer.Ordinal)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[number:1,text:\"a\"],list:[number:1,text:\"A\"],list:[number:2,null]]"
+ },
+ {
+  "id": "r3_112",
+  "m": "Table.RemoveMatchingRows(#table({\"A\"},{{\"a\"},{\"A\"},{\"a\"},{\"b\"},{null},{null}}), {[A=\"A\"]}, Comparer.FromCulture(\"en-US\", true))",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[text:\"b\"],list:[null],list:[null]]"
+ },
+ {
+  "id": "r3_113",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), {[A=\"A\",B=1]}, Comparer.FromCulture(\"en-US\", true))",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:2],list:[null,number:3],list:[null,number:3]]"
+ },
+ {
+  "id": "r3_114",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\",\"C\"},{{\"a\",1,\"x\"},{\"A\",1,\"X\"},{\"a\",1,\"x\"},{\"a\",1,\"y\"}}), {[A=\"a\",B=1,C=\"X\"]}, Comparer.FromCulture(\"en-US\", true))",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[text:\"a\",number:1,text:\"y\"]]"
+ },
+ {
+  "id": "r3_115",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{1,\"a\"},{1,\"A\"},{2,null},{null,null}}), {[A=null,B=null]}, Comparer.FromCulture(\"en-US\", true))",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[number:1,text:\"a\"],list:[number:1,text:\"A\"],list:[number:2,null]]"
+ },
+ {
+  "id": "r3_116",
+  "m": "Table.RemoveMatchingRows(#table({\"A\"},{{\"a\"},{\"A\"},{\"a\"},{\"b\"},{null},{null}}), {[A=\"A\"]}, Comparer.FromCulture(\"en-US\", false))",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[text:\"a\"],list:[text:\"a\"],list:[text:\"b\"],list:[null],list:[null]]"
+ },
+ {
+  "id": "r3_117",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), {[A=\"A\",B=1]}, Comparer.FromCulture(\"en-US\", false))",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"a\",number:1],list:[text:\"a\",number:2],list:[null,number:3],list:[null,number:3]]"
+ },
+ {
+  "id": "r3_118",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\",\"C\"},{{\"a\",1,\"x\"},{\"A\",1,\"X\"},{\"a\",1,\"x\"},{\"a\",1,\"y\"}}), {[A=\"a\",B=1,C=\"X\"]}, Comparer.FromCulture(\"en-US\", false))",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[text:\"a\",number:1,text:\"x\"],list:[text:\"A\",number:1,text:\"X\"],list:[text:\"a\",number:1,text:\"x\"],list:[text:\"a\",number:1,text:\"y\"]]"
+ },
+ {
+  "id": "r3_119",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{1,\"a\"},{1,\"A\"},{2,null},{null,null}}), {[A=null,B=null]}, Comparer.FromCulture(\"en-US\", false))",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[number:1,text:\"a\"],list:[number:1,text:\"A\"],list:[number:2,null]]"
+ },
+ {
+  "id": "r3_120",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), {[A=\"A\",B=1],[A=null,B=3]}, Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:2]]"
+ },
+ {
+  "id": "r3_121",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), {[A=\"A\"]}, Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:1],list:[text:\"a\",number:1],list:[text:\"a\",number:2],list:[null,number:3],list:[null,number:3]]"
+ },
+ {
+  "id": "r3_122",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), {[B=1]}, Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:1],list:[text:\"a\",number:1],list:[text:\"a\",number:2],list:[null,number:3],list:[null,number:3]]"
+ },
+ {
+  "id": "r3_123",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), {[A=\"A\",B=1,Z=0]}, Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:1],list:[text:\"a\",number:1],list:[text:\"a\",number:2],list:[null,number:3],list:[null,number:3]]"
+ },
+ {
+  "id": "r3_124",
+  "m": "Table.RemoveMatchingRows(#table({\"A\"},{{1},{1.0},{\"1\"},{#date(2020,1,1)},{null},{true},{\"a\"},{\"A\"}}), {[A=1]}, Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[text:\"1\"],list:[date:2020-01-01],list:[null],list:[true],list:[text:\"a\"],list:[text:\"A\"]]"
+ },
+ {
+  "id": "r3_125",
+  "m": "Table.RemoveMatchingRows(#table({\"A\"},{{1},{1.0},{\"1\"},{#date(2020,1,1)},{null},{true},{\"a\"},{\"A\"}}), {[A=\"1\"]}, Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[number:1],list:[number:1],list:[date:2020-01-01],list:[null],list:[true],list:[text:\"a\"],list:[text:\"A\"]]"
+ },
+ {
+  "id": "r3_126",
+  "m": "Table.RemoveMatchingRows(#table({\"A\"},{{1},{1.0},{\"1\"},{#date(2020,1,1)},{null},{true},{\"a\"},{\"A\"}}), {[A=#date(2020,1,1)]}, Comparer.Ordinal)",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[number:1],list:[number:1],list:[text:\"1\"],list:[null],list:[true],list:[text:\"a\"],list:[text:\"A\"]]"
+ },
+ {
+  "id": "r3_127",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",1},{\"a\",1},{\"a\",2},{null,3},{null,3}}), {}, Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:1],list:[text:\"a\",number:1],list:[text:\"a\",number:2],list:[null,number:3],list:[null,number:3]]"
+ },
+ {
+  "id": "r3_128",
+  "m": "Table.RemoveMatchingRows(#table({\"A\"},{}), {[A=1]}, Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r3_129",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"Z\",\"Q\"},{\"A\",\"Q\"}}, MissingField.UseNull)",
+  "answer": "ERR:Expression.Error: The field 'Q' already exists in the record."
+ },
+ {
+  "id": "r3_130",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"A\",\"Q\"},{\"Z\",\"Q\"}}, MissingField.UseNull)",
+  "answer": "ERR:Expression.Error: The field 'Q' already exists in the record."
+ },
+ {
+  "id": "r3_131",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"Z\",\"Q\"},{\"A\",\"Q\"}}, MissingField.Ignore)",
+  "answer": "V:table:cols=[\"Q\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:1,text:\"x\",null],list:[number:2,text:\"y\",number:3]]"
+ },
+ {
+  "id": "r3_132",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"A\",\"Q\"},{\"Z\",\"Q\"}}, MissingField.Ignore)",
+  "answer": "V:table:cols=[\"Q\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:1,text:\"x\",null],list:[number:2,text:\"y\",number:3]]"
+ },
+ {
+  "id": "r3_133",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"Z\",\"Q\"},{\"A\",\"Q\"}}, MissingField.Error)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "r3_134",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"A\",\"Q\"},{\"Z\",\"Q\"}}, MissingField.Error)",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "r3_135",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"Z\",\"Q\"},{\"Y\",\"Q\"}}, MissingField.UseNull)",
+  "answer": "ERR:Expression.Error: The field 'Q' already exists in the record."
+ },
+ {
+  "id": "r3_136",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"Z\",\"Q\"},{\"Z\",\"P\"}}, MissingField.UseNull)",
+  "answer": "ERR:Expression.Error: The field 'Z' already exists in the record."
+ },
+ {
+  "id": "r3_137",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"Z\",\"Z\"}}, MissingField.UseNull)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\",\"Z\":\"null\"];rows=[list:[number:1,text:\"x\",null,null],list:[number:2,text:\"y\",number:3,null]]"
+ },
+ {
+  "id": "r3_138",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"A\",\"A\"}}, MissingField.UseNull)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:1,text:\"x\",null],list:[number:2,text:\"y\",number:3]]"
+ },
+ {
+  "id": "r3_139",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"A\",\"Z\"},{\"Z\",\"Q\"}}, MissingField.UseNull)",
+  "answer": "V:table:cols=[\"Z\":\"any\",\"B\":\"any\",\"C\":\"any\",\"Q\":\"null\"];rows=[list:[number:1,text:\"x\",null,null],list:[number:2,text:\"y\",number:3,null]]"
+ },
+ {
+  "id": "r3_140",
+  "m": "Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"Z\",\"B\"},{\"A\",\"X\"}}, MissingField.Ignore)",
+  "answer": "V:table:cols=[\"X\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:1,text:\"x\",null],list:[number:2,text:\"y\",number:3]]"
+ },
+ {
+  "id": "r3_141",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"Z\", each _},{\"Z\", each _}}, null, MissingField.UseNull)",
+  "answer": "ERR:Expression.Error: The field 'Z' already exists in the record."
+ },
+ {
+  "id": "r3_142",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"A\", each _},{\"A\", each _}}, null, MissingField.UseNull)",
+  "answer": "ERR:Expression.Error: The field 'A' already exists in the record."
+ },
+ {
+  "id": "r3_143",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"Z\", each _},{\"Z\", each _}}, null, MissingField.Ignore)",
+  "answer": "ERR:Expression.Error: The field 'Z' already exists in the record."
+ },
+ {
+  "id": "r3_144",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"A\", each _},{\"A\", each _}}, null, MissingField.Ignore)",
+  "answer": "ERR:Expression.Error: The field 'A' already exists in the record."
+ },
+ {
+  "id": "r3_145",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"Z\", each _},{\"Z\", each _}}, null, MissingField.Error)",
+  "answer": "ERR:Expression.Error: The field 'Z' already exists in the record."
+ },
+ {
+  "id": "r3_146",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"A\", each _},{\"A\", each _}}, null, MissingField.Error)",
+  "answer": "ERR:Expression.Error: The field 'A' already exists in the record."
+ },
+ {
+  "id": "r3_147",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"Z\", each _},{\"Y\", each _}}, null, MissingField.UseNull)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\",\"Z\":\"null\",\"Y\":\"null\"];rows=[list:[number:1,text:\"x\",null,null,null],list:[number:2,text:\"y\",number:3,null,null]]"
+ },
+ {
+  "id": "r3_148",
+  "m": "Table.TransformColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {{\"Z\", each _},{\"Y\", each _}}, null, MissingField.Ignore)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:1,text:\"x\",null],list:[number:2,text:\"y\",number:3]]"
+ },
+ {
+  "id": "r3_149",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {\"Z\",\"Z\"}, MissingField.Ignore)",
+  "answer": "V:table:cols=[];rows=[list:[],list:[]]"
+ },
+ {
+  "id": "r3_150",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {\"Z\",\"Z\"}, MissingField.UseNull)",
+  "answer": "ERR:Expression.Error: The field 'Z' already exists in the record."
+ },
+ {
+  "id": "r3_151",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {\"Z\",\"Z\"})",
+  "answer": "ERR:Expression.Error: The column 'Z' of the table wasn't found."
+ },
+ {
+  "id": "r3_152",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {\"A\",\"Z\",\"A\"}, MissingField.Ignore)",
+  "answer": "ERR:Expression.Error: The field 'A' already exists in the record."
+ },
+ {
+  "id": "r3_153",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {\"Z\",\"A\",\"Z\"}, MissingField.UseNull)",
+  "answer": "ERR:Expression.Error: The field 'Z' already exists in the record."
+ },
+ {
+  "id": "r3_154",
+  "m": "Table.SelectColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {\"A\",\"A\"}, MissingField.Ignore)",
+  "answer": "ERR:Expression.Error: The field 'A' already exists in the record."
+ },
+ {
+  "id": "r3_155",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {\"Z\",\"Z\"}, MissingField.Ignore)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:1,text:\"x\",null],list:[number:2,text:\"y\",number:3]]"
+ },
+ {
+  "id": "r3_156",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {\"Z\",\"Z\"}, MissingField.UseNull)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:1,text:\"x\",null],list:[number:2,text:\"y\",number:3]]"
+ },
+ {
+  "id": "r3_157",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {\"A\",\"A\"}, MissingField.Ignore)",
+  "answer": "ERR:Expression.Error: The field 'A' already exists in the record."
+ },
+ {
+  "id": "r3_158",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {\"A\",\"B\",\"C\"}, MissingField.Ignore)",
+  "answer": "V:table:cols=[];rows=[list:[],list:[]]"
+ },
+ {
+  "id": "r3_159",
+  "m": "Table.RemoveColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {\"A\",\"B\",\"C\"})",
+  "answer": "V:table:cols=[];rows=[list:[],list:[]]"
+ },
+ {
+  "id": "r3_160",
+  "m": "Table.ReorderColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {\"Z\",\"Z\"}, MissingField.Ignore)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:1,text:\"x\",null],list:[number:2,text:\"y\",number:3]]"
+ },
+ {
+  "id": "r3_161",
+  "m": "Table.ReorderColumns(#table({\"A\",\"B\",\"C\"},{{1,\"x\",null},{2,\"y\",3}}), {\"A\",\"A\"}, MissingField.Ignore)",
+  "answer": "ERR:Expression.Error: The field 'A' already exists in the record."
+ },
+ {
+  "id": "r3_162",
+  "m": "Table.FindText(#table({\"A\",\"B\"},{{[a=\"apple\"],1},{{\"apple\",\"x\"},2},{#table({\"x\"},{{\"apple\"}}),3},{#date(2020,1,1),4},{\"Apple\",5},{[a=1],6},{{1,2},7},{null,8},{#datetime(2020,1,1,10,0,0),9},{true,10}}), \"apple\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[record:[\"a\"=text:\"apple\"],number:1],list:[list:[text:\"apple\",text:\"x\"],number:2]]"
+ },
+ {
+  "id": "r3_163",
+  "m": "Table.FindText(#table({\"A\",\"B\"},{{[a=\"apple\"],1},{{\"apple\",\"x\"},2},{#table({\"x\"},{{\"apple\"}}),3},{#date(2020,1,1),4},{\"Apple\",5},{[a=1],6},{{1,2},7},{null,8},{#datetime(2020,1,1,10,0,0),9},{true,10}}), \"Apple\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"Apple\",number:5]]"
+ },
+ {
+  "id": "r3_164",
+  "m": "Table.FindText(#table({\"A\",\"B\"},{{[a=\"apple\"],1},{{\"apple\",\"x\"},2},{#table({\"x\"},{{\"apple\"}}),3},{#date(2020,1,1),4},{\"Apple\",5},{[a=1],6},{{1,2},7},{null,8},{#datetime(2020,1,1,10,0,0),9},{true,10}}), \"1\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r3_165",
+  "m": "Table.FindText(#table({\"A\",\"B\"},{{[a=\"apple\"],1},{{\"apple\",\"x\"},2},{#table({\"x\"},{{\"apple\"}}),3},{#date(2020,1,1),4},{\"Apple\",5},{[a=1],6},{{1,2},7},{null,8},{#datetime(2020,1,1,10,0,0),9},{true,10}}), \"2020\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r3_166",
+  "m": "Table.FindText(#table({\"A\",\"B\"},{{[a=\"apple\"],1},{{\"apple\",\"x\"},2},{#table({\"x\"},{{\"apple\"}}),3},{#date(2020,1,1),4},{\"Apple\",5},{[a=1],6},{{1,2},7},{null,8},{#datetime(2020,1,1,10,0,0),9},{true,10}}), \"a\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[record:[\"a\"=text:\"apple\"],number:1],list:[list:[text:\"apple\",text:\"x\"],number:2]]"
+ },
+ {
+  "id": "r3_167",
+  "m": "Table.FindText(#table({\"A\",\"B\"},{{[a=\"apple\"],1},{{\"apple\",\"x\"},2},{#table({\"x\"},{{\"apple\"}}),3},{#date(2020,1,1),4},{\"Apple\",5},{[a=1],6},{{1,2},7},{null,8},{#datetime(2020,1,1,10,0,0),9},{true,10}}), \"x\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[list:[text:\"apple\",text:\"x\"],number:2]]"
+ },
+ {
+  "id": "r3_168",
+  "m": "Table.FindText(#table({\"A\",\"B\"},{{[a=\"apple\"],1},{{\"apple\",\"x\"},2},{#table({\"x\"},{{\"apple\"}}),3},{#date(2020,1,1),4},{\"Apple\",5},{[a=1],6},{{1,2},7},{null,8},{#datetime(2020,1,1,10,0,0),9},{true,10}}), \"true\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r3_169",
+  "m": "Table.FindText(#table({\"A\",\"B\"},{{[a=\"apple\"],1},{{\"apple\",\"x\"},2},{#table({\"x\"},{{\"apple\"}}),3},{#date(2020,1,1),4},{\"Apple\",5},{[a=1],6},{{1,2},7},{null,8},{#datetime(2020,1,1,10,0,0),9},{true,10}}), \"10\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r3_170",
+  "m": "Table.FindText(#table({\"A\",\"B\"},{{[a=\"apple\"],1},{{\"apple\",\"x\"},2},{#table({\"x\"},{{\"apple\"}}),3},{#date(2020,1,1),4},{\"Apple\",5},{[a=1],6},{{1,2},7},{null,8},{#datetime(2020,1,1,10,0,0),9},{true,10}}), \"\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[record:[\"a\"=text:\"apple\"],number:1],list:[list:[text:\"apple\",text:\"x\"],number:2],list:[text:\"Apple\",number:5]]"
+ },
+ {
+  "id": "r3_171",
+  "m": "Table.FindText(#table({\"A\",\"B\"},{{[a=\"apple\"],1},{{\"apple\",\"x\"},2},{#table({\"x\"},{{\"apple\"}}),3},{#date(2020,1,1),4},{\"Apple\",5},{[a=1],6},{{1,2},7},{null,8},{#datetime(2020,1,1,10,0,0),9},{true,10}}), \"a=1\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r3_172",
+  "m": "Table.FindText(#table({\"A\",\"B\"},{{[a=\"apple\"],1},{{\"apple\",\"x\"},2},{#table({\"x\"},{{\"apple\"}}),3},{#date(2020,1,1),4},{\"Apple\",5},{[a=1],6},{{1,2},7},{null,8},{#datetime(2020,1,1,10,0,0),9},{true,10}}), \"1,2\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r3_173",
+  "m": "Table.FindText(#table({\"A\",\"B\"},{{[a=\"apple\"],1},{{\"apple\",\"x\"},2},{#table({\"x\"},{{\"apple\"}}),3},{#date(2020,1,1),4},{\"Apple\",5},{[a=1],6},{{1,2},7},{null,8},{#datetime(2020,1,1,10,0,0),9},{true,10}}), \"10:00\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r3_174",
+  "m": "Table.FindText(#table({\"A\"},{{[a=[b=\"deep\"]]},{{{\"deep\"}}},{[a=1,b=\"deep\"]}}), \"deep\")",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[record:[\"a\"=record:[\"b\"=text:\"deep\"]]],list:[list:[list:[text:\"deep\"]]],list:[record:[\"a\"=number:1,\"b\"=text:\"deep\"]]]"
+ },
+ {
+  "id": "r3_175",
+  "m": "Table.FindText(#table({\"A\"},{{[Name=\"Apple\"]},{[Name=\"apple\"]}}), \"Apple\")",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[record:[\"Name\"=text:\"Apple\"]]]"
+ },
+ {
+  "id": "r3_176",
+  "m": "Table.FindText(#table({\"A\"},{{{\"a\",null}},{{null}},{{}}}), \"a\")",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[list:[text:\"a\",null]]]"
+ },
+ {
+  "id": "r3_177",
+  "m": "Table.FindText(#table({\"A\",\"B\"},{{1,\"2\"},{\"1\",2}}), \"2\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[number:1,text:\"2\"]]"
+ },
+ {
+  "id": "r3_178",
+  "m": "Table.FindText(#table({\"Apple\"},{{1}}), \"Apple\")",
+  "answer": "V:table:cols=[\"Apple\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r3_179",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, \"A\")",
+  "answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+ },
+ {
+  "id": "r3_180",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, \"B\")",
+  "answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+ },
+ {
+  "id": "r3_181",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, 1)",
+  "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[null],list:[null],list:[null],list:[null]]"
+ },
+ {
+  "id": "r3_182",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, 2)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[list:[null,null],list:[null,null],list:[null,null],list:[null,null]]"
+ },
+ {
+  "id": "r3_183",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, 0)",
+  "answer": "V:table:cols=[];rows=[list:[],list:[],list:[],list:[]]"
+ },
+ {
+  "id": "r3_184",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, -1)",
+  "answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+ },
+ {
+  "id": "r3_185",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, 2.5)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 32 bit integer value."
+ },
+ {
+  "id": "r3_186",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, null)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[text:\"a\",number:1,null],list:[text:\"b\",number:2,null],list:[null,number:3,text:\"c\"],list:[null,number:4,text:\"d\"]]"
+ },
+ {
+  "id": "r3_187",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, {\"A\",null})",
+  "answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+ },
+ {
+  "id": "r3_188",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, {\"A\",1})",
+  "answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+ },
+ {
+  "id": "r3_189",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, {1})",
+  "answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+ },
+ {
+  "id": "r3_190",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, {null})",
+  "answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+ },
+ {
+  "id": "r3_191",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, true)",
+  "answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+ },
+ {
+  "id": "r3_192",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, [A=1])",
+  "answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+ },
+ {
+  "id": "r3_193",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, {})",
+  "answer": "V:table:cols=[];rows=[list:[],list:[],list:[],list:[]]"
+ },
+ {
+  "id": "r3_194",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, {\"A\",\"B\"})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"b\",number:2],list:[null,number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_195",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}})}, \"A\")",
+  "answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+ },
+ {
+  "id": "r3_196",
+  "m": "Table.Combine({}, \"A\")",
+  "answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+ },
+ {
+  "id": "r3_197",
+  "m": "Table.Combine({}, 2)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r3_198",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, type table)",
+  "answer": "V:table:cols=[];rows=[list:[],list:[],list:[],list:[]]"
+ },
+ {
+  "id": "r3_199",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{\"a\",1},{\"b\",2}}),#table({\"B\",\"C\"},{{3,\"c\"},{4,\"d\"}})}, type number)",
+  "answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+ },
+ {
+  "id": "r3_200",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[Z=1]}, \"A\")",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_201",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[Z=1]}, {\"A\",\"B\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_202",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[Z=1]}, null)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_203",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[Z=1]}, {\"A\",\"Z\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_204",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[Z=1]})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_205",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\"]}, \"A\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_206",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\"]}, {\"A\",\"B\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_207",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\"]}, null)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_208",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\"]}, {\"A\",\"Z\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_209",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\"]})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_210",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[B=1]}, \"A\")",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_211",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[B=1]}, {\"A\",\"B\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_212",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[B=1]}, null)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_213",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[B=1]}, {\"A\",\"Z\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_214",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[B=1]})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_215",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\",Z=1]}, \"A\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_216",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\",Z=1]}, {\"A\",\"B\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_217",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\",Z=1]}, null)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_218",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\",Z=1]}, {\"A\",\"Z\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_219",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\",Z=1]})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_220",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\"],[Z=1]}, \"A\")",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_221",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\"],[Z=1]}, {\"A\",\"B\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_222",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\"],[Z=1]}, null)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_223",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\"],[Z=1]}, {\"A\",\"Z\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_224",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\"],[Z=1]})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_225",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\",B=1]}, \"A\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_226",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\",B=1]}, {\"A\",\"B\"})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_227",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\",B=1]}, null)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_228",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\",B=1]}, {\"A\",\"Z\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_229",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\",B=1]})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_230",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[B=1,Z=2]}, \"A\")",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_231",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[B=1,Z=2]}, {\"A\",\"B\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_232",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[B=1,Z=2]}, null)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_233",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[B=1,Z=2]}, {\"A\",\"Z\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_234",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[B=1,Z=2]})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:4]]"
+ },
+ {
+  "id": "r3_235",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{}), {[B=1]}, {\"A\",\"B\"})",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_236",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{}), {[Z=1]}, \"A\")",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "r3_237",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\"]}, {})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[]"
+ },
+ {
+  "id": "r3_238",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{null,4}}), {[A=\"a\"]}, \"Z\")",
+  "answer": "UNREPRESENTABLE"
+ }
+]
