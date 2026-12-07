@@ -374,19 +374,20 @@ class FreshCsvEditorTests(Fb1Base):
             ["Ada", "Lin", "Mo"], ["Ada", "Lin", "Mo", "Zed"], "Name",
         )
 
-    def test_pivot_stays_refused_and_saves_nothing(self) -> None:
+    def test_pivot_runs_with_the_measured_row_order(self) -> None:
+        # SORT2 pass 1: a pivot with no aggregation sorts the rows by the key columns (Name, Day, Label, Amount), the
+        # null name first; the keys are distinct, so no cell repeats and no cell is an error (Power BI answer model)
         controller = self.controller()
         self.assertTrue(controller._commit_import(self.csv, parse_file(self.csv)))
-        before_rows = deepcopy(controller._rows)
-        before_sources = deepcopy(controller._project["data_sources"])
         ok, dialog = self.run_editor(
             controller, query_script('Table.Pivot(Source, {"East"}, "Region", "Units")'),
         )
-        self.assertFalse(ok)
-        self.assertFalse(dialog.done_button.isEnabled())
-        self.assertIn("Table.Pivot", dialog.status_label.text())
-        self.assertEqual(controller._rows, before_rows)
-        self.assertEqual(controller._project["data_sources"], before_sources)
+        self.assertTrue(ok, dialog.status_label.text() if dialog else "no dialog")
+        self.assertEqual(column(controller._rows, "Name"), ["", "Ada", "Lin", "Mo"])
+        self.assertEqual([row["East"] for row in controller._rows], [7, 2, None, None])
+        self.assertEqual(column(controller._rows, "Label"), ["ij-kl", "ab-cd", "ef-gh", "mn-op"])
+        steps = controller._project["data_sources"][0]["transform_steps"]
+        self.assertIn("Table.Pivot", steps[-1]["script"])
 
 
 if __name__ == "__main__":
