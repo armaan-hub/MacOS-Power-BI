@@ -29,8 +29,11 @@ from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
 from analytics_studio.m_script_step import (
     _app_type_of_kind,
     _gap_text,
+    _duration_days,
+    duration_columns_of,
     input_rows,
     parse_script,
+    refuse_duration_reads,
     pending_refusal,
     unbound_refusal,
 )
@@ -121,6 +124,8 @@ def _cell(item: Any) -> Any:
     for cls, text in _NESTED_TEXT:
         if isinstance(value, cls):
             return text
+    if isinstance(value, V.Duration):  # WIRE1: a duration column shows its days, the same value the store holds
+        return _duration_days(value)
     try:
         return m_to_cell(value)
     except MStorageRefused:
@@ -183,6 +188,7 @@ def preview_step(candidate: Any, script: str, source_binding: str, column_types:
     pending = pending_refusal(whole)
     if pending:  # the old refusal for a function user scripts do not run yet (see m_script_step.pending_refusal)
         raise TransformationError(pending)
+    refuse_duration_reads(candidate, whole)
     headers, kinds, rows = input_rows(candidate, column_types)
     try:
         with C.begin_evaluation(), B.limit(input_rows=len(rows), input_cells=len(rows) * len(headers),

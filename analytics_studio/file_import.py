@@ -115,6 +115,8 @@ class ImportCandidate:
     column_types: dict[str, str] | None = None  # None: guessed from the values; set by an M query source
     # Model calculated columns materialised on this candidate. Appends and merges never take them (CALC1).
     calculated_headers: tuple[str, ...] = ()
+    # WIRE1: columns holding durations (stored as days) from an earlier script step; a later script step refuses to read them.
+    duration_headers: tuple[str, ...] = ()
     # CALC2: the model column types of a model candidate (what a calculated table over it sees).
     model_types: dict[str, str] | None = field(default=None, compare=False)
     # CALC2: on the raw result of a calculated table: (table name, column, input name, input column type).

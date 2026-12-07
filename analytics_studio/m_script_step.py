@@ -54,7 +54,16 @@ _APP_TYPE_OF_BASE = {
     # WIRE1: Power BI loads a duration column as a double number of days (MEASURED); an all-null column is blank
     "duration": "decimal_number", "null": "any",
 }
-_DURATION_REFUSAL = "A duration value cannot be stored in a custom column."
+_MIXED_DURATION_REFUSAL = "A column that holds durations together with other values cannot be stored."
+_UNREAD_DURATION_REFUSAL = "A step that reads a duration column of an earlier step is not supported yet."
+# Functions that read every column of a row: a step that calls one may read a duration column without naming it.
+_IMPLICIT_ROW_FUNCTIONS = frozenset({"Record.ToList", "Record.FieldValues", "Table.ToRecords", "Table.ToRows",
+                                     "Table.ToColumns", "Table.ColumnNames", "Record.ToTable"})
+
+
+class DurationDays(Decimal):
+    """WIRE1: a stored duration (its days). The subclass marks the cell so a later script step can refuse to read it."""
+
 _NUMBER_TYPE_NAMES = {"Number.Type": "decimal_number", "Currency.Type": "decimal_number",
                       "Percentage.Type": "decimal_number", "Int64.Type": "whole_number"}
 
@@ -286,6 +295,8 @@ def run_m_script(candidate: Any, script: str, source_binding: str, column_types:
     """The candidate after the script (an ImportCandidate). Raises TransformationError when the step is refused."""
     from analytics_studio.file_import import ImportCandidate
 
+    refuse_duration_reads(candidate, parse_script(script, source_binding))
+    marked_in = duration_columns_of(candidate)
     headers, kinds, rows = input_rows(candidate, column_types)
     try:
         with C.begin_evaluation(), B.limit(input_rows=len(rows), input_cells=len(rows) * len(headers),
@@ -296,6 +307,10 @@ def run_m_script(candidate: Any, script: str, source_binding: str, column_types:
             )
     except B.EvaluationLimit as stop:
         raise _refuse(B.refusal_text(stop)) from None
+    # WIRE1: the duration columns of the result: duration kind, durations stored, or a duration column of the input
+    kind_durations = {name for name, kind in table.columns if kind == "duration"}
+    stored_durations = {h for h in out_headers if any(isinstance(row.get(h), DurationDays) for row in out_rows)}
+    duration_headers = tuple(h for h in out_headers if h in kind_durations | stored_durations | marked_in)
     return ImportCandidate(
         kind=candidate.kind,
         headers=out_headers,
@@ -303,6 +318,7 @@ def run_m_script(candidate: Any, script: str, source_binding: str, column_types:
         options=dict(candidate.options),
         notices=list(candidate.notices),
         source_id=candidate.source_id,
+        duration_headers=duration_headers,
     )
 
 
@@ -316,24 +332,83 @@ def _forced_cell(cell: Any) -> tuple[Any, Any]:
         return None, err
 
 
-def _duration_days(value: V.Duration) -> Decimal:
+def _duration_days(value: V.Duration) -> DurationDays:
     """WIRE1 (MEASURED): a duration loads as a double number of days, the correctly rounded ticks / 864e9."""
     from fractions import Fraction
 
-    return Decimal(repr(float(Fraction(value.ticks, V.TICKS_PER_DAY))))
+    return DurationDays(repr(float(Fraction(value.ticks, V.TICKS_PER_DAY))))
+
+
+def duration_columns_of(candidate: Any) -> set[str]:
+    """The columns of a candidate that hold durations from an earlier script step (marked, or holding DurationDays)."""
+    marked = set(getattr(candidate, "duration_headers", ()) or ())
+    for header in candidate.headers:
+        if header not in marked and any(isinstance(row.get(header), DurationDays) for row in candidate.rows):
+            marked.add(header)
+    return marked & set(candidate.headers)
+
+
+def _script_names(node: Any) -> tuple[set[str], bool]:
+    """The column names a script names (text literals, field selectors, projections) and whether it reads whole rows."""
+    import dataclasses
+
+    names: set[str] = set()
+    implicit = False
+    stack: list[Any] = [node]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, (list, tuple)):
+            stack.extend(item)
+            continue
+        if isinstance(item, A.TextLiteral):
+            names.add(item.value)
+        elif isinstance(item, (A.FieldSelector, A.FieldAccess)):
+            names.add(item.name)
+        elif isinstance(item, A.Projection):
+            names.update(item.names)
+        elif isinstance(item, A.Identifier) and (item.name == "_" or item.name in _IMPLICIT_ROW_FUNCTIONS):
+            implicit = True
+        if dataclasses.is_dataclass(item) and not isinstance(item, type):
+            stack.extend(getattr(item, field.name) for field in dataclasses.fields(item))
+    return names, implicit
+
+
+def refuse_duration_reads(candidate: Any, node: Any) -> None:
+    """Refuses a script that may read a duration column of an earlier step (WIRE1, conservative).
+
+    A stored duration is a number to the next step, so `[D] - #duration(...)` would silently fail. The step is refused
+    when it names such a column (field selector, text literal, projection) or reads whole rows. A step that does not
+    name the column is not refused.
+    """
+    marked = duration_columns_of(candidate)
+    if not marked:
+        return
+    names, implicit = _script_names(node)
+    hit = sorted(marked & names)
+    if hit:
+        raise _refuse(f"{_UNREAD_DURATION_REFUSAL} Column: {hit[0]}.")
+    if implicit:
+        raise _refuse(_UNREAD_DURATION_REFUSAL)
 
 
 def _refuse_mixed_durations(column: list[tuple[Any, Any]]) -> None:
-    """A column of kind any that holds durations is stored only when every non-null cell is a duration (WIRE1)."""
-    has_duration = False
-    has_other = False
-    for value, err in column:
-        if err is not None or (value is not None and not isinstance(value, (V.Null, V.Duration))):
-            has_other = True
-        elif isinstance(value, V.Duration):
-            has_duration = True
-    if has_duration and has_other:
-        raise _refuse(_DURATION_REFUSAL)
+    """A column of kind any that holds durations is stored only when every non-null cell is a duration (WIRE1).
+
+    A cell that no column can store (datetimezone, list, ...) is the blocker reported, and it wins over the mixing.
+    """
+    if not any(isinstance(value, V.Duration) for value, _ in column):
+        return
+    other = [value for value, err in column if err is None and value is not None
+             and not isinstance(value, (V.Null, V.Duration))]
+    errors = any(err is not None for _, err in column)
+    if not other and not errors:
+        return
+    for value in other:
+        try:
+            m_to_cell(value)
+        except MStorageRefused as exc:
+            raise _refuse(str(exc)) from exc
+    raise _refuse(_MIXED_DURATION_REFUSAL)
 
 
 def _stored_cell(forced: tuple[Any, Any], app_type: str) -> Any:
