@@ -1564,29 +1564,97 @@ def _criteria_indexes(table: V.Table, criteria: MValue) -> list:
     return out
 
 
+def _is_library_comparer(value: MValue) -> bool:
+    """A comparer the engine knows (Comparer.Ordinal, Comparer.OrdinalIgnoreCase, Comparer.FromCulture): a library
+    function. A function written in M is not a comparer for Table.Distinct (measured: the criteria are invalid)."""
+    return isinstance(value, V.Function) and value.origin is None
+
+
+def _distinct_criteria(table: V.Table, criteria: MValue) -> tuple:
+    """(indexes, comparers) of Table.Distinct: comparers[k] is None for an exact comparison of column indexes[k], or the
+    comparer function of a {column, comparer} pair. Measured: a list of names, a single name, a list of pairs, or a
+    single pair {name, comparer}; mixing names and pairs is invalid, and so is a pair whose comparer is not a library
+    comparer. A null criteria means every column."""
+    names = _names_of(table)
+    if isinstance(criteria, V.Null):
+        return list(range(len(names))), [None] * len(names)
+    if isinstance(criteria, V.Text):
+        items = [criteria]
+    elif isinstance(criteria, V.List):
+        items = _items(criteria)
+    else:
+        raise _distinct_invalid()
+    if not items or all(isinstance(item, V.Text) for item in items):
+        pairs = [(item.value, None) for item in items]  # an empty list: no criteria, so one row survives
+    elif len(items) == 2 and isinstance(items[0], V.Text) and isinstance(items[1], V.Function):
+        pairs = [(items[0].value, items[1])]  # one pair written flat: {name, comparer}
+    elif items and all(isinstance(item, V.List) for item in items):
+        pairs = []
+        for item in items:
+            entry = _items(item)
+            if len(entry) != 2 or not isinstance(entry[0], V.Text) or not isinstance(entry[1], V.Function):
+                raise _distinct_invalid()
+            pairs.append((entry[0].value, entry[1]))
+    else:
+        raise _distinct_invalid()
+    indexes, comparers = [], []
+    for name, comparer in pairs:
+        if name not in names:
+            raise _distinct_invalid()
+        if comparer is not None and not _is_library_comparer(comparer):
+            raise _distinct_invalid()
+        indexes.append(names.index(name))
+        comparers.append(comparer)
+    return indexes, comparers
+
+
+def _same_by(comparer: Optional[MValue], x: MValue, y: MValue) -> bool:
+    if comparer is None:
+        return _key((x,)) == _key((y,))
+    if isinstance(x, V.Null) or isinstance(y, V.Null):
+        return isinstance(x, V.Null) and isinstance(y, V.Null)  # nulls are one group
+    result = V.force(_apply(comparer, x, y))
+    if not isinstance(result, V.Number):
+        raise V.convert_error(result, V.TypeValue("number"))
+    return result.value == 0.0
+
+
+def _first_of_groups(table: V.Table, indexes: list, comparers: list) -> list:
+    """The first row of each group of rows equal on the criteria columns (nulls form one group)."""
+    if all(comparer is None for comparer in comparers):
+        seen, keep = set(), []
+        for row in table.rows:
+            key = _key(tuple(V.force(row[i]) for i in indexes))
+            if key not in seen:
+                seen.add(key)
+                keep.append(row)
+        return keep
+    reps, keep = [], []
+    for row in table.rows:
+        values = [V.force(row[i]) for i in indexes]
+        if any(all(_same_by(c, r, v) for c, r, v in zip(comparers, rep, values)) for rep in reps):
+            continue
+        reps.append(values)
+        keep.append(row)
+    return keep
+
+
 def _distinct(table: MValue, criteria: MValue) -> MValue:
     t = _table(table)
-    indexes = _criteria_indexes(t, criteria)
-    seen, rows = set(), []
-    for row in t.rows:
-        key = _key(tuple(V.force(row[i]) for i in indexes))
-        if key in seen:
-            continue
-        seen.add(key)
-        rows.append(row)
+    if isinstance(criteria, V.Function):
+        # measured: a bare comparer as the criteria dedupes nothing; a function written in M is invalid
+        if not _is_library_comparer(criteria):
+            raise _distinct_invalid()
+        return V.Table(t.columns, t.rows, keys=t.keys, keys_unmeasured=t.keys_unmeasured)
+    indexes, comparers = _distinct_criteria(t, criteria)
+    rows = _first_of_groups(t, indexes, comparers)
     return V.Table(t.columns, tuple(rows), keys=t.keys, keys_unmeasured=t.keys_unmeasured)
 
 
 def _is_distinct(table: MValue, criteria: MValue) -> MValue:
     t = _table(table)
-    indexes = _criteria_indexes(t, criteria)
-    seen = set()
-    for row in t.rows:
-        key = _key(tuple(V.force(row[i]) for i in indexes))
-        if key in seen:
-            return V.Logical(False)
-        seen.add(key)
-    return V.Logical(True)
+    indexes, comparers = _distinct_criteria(t, criteria)
+    return V.Logical(len(_first_of_groups(t, indexes, comparers)) == len(t.rows))
 
 
 def _sort_order(order_val: MValue) -> bool:
@@ -1857,8 +1925,8 @@ def _matches_any_rows(table: MValue, predicate: MValue) -> MValue:
 
 def _row_has_text(row: tuple, needle: str) -> bool:
     for cell in row:
-        text = _cell_text(V.force(cell))
-        if text is not None and needle in text:
+        value = V.force(cell)
+        if isinstance(value, V.Text) and needle in value.value:
             return True
     return False
 
@@ -2255,17 +2323,62 @@ def _stop_folding(table: MValue) -> MValue:
     return _table(table)
 
 
+_RMR_PAIR_FORMAT = "The specified comparer doesn't have the correct format."
+
+
+def _rmr_criteria(table: V.Table, criteria: MValue) -> tuple:
+    """(names, comparers) of Table.RemoveMatchingRows' equationCriteria; comparers[k] is None for equality or the
+    library comparer of column names[k]. Measured: null means every column, a name or a list of names means those
+    columns, an empty list means no columns (every row matches), a flat {name, comparer} pair works, a list of
+    {name, comparer} pairs is an error (one pair: the format message; two or more: the List-to-Function message)."""
+    all_names = _names_of(table)
+    if isinstance(criteria, V.Null):
+        return list(all_names), [None] * len(all_names)
+    if isinstance(criteria, V.Text):
+        items = [criteria]
+    elif isinstance(criteria, V.List):
+        items = _items(criteria)
+    else:
+        raise _unsupported("equationCriteria argument")
+    if not items or all(isinstance(item, V.Text) for item in items):
+        names = [item.value for item in items]
+        for name in names:
+            if name not in all_names:
+                raise _column_missing(name)
+        return names, [None] * len(names)
+    if len(items) == 2 and isinstance(items[0], V.Text) and isinstance(items[1], V.Function):
+        if not _is_library_comparer(items[1]):
+            raise V.generic_error(_RMR_PAIR_FORMAT)
+        if items[0].value not in all_names:
+            raise _column_missing(items[0].value)
+        return [items[0].value], [items[1]]
+    if all(isinstance(item, V.List) for item in items):
+        if len(items) == 1:
+            raise V.generic_error(_RMR_PAIR_FORMAT)
+        raise V.convert_error(items[0], V.TypeValue("function"))
+    raise _unsupported("equationCriteria argument")
+
+
 def _remove_matching_rows(table: MValue, records: MValue, criteria_fn: MValue) -> MValue:
-    _no_option(criteria_fn, "equationCriteria argument")
     t = _table(table)
+    if isinstance(criteria_fn, V.Function):
+        # measured: a bare comparer as the criteria removes nothing
+        if not _is_library_comparer(criteria_fn):
+            raise _unsupported("equationCriteria function written in M")
+        return V.Table(t.columns, t.rows, keys=t.keys, keys_unmeasured=t.keys_unmeasured)
     names = _names_of(t)
+    columns, comparers = _rmr_criteria(t, criteria_fn)
     criteria = [_record_arg(item) for item in _items(records)]
+
+    def same(comparer, cell: MValue, value: MValue) -> bool:
+        return _equals(cell, value) if comparer is None else _same_by(comparer, cell, value)
 
     def matches(row: tuple) -> bool:
         for record in criteria:
-            if sorted(record.names()) != sorted(names):
+            if isinstance(criteria_fn, V.Null) and sorted(record.names()) != sorted(names):
                 continue
-            if all(_equals(V.force(row[names.index(name)]), record.get(name)) for name in names):
+            if all(same(c, V.force(row[names.index(name)]), record.get(name))
+                   for name, c in zip(columns, comparers)):
                 return True
         return False
 
@@ -2661,8 +2774,53 @@ def combine_tables(parts: list) -> V.Table:
     return V.Table(tuple(columns), tuple(rows), keys_unmeasured=unmeasured)
 
 
-def _combine(tables: MValue) -> MValue:
-    return combine_tables([_table(item) for item in _items(tables)])
+def _presence_kind(name: str, parts: list) -> str:
+    """The kind of a combined column: as combine_tables gives it (same type in every table, nullable when a table lacks
+    the column); a column no table has is any."""
+    present = [kind for part in parts for column, kind in part.columns if column == name]
+    if not present:
+        return "any"
+    full = len(present) == len(parts)
+    details = {_parts(kind)[:2] for kind in present}
+    if len(details) > 1 and len({base for base, _ in details}) == 1:
+        base = next(iter(details))[0]
+        nullable = (not full) or any(_parts(kind)[2] for kind in present)
+        return _col(_PRIMITIVE_TYPE_NAMES[base] + ".Type", nullable)
+    if len(details) > 1:
+        return "any"
+    _, type_name = next(iter(details))
+    nullable = (not full) or any(_parts(kind)[2] for kind in present)
+    return _col(type_name, nullable)
+
+
+def _combine_with_columns(parts: list, columns: MValue) -> MValue:
+    """Table.Combine(tables, columns): the named columns in that order, a missing column is null, extra columns are
+    dropped; a table type gives the names and declared kinds. A repeated name is the duplicate-field error."""
+    if isinstance(columns, V.TypeValue):
+        typed = _literal_columns(columns)
+        names = [name for name, _ in typed]
+        kinds = [kind for _, kind in typed]
+    else:
+        names = _names(columns)
+        kinds = [_presence_kind(name, parts) for name in names]
+    for i, name in enumerate(names):
+        if name in names[:i]:
+            raise _exists(name)
+    B.will_items(sum(len(part.rows) for part in parts))  # LIM1: before the rows are built
+    rows = []
+    for part in parts:
+        current = _names_of(part)
+        for row in part.rows:
+            rows.append(tuple(row[current.index(name)] if name in current else V.Null() for name in names))
+    unmeasured = any(bool(part.keys or part.keys_unmeasured) for part in parts)
+    return V.Table(tuple(zip(names, kinds)), tuple(rows), keys_unmeasured=unmeasured)
+
+
+def _combine(tables: MValue, columns: MValue) -> MValue:
+    parts = [_table(item) for item in _items(tables)]
+    if isinstance(columns, V.Null):
+        return combine_tables(parts)
+    return _combine_with_columns(parts, columns)
 
 
 def _join_key_indexes(table: V.Table, keys: MValue) -> list:
@@ -3332,8 +3490,7 @@ TABLE_GLOBALS: dict = {
     "Table.UnpivotOtherColumns": _native((("table", False), ("pivotColumns", False), ("attributeColumn", False),
                                           ("valueColumn", False)), _unpivot_other_columns),
     "Table.ColumnsOfType": _native((("table", False), ("columnTypes", False)), _columns_of_type),
-    "Table.Combine": _native((("tables", False), ("columns", True)),
-                             V.refuse_given_optionals(_combine, 1, "Table.Combine columns argument")),
+    "Table.Combine": _native((("tables", False), ("columns", True)), _combine),
     "Table.Join": _native((("table1", False), ("key1", False), ("table2", False), ("key2", False),
                            ("joinKind", True), ("joinAlgorithm", True), ("keyEqualityComparers", True)),
                           _join_algorithm),

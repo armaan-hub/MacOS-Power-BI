@@ -16,7 +16,12 @@ from analytics_studio.m_engine.evaluator import evaluate_to_text
 ANSWERS = os.path.join(os.path.dirname(__file__), "pq_corpus_a2_answers.json")
 
 # id -> reason. At most six rows overall, each differing from Power BI for the reason given.
-KNOWN_DIFFERENT: dict = {}
+KNOWN_DIFFERENT: dict = {
+    "a7_cult_tr": "Comparer.FromCulture(\"tr-TR\") is not implemented: other cultures are an explicit engine gap",
+    "a7_cult_de": "Comparer.FromCulture(\"de-DE\") is not implemented: other cultures are an explicit engine gap",
+    "a7_cult_en": "Comparer.FromCulture(\"en-US\", true) on non-ASCII letters (collation of i, dotless i, dotted I, e-acute, sharp s) is an explicit engine gap",
+    "a7_cult_eno": "Comparer.FromCulture(\"en-US\", false) on non-ASCII letters (collation of e-acute, sharp s) is an explicit engine gap",
+}
 
 ROWS: list = []
 with open(ANSWERS, encoding="utf-8") as handle:
@@ -25,7 +30,7 @@ with open(ANSWERS, encoding="utf-8") as handle:
 ROW_BY_ID = {row["id"]: row for row in ROWS}
 
 # Prefixes of ids a later pass still has to fix. Empty once pass 3 is done.
-PENDING_PREFIXES: tuple = ("a7_",)  # pass 3 (Distinct, Combine, FindText, RemoveMatchingRows) not done yet
+PENDING_PREFIXES: tuple = ()
 PENDING: set = {row["id"] for row in ROWS if row["id"].startswith(PENDING_PREFIXES)}
 
 

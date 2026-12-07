@@ -138,8 +138,9 @@ def _upper_unit(ch: str, turkic: bool) -> str:
 
 
 def _fold(units: str) -> str:
-    """OrdinalIgnoreCase: each unit upper-cased the same way as Text.Upper."""
-    return "".join(_upper_unit(ch, False) for ch in units)
+    """OrdinalIgnoreCase: each unit upper-cased the same way as Text.Upper, except dotless i (U+0131): measured,
+    OrdinalIgnoreCase keeps it apart from I (Power BI answer a7_cult_oi)."""
+    return "".join(ch if ch == "\u0131" else _upper_unit(ch, False) for ch in units)
 
 
 def _check_comparer(comparer: MValue) -> None:

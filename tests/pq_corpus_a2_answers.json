@@ -988,5 +988,430 @@
   "id": "a4_55",
   "m": "Table.FromList({\"x\",\"y\"}, null, {\"A\"})",
   "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[text:\"x\"],list:[text:\"y\"]]"
+ },
+ {
+  "id": "a7_dist",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}))",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1],list:[text:\"ABC\",text:\"N\",number:2],list:[text:\"abc\",text:\"S\",number:3],list:[text:\"Abc\",text:\"N\",number:4],list:[null,text:\"N\",number:5],list:[null,text:\"N\",number:6],list:[text:\"ABC\",text:\"S\",number:7]]"
+ },
+ {
+  "id": "a7_dist2",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),\"Customer\")",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1],list:[text:\"ABC\",text:\"N\",number:2],list:[text:\"Abc\",text:\"N\",number:4],list:[null,text:\"N\",number:5]]"
+ },
+ {
+  "id": "a7_dist3",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),{\"Customer\"})",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1],list:[text:\"ABC\",text:\"N\",number:2],list:[text:\"Abc\",text:\"N\",number:4],list:[null,text:\"N\",number:5]]"
+ },
+ {
+  "id": "a7_dist4",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),{\"Customer\",\"Region\"})",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1],list:[text:\"ABC\",text:\"N\",number:2],list:[text:\"abc\",text:\"S\",number:3],list:[text:\"Abc\",text:\"N\",number:4],list:[null,text:\"N\",number:5],list:[text:\"ABC\",text:\"S\",number:7]]"
+ },
+ {
+  "id": "a7_dist5",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),{{\"Customer\",Comparer.OrdinalIgnoreCase}})",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1],list:[null,text:\"N\",number:5]]"
+ },
+ {
+  "id": "a7_dist6",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),{{\"Customer\",Comparer.OrdinalIgnoreCase},{\"Region\",Comparer.Ordinal}})",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1],list:[text:\"abc\",text:\"S\",number:3],list:[null,text:\"N\",number:5]]"
+ },
+ {
+  "id": "a7_dist7",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1],list:[text:\"ABC\",text:\"N\",number:2],list:[text:\"abc\",text:\"S\",number:3],list:[text:\"Abc\",text:\"N\",number:4],list:[null,text:\"N\",number:5],list:[null,text:\"N\",number:6],list:[text:\"ABC\",text:\"S\",number:7]]"
+ },
+ {
+  "id": "a7_dist8",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),{\"Customer\",Comparer.OrdinalIgnoreCase})",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1],list:[null,text:\"N\",number:5]]"
+ },
+ {
+  "id": "a7_dist9",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),{{\"Customer\",Comparer.Ordinal}})",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1],list:[text:\"ABC\",text:\"N\",number:2],list:[text:\"Abc\",text:\"N\",number:4],list:[null,text:\"N\",number:5]]"
+ },
+ {
+  "id": "a7_dist10",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),{{\"Customer\",Comparer.FromCulture(\"en-US\",true)}})",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1],list:[null,text:\"N\",number:5]]"
+ },
+ {
+  "id": "a7_dist11",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),{{\"Customer\",Comparer.FromCulture(\"en-US\",false)}})",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1],list:[text:\"ABC\",text:\"N\",number:2],list:[text:\"Abc\",text:\"N\",number:4],list:[null,text:\"N\",number:5]]"
+ },
+ {
+  "id": "a7_dist12",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),\"Zz\")",
+  "answer": "ERR:Expression.Error: The specified distinct criteria is invalid."
+ },
+ {
+  "id": "a7_dist13",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),{{\"Customer\",Comparer.OrdinalIgnoreCase},{\"Region\",Comparer.OrdinalIgnoreCase}})",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1],list:[text:\"abc\",text:\"S\",number:3],list:[null,text:\"N\",number:5]]"
+ },
+ {
+  "id": "a7_dist14",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),{\"N\"})",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1],list:[text:\"ABC\",text:\"N\",number:2],list:[text:\"abc\",text:\"S\",number:3],list:[text:\"Abc\",text:\"N\",number:4],list:[null,text:\"N\",number:5],list:[null,text:\"N\",number:6],list:[text:\"ABC\",text:\"S\",number:7]]"
+ },
+ {
+  "id": "a7_dist15",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),{})",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1]]"
+ },
+ {
+  "id": "a7_dist16",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),{{\"Customer\",Comparer.OrdinalIgnoreCase}, \"Region\"})",
+  "answer": "ERR:Expression.Error: The specified distinct criteria is invalid."
+ },
+ {
+  "id": "a7_dist17",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),{{\"Region\",Comparer.OrdinalIgnoreCase}})",
+  "answer": "V:table:cols=[\"Customer\":\"any\",\"Region\":\"any\",\"N\":\"any\"];rows=[list:[text:\"abc\",text:\"N\",number:1],list:[text:\"abc\",text:\"S\",number:3]]"
+ },
+ {
+  "id": "a7_dist18",
+  "m": "Table.Distinct(#table({\"Customer\",\"Region\",\"N\"},{{\"abc\",\"N\",1},{\"ABC\",\"N\",2},{\"abc\",\"S\",3},{\"Abc\",\"N\",4},{null,\"N\",5},{null,\"N\",6},{\"ABC\",\"S\",7}}),{{\"Customer\",(a,b)=>Value.Compare(Text.Lower(a),Text.Lower(b))}})",
+  "answer": "ERR:Expression.Error: The specified distinct criteria is invalid."
+ },
+ {
+  "id": "a7_cult_tr",
+  "m": "Table.Distinct(#table({\"K\"},{{\"i\"},{\"I\"},{\"ı\"},{\"İ\"},{\"é\"},{\"é\"},{\"ss\"},{\"ß\"}}),{{\"K\",Comparer.FromCulture(\"tr-TR\",true)}})",
+  "answer": "V:table:cols=[\"K\":\"any\"];rows=[list:[text:\"i\"],list:[text:\"I\"],list:[text:\"é\"],list:[text:\"ss\"]]"
+ },
+ {
+  "id": "a7_cult_en",
+  "m": "Table.Distinct(#table({\"K\"},{{\"i\"},{\"I\"},{\"ı\"},{\"İ\"},{\"é\"},{\"é\"},{\"ss\"},{\"ß\"}}),{{\"K\",Comparer.FromCulture(\"en-US\",true)}})",
+  "answer": "V:table:cols=[\"K\":\"any\"];rows=[list:[text:\"i\"],list:[text:\"ı\"],list:[text:\"İ\"],list:[text:\"é\"],list:[text:\"ss\"]]"
+ },
+ {
+  "id": "a7_cult_oi",
+  "m": "Table.Distinct(#table({\"K\"},{{\"i\"},{\"I\"},{\"ı\"},{\"İ\"},{\"é\"},{\"é\"},{\"ss\"},{\"ß\"}}),{{\"K\",Comparer.OrdinalIgnoreCase}})",
+  "answer": "V:table:cols=[\"K\":\"any\"];rows=[list:[text:\"i\"],list:[text:\"ı\"],list:[text:\"İ\"],list:[text:\"é\"],list:[text:\"é\"],list:[text:\"ss\"],list:[text:\"ß\"]]"
+ },
+ {
+  "id": "a7_cult_o",
+  "m": "Table.Distinct(#table({\"K\"},{{\"i\"},{\"I\"},{\"ı\"},{\"İ\"},{\"é\"},{\"é\"},{\"ss\"},{\"ß\"}}),{{\"K\",Comparer.Ordinal}})",
+  "answer": "V:table:cols=[\"K\":\"any\"];rows=[list:[text:\"i\"],list:[text:\"I\"],list:[text:\"ı\"],list:[text:\"İ\"],list:[text:\"é\"],list:[text:\"é\"],list:[text:\"ss\"],list:[text:\"ß\"]]"
+ },
+ {
+  "id": "a7_cult_eno",
+  "m": "Table.Distinct(#table({\"K\"},{{\"i\"},{\"I\"},{\"ı\"},{\"İ\"},{\"é\"},{\"é\"},{\"ss\"},{\"ß\"}}),{{\"K\",Comparer.FromCulture(\"en-US\",false)}})",
+  "answer": "V:table:cols=[\"K\":\"any\"];rows=[list:[text:\"i\"],list:[text:\"I\"],list:[text:\"ı\"],list:[text:\"İ\"],list:[text:\"é\"],list:[text:\"ss\"]]"
+ },
+ {
+  "id": "a7_cult_de",
+  "m": "Table.Distinct(#table({\"K\"},{{\"i\"},{\"I\"},{\"ı\"},{\"İ\"},{\"é\"},{\"é\"},{\"ss\"},{\"ß\"}}),{{\"K\",Comparer.FromCulture(\"de-DE\",true)}})",
+  "answer": "V:table:cols=[\"K\":\"any\"];rows=[list:[text:\"i\"],list:[text:\"ı\"],list:[text:\"İ\"],list:[text:\"é\"],list:[text:\"ss\"]]"
+ },
+ {
+  "id": "a7_comb1",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),#table({\"A\",\"B\"},{{3,\"z\"}})},{\"A\",\"B\"})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"],list:[number:3,text:\"z\"]]"
+ },
+ {
+  "id": "a7_comb2",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),#table({\"A\",\"B\"},{{3,\"z\"}})},{\"B\",\"A\"})",
+  "answer": "V:table:cols=[\"B\":\"any\",\"A\":\"any\"];rows=[list:[text:\"x\",number:1],list:[text:\"y\",number:2],list:[text:\"z\",number:3]]"
+ },
+ {
+  "id": "a7_comb3",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),#table({\"B\",\"C\"},{{\"w\",9}})},{\"A\",\"B\",\"C\"})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:1,text:\"x\",null],list:[number:2,text:\"y\",null],list:[null,text:\"w\",number:9]]"
+ },
+ {
+  "id": "a7_comb4",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),#table({\"B\",\"C\"},{{\"w\",9}})},{\"A\"})",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[number:1],list:[number:2],list:[null]]"
+ },
+ {
+  "id": "a7_comb5",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),#table({\"B\",\"C\"},{{\"w\",9}})},{\"C\",\"Z\"})",
+  "answer": "V:table:cols=[\"C\":\"any\",\"Z\":\"any\"];rows=[list:[null,null],list:[null,null],list:[number:9,null]]"
+ },
+ {
+  "id": "a7_comb6",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),#table({\"A\",\"B\"},{{3,\"z\"}})},type table [A=text,B=text])",
+  "answer": "V:table:cols=[\"A\":\"text\",\"B\":\"text\"];rows=[list:[number:1,text:\"x\"],list:[number:2,text:\"y\"],list:[number:3,text:\"z\"]]"
+ },
+ {
+  "id": "a7_comb7",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),#table({\"A\",\"B\"},{{3,\"z\"}})},type table [A=number])",
+  "answer": "V:table:cols=[\"A\":\"number\"];rows=[list:[number:1],list:[number:2],list:[number:3]]"
+ },
+ {
+  "id": "a7_comb8",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),#table({\"B\",\"C\"},{{\"w\",9}})},type table [A=number,B=text,C=number])",
+  "answer": "V:table:cols=[\"A\":\"number\",\"B\":\"text\",\"C\":\"number\"];rows=[list:[number:1,text:\"x\",null],list:[number:2,text:\"y\",null],list:[null,text:\"w\",number:9]]"
+ },
+ {
+  "id": "a7_comb9",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),#table({\"B\",\"C\"},{{\"w\",9}})})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:1,text:\"x\",null],list:[number:2,text:\"y\",null],list:[null,text:\"w\",number:9]]"
+ },
+ {
+  "id": "a7_comb10",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),#table({\"B\",\"C\"},{{\"w\",9}})},null)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\",\"C\":\"any\"];rows=[list:[number:1,text:\"x\",null],list:[number:2,text:\"y\",null],list:[null,text:\"w\",number:9]]"
+ },
+ {
+  "id": "a7_comb11",
+  "m": "Table.Combine({},{\"A\"})",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_comb12",
+  "m": "Table.Combine({})",
+  "answer": "V:table:cols=[];rows=[]"
+ },
+ {
+  "id": "a7_comb13",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),#table({\"A\",\"B\"},{{3,\"z\"}})},{})",
+  "answer": "V:table:cols=[];rows=[list:[],list:[],list:[]]"
+ },
+ {
+  "id": "a7_comb14",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),#table({\"B\",\"C\"},{{\"w\",9}})},{\"A\",\"A\"})",
+  "answer": "ERR:Expression.Error: The field 'A' already exists in the record."
+ },
+ {
+  "id": "a7_comb15",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),#table({\"B\",\"C\"},{{\"w\",9}})},{\"C\",\"B\"})",
+  "answer": "V:table:cols=[\"C\":\"any\",\"B\":\"any\"];rows=[list:[null,text:\"x\"],list:[null,text:\"y\"],list:[number:9,text:\"w\"]]"
+ },
+ {
+  "id": "a7_comb16",
+  "m": "Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),null},{\"A\"})",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Table."
+ },
+ {
+  "id": "a7_comb_kinds",
+  "m": "Table.Schema(Table.Combine({#table({\"A\",\"B\"},{{1,\"x\"},{2,\"y\"}}),#table({\"B\",\"C\"},{{\"w\",9}})},type table [A=number,B=text,C=number]))",
+  "answer": "V:table:cols=[\"Name\":\"text\",\"Position\":\"number\",\"TypeName\":\"text\",\"Kind\":\"text\",\"IsNullable\":\"logical\",\"NumericPrecisionBase\":\"number\",\"NumericPrecision\":\"number\",\"NumericScale\":\"number\",\"IsSigned\":\"logical\",\"DateTimePrecision\":\"number\",\"MaxLength\":\"number\",\"IsVariableLength\":\"logical\",\"NativeTypeName\":\"text\",\"NativeDefaultExpression\":\"text\",\"NativeExpression\":\"text\",\"Description\":\"text\",\"IsWritable\":\"logical\",\"FieldCaption\":\"text\"];rows=[list:[text:\"A\",number:0,text:\"Number.Type\",text:\"number\",false,null,null,null,null,null,null,null,null,null,null,null,null,null],list:[text:\"B\",number:1,text:\"Text.Type\",text:\"text\",false,null,null,null,null,null,null,null,null,null,null,null,null,null],list:[text:\"C\",number:2,text:\"Number.Type\",text:\"number\",false,null,null,null,null,null,null,null,null,null,null,null,null,null]]"
+ },
+ {
+  "id": "a7_find00",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"12\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[list:[number:5.5,datetime:2024-03-05T10:00:00.0000000,false,text:\"Hi 12\",null]]"
+ },
+ {
+  "id": "a7_find01",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"5\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find02",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"true\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find03",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"2024\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find04",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"3/5\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find05",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"null\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find06",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[list:[number:1234,date:2024-03-05,true,text:\"hello\",null],list:[number:5.5,datetime:2024-03-05T10:00:00.0000000,false,text:\"Hi 12\",null],list:[number:12,time:01:02:03.0000000,null,text:\"ab\",number:1],list:[number:-7,duration:1.02:03:04,true,text:\"x\",number:0.5]]"
+ },
+ {
+  "id": "a7_find07",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"1\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[list:[number:5.5,datetime:2024-03-05T10:00:00.0000000,false,text:\"Hi 12\",null]]"
+ },
+ {
+  "id": "a7_find08",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"e\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[list:[number:1234,date:2024-03-05,true,text:\"hello\",null]]"
+ },
+ {
+  "id": "a7_find09",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"TRUE\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find10",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"Hello\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find11",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"5.5\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find12",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"03\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find13",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"10:00\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find14",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"-7\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find15",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"1.00:02:03.4\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find16",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"false\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find17",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"2\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[list:[number:5.5,datetime:2024-03-05T10:00:00.0000000,false,text:\"Hi 12\",null]]"
+ },
+ {
+  "id": "a7_find18",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\".\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find19",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"00\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find20",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"hi\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find21",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"0.5\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find22",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"2024-03-05\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find23",
+  "m": "Table.FindText(#table({\"N\",\"D\",\"L\",\"T\",\"X\"},{{1234,#date(2024,3,5),true,\"hello\",null},{5.5,#datetime(2024,3,5,10,0,0),false,\"Hi 12\",null},{12,#time(1,2,3),null,\"ab\",1},{-7,#duration(1,2,3,4),true,\"x\",0.5}}),\"March\")",
+  "answer": "V:table:cols=[\"N\":\"any\",\"D\":\"any\",\"L\":\"any\",\"T\":\"any\",\"X\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_find_tbl_null",
+  "m": "Table.FindText(#table({\"A\"},{{null}}),\"\")",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_rmr00",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"a\"]},\"A\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:5]]"
+ },
+ {
+  "id": "a7_rmr01",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"a\"]},{\"A\"})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:5]]"
+ },
+ {
+  "id": "a7_rmr02",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"A\"]},{{\"A\",Comparer.OrdinalIgnoreCase}})",
+  "answer": "ERR:Expression.Error: The specified comparer doesn't have the correct format."
+ },
+ {
+  "id": "a7_rmr03",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"a\",B=1]},{\"A\",\"B\"})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[text:\"a\",number:4],list:[null,number:5]]"
+ },
+ {
+  "id": "a7_rmr04",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"a\",B=1]})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[text:\"a\",number:4],list:[null,number:5]]"
+ },
+ {
+  "id": "a7_rmr05",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"a\"]})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[text:\"a\",number:4],list:[null,number:5]]"
+ },
+ {
+  "id": "a7_rmr06",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"a\"]},Comparer.OrdinalIgnoreCase)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[text:\"a\",number:4],list:[null,number:5]]"
+ },
+ {
+  "id": "a7_rmr07",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=null]},\"A\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[text:\"a\",number:4]]"
+ },
+ {
+  "id": "a7_rmr08",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"a\",B=1],[A=\"b\",B=3]})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"a\",number:4],list:[null,number:5]]"
+ },
+ {
+  "id": "a7_rmr09",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"a\"]},{\"A\",Comparer.OrdinalIgnoreCase})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"b\",number:3],list:[null,number:5]]"
+ },
+ {
+  "id": "a7_rmr11",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{},\"A\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"a\",number:1],list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[text:\"a\",number:4],list:[null,number:5]]"
+ },
+ {
+  "id": "a7_rmr12",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"a\"],[A=\"b\"]},\"A\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[null,number:5]]"
+ },
+ {
+  "id": "a7_rmr13",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"A\",B=1]},{{\"A\",Comparer.OrdinalIgnoreCase},{\"B\",Comparer.Ordinal}})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Function."
+ },
+ {
+  "id": "a7_rmr14",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"a\",B=99]},\"A\")",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:5]]"
+ },
+ {
+  "id": "a7_rmr15",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"a\",B=99]},{\"A\"})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[null,number:5]]"
+ },
+ {
+  "id": "a7_rmr17",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"a\",B=1]},{\"B\"})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[text:\"a\",number:4],list:[null,number:5]]"
+ },
+ {
+  "id": "a7_rmr18",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"a\",B=1]},{})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a7_rmr19",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[B=1,A=\"a\"]})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[text:\"a\",number:4],list:[null,number:5]]"
+ },
+ {
+  "id": "a7_rmr20",
+  "m": "Table.RemoveMatchingRows(#table({\"A\",\"B\"},{{\"a\",1},{\"A\",2},{\"b\",3},{\"a\",4},{null,5}}),{[A=\"a\",B=1.0]})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[text:\"A\",number:2],list:[text:\"b\",number:3],list:[text:\"a\",number:4],list:[null,number:5]]"
  }
 ]
