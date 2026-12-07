@@ -378,6 +378,11 @@ class _ChosenFoldersProvider(F.FileProvider):
         return out
 
 
+def _folder_text(value: object) -> str:
+    """The chosen folder of a folder read: the path text, as read_query_file returns it (bytes of the UTF-8 path)."""
+    return value.decode("utf-8") if isinstance(value, (bytes, bytearray)) else str(value)
+
+
 def _file_function(files: dict[str, bytes]) -> V.Function:
     """``File.Contents`` for the engine: it returns bytes the app already read, and opens nothing itself."""
 
@@ -731,7 +736,7 @@ def evaluate_m_query(
         _check_file_bytes(read, mapping[read.script_path])
     try:
         with C.begin_evaluation(), B.limit():  # LIM1: a query has no input rows; its evaluation and its stored rows share one budget
-            folder_pairs = [(read.script_path, str(mapping[read.script_path])) for read in reads if read.kind == KIND_FOLDER]
+            folder_pairs = [(read.script_path, _folder_text(mapping[read.script_path])) for read in reads if read.kind == KIND_FOLDER]
             with F.use_provider(_ChosenFoldersProvider(folder_pairs)) if folder_pairs else contextlib.nullcontext():
                 table = _evaluate_table(node, script, mapping if reads else None, bound)
             # Rows are read only up to the limit: one row past the row or cell limit is enough for _check_candidate_limits

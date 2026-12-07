@@ -5208,7 +5208,7 @@ class PowerQueryMEditorDialog(QDialog):
             self._clear_result()
             self._file_script_path = exc.script_paths[0]
             self._file_script_kind = self._script_read_kind(script, exc.script_paths[0])
-            self.choose_file_button.setText("Choose file...")
+            self.choose_file_button.setText("Choose folder..." if exc.folder else "Choose file...")
             self.choose_file_button.setVisible(True)
             self.done_button.setEnabled(False)
             self._set_status(_error_text(exc), ok=False)
@@ -5245,11 +5245,15 @@ class PowerQueryMEditorDialog(QDialog):
 
     def _choose_query_file(self) -> None:
         """The only place a file chooser opens: the Choose file button. The chosen file is read and the query previewed."""
-        from analytics_studio.m_query_source import KIND_EXCEL, read_query_file
+        from analytics_studio.m_query_source import KIND_EXCEL, KIND_FOLDER, read_query_file
 
         if self._file_script_path is None:
             return
-        if self._file_script_kind == KIND_EXCEL:
+        if self._file_script_kind == KIND_FOLDER:  # FILE1 pass 3: Folder.Files / Folder.Contents read a chosen folder
+            mac_path = QFileDialog.getExistingDirectory(
+                self, "Choose folder", "", QFileDialog.Option.ShowDirsOnly,
+            )
+        elif self._file_script_kind == KIND_EXCEL:
             mac_path, _ = QFileDialog.getOpenFileName(self, "Choose file", "", "Excel workbooks (*.xlsx *.xlsm)")
         else:
             mac_path, _ = QFileDialog.getOpenFileName(self, "Choose file", "", "CSV files (*.csv *.txt *.tsv)")

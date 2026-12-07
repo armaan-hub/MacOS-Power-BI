@@ -251,7 +251,10 @@ def _folder_check(path: str, provider) -> None:
     kind = provider.kind(folder_path_text(path))
     if kind is None:
         shown = _normalize(path).rstrip("\\")
-        raise MError("DataSource.NotFound", f"File or Folder: We couldn't find the folder '{shown}\\*'.")
+        message = f"We couldn't find the folder '{shown}\\*'."
+        # the measured record: Detail is the folder text, Message.Format "#{0}: #{1}" with the two parts
+        raise MError("DataSource.NotFound", f"File or Folder: {message}", detail=V.Text(shown),
+                     fmt="#{0}: #{1}", params=(V.Text("File or Folder"), V.Text(message)), code="10478")
     if kind == "file":
         shown = _normalize(path).rstrip("\\")
         raise MError("DataSource.Error",

@@ -1887,8 +1887,7 @@ def _binary_range(value: MValue, offset: MValue, count: MValue) -> MValue:
         end = start + _whole(count, 0)
     if start > len(data):  # FILE1 measured: Binary.Length of the range is the data length minus the offset (negative)
         return V.Binary(b"", reported_length=len(data) - start)
-    if end > len(data):
-        raise _unsupported("binary range past the end")
+    end = min(end, len(data))  # FILE1 measured: a count past the end of the file is clamped (a file of 0 bytes gives "")
     return V.Binary(data[start:end])
 
 
