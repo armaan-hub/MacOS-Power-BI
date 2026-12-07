@@ -12,14 +12,14 @@ from pathlib import Path
 
 import pytest
 
-from analytics_studio.m_engine import stdlib
+from analytics_studio.m_engine import files as F
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import evaluate_to_text
 
 HERE = Path(__file__).resolve().parent
 ROWS = json.loads((HERE / "pq_file1_answers.json").read_text(encoding="utf-8"))
-FILES = {k: (bytes.fromhex(v) if v is not None else None) for k, v in
-         json.loads((HERE / "pq_file1_files.json").read_text(encoding="utf-8")).items()}
+FILES = {k: bytes.fromhex(v) for k, v in
+         json.loads((HERE / "pq_file1_files.json").read_text(encoding="utf-8")).items() if v is not None}
 
 # Rows that cannot be compared as text: the Power BI answer is a host error or an unrepresentable table.
 SKIPPED_REASONS = {
@@ -28,36 +28,63 @@ SKIPPED_REASONS = {
 }
 
 # Folder, File.Contents options and error texts are FILE1 pass 2 (tests/test_file1_folder.py).
-PASS2_ROWS = {"fc_meta", "fc_missing", "fc_missing_dir", "fc_isdir", "fc_relative", "fc_isres", "fc_opt_empty",
-              "fc_opt_bad", "fc_null", "fc_empty"}
+PASS2_ROWS: set = set()  # FILE1 pass 2: the File.Contents rows run through the engine's file provider
 
 # Engine gaps: the row must raise the explicit "is not supported by this engine yet" error, never another value.
 GAP_ROWS: dict = {}
 
 
-def _tail(path: str) -> str:
-    text = path.replace("\\", "/")
-    for marker in ("/Fixtures/", "/fixtures/"):
-        if marker in text:
-            return text.split(marker, 1)[1]
-    return text
+def _tail(path: str) -> str | None:
+    """The fixture path inside the fixture folder, with '/' separators; None outside the fixture folder."""
+    text = path.replace("/", "\\")
+    low = text.lower()
+    at = low.find("\\fixtures\\")
+    if at < 0:
+        return None
+    return text[at + len("\\fixtures\\"):].strip("\\").replace("\\", "/")
 
 
-def _file_contents(path: V.MValue) -> V.MValue:
-    raw = V.force(path).value
-    tail = _tail(raw)
-    data = FILES.get(tail)
-    if data is None:
-        if tail.endswith("/"):
-            tail = tail.rstrip("/")
-        message = f"File or Folder: Could not find file '{raw}'."
-        raise V.MError("DataSource.NotFound", message, detail=V.Text(raw))
-    return V.Binary(data, solid=True)  # the bytes of a file are a whole file: the byte-order-mark refusal is lifted
+class FixtureProvider(F.FileProvider):
+    """A file provider over tests/pq_file1_files.json: the same bytes as the synthetic probe files."""
+
+    def kind(self, path: str):
+        tail = _tail(path)
+        if tail is None:
+            return None
+        if FILES.get(tail) is not None:
+            return "file"
+        if tail == "" or any(key.startswith(tail + "/") for key in FILES):
+            return "dir"
+        return None
+
+    def read_file(self, path: str) -> bytes:
+        data = FILES.get(_tail(path))
+        if data is None:
+            raise FileNotFoundError(path)
+        return data
+
+    def list_dir(self, path: str) -> list:
+        tail = _tail(path)
+        prefix = "" if tail == "" else tail + "/"
+        names: list = []
+        for key in FILES:
+            if key.startswith(prefix):
+                head = key[len(prefix):].split("/", 1)[0]
+                if head not in names:
+                    names.append(head)
+        out = []
+        for name in names:
+            is_dir = any(key.startswith(prefix + name + "/") for key in FILES)
+            size = 0 if is_dir else len(FILES[prefix + name] or b"")
+            out.append(dict(name=name, is_dir=is_dir, size=size, hidden=False, readonly=False,
+                            mtime=None, btime=None, atime=None))
+        return out
 
 
 @pytest.fixture(autouse=True)
-def _stub_file_contents(monkeypatch):
-    monkeypatch.setitem(stdlib.GLOBALS, "File.Contents", stdlib._native((("path", False),), lambda p: _file_contents(p)))
+def _provider():
+    with F.use_provider(FixtureProvider()):
+        yield
 
 
 def _run(row: dict) -> str:

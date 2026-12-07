@@ -13,8 +13,10 @@ nothing is stored. Engine gaps are counted before the run and after every cell i
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import math
+import os
 import stat
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -28,6 +30,8 @@ from analytics_studio.m_engine import ast as A
 from analytics_studio.m_engine import budget as B
 from analytics_studio.m_engine import clock as C  # CLK1: one clock sample per evaluation
 from analytics_studio.m_engine import excel_workbook as XL
+from analytics_studio.m_engine import files as F
+from analytics_studio.m_engine.folder_fns import folder_path_text
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
 from analytics_studio.m_engine.lexer import MSyntaxError
@@ -50,11 +54,14 @@ MISSING_FUNCTION_REFUSALS = {
 
 
 class FileChoiceNeeded(TransformationError):
-    """A query reads a file the user has not chosen yet. ``script_paths``: those script paths, in script order."""
+    """A query reads a file or folder the user has not chosen yet. ``script_paths``: those script paths, in script order.
+    ``folder`` is True when the first unchosen path is a folder (the user chooses a folder, not a file)."""
 
-    def __init__(self, script_paths: list[str]):
+    def __init__(self, script_paths: list[str], folder: bool = False):
         self.script_paths = tuple(script_paths)
-        super().__init__(f"This query reads {self.script_paths[0]}. Choose that file on this Mac.")
+        self.folder = folder
+        what = "folder" if folder else "file"
+        super().__init__(f"This query reads {self.script_paths[0]}. Choose that {what} on this Mac.")
 
 
 FILE_SHAPE_REFUSAL = 'Reading a file is only supported as Csv.Document(File.Contents("path"), [Delimiter=",", Encoding=65001]).'
@@ -70,8 +77,12 @@ EXCEL_PATH_TEXT_NOTE = "The path must be written as text in the query, not as a 
 EXCEL_CELL_ERROR_TEXT = "{count} cells in the workbook hold errors (first: column {column}, row {row}). Remove or replace the errors in the script (Remove Errors / Replace Errors)."
 KIND_CSV = "csv"
 KIND_EXCEL = "excel"
+KIND_FOLDER = "folder"  # FILE1 pass 2: Folder.Files / Folder.Contents of one chosen folder
+FOLDER_FUNCTIONS = ("Folder.Files", "Folder.Contents")
+FOLDER_SHAPE_REFUSAL = 'Reading a folder is only supported as Folder.Files("path") or Folder.Contents("path").'
+FOLDER_ITEM_LIMIT_NOTE = "The folder is read as a table of its files."
 _ZIP_MAGIC = b"PK\x03\x04"
-_FILE_NAMES = ("File.Contents", "Csv.Document", "Excel.Workbook")
+_FILE_NAMES = ("File.Contents", "Csv.Document", "Excel.Workbook", "Folder.Files", "Folder.Contents")
 _DELIMITERS = (",", ";", "\t", "|")
 _RECORD_FIELDS = ("Delimiter", "Columns", "Encoding", "QuoteStyle", "CsvStyle")  # FILE1: the measured option shapes
 _MAX_COLUMNS_READ = 512
@@ -167,6 +178,18 @@ def _excel_read(call: A.Invocation) -> FileRead:
     return FileRead(contents.args[0].value, None, None, KIND_EXCEL)
 
 
+def _folder_read(call: A.Invocation) -> FileRead:
+    """The read of ``Folder.Files("path")`` or ``Folder.Contents("path")``: one literal path; an options record is the
+    engine's to refuse or accept (it accepts an empty record)."""
+    if not (1 <= len(call.args) <= 2 and isinstance(call.args[0], A.TextLiteral) and call.args[0].value):
+        raise _refuse(FOLDER_SHAPE_REFUSAL)
+    return FileRead(call.args[0].value, None, None, KIND_FOLDER)
+
+
+def _is_folder_call(item: object) -> bool:
+    return isinstance(item, A.Invocation) and any(_is_name(item.target, name) for name in FOLDER_FUNCTIONS)
+
+
 def scan_file_reads(node: A.Node) -> list[FileRead]:
     """The file reads of a script, in source order. A script that uses File.Contents may read only the accepted shapes:
     ``Csv.Document(File.Contents("path"), [...])`` and ``Excel.Workbook(File.Contents("path"), ...)``. Any other use of
@@ -177,12 +200,19 @@ def scan_file_reads(node: A.Node) -> list[FileRead]:
     except RecursionError as exc:
         raise _refuse(READ_TOO_DEEP) from exc
     names = {item.name for item in nodes if isinstance(item, A.Identifier)}
-    if "Web.Contents" in names or ("File.Contents" not in names and "Excel.Workbook" not in names):
+    if "Web.Contents" in names or not names & {"File.Contents", "Excel.Workbook", *FOLDER_FUNCTIONS}:
         return []
+    has_folder = any(_is_folder_call(item) for item in nodes)
     reads: list[FileRead] = []
     accepted: set[int] = set()
     for item in nodes:
-        if isinstance(item, A.Invocation) and _is_name(item.target, "Csv.Document"):
+        if _is_folder_call(item):
+            reads.append(_folder_read(item))
+            accepted.add(id(item.target))
+        elif isinstance(item, A.Invocation) and _is_name(item.target, "Csv.Document"):
+            first = item.args[0] if item.args else None
+            if has_folder and not (isinstance(first, A.Invocation) and _is_name(first.target, "File.Contents")):
+                continue  # FILE1 combine-files: Csv.Document over the Content column of the folder rows
             reads.append(_file_read(item))
             accepted.update((id(item.target), id(item.args[0].target)))
         elif isinstance(item, A.Invocation) and _is_name(item.target, "Excel.Workbook"):
@@ -190,11 +220,15 @@ def scan_file_reads(node: A.Node) -> list[FileRead]:
             accepted.update((id(item.target), id(item.args[0].target)))
     for item in nodes:
         if isinstance(item, A.Identifier) and item.name in _FILE_NAMES and id(item) not in accepted:
+            if has_folder and item.name == "Csv.Document":
+                continue  # the combine-files shape (see above)
             raise _refuse(FILE_SHAPE_REFUSAL if item.name != "Excel.Workbook" else EXCEL_SHAPE_REFUSAL)
         if isinstance(item, (A.LetBinding, A.Param, A.RecordField)) and item.name in _FILE_NAMES:
             raise _refuse(FILE_SHAPE_REFUSAL)
     kinds: dict[str, str] = {}
     for read in reads:
+        if read.kind == KIND_FOLDER:
+            continue
         if kinds.setdefault(read.script_path, read.kind) != read.kind:
             raise _refuse("The same file is read as CSV and as an Excel workbook. Read it one way.")
     return reads
@@ -227,7 +261,10 @@ def script_file_reads(script: str) -> dict[str, str]:
 
 def _check_file_bytes(read: FileRead, data: bytes) -> None:
     """The container check and, for a CSV read, the row and cell limits, checked on the bytes before any row is read.
-    A CSV engine never gets a zip (xlsx) file and the Excel engine never gets a non-zip file."""
+    A CSV engine never gets a zip (xlsx) file and the Excel engine never gets a non-zip file. A folder read carries the
+    chosen folder, and its files are checked as the engine reads them (_ChosenFoldersProvider)."""
+    if read.kind == KIND_FOLDER:
+        return
     is_zip = data.startswith(_ZIP_MAGIC)
     if read.kind == KIND_EXCEL:
         if not is_zip:
@@ -247,7 +284,15 @@ def _check_file_bytes(read: FileRead, data: bytes) -> None:
 def read_query_file(path: str, kind: str = KIND_CSV) -> bytes:
     """The bytes of a file the user chose for a query. Only a regular file (after symbolic links are resolved) with the
     suffix of its kind (.csv, .txt or .tsv for "csv"; .xlsx or .xlsm for "excel") of at most MAX_SOURCE_BYTES is read;
-    nothing else is opened."""
+    nothing else is opened. For kind "folder" nothing is read: the resolved folder path (text) is returned."""
+    if kind == KIND_FOLDER:
+        try:
+            resolved = Path(path).resolve(strict=True)
+        except (OSError, ValueError, RuntimeError) as exc:
+            raise _refuse(f"The folder for this query is missing: {path}.") from exc
+        if not resolved.is_dir():
+            raise _refuse("A query can only read a folder for Folder.Files or Folder.Contents.")
+        return str(resolved).encode("utf-8")
     if kind not in (KIND_CSV, KIND_EXCEL):
         raise _refuse("A query can only read a CSV or an Excel file.")
     try:
@@ -274,6 +319,63 @@ def read_query_file(path: str, kind: str = KIND_CSV) -> bytes:
     if len(data) > MAX_SOURCE_BYTES:
         raise _refuse(f"The file is larger than the {MAX_SOURCE_BYTES // (1024 * 1024)} MiB import limit.")
     return data
+
+
+class _ChosenFoldersProvider(F.FileProvider):
+    """The file provider of a query's folder reads (FILE1 pass 2): each script folder path maps to the folder the user
+    chose for it. Any path outside those folders is refused (no file is opened); the bytes read are counted against
+    MAX_SOURCE_BYTES in total."""
+
+    def __init__(self, pairs: list[tuple[str, str]]):
+        self._pairs = [(folder_path_text(script).rstrip("\\").lower(), Path(real)) for script, real in pairs]
+        self._total = 0
+
+    def _local(self, path: str) -> Path | None:
+        text = path.replace("/", "\\").rstrip("\\")
+        for key, real in self._pairs:
+            if text.lower() == key:
+                return real
+            if text.lower().startswith(key + "\\"):
+                rest = text[len(key) + 1:]
+                target = real.joinpath(*[part for part in rest.split("\\") if part])
+                try:
+                    target.resolve().relative_to(real.resolve())
+                except (ValueError, OSError):
+                    return None
+                return target
+        return None
+
+    def kind(self, path: str):
+        target = self._local(path)
+        if target is None:
+            return None
+        if target.is_dir():
+            return "dir"
+        return "file" if target.is_file() else None
+
+    def read_file(self, path: str) -> bytes:
+        target = self._local(path)
+        if target is None or not target.is_file():
+            raise V.MError("DataSource.NotFound", f"File or Folder: Could not find file '{path}'.")
+        self._total += target.stat().st_size
+        if self._total > MAX_SOURCE_BYTES:
+            raise V.MError("DataSource.Error", f"The file is larger than the {MAX_SOURCE_BYTES // (1024 * 1024)} MiB import limit.")
+        with open(target, "rb") as handle:
+            return handle.read()
+
+    def list_dir(self, path: str) -> list:
+        target = self._local(path)
+        if target is None or not target.is_dir():
+            raise V.MError("DataSource.NotFound", f"File or Folder: We couldn't find the folder '{path}\\*'.")
+        out = []
+        for entry in os.scandir(target):
+            st = entry.stat(follow_symlinks=False)
+            hidden = entry.name.startswith(".") or bool(getattr(st, "st_flags", 0) & getattr(stat, "UF_HIDDEN", 0x8000))
+            ticks = lambda ts: int(ts * 10_000_000) + 621_355_968_000_000_000  # noqa: E731
+            out.append(dict(name=entry.name, is_dir=entry.is_dir(follow_symlinks=False), size=st.st_size, hidden=hidden,
+                            readonly=not (st.st_mode & 0o200), mtime=ticks(st.st_mtime), btime=ticks(st.st_ctime),
+                            atime=ticks(st.st_atime)))
+        return out
 
 
 def _file_function(files: dict[str, bytes]) -> V.Function:
@@ -623,12 +725,15 @@ def evaluate_m_query(
         if read.script_path not in mapping and read.script_path not in unmapped:
             unmapped.append(read.script_path)
     if unmapped:
-        raise FileChoiceNeeded(unmapped)
+        first_kind = next(read.kind for read in reads if read.script_path == unmapped[0])
+        raise FileChoiceNeeded(unmapped, folder=first_kind == KIND_FOLDER)
     for read in reads:
         _check_file_bytes(read, mapping[read.script_path])
     try:
         with C.begin_evaluation(), B.limit():  # LIM1: a query has no input rows; its evaluation and its stored rows share one budget
-            table = _evaluate_table(node, script, mapping if reads else None, bound)
+            folder_pairs = [(read.script_path, str(mapping[read.script_path])) for read in reads if read.kind == KIND_FOLDER]
+            with F.use_provider(_ChosenFoldersProvider(folder_pairs)) if folder_pairs else contextlib.nullcontext():
+                table = _evaluate_table(node, script, mapping if reads else None, bound)
             # Rows are read only up to the limit: one row past the row or cell limit is enough for _check_candidate_limits
             # to refuse the table, so a huge table is never read to the end.
             column_count = max(1, len(table.columns))
