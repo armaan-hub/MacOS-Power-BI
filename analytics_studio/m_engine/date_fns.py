@@ -22,6 +22,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
+from . import date_text
 from . import values as V
 from .clock_fns import CLOCK_GLOBALS, CLOCK_NAMES
 from .values import MError, MValue
@@ -603,26 +604,8 @@ def _date_to_text(value: MValue, options: MValue = V.Null()) -> MValue:
 
 # ---- parsing --------------------------------------------------------------
 
-_ISO_DATE = re.compile(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})")
-_SLASH_DATE = re.compile(r"(\d{1,2})[/-](\d{1,2})[/-](\d{4})")
-_DOT_DATE = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{1,2}|\d{4})")
-_NAMED_DATE = re.compile(r"([A-Za-z]+)\.? (\d{1,2}),? (\d{4})")
-_NAMED_DATE_DAY_FIRST = re.compile(r"(\d{1,2}) ([A-Za-z]+)\.? (\d{4})")
-_TIME_ONLY = re.compile(r"(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,7}))?)?")
-_TIME_12H = re.compile(r"(\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,7}))?)?\s*([AP]M|[ap]m)")
-_TIME_TAIL = re.compile(r"[T ](\d{1,2}:\d{1,2}(?::\d{1,2}(?:\.\d{1,7})?)?)\s*(Z|[+-]\d{2}:\d{2})?")
-_OFFSET = re.compile(r"([+-])(\d{2}):(\d{2})")
 _DURATION_CLOCK = re.compile(r"(-)?(?:(\d+)\.)?(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,7}))?)?")
 _DURATION_ISO = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)(?:\.(\d{1,7}))?S)?)?")
-_MONTH_BY_NAME = {name.lower(): index + 1 for index, name in enumerate(_EN_MONTHS)}
-_MONTH_BY_NAME.update({name.lower(): index + 1 for index, name in enumerate(_EN_ABBR_MONTHS)})
-
-
-@dataclass(frozen=True)
-class _Parsed:
-    day: Optional[_dt.date]  # None: a time of day alone
-    tod: Optional[int]  # ticks into the day when the text has a time
-    offset: Optional[int]  # minutes when the text has an offset
 
 
 def _make_day(year: int, month: int, day: int) -> _dt.date:
@@ -630,96 +613,6 @@ def _make_day(year: int, month: int, day: int) -> _dt.date:
         return _dt.date(year, month, day)
     except ValueError:
         raise _Invalid()
-
-
-def _time_ticks(match: re.Match) -> int:
-    hour, minute = int(match.group(1)), int(match.group(2))
-    second = int(match.group(3) or 0)
-    fraction = int((match.group(4) or "").ljust(7, "0") or 0)
-    if hour > 23 or minute > 59 or second > 59:
-        raise _Refuse()  # the range rule for a time text is not measured
-    return hour * TPH + minute * TPM + second * TPS + fraction
-
-
-def _offset_minutes(text: str) -> int:
-    if text == "Z":
-        return 0
-    match = _OFFSET.fullmatch(text)
-    hours, minutes = int(match.group(2)), int(match.group(3))
-    if hours > 14 or minutes > 59:
-        raise _Refuse()
-    total = hours * 60 + minutes
-    return -total if match.group(1) == "-" else total
-
-
-def _date_head(head: str, culture: _Culture) -> Optional[_dt.date]:
-    match = _ISO_DATE.fullmatch(head)
-    if match:
-        return _make_day(int(match.group(1)), int(match.group(2)), int(match.group(3)))
-    match = _SLASH_DATE.fullmatch(head)
-    if match:
-        if culture.numeric_order is None:
-            raise _Refuse()
-        a, b, year = int(match.group(1)), int(match.group(2)), int(match.group(3))
-        month, day = (a, b) if culture.numeric_order == "MDY" else (b, a)
-        return _make_day(year, month, day)
-    match = _DOT_DATE.fullmatch(head)
-    if match:
-        a, b, y = int(match.group(1)), int(match.group(2)), int(match.group(3))
-        year = (2000 + y) if y < 100 else y
-        month, day = (a, b) if (culture.numeric_order or "MDY") == "MDY" else (b, a)
-        return _make_day(year, month, day)
-    match = _NAMED_DATE.fullmatch(head)
-    if match:
-        if culture.name != "en-us":
-            raise _Refuse()
-        month = _MONTH_BY_NAME.get(match.group(1).lower())
-        if month is None:
-            raise _Refuse()  # an English month name outside the full and three-letter names: not measured
-        return _make_day(int(match.group(3)), month, int(match.group(2)))
-    match = _NAMED_DATE_DAY_FIRST.fullmatch(head)
-    if match:
-        if culture.name != "en-us":
-            raise _Refuse()
-        month = _MONTH_BY_NAME.get(match.group(2).lower())
-        if month is None:
-            raise _Refuse()
-        return _make_day(int(match.group(3)), month, int(match.group(1)))
-    return None
-
-
-def _parse(text: str, culture: _Culture) -> _Parsed:
-    if text != text.strip():
-        raise _Refuse()
-    m12 = _TIME_12H.fullmatch(text)
-    if m12:
-        hour, minute = int(m12.group(1)), int(m12.group(2))
-        second = int(m12.group(3) or 0)
-        fraction = int((m12.group(4) or "").ljust(7, "0") or 0)
-        meridiem = m12.group(5).upper()
-        if not (1 <= hour <= 12 and 0 <= minute <= 59 and 0 <= second <= 59):
-            raise _Refuse()
-        if meridiem == "AM":
-            hour = 0 if hour == 12 else hour
-        else:
-            hour = 12 if hour == 12 else hour + 12
-        return _Parsed(None, hour * TPH + minute * TPM + second * TPS + fraction, None)
-    if re.search(r"\b(AM|PM|am|pm)\b", text):
-        raise _Refuse()
-    if re.fullmatch(r"\d{1,2}:\d{1,2}(?::\d{1,2}(?:\.\d+)?)?", text) and not _TIME_ONLY.fullmatch(text):
-        raise _Refuse()  # a clock-shaped text outside the measured grammar (one-digit minutes, long fractions)
-    tail = _TIME_TAIL.search(text)
-    head = text[:tail.start()] if tail else text
-    tod = _time_ticks(_TIME_ONLY.fullmatch(tail.group(1))) if tail else None
-    offset = (_offset_minutes(tail.group(2)) if tail.group(2) else None) if tail else None
-    if tail is None and _TIME_ONLY.fullmatch(text):
-        return _Parsed(None, _time_ticks(_TIME_ONLY.fullmatch(text)), None)
-    day = _date_head(head, culture) if head else None
-    if day is None:
-        if re.search(r"\d{4}", text):
-            raise _Refuse()  # a year is there but the form is not one this module reads
-        raise _Invalid()
-    return _Parsed(day, tod, offset)
 
 
 _FORMAT_TOKEN = re.compile(r"yyyy|MM|M|dd|d|[-/. ,]")
@@ -777,32 +670,40 @@ def _text_arg(value: MValue) -> Optional[str]:
     return value.value or None
 
 
-def _parse_as(text: str, kind: str, culture: _Culture, fmt: Optional[str] = None):
-    """The value a parsed text gives for ``kind``; _Invalid -> the parse error; _Refuse -> an explicit ERR."""
-    if fmt is not None:
-        if kind != "Date":
-            raise _Refuse()
-        return V.Date(_date_from_format(text, fmt, culture))
-    parsed = _parse(text, culture)
-    if kind == "Date":
-        if parsed.day is None or parsed.tod is not None or parsed.offset is not None:
-            raise _Invalid()
-        return V.Date(parsed.day)
-    if kind == "DateTime":
-        if parsed.day is None:
-            raise _Refuse()  # a time alone takes today's date (the clock)
-        if parsed.offset is not None:
-            raise _Invalid()  # an offset is read only by DateTimeZone
-        return V.DateTime(V.date_ticks(parsed.day) + (parsed.tod or 0))
-    if kind == "DateTimeZone":
-        if parsed.day is None or parsed.offset is None:
-            raise _Refuse()  # no offset: the machine's time zone
-        local = V.date_ticks(parsed.day) + (parsed.tod or 0)
-        return V.make_datetimezone(local, parsed.offset)
-    # Time: a time of day and nothing else
-    if parsed.day is not None or parsed.offset is not None:
-        raise _Invalid()
-    return V.Time(parsed.tod)
+def _parse_as(text: str, kind: str, culture: _Culture, fmt: str):
+    """The value a text gives with a custom Format (Date only); _Invalid -> the parse error; _Refuse -> an explicit ERR."""
+    if kind != "Date":
+        raise _Refuse()
+    return V.Date(_date_from_format(text, fmt, culture))
+
+
+def _culture_name(name: MValue) -> Optional[str]:
+    """The culture name of a parse option: None for null (en-US), else the text."""
+    if isinstance(name, V.Null):
+        return None
+    if not isinstance(name, V.Text):
+        raise _unsupported("culture that is not text")
+    return name.value or None
+
+
+def _measured_text_value(text: str, kind: str, culture: Optional[str]) -> MValue:
+    """The value of a text under the measured Power BI rules (date_text.py); a gap or the parse error otherwise."""
+    try:
+        result = date_text.parse(text, culture, kind)
+    except date_text.Unsupported as gap:
+        raise _unsupported(f"{kind} text ({gap})") from None
+    if result[0] == "E":
+        raise _parse_failure(kind)
+    if result[0] == "N":
+        return V.Null()
+    tag, payload = result[1]
+    if tag == "date":
+        return V.Date(payload)
+    if tag == "time":
+        return V.Time(payload)
+    if tag == "datetime":
+        return V.DateTime(payload)
+    return V.make_datetimezone(payload[0], payload[1])
 
 
 def _parse_text_value(value: MValue, kind: str, options: MValue = V.Null()) -> MValue:
@@ -810,6 +711,8 @@ def _parse_text_value(value: MValue, kind: str, options: MValue = V.Null()) -> M
     if text is None:
         return V.Null()
     fmt, culture_value = _record_format(options)
+    if fmt is None:
+        return _measured_text_value(text, kind, _culture_name(culture_value))
     culture = _culture(culture_value)
     try:
         return _parse_as(text, kind, culture, fmt)

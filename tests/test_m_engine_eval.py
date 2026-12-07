@@ -414,13 +414,15 @@ class DateFunctionSpecTests(unittest.TestCase):
         cases = _cases(DATE_SPEC)
         self.assertEqual(len(cases), 622)
         wrong, exact = [], 0
-        for case in cases:
-            expected = case["power_bi"]
-            actual = evaluate_to_text(case["expression"])
-            if actual == expected:
-                exact += 1
-            elif not actual.startswith("ERR:"):
-                wrong.append(f"{case['expression']!r}: power bi {expected!r} / ours {actual!r}")
+        # saved answers measured 2026-11-09 on a +04:00 guest: replay them under that clock (CLK1 freeze)
+        with C.freeze(dt.datetime(2026, 11, 9, 12, 0), 240):
+            for case in cases:
+                expected = case["power_bi"]
+                actual = evaluate_to_text(case["expression"])
+                if actual == expected:
+                    exact += 1
+                elif not actual.startswith("ERR:"):
+                    wrong.append(f"{case['expression']!r}: power bi {expected!r} / ours {actual!r}")
         self.assertEqual(wrong, [], "\n".join(wrong))
         self.assertGreaterEqual(exact, 615)
 
@@ -537,8 +539,8 @@ class Residual102SpecTests(unittest.TestCase):
         cases = _cases(RESIDUAL_102_SPEC)
         self.assertEqual(len(cases), 76)
         wrong, exact = [], 0
-        # saved answer measured in a +04:00 guest zone: evaluate under a +240 minute machine zone (CLK1 freeze)
-        with C.freeze(dt.datetime(2026, 12, 7, 12, 0), 240):
+        # saved answers measured 2026-11-09 on a +04:00 guest: evaluate under that clock (CLK1 freeze)
+        with C.freeze(dt.datetime(2026, 11, 9, 12, 0), 240):
             for case in cases:
                 expected = case["power_bi"]
                 actual = evaluate_to_text(case["expression"])
