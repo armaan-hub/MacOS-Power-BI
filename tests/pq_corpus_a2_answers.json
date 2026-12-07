@@ -783,5 +783,210 @@
   "id": "c1_15",
   "m": "null ?? 1 + 2 * 3",
   "answer": "V:number:7"
+ },
+ {
+  "id": "a4_03",
+  "m": "Table.FromList({1,2,3}, Splitter.SplitByNothing())",
+  "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:3]]"
+ },
+ {
+  "id": "a4_04",
+  "m": "Table.FromList({1,2,3}, Splitter.SplitByNothing(), {\"X\"})",
+  "answer": "V:table:cols=[\"X\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:3]]"
+ },
+ {
+  "id": "a4_05",
+  "m": "Table.FromList({1,2,3}, Splitter.SplitByNothing(), null)",
+  "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:3]]"
+ },
+ {
+  "id": "a4_06",
+  "m": "Table.FromList({1,2,3}, Splitter.SplitByNothing(), 1)",
+  "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:3]]"
+ },
+ {
+  "id": "a4_07",
+  "m": "Table.FromList({1,2,3}, Splitter.SplitByNothing(), 3)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\",\"Column3\":\"any\"];rows=[list:[number:1,null,null],list:[number:2,null,null],list:[number:3,null,null]]"
+ },
+ {
+  "id": "a4_08",
+  "m": "Table.FromList({1,2,3}, Splitter.SplitByNothing(), type table [A=number])",
+  "answer": "V:table:cols=[\"A\":\"number\"];rows=[list:[number:1],list:[number:2],list:[number:3]]"
+ },
+ {
+  "id": "a4_09",
+  "m": "Table.FromList({1,2,3}, Splitter.SplitByNothing(), type table [A=text])",
+  "answer": "V:table:cols=[\"A\":\"text\"];rows=[list:[number:1],list:[number:2],list:[number:3]]"
+ },
+ {
+  "id": "a4_10",
+  "m": "Table.FromList({1,2,3}, Splitter.SplitByNothing(), {\"X\",\"Y\"})",
+  "answer": "V:table:cols=[\"X\":\"any\",\"Y\":\"any\"];rows=[list:[number:1,null],list:[number:2,null],list:[number:3,null]]"
+ },
+ {
+  "id": "a4_11",
+  "m": "Table.FromList({1,2,3}, Splitter.SplitByNothing(), {\"X\",\"Y\"}, 0)",
+  "answer": "V:table:cols=[\"X\":\"any\",\"Y\":\"any\"];rows=[list:[number:1,number:0],list:[number:2,number:0],list:[number:3,number:0]]"
+ },
+ {
+  "id": "a4_12",
+  "m": "Table.FromList({1,2,3}, Splitter.SplitByNothing(), {\"X\"}, null, ExtraValues.Error)",
+  "answer": "V:table:cols=[\"X\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:3]]"
+ },
+ {
+  "id": "a4_13",
+  "m": "Table.FromList({1,2,3}, Splitter.SplitByNothing(), {\"X\"}, null, ExtraValues.Ignore)",
+  "answer": "V:table:cols=[\"X\":\"any\"];rows=[list:[number:1],list:[number:2],list:[number:3]]"
+ },
+ {
+  "id": "a4_14",
+  "m": "Table.FromList({1,2,3}, Splitter.SplitByNothing(), {\"X\"}, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"X\":\"list\"];rows=[list:[list:[number:1]],list:[list:[number:2]],list:[list:[number:3]]]"
+ },
+ {
+  "id": "a4_15",
+  "m": "Table.FromList({{1},{2,3},{4,5,6}}, (x)=>x, {\"A\",\"B\"}, \"d\", ExtraValues.Ignore)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[number:1,text:\"d\"],list:[number:2,number:3],list:[number:4,number:5]]"
+ },
+ {
+  "id": "a4_16",
+  "m": "Table.FromList({{1},{2,3},{4,5,6}}, (x)=>x, {\"A\",\"B\"}, \"d\", ExtraValues.List)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"list\"];rows=[list:[number:1,list:[]],list:[number:2,list:[number:3]],list:[number:4,list:[number:5,number:6]]]"
+ },
+ {
+  "id": "a4_18",
+  "m": "Table.FromList({{1},{2,3},{4,5,6}}, (x)=>x, {\"A\",\"B\"}, null, ExtraValues.Ignore)",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[number:1,null],list:[number:2,number:3],list:[number:4,number:5]]"
+ },
+ {
+  "id": "a4_22",
+  "m": "Table.FromList({{1},{2,3},{4,5,6}}, Splitter.SplitByNothing())",
+  "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[list:[number:1]],list:[list:[number:2,number:3]],list:[list:[number:4,number:5,number:6]]]"
+ },
+ {
+  "id": "a4_23",
+  "m": "Table.FromList({{1},{2,3},{4,5,6}}, Splitter.SplitByNothing(), {\"A\"})",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[list:[number:1]],list:[list:[number:2,number:3]],list:[list:[number:4,number:5,number:6]]]"
+ },
+ {
+  "id": "a4_27",
+  "m": "Table.FromList({\"a,b\",\"c\",\"d,e,f\"}, Splitter.SplitTextByDelimiter(\",\"), 4)",
+  "answer": "V:table:cols=[\"Column1\":\"text\",\"Column2\":\"text\",\"Column3\":\"text\",\"Column4\":\"text\"];rows=[list:[text:\"a\",text:\"b\",null,null],list:[text:\"c\",null,null,null],list:[text:\"d\",text:\"e\",text:\"f\",null]]"
+ },
+ {
+  "id": "a4_30",
+  "m": "Table.FromList({\"a,b\",\"c\",\"d,e,f\"}, Splitter.SplitTextByDelimiter(\",\"), {\"A\",\"B\"}, null, ExtraValues.Ignore)",
+  "answer": "V:table:cols=[\"A\":\"text\",\"B\":\"text\"];rows=[list:[text:\"a\",text:\"b\"],list:[text:\"c\",null],list:[text:\"d\",text:\"e\"]]"
+ },
+ {
+  "id": "a4_31",
+  "m": "Table.FromList({\"a,b\",\"c\",\"d,e,f\"}, Splitter.SplitTextByDelimiter(\",\"), {\"A\",\"B\"}, null, ExtraValues.List)",
+  "answer": "V:table:cols=[\"A\":\"text\",\"B\":\"list\"];rows=[list:[text:\"a\",list:[text:\"b\"]],list:[text:\"c\",list:[]],list:[text:\"d\",list:[text:\"e\",text:\"f\"]]]"
+ },
+ {
+  "id": "a4_33",
+  "m": "Table.FromList({\"a,b\",\"c\",\"d,e,f\"}, Splitter.SplitTextByDelimiter(\",\"), {\"A\",\"B\",\"C\",\"D\"}, \"z\")",
+  "answer": "V:table:cols=[\"A\":\"text\",\"B\":\"text\",\"C\":\"text\",\"D\":\"text\"];rows=[list:[text:\"a\",text:\"b\",text:\"z\",text:\"z\"],list:[text:\"c\",text:\"z\",text:\"z\",text:\"z\"],list:[text:\"d\",text:\"e\",text:\"f\",text:\"z\"]]"
+ },
+ {
+  "id": "a4_34",
+  "m": "Table.FromList({\"a,b\",\"c\",\"d,e,f\"}, Splitter.SplitTextByDelimiter(\",\"), type table [A=text,B=text,C=text])",
+  "answer": "V:table:cols=[\"A\":\"text\",\"B\":\"text\",\"C\":\"text\"];rows=[list:[text:\"a\",text:\"b\",null],list:[text:\"c\",null,null],list:[text:\"d\",text:\"e\",text:\"f\"]]"
+ },
+ {
+  "id": "a4_35",
+  "m": "Table.FromList({[a=1,b=2],[a=3,b=4]})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type Record to type Text."
+ },
+ {
+  "id": "a4_36",
+  "m": "Table.FromList({[a=1,b=2],[a=3,b=4]}, Splitter.SplitByNothing())",
+  "answer": "V:table:cols=[\"Column1\":\"any\"];rows=[list:[record:[\"a\"=number:1,\"b\"=number:2]],list:[record:[\"a\"=number:3,\"b\"=number:4]]]"
+ },
+ {
+  "id": "a4_37",
+  "m": "Table.FromList({[a=1,b=2],[a=3,b=4]}, Record.FieldValues, {\"A\",\"B\"})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[list:[number:1,number:2],list:[number:3,number:4]]"
+ },
+ {
+  "id": "a4_38",
+  "m": "Table.FromList({null,null})",
+  "answer": "V:table:cols=[];rows=[list:[],list:[]]"
+ },
+ {
+  "id": "a4_39",
+  "m": "Table.FromList({1,null,3})",
+  "answer": "ERR:Expression.Error: We cannot convert the value 1 to type Text."
+ },
+ {
+  "id": "a4_40",
+  "m": "Table.FromList({\"a,b\",null}, Splitter.SplitTextByDelimiter(\",\"))",
+  "answer": "V:table:cols=[\"Column1\":\"text\",\"Column2\":\"text\"];rows=[list:[text:\"a\",text:\"b\"],list:[null,null]]"
+ },
+ {
+  "id": "a4_41",
+  "m": "Table.FromList({})",
+  "answer": "V:table:cols=[];rows=[]"
+ },
+ {
+  "id": "a4_42",
+  "m": "Table.FromList({}, Splitter.SplitByNothing(), {\"A\"})",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a4_43",
+  "m": "Table.FromList({}, Splitter.SplitByNothing(), {\"A\",\"B\"})",
+  "answer": "V:table:cols=[\"A\":\"any\",\"B\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a4_44",
+  "m": "Table.FromList({}, Splitter.SplitByNothing(), 2)",
+  "answer": "V:table:cols=[\"Column1\":\"any\",\"Column2\":\"any\"];rows=[]"
+ },
+ {
+  "id": "a4_45",
+  "m": "Table.FromList(List.Dates(#date(2024,1,1),5,#duration(1,0,0,0)), Splitter.SplitByNothing(), {\"Date\"}, null, ExtraValues.Error)",
+  "answer": "V:table:cols=[\"Date\":\"any\"];rows=[list:[date:2024-01-01],list:[date:2024-01-02],list:[date:2024-01-03],list:[date:2024-01-04],list:[date:2024-01-05]]"
+ },
+ {
+  "id": "a4_46",
+  "m": "Table.FromList(List.Dates(#date(2024,1,1),5,#duration(1,0,0,0)))",
+  "answer": "ERR:Expression.Error: We cannot convert the value #date(2024, 1, 1) to type Text."
+ },
+ {
+  "id": "a4_47",
+  "m": "Table.FromList(List.Dates(#date(2024,1,1),5,#duration(1,0,0,0)), Splitter.SplitByNothing(), {\"Date\"})",
+  "answer": "V:table:cols=[\"Date\":\"any\"];rows=[list:[date:2024-01-01],list:[date:2024-01-02],list:[date:2024-01-03],list:[date:2024-01-04],list:[date:2024-01-05]]"
+ },
+ {
+  "id": "a4_48",
+  "m": "Table.FromList(List.Dates(#date(2024,1,1),3,#duration(1,0,0,0)), Splitter.SplitByNothing(), type table [Date=date])",
+  "answer": "V:table:cols=[\"Date\":\"date\"];rows=[list:[date:2024-01-01],list:[date:2024-01-02],list:[date:2024-01-03]]"
+ },
+ {
+  "id": "a4_49",
+  "m": "Table.FromList({\"x\"}, Splitter.SplitByNothing(), {\"A\",\"A\"})",
+  "answer": "ERR:Expression.Error: The field 'A' already exists in the record."
+ },
+ {
+  "id": "a4_50",
+  "m": "Table.FromList({\"x\"}, Splitter.SplitByNothing(), {\"A\"}, null, 5)",
+  "answer": "ERR:Expression.Error: The value for a 'ExtraValues.Type' enumeration was not one of the allowed values: 'ExtraValues.List, ExtraValues.Error, ExtraValues.Ignore'."
+ },
+ {
+  "id": "a4_51",
+  "m": "Table.FromList({\"x\"}, Splitter.SplitByNothing(), {\"A\"}, null, null)",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[text:\"x\"]]"
+ },
+ {
+  "id": "a4_53",
+  "m": "Table.FromList({\"x\"}, Splitter.SplitByNothing(), -1)",
+  "answer": "ERR:Expression.Error: The columns parameter must be null, specify the number of columns, specify a list of column names, or specify a table type."
+ },
+ {
+  "id": "a4_55",
+  "m": "Table.FromList({\"x\",\"y\"}, null, {\"A\"})",
+  "answer": "V:table:cols=[\"A\":\"any\"];rows=[list:[text:\"x\"],list:[text:\"y\"]]"
  }
 ]

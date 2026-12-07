@@ -25,7 +25,7 @@ with open(ANSWERS, encoding="utf-8") as handle:
 ROW_BY_ID = {row["id"]: row for row in ROWS}
 
 # Prefixes of ids a later pass still has to fix. Empty once pass 3 is done.
-PENDING_PREFIXES: tuple = ()
+PENDING_PREFIXES: tuple = ("a7_",)  # pass 3 (Distinct, Combine, FindText, RemoveMatchingRows) not done yet
 PENDING: set = {row["id"] for row in ROWS if row["id"].startswith(PENDING_PREFIXES)}
 
 

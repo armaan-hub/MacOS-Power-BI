@@ -2915,24 +2915,81 @@ def _from_columns(lists: MValue, columns: MValue) -> MValue:
     return V.Table(tuple(zip(names, kinds)), rows)
 
 
-def _from_list(items: MValue, splitter: MValue, columns: MValue, default: MValue) -> MValue:
-    _no_option(columns, "columns argument")
-    _no_option(default, "default argument")
-    values = _items(items)
+def _extra_values_mode(value: MValue) -> int:
+    """ExtraValues.List (0), Error (1), Ignore (2). Null, and an omitted argument, act as Error (measured: a single
+    column with no surplus is not a list)."""
+    if isinstance(value, V.Null):
+        return 1
+    if isinstance(value, V.Number) and value.value in (0.0, 1.0, 2.0):
+        return int(value.value)
+    raise V.generic_error("The value for a 'ExtraValues.Type' enumeration was not one of the allowed values: "
+                          "'ExtraValues.List, ExtraValues.Error, ExtraValues.Ignore'.")
+
+
+def _from_list_parts(item: MValue, splitter: MValue) -> list:
+    """The cells one list item splits into. SplitByNothing keeps the item as one cell of any type; a null splitter
+    takes text items only (null gives no cells); a null item gives no cells for any other splitter."""
+    from .value_fns import SPLIT_BY_NOTHING_VALUE  # local import: value_fns is loaded before this module's use
+    if splitter is SPLIT_BY_NOTHING_VALUE:
+        return [item]
     if isinstance(splitter, V.Null):
-        for value in values:
-            if not isinstance(value, V.Text):
-                raise V.convert_error(value, V.TypeValue("text"))
-        raise _unsupported("list of text without a splitter")
-    if not values:
-        raise _unsupported("list of no items")
-    split_rows = [[_text(part) for part in _items(_apply(splitter, value))] for value in values]
-    width = len(split_rows[0])
-    if width == 0 or any(len(parts) != width for parts in split_rows):
-        raise _unsupported("split items that differ in number of parts")
-    names = [f"Column{k}" for k in range(1, width + 1)]
-    return V.Table(tuple((name, "text") for name in names),
-                   tuple(tuple(V.Text(part) for part in parts) for parts in split_rows))
+        if isinstance(item, V.Null):
+            return []
+        if not isinstance(item, V.Text):
+            raise V.convert_error(item, V.TypeValue("text"))
+        return [item]
+    if isinstance(item, V.Null):
+        return []
+    return _items(_apply(splitter, item))
+
+
+def _from_list(items: MValue, splitter: MValue, columns: MValue, default: MValue, extra: MValue) -> MValue:
+    mode = _extra_values_mode(extra)  # 0 List, 1 Error, 2 Ignore
+    values = _items(items)
+    split = [_from_list_parts(value, splitter) for value in values]
+    if isinstance(columns, V.Number) and columns.value < 0:
+        raise V.generic_error("The columns parameter must be null, specify the number of columns, specify a list of "
+                              "column names, or specify a table type.")
+    if isinstance(columns, V.Number) and _count(columns) == 0:
+        raise _unsupported("Table.FromList with zero columns")
+    # a text splitter (not SplitByNothing, not null) makes text columns when every part is text; other cells are any
+    from .value_fns import SPLIT_BY_NOTHING_VALUE  # local import: value_fns is loaded before this module's use
+    parts_all = [part for parts in split for part in parts]
+    text_parts = (not isinstance(splitter, V.Null) and splitter is not SPLIT_BY_NOTHING_VALUE and bool(parts_all)
+                  and all(isinstance(part, (V.Text, V.Null)) for part in parts_all))
+    if isinstance(columns, V.Null):
+        width = len(split[0]) if split else 0
+        names = [f"Column{k}" for k in range(1, width + 1)]
+        kinds = ["text" if text_parts else "any"] * width
+    elif isinstance(columns, V.TypeValue):
+        typed = _literal_columns(columns)
+        names = [name for name, _ in typed]
+        kinds = [kind for _, kind in typed]
+    else:
+        names = [f"Column{k}" for k in range(1, _count(columns) + 1)] if isinstance(columns, V.Number) else _names(columns)
+        kinds = ["text" if text_parts else "any"] * len(names)
+    for i, name in enumerate(names):
+        if name in names[:i]:
+            raise _exists(name)
+    width = len(names)
+    if mode == 0 and width:
+        kinds[-1] = "list"  # ExtraValues.List: the last column holds the surplus as a list
+    rows = []
+    for parts in split:
+        if mode == 1 and len(parts) > width:
+            # ExtraValues.Error with surplus values: the error cell text is not measured
+            raise _unsupported("Table.FromList surplus values with ExtraValues.Error")
+        cells = []
+        for i in range(width):
+            if mode == 0 and i == width - 1:
+                cells.append(V.List(tuple(parts[i:])))
+            elif i < len(parts):
+                cells.append(parts[i])
+            else:
+                cells.append(V.force(default) if not isinstance(default, V.Null) else V.Null())
+        rows.append(tuple(cells))
+    B.will_items(len(rows) * width)  # LIM1: rows x columns, before the cells are built
+    return V.Table(tuple(zip(names, kinds)), tuple(rows))
 
 
 def _from_value(value: MValue, options: MValue) -> MValue:
@@ -3287,8 +3344,7 @@ TABLE_GLOBALS: dict = {
     "Table.FromRows": _native((("rows", False), ("columns", True)), _from_rows),
     "Table.FromColumns": _native((("lists", False), ("columns", True)), _from_columns),
     "Table.FromList": _native((("list", False), ("splitter", True), ("columns", True), ("default", True),
-                              ("options", True)),
-                             V.refuse_given_optionals(_from_list, 4, "Table.FromList options argument")),
+                              ("extraValues", True)), _from_list),
     "Table.FromValue": _native((("value", False), ("options", True)), _from_value),
     "Table.Profile": _native((("table", False), ("additionalAggregates", True)),
                              V.refuse_given_optionals(_profile, 1, "Table.Profile additionalAggregates argument")),

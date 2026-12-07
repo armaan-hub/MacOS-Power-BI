@@ -438,6 +438,10 @@ def _split_by_nothing() -> MValue:
     return _native((("text", False),), run, V.TypeValue("list"))
 
 
+# the one SplitByNothing splitter value: Table.FromList recognises it by identity (its cells are any value)
+SPLIT_BY_NOTHING_VALUE = _split_by_nothing()
+
+
 def _transition_test(value: MValue) -> Callable[[str], bool]:
     """A character test for CharacterTransition: a function of one character (logical result) or a list of
     single characters."""
@@ -1436,7 +1440,7 @@ VALUE_GLOBALS: dict = {
     "Splitter.SplitTextByRanges": _native((("ranges", False), ("startAtEnd", True)), _split_ranges),
     "Splitter.SplitTextByRepeatedLengths": _native((("length", False), ("startAtEnd", True)), _split_repeated),
     "Splitter.SplitTextByWhitespace": _native((("quoteStyle", True),), _split_whitespace),
-    "Splitter.SplitByNothing": _native((), lambda: _split_by_nothing()),
+    "Splitter.SplitByNothing": _native((), lambda: SPLIT_BY_NOTHING_VALUE),
     "Splitter.SplitTextByCharacterTransition": _native((("before", False), ("after", False)), _split_transition),
     "Combiner.CombineTextByEachDelimiter": _native((("delimiters", False), ("quoteStyle", True)), _combine_each),
     "Combiner.CombineTextByLengths": _native((("lengths", False), ("template", True)), _combine_lengths),
