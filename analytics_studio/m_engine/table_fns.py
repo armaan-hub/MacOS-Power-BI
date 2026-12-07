@@ -199,10 +199,10 @@ def _set_sort_tag(val: MValue, tag) -> MValue:
 # whose effect on the order is not measured). FirstN(n), Range(0, n) and MaxN/MinN run the heap over the entries in
 # table order; a tie in an unmeasured shape is an explicit gap, never another order.
 class _TopTag:
-    __slots__ = ("keys", "descs", "ent")
+    __slots__ = ("keys", "descs", "ent", "cols")
 
-    def __init__(self, keys, descs: tuple, ent) -> None:
-        self.keys, self.descs, self.ent = keys, descs, ent
+    def __init__(self, keys, descs: tuple, ent, cols: tuple = None) -> None:
+        self.keys, self.descs, self.ent, self.cols = keys, descs, ent, cols
 
 
 # steps that keep every row with its entry (measured): SelectRows, AddColumn, SelectColumns
@@ -225,20 +225,37 @@ def _kept_entries(in_rows: tuple, out_rows: tuple, ent: tuple):
 
 def _top_propagate(fn_name: str, args: list, result):
     import dataclasses
-    if not isinstance(result, V.Table) or fn_name == "_sort" or fn_name in _TOP_CLEAR_IMPLS:
+    if not isinstance(result, V.Table) or fn_name == "_sort" or result.top_tag is not None:
         return result
     src = next((a for a in args if isinstance(a, V.Table) and a.top_tag is not None), None)
     if src is None or result is src:
         return result
     tag = src.top_tag
+    if fn_name in _TOP_CLEAR_IMPLS:  # plain order after a measured sort; still unmeasured after an unmeasured one
+        if tag.ent is None:
+            return dataclasses.replace(result, top_tag=_TopTag(tag.keys, tag.descs, None, tag.cols))
+        return result
     if fn_name in _TOP_KEEPERS and args and args[0] is src and tag.ent is not None:
         if fn_name == "_select_rows":
             ent = _kept_entries(src.rows, result.rows, tag.ent)
         else:
             ent = tag.ent if len(result.rows) == len(src.rows) else None
         if ent is not None:
-            return dataclasses.replace(result, top_tag=_TopTag(tag.keys, tag.descs, ent))
-    return dataclasses.replace(result, top_tag=_TopTag(tag.keys, tag.descs, None))
+            return dataclasses.replace(result, top_tag=_TopTag(tag.keys, tag.descs, ent, tag.cols))
+    return dataclasses.replace(result, top_tag=_TopTag(tag.keys, tag.descs, None, tag.cols))
+
+
+def _unmeasured_after(t: V.Table):
+    """The marker of a fused top-N result: its heap order is not a sort order, so a further top-N, Range or Skip
+    with tied keys is an explicit gap (no tie, no gap)."""
+    return _TopTag(t.top_tag.keys, t.top_tag.descs, None, t.top_tag.cols)
+
+
+def _guard_unmeasured(t: V.Table) -> None:
+    """A row-count step (Skip, Range) on a fused top-N result: its heap order is unmeasured, so tied keys are the gap."""
+    tag = t.top_tag
+    if tag is not None and tag.ent is None and _keys_tie(tag.keys, _sort_order_cmp(tag.keys, tag.descs)):
+        raise _unsupported("first rows of a sort after a step whose order is not measured, with tied keys")
 
 
 def _keys_tie(keys, cmp) -> bool:
@@ -993,7 +1010,8 @@ def _first_n(table: MValue, countOrCondition: MValue) -> MValue:
     if t.top_tag is not None:
         rows = _top_rows(t, _count(countOrCondition))
         if rows is not None:
-            return V.Table(t.columns, tuple(rows), keys=t.keys, keys_unmeasured=t.keys_unmeasured)
+            return V.Table(t.columns, tuple(rows), keys=t.keys, keys_unmeasured=t.keys_unmeasured,
+                           top_tag=_unmeasured_after(t))
     return V.Table(t.columns, t.rows[:_count(countOrCondition)], keys=t.keys, keys_unmeasured=t.keys_unmeasured)
 
 
@@ -1018,6 +1036,8 @@ def _last_n(table: MValue, countOrCondition: MValue) -> MValue:
 
 def _remove_first_n(table: MValue, countOrCondition: MValue) -> MValue:
     t = _table(table)
+    if not isinstance(countOrCondition, V.Function):
+        _guard_unmeasured(t)  # SORT1: Skip on an unmeasured top-N with tied keys
     if isinstance(countOrCondition, V.Function):
         if len(countOrCondition.params) != 1:
             raise _unsupported("predicate function with arity != 1")
@@ -1059,12 +1079,14 @@ def _remove_last_n(table: MValue, countOrCondition: MValue) -> MValue:
 def _range(table: MValue, offset: MValue, count: MValue) -> MValue:
     t = _table(table)
     start = _count(offset)
+    _guard_unmeasured(t)  # SORT1: Range on an unmeasured top-N with tied keys
     if isinstance(count, V.Null):
         return V.Table(t.columns, t.rows[start:], keys=t.keys, keys_unmeasured=t.keys_unmeasured)
     if start == 0 and t.top_tag is not None:  # SORT1: Range(sorted, 0, n) is the fused top-N
         rows = _top_rows(t, _count(count))
         if rows is not None:
-            return V.Table(t.columns, tuple(rows), keys=t.keys, keys_unmeasured=t.keys_unmeasured)
+            return V.Table(t.columns, tuple(rows), keys=t.keys, keys_unmeasured=t.keys_unmeasured,
+                           top_tag=_unmeasured_after(t))
     return V.Table(t.columns, t.rows[start:start + _count(count)], keys=t.keys, keys_unmeasured=t.keys_unmeasured)
 
 
@@ -2114,11 +2136,11 @@ def _sort(table: MValue, criteria: MValue) -> MValue:
         order = _introsort(list(range(len(t.rows))), keys, descs, untyped)
         return V.Table(t.columns, tuple(t.rows[k] for k in order), keys=t.keys,
                        keys_unmeasured=t.keys_unmeasured, sort_tag=True,
-                       top_tag=_TopTag(keys, descs, tuple(order)))
+                       top_tag=_TopTag(keys, descs, tuple(order), _kept_cols(t, specs, keep)))
     keys = reduce(_sort_keys(t, specs))
     order = _introsort(list(range(len(t.rows))), keys, descs, untyped)
     rows = tuple(t.rows[k] for k in order)
-    top = _TopTag(keys, descs, tuple(order))  # SORT1: the rows entering this sort are the entries of its fused top-N
+    top = _TopTag(keys, descs, tuple(order), _kept_cols(t, specs, keep))  # SORT1: the rows entering this sort are the entries of its fused top-N
     if isinstance(t.sort_tag, _SortTag):
         orig = t.sort_tag.orig
         perm = tuple(t.sort_tag.perm[k] for k in order)
@@ -2129,6 +2151,11 @@ def _sort(table: MValue, criteria: MValue) -> MValue:
         orig_keys = keys
     tag = _SortTag(orig, perm, tuple(orig_keys), descs)
     return V.Table(t.columns, rows, keys=t.keys, keys_unmeasured=t.keys_unmeasured, sort_tag=tag, top_tag=top)
+
+
+def _kept_cols(t: V.Table, specs: list, keep: list) -> tuple:
+    names = _names_of(t)
+    return tuple(names[specs[k][0]] if isinstance(specs[k][0], int) else None for k in keep)
 
 
 def _introsort(items: list, keys: list, descs: tuple, untyped: bool = True) -> list:
@@ -2176,10 +2203,10 @@ def _top_extreme(t: V.Table, column: MValue, descending: bool, count: MValue) ->
     if not isinstance(column, V.Text) or column.value not in _names_of(t):
         raise _sort_invalid()
     cnt = _count(count)
-    if t.top_tag is not None:
-        rows = _top_rows(t, cnt)
-        if rows is not None:
-            return rows
+    tag = t.top_tag
+    if (tag is not None and tag.ent is not None and tag.cols == (column.value,)
+            and tuple(tag.descs) == (bool(descending),)):
+        return _top_rows(t, cnt)  # the measured case: MaxN/MinN on the sort's own key and direction
     idx = _names_of(t).index(column.value)
     untyped = any(kind == "any" for _, kind in t.columns)
     try:
@@ -2205,16 +2232,23 @@ def _min(table: MValue, column: MValue, default: MValue) -> MValue:
     return _record(_names_of(t), rows[0]) if rows else default
 
 
+def _extreme_result(t: V.Table, column: MValue, descending: bool, rows: list) -> V.Table:
+    """A MaxN / MinN result: its order is the heap order (unmeasured for a further top-N with tied keys)."""
+    idx = _names_of(t).index(column.value)
+    keys = _sort_keys(t, [(idx, descending)])
+    return V.Table(t.columns, tuple(rows), top_tag=_TopTag(keys, (bool(descending),), None, (column.value,)))
+
+
 def _max_n(table: MValue, column: MValue, count: MValue) -> MValue:
     t = _table(table)
     rows = _top_extreme(t, column, True, count)
-    return V.Table(t.columns, tuple(rows))
+    return _extreme_result(t, column, True, rows)
 
 
 def _min_n(table: MValue, column: MValue, count: MValue) -> MValue:
     t = _table(table)
     rows = _top_extreme(t, column, False, count)
-    return V.Table(t.columns, tuple(rows))
+    return _extreme_result(t, column, False, rows)
 
 
 def _contains(table: MValue, record: MValue) -> MValue:

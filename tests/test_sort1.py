@@ -209,3 +209,62 @@ def test_max_n_small_follows_the_heap(n):
 
 def test_min_n_small_follows_the_heap():
     assert _ids_of(_int_table(K), 'Table.MinN(Src, "k", 3)') == _ids([5, 17, 14])
+
+
+# ---- MaxN / MinN after a sort: the pending top-N is used only for the sort's own key and direction ---------------
+
+_T2 = ('#table(type table [id=Int64.Type, a=Int64.Type, b=Int64.Type], '
+       '{{0,1,9},{1,2,8},{2,3,7},{3,4,6}})')
+_T_TIES = ('#table(type table [id=Int64.Type, a=Int64.Type, c=Int64.Type], '
+           '{{0,1,5},{1,2,5},{2,3,3},{3,4,3}})')
+
+
+def test_max_n_after_ascending_sort_of_the_same_key_is_plain_max():
+    assert _run(_T2, 'Table.SelectColumns(Table.MaxN(Table.Sort(Src, {{"a", Order.Ascending}}), "a", 2), {"id"})') \
+        == _ids([3, 2])
+
+
+def test_min_n_after_descending_sort_of_the_same_key_is_plain_min():
+    expr = 'Table.SelectColumns(Table.MinN(Table.Sort(Src, {{"a", Order.Descending}}), "a", 2), {"id"})'
+    assert _run(_T2, expr) == _ids([0, 1])
+
+
+def test_max_n_on_another_column_than_the_sort_key_is_plain():
+    expr = 'Table.SelectColumns(Table.MaxN(Table.Sort(Src, {{"a", Order.Ascending}}), "b", 2), {"id"})'
+    assert _run(_T2, expr) == _ids([0, 1])
+
+
+def test_min_n_on_another_column_than_the_sort_key_is_plain():
+    expr = 'Table.SelectColumns(Table.MinN(Table.Sort(Src, {{"a", Order.Descending}}), "b", 2), {"id"})'
+    assert _run(_T2, expr) == _ids([3, 2])
+
+
+def test_max_n_on_another_column_with_ties_equals_the_plain_table():
+    # Buffer after the sort drops the pending sort: the plain MaxN over the same rows is the expected answer
+    sorted_expr = 'Table.Sort(Src, {{"a", Order.Ascending}})'
+    plain = _run(_T_TIES, f'Table.SelectColumns(Table.MaxN(Table.Buffer({sorted_expr}), "c", 2), {{"id"}})')
+    with_pending = _run(_T_TIES, f'Table.SelectColumns(Table.MaxN({sorted_expr}, "c", 2), {{"id"}})')
+    assert with_pending == plain
+
+
+def test_max_n_after_two_key_sort_is_plain():
+    expr = 'Table.SelectColumns(Table.MaxN(Table.Sort(Src, {{"a", Order.Ascending}, {"b", Order.Descending}}), "a", 2), {"id"})'
+    assert _run(_T2, expr) == _ids([3, 2])
+
+
+# ---- a fused top-N result is unmeasured: a second top-N on tied keys is the explicit gap -------------------------
+
+def test_first_n_of_first_n_with_ties_is_gap():
+    expr = f"Table.FirstN(Table.FirstN({_desc_sort()}, 10), 3)"
+    assert GAP_TEXT in _run(_int_table(K), expr)
+
+
+def test_first_n_of_first_n_without_ties_computes():
+    keys = [(i * 7) % 20 for i in range(len(K))]
+    expr = f"Table.FirstN(Table.FirstN({_desc_sort()}, 10), 3)"
+    assert _ids_of(_int_table(keys), expr) == _ids([17, 14, 11])
+
+
+def test_skip_after_fused_first_n_with_ties_is_gap():
+    expr = f"Table.Skip(Table.FirstN({_desc_sort()}, 10), 1)"
+    assert GAP_TEXT in _run(_int_table(K), expr)
