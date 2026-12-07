@@ -255,6 +255,7 @@ class Table(MValue):
     keys_unmeasured: bool = False
     sort_tag: Optional[object] = None  # JOIN1: set while the table is the unbuffered result of Table.Sort
     expand_order: Optional[tuple] = None  # JOIN1: (rows, ((row, nested position or None), ...)) of a NestedJoin
+    top_tag: Optional[object] = None  # SORT1: pending Table.Sort for the fused top-N (FirstN, Range(0, n), MaxN)
 
     def __post_init__(self) -> None:
         if _budget_engaged[0] and _budget_local.budget is not None:

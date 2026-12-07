@@ -128,6 +128,7 @@ def _native(params: tuple, fn: Callable[..., MValue], return_type: Optional[V.Ty
             result = _set_sort_tag(result, None)
         elif fn_name not in _SORT_TAG_JOINS and fn_name != "_sort" and any(_has_sort_tag(a) for a in args):
             result = _set_sort_tag(result, True)
+        result = _top_propagate(fn_name, args, result)
         return result
 
     return V.Function(specs, invoke, return_type)
@@ -191,6 +192,79 @@ def _set_sort_tag(val: MValue, tag) -> MValue:
         import dataclasses
         return dataclasses.replace(val, sort_tag=tag)
     return val
+
+
+# SORT1: the fused top-N of Power BI (join_order.top_n). A Table.Sort result carries a _TopTag: keys[e] = the sort key
+# values of entry e (the rows in the order they entered the sort), ent[k] = the entry of current row k (None = a step
+# whose effect on the order is not measured). FirstN(n), Range(0, n) and MaxN/MinN run the heap over the entries in
+# table order; a tie in an unmeasured shape is an explicit gap, never another order.
+class _TopTag:
+    __slots__ = ("keys", "descs", "ent")
+
+    def __init__(self, keys, descs: tuple, ent) -> None:
+        self.keys, self.descs, self.ent = keys, descs, ent
+
+
+# steps that keep every row with its entry (measured): SelectRows, AddColumn, SelectColumns
+_TOP_KEEPERS = frozenset({"_select_rows", "_add_column", "_select_columns"})
+# implementations that return a plain (R1) table or the consumer itself: no pending top-N after them
+_TOP_CLEAR_IMPLS = frozenset({"_buffer", "_remove_first_n", "_last_n", "_first_n", "_range", "_max_n", "_min_n",
+                              "_add_rank_column"})
+
+
+def _kept_entries(in_rows: tuple, out_rows: tuple, ent: tuple):
+    """Entries of the output rows of SelectRows (the same row objects, in order), or None when they do not match."""
+    kept = []
+    j = 0
+    for k, row in enumerate(in_rows):
+        if j < len(out_rows) and out_rows[j] is row:
+            kept.append(ent[k])
+            j += 1
+    return tuple(kept) if j == len(out_rows) else None
+
+
+def _top_propagate(fn_name: str, args: list, result):
+    import dataclasses
+    if not isinstance(result, V.Table) or fn_name == "_sort" or fn_name in _TOP_CLEAR_IMPLS:
+        return result
+    src = next((a for a in args if isinstance(a, V.Table) and a.top_tag is not None), None)
+    if src is None or result is src:
+        return result
+    tag = src.top_tag
+    if fn_name in _TOP_KEEPERS and args and args[0] is src and tag.ent is not None:
+        if fn_name == "_select_rows":
+            ent = _kept_entries(src.rows, result.rows, tag.ent)
+        else:
+            ent = tag.ent if len(result.rows) == len(src.rows) else None
+        if ent is not None:
+            return dataclasses.replace(result, top_tag=_TopTag(tag.keys, tag.descs, ent))
+    return dataclasses.replace(result, top_tag=_TopTag(tag.keys, tag.descs, None))
+
+
+def _keys_tie(keys, cmp) -> bool:
+    order = sorted(range(len(keys)), key=cmp_to_key(cmp))
+    return any(cmp(a, b) == 0 for a, b in zip(order, order[1:]))
+
+
+def _top_rows(t: V.Table, count: int):
+    """The fused top-N rows of a table with a pending Table.Sort, or None when the table has no pending sort measured
+    up to here and no tie (then the plain first rows are the answer). Raises the explicit gap for a tie after an
+    unmeasured step."""
+    tag = t.top_tag
+    cmp = _sort_order_cmp(tag.keys, tag.descs)
+    untyped = any(kind == "any" for _, kind in t.columns)
+    try:
+        if tag.ent is None:
+            if _keys_tie(tag.keys, cmp):
+                raise _unsupported("first rows of a sort after a step whose order is not measured, with tied keys")
+            return None
+        position = {entry: k for k, entry in enumerate(tag.ent)}
+        top = J.top_n(sorted(tag.ent), count, cmp)
+    except MError as e:
+        if untyped and "We cannot apply operator <" in str(e):
+            raise _unsupported("sort on table with uncomparable values")
+        raise
+    return [t.rows[position[entry]] for entry in top]
 
 
 def _unsupported(what: str) -> MError:
@@ -916,6 +990,10 @@ def _first_n(table: MValue, countOrCondition: MValue) -> MValue:
                 break
             kept.append(row)
         return V.Table(t.columns, tuple(kept), keys=t.keys, keys_unmeasured=t.keys_unmeasured)
+    if t.top_tag is not None:
+        rows = _top_rows(t, _count(countOrCondition))
+        if rows is not None:
+            return V.Table(t.columns, tuple(rows), keys=t.keys, keys_unmeasured=t.keys_unmeasured)
     return V.Table(t.columns, t.rows[:_count(countOrCondition)], keys=t.keys, keys_unmeasured=t.keys_unmeasured)
 
 
@@ -983,6 +1061,10 @@ def _range(table: MValue, offset: MValue, count: MValue) -> MValue:
     start = _count(offset)
     if isinstance(count, V.Null):
         return V.Table(t.columns, t.rows[start:], keys=t.keys, keys_unmeasured=t.keys_unmeasured)
+    if start == 0 and t.top_tag is not None:  # SORT1: Range(sorted, 0, n) is the fused top-N
+        rows = _top_rows(t, _count(count))
+        if rows is not None:
+            return V.Table(t.columns, tuple(rows), keys=t.keys, keys_unmeasured=t.keys_unmeasured)
     return V.Table(t.columns, t.rows[start:start + _count(count)], keys=t.keys, keys_unmeasured=t.keys_unmeasured)
 
 
@@ -1808,6 +1890,10 @@ def _sort_order(order_val: MValue) -> bool:
 
 def _rank_sort_specs(table: V.Table, criteria: MValue) -> list:
     names = _names_of(table)
+    if isinstance(criteria, V.Text):  # SORT1: a single column name is ascending (measured: probe v09)
+        if criteria.value not in names:
+            raise _sort_invalid()
+        return [(names.index(criteria.value), False)]
     items = _items(criteria)
     if len(items) == 2 and isinstance(items[0], V.Text) and isinstance(items[1], V.Number):
         name = items[0].value
@@ -2027,10 +2113,12 @@ def _sort(table: MValue, criteria: MValue) -> MValue:
         keys = reduce(_sort_keys(t, specs))
         order = _introsort(list(range(len(t.rows))), keys, descs, untyped)
         return V.Table(t.columns, tuple(t.rows[k] for k in order), keys=t.keys,
-                       keys_unmeasured=t.keys_unmeasured, sort_tag=True)
+                       keys_unmeasured=t.keys_unmeasured, sort_tag=True,
+                       top_tag=_TopTag(keys, descs, tuple(order)))
     keys = reduce(_sort_keys(t, specs))
     order = _introsort(list(range(len(t.rows))), keys, descs, untyped)
     rows = tuple(t.rows[k] for k in order)
+    top = _TopTag(keys, descs, tuple(order))  # SORT1: the rows entering this sort are the entries of its fused top-N
     if isinstance(t.sort_tag, _SortTag):
         orig = t.sort_tag.orig
         perm = tuple(t.sort_tag.perm[k] for k in order)
@@ -2040,7 +2128,7 @@ def _sort(table: MValue, criteria: MValue) -> MValue:
         perm = tuple(order)
         orig_keys = keys
     tag = _SortTag(orig, perm, tuple(orig_keys), descs)
-    return V.Table(t.columns, rows, keys=t.keys, keys_unmeasured=t.keys_unmeasured, sort_tag=tag)
+    return V.Table(t.columns, rows, keys=t.keys, keys_unmeasured=t.keys_unmeasured, sort_tag=tag, top_tag=top)
 
 
 def _introsort(items: list, keys: list, descs: tuple, untyped: bool = True) -> list:
@@ -2054,15 +2142,55 @@ def _introsort(items: list, keys: list, descs: tuple, untyped: bool = True) -> l
 
 
 def _extreme_rows(table: V.Table, column: MValue, descending: bool) -> list:
+    """SORT1 (R4): Table.Max / Table.Min: the extreme row; among tied extreme values Power BI answers the LAST one in
+    table order (value order of R5 through compare)."""
     if not isinstance(column, V.Text):
         raise _sort_invalid()
     name = column.value
     names = _names_of(table)
     if name not in names:
         raise _sort_invalid()
-    # among equal values Power BI answers the last row (and lists the later rows first)
-    reversed_table = V.Table(table.columns, tuple(reversed(table.rows)))
-    return _sorted_rows(reversed_table, [(names.index(name), descending)])
+    idx = names.index(name)
+    untyped = any(kind == "any" for _, kind in table.columns)
+    best = None
+    best_key = None
+    try:
+        for row in table.rows:
+            key = V.force(row[idx])
+            if best is None:
+                best, best_key = row, key
+                continue
+            c = compare(key, best_key)
+            if (c >= 0) if descending else (c <= 0):
+                best, best_key = row, key
+    except MError as e:
+        if untyped and "We cannot apply operator <" in str(e):
+            raise _unsupported("sort on table with uncomparable values")
+        raise
+    return [] if best is None else [best]
+
+
+def _top_extreme(t: V.Table, column: MValue, descending: bool, count: MValue) -> list:
+    """SORT1 (R2): Table.MaxN / MinN: the fused top-N. A pending Table.Sort gives its own top-N (see _top_rows); else the
+    heap runs over the table rows in table order with the column's comparer."""
+    if not isinstance(column, V.Text) or column.value not in _names_of(t):
+        raise _sort_invalid()
+    cnt = _count(count)
+    if t.top_tag is not None:
+        rows = _top_rows(t, cnt)
+        if rows is not None:
+            return rows
+    idx = _names_of(t).index(column.value)
+    untyped = any(kind == "any" for _, kind in t.columns)
+    try:
+        keys = _sort_keys(t, [(idx, descending)])
+        cmp = _sort_order_cmp(keys, (descending,))
+        order = J.top_n(list(range(len(t.rows))), cnt, cmp)
+    except MError as e:
+        if untyped and "We cannot apply operator <" in str(e):
+            raise _unsupported("sort on table with uncomparable values")
+        raise
+    return [t.rows[k] for k in order]
 
 
 def _max(table: MValue, column: MValue, default: MValue) -> MValue:
@@ -2079,19 +2207,13 @@ def _min(table: MValue, column: MValue, default: MValue) -> MValue:
 
 def _max_n(table: MValue, column: MValue, count: MValue) -> MValue:
     t = _table(table)
-    if not isinstance(column, V.Text) or column.value not in _names_of(t):
-        raise _sort_invalid()
-    cnt = _count(count)
-    rows = _extreme_rows(t, column, True)[:cnt]
+    rows = _top_extreme(t, column, True, count)
     return V.Table(t.columns, tuple(rows))
 
 
 def _min_n(table: MValue, column: MValue, count: MValue) -> MValue:
     t = _table(table)
-    if not isinstance(column, V.Text) or column.value not in _names_of(t):
-        raise _sort_invalid()
-    cnt = _count(count)
-    rows = _extreme_rows(t, column, False)[:cnt]
+    rows = _top_extreme(t, column, False, count)
     return V.Table(t.columns, tuple(rows))
 
 
@@ -2406,9 +2528,11 @@ def _add_rank_column(table: MValue, new_name: MValue, criteria: MValue, options:
     for orig_idx, row in enumerate(t.rows):
         key_vals = tuple(V.force(row[idx]) for idx in spec_indices)
         decorated.append((orig_idx, key_vals, row))
-    for spec_pos, (_idx, descending) in enumerate(reversed(specs)):
-        k_pos = len(specs) - 1 - spec_pos
-        decorated.sort(key=cmp_to_key(lambda a, b, kp=k_pos: compare(a[1][kp], b[1][kp])), reverse=descending)
+    # SORT1 (R3): the rows come out in Power BI's Table.Sort order (introsort, ties not stable), ranks from that order
+    untyped = any(kind == "any" for _, kind in t.columns)
+    order = _introsort(list(range(len(decorated))), [d[1] for d in decorated],
+                       tuple(bool(descending) for _idx, descending in specs), untyped)
+    decorated = [decorated[k] for k in order]
     ranked_rows = []
     dense_rank = 0
     competition_rank = 0

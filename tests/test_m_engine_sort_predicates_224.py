@@ -128,9 +128,9 @@ def test_m_engine_sort_predicates_pairs(expr: str, expected: str):
 
 
 ADD_RANK_COLUMN_OLD_SHAPES = [
-    # text criterion -> old convert error
+    # text criterion: a single column name, ascending (SORT1: Power BI answer v09 of the sort corpus, 2026-12-07)
     ('Table.AddRankColumn(#table(type table [K = text, V = Int64.Type], {{"a",1}}), "R", "V")',
-     'ERR:Expression.Error: We cannot convert the value "V" to type List.'),
+     'V:table:cols=["K":"text","V":"number","R":"number"];rows=[list:[text:"a",number:1,number:1]]'),
     # function criterion -> old convert error
     ('Table.AddRankColumn(#table(type table [K = text, V = Int64.Type], {{"a",1}}), "R", each [V])',
      'ERR:Expression.Error: We cannot convert a value of type Function to type List.'),

@@ -194,3 +194,57 @@ def intro_sort(items: list, cmp) -> list:
 
     intro(0, n - 1, 2 * (int(math.log2(n)) + 1))
     return keys
+
+
+def top_n(items: list, count: int, cmp) -> list:
+    """SORT1 (R2): Power BI's fused Table.FirstN(Table.Sort(...), n) / Table.Range(sorted, 0, n) / Table.MaxN: a binary
+    heap whose root is the worst kept item. Items come in table order; cmp(a, b) < 0 means a sorts before b. Each item
+    is pushed (sift-up only while strictly worse than the parent); above count the root is popped (the last item moves
+    to the root, sift-down picks the left child, the right one only when strictly worse, and swaps with a child that
+    is worse or equal). At the end everything is popped and the list reversed. Port of pbi_scratch/corpus1/sort/model.py
+    top_n, measured on Power BI answers (ties come out in this order, not in the first-rows order of the full sort)."""
+    if count <= 0:
+        return []
+    heap: list = []
+
+    def down(i: int) -> None:
+        size = len(heap)
+        while True:
+            left = 2 * i + 1
+            if left >= size:
+                break
+            child = left
+            if left + 1 < size and cmp(heap[left + 1], heap[left]) > 0:
+                child = left + 1
+            if cmp(heap[child], heap[i]) >= 0:
+                heap[child], heap[i] = heap[i], heap[child]
+                i = child
+            else:
+                break
+
+    def up(i: int) -> None:
+        while i > 0:
+            parent = (i - 1) // 2
+            if cmp(heap[i], heap[parent]) > 0:
+                heap[i], heap[parent] = heap[parent], heap[i]
+                i = parent
+            else:
+                break
+
+    def pop():
+        top = heap[0]
+        last = heap.pop()
+        if heap:
+            heap[0] = last
+            down(0)
+        return top
+
+    for item in items:
+        heap.append(item)
+        up(len(heap) - 1)
+        if len(heap) > count:
+            pop()
+    out: list = []
+    while heap:
+        out.append(pop())
+    return out[::-1]
