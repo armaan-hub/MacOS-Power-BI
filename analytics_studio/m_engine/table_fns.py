@@ -24,7 +24,7 @@ from . import column_types
 from . import budget as B
 from . import join_order as J
 from . import values as V
-from .canonical import duration_text, number_text
+from .canonical import duration_text, number_text, to_canonical
 from .list_fns import _hash_key, _order, compare, last_n_count
 from .record_fns import MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL, _exists, _missing, _missing_option
 from .return_types import RETURN_TYPES
@@ -130,6 +130,8 @@ def _native(params: tuple, fn: Callable[..., MValue], return_type: Optional[V.Ty
             result = _set_sort_tag(result, None)
         elif fn_name not in _SORT_TAG_JOINS and fn_name != "_sort" and any(_has_sort_tag(a) for a in args):
             result = _set_sort_tag(result, True)
+        if fn_name not in _PEND_CONSUMERS:  # SORT2: a pending Table.Sort is carried through this step
+            result = _propagate_pend(fn, fn_name, args, result)
         result = _top_propagate(fn_name, args, result)
         return result
 
@@ -2238,6 +2240,211 @@ def _sort_keys(table: V.Table, specs: list) -> list:
     return out
 
 
+# ---- SORT2 pass 2: a pending Table.Sort (lazy sort) -----------------------------------------------------------
+# Measured (corpus1/sort2 model.py): Table.Group (GroupKind.Global), Table.Pivot and Table.Distinct(cols) ignore a
+# pending Table.Sort when the steps between the sort and them pass it (PASS list); they see the sorted rows after a
+# BLOCK step, after Table.Buffer, and for GroupKind.Local. A step that is in neither list is decided at the consumer:
+# the sorted view and the base rows are both computed and must agree, else the explicit gap.
+class _Pend:
+    """base = the rows the chain shows when the sort is ignored (a plain Table; None = not computable), gap = a step
+    whose effect on the sort is not measured, criteria = the criteria of the last Table.Sort, key_names = its key
+    column names (None when a key is a function), resorted = a second Table.Sort in the chain."""
+
+    __slots__ = ("base", "gap", "criteria", "key_names", "resorted")
+
+    def __init__(self, base, gap: bool, criteria, key_names, resorted: bool) -> None:
+        self.base, self.gap, self.criteria, self.key_names, self.resorted = base, gap, criteria, key_names, resorted
+
+
+_PEND_CONSUMERS = frozenset({"_group", "_pivot", "_distinct", "_sort"})  # read or create the pending sort themselves
+_PEND_ALWAYS_PASS = frozenset({"_select_rows"})
+_PEND_IDENTITY_PASS = frozenset({"_remove_first_n", "_rename_columns", "_transform_column_names", "_transform_columns"})
+_PEND_REORDER = frozenset({"_reorder_columns"})  # passes only when the column order does not change
+_PEND_PROJECTIONS = frozenset({"_select_columns", "_remove_columns"})  # passes when every key stays in the same order
+# steps that observe the sorted rows (measured): the sort is applied, the pending sort is dropped
+_PEND_BLOCK = frozenset({
+    "_buffer", "_add_index_column", "_first_n", "_range", "_last_n", "_remove_last_n", "_reverse_rows",
+    "_transform_column_types", "_replace_value_table", "_replace_matching_rows", "_replace_rows",
+    "_replace_error_values", "_select_rows_with_errors", "_fill_down", "_fill_up", "_remove_rows_with_errors",
+    "_remove_matching_rows", "_insert_rows", "_from_rows", "_from_columns", "_from_list", "_from_value",
+    "_remove_rows", "_transform_rows", "_alternate_rows", "_split_at", "_partition", "_demote_headers",
+    "_promote_headers", "_unpivot", "_unpivot_other_columns", "_to_rows", "_to_columns", "_to_records", "_to_list",
+    "_join_algorithm", "_nested_join_checked", "_add_join_column", "_add_rank_column",
+})
+_PEND_GAP_TEXT = "pending Table.Sort followed by a step whose effect on the sort is not measured"
+
+
+def _plain(t: V.Table) -> V.Table:
+    import dataclasses
+    return dataclasses.replace(t, pend=None) if t.pend is not None else t
+
+
+def _sort_key_names(t: V.Table, criteria: MValue):
+    """The sort key column names of a Table.Sort (None when a key is a function of the row)."""
+    specs = _sort_specs(t, criteria)
+    keep = [k for k, (spec, _d) in enumerate(specs) if isinstance(spec, int) or not _fn_is_constant_key(spec)]
+    names = _names_of(t)
+    out = [names[specs[k][0]] if isinstance(specs[k][0], int) else None for k in keep]
+    return None if any(n is None for n in out) else tuple(out)
+
+
+def _attach_sort_pend(t: V.Table, criteria: MValue, result):
+    """Record the pending sort on the result of Table.Sort (the rows of t are the base unless t is pending already)."""
+    import dataclasses
+    if not isinstance(result, V.Table):
+        return result
+    key_names = _sort_key_names(t, criteria)
+    identity = len(result.rows) == len(t.rows) and all(a is b for a, b in zip(result.rows, t.rows))
+    p = t.pend
+    if p is None:
+        if identity:  # no effect: nothing to ignore
+            return result
+        return dataclasses.replace(result, pend=_Pend(V.Table(t.columns, t.rows), False, criteria, key_names, False))
+    names = None if p.key_names is None or key_names is None else tuple(p.key_names) + tuple(key_names)
+    return dataclasses.replace(result, pend=_Pend(p.base, p.gap, criteria, names, True))
+
+
+def _pend_sort(table: MValue, criteria: MValue) -> MValue:
+    t = _table(table)
+    return _attach_sort_pend(t, criteria, _sort(t, criteria))
+
+
+def _pend_view(t: V.Table, run, compare: bool = False):
+    """The value of a consumer (Group Global, Pivot, Distinct(cols)) of a pending sort. Ignored when the steps pass it;
+    with an unmeasured step (or compare=True) the sorted view and the base rows are both computed and must agree."""
+    p = t.pend
+    if p is None:
+        return run(t)
+    if p.base is None:
+        raise _unsupported(_PEND_GAP_TEXT)
+    if not (p.gap or compare):
+        return run(p.base)
+    sorted_value = run(_plain(t))
+    try:
+        ignored_value = run(p.base)
+        same = to_canonical(sorted_value) == to_canonical(ignored_value)
+    except MError:
+        same = False
+    if same:
+        return sorted_value
+    raise _unsupported(_PEND_GAP_TEXT)
+
+
+def _pend_group(table: MValue, keys: MValue, aggregates: MValue, kind: MValue, comparer: MValue) -> MValue:
+    t = _table(table)
+    if _group_kind(kind) == _GROUP_LOCAL:  # GroupKind.Local sees the sorted rows
+        return _group(_plain(t), keys, aggregates, kind, comparer)
+    return _pend_view(t, lambda tt: _group(tt, keys, aggregates, kind, comparer))
+
+
+def _pend_pivot(table: MValue, values: MValue, attribute: MValue, value_column: MValue, aggregate: MValue) -> MValue:
+    return _pend_view(_table(table), lambda tt: _pivot(tt, values, attribute, value_column, aggregate))
+
+
+def _pend_distinct(table: MValue, criteria: MValue) -> MValue:
+    """Table.Distinct(Sort(T), criteria) = Sort(Distinct(T, criteria)) (measured for column criteria; whole-row Distinct
+    answers the same in the probes 'sel_distinct', 'group_after_distinct', so it is treated the same way)."""
+    t = _table(table)
+    p = t.pend
+    if p is None:
+        return _distinct(_plain(t), criteria)
+    if p.base is None:
+        raise _unsupported(_PEND_GAP_TEXT)
+    if p.gap or p.resorted:
+        sorted_value = _distinct(_plain(t), criteria)
+        try:
+            ignored_value = _sort(_distinct(p.base, criteria), p.criteria)
+            same = to_canonical(sorted_value) == to_canonical(ignored_value)
+        except MError:
+            same = False
+        if same:
+            return sorted_value
+        raise _unsupported(_PEND_GAP_TEXT)
+    base_d = _distinct(p.base, criteria)
+    res = _attach_sort_pend(base_d, p.criteria, _sort(base_d, p.criteria))
+    if t.top_tag is not None and isinstance(res, V.Table) and res.top_tag is not None:
+        # SORT1 keeps its gap: a top-N after Distinct of a sort with ties stays unmeasured (test_sort1)
+        import dataclasses
+        res = dataclasses.replace(res, top_tag=_unmeasured_after(t))
+    return res
+
+
+def _names_equal(a: V.Table, b: V.Table) -> bool:
+    return [n for n, _k in a.columns] == [n for n, _k in b.columns]
+
+
+def _propagate_pend(fn, fn_name: str, args: list, result):
+    """Carry the pending sort through one step (called by _native). PASS steps re-run on the base rows, BLOCK steps
+    drop the pending sort, any other step marks the gap (decided by comparison at the consumer)."""
+    import dataclasses
+    if not isinstance(result, V.Table):
+        return result
+    if fn_name == "_combine":
+        items = [V.force(item) for item in V.force(args[0]).items] if isinstance(args[0], V.List) else []
+        if not any(isinstance(x, V.Table) and x.pend is not None for x in items):
+            return result
+        if len(items) != 1:  # Combine of 2+ tables observes the sorted rows
+            return dataclasses.replace(result, pend=None)
+        src = items[0]
+        base_args = [V.List((src.pend.base,)) if src.pend.base is not None else None] + list(args[1:])
+    else:
+        sources = [a for a in args if isinstance(a, V.Table) and a.pend is not None]
+        if not sources:
+            return result
+        src = sources[0]
+        base_args = [a.pend.base if isinstance(a, V.Table) and a.pend is not None else a for a in args]
+    if result is src:
+        return result
+    if fn_name in _PEND_BLOCK:
+        return dataclasses.replace(result, pend=None)
+    p = src.pend
+    base_res = None
+    if fn_name == "_combine" or all(b is not None for b in base_args):
+        try:
+            value = fn(*base_args)
+            base_res = value if isinstance(value, V.Table) else None
+        except MError:
+            base_res = None
+    passed = None  # unmeasured unless decided below
+    if fn_name in _PEND_ALWAYS_PASS or fn_name == "_combine":
+        passed = True
+    elif fn_name == "_remove_first_n":
+        passed = len(result.rows) == len(src.rows)
+    elif fn_name == "_transform_columns":
+        passed = _names_equal(result, src) and isinstance(args[1], V.List) and not args[1].items
+    elif fn_name in _PEND_IDENTITY_PASS or fn_name in _PEND_REORDER:
+        # a column rename or reorder: identity passes; a real change depends on the consumer (named columns pass,
+        # each _ observes the sort: answers 'reorder', 'rename_sel_ids', a5_selcols_perm), so it is decided by comparison
+        passed = True if _names_equal(result, src) else None
+    elif fn_name in _PEND_PROJECTIONS:
+        if p.key_names is None:
+            passed = None
+        else:
+            new_names = [n for n, _k in result.columns]
+            base_names = [n for n, _k in src.columns]
+            if not set(p.key_names) <= set(new_names):
+                passed = False  # a projection that drops a sort key: the sort is applied (measured)
+            elif new_names == [n for n in base_names if n in new_names]:
+                passed = True
+            else:
+                passed = None  # keeps the keys, changes the column order: decided by comparison
+    if passed is False:
+        return dataclasses.replace(result, pend=None)
+    gap = p.gap or passed is None
+    if base_res is None:
+        base = None
+    else:
+        base = base_res
+    return dataclasses.replace(result, pend=_Pend(base, gap, p.criteria, p.key_names, p.resorted))
+
+
+
+# the pending-sort wrappers keep the names of the consumers (the _native wrapper and the budget frames read them)
+_pend_sort.__name__ = "_sort"
+_pend_group.__name__ = "_group"
+_pend_pivot.__name__ = "_pivot"
+_pend_distinct.__name__ = "_distinct"
+
 def _sort_order_cmp(keys: list, descs: tuple):
     def cmp(a: int, b: int) -> int:
         ka, kb = keys[a], keys[b]
@@ -4096,15 +4303,15 @@ TABLE_GLOBALS: dict = {
                                    ("replacer", False), ("columns", False)), _replace_value_table),
     "Table.FillDown": _native((("table", False), ("columns", False)), _fill_down),
     "Table.FillUp": _native((("table", False), ("columns", False)), _fill_up),
-    "Table.Distinct": _native((("table", False), ("equationCriteria", True)), _distinct),
+    "Table.Distinct": _native((("table", False), ("equationCriteria", True)), _pend_distinct),
     "Table.IsDistinct": _native((("table", False), ("equationCriteria", True)), _is_distinct),
-    "Table.Sort": _native((("table", False), ("comparisonCriteria", False)), _sort),
+    "Table.Sort": _native((("table", False), ("comparisonCriteria", False)), _pend_sort),
     "Table.Max": _native((("table", False), ("column", False), ("default", True)), _max),
     "Table.Min": _native((("table", False), ("column", False), ("default", True)), _min),
     "Table.MaxN": _native((("table", False), ("column", False), ("countOrCondition", False)), _max_n),
     "Table.MinN": _native((("table", False), ("column", False), ("countOrCondition", False)), _min_n),
     "Table.Group": _native((("table", False), ("key", False), ("aggregatedColumns", False),
-                            ("groupKind", True), ("comparer", True)), _group),
+                            ("groupKind", True), ("comparer", True)), _pend_group),
     "Table.AddKey": _native((("table", False), ("columns", False), ("isPrimary", False)), _add_key),
     "Table.ReplaceKeys": _native((("table", False), ("keys", False)), _replace_keys),
     "Table.AddColumn": _native((("table", False), ("newColumnName", False), ("columnGenerator", False),
@@ -4131,7 +4338,7 @@ TABLE_GLOBALS: dict = {
     "Table.ExpandTableColumn": _native((("table", False), ("column", False), ("columnNames", False),
                                         ("newColumnNames", True)), _expand_table_column),
     "Table.Pivot": _native((("table", False), ("pivotValues", False), ("attributeColumn", False),
-                            ("valueColumn", False), ("aggregationFunction", True)), _pivot),
+                            ("valueColumn", False), ("aggregationFunction", True)), _pend_pivot),
     "Table.Unpivot": _native((("table", False), ("pivotColumns", False), ("attributeColumn", False),
                               ("valueColumn", False)), _unpivot),
     "Table.UnpivotOtherColumns": _native((("table", False), ("pivotColumns", False), ("attributeColumn", False),
