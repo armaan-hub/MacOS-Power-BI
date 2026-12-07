@@ -13,6 +13,7 @@ from typing import Any, Optional
 
 from . import ast as A
 from . import budget as B
+from . import clock as C
 from . import values as V
 
 _budget_local = B.local  # LIM1: the hot paths test the engaged count, then the budget, before calling the budget
@@ -830,7 +831,8 @@ def evaluate_to_text(source: str) -> str:
     previous_limit = sys.getrecursionlimit()
     sys.setrecursionlimit(max(previous_limit, _RECURSION_LIMIT))
     try:
-        return _evaluate_to_text(source)
+        with C.begin_evaluation():  # CLK1: one clock sample for the whole evaluation
+            return _evaluate_to_text(source)
     finally:
         sys.setrecursionlimit(previous_limit)
 

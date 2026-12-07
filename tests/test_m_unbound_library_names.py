@@ -113,7 +113,7 @@ def test_control_refused_but_bound_name_in_try_still_refuses() -> None:
     from analytics_studio.transformations import TransformationError
 
     with pytest.raises(TransformationError) as raised:
-        _run_script(_script("each try Date.IsInCurrentDay([Day], 5) otherwise 0"))
+        _run_script(_script("each try Table.FuzzyJoin([Day], 5) otherwise 0"))  # CLK1: Date.IsInCurrentDay is implemented now
     assert GAP_PHRASE in str(raised.value)
 
 

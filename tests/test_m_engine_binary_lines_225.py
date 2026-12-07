@@ -380,11 +380,11 @@ def test_m_engine_binary_lines_225(probe, expected):
     assert actual == expected
 
 def test_clock_refusal_datetimezone_from_file_time():
-    # Numbers refuse with clock/timezone refusal
+    # CLK1: FromFileTime is implemented (clock_fns.py); the zone is the machine's, so only the shape is pinned here
     res = evaluate_to_text("DateTimeZone.FromFileTime(0)")
-    assert res.startswith("ERR:Expression.Error: The DateTimeZone.FromFileTime (depends on the clock"), res
+    assert res.startswith("V:datetimezone:1601-01-01T"), res
     res_dt = evaluate_to_text("DateTime.FromFileTime(0)")
-    assert res_dt.startswith("ERR:Expression.Error: The DateTime.FromFileTime (depends on the clock"), res_dt
+    assert res_dt.startswith("V:datetime:1601-01-01T"), res_dt
 
 def test_list_random_unseeded_bounds():
     # Check unseeded List.Random bounds

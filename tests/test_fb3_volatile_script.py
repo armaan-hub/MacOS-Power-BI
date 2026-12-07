@@ -119,8 +119,9 @@ class MainWindowVolatileStepTests(Fb3Base):
                 self.assert_refused_and_kept(returned, seen, script, VOLATILE_REFUSAL)
                 self.assertEqual(self.source_record(controller).get("transform_steps", []), [])
 
-    def test_local_now_and_date_of_local_now_are_refused_with_the_engine_text_and_the_text_is_kept(self) -> None:
-        for expression in ("DateTime.LocalNow()", "DateTime.Date(DateTime.LocalNow())"):
+    def test_refused_name_with_local_now_argument_is_refused_with_the_engine_text_and_the_text_is_kept(self) -> None:
+        # CLK1: DateTime.LocalNow is implemented now; the refusal is pinned with a still-refused name (Table.FuzzyJoin).
+        for expression in ("Table.FuzzyJoin(DateTime.LocalNow(), 1)", "Table.FuzzyJoin(DateTime.Date(DateTime.LocalNow()), 1)"):
             with self.subTest(expression=expression):
                 controller = self.controller(f"clock_{len(expression)}.ini")
                 script = step_script(controller._active_model_table_name(), expression, "datetime")

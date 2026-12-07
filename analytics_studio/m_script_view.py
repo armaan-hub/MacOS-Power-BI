@@ -23,6 +23,7 @@ from typing import Any
 from analytics_studio.m_custom_column import MStorageRefused, _identifier_names, m_to_cell, unbound_names
 from analytics_studio.m_engine import ast as A
 from analytics_studio.m_engine import budget as B
+from analytics_studio.m_engine import clock as C  # CLK1: one clock sample per evaluation
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
 from analytics_studio.m_script_step import (
@@ -184,7 +185,7 @@ def preview_step(candidate: Any, script: str, source_binding: str, column_types:
         raise TransformationError(pending)
     headers, kinds, rows = input_rows(candidate, column_types)
     try:
-        with B.limit(input_rows=len(rows), input_cells=len(rows) * len(headers),
+        with C.begin_evaluation(), B.limit(input_rows=len(rows), input_cells=len(rows) * len(headers),
                      input_chars=B.text_chars(candidate.rows)):  # LIM1: the evaluation and the preview cells share one budget
             scope = Env({source_binding: V.Table(tuple(zip(headers, kinds)), tuple(rows))}, root_env())
             gaps_before = V.engine_gap_count()

@@ -26,6 +26,7 @@ from analytics_studio.file_import import MAX_CELLS, MAX_DATA_ROWS, MAX_SOURCE_BY
 from analytics_studio.m_custom_column import unbound_identifiers, unbound_names
 from analytics_studio.m_engine import ast as A
 from analytics_studio.m_engine import budget as B
+from analytics_studio.m_engine import clock as C  # CLK1: one clock sample per evaluation
 from analytics_studio.m_engine import excel_workbook as XL
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
@@ -626,7 +627,7 @@ def evaluate_m_query(
     for read in reads:
         _check_file_bytes(read, mapping[read.script_path])
     try:
-        with B.limit():  # LIM1: a query has no input rows; its evaluation and its stored rows share one budget
+        with C.begin_evaluation(), B.limit():  # LIM1: a query has no input rows; its evaluation and its stored rows share one budget
             table = _evaluate_table(node, script, mapping if reads else None, bound)
             # Rows are read only up to the limit: one row past the row or cell limit is enough for _check_candidate_limits
             # to refuse the table, so a huge table is never read to the end.

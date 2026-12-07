@@ -227,7 +227,7 @@ class MCustomColumnTests(unittest.TestCase):
         # arity error was stored in every row; now it must be refused, not stored.
         with self.assertRaises(TransformationError):
             apply_transformations(candidate(), [
-                {"op": "add_custom_column", "name": "C", "expression": "Date.IsInNextNDays([Day], 5)"},
+                {"op": "add_custom_column", "name": "C", "expression": "Table.FuzzyJoin([Day], 5)"},
             ])
         # Case 2: an unbound name (no export in the engine at all): refused before evaluation.
         with self.assertRaises(TransformationError):
@@ -238,15 +238,16 @@ class MCustomColumnTests(unittest.TestCase):
         # (false). Power BI gives real booleans here, so a stored false would be a guessed value.
         with self.assertRaises(TransformationError):
             apply_transformations(candidate(), [
-                {"op": "add_custom_column", "name": "C", "expression": "try Date.IsInNextNDays([Day], 5) otherwise false"},
+                {"op": "add_custom_column", "name": "C", "expression": "try Table.FuzzyJoin([Day], 5) otherwise false"},
             ])
         # Case 4: the refusal holds for 1, 2 and 5 arguments (the arity of the refused name is not the guard).
+        # CLK1: Table.FuzzyJoin stands in for the old Date.IsInNextNDays sample (clock names are implemented now).
         for formula in (
-            "Date.IsInNextNDays([Day])",
-            "Date.IsInNextNDays([Day], 5)",
-            "Date.IsInNextNDays([Day], 5, 6, 7, 8)",
-            "try Date.IsInNextNDays([Day]) otherwise false",
-            "try Date.IsInNextNDays([Day], 5, 6, 7, 8) otherwise false",
+            "Table.FuzzyJoin([Day])",
+            "Table.FuzzyJoin([Day], 5)",
+            "Table.FuzzyJoin([Day], 5, 6, 7, 8)",
+            "try Table.FuzzyJoin([Day]) otherwise false",
+            "try Table.FuzzyJoin([Day], 5, 6, 7, 8) otherwise false",
         ):
             with self.assertRaises(TransformationError, msg=formula):
                 apply_transformations(candidate(), [

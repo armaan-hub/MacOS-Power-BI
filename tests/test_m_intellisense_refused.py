@@ -22,18 +22,18 @@ from analytics_studio.m_engine.stdlib import GLOBALS
 from analytics_studio.m_intellisense import complete_m
 
 CLOCK_SET = frozenset(_CLOCK_NAMES)
-REFUSED_OR_CLOCK = sorted(set(REFUSED_NAMES) | CLOCK_SET)
-
-# Clock names that were added by the refused-name work (MA1). The other clock names are the 33 old ones that are also
-# Power Query library names; they showed as supported before this fix.
-MA1_CLOCK_ADDED = frozenset({
-    "Date.IsInNextNDays", "Date.IsInNextNWeeks", "Date.IsInNextNMonths", "Date.IsInNextNQuarters", "Date.IsInNextNYears",
-    "Date.IsInPreviousNDays", "Date.IsInPreviousNWeeks", "Date.IsInPreviousNMonths", "Date.IsInPreviousNQuarters",
-    "Date.IsInPreviousNYears",
-    "DateTime.IsInNextNHours", "DateTime.IsInNextNMinutes", "DateTime.IsInNextNSeconds",
-    "DateTime.IsInPreviousNHours", "DateTime.IsInPreviousNMinutes", "DateTime.IsInPreviousNSeconds",
-})
-OLD_CLOCK_LIBRARY_NAMES = sorted((CLOCK_SET & set(PBI_LIBRARY_NAMES)) - MA1_CLOCK_ADDED)
+# CLK1: the clock names are implemented (clock_fns.py), so they are supported; only the refused names are unsupported.
+REFUSED_OR_CLOCK = sorted(set(REFUSED_NAMES))
+# Names Power BI does not have (CLK1 measured): unbound, so they are not offered at all.
+NONEXISTENT = sorted(
+    [f"DateTime.IsIn{w}{u}" for w in ("Current", "Next", "Previous") for u in ("Day", "Week", "Month", "Quarter", "Year")]
+    + ["DateTime.IsInYearToDate"]
+    + [f"DateTime.IsIn{w}N{u}" for w in ("Next", "Previous") for u in ("Days", "Weeks", "Months", "Quarters", "Years")]
+    + [f"DateTimeZone.IsIn{w}{u}" for w in ("Current", "Next", "Previous")
+       for u in ("Day", "Week", "Month", "Quarter", "Year", "Hour", "Minute", "Second")]
+    + ["DateTimeZone.IsInYearToDate"]
+    + [f"Time.IsIn{w}Hour" for w in ("Current", "Next", "Previous")]
+)
 
 IMPLEMENTABLE = (
     "Diagnostics.Trace", "Function.InvokeWithErrorContext", "Geography.FromWellKnownText", "Geography.ToWellKnownText",
@@ -54,13 +54,13 @@ def _entry(name: str) -> dict:
 def test_sets_have_the_expected_size() -> None:
     # A dropped name must fail here, not pass quietly.
     assert len(REFUSED_NAMES) == 61
-    assert len(CLOCK_SET) == 93
-    assert len(REFUSED_OR_CLOCK) == 154
+    assert len(CLOCK_SET) == 49
+    assert len(REFUSED_OR_CLOCK) == 61
 
 
 REFUSED_OR_CLOCK_LIBRARY = sorted(name for name in REFUSED_OR_CLOCK if name in PBI_LIBRARY_NAMES)
-# Refused or clock names that are NOT Power Query library names (MA3): they must not be offered at all.
-NOT_LIBRARY = sorted(name for name in REFUSED_OR_CLOCK if name not in PBI_LIBRARY_NAMES)
+# Names that Power BI does not have (CLK1): they must not be offered at all.
+NOT_LIBRARY = NONEXISTENT
 
 
 def _entries(name: str) -> list:
@@ -68,8 +68,10 @@ def _entries(name: str) -> list:
 
 
 def test_non_library_refused_or_clock_count() -> None:
-    # Team-Thinker measured 44 such names in Power BI (DateTime/DateTimeZone/Time IsIn* and friends).
-    assert len(NOT_LIBRARY) == 44
+    # CLK1: the names that are not in Power BI's library (DateTime/DateTimeZone/Time IsIn* that do not exist).
+    assert len(NOT_LIBRARY) == len(set(NOT_LIBRARY))
+    assert not (set(NOT_LIBRARY) & set(PBI_LIBRARY_NAMES))
+    assert not (set(NOT_LIBRARY) & CLOCK_SET)
 
 
 @pytest.mark.parametrize("name", NOT_LIBRARY)
@@ -89,27 +91,27 @@ def test_unsupported_insert_text_ends_with_open_paren(name: str) -> None:
     assert _entry(name)["insertText"].endswith("("), name
 
 
-def test_unsupported_prefix_matches_come_first_then_alphabetical() -> None:
-    # "Date.IsInNext": 3+ prefix hits among unsupported names, sorted alphabetically within the prefix group.
+def test_implemented_prefix_matches_are_listed_supported_in_order() -> None:
+    # "Date.IsInNext": the implemented names are listed as supported, sorted alphabetically.
     results = complete_m("Date.IsInNext", len("Date.IsInNext"), [])
-    unsupported = [e["label"] for e in results if e.get("supported") is False]
-    assert len(unsupported) >= 3
-    assert unsupported == sorted(unsupported)
-    assert "Date.IsInNextNDays" in unsupported
-    assert "Date.IsInNextDay" in unsupported
+    labels = [e["label"] for e in results]
+    assert "Date.IsInNextNDays" in labels and "Date.IsInNextDay" in labels
+    supported = [e["label"] for e in results if e.get("supported") is True]
+    assert supported == sorted(supported)
+    assert all(e.get("supported") is not False for e in results if e["label"].startswith("Date.IsInNext"))
 
 
-def test_unsupported_contains_only_match_is_listed() -> None:
-    # "InCurrentDay" is inside "Date.IsInCurrentDay" but is not a prefix of it: the contains branch must list it.
+def test_contains_only_match_of_an_implemented_name_is_supported() -> None:
+    # "InCurrentDay" is inside "Date.IsInCurrentDay" but is not a prefix of it: the contains branch lists it, supported.
     results = complete_m("InCurrentDay", len("InCurrentDay"), [])
-    unsupported = [e["label"] for e in results if e.get("supported") is False]
-    assert unsupported == ["Date.IsInCurrentDay"]
+    found = [e for e in results if e["label"] == "Date.IsInCurrentDay"]
+    assert found and found[0]["supported"] is True
 
 
-@pytest.mark.parametrize("name", OLD_CLOCK_LIBRARY_NAMES)
-def test_old_clock_library_name_is_listed_unsupported(name: str) -> None:
-    # These 33 names were wrongly listed as supported before this fix.
-    assert _entry(name)["supported"] is False
+@pytest.mark.parametrize("name", sorted(CLOCK_SET))
+def test_clock_name_is_listed_supported(name: str) -> None:
+    # CLK1: implemented clock names are supported (they were refused before).
+    assert _entry(name)["supported"] is True
 
 
 @pytest.mark.parametrize("name", SAMPLES)

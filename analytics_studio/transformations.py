@@ -200,6 +200,7 @@ from analytics_studio.power_query_expression import (
     referenced_columns,
 )
 from analytics_studio.m_engine import budget as B
+from analytics_studio.m_engine import clock as C  # CLK1: one clock sample per evaluation
 from analytics_studio.m_custom_column import (
     MFormulaRefused,
     MStorageRefused,
@@ -3071,7 +3072,7 @@ def _add_custom_column(
     m_values: list[Any] | None = None
     if m_formula is not None:
         try:
-            with B.limit(input_rows=len(typed_rows), input_cells=len(typed_rows) * len(candidate.headers),
+            with C.begin_evaluation(), B.limit(input_rows=len(typed_rows), input_cells=len(typed_rows) * len(candidate.headers),
                          input_chars=B.text_chars(candidate.rows)):  # LIM1: one budget for the whole row loop
                 m_values = [evaluate_m_formula(m_formula, typed) for typed in typed_rows]
         except B.EvaluationLimit as stop:

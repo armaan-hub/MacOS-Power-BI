@@ -1,0 +1,782 @@
+[
+ {
+  "id": "n01",
+  "m": "{DateTime.LocalNow(), DateTime.LocalNow()}",
+  "answer": "V:list:[datetime:2026-12-07T16:32:26.2360103,datetime:2026-12-07T16:32:26.2360103]"
+ },
+ {
+  "id": "n02",
+  "m": "{DateTime.LocalNow(), DateTime.FixedLocalNow(), DateTime.FixedLocalNow()}",
+  "answer": "V:list:[datetime:2026-12-07T16:32:26.2360103,datetime:2026-12-07T16:32:26.2027260,datetime:2026-12-07T16:32:26.2027260]"
+ },
+ {
+  "id": "n03",
+  "m": "{DateTimeZone.LocalNow(), DateTimeZone.UtcNow(), DateTimeZone.FixedLocalNow(), DateTimeZone.FixedUtcNow()}",
+  "answer": "V:list:[datetimezone:2026-12-07T16:32:26.2360103+05:30,datetimezone:2026-12-07T11:02:26.2360103+00:00,datetimezone:2026-12-07T16:32:26.2027260+05:30,datetimezone:2026-12-07T11:02:26.2027260+00:00]"
+ },
+ {
+  "id": "n04",
+  "m": "{DateTime.LocalNow(), Function.InvokeAfter(()=>DateTime.LocalNow(), #duration(0,0,0,3)), DateTime.LocalNow()}",
+  "answer": "V:list:[datetime:2026-12-07T16:32:26.2360103,datetime:2026-12-07T16:32:29.2673125,datetime:2026-12-07T16:32:29.2673125]"
+ },
+ {
+  "id": "n05",
+  "m": "{DateTime.FixedLocalNow(), Function.InvokeAfter(()=>DateTime.FixedLocalNow(), #duration(0,0,0,3)), DateTime.FixedLocalNow()}",
+  "answer": "V:list:[datetime:2026-12-07T16:32:26.2027260,datetime:2026-12-07T16:32:26.2027260,datetime:2026-12-07T16:32:26.2027260]"
+ },
+ {
+  "id": "n06",
+  "m": "{DateTimeZone.UtcNow(), DateTimeZone.FixedUtcNow(), DateTimeZone.LocalNow(), DateTimeZone.FixedLocalNow()}",
+  "answer": "V:list:[datetimezone:2026-12-07T11:02:32.2700443+00:00,datetimezone:2026-12-07T11:02:26.2027260+00:00,datetimezone:2026-12-07T16:32:32.2700443+05:30,datetimezone:2026-12-07T16:32:26.2027260+05:30]"
+ },
+ {
+  "id": "n07",
+  "m": "DateTime.FromFileTime(0)",
+  "answer": "V:datetime:1601-01-01T05:30:00.0000000"
+ },
+ {
+  "id": "n08",
+  "m": "DateTime.FromFileTime((11644473600*10000000))",
+  "answer": "V:datetime:1970-01-01T05:30:00.0000000"
+ },
+ {
+  "id": "n09",
+  "m": "DateTime.FromFileTime((13300000000*10000000))",
+  "answer": "V:datetime:2022-06-18T09:56:40.0000000"
+ },
+ {
+  "id": "n10",
+  "m": "DateTime.FromFileTime(-1)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to DateTime."
+ },
+ {
+  "id": "n11",
+  "m": "DateTime.FromFileTime(Number.ToText(13300000000*10000000,\"F0\"))",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"133000000000000000\" to type Number."
+ },
+ {
+  "id": "n12",
+  "m": "DateTime.FromFileTime(null)",
+  "answer": "V:null"
+ },
+ {
+  "id": "n13",
+  "m": "DateTimeZone.FromFileTime(0)",
+  "answer": "V:datetimezone:1601-01-01T05:30:00.0000000+05:30"
+ },
+ {
+  "id": "n14",
+  "m": "DateTimeZone.FromFileTime((11644473600*10000000))",
+  "answer": "V:datetimezone:1970-01-01T05:30:00.0000000+05:30"
+ },
+ {
+  "id": "n15",
+  "m": "DateTimeZone.FromFileTime((13300000000*10000000))",
+  "answer": "V:datetimezone:2022-06-18T09:56:40.0000000+05:30"
+ },
+ {
+  "id": "n16",
+  "m": "DateTimeZone.FromFileTime(-1)",
+  "answer": "ERR:DataFormat.Error: We couldn't convert to DateTimeZone."
+ },
+ {
+  "id": "n17",
+  "m": "DateTimeZone.FromFileTime(Number.ToText(13300000000*10000000,\"F0\"))",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"133000000000000000\" to type Number."
+ },
+ {
+  "id": "n18",
+  "m": "DateTimeZone.FromFileTime(null)",
+  "answer": "V:null"
+ },
+ {
+  "id": "n19",
+  "m": "DateTime.FromFileTime((13300000000*10000000+0.5))",
+  "answer": "V:datetime:2022-06-18T09:56:40.0000000"
+ },
+ {
+  "id": "n20",
+  "m": "DateTime.FromFileTime((13300000000*10000000+1))",
+  "answer": "V:datetime:2022-06-18T09:56:40.0000000"
+ },
+ {
+  "id": "f01",
+  "m": "DateTime.FromFileTime(1)",
+  "answer": "V:datetime:1601-01-01T05:30:00.0000001"
+ },
+ {
+  "id": "f02",
+  "m": "DateTime.FromFileTime(1.5)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 64 bit integer value."
+ },
+ {
+  "id": "f03",
+  "m": "DateTime.FromFileTime(5000000)",
+  "answer": "V:datetime:1601-01-01T05:30:00.5000000"
+ },
+ {
+  "id": "f04",
+  "m": "DateTime.FromFileTime(864000000000)",
+  "answer": "V:datetime:1601-01-02T05:30:00.0000000"
+ },
+ {
+  "id": "f05",
+  "m": "DateTime.FromFileTime(true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value true to type Number."
+ },
+ {
+  "id": "f06",
+  "m": "DateTime.FromFileTime(#date(2020,1,1))",
+  "answer": "ERR:Expression.Error: We cannot convert the value #date(2020, 1, 1) to type Number."
+ },
+ {
+  "id": "f07",
+  "m": "DateTime.FromFileTime({1})",
+  "answer": "ERR:Expression.Error: We cannot convert a value of type List to type Number."
+ },
+ {
+  "id": "f08",
+  "m": "DateTimeZone.FromFileTime(1)",
+  "answer": "V:datetimezone:1601-01-01T05:30:00.0000001+05:30"
+ },
+ {
+  "id": "f09",
+  "m": "DateTimeZone.FromFileTime(5000000)",
+  "answer": "V:datetimezone:1601-01-01T05:30:00.5000000+05:30"
+ },
+ {
+  "id": "f10",
+  "m": "DateTimeZone.FromFileTime(true)",
+  "answer": "ERR:Expression.Error: We cannot convert the value true to type Number."
+ },
+ {
+  "id": "f11",
+  "m": "DateTime.FromFileTime(-0.4)",
+  "answer": "ERR:Expression.Error: The number is out of range of a 64 bit integer value."
+ },
+ {
+  "id": "f12",
+  "m": "DateTime.FromFileTime(\"abc\")",
+  "answer": "ERR:Expression.Error: We cannot convert the value \"abc\" to type Number."
+ },
+ {
+  "id": "c01",
+  "m": "{DateTime.LocalNow(), Function.InvokeAfter(()=>1, #duration(0,0,0,2)), DateTime.LocalNow()}",
+  "answer": "V:list:[datetime:2026-12-07T16:33:04.7025474,number:1,datetime:2026-12-07T16:33:06.7319633]"
+ },
+ {
+  "id": "c02",
+  "m": "let a=DateTime.LocalNow(), b=Function.InvokeAfter(()=>DateTime.LocalNow(), #duration(0,0,0,1)) in {a,b}",
+  "answer": "V:list:[datetime:2026-12-07T16:33:06.7332360,datetime:2026-12-07T16:33:07.7486234]"
+ },
+ {
+  "id": "c03",
+  "m": "{DateTime.LocalNow(), DateTime.FixedLocalNow(), Function.InvokeAfter(()=>DateTime.FixedLocalNow(), #duration(0,0,0,2))}",
+  "answer": "V:list:[datetime:2026-12-07T16:33:07.7486234,datetime:2026-12-07T16:33:04.6787131,datetime:2026-12-07T16:33:04.6787131]"
+ },
+ {
+  "id": "c04",
+  "m": "{DateTime.LocalNow() is datetime, DateTimeZone.LocalNow() is datetimezone, DateTime.FixedLocalNow() is datetime, DateTimeZone.FixedUtcNow() is datetimezone}",
+  "answer": "V:list:[true,true,true,true]"
+ },
+ {
+  "id": "c05",
+  "m": "DateTime.LocalNow(1)",
+  "answer": "ERR:Expression.Error: 1 arguments were passed to a function which expects 0."
+ },
+ {
+  "id": "c06",
+  "m": "{DateTimeZone.ZoneHours(DateTimeZone.LocalNow()), DateTimeZone.ZoneMinutes(DateTimeZone.LocalNow()), DateTimeZone.ZoneHours(DateTimeZone.UtcNow())}",
+  "answer": "V:list:[number:5,number:30,number:0]"
+ },
+ {
+  "id": "c07",
+  "m": "{DateTime.LocalNow()}",
+  "answer": "V:list:[datetime:2026-12-07T16:33:09.7815484]"
+ },
+ {
+  "id": "c08",
+  "m": "let n = DateTime.LocalNow() in {n, DateTime.LocalNow(), DateTime.FixedLocalNow()}",
+  "answer": "V:list:[datetime:2026-12-07T16:33:09.7815484,datetime:2026-12-07T16:33:09.7815484,datetime:2026-12-07T16:33:04.6787131]"
+ },
+ {
+  "id": "d_CurrentDay",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInCurrentDay(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.0402896,list:[number:1,number:0,number:0,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_NextDay",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInNextDay(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.0915400,list:[number:1,number:1,number:1,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_PreviousDay",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInPreviousDay(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.1069567,list:[number:1,number:-1,number:-1,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_CurrentWeek",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInCurrentWeek(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.1236202,list:[number:7,number:-1,number:5,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_NextWeek",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInNextWeek(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.1403633,list:[number:7,number:6,number:12,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_PreviousWeek",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInPreviousWeek(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.1708585,list:[number:7,number:-8,number:-2,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_CurrentMonth",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInCurrentMonth(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.1904452,list:[number:31,number:-6,number:24,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_NextMonth",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInNextMonth(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.2069568,list:[number:31,number:25,number:55,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_PreviousMonth",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInPreviousMonth(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.2236199,list:[number:30,number:-36,number:-7,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_CurrentQuarter",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInCurrentQuarter(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.2569540,list:[number:92,number:-67,number:24,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_NextQuarter",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInNextQuarter(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.2569540,list:[number:90,number:25,number:114,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_PreviousQuarter",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInPreviousQuarter(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.2569540,list:[number:92,number:-159,number:-68,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_CurrentYear",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInCurrentYear(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.2569540,list:[number:365,number:-340,number:24,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_NextYear",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInNextYear(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.3402920,list:[number:365,number:25,number:389,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_PreviousYear",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInPreviousYear(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.3626123,list:[number:80,number:-420,number:-341,number:0,null,null,null]]"
+ },
+ {
+  "id": "d_YTD",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInYearToDate(Date.AddDays(t,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:26.3819618,list:[number:341,number:-340,number:0,number:0,null,null,null]]"
+ },
+ {
+  "id": "dn_NextNDays",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), cs={0,1,2,5} in {n, List.Transform(cs, (c)=> {c, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInNextNDays(Date.AddDays(t,k), c) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}})}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:27.9455577,list:[list:[number:0,list:[number:0,null,null,number:0,null,null,null]],list:[number:1,list:[number:1,number:1,number:1,number:0,null,null,null]],list:[number:2,list:[number:2,number:1,number:2,number:0,null,null,null]],list:[number:5,list:[number:5,number:1,number:5,number:0,null,null,null]]]]"
+ },
+ {
+  "id": "dn_PreviousNDays",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), cs={0,1,2,5} in {n, List.Transform(cs, (c)=> {c, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInPreviousNDays(Date.AddDays(t,k), c) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}})}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:28.0172975,list:[list:[number:0,list:[number:0,null,null,number:0,null,null,null]],list:[number:1,list:[number:1,number:-1,number:-1,number:0,null,null,null]],list:[number:2,list:[number:2,number:-2,number:-1,number:0,null,null,null]],list:[number:5,list:[number:5,number:-5,number:-1,number:0,null,null,null]]]]"
+ },
+ {
+  "id": "dn_NextNWeeks",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), cs={0,1,2,5} in {n, List.Transform(cs, (c)=> {c, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInNextNWeeks(Date.AddDays(t,k), c) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}})}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:28.1160543,list:[list:[number:0,list:[number:0,null,null,number:0,null,null,null]],list:[number:1,list:[number:7,number:6,number:12,number:0,null,null,null]],list:[number:2,list:[number:14,number:6,number:19,number:0,null,null,null]],list:[number:5,list:[number:35,number:6,number:40,number:0,null,null,null]]]]"
+ },
+ {
+  "id": "dn_PreviousNWeeks",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), cs={0,1,2,5} in {n, List.Transform(cs, (c)=> {c, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInPreviousNWeeks(Date.AddDays(t,k), c) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}})}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:28.1942951,list:[list:[number:0,list:[number:0,null,null,number:0,null,null,null]],list:[number:1,list:[number:7,number:-8,number:-2,number:0,null,null,null]],list:[number:2,list:[number:14,number:-15,number:-2,number:0,null,null,null]],list:[number:5,list:[number:35,number:-36,number:-2,number:0,null,null,null]]]]"
+ },
+ {
+  "id": "dn_NextNMonths",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), cs={0,1,2,5} in {n, List.Transform(cs, (c)=> {c, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInNextNMonths(Date.AddDays(t,k), c) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}})}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:28.2694459,list:[list:[number:0,list:[number:0,null,null,number:0,null,null,null]],list:[number:1,list:[number:31,number:25,number:55,number:0,null,null,null]],list:[number:2,list:[number:59,number:25,number:83,number:0,null,null,null]],list:[number:5,list:[number:151,number:25,number:175,number:0,null,null,null]]]]"
+ },
+ {
+  "id": "dn_PreviousNMonths",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), cs={0,1,2,5} in {n, List.Transform(cs, (c)=> {c, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInPreviousNMonths(Date.AddDays(t,k), c) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}})}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:28.3610586,list:[list:[number:0,list:[number:0,null,null,number:0,null,null,null]],list:[number:1,list:[number:30,number:-36,number:-7,number:0,null,null,null]],list:[number:2,list:[number:61,number:-67,number:-7,number:0,null,null,null]],list:[number:5,list:[number:153,number:-159,number:-7,number:0,null,null,null]]]]"
+ },
+ {
+  "id": "dn_NextNQuarters",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), cs={0,1,2,5} in {n, List.Transform(cs, (c)=> {c, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInNextNQuarters(Date.AddDays(t,k), c) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}})}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:28.4280178,list:[list:[number:0,list:[number:0,null,null,number:0,null,null,null]],list:[number:1,list:[number:90,number:25,number:114,number:0,null,null,null]],list:[number:2,list:[number:181,number:25,number:205,number:0,null,null,null]],list:[number:5,list:[number:396,number:25,number:420,number:0,null,null,null]]]]"
+ },
+ {
+  "id": "dn_PreviousNQuarters",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), cs={0,1,2,5} in {n, List.Transform(cs, (c)=> {c, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInPreviousNQuarters(Date.AddDays(t,k), c) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}})}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:28.5153516,list:[list:[number:0,list:[number:0,null,null,number:0,null,null,null]],list:[number:1,list:[number:92,number:-159,number:-68,number:0,null,null,null]],list:[number:2,list:[number:183,number:-250,number:-68,number:0,null,null,null]],list:[number:5,list:[number:353,number:-420,number:-68,number:0,null,null,null]]]]"
+ },
+ {
+  "id": "dn_NextNYears",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), cs={0,1,2,5} in {n, List.Transform(cs, (c)=> {c, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInNextNYears(Date.AddDays(t,k), c) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}})}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:28.7808847,list:[list:[number:0,list:[number:0,null,null,number:0,null,null,null]],list:[number:1,list:[number:365,number:25,number:389,number:0,null,null,null]],list:[number:2,list:[number:396,number:25,number:420,number:0,null,null,null]],list:[number:5,list:[number:396,number:25,number:420,number:0,null,null,null]]]]"
+ },
+ {
+  "id": "dn_PreviousNYears",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), cs={0,1,2,5} in {n, List.Transform(cs, (c)=> {c, let r = List.Transform({-420..420}, (k)=> let v = try Date.IsInPreviousNYears(Date.AddDays(t,k), c) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}})}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:28.9385787,list:[list:[number:0,list:[number:0,null,null,number:0,null,null,null]],list:[number:1,list:[number:80,number:-420,number:-341,number:0,null,null,null]],list:[number:2,list:[number:80,number:-420,number:-341,number:0,null,null,null]],list:[number:5,list:[number:80,number:-420,number:-341,number:0,null,null,null]]]]"
+ },
+ {
+  "id": "w0_urrentWeekDay.Monday",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-20..20}, (k)=> let v = try Date.IsInCurrentWeek(Date.AddDays(t,k), Day.Monday) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.0310662,list:[number:0,null,null,number:41,list:[number:-20,text:\"E:2 arguments were passed to a function which expects 1.\"],null,null]]"
+ },
+ {
+  "id": "w1_urrentWeekDay.Sunday",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-20..20}, (k)=> let v = try Date.IsInCurrentWeek(Date.AddDays(t,k), Day.Sunday) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.0310662,list:[number:0,null,null,number:41,list:[number:-20,text:\"E:2 arguments were passed to a function which expects 1.\"],null,null]]"
+ },
+ {
+  "id": "w2_urrentWeekDay.Wednesday",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-20..20}, (k)=> let v = try Date.IsInCurrentWeek(Date.AddDays(t,k), Day.Wednesday) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.0310662,list:[number:0,null,null,number:41,list:[number:-20,text:\"E:2 arguments were passed to a function which expects 1.\"],null,null]]"
+ },
+ {
+  "id": "w3_urrentWeeknull",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-20..20}, (k)=> let v = try Date.IsInCurrentWeek(Date.AddDays(t,k), null) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.1043315,list:[number:0,null,null,number:41,list:[number:-20,text:\"E:2 arguments were passed to a function which expects 1.\"],null,null]]"
+ },
+ {
+  "id": "w4_extWeekDay.Monday",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-20..20}, (k)=> let v = try Date.IsInNextWeek(Date.AddDays(t,k), Day.Monday) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.1110018,list:[number:0,null,null,number:41,list:[number:-20,text:\"E:2 arguments were passed to a function which expects 1.\"],null,null]]"
+ },
+ {
+  "id": "w5_reviousWeekDay.Wednesday",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-20..20}, (k)=> let v = try Date.IsInPreviousWeek(Date.AddDays(t,k), Day.Wednesday) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.1110018,list:[number:0,null,null,number:41,list:[number:-20,text:\"E:2 arguments were passed to a function which expects 1.\"],null,null]]"
+ },
+ {
+  "id": "w6_urrentWeek7",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-20..20}, (k)=> let v = try Date.IsInCurrentWeek(Date.AddDays(t,k), 7) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.1276373,list:[number:0,null,null,number:41,list:[number:-20,text:\"E:2 arguments were passed to a function which expects 1.\"],null,null]]"
+ },
+ {
+  "id": "w7_urrentWeek\"x\"",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-20..20}, (k)=> let v = try Date.IsInCurrentWeek(Date.AddDays(t,k), \"x\") in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.1442612,list:[number:0,null,null,number:41,list:[number:-20,text:\"E:2 arguments were passed to a function which expects 1.\"],null,null]]"
+ },
+ {
+  "id": "e_NextNDays_d+1",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=Date.AddDays(t,1), f=(c)=> let v = try Date.IsInNextNDays(d, c) in if v[HasError] then \"E:\"&v[Error][Reason]&\": \"&v[Error][Message] else v[Value] in {n, List.Transform({-1,1.5,null,\"2\",true,2.5,1}, (c)=> {c, f(c)})}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.1442612,list:[list:[number:-1,false],list:[number:1.5,text:\"E:Expression.Error: The number is out of range of a 32 bit integer value.\"],list:[null,text:\"E:Expression.Error: We cannot convert the value null to type Number.\"],list:[text:\"2\",text:\"E:Expression.Error: We cannot convert the value \\\"2\\\" to type Number.\"],list:[true,text:\"E:Expression.Error: We cannot convert the value true to type Number.\"],list:[number:2.5,text:\"E:Expression.Error: The number is out of range of a 32 bit integer value.\"],list:[number:1,true]]]"
+ },
+ {
+  "id": "e_PrevNDays_d-1",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=Date.AddDays(t,-1), f=(c)=> let v = try Date.IsInPreviousNDays(d, c) in if v[HasError] then \"E:\"&v[Error][Reason]&\": \"&v[Error][Message] else v[Value] in {n, List.Transform({-1,1.5,null,\"2\",true,2.5,1}, (c)=> {c, f(c)})}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.1442612,list:[list:[number:-1,false],list:[number:1.5,text:\"E:Expression.Error: The number is out of range of a 32 bit integer value.\"],list:[null,text:\"E:Expression.Error: We cannot convert the value null to type Number.\"],list:[text:\"2\",text:\"E:Expression.Error: We cannot convert the value \\\"2\\\" to type Number.\"],list:[true,text:\"E:Expression.Error: We cannot convert the value true to type Number.\"],list:[number:2.5,text:\"E:Expression.Error: The number is out of range of a 32 bit integer value.\"],list:[number:1,true]]]"
+ },
+ {
+  "id": "e_NextNMonths_d+31",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=Date.AddDays(t,31), f=(c)=> let v = try Date.IsInNextNMonths(d, c) in if v[HasError] then \"E:\"&v[Error][Reason]&\": \"&v[Error][Message] else v[Value] in {n, List.Transform({-1,1.5,null,\"2\",true,2.5,1}, (c)=> {c, f(c)})}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.1442612,list:[list:[number:-1,false],list:[number:1.5,text:\"E:Expression.Error: The number is out of range of a 32 bit integer value.\"],list:[null,text:\"E:Expression.Error: We cannot convert the value null to type Number.\"],list:[text:\"2\",text:\"E:Expression.Error: We cannot convert the value \\\"2\\\" to type Number.\"],list:[true,text:\"E:Expression.Error: We cannot convert the value true to type Number.\"],list:[number:2.5,text:\"E:Expression.Error: The number is out of range of a 32 bit integer value.\"],list:[number:1,true]]]"
+ },
+ {
+  "id": "e_NextNYears_d+365",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=Date.AddDays(t,365), f=(c)=> let v = try Date.IsInNextNYears(d, c) in if v[HasError] then \"E:\"&v[Error][Reason]&\": \"&v[Error][Message] else v[Value] in {n, List.Transform({-1,1.5,null,\"2\",true,2.5,1}, (c)=> {c, f(c)})}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.1442612,list:[list:[number:-1,false],list:[number:1.5,text:\"E:Expression.Error: The number is out of range of a 32 bit integer value.\"],list:[null,text:\"E:Expression.Error: We cannot convert the value null to type Number.\"],list:[text:\"2\",text:\"E:Expression.Error: We cannot convert the value \\\"2\\\" to type Number.\"],list:[true,text:\"E:Expression.Error: We cannot convert the value true to type Number.\"],list:[number:2.5,text:\"E:Expression.Error: The number is out of range of a 32 bit integer value.\"],list:[number:1,true]]]"
+ },
+ {
+  "id": "i_DateCurrentDay",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), f=(v)=> let r = try Date.IsInCurrentDay(v) in if r[HasError] then \"E:\"&r[Error][Reason]&\": \"&r[Error][Message] else r[Value] in {n, f(null), f(Date.ToText(t,[Format=\"yyyy-MM-dd\"])), f(Number.From(t)), f(n), f(DateTimeZone.LocalNow()), f({t}), f(Time.From(n)), f(#duration(1,0,0,0)), f(true), f(\"abc\"), f(DateTime.From(Date.AddDays(t,1))), f(DateTimeZone.UtcNow()), f(#table({\"a\"},{{1}}))}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.1442612,null,true,true,true,true,text:\"E:DataFormat.Error: We couldn't convert to Date.\",text:\"E:DataFormat.Error: We couldn't convert to Date.\",text:\"E:DataFormat.Error: We couldn't convert to Date.\",text:\"E:DataFormat.Error: We couldn't convert to Date.\",text:\"E:DataFormat.Error: We couldn't parse the input provided as a Date value.\",false,true,text:\"E:DataFormat.Error: We couldn't convert to Date.\"]"
+ },
+ {
+  "id": "i_DateNextDay",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), f=(v)=> let r = try Date.IsInNextDay(v) in if r[HasError] then \"E:\"&r[Error][Reason]&\": \"&r[Error][Message] else r[Value] in {n, f(null), f(Date.ToText(t,[Format=\"yyyy-MM-dd\"])), f(Number.From(t)), f(n), f(DateTimeZone.LocalNow()), f({t}), f(Time.From(n)), f(#duration(1,0,0,0)), f(true), f(\"abc\"), f(DateTime.From(Date.AddDays(t,1))), f(DateTimeZone.UtcNow()), f(#table({\"a\"},{{1}}))}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.1669456,null,false,false,false,false,text:\"E:DataFormat.Error: We couldn't convert to Date.\",text:\"E:DataFormat.Error: We couldn't convert to Date.\",text:\"E:DataFormat.Error: We couldn't convert to Date.\",text:\"E:DataFormat.Error: We couldn't convert to Date.\",text:\"E:DataFormat.Error: We couldn't parse the input provided as a Date value.\",true,false,text:\"E:DataFormat.Error: We couldn't convert to Date.\"]"
+ },
+ {
+  "id": "i_DateYTD",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), f=(v)=> let r = try Date.IsInYearToDate(v) in if r[HasError] then \"E:\"&r[Error][Reason]&\": \"&r[Error][Message] else r[Value] in {n, f(null), f(Date.ToText(t,[Format=\"yyyy-MM-dd\"])), f(Number.From(t)), f(n), f(DateTimeZone.LocalNow()), f({t}), f(Time.From(n)), f(#duration(1,0,0,0)), f(true), f(\"abc\"), f(DateTime.From(Date.AddDays(t,1))), f(DateTimeZone.UtcNow()), f(#table({\"a\"},{{1}}))}",
+  "answer": "V:list:[datetime:2026-12-07T16:34:48.1687010,null,true,true,true,true,text:\"E:DataFormat.Error: We couldn't convert to Date.\",text:\"E:DataFormat.Error: We couldn't convert to Date.\",text:\"E:DataFormat.Error: We couldn't convert to Date.\",text:\"E:DataFormat.Error: We couldn't convert to Date.\",text:\"E:DataFormat.Error: We couldn't parse the input provided as a Date value.\",false,true,text:\"E:DataFormat.Error: We couldn't convert to Date.\"]"
+ },
+ {
+  "id": "i_noargs",
+  "m": "Date.IsInCurrentDay()",
+  "answer": "ERR:Expression.Error: 0 arguments were passed to a function which expects 1."
+ },
+ {
+  "id": "dt_CurrentDay",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-45..45}, (k)=> let v = try DateTime.IsInCurrentDay(Date.AddDays(n,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:54:57.3777650,list:[number:0,null,null,number:91,list:[number:-45,text:\"E:The import DateTime.IsInCurrentDay matches no exports. Did you miss a module reference?\"],null,null]]"
+ },
+ {
+  "id": "dt_NextDay",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-45..45}, (k)=> let v = try DateTime.IsInNextDay(Date.AddDays(n,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:54:57.5110689,list:[number:0,null,null,number:91,list:[number:-45,text:\"E:The import DateTime.IsInNextDay matches no exports. Did you miss a module reference?\"],null,null]]"
+ },
+ {
+  "id": "dt_PreviousDay",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-45..45}, (k)=> let v = try DateTime.IsInPreviousDay(Date.AddDays(n,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:54:57.5777305,list:[number:0,null,null,number:91,list:[number:-45,text:\"E:The import DateTime.IsInPreviousDay matches no exports. Did you miss a module reference?\"],null,null]]"
+ },
+ {
+  "id": "dt_CurrentWeek",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-45..45}, (k)=> let v = try DateTime.IsInCurrentWeek(Date.AddDays(n,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:54:57.6110667,list:[number:0,null,null,number:91,list:[number:-45,text:\"E:The import DateTime.IsInCurrentWeek matches no exports. Did you miss a module reference?\"],null,null]]"
+ },
+ {
+  "id": "dt_NextWeek",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-45..45}, (k)=> let v = try DateTime.IsInNextWeek(Date.AddDays(n,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:54:57.7202868,list:[number:0,null,null,number:91,list:[number:-45,text:\"E:The import DateTime.IsInNextWeek matches no exports. Did you miss a module reference?\"],null,null]]"
+ },
+ {
+  "id": "dt_PreviousWeek",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-45..45}, (k)=> let v = try DateTime.IsInPreviousWeek(Date.AddDays(n,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:54:57.7860632,list:[number:0,null,null,number:91,list:[number:-45,text:\"E:The import DateTime.IsInPreviousWeek matches no exports. Did you miss a module reference?\"],null,null]]"
+ },
+ {
+  "id": "dt_CurrentMonth",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-45..45}, (k)=> let v = try DateTime.IsInCurrentMonth(Date.AddDays(n,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:54:57.8027313,list:[number:0,null,null,number:91,list:[number:-45,text:\"E:The import DateTime.IsInCurrentMonth matches no exports. Did you miss a module reference?\"],null,null]]"
+ },
+ {
+  "id": "dt_NextMonth",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-45..45}, (k)=> let v = try DateTime.IsInNextMonth(Date.AddDays(n,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:54:57.9110726,list:[number:0,null,null,number:91,list:[number:-45,text:\"E:The import DateTime.IsInNextMonth matches no exports. Did you miss a module reference?\"],null,null]]"
+ },
+ {
+  "id": "dt_PreviousMonth",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-45..45}, (k)=> let v = try DateTime.IsInPreviousMonth(Date.AddDays(n,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:54:57.9693954,list:[number:0,null,null,number:91,list:[number:-45,text:\"E:The import DateTime.IsInPreviousMonth matches no exports. Did you miss a module reference?\"],null,null]]"
+ },
+ {
+  "id": "dt_CurrentQuarter",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n) in {n, let r = List.Transform({-45..45}, (k)=> let v = try DateTime.IsInCurrentQuarter(Date.AddDays(n,k)) in {k, if v[HasError] then \"E:\"&v[Error][Message] else v[Value]}), tr = List.Transform(List.Select(r, each _{1} = true), each _{0}), er = List.Select(r, each (_{1} is text and Text.StartsWith(_{1}, \"E:\"))), ot = List.Select(r, each not (_{1} is logical) and not (_{1} is text and Text.StartsWith(_{1}, \"E:\"))) in {List.Count(tr), List.Min(tr), List.Max(tr), List.Count(er), if List.Count(er)>0 then er{0} else null, if List.Count(tr)>0 and List.Max(tr)-List.Min(tr)+1<>List.Count(tr) then List.FirstN(tr,80) else null, if List.Count(ot)>0 then ot{0} else null}}",
+  "answer": "V:list:[datetime:2026-12-07T16:54:58.0445345,list:[number:0,null,null,number:91,list:[number:-45,text:\"E:The import DateTime.IsInCurrentQuarter matches no exports. Did you miss a module reference?\"],null,null]]"
+ },
+ {
+  "id": "sh_Date.IsIn",
+  "m": "List.Sort(List.Select(Record.FieldNames(#shared), each Text.StartsWith(_, \"Date.IsIn\")))",
+  "answer": "V:list:[text:\"Date.IsInCurrentDay\",text:\"Date.IsInCurrentMonth\",text:\"Date.IsInCurrentQuarter\",text:\"Date.IsInCurrentWeek\",text:\"Date.IsInCurrentYear\",text:\"Date.IsInNextDay\",text:\"Date.IsInNextMonth\",text:\"Date.IsInNextNDays\",text:\"Date.IsInNextNMonths\",text:\"Date.IsInNextNQuarters\",text:\"Date.IsInNextNWeeks\",text:\"Date.IsInNextNYears\",text:\"Date.IsInNextQuarter\",text:\"Date.IsInNextWeek\",text:\"Date.IsInNextYear\",text:\"Date.IsInPreviousDay\",text:\"Date.IsInPreviousMonth\",text:\"Date.IsInPreviousNDays\",text:\"Date.IsInPreviousNMonths\",text:\"Date.IsInPreviousNQuarters\",text:\"Date.IsInPreviousNWeeks\",text:\"Date.IsInPreviousNYears\",text:\"Date.IsInPreviousQuarter\",text:\"Date.IsInPreviousWeek\",text:\"Date.IsInPreviousYear\",text:\"Date.IsInYearToDate\"]"
+ },
+ {
+  "id": "sh_DateTime.IsIn",
+  "m": "List.Sort(List.Select(Record.FieldNames(#shared), each Text.StartsWith(_, \"DateTime.IsIn\")))",
+  "answer": "V:list:[text:\"DateTime.IsInCurrentHour\",text:\"DateTime.IsInCurrentMinute\",text:\"DateTime.IsInCurrentSecond\",text:\"DateTime.IsInNextHour\",text:\"DateTime.IsInNextMinute\",text:\"DateTime.IsInNextNHours\",text:\"DateTime.IsInNextNMinutes\",text:\"DateTime.IsInNextNSeconds\",text:\"DateTime.IsInNextSecond\",text:\"DateTime.IsInPreviousHour\",text:\"DateTime.IsInPreviousMinute\",text:\"DateTime.IsInPreviousNHours\",text:\"DateTime.IsInPreviousNMinutes\",text:\"DateTime.IsInPreviousNSeconds\",text:\"DateTime.IsInPreviousSecond\"]"
+ },
+ {
+  "id": "sh_DateTimeZone.IsIn",
+  "m": "List.Sort(List.Select(Record.FieldNames(#shared), each Text.StartsWith(_, \"DateTimeZone.IsIn\")))",
+  "answer": "V:list:[]"
+ },
+ {
+  "id": "sh_Time.IsIn",
+  "m": "List.Sort(List.Select(Record.FieldNames(#shared), each Text.StartsWith(_, \"Time.IsIn\")))",
+  "answer": "V:list:[]"
+ },
+ {
+  "id": "sh_now",
+  "m": "List.Sort(List.Select(Record.FieldNames(#shared), each Text.Contains(_, \"Now\") or Text.Contains(_, \"FileTime\")))",
+  "answer": "V:list:[text:\"DateTime.FixedLocalNow\",text:\"DateTime.FromFileTime\",text:\"DateTime.LocalNow\",text:\"DateTimeZone.FixedLocalNow\",text:\"DateTimeZone.FixedUtcNow\",text:\"DateTimeZone.FromFileTime\",text:\"DateTimeZone.LocalNow\",text:\"DateTimeZone.UtcNow\"]"
+ },
+ {
+  "id": "u_CurrentHour",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),0,0), U=#duration(0,1,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInCurrentHour(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:26.3918012,datetime:2026-12-07T16:00:00.0000000,list:[text:\"0s\",text:\"0e\"]]"
+ },
+ {
+  "id": "u_NextHour",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),0,0), U=#duration(0,1,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInNextHour(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:26.4154293,datetime:2026-12-07T16:00:00.0000000,list:[text:\"1s\",text:\"1e\"]]"
+ },
+ {
+  "id": "u_PreviousHour",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),0,0), U=#duration(0,1,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInPreviousHour(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:26.4174374,datetime:2026-12-07T16:00:00.0000000,list:[text:\"-1s\",text:\"-1e\"]]"
+ },
+ {
+  "id": "u_CurrentMinute",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),Time.Minute(n),0), U=#duration(0,0,1,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInCurrentMinute(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:26.4174374,datetime:2026-12-07T16:55:00.0000000,list:[text:\"0s\",text:\"0e\"]]"
+ },
+ {
+  "id": "u_NextMinute",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),Time.Minute(n),0), U=#duration(0,0,1,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInNextMinute(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:26.4194448,datetime:2026-12-07T16:55:00.0000000,list:[text:\"1s\",text:\"1e\"]]"
+ },
+ {
+  "id": "u_PreviousMinute",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),Time.Minute(n),0), U=#duration(0,0,1,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInPreviousMinute(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:26.4194448,datetime:2026-12-07T16:55:00.0000000,list:[text:\"-1s\",text:\"-1e\"]]"
+ },
+ {
+  "id": "u_CurrentSecond",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),Time.Minute(n),Number.RoundDown(Time.Second(n))), U=#duration(0,0,0,1), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInCurrentSecond(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:26.4214514,datetime:2026-12-07T16:55:26.0000000,list:[text:\"0s\",text:\"0e\"]]"
+ },
+ {
+  "id": "u_NextSecond",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),Time.Minute(n),Number.RoundDown(Time.Second(n))), U=#duration(0,0,0,1), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInNextSecond(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:26.4234585,datetime:2026-12-07T16:55:26.0000000,list:[text:\"1s\",text:\"1e\"]]"
+ },
+ {
+  "id": "u_PreviousSecond",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),Time.Minute(n),Number.RoundDown(Time.Second(n))), U=#duration(0,0,0,1), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInPreviousSecond(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:26.4234585,datetime:2026-12-07T16:55:26.0000000,list:[text:\"-1s\",text:\"-1e\"]]"
+ },
+ {
+  "id": "un_NextNHours",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),0,0), U=#duration(0,1,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-8..8}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})), cs={0,1,2,5} in {n, b, List.Transform(cs, (c)=> {c, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInNextNHours(W(x{2}), c) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))})}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:26.4234585,datetime:2026-12-07T16:00:00.0000000,list:[list:[number:0,list:[]],list:[number:1,list:[text:\"1s\",text:\"1e\"]],list:[number:2,list:[text:\"1s\",text:\"1e\",text:\"2s\",text:\"2e\"]],list:[number:5,list:[text:\"1s\",text:\"1e\",text:\"2s\",text:\"2e\",text:\"3s\",text:\"3e\",text:\"4s\",text:\"4e\",text:\"5s\",text:\"5e\"]]]]"
+ },
+ {
+  "id": "un_PreviousNHours",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),0,0), U=#duration(0,1,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-8..8}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})), cs={0,1,2,5} in {n, b, List.Transform(cs, (c)=> {c, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInPreviousNHours(W(x{2}), c) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))})}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:28.3692667,datetime:2026-12-07T16:00:00.0000000,list:[list:[number:0,list:[]],list:[number:1,list:[text:\"-1s\",text:\"-1e\"]],list:[number:2,list:[text:\"-2s\",text:\"-2e\",text:\"-1s\",text:\"-1e\"]],list:[number:5,list:[text:\"-5s\",text:\"-5e\",text:\"-4s\",text:\"-4e\",text:\"-3s\",text:\"-3e\",text:\"-2s\",text:\"-2e\",text:\"-1s\",text:\"-1e\"]]]]"
+ },
+ {
+  "id": "un_NextNMinutes",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),Time.Minute(n),0), U=#duration(0,0,1,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-8..8}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})), cs={0,1,2,5} in {n, b, List.Transform(cs, (c)=> {c, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInNextNMinutes(W(x{2}), c) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))})}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:28.3692667,datetime:2026-12-07T16:55:00.0000000,list:[list:[number:0,list:[]],list:[number:1,list:[text:\"1s\",text:\"1e\"]],list:[number:2,list:[text:\"1s\",text:\"1e\",text:\"2s\",text:\"2e\"]],list:[number:5,list:[text:\"1s\",text:\"1e\",text:\"2s\",text:\"2e\",text:\"3s\",text:\"3e\",text:\"4s\",text:\"4e\",text:\"5s\",text:\"5e\"]]]]"
+ },
+ {
+  "id": "un_PreviousNMinutes",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),Time.Minute(n),0), U=#duration(0,0,1,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-8..8}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})), cs={0,1,2,5} in {n, b, List.Transform(cs, (c)=> {c, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInPreviousNMinutes(W(x{2}), c) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))})}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:28.3692667,datetime:2026-12-07T16:55:00.0000000,list:[list:[number:0,list:[]],list:[number:1,list:[text:\"-1s\",text:\"-1e\"]],list:[number:2,list:[text:\"-2s\",text:\"-2e\",text:\"-1s\",text:\"-1e\"]],list:[number:5,list:[text:\"-5s\",text:\"-5e\",text:\"-4s\",text:\"-4e\",text:\"-3s\",text:\"-3e\",text:\"-2s\",text:\"-2e\",text:\"-1s\",text:\"-1e\"]]]]"
+ },
+ {
+  "id": "un_NextNSeconds",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),Time.Minute(n),Number.RoundDown(Time.Second(n))), U=#duration(0,0,0,1), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-8..8}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})), cs={0,1,2,5} in {n, b, List.Transform(cs, (c)=> {c, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInNextNSeconds(W(x{2}), c) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))})}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:28.3692667,datetime:2026-12-07T16:55:28.0000000,list:[list:[number:0,list:[]],list:[number:1,list:[text:\"1s\",text:\"1e\"]],list:[number:2,list:[text:\"1s\",text:\"1e\",text:\"2s\",text:\"2e\"]],list:[number:5,list:[text:\"1s\",text:\"1e\",text:\"2s\",text:\"2e\",text:\"3s\",text:\"3e\",text:\"4s\",text:\"4e\",text:\"5s\",text:\"5e\"]]]]"
+ },
+ {
+  "id": "un_PreviousNSeconds",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),Time.Minute(n),Number.RoundDown(Time.Second(n))), U=#duration(0,0,0,1), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-8..8}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})), cs={0,1,2,5} in {n, b, List.Transform(cs, (c)=> {c, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInPreviousNSeconds(W(x{2}), c) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))})}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:28.3692667,datetime:2026-12-07T16:55:28.0000000,list:[list:[number:0,list:[]],list:[number:1,list:[text:\"-1s\",text:\"-1e\"]],list:[number:2,list:[text:\"-2s\",text:\"-2e\",text:\"-1s\",text:\"-1e\"]],list:[number:5,list:[text:\"-5s\",text:\"-5e\",text:\"-4s\",text:\"-4e\",text:\"-3s\",text:\"-3e\",text:\"-2s\",text:\"-2e\",text:\"-1s\",text:\"-1e\"]]]]"
+ },
+ {
+  "id": "x_tz",
+  "m": "{try DateTimeZone.IsInCurrentHour(DateTimeZone.LocalNow()), try Time.IsInCurrentHour(Time.From(DateTime.LocalNow())), try DateTime.IsInCurrentDay(DateTime.LocalNow()), try DateTime.IsInYearToDate(DateTime.LocalNow())}",
+  "answer": "V:list:[record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The import DateTimeZone.IsInCurrentHour matches no exports. Did you miss a module reference?\",\"Detail\"=null,\"Message.Format\"=text:\"The import #{0} matches no exports. Did you miss a module reference?\",\"Message.Parameters\"=list:[text:\"DateTimeZone.IsInCurrentHour\"],\"ErrorCode\"=text:\"10079\"]],record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The import Time.IsInCurrentHour matches no exports. Did you miss a module reference?\",\"Detail\"=null,\"Message.Format\"=text:\"The import #{0} matches no exports. Did you miss a module reference?\",\"Message.Parameters\"=list:[text:\"Time.IsInCurrentHour\"],\"ErrorCode\"=text:\"10079\"]],record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The import DateTime.IsInCurrentDay matches no exports. Did you miss a module reference?\",\"Detail\"=null,\"Message.Format\"=text:\"The import #{0} matches no exports. Did you miss a module reference?\",\"Message.Parameters\"=list:[text:\"DateTime.IsInCurrentDay\"],\"ErrorCode\"=text:\"10079\"]],record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The import DateTime.IsInYearToDate matches no exports. Did you miss a module reference?\",\"Detail\"=null,\"Message.Format\"=text:\"The import #{0} matches no exports. Did you miss a module reference?\",\"Message.Parameters\"=list:[text:\"DateTime.IsInYearToDate\"],\"ErrorCode\"=text:\"10079\"]]]"
+ },
+ {
+  "id": "k1",
+  "m": "let n=DateTime.LocalNow(), a=DateTime.IsInCurrentSecond(n), b=Function.InvokeAfter(()=>DateTime.IsInCurrentSecond(n), #duration(0,0,0,3)), c=Function.InvokeAfter(()=>DateTime.IsInCurrentSecond(DateTime.LocalNow()), #duration(0,0,0,3)) in {n, a, b, c}",
+  "answer": "V:list:[datetime:2026-12-07T16:55:54.5938381,true,true,false]"
+ },
+ {
+  "id": "k2",
+  "m": "let n=DateTime.LocalNow(), f=DateTime.FixedLocalNow(), a=DateTime.IsInCurrentSecond(f), b=Function.InvokeAfter(()=>DateTime.IsInCurrentSecond(f), #duration(0,0,0,3)), c=Function.InvokeAfter(()=>DateTime.IsInCurrentSecond(DateTime.FixedLocalNow()), #duration(0,0,0,3)) in {n, f, a, b, c}",
+  "answer": "V:list:[datetime:2026-12-07T16:56:00.6357950,datetime:2026-12-07T16:55:54.5593318,true,true,true]"
+ },
+ {
+  "id": "z_hour",
+  "m": "let n=DateTime.LocalNow(), u=DateTimeZone.UtcNow(), z=(h,m)=> DateTimeZone.SwitchZone(u,h,m), f=(v)=> let r = try DateTime.IsInCurrentHour(v) in if r[HasError] then \"E:\"&r[Error][Message] else r[Value] in {n, u, f(z(0,0)), f(z(4,0)), f(z(-8,0)), f(z(5,30)), f(z(14,0)), f(z(-12,0)), z(14,0), z(-12,0), f(DateTimeZone.LocalNow())}",
+  "answer": "V:list:[datetime:2026-12-07T16:56:06.6604085,datetimezone:2026-12-07T11:26:06.6604085+00:00,true,true,true,true,true,true,datetimezone:2026-12-08T01:26:06.6604085+14:00,datetimezone:2026-12-06T23:26:06.6604085-12:00,true]"
+ },
+ {
+  "id": "z_min",
+  "m": "let n=DateTime.LocalNow(), u=DateTimeZone.UtcNow(), z=(h,m)=> DateTimeZone.SwitchZone(u,h,m), f=(v)=> let r = try DateTime.IsInCurrentMinute(v) in if r[HasError] then \"E:\"&r[Error][Message] else r[Value] in {n, u, f(z(0,0)), f(z(4,0)), f(z(-8,0)), f(z(5,30)), f(z(14,0)), f(z(-12,0)), z(14,0), z(-12,0), f(DateTimeZone.LocalNow())}",
+  "answer": "V:list:[datetime:2026-12-07T16:56:06.6766711,datetimezone:2026-12-07T11:26:06.6766711+00:00,false,false,false,false,false,false,datetimezone:2026-12-08T01:26:06.6766711+14:00,datetimezone:2026-12-06T23:26:06.6766711-12:00,false]"
+ },
+ {
+  "id": "z_day",
+  "m": "let n=DateTime.LocalNow(), u=DateTimeZone.UtcNow(), z=(h,m)=> DateTimeZone.SwitchZone(u,h,m), f=(v)=> let r = try Date.IsInCurrentDay(v) in if r[HasError] then \"E:\"&r[Error][Message] else r[Value] in {n, u, f(z(0,0)), f(z(4,0)), f(z(-8,0)), f(z(5,30)), f(z(14,0)), f(z(-12,0)), z(14,0), z(-12,0), f(DateTimeZone.LocalNow())}",
+  "answer": "V:list:[datetime:2026-12-07T16:56:06.6766711,datetimezone:2026-12-07T11:26:06.6766711+00:00,true,true,true,true,true,true,datetimezone:2026-12-08T01:26:06.6766711+14:00,datetimezone:2026-12-06T23:26:06.6766711-12:00,true]"
+ },
+ {
+  "id": "z_month",
+  "m": "let n=DateTime.LocalNow(), u=DateTimeZone.UtcNow(), z=(h,m)=> DateTimeZone.SwitchZone(u,h,m), f=(v)=> let r = try Date.IsInCurrentMonth(v) in if r[HasError] then \"E:\"&r[Error][Message] else r[Value] in {n, u, f(z(0,0)), f(z(4,0)), f(z(-8,0)), f(z(5,30)), f(z(14,0)), f(z(-12,0)), z(14,0), z(-12,0), f(DateTimeZone.LocalNow())}",
+  "answer": "V:list:[datetime:2026-12-07T16:56:06.6766711,datetimezone:2026-12-07T11:26:06.6766711+00:00,true,true,true,true,true,true,datetimezone:2026-12-08T01:26:06.6766711+14:00,datetimezone:2026-12-06T23:26:06.6766711-12:00,true]"
+ },
+ {
+  "id": "in_sec",
+  "m": "let n=DateTime.LocalNow(), f=(v)=> let r = try DateTime.IsInCurrentSecond(v) in if r[HasError] then \"E:\"&r[Error][Reason]&\": \"&r[Error][Message] else r[Value] in {n, f(null), f(Date.From(n)), f(Time.From(n)), f(DateTimeZone.LocalNow()), f(DateTime.ToText(n,\"yyyy-MM-dd HH:mm:ss\"))}",
+  "answer": "V:list:[datetime:2026-12-07T16:56:06.7103902,null,false,false,false,false]"
+ },
+ {
+  "id": "k3",
+  "m": "let n=DateTime.LocalNow(), a=DateTime.IsInNextSecond(n+#duration(0,0,0,1)), b=Function.InvokeAfter(()=>DateTime.IsInNextSecond(n+#duration(0,0,0,1)), #duration(0,0,0,3)), c=Function.InvokeAfter(()=>DateTime.IsInNextSecond(n+#duration(0,0,0,4)), #duration(0,0,0,3)) in {n, a, b, c}",
+  "answer": "V:list:[datetime:2026-12-07T16:56:47.9575175,true,true,false]"
+ },
+ {
+  "id": "k4",
+  "m": "let f=DateTime.FixedLocalNow(), n=DateTime.LocalNow(), a=Function.InvokeAfter(()=>DateTime.LocalNow(), #duration(0,0,0,2)), l=DateTime.LocalNow() in {f, n, a, l, DateTime.IsInCurrentSecond(f), DateTime.IsInCurrentSecond(l), DateTime.IsInCurrentSecond(n), DateTime.IsInCurrentSecond(a)}",
+  "answer": "V:list:[datetime:2026-12-07T16:56:47.8951051,datetime:2026-12-07T16:56:53.9886805,datetime:2026-12-07T16:56:55.9932284,datetime:2026-12-07T16:56:55.9932284,true,false,false,false]"
+ },
+ {
+  "id": "in_hour",
+  "m": "let n=DateTime.LocalNow(), f=(v)=> let r = try DateTime.IsInCurrentHour(v) in if r[HasError] then \"E:\"&r[Error][Reason]&\": \"&r[Error][Message] else r[Value] in {n, f(null), f(DateTime.ToText(n,\"yyyy-MM-dd HH:mm:ss\")), f(Number.From(n)), f(n), f(Date.From(n)), f(Time.From(n)), f({n}), f(true), f(\"abc\"), f(#duration(0,0,0,5)), f(n+#duration(0,1,0,0)), f(Number.From(n)-0.5)}",
+  "answer": "V:list:[datetime:2026-12-07T16:56:55.9943089,null,true,true,true,false,false,text:\"E:DataFormat.Error: We couldn't convert to DateTime.\",text:\"E:DataFormat.Error: We couldn't convert to DateTime.\",text:\"E:DataFormat.Error: We couldn't parse the input provided as a DateTime value.\",text:\"E:DataFormat.Error: We couldn't convert to DateTime.\",false,false]"
+ },
+ {
+  "id": "tzd_cur",
+  "m": "let n=DateTime.LocalNow(), d=Date.From(n), f=(v)=> let r = try Date.IsInCurrentDay(v) in if r[HasError] then \"E:\"&r[Error][Message] else r[Value], x1=#datetimezone(Date.Year(d),Date.Month(d),Date.Day(d),20,0,0,0,0), x2=#datetimezone(Date.Year(d),Date.Month(d),Date.Day(d)-1,20,0,0,0,0), x3=#datetimezone(Date.Year(d),Date.Month(d),Date.Day(d),1,0,0,-8,0), x4=#datetimezone(Date.Year(d),Date.Month(d),Date.Day(d),23,0,0,-12,0) in {n, x1, f(x1), x2, f(x2), x3, f(x3), x4, f(x4)}",
+  "answer": "V:list:[datetime:2026-12-07T16:56:56.0018260,datetimezone:2026-12-07T20:00:00.0000000+00:00,false,datetimezone:2026-12-06T20:00:00.0000000+00:00,true,datetimezone:2026-12-07T01:00:00.0000000-08:00,true,datetimezone:2026-12-07T23:00:00.0000000-12:00,false]"
+ },
+ {
+  "id": "tzd_next",
+  "m": "let n=DateTime.LocalNow(), d=Date.From(n), f=(v)=> let r = try Date.IsInNextDay(v) in if r[HasError] then \"E:\"&r[Error][Message] else r[Value], x1=#datetimezone(Date.Year(d),Date.Month(d),Date.Day(d),20,0,0,0,0), x2=#datetimezone(Date.Year(d),Date.Month(d),Date.Day(d)-1,20,0,0,0,0), x3=#datetimezone(Date.Year(d),Date.Month(d),Date.Day(d),1,0,0,-8,0), x4=#datetimezone(Date.Year(d),Date.Month(d),Date.Day(d),23,0,0,-12,0) in {n, x1, f(x1), x2, f(x2), x3, f(x3), x4, f(x4)}",
+  "answer": "V:list:[datetime:2026-12-07T16:56:56.0102945,datetimezone:2026-12-07T20:00:00.0000000+00:00,true,datetimezone:2026-12-06T20:00:00.0000000+00:00,false,datetimezone:2026-12-07T01:00:00.0000000-08:00,false,datetimezone:2026-12-07T23:00:00.0000000-12:00,true]"
+ },
+ {
+  "id": "tzd_prev",
+  "m": "let n=DateTime.LocalNow(), d=Date.From(n), f=(v)=> let r = try Date.IsInPreviousDay(v) in if r[HasError] then \"E:\"&r[Error][Message] else r[Value], x1=#datetimezone(Date.Year(d),Date.Month(d),Date.Day(d),20,0,0,0,0), x2=#datetimezone(Date.Year(d),Date.Month(d),Date.Day(d)-1,20,0,0,0,0), x3=#datetimezone(Date.Year(d),Date.Month(d),Date.Day(d),1,0,0,-8,0), x4=#datetimezone(Date.Year(d),Date.Month(d),Date.Day(d),23,0,0,-12,0) in {n, x1, f(x1), x2, f(x2), x3, f(x3), x4, f(x4)}",
+  "answer": "V:list:[datetime:2026-12-07T16:56:56.0102945,datetimezone:2026-12-07T20:00:00.0000000+00:00,false,datetimezone:2026-12-06T20:00:00.0000000+00:00,false,datetimezone:2026-12-07T01:00:00.0000000-08:00,false,datetimezone:2026-12-07T23:00:00.0000000-12:00,false]"
+ },
+ {
+  "id": "col1",
+  "m": "let n=DateTime.LocalNow(), t=#table({\"d\"},{{Date.From(n)},{Date.AddDays(Date.From(n),-1)},{null},{Date.AddDays(Date.From(n),1)}}), a=Table.AddColumn(t,\"x\",each Date.IsInCurrentDay([d])), s=Table.SelectRows(t, each Date.IsInCurrentDay([d])), p=Table.AddColumn(t,\"x\",each Date.IsInPreviousDay([d])) in {n, Table.ToRows(a), Table.ToRows(s), Table.ToRows(p), Table.Schema(a)[Kind]}",
+  "answer": "V:list:[datetime:2026-12-07T16:56:56.0102945,list:[list:[date:2026-12-07,true],list:[date:2026-12-06,false],list:[null,null],list:[date:2026-12-08,false]],list:[list:[date:2026-12-07]],list:[list:[date:2026-12-07,false],list:[date:2026-12-06,true],list:[null,null],list:[date:2026-12-08,false]],list:[text:\"any\",text:\"any\"]]"
+ },
+ {
+  "id": "col2",
+  "m": "let t=#table({\"i\"},{{1},{2},{3}}), a=Table.AddColumn(t,\"t\",each DateTime.LocalNow()), b=Table.AddColumn(t,\"t\",each DateTime.FixedLocalNow()), c=Table.AddColumn(t,\"t\",each Function.InvokeAfter(()=>DateTime.LocalNow(), #duration(0,0,0,1))) in {Table.ToRows(a), Table.ToRows(b), Table.ToRows(c)}",
+  "answer": "V:list:[list:[list:[number:1,datetime:2026-12-07T16:56:56.1515615],list:[number:2,datetime:2026-12-07T16:56:56.1515615],list:[number:3,datetime:2026-12-07T16:56:56.1515615]],list:[list:[number:1,datetime:2026-12-07T16:56:47.8951051],list:[number:2,datetime:2026-12-07T16:56:47.8951051],list:[number:3,datetime:2026-12-07T16:56:47.8951051]],list:[list:[number:1,datetime:2026-12-07T16:56:58.1765645],list:[number:2,datetime:2026-12-07T16:56:59.1932523],list:[number:3,datetime:2026-12-07T16:57:00.2365718]]]"
+ },
+ {
+  "id": "col3",
+  "m": "let n=DateTime.LocalNow(), t=#table({\"d\"},{{n},{n+#duration(0,0,0,-3)},{n+#duration(0,0,0,3)},{n+#duration(0,0,-1,0)}}), a=Table.AddColumn(t,\"x\",each DateTime.IsInCurrentSecond([d])), b=Table.AddColumn(t,\"x\",each DateTime.IsInCurrentMinute([d])), c=Table.SelectRows(t, each DateTime.IsInPreviousNSeconds([d],5)) in {n, Table.ToRows(a), Table.ToRows(b), Table.ToRows(c)}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:00.2365718,list:[list:[datetime:2026-12-07T16:57:00.2365718,false],list:[datetime:2026-12-07T16:56:57.2365718,false],list:[datetime:2026-12-07T16:57:03.2365718,false],list:[datetime:2026-12-07T16:56:00.2365718,false]],list:[list:[datetime:2026-12-07T16:57:00.2365718,false],list:[datetime:2026-12-07T16:56:57.2365718,true],list:[datetime:2026-12-07T16:57:03.2365718,false],list:[datetime:2026-12-07T16:56:00.2365718,true]],list:[]]"
+ },
+ {
+  "id": "ue_DayCurrent",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),0,0,0), U=#duration(1,0,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-2..2}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try Date.IsInCurrentDay(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:31.2262000,datetime:2026-12-07T00:00:00.0000000,list:[text:\"0s\",text:\"0e\"]]"
+ },
+ {
+  "id": "ue_DayNext",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),0,0,0), U=#duration(1,0,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-2..2}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try Date.IsInNextDay(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:31.2262000,datetime:2026-12-07T00:00:00.0000000,list:[text:\"1s\",text:\"1e\"]]"
+ },
+ {
+  "id": "ue_DayPrevious",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),0,0,0), U=#duration(1,0,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-2..2}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try Date.IsInPreviousDay(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:31.2262000,datetime:2026-12-07T00:00:00.0000000,list:[text:\"-1s\",text:\"-1e\"]]"
+ },
+ {
+  "id": "ue_WeekCurrent",
+  "m": "let n=DateTime.LocalNow(), b=Date.StartOfWeek(#datetime(Date.Year(n),Date.Month(n),Date.Day(n),0,0,0), Day.Sunday), U=#duration(7,0,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-2..2}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try Date.IsInCurrentWeek(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:31.2262000,datetime:2026-12-06T00:00:00.0000000,list:[text:\"0s\",text:\"0e\"]]"
+ },
+ {
+  "id": "ue_WeekNext",
+  "m": "let n=DateTime.LocalNow(), b=Date.StartOfWeek(#datetime(Date.Year(n),Date.Month(n),Date.Day(n),0,0,0), Day.Sunday), U=#duration(7,0,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-2..2}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try Date.IsInNextWeek(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:31.2327065,datetime:2026-12-06T00:00:00.0000000,list:[text:\"1s\",text:\"1e\"]]"
+ },
+ {
+  "id": "ue_WeekPrevious",
+  "m": "let n=DateTime.LocalNow(), b=Date.StartOfWeek(#datetime(Date.Year(n),Date.Month(n),Date.Day(n),0,0,0), Day.Sunday), U=#duration(7,0,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-2..2}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})) in {n, b, List.RemoveNulls(List.Transform(ds, (x)=> let v = try Date.IsInPreviousWeek(W(x{2})) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:31.2327065,datetime:2026-12-06T00:00:00.0000000,list:[text:\"-1s\",text:\"-1e\"]]"
+ },
+ {
+  "id": "ue_NextNDays",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),0,0,0), U=#duration(1,0,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-2..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})), cs={1,2} in {n, b, List.Transform(cs, (c)=> {c, List.RemoveNulls(List.Transform(ds, (x)=> let v = try Date.IsInNextNDays(W(x{2}), c) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))})}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:31.2327065,datetime:2026-12-07T00:00:00.0000000,list:[list:[number:1,list:[text:\"1s\",text:\"1e\"]],list:[number:2,list:[text:\"1s\",text:\"1e\",text:\"2s\",text:\"2e\"]]]]"
+ },
+ {
+  "id": "ue_PrevNDays",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),0,0,0), U=#duration(1,0,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..2}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})), cs={1,2} in {n, b, List.Transform(cs, (c)=> {c, List.RemoveNulls(List.Transform(ds, (x)=> let v = try Date.IsInPreviousNDays(W(x{2}), c) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))})}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:31.2327065,datetime:2026-12-07T00:00:00.0000000,list:[list:[number:1,list:[text:\"-1s\",text:\"-1e\"]],list:[number:2,list:[text:\"-2s\",text:\"-2e\",text:\"-1s\",text:\"-1e\"]]]]"
+ },
+ {
+  "id": "e_NextNHours",
+  "m": "let n=DateTime.LocalNow(), d=n+#duration(0,1,0,0), f=(c)=> let v = try DateTime.IsInNextNHours(d, c) in if v[HasError] then \"E:\"&v[Error][Reason]&\": \"&v[Error][Message] else v[Value] in {n, List.Transform({-1,1.5,null,\"2\",true,2.5,1,100000}, (c)=> {c, f(c)})}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:31.2345431,list:[list:[number:-1,false],list:[number:1.5,text:\"E:Expression.Error: The number is out of range of a 32 bit integer value.\"],list:[null,text:\"E:Expression.Error: We cannot convert the value null to type Number.\"],list:[text:\"2\",text:\"E:Expression.Error: We cannot convert the value \\\"2\\\" to type Number.\"],list:[true,text:\"E:Expression.Error: We cannot convert the value true to type Number.\"],list:[number:2.5,text:\"E:Expression.Error: The number is out of range of a 32 bit integer value.\"],list:[number:1,true],list:[number:100000,true]]]"
+ },
+ {
+  "id": "e_PrevNSeconds",
+  "m": "let n=DateTime.LocalNow(), d=n+#duration(0,0,0,-1), f=(c)=> let v = try DateTime.IsInPreviousNSeconds(d, c) in if v[HasError] then \"E:\"&v[Error][Reason]&\": \"&v[Error][Message] else v[Value] in {n, List.Transform({-1,1.5,null,\"2\",true,2.5,1,100000}, (c)=> {c, f(c)})}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:31.2345431,list:[list:[number:-1,false],list:[number:1.5,true],list:[null,text:\"E:Expression.Error: We cannot convert the value null to type Number.\"],list:[text:\"2\",text:\"E:Expression.Error: We cannot convert the value \\\"2\\\" to type Number.\"],list:[true,text:\"E:Expression.Error: We cannot convert the value true to type Number.\"],list:[number:2.5,true],list:[number:1,true],list:[number:100000,true]]]"
+ },
+ {
+  "id": "uf_NextNHours",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),0,0), U=#duration(0,1,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})), cs={0.5,1.5,2.5} in {n, b, List.Transform(cs, (c)=> {c, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInNextNHours(W(x{2}), c) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))})}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:39.7677988,datetime:2026-12-07T16:00:00.0000000,list:[list:[number:0.5,list:[text:\"1sE:The number is out of range of a 32 bit integer value.\",text:\"1eE:The number is out of range of a 32 bit integer value.\",text:\"2sE:The number is out of range of a 32 bit integer value.\",text:\"2eE:The number is out of range of a 32 bit integer value.\",text:\"3sE:The number is out of range of a 32 bit integer value.\",text:\"3eE:The number is out of range of a 32 bit integer value.\",text:\"4sE:The number is out of range of a 32 bit integer value.\",text:\"4eE:The number is out of range of a 32 bit integer value.\"]],list:[number:1.5,list:[text:\"1sE:The number is out of range of a 32 bit integer value.\",text:\"1eE:The number is out of range of a 32 bit integer value.\",text:\"2sE:The number is out of range of a 32 bit integer value.\",text:\"2eE:The number is out of range of a 32 bit integer value.\",text:\"3sE:The number is out of range of a 32 bit integer value.\",text:\"3eE:The number is out of range of a 32 bit integer value.\",text:\"4sE:The number is out of range of a 32 bit integer value.\",text:\"4eE:The number is out of range of a 32 bit integer value.\"]],list:[number:2.5,list:[text:\"1sE:The number is out of range of a 32 bit integer value.\",text:\"1eE:The number is out of range of a 32 bit integer value.\",text:\"2sE:The number is out of range of a 32 bit integer value.\",text:\"2eE:The number is out of range of a 32 bit integer value.\",text:\"3sE:The number is out of range of a 32 bit integer value.\",text:\"3eE:The number is out of range of a 32 bit integer value.\",text:\"4sE:The number is out of range of a 32 bit integer value.\",text:\"4eE:The number is out of range of a 32 bit integer value.\"]]]]"
+ },
+ {
+  "id": "uf_NextNMinutes",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),Time.Minute(n),0), U=#duration(0,0,1,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})), cs={0.5,1.5,2.5} in {n, b, List.Transform(cs, (c)=> {c, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInNextNMinutes(W(x{2}), c) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))})}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:39.7846175,datetime:2026-12-07T16:57:00.0000000,list:[list:[number:0.5,list:[text:\"1sE:The number is out of range of a 32 bit integer value.\",text:\"1eE:The number is out of range of a 32 bit integer value.\",text:\"2sE:The number is out of range of a 32 bit integer value.\",text:\"2eE:The number is out of range of a 32 bit integer value.\",text:\"3sE:The number is out of range of a 32 bit integer value.\",text:\"3eE:The number is out of range of a 32 bit integer value.\",text:\"4sE:The number is out of range of a 32 bit integer value.\",text:\"4eE:The number is out of range of a 32 bit integer value.\"]],list:[number:1.5,list:[text:\"1sE:The number is out of range of a 32 bit integer value.\",text:\"1eE:The number is out of range of a 32 bit integer value.\",text:\"2sE:The number is out of range of a 32 bit integer value.\",text:\"2eE:The number is out of range of a 32 bit integer value.\",text:\"3sE:The number is out of range of a 32 bit integer value.\",text:\"3eE:The number is out of range of a 32 bit integer value.\",text:\"4sE:The number is out of range of a 32 bit integer value.\",text:\"4eE:The number is out of range of a 32 bit integer value.\"]],list:[number:2.5,list:[text:\"1sE:The number is out of range of a 32 bit integer value.\",text:\"1eE:The number is out of range of a 32 bit integer value.\",text:\"2sE:The number is out of range of a 32 bit integer value.\",text:\"2eE:The number is out of range of a 32 bit integer value.\",text:\"3sE:The number is out of range of a 32 bit integer value.\",text:\"3eE:The number is out of range of a 32 bit integer value.\",text:\"4sE:The number is out of range of a 32 bit integer value.\",text:\"4eE:The number is out of range of a 32 bit integer value.\"]]]]"
+ },
+ {
+  "id": "uf_NextNSeconds",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),Time.Minute(n),Number.RoundDown(Time.Second(n))), U=#duration(0,0,0,1), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})), cs={0.5,1.5,2.5} in {n, b, List.Transform(cs, (c)=> {c, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInNextNSeconds(W(x{2}), c) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))})}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:39.7846175,datetime:2026-12-07T16:57:39.0000000,list:[list:[number:0.5,list:[text:\"1s\"]],list:[number:1.5,list:[text:\"1s\",text:\"1e\",text:\"2s\"]],list:[number:2.5,list:[text:\"1s\",text:\"1e\",text:\"2s\",text:\"2e\",text:\"3s\"]]]]"
+ },
+ {
+  "id": "uf_PreviousNHours",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),0,0), U=#duration(0,1,0,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})), cs={0.5,1.5,2.5} in {n, b, List.Transform(cs, (c)=> {c, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInPreviousNHours(W(x{2}), c) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))})}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:39.7846175,datetime:2026-12-07T16:00:00.0000000,list:[list:[number:0.5,list:[text:\"-4sE:The number is out of range of a 32 bit integer value.\",text:\"-4eE:The number is out of range of a 32 bit integer value.\",text:\"-3sE:The number is out of range of a 32 bit integer value.\",text:\"-3eE:The number is out of range of a 32 bit integer value.\",text:\"-2sE:The number is out of range of a 32 bit integer value.\",text:\"-2eE:The number is out of range of a 32 bit integer value.\",text:\"-1sE:The number is out of range of a 32 bit integer value.\",text:\"-1eE:The number is out of range of a 32 bit integer value.\",text:\"0sE:The number is out of range of a 32 bit integer value.\",text:\"0eE:The number is out of range of a 32 bit integer value.\",text:\"1sE:The number is out of range of a 32 bit integer value.\",text:\"1eE:The number is out of range of a 32 bit integer value.\",text:\"2sE:The number is out of range of a 32 bit integer value.\",text:\"2eE:The number is out of range of a 32 bit integer value.\",text:\"3sE:The number is out of range of a 32 bit integer value.\",text:\"3eE:The number is out of range of a 32 bit integer value.\",text:\"4sE:The number is out of range of a 32 bit integer value.\",text:\"4eE:The number is out of range of a 32 bit integer value.\"]],list:[number:1.5,list:[text:\"-4sE:The number is out of range of a 32 bit integer value.\",text:\"-4eE:The number is out of range of a 32 bit integer value.\",text:\"-3sE:The number is out of range of a 32 bit integer value.\",text:\"-3eE:The number is out of range of a 32 bit integer value.\",text:\"-2sE:The number is out of range of a 32 bit integer value.\",text:\"-2eE:The number is out of range of a 32 bit integer value.\",text:\"-1sE:The number is out of range of a 32 bit integer value.\",text:\"-1eE:The number is out of range of a 32 bit integer value.\",text:\"0sE:The number is out of range of a 32 bit integer value.\",text:\"0eE:The number is out of range of a 32 bit integer value.\",text:\"1sE:The number is out of range of a 32 bit integer value.\",text:\"1eE:The number is out of range of a 32 bit integer value.\",text:\"2sE:The number is out of range of a 32 bit integer value.\",text:\"2eE:The number is out of range of a 32 bit integer value.\",text:\"3sE:The number is out of range of a 32 bit integer value.\",text:\"3eE:The number is out of range of a 32 bit integer value.\",text:\"4sE:The number is out of range of a 32 bit integer value.\",text:\"4eE:The number is out of range of a 32 bit integer value.\"]],list:[number:2.5,list:[text:\"-4sE:The number is out of range of a 32 bit integer value.\",text:\"-4eE:The number is out of range of a 32 bit integer value.\",text:\"-3sE:The number is out of range of a 32 bit integer value.\",text:\"-3eE:The number is out of range of a 32 bit integer value.\",text:\"-2sE:The number is out of range of a 32 bit integer value.\",text:\"-2eE:The number is out of range of a 32 bit integer value.\",text:\"-1sE:The number is out of range of a 32 bit integer value.\",text:\"-1eE:The number is out of range of a 32 bit integer value.\",text:\"0sE:The number is out of range of a 32 bit integer value.\",text:\"0eE:The number is out of range of a 32 bit integer value.\",text:\"1sE:The number is out of range of a 32 bit integer value.\",text:\"1eE:The number is out of range of a 32 bit integer value.\",text:\"2sE:The number is out of range of a 32 bit integer value.\",text:\"2eE:The number is out of range of a 32 bit integer value.\",text:\"3sE:The number is out of range of a 32 bit integer value.\",text:\"3eE:The number is out of range of a 32 bit integer value.\",text:\"4sE:The number is out of range of a 32 bit integer value.\",text:\"4eE:The number is out of range of a 32 bit integer value.\"]]]]"
+ },
+ {
+  "id": "uf_PreviousNMinutes",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),Time.Minute(n),0), U=#duration(0,0,1,0), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})), cs={0.5,1.5,2.5} in {n, b, List.Transform(cs, (c)=> {c, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInPreviousNMinutes(W(x{2}), c) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))})}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:39.8012363,datetime:2026-12-07T16:57:00.0000000,list:[list:[number:0.5,list:[text:\"-4sE:The number is out of range of a 32 bit integer value.\",text:\"-4eE:The number is out of range of a 32 bit integer value.\",text:\"-3sE:The number is out of range of a 32 bit integer value.\",text:\"-3eE:The number is out of range of a 32 bit integer value.\",text:\"-2sE:The number is out of range of a 32 bit integer value.\",text:\"-2eE:The number is out of range of a 32 bit integer value.\",text:\"-1sE:The number is out of range of a 32 bit integer value.\",text:\"-1eE:The number is out of range of a 32 bit integer value.\",text:\"0sE:The number is out of range of a 32 bit integer value.\",text:\"0eE:The number is out of range of a 32 bit integer value.\",text:\"1sE:The number is out of range of a 32 bit integer value.\",text:\"1eE:The number is out of range of a 32 bit integer value.\",text:\"2sE:The number is out of range of a 32 bit integer value.\",text:\"2eE:The number is out of range of a 32 bit integer value.\",text:\"3sE:The number is out of range of a 32 bit integer value.\",text:\"3eE:The number is out of range of a 32 bit integer value.\",text:\"4sE:The number is out of range of a 32 bit integer value.\",text:\"4eE:The number is out of range of a 32 bit integer value.\"]],list:[number:1.5,list:[text:\"-4sE:The number is out of range of a 32 bit integer value.\",text:\"-4eE:The number is out of range of a 32 bit integer value.\",text:\"-3sE:The number is out of range of a 32 bit integer value.\",text:\"-3eE:The number is out of range of a 32 bit integer value.\",text:\"-2sE:The number is out of range of a 32 bit integer value.\",text:\"-2eE:The number is out of range of a 32 bit integer value.\",text:\"-1sE:The number is out of range of a 32 bit integer value.\",text:\"-1eE:The number is out of range of a 32 bit integer value.\",text:\"0sE:The number is out of range of a 32 bit integer value.\",text:\"0eE:The number is out of range of a 32 bit integer value.\",text:\"1sE:The number is out of range of a 32 bit integer value.\",text:\"1eE:The number is out of range of a 32 bit integer value.\",text:\"2sE:The number is out of range of a 32 bit integer value.\",text:\"2eE:The number is out of range of a 32 bit integer value.\",text:\"3sE:The number is out of range of a 32 bit integer value.\",text:\"3eE:The number is out of range of a 32 bit integer value.\",text:\"4sE:The number is out of range of a 32 bit integer value.\",text:\"4eE:The number is out of range of a 32 bit integer value.\"]],list:[number:2.5,list:[text:\"-4sE:The number is out of range of a 32 bit integer value.\",text:\"-4eE:The number is out of range of a 32 bit integer value.\",text:\"-3sE:The number is out of range of a 32 bit integer value.\",text:\"-3eE:The number is out of range of a 32 bit integer value.\",text:\"-2sE:The number is out of range of a 32 bit integer value.\",text:\"-2eE:The number is out of range of a 32 bit integer value.\",text:\"-1sE:The number is out of range of a 32 bit integer value.\",text:\"-1eE:The number is out of range of a 32 bit integer value.\",text:\"0sE:The number is out of range of a 32 bit integer value.\",text:\"0eE:The number is out of range of a 32 bit integer value.\",text:\"1sE:The number is out of range of a 32 bit integer value.\",text:\"1eE:The number is out of range of a 32 bit integer value.\",text:\"2sE:The number is out of range of a 32 bit integer value.\",text:\"2eE:The number is out of range of a 32 bit integer value.\",text:\"3sE:The number is out of range of a 32 bit integer value.\",text:\"3eE:The number is out of range of a 32 bit integer value.\",text:\"4sE:The number is out of range of a 32 bit integer value.\",text:\"4eE:The number is out of range of a 32 bit integer value.\"]]]]"
+ },
+ {
+  "id": "uf_PreviousNSeconds",
+  "m": "let n=DateTime.LocalNow(), b=#datetime(Date.Year(n),Date.Month(n),Date.Day(n),Time.Hour(n),Time.Minute(n),Number.RoundDown(Time.Second(n))), U=#duration(0,0,0,1), tk=#duration(0,0,0,0.0000001), W=(d)=> d, ds=List.Combine(List.Transform({-4..4}, (u)=> {{u,\"s\",b+u*U},{u,\"e\",b+(u+1)*U-tk}})), cs={0.5,1.5,2.5} in {n, b, List.Transform(cs, (c)=> {c, List.RemoveNulls(List.Transform(ds, (x)=> let v = try DateTime.IsInPreviousNSeconds(W(x{2}), c) in if v[HasError] then Text.From(x{0})&x{1}&\"E:\"&v[Error][Message] else if v[Value]=true then Text.From(x{0})&x{1} else null))})}",
+  "answer": "V:list:[datetime:2026-12-07T16:57:39.8012363,datetime:2026-12-07T16:57:39.0000000,list:[list:[number:0.5,list:[text:\"-1e\"]],list:[number:1.5,list:[text:\"-2e\",text:\"-1s\",text:\"-1e\"]],list:[number:2.5,list:[text:\"-3e\",text:\"-2s\",text:\"-2e\",text:\"-1s\",text:\"-1e\"]]]]"
+ },
+ {
+  "id": "lz_extNDays_past_1.5",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=Date.AddDays(t,-40), r = try Date.IsInNextNDays(d, 1.5) in {n, if r[HasError] then \"E:\"&r[Error][Message] else r[Value]}",
+  "answer": "V:list:[datetime:2026-12-07T16:59:03.7133760,false]"
+ },
+ {
+  "id": "lz_extNDays_today_1.5",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=t, r = try Date.IsInNextNDays(d, 1.5) in {n, if r[HasError] then \"E:\"&r[Error][Message] else r[Value]}",
+  "answer": "V:list:[datetime:2026-12-07T16:59:03.7154385,false]"
+ },
+ {
+  "id": "lz_extNDays_future_1.5",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=Date.AddDays(t,40), r = try Date.IsInNextNDays(d, 1.5) in {n, if r[HasError] then \"E:\"&r[Error][Message] else r[Value]}",
+  "answer": "V:list:[datetime:2026-12-07T16:59:03.7154385,text:\"E:The number is out of range of a 32 bit integer value.\"]"
+ },
+ {
+  "id": "lz_extNMonths_past_1.5",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=Date.AddDays(t,-40), r = try Date.IsInNextNMonths(d, 1.5) in {n, if r[HasError] then \"E:\"&r[Error][Message] else r[Value]}",
+  "answer": "V:list:[datetime:2026-12-07T16:59:03.7176789,false]"
+ },
+ {
+  "id": "lz_extNMonths_today_1.5",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=t, r = try Date.IsInNextNMonths(d, 1.5) in {n, if r[HasError] then \"E:\"&r[Error][Message] else r[Value]}",
+  "answer": "V:list:[datetime:2026-12-07T16:59:03.7176789,false]"
+ },
+ {
+  "id": "lz_extNMonths_future_1.5",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=Date.AddDays(t,40), r = try Date.IsInNextNMonths(d, 1.5) in {n, if r[HasError] then \"E:\"&r[Error][Message] else r[Value]}",
+  "answer": "V:list:[datetime:2026-12-07T16:59:03.7176789,text:\"E:The number is out of range of a 32 bit integer value.\"]"
+ },
+ {
+  "id": "lz_reviousNDays_past_1.5",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=Date.AddDays(t,-40), r = try Date.IsInPreviousNDays(d, 1.5) in {n, if r[HasError] then \"E:\"&r[Error][Message] else r[Value]}",
+  "answer": "V:list:[datetime:2026-12-07T16:59:03.7187191,text:\"E:The number is out of range of a 32 bit integer value.\"]"
+ },
+ {
+  "id": "lz_reviousNDays_future_1.5",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=Date.AddDays(t,40), r = try Date.IsInPreviousNDays(d, 1.5) in {n, if r[HasError] then \"E:\"&r[Error][Message] else r[Value]}",
+  "answer": "V:list:[datetime:2026-12-07T16:59:03.7187191,text:\"E:The number is out of range of a 32 bit integer value.\"]"
+ },
+ {
+  "id": "lz_NextNSeconds_past_null",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=n-#duration(0,0,0,5), r = try DateTime.IsInNextNSeconds(d, null) in {n, if r[HasError] then \"E:\"&r[Error][Message] else r[Value]}",
+  "answer": "V:list:[datetime:2026-12-07T16:59:03.7187191,text:\"E:We cannot convert the value null to type Number.\"]"
+ },
+ {
+  "id": "lz_NextNSeconds_future_null",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=n+#duration(0,0,0,5), r = try DateTime.IsInNextNSeconds(d, null) in {n, if r[HasError] then \"E:\"&r[Error][Message] else r[Value]}",
+  "answer": "V:list:[datetime:2026-12-07T16:59:03.7187191,text:\"E:We cannot convert the value null to type Number.\"]"
+ },
+ {
+  "id": "lz_PrevNSeconds_future_text",
+  "m": "let n=DateTime.LocalNow(), t=Date.From(n), d=n+#duration(0,0,0,5), r = try DateTime.IsInPreviousNSeconds(d, \"x\") in {n, if r[HasError] then \"E:\"&r[Error][Message] else r[Value]}",
+  "answer": "V:list:[datetime:2026-12-07T16:59:05.6010038,text:\"E:We cannot convert the value \\\"x\\\" to type Number.\"]"
+ }
+]

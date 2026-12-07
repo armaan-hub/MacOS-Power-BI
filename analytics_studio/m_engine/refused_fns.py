@@ -4,13 +4,12 @@ Each name gets an explicit ERR that says why (``<Name> (<reason>) is not support
 "matches no exports" error an unbound name gives. The lists come from the Power BI answer check of 92 core names
 (classified as REFUSE or OUT OF SCOPE); names still to be implemented are NOT in this module and stay unbound.
 
-The clock-dependent names are not here: they are refused in ``date_fns`` (``_CLOCK_NAMES``).
+The clock-dependent names are not here: they are implemented in ``clock_fns`` (CLK1), not refused.
 """
 
 from __future__ import annotations
 
 from . import values as V
-from .date_fns import _CLOCK_NAMES
 
 REFUSAL_REASONS: dict[str, str] = {
     "identity": "identity expressions are not supported at runtime",
@@ -106,12 +105,9 @@ _BY_CATEGORY: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 REFUSED_NAMES: dict[str, str] = {name: category for category, names in _BY_CATEGORY for name in names}
 
-_CLOCK_SET: frozenset[str] = frozenset(_CLOCK_NAMES)
-
-
 def is_refused(name: str) -> bool:
-    """True when this engine refuses ``name`` on purpose (REFUSED_NAMES) or because it reads the clock (date_fns)."""
-    return name in REFUSED_NAMES or name in _CLOCK_SET
+    """True when this engine refuses ``name`` on purpose (REFUSED_NAMES)."""
+    return name in REFUSED_NAMES
 
 
 def _refusal(name: str, reason: str):

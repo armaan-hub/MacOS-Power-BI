@@ -5,9 +5,8 @@ Every answer is computed from the arguments: calendar arithmetic on day ordinals
 .NET-style standard and custom format strings for the cultures in ``_CULTURES``, and the text parsers below. Nothing is
 looked up.
 
-Refused, never guessed (an explicit ERR): anything that reads the clock (``LocalNow``, ``UtcNow``, ...), anything that
-depends on the machine's time zone (``DateTime.From`` of a DateTimeZone, ``DateTimeZone.FromText`` and
-``DateTimeZone.From`` without an offset, a time alone read as a DateTime), cultures and format specifiers this module
+Refused, never guessed (an explicit ERR): anything that depends on the machine's time zone (``DateTime.From`` of a
+DateTimeZone, ``DateTimeZone.FromText`` and ``DateTimeZone.From`` without an offset, a time alone read as a DateTime), cultures and format specifiers this module
 has no rules for, and every input whose Power BI answer has not been measured.
 
 Messages are copied from measured answers; a pattern is generalised only where the measured answers show the pattern.
@@ -24,6 +23,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from . import values as V
+from .clock_fns import CLOCK_GLOBALS, CLOCK_NAMES
 from .values import MError, MValue
 
 TPS = V.TICKS_PER_SECOND
@@ -1323,45 +1323,8 @@ DURATION_GLOBALS: dict = {
     "Duration.Type": V.TypeValue("duration"),
 }
 
-def _clock_refusal(name: str):
-    """A function whose answer depends on the clock or the machine's zone: an explicit ERR, whatever the argument."""
-    if name.endswith(".FromFileTime"):
-        def invoke_fft(fileTime: MValue) -> MValue:
-            if isinstance(fileTime, V.Null):
-                return V.Null()
-            if not isinstance(fileTime, V.Number):
-                raise V.convert_error(fileTime, V.TypeValue("number"))
-            raise _unsupported(f"{name} (depends on the clock or the machine's time zone)")
-
-        return _native((("fileTime", False),), invoke_fft)
-
-    def invoke(_items: list) -> MValue:
-        raise _unsupported(f"{name} (depends on the clock or the machine's time zone)")
-
-    # variadic: any number of arguments reaches the refusal (a 2+ argument call used to fail the arity check first)
-    return V.Function((V.ParamSpec("value", None, True),), invoke, variadic=True)
-
-
-_CLOCK_NAMES = (
-    *(f"Date.{prefix}{span}" for prefix in ("IsInCurrent", "IsInNext", "IsInPrevious")
-      for span in ("Day", "Week", "Month", "Quarter", "Year")),
-    "Date.IsInYearToDate",
-    "Date.IsInNextNDays", "Date.IsInNextNWeeks", "Date.IsInNextNMonths", "Date.IsInNextNQuarters", "Date.IsInNextNYears",
-    "Date.IsInPreviousNDays", "Date.IsInPreviousNWeeks", "Date.IsInPreviousNMonths", "Date.IsInPreviousNQuarters",
-    "Date.IsInPreviousNYears",
-    *(f"DateTime.{prefix}{span}" for prefix in ("IsInCurrent", "IsInNext", "IsInPrevious")
-      for span in ("Day", "Week", "Month", "Quarter", "Year", "Hour", "Minute", "Second")),
-    "DateTime.IsInNextNHours", "DateTime.IsInNextNMinutes", "DateTime.IsInNextNSeconds",
-    "DateTime.IsInPreviousNHours", "DateTime.IsInPreviousNMinutes", "DateTime.IsInPreviousNSeconds",
-    "DateTime.IsInYearToDate", "DateTime.LocalNow", "DateTime.FixedLocalNow", "DateTime.FromFileTime",
-    *(f"DateTimeZone.{prefix}{span}" for prefix in ("IsInCurrent", "IsInNext", "IsInPrevious")
-      for span in ("Day", "Week", "Month", "Quarter", "Year", "Hour", "Minute", "Second")),
-    "DateTimeZone.IsInYearToDate", "DateTimeZone.LocalNow", "DateTimeZone.UtcNow",
-    "DateTimeZone.FixedLocalNow", "DateTimeZone.FixedUtcNow", "DateTimeZone.FromFileTime",
-    "Time.IsInCurrentHour", "Time.IsInNextHour", "Time.IsInPreviousHour",
-)
-
-CLOCK_GLOBALS: dict = {name: _clock_refusal(name) for name in _CLOCK_NAMES}
+# The clock functions (LocalNow, IsIn*, FromFileTime, ...) live in clock_fns.py (CLK1); the names are re-exported here.
+_CLOCK_NAMES = CLOCK_NAMES
 
 DATE_TIME_GLOBALS: dict = {**DATE_GLOBALS, **DATETIME_GLOBALS, **DATETIMEZONE_GLOBALS, **TIME_GLOBALS,
                            **DURATION_GLOBALS, **CLOCK_GLOBALS}

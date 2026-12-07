@@ -38,10 +38,11 @@ CLOCK_N_NAMES = (
 
 IMPLEMENT_NAMES = ()
 
-# The 33 clock names refused before this slice: their text must not change.
+# CLK1: the clock names are implemented (analytics_studio/m_engine/clock_fns.py), not refused. Their arity errors and
+# the unbound names that Power BI does not have are what this file pins now.
 OLD_CLOCK_SAMPLES = {
-    "DateTime.LocalNow": "ERR:Expression.Error: The DateTime.LocalNow (depends on the clock or the machine's time zone) is not supported by this engine yet.",
-    "Date.IsInCurrentDay": "ERR:Expression.Error: The Date.IsInCurrentDay (depends on the clock or the machine's time zone) is not supported by this engine yet.",
+    "DateTime.LocalNow": "ERR:Expression.Error: 1 arguments were passed to a function which expects 0.",
+    "Date.IsInCurrentDay": "V:false",
 }
 
 
@@ -73,10 +74,10 @@ def test_each_refused_name_raises_its_category_reason(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", CLOCK_N_NAMES)
-def test_each_clock_n_name_raises_the_clock_reason(name: str) -> None:
+def test_each_clock_n_name_takes_a_value_and_a_count(name: str) -> None:
+    # CLK1: the N variants are bound; one argument is the engine's arity error for two declared parameters.
     assert name in _CLOCK_NAMES
-    text = _text(name)
-    assert text == f"ERR:Expression.Error: The {name} ({CLOCK_PHRASE}) is not supported by this engine yet.", text
+    assert _text(name) == f"ERR:Expression.Error: 1 arguments were passed to a function which expects 2.", name
 
 
 def test_clock_n_names_are_in_clock_globals_and_root_env() -> None:
@@ -120,9 +121,7 @@ CATEGORY_SAMPLES = {
     for category in EXPECTED_REASONS
 }
 CLOCK_SAMPLE = sorted(n for n in _CLOCK_NAMES if not n.endswith(".FromFileTime"))[0]
-ALL_SAMPLES = {**CATEGORY_SAMPLES, "clock": CLOCK_SAMPLE}
-# Two of the 33 old clock names (refused before MA1) with two arguments: their text must not change.
-OLD_CLOCK_TWO_ARG_SAMPLES = ("Date.IsInCurrentDay", "Time.IsInNextHour")
+ALL_SAMPLES = dict(CATEGORY_SAMPLES)  # CLK1: clock names are no longer refused, so they are not refusal samples
 
 
 def _refusal_text(name: str, reason: str) -> str:
@@ -130,7 +129,7 @@ def _refusal_text(name: str, reason: str) -> str:
 
 
 def _reason_of(category: str) -> str:
-    return CLOCK_PHRASE if category == "clock" else EXPECTED_REASONS[category]
+    return EXPECTED_REASONS[category]
 
 
 @pytest.mark.parametrize("category", sorted(ALL_SAMPLES))
@@ -158,10 +157,11 @@ def test_refused_sample_inside_try_is_counted_as_an_engine_gap(category: str) ->
     assert V.engine_gap_count() > before
 
 
-@pytest.mark.parametrize("name", OLD_CLOCK_TWO_ARG_SAMPLES)
-def test_old_clock_name_two_argument_call_gives_the_clock_reason(name: str) -> None:
-    assert name in _CLOCK_NAMES and name not in CLOCK_N_NAMES
-    assert _text_with(name, "1, 2") == _refusal_text(name, CLOCK_PHRASE)
+def test_clock_name_two_argument_call_is_the_arity_error_and_a_missing_name_is_unbound() -> None:
+    # CLK1: Date.IsInCurrentDay declares one parameter; Time.IsIn* does not exist in Power BI and stays unbound.
+    assert _text_with("Date.IsInCurrentDay", "1, 2") == (
+        "ERR:Expression.Error: 2 arguments were passed to a function which expects 1.")
+    assert "matches no exports" in _text_with("Time.IsInNextHour", "1, 2")
 
 
 @pytest.mark.parametrize("args, count", (("", 0), ("1, 2", 2), ("1, 2, 3, 4, 5", 5)))
@@ -205,7 +205,7 @@ def test_refused_functions_declare_variadic_optional_parameter() -> None:
     # the refusal. A required parameter would make a zero-argument call an arity error again.
     # DateTime.FromFileTime keeps its declared required fileTime parameter (Power BI's signature); its count rule is
     # covered by test_datetime_from_file_time_refuses_for_any_count_but_null_stays_null.
-    for name in list(REFUSED_NAMES) + [n for n in _CLOCK_NAMES if not n.endswith(".FromFileTime")]:
+    for name in list(REFUSED_NAMES):  # CLK1: the clock names have fixed arities now, not variadic refusals
         fn = root_env().vars[name]
         assert fn.variadic is True, name
         assert len(fn.params) == 1 and fn.params[0].optional is True, name
@@ -265,17 +265,17 @@ def test_script_step_refuses_refused_name_and_stores_nothing(category: str, form
 def test_script_step_refusal_names_the_function_or_is_the_generic_gap_text(form: str) -> None:
     from analytics_studio.transformations import TransformationError
 
-    name = ALL_SAMPLES["clock"]
+    name = ALL_SAMPLES["plumbing"]
     with pytest.raises(TransformationError) as raised:
         _run_script_step(_script_step_text(SCRIPT_STEP_FORMS[form].format(n=name)))
-    specific = _refusal_text(name, _reason_of("clock"))[len("ERR:Expression.Error: "):]
+    specific = _refusal_text(name, _reason_of("plumbing"))[len("ERR:Expression.Error: "):]
     assert str(raised.value) in (SCRIPT_STEP_GAP_TEXT, specific), (form, str(raised.value))
 
 
 def test_script_step_transform_columns_with_refused_name_is_refused() -> None:
     from analytics_studio.transformations import TransformationError
 
-    name = ALL_SAMPLES["clock"]
+    name = ALL_SAMPLES["plumbing"]
     script = "\n".join(["let", "    Source = Sales,",
                         f'    Changed = Table.TransformColumns(Source, {{{{"Region", each {name}([Day], 5)}}}})',
                         "in", "    Changed"])
