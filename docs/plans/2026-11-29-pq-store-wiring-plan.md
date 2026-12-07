@@ -877,3 +877,7 @@ Number conversions in the M engine (dates from serials, number to text, Currency
 ## 13.97 CORPA2 shipped (2026-12-07)
 
 The `??` operator, MissingField options, Table.FromList options, Distinct/IsDistinct/RemoveMatchingRows comparers, Combine columns, FindText in records and lists. Commits 0df1acb, 77cc6d4, f133f32, d3ea6e1. Gate: 69,081 passed, 575 measures equal, 831,798 saved answers DIFF 0. Found by corpus1; low items in HANDOFF.md.
+
+## 13.98 JOIN1 shipped (2026-12-07)
+
+Merge Queries in the M engine: Table.Join, Table.NestedJoin and ExpandTableColumn return rows in Power BI's order with Power BI's column kinds; Table.Sort ties follow the .NET introsort; join size guard. Commits 9a50bbc, ed5f6fd, 4399ab9. Gate: 69,624 passed, 575 measures equal, 831,798 saved answers DIFF 0. 481 + 10 saved Power BI join answers replay with 0 wrong values; unmeasured shapes are explicit gaps. Open low items in HANDOFF.md.

@@ -3413,3 +3413,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-06 XL2c: a pasted Power Query that starts from an Excel workbook now runs in the app. Gate PASS (68,007 tests).
 - 2026-12-07 CORPA1: Excel times, date serials, number-to-text and Currency now convert as Power BI does. Gate PASS (68,577 tests).
 - 2026-12-07 CORPA2: the ?? operator, date-table lists, ignore-missing-columns and remove-duplicates-with-comparer follow Power BI. Gate PASS (69,081 tests).
+- 2026-12-07 JOIN1: Merge Queries (joins, nested joins, expand) and Sort ties return rows in Power BI's order. Gate PASS (69,624 tests).
