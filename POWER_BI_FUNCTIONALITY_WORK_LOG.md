@@ -3417,3 +3417,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-07 CLK1: clock functions (LocalNow, FromFileTime, Date.IsIn*, DateTime.IsIn*) follow Power BI's measured rules. Gate PASS (69,462 tests).
 - 2026-12-07 SORT1: rows tied after a sort come back in Power BI's order (FirstN, MaxN, MinN, rank). Gate PASS (69,768 tests).
 - 2026-12-07 KIND1: column types after expand, split and combine follow Power BI. Gate PASS (70,298 tests).
+- 2026-12-07 WIRE1: Duration and missing-field (null) columns can be stored by script steps. Gate PASS (70,323 tests).
