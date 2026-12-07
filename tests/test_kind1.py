@@ -13,31 +13,7 @@ from analytics_studio.m_engine.evaluator import evaluate_to_text
 ANSWERS = os.path.join(os.path.dirname(__file__), "pq_kinds_answers.json")
 
 # id -> reason. Empty when every saved answer replays.
-PENDING: dict = {
-    "k13_AA_names": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k13_ac_names": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k13_names_diff": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k13_names_missing": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k13_names_onlyA": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k13_names_onlyB": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k13_names_same": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k13_names_trans": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k13_single_names": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k15_buffer": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k15_cb": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k15_selectrows": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k15_sort": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k16_A_missingname": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k16_addidx_cb": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k16_first_cb": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "k16_typearg_diff": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "m19_combine_one": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "m19_combine_two": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "v21_c_2_type_rem": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "v21_c_3_names": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "v21_c_3_names_rem": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-    "v21_c_names_buffer": "pass 2: Table.Combine with a columns argument shows any until the next shape step",
-}
+PENDING: dict = {}
 
 with open(ANSWERS, encoding="utf-8") as handle:
     ROWS = json.load(handle)
@@ -52,7 +28,7 @@ def test_saved_power_bi_kind_answer(row: dict) -> None:
 
 def test_rows_and_pending_are_consistent() -> None:
     assert len(ROWS) == 507
-    assert len(PENDING) == 23
+    assert len(PENDING) == 0
     assert len({row["id"] for row in ROWS}) == len(ROWS)
     assert set(PENDING) <= {row["id"] for row in ROWS}
 
@@ -176,3 +152,38 @@ def test_declared_kind_survives_as_plain_text_in_canonical_output() -> None:
     # the declared nested type is metadata: the answer text shows only the base kind
     m = 'Table.Group(#table({"K"}, {{1}}), {"K"}, {{"All", each _, type table [a=number]}})'
     assert '"All":"table"' in evaluate_to_text(m)
+
+
+# ---- pass 2: Table.Combine with a columns argument (shown kinds any, natural kinds revealed by the next rebuilding step)
+
+COMBINE_NAMES = ('Table.Combine({#table(type table [Customer=text, CreditLimit=number], {{"a",1}}), '
+                 '#table(type table [Customer=text, CreditLimit=number], {{"a",1}})}, {"Customer","CreditLimit"})')
+
+
+def test_pass2_shown_kind_is_any_through_keepers() -> None:
+    for step in ("Table.Buffer(%s)", "Table.FirstN(%s, 1)", "Table.AddIndexColumn(%s, \"i\", 0, 1)"):
+        out = evaluate_to_text("Table.Schema(" + (step % COMBINE_NAMES) + ")[[Name],[Kind]]")
+        assert 'list:[text:"Customer",text:"any"]' in out, step
+
+
+def test_pass2_select_columns_reveals_natural_kinds() -> None:
+    out = _kinds("Table.SelectColumns(%s, {\"Customer\"})" % COMBINE_NAMES)
+    assert out == [("Customer", "text")]
+
+
+def test_pass2_name_in_no_table_is_null_once_revealed() -> None:
+    out = evaluate_to_text('Table.Schema(Table.AddColumn(Table.Combine({#table({"a"}, {{1}})}, {"a","zz"}), "x", each 1))[[Name],[Kind]]')
+    assert 'list:[text:"zz",text:"null"]' in out
+
+
+def test_pass2_type_argument_reveals_merged_kinds_not_declared_ones() -> None:
+    m = ('Table.AddColumn(Table.Combine({#table(type table [a=number], {{1}}), #table(type table [a=number], {{2}})}, '
+         'type table [a=text]), "x", each 1)')
+    assert _kinds(m) == [("a", "number"), ("x", "any")]
+
+
+def test_pass2_same_declared_nested_type_survives_plain_combine() -> None:
+    m = ('Table.ExpandTableColumn(Table.Combine({Table.Group(#table({"K","V"}, {{1,2}}), {"K"}, '
+         '{{"All", each _, type table [V=number]}}), Table.Group(#table({"K","V"}, {{3,4}}), {"K"}, '
+         '{{"All", each _, type table [V=number]}})}), "All", {"V"}, {"VV"})')
+    assert ("VV", "number") in _kinds(m)

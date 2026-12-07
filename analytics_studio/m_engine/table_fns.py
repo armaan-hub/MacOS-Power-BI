@@ -13,6 +13,8 @@ only where the spec shows it (a column that is not in the table). A case whose a
 from __future__ import annotations
 
 import base64
+import copy
+import functools
 import math
 from functools import cmp_to_key
 from typing import Callable, Optional
@@ -367,6 +369,35 @@ def _declared_nested(type_value: MValue) -> Optional[tuple]:
 
 def _decl_of(kind: str) -> Optional[tuple]:
     return getattr(kind, "decl", None)
+
+
+class _ShownKind(str):
+    """A column kind of Table.Combine with a columns argument (KIND1 pass 2): ``shown`` is what Table.Schema and the
+    answer text report; ``natural`` is the kind the next shape-rebuilding step reveals (measured k13, k15, k16, v21)."""
+
+    def __new__(cls, shown: str, natural: str):
+        obj = str.__new__(cls, shown)
+        obj.natural = natural
+        return obj
+
+
+def _revealed(columns: tuple) -> tuple:
+    return tuple((name, getattr(kind, "natural", kind)) for name, kind in columns)
+
+
+def _reveals_shape(fn):
+    """A shape-rebuilding step (AddColumn, Rename, Select/Remove/ReorderColumns, Distinct, Group, TransformColumns,
+    TransformColumnTypes): the columns it returns show the natural kinds of a Table.Combine (KIND1 pass 2)."""
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        out = fn(*args, **kwargs)
+        if isinstance(out, V.Table) and any(hasattr(kind, "natural") for _name, kind in out.columns):
+            out = copy.copy(out)  # no second __post_init__ (LIM1 counts the rows once)
+            object.__setattr__(out, "columns", _revealed(out.columns))
+        return out
+
+    return wrapper
 
 
 def _type_spec(type_value: MValue) -> str:
@@ -1147,6 +1178,7 @@ def project_table(table: V.Table, names: tuple) -> V.Table:
     return _select_columns(table, V.List(tuple(V.Text(name) for name in names)), V.Null())
 
 
+@_reveals_shape
 def _select_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
     t = _table(table)
     mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL))
@@ -1184,6 +1216,7 @@ def _select_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
     return V.Table(tuple(columns), rows, keys=new_keys, keys_unmeasured=t.keys_unmeasured)
 
 
+@_reveals_shape
 def _remove_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
     t = _table(table)
     mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL))
@@ -1210,6 +1243,7 @@ def _remove_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
                    keys=new_keys, keys_unmeasured=t.keys_unmeasured)
 
 
+@_reveals_shape
 def _reorder_columns(table: MValue, names: MValue, missing: MValue) -> MValue:
     t = _table(table)
     mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL))
@@ -1252,6 +1286,7 @@ def _rename_pairs(renames: MValue) -> list:
     return pairs
 
 
+@_reveals_shape
 def _rename_columns(table: MValue, renames: MValue, missing: MValue) -> MValue:
     t = _table(table)
     mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL))
@@ -1350,6 +1385,7 @@ def _transform_cell(fn: V.Function, cell: MValue) -> MValue:
     return _apply(fn, cell)
 
 
+@_reveals_shape
 def _transform_columns(table: MValue, transforms: MValue, default: MValue, missing: MValue) -> MValue:
     t = _table(table)
     mode = _missing_mode(missing, (MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL))
@@ -1407,6 +1443,7 @@ def _conversion_culture(culture: MValue) -> Optional[str]:
     return culture.value
 
 
+@_reveals_shape
 def _transform_column_types(table: MValue, transforms: MValue, culture: MValue) -> MValue:
     t = _table(table)
     use_culture = _conversion_culture(culture)
@@ -1539,6 +1576,7 @@ def _fill_up(t: MValue, c: MValue) -> MValue:
     return _fill(t, c, False)
 
 
+@_reveals_shape
 def _add_column(table: MValue, name: MValue, selector: MValue, kind: MValue) -> MValue:
     t = _table(table)
     new = _text(name)
@@ -1956,6 +1994,7 @@ def _first_of_bare_rows(table: V.Table, comparer: MValue) -> list:
     return keep
 
 
+@_reveals_shape
 def _distinct(table: MValue, criteria: MValue) -> MValue:
     t = _table(table)
     if isinstance(criteria, V.Function):
@@ -2960,6 +2999,7 @@ def _group_kind(value: MValue) -> int:
     return int(x)
 
 
+@_reveals_shape
 def _group(table: MValue, keys: MValue, aggregates: MValue, kind: MValue, comparer: MValue) -> MValue:
     group_kind = _group_kind(kind)
     t = _table(table)
@@ -3214,29 +3254,11 @@ def combine_tables(parts: list) -> V.Table:
     if not parts:
         return V.Table((), ())
     names: list = []
-    kinds: dict = {}
     for part in parts:
-        for name, kind in part.columns:
-            if name not in kinds:
+        for name, _kind in part.columns:
+            if name not in names:
                 names.append(name)
-                kinds[name] = []
-            kinds[name].append(kind)
-    columns = []
-    for name in names:
-        present = kinds[name]
-        full = len(present) == len(parts)
-        details = {_parts(kind)[:2] for kind in present}
-        if len(details) > 1 and len({base for base, _ in details}) == 1:
-            base = next(iter(details))[0]
-            nullable = (not full) or any(_parts(kind)[2] for kind in present)
-            columns.append((name, _col(_PRIMITIVE_TYPE_NAMES[base] + ".Type", nullable)))
-            continue
-        if len(details) > 1:
-            columns.append((name, "any"))
-            continue
-        base, type_name = next(iter(details))
-        nullable = (not full) or any(_parts(kind)[2] for kind in present)
-        columns.append((name, _col(type_name, nullable)))
+    columns = [(name, _presence_kind(name, parts)) for name in names]  # KIND1: the same rule as the columns argument
     B.will_items(sum(len(part.rows) for part in parts))  # LIM1: before the rows are built
     rows = []
     for part in parts:
@@ -3251,13 +3273,16 @@ def combine_tables(parts: list) -> V.Table:
     return V.Table(tuple(columns), tuple(rows), keys_unmeasured=unmeasured)
 
 
-def _presence_kind(name: str, parts: list) -> str:
+def _presence_kind(name: str, parts: list, absent: str = "any") -> str:
     """The kind of a combined column: as combine_tables gives it (same type in every table, nullable when a table lacks
-    the column); a column no table has is any."""
+    the column); a column no table has is ``absent``."""
     present = [kind for part in parts for column, kind in part.columns if column == name]
     if not present:
-        return "any"
+        return absent
     full = len(present) == len(parts)
+    if full and _decl_of(present[0]) is not None and all(_decl_of(k) == _decl_of(present[0]) and k == present[0]
+                                                         for k in present):
+        return present[0]  # KIND1 (m19_combine_one): the same declared nested type in every table is kept
     details = {_parts(kind)[:2] for kind in present}
     if len(details) > 1 and len({base for base, _ in details}) == 1:
         base = next(iter(details))[0]
@@ -3283,7 +3308,7 @@ def _combine_with_columns(parts: list, columns: MValue) -> MValue:
     elif isinstance(columns, V.TypeValue) and columns.name == "table":
         typed = _literal_columns(columns)
         names = [name for name, _ in typed]
-        kinds = [kind for _, kind in typed]
+        kinds = [_ShownKind(kind, _presence_kind(name, parts, absent="null")) for name, kind in typed]
     elif isinstance(columns, V.Number):
         if columns.value != math.floor(columns.value):
             raise V.generic_error("The number is out of range of a 32 bit integer value.")
@@ -3293,7 +3318,7 @@ def _combine_with_columns(parts: list, columns: MValue) -> MValue:
         kinds = [_presence_kind(name, parts) for name in names]
     elif isinstance(columns, V.List) and all(isinstance(item, V.Text) for item in columns.items):
         names = _names(columns)
-        kinds = [_presence_kind(name, parts) for name in names]
+        kinds = [_ShownKind("any", _presence_kind(name, parts, absent="null")) for name in names]
     else:
         raise V.generic_error(_COMBINE_COLUMNS_MESSAGE)
     for i, name in enumerate(names):
