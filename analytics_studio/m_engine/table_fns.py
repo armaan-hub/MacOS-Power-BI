@@ -132,10 +132,35 @@ def _native(params: tuple, fn: Callable[..., MValue], return_type: Optional[V.Ty
             result = _set_sort_tag(result, True)
         if fn_name not in _PEND_CONSUMERS:  # SORT2: a pending Table.Sort is carried through this step
             result = _propagate_pend(fn, fn_name, args, result)
+        result = _carry_sort_dropped(fn_name, args, result)  # FIX3a: a dropped sort key stays dropped (see _pivot)
         result = _top_propagate(fn_name, args, result)
         return result
 
     return V.Function(specs, invoke, return_type)
+
+
+def _has_sort_dropped(val) -> bool:
+    """A table marked sort_dropped (FIX3a), or a list holding one."""
+    if isinstance(val, V.Table):
+        return val.sort_dropped
+    if isinstance(val, V.List):
+        return any(_has_sort_dropped(V.force(item)) for item in val.items)
+    return False
+
+
+def _carry_sort_dropped(fn_name: str, args: tuple, result):
+    """FIX3a (Power BI answer check 2026-12-08, pivot_ord_id and the reviewer's chains): a table marked sort_dropped
+    (a pending Table.Sort whose key a projection removed) keeps the mark through every later table step, so a
+    Table.Pivot anywhere after it still raises the explicit gap. Table.Buffer applies the sort physically, which is
+    the measured Buffer(Sort) rule: its result is not marked, and the sorted order is the base."""
+    import dataclasses
+    if not isinstance(result, V.Table):
+        return result
+    if fn_name == "_buffer":
+        return dataclasses.replace(result, sort_dropped=False) if result.sort_dropped else result
+    if result.sort_dropped or not any(_has_sort_dropped(a) for a in args):
+        return result
+    return dataclasses.replace(result, sort_dropped=True)
 
 
 # JOIN1: steps that remove the sort-before-join effect (measured: Buffer, FromRows(ToRows), ReverseRows, LastN,

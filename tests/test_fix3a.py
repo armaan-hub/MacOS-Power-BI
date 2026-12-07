@@ -103,3 +103,55 @@ def test_from_list_text_splitter_is_nullable_text():
     text = evaluate_to_text('let T = Table.FromList({"a,b"}, Splitter.SplitTextByDelimiter(","), {"x","y"}) '
                             'in Table.ToRows(Table.SelectColumns(Table.Schema(T),{"Name","TypeName","Kind","IsNullable"}))')
     assert 'list:[text:"x",text:"Text.Type",text:"text",true]' in text
+
+
+# ---- review round 2 (FIX3a): a dropped sort key stays dropped through every later table step ----------------------
+PIVOT_AGG = 'each Text.Combine(List.Transform(_, Text.From), ",")'
+SORTED_DROP = ('let T = #table(type table [Id=Int64.Type, Region=text, Amount=number], {{1,"S",50},{2,"N",30},'
+               '{3,"S",10},{4,"E",70},{5,"N",90},{6,"E",20},{7,"S",80},{8,"N",60},{9,"E",40},{10,"S",5}}), '
+               'S = Table.Sort(T, {{"Amount", Order.Descending}}), ')
+
+
+@pytest.mark.parametrize("step", [
+    'Table.SelectRows({0}, each true)',
+    'Table.RemoveColumns({0}, {{}})',
+    'Table.SelectColumns({0}, {{"Id", "Region"}})',
+    'Table.Distinct({0})',
+    'Table.RenameColumns({0}, {{"Region", "R"}})',
+    'Table.ReorderColumns({0}, {{"Region", "Id"}})',
+    'Table.TransformColumns({0}, {{"Id", each _}})',
+    'Table.TransformColumnTypes({0}, {{{{"Id", Int64.Type}}}})',
+    'Table.Combine({{{0}}})',
+])
+def test_a_dropped_sort_key_stays_an_explicit_gap_through_later_steps(step: str) -> None:
+    projected = "Table.RemoveColumns(S, {\"Amount\"})"
+    m = (SORTED_DROP + "R = Table.Pivot(" + step.format(projected) + ', {"S","N","E"}, "Region", "Id", '
+         + PIVOT_AGG + ") in R")
+    text = evaluate_to_text(m)
+    assert text.startswith("ERR:") and GAP_MARK in text, text[:200]
+
+
+def test_the_reviewer_select_rows_chain_is_a_gap():
+    m = (SORTED_DROP + 'R = Table.Pivot(Table.SelectRows(Table.RemoveColumns(S, {"Amount", "Id"}), each true), '
+         '{"S","N","E"}, "Region", "Region", ' + PIVOT_AGG + ") in R")
+    assert GAP_MARK in evaluate_to_text(m)
+
+
+def test_buffer_applies_the_sort_so_the_pivot_shows_the_sorted_order():
+    m = (SORTED_DROP + 'R = Table.Pivot(Table.Buffer(Table.RemoveColumns(S, {"Amount"})), {"S","N","E"}, "Region", '
+         '"Id", ' + PIVOT_AGG + ") in R")
+    text = evaluate_to_text(m)
+    assert text == 'V:table:cols=["S":"any","N":"any","E":"any"];rows=[list:[text:"7,1,3,10",text:"5,8,2",text:"4,9,6"]]'
+
+
+def test_accumulate_over_a_typed_column_is_a_gap():
+    m = ('let T = #table(type table [A=text, V=Int64.Type],{{"a",1}}) in Table.FromColumns({List.Accumulate({1}, {}, '
+         '(s,c)=>List.Sort(Table.Column(T,"V")))},{"x"})')
+    text = evaluate_to_text(m)
+    assert text.startswith("ERR:") and GAP_MARK in text, text[:200]
+
+
+def test_standard_deviation_of_one_temporal_value_is_a_gap():
+    for value in ("#date(2026,1,1)", "#duration(1,0,0,0)", "#datetime(2026,1,1,0,0,0)"):
+        text = evaluate_to_text("List.StandardDeviation({" + value + "})")
+        assert text.startswith("ERR:") and GAP_MARK in text, text[:200]

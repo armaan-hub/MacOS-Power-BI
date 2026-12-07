@@ -998,6 +998,8 @@ def _standard_deviation(lst: MValue) -> MValue:
     values = [value for value in _values(lst) if not isinstance(value, V.Null)]
     if not values:
         return V.Null()
+    if any(isinstance(value, (V.Date, V.DateTime, V.DateTimeZone, V.Time, V.Duration)) for value in values):
+        raise _unsupported("List.StandardDeviation of this kind")  # FIX3a: temporal kinds are not measured
     _average(values)  # the operator error for a kind that cannot be subtracted
     if len(values) == 1:
         return V.Number(0.0)

@@ -19,9 +19,10 @@ ALWAYS_LITERAL = frozenset({
     "List.Numbers", "List.Dates", "List.DateTimes", "List.Generate", "Text.Split", "Text.ToList",
 })
 # steps that keep the items of their first list argument: literal when that list is literal
+# (List.Accumulate is not here: its result is the seed or the accumulator, not the items of its first list)
 FIRST_LIST_LITERAL = frozenset({
     "List.Transform", "List.Select", "List.Sort", "List.Distinct", "List.FirstN", "List.Skip", "List.Reverse",
-    "List.RemoveNulls", "List.Buffer", "List.Accumulate", "List.Repeat", "List.Range",
+    "List.RemoveNulls", "List.Buffer", "List.Repeat", "List.Range",
 })
 # steps over a list of lists: literal when every inner list is literal
 ALL_LISTS_LITERAL = frozenset({"List.Zip", "List.Combine"})
