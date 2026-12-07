@@ -869,3 +869,7 @@ Type changes on Excel data (datetime, date, number, text, cultures), 1904 serial
 ## 13.95 XL2c shipped (2026-12-06)
 
 Pasted queries read Excel workbooks through Excel.Workbook(File.Contents(path), ...): choose the file, preview, create, save, reopen, refresh. Commits 2480358, 894c906. Gate: 68,007 passed, 575 measures equal, 831,798 saved answers DIFF 0. Power BI comparison of 10 realistic scripts: 464 cells equal. Limits: 350,000 cells, 32 MiB unpacked. Open low items in HANDOFF.md.
+
+## 13.96 CORPA1 shipped (2026-12-07)
+
+Number conversions in the M engine (dates from serials, number to text, Currency/Percentage/Decimal). Commits 3a56e9e, 9752f5a, 9321c20, 237b622. Gate: 68,577 passed, 575 measures equal, 831,798 saved answers DIFF 0. Found by corpus1 (220 realistic scripts over Excel workbooks: 164 equal to Power BI at the first run). Open low items in HANDOFF.md.
