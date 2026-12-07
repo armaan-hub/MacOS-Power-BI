@@ -889,3 +889,7 @@ Clock functions in the M engine: DateTime.LocalNow, FixedLocalNow, FromFileTime,
 ## 13.100 SORT1 shipped (2026-12-07)
 
 Tie order after Table.Sort: fused top-N for FirstN/Range/MaxN/MinN, AddRankColumn in full sort order, Table.Max/Min last tied row. Commits 015954b, fa00587. Gate: 69,768 passed, 575 measures equal, 831,798 saved answers DIFF 0. 314 saved Power BI probes (265 replayed in tests, 49 workbook rows replayed by hand). Open low items in HANDOFF.md.
+
+## 13.101 KIND1 shipped (2026-12-07)
+
+Column kinds after Expand (table, list, record), SplitColumn, TransformColumns and Table.Combine with columns follow Power BI's declared-type rules. Commits 2bf0105, 7b4764d, 16b56cd. Gate: 70,298 passed, 575 measures equal, 831,798 saved answers DIFF 0. 507 saved Power BI kind answers replay equal. Open low items in HANDOFF.md.
