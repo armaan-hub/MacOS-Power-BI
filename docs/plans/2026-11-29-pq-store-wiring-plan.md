@@ -885,3 +885,7 @@ Merge Queries in the M engine: Table.Join, Table.NestedJoin and ExpandTableColum
 ## 13.99 CLK1 shipped (2026-12-07)
 
 Clock functions in the M engine: DateTime.LocalNow, FixedLocalNow, FromFileTime, DateTimeZone.LocalNow/UtcNow/Fixed*/FromFileTime and Date.IsIn* / DateTime.IsIn* (Hour, Minute, Second) with Power BI's measured rules; the names Power BI does not have stay unbound. Commits 70ebd18, 87dda35, 8944429. Gate: 69,462 passed, 575 measures equal, 831,798 saved answers DIFF 0. 132 of 156 saved Power BI clock answers replay equal, 24 explicit skips. Open low items in HANDOFF.md.
+
+## 13.100 SORT1 shipped (2026-12-07)
+
+Tie order after Table.Sort: fused top-N for FirstN/Range/MaxN/MinN, AddRankColumn in full sort order, Table.Max/Min last tied row. Commits 015954b, fa00587. Gate: 69,768 passed, 575 measures equal, 831,798 saved answers DIFF 0. 314 saved Power BI probes (265 replayed in tests, 49 workbook rows replayed by hand). Open low items in HANDOFF.md.
