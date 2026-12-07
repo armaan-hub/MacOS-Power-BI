@@ -23,8 +23,8 @@ from typing import Optional
 
 from . import values as V
 from .canonical import number_text, number_text_of
-from .number import (NOT_LOGICAL_TEXT, NOT_NUMBER_TEXT, _currency_from, _integer_from, _logical_from, _logical_from_text,
-                     _parse_text)
+from .number import (NOT_LOGICAL_TEXT, NOT_NUMBER_TEXT, _currency_round, _integer_from, _logical_from,
+                     _logical_from_text, _parse_text, currency_in_range)
 
 # target TypeName -> the base of the value it produces (the Table.Schema TypeNames the engine can build)
 BASE_OF_TYPE = {
@@ -163,7 +163,13 @@ def _number_target(number: V.Number, type_name: str) -> V.MValue:
     if type_name == "Int64.Type":
         return _integer_from("a 64 bit integer value", V.INT64_MIN, V.INT64_MAX, False)(number)  # ties to even
     if type_name == "Currency.Type":
-        return _currency_from(number)  # the 4 place rule of Currency.From (number.py), ties to even (measured)
+        if math.isnan(x):
+            raise V.MError("Expression.Error", "The number is out of range of a decimal value.")
+        if not math.isfinite(x):
+            raise _unsupported("number as this column type")
+        if not currency_in_range(number):
+            raise _unsupported("currency range as a column type")  # the cell error text is not measured
+        return _currency_round(number)  # the 4 place rule of Currency.From (number.py), ties to even (measured)
     if type_name in ("Percentage.Type", "Decimal.Type") and number.exact is None and math.isfinite(x) \
             and abs(x) < 1e15:
         return _double_as_decimal(x)
@@ -176,9 +182,10 @@ def _number_target(number: V.Number, type_name: str) -> V.MValue:
 
 
 def _double_as_decimal(x: float) -> V.Number:
-    """A double as a decimal for Percentage.Type and Decimal.Type (measured): its shortest text when that has at most
-    16 significant digits (69.93000000000001 stays), else its 15 significant digits (0.1+0.2 is 0.3, 45292.4166666667);
-    written in fixed-point digits (0.00005, not 5E-05). Number.Type keeps the double."""
+    """A COMPUTED double (no literal text) as a decimal for Percentage.Type and Decimal.Type (measured): its shortest
+    text when that has at most 16 significant digits, else its 15 significant digits (0.1+0.2 is 0.3,
+    45292.4166666667); written in fixed-point digits (0.00005, not 5E-05). The caller leaves a literal unchanged: a
+    literal keeps its own digits (0.1234567890123456789, 0.30000000000000004). Number.Type keeps the double."""
     if x == 0:
         decimal_value = _decimal.Decimal(0)
     else:

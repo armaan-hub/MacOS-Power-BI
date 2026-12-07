@@ -882,14 +882,46 @@ def _currency_from(value: MValue, culture: MValue = V.Null()) -> MValue:
         return V.Null()
     if _is_special(number.value):
         raise _range("a decimal value")
-    if abs(number.value) >= 2.0 ** 96:
-        raise _range("a decimal value")
-    if isinstance(value, V.Number) and number.exact is not None \
-            and len(number.exact.lstrip("+-").replace(".", "").lstrip("0")) > 15:
-        # measured (Power BI): a source with more than 15 significant digits is a double read at 15 digits, so
-        # 69.93000000000001 is 69.93 and its 4 places are 69.93, not 69.9300
-        number = V.Number(number.value)
-    return _round_nearest(number, 4, "ToEven")
+    if not currency_in_range(number):
+        raise MError("Expression.Error", CURRENCY_RANGE_TEXT)
+    return _currency_round(number)
+
+
+CURRENCY_MIN = _decimal.Decimal("-922337203685477.5808")
+CURRENCY_MAX = _decimal.Decimal("922337203685477.5807")
+# measured (Power BI, b1_00): the text of Currency.From's range error, including the final space
+CURRENCY_RANGE_TEXT = ("The number is out of range of a currency value. Valid values are from -922337203685477.5808 "
+                       "to 922337203685477.5807. ")
+
+
+def currency_in_range(number: V.Number) -> bool:
+    """True when the source's decimal digits (its literal text, else the double's 15 digits) are a currency value."""
+    return CURRENCY_MIN <= _decimal_of(number) <= CURRENCY_MAX
+
+
+def _currency_round(number: V.Number) -> V.Number:
+    """Currency rounding of the source's decimal digits to 4 places, ties to even (measured: b1_03, b1_04, a3_*).
+
+    A tie keeps the source's scale (1.23455 -> 1.23460, 0.00005 -> 0.00000). Any other result has no trailing zeros
+    when the source has more than 4 places (69.93000000000001 -> 69.93, 0.12345000000000001 -> 0.1235); a source with
+    4 places or fewer keeps its scale (1.50 -> 1.50). Zero is never negative.
+    """
+    with _decimal.localcontext(_CTX):
+        d = _decimal_of(number)
+        scale_in = _scale(d)
+        integer, tie = _nearest(d.scaleb(4, context=_CTX), "ToEven")
+        value = integer.scaleb(-4, context=_CTX)
+        if tie:
+            q = value.quantize(_decimal.Decimal(1).scaleb(-scale_in), context=_CTX)
+        elif integer == 0:
+            q = _decimal.Decimal(0)
+        elif scale_in > 4:
+            q = value.normalize(context=_CTX)
+        else:
+            q = value.quantize(_decimal.Decimal(1).scaleb(-scale_in), context=_CTX)
+        if q.as_tuple().exponent > 0:  # no exponent form in the text
+            q = q.quantize(_decimal.Decimal(1), context=_CTX)
+        return _decimal_result(q)
 
 
 def _double_from(value: MValue, culture: MValue = V.Null()) -> MValue:

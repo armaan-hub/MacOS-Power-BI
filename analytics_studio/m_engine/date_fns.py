@@ -888,19 +888,25 @@ def _oa_number(value: MValue) -> float:
     return x
 
 
-def _oa_ticks(x: float) -> int:
-    """OLE automation days x (may be negative) as ticks from 0001-01-01, the fraction rounded to whole milliseconds.
+_OA_MAX_TICKS = (_dt.date(9999, 12, 31).toordinal() - 1) * TPD + TPD  # the end of 9999-12-31, exclusive
 
-    Measured (Power BI, DateTime.From, Date.From, type datetime, type date): the day part is truncated toward zero and
-    the fraction is added by its ABSOLUTE value (-0.5 -> 1899-12-30T12:00, -1.25 -> 1899-12-29T06:00). The fraction
-    rounds half up to a whole millisecond, and one that rounds to a full day moves to the next day
-    (45356.9999999999 -> 2024-03-06). Same rounding as the Excel.Workbook reader (excel_workbook._serial_value).
+
+def _oa_ticks(x: float) -> int:
+    """DateTime.FromOADate (.NET), exactly, as ticks from 0001-01-01 (reviewer's model, matched by Power BI's probes).
+
+    millis = trunc(x * 86400000 + 0.5 for x >= 0, -0.5 otherwise); a negative millis moves by its own whole-day
+    remainder (C# sign of the dividend): millis -= (millis % 86400000) * 2; then the OADate epoch 1899-12-30 is added.
+    So the fraction rounds to whole milliseconds and the ties follow float noise (DateTime.From(-37.99999999999) is
+    1899-11-22). A result outside 0001-01-01..9999-12-31 is refused as a gap (Power BI itself fails there).
     """
-    whole = math.trunc(x)
-    milliseconds = math.floor((abs(x) - abs(whole)) * 86400000.0 + 0.5)
-    if milliseconds >= 86400000:
-        whole, milliseconds = whole + 1, milliseconds - 86400000
-    return (_OA_DAY0 + whole - 1) * TPD + milliseconds * 10000
+    millis = math.trunc(x * 86400000.0 + (0.5 if x >= 0 else -0.5))
+    if millis < 0:
+        remainder = abs(millis) % 86400000
+        millis -= (-remainder if millis < 0 else remainder) * 2
+    ticks = (_OA_DAY0 - 1) * TPD + millis * 10000
+    if not 0 <= ticks < _OA_MAX_TICKS:
+        raise _unsupported("date value outside 0001-01-01 to 9999-12-31")
+    return ticks
 
 
 def _date_from_number(x: float) -> MValue:
@@ -921,9 +927,7 @@ def _time_from_number(x: float) -> MValue:
     # 0 <= x < 1: the fraction of the day in 100 ns ticks, rounded to the nearest tick (guess: the half-tick rule is
     # not measured)
     ticks = int((_decimal.Decimal(repr(x)) * TPD).to_integral_value(_decimal.ROUND_HALF_EVEN))
-    if ticks >= TPD:  # a fraction that rounds up to the end of the day (guess: no time of day)
-        raise MError("DataFormat.Error", "We couldn't convert to Time.")
-    return V.Time(ticks)
+    return V.Time(ticks % TPD)  # measured: 0.99999999999999 is 00:00:00, the rounding wraps to the next day
 
 
 # ---- the From functions -----------------------------------------------------

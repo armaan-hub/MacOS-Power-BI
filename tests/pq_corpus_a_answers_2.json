@@ -1,0 +1,127 @@
+[
+ {
+  "id": "b1_00",
+  "m": "Currency.From(1234567890123456)",
+  "answer": "ERR:Expression.Error: The number is out of range of a currency value. Valid values are from -922337203685477.5808 to 922337203685477.5807. "
+ },
+ {
+  "id": "b1_01",
+  "m": "Currency.From(9007199254740991)",
+  "answer": "ERR:Expression.Error: The number is out of range of a currency value. Valid values are from -922337203685477.5808 to 922337203685477.5807. "
+ },
+ {
+  "id": "b1_02",
+  "m": "Currency.From(922337203685477.5807)",
+  "answer": "V:number:922337203685477.5807"
+ },
+ {
+  "id": "b1_03",
+  "m": "Currency.From(0.12345000000000001)",
+  "answer": "V:number:0.1235"
+ },
+ {
+  "id": "b1_04",
+  "m": "Currency.From(0.0002500000000000001)",
+  "answer": "V:number:0.0003"
+ },
+ {
+  "id": "b1_05",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.30000000000000004}}),{{\"C\",Percentage.Type}})[C]{0}",
+  "answer": "V:number:0.30000000000000004"
+ },
+ {
+  "id": "b1_06",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.30000000000000004}}),{{\"C\",Decimal.Type}})[C]{0}",
+  "answer": "V:number:0.30000000000000004"
+ },
+ {
+  "id": "b1_07",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.1234567890123456789}}),{{\"C\",Percentage.Type}})[C]{0}",
+  "answer": "V:number:0.1234567890123456789"
+ },
+ {
+  "id": "b1_08",
+  "m": "Table.TransformColumnTypes(#table({\"C\"},{{0.1+0.2}}),{{\"C\",Percentage.Type}})[C]{0}",
+  "answer": "V:number:0.3"
+ },
+ {
+  "id": "b1_09",
+  "m": "Text.From(0.6229016948897019+0)",
+  "answer": "V:text:\"0.62290169488970193\""
+ },
+ {
+  "id": "b1_10",
+  "m": "Text.From(77595.85674357168+0)",
+  "answer": "V:text:\"77595.856743571683\""
+ },
+ {
+  "id": "b1_11",
+  "m": "Text.From(9007199254740993)",
+  "answer": "V:text:\"9007199254740993\""
+ },
+ {
+  "id": "b1_12",
+  "m": "Currency.From(0.1)+0.2",
+  "answer": "V:number:0.30000000000000004"
+ },
+ {
+  "id": "b1_13",
+  "m": "Number.From(DateTime.From(-0.5))",
+  "answer": "V:number:0.5"
+ },
+ {
+  "id": "b1_14",
+  "m": "Time.From(0.5000000000575)",
+  "answer": "V:time:12:00:00.0000050"
+ },
+ {
+  "id": "b1_15",
+  "m": "DateTime.From(29216.104920515045)",
+  "answer": "V:datetime:1979-12-27T02:31:05.1330000"
+ },
+ {
+  "id": "b1_16",
+  "m": "DateTime.From(-48.99999999999)",
+  "answer": "V:datetime:1899-11-11T00:00:00.0000000"
+ },
+ {
+  "id": "b1_17",
+  "m": "Date.From(-0.9999999999999999)",
+  "answer": "V:date:1899-12-29"
+ },
+ {
+  "id": "b1_18",
+  "m": "DateTime.From(45356.00000000579)",
+  "answer": "V:datetime:2024-03-05T00:00:00.0010000"
+ },
+ {
+  "id": "b1_19",
+  "m": "Duration.From(1.5)",
+  "answer": "V:duration:1.12:00:00"
+ },
+ {
+  "id": "b1_x1",
+  "m": "DateTime.From(-37.99999999999)",
+  "answer": "V:datetime:1899-11-22T00:00:00.0000000"
+ },
+ {
+  "id": "b1_x2",
+  "m": "Date.From(-1.9999999999)",
+  "answer": "V:date:1899-12-28"
+ },
+ {
+  "id": "b1_x3",
+  "m": "DateTime.From(46059.264571765045)",
+  "answer": "V:datetime:2026-02-06T06:20:59.0010000"
+ },
+ {
+  "id": "b1_x4",
+  "m": "Time.From(0.99999999999999)",
+  "answer": "V:time:00:00:00.0000000"
+ },
+ {
+  "id": "b1_x5",
+  "m": "DateTime.From(46210.92708333334)",
+  "answer": "V:datetime:2026-07-07T22:15:00.0000000"
+ }
+]
