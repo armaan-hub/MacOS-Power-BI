@@ -23,8 +23,8 @@ from typing import Optional
 
 from . import values as V
 from .canonical import number_text, number_text_of
-from .number import (NOT_LOGICAL_TEXT, NOT_NUMBER_TEXT, _currency_round, _integer_from, _logical_from,
-                     _logical_from_text, _parse_text, currency_in_range)
+from .number import (NOT_LOGICAL_TEXT, NOT_NUMBER_TEXT, _integer_from, _logical_from, _logical_from_text, _parse_text,
+                     currency_result)
 
 # target TypeName -> the base of the value it produces (the Table.Schema TypeNames the engine can build)
 BASE_OF_TYPE = {
@@ -167,12 +167,10 @@ def _number_target(number: V.Number, type_name: str) -> V.MValue:
             raise V.MError("Expression.Error", "The number is out of range of a decimal value.")
         if not math.isfinite(x):
             raise _unsupported("number as this column type")
-        if not currency_in_range(number):
-            raise _unsupported("currency range as a column type")  # the cell error text is not measured
-        return _currency_round(number)  # the 4 place rule of Currency.From (number.py), ties to even (measured)
-    if type_name in ("Percentage.Type", "Decimal.Type") and number.exact is None and math.isfinite(x) \
-            and abs(x) < 1e15:
-        return _double_as_decimal(x)
+        # rounded first, then range-checked: an out-of-range cell is that cell's error (the caller reads it lazily)
+        return currency_result(number)
+    if type_name in ("Percentage.Type", "Decimal.Type") and number.exact is None and math.isfinite(x):
+        return _double_as_decimal(x)  # a computed double (no literal text): the .NET double-to-decimal model
     if type_name == "Percentage.Type":
         if math.isnan(x):
             raise V.MError("Expression.Error", "The number is out of range of a decimal value.")
@@ -182,18 +180,52 @@ def _number_target(number: V.Number, type_name: str) -> V.MValue:
 
 
 def _double_as_decimal(x: float) -> V.Number:
-    """A COMPUTED double (no literal text) as a decimal for Percentage.Type and Decimal.Type (measured): its shortest
-    text when that has at most 16 significant digits, else its 15 significant digits (0.1+0.2 is 0.3,
-    45292.4166666667); written in fixed-point digits (0.00005, not 5E-05). The caller leaves a literal unchanged: a
-    literal keeps its own digits (0.1234567890123456789, 0.30000000000000004). Number.Type keeps the double."""
+    """A COMPUTED double (no literal text) as a decimal for Percentage.Type and Decimal.Type.
+
+    Port of the .NET double-to-decimal model fitted to Power BI's answers (review_answers.json r1_*: 174 of 175
+    computed doubles exact; the one miss is a half-tie in the power > 22 multiply, see KNOWN_DIFFERENT). Steps:
+    - the scale ``power`` is 14 minus the decimal exponent of |x| (19728/65536 is about log10(2)), capped at 28;
+    - the mantissa is |x| * 10**power as a double; above 22 the multiply is done in two steps;
+    - a 16 digit mantissa (>= 1e15) is divided by ten;
+    - the mantissa rounds to an integer, ties to even, and up to 14 trailing zeros are dropped (never below scale 0),
+      so 0.3 - 0.2 is 0.10 after its carry;
+    - an integral |x| >= 1e15 keeps every digit; a non-integral one >= 1e15 rounds at the tens or hundreds place.
+    The text is fixed-point (0.00005, not 5E-05). A literal never reaches this function (it keeps its own digits).
+    """
     if x == 0:
-        decimal_value = _decimal.Decimal(0)
+        return V.Number(0.0, exact="0")
+    magnitude = abs(x)
+    sign = "-" if x < 0 else ""
+    if magnitude >= 1e15 and magnitude == math.floor(magnitude):
+        return V.Number(x, exact=sign + format(_decimal.Decimal(magnitude), "f"))
+    exponent = math.frexp(magnitude)[1] - 1  # unbiased binary exponent of |x|
+    power = min(14 - ((exponent * 19728) >> 16), 28)  # 19728 / 65536 is about log10(2); the scale is capped at 28
+    if power < 0:  # |x| >= 1e15, not integral: round at the tens or hundreds place
+        scaled = magnitude / float(10 ** -power)
+        mantissa = int(scaled)
+        fraction = scaled - mantissa
+        if fraction > 0.5 or (fraction == 0.5 and mantissa & 1):
+            mantissa += 1
+        text = sign + format(_decimal.Decimal(mantissa) * _decimal.Decimal(10) ** -power, "f")
+        return V.Number(float(text), exact=text)
+    if power > 22:  # two steps above 22 fit the measured answers best
+        scaled = magnitude * 1e22 * float(10 ** (power - 22))
     else:
-        text = repr(x)
-        if len(_decimal.Decimal(text).normalize().as_tuple().digits) > 16:
-            text = "%.15g" % x
-        decimal_value = _decimal.Decimal(text).normalize()
-    return V.Number(float(decimal_value), exact=format(decimal_value, "f"))
+        scaled = magnitude * float(10 ** power)
+    if scaled >= 1e15:  # 16 digits: one too many, divide by ten
+        scaled /= 10
+        power -= 1
+    mantissa = int(scaled)
+    fraction = scaled - mantissa
+    if fraction > 0.5 or (fraction == 0.5 and mantissa & 1):  # ties to even
+        mantissa += 1
+    stripped = 0
+    while power > 0 and stripped < 14 and mantissa % 10 == 0:  # never past scale 0
+        mantissa //= 10
+        power -= 1
+        stripped += 1
+    text = sign + format(_decimal.Decimal(mantissa).scaleb(-power), "f")
+    return V.Number(float(text), exact=text)
 
 
 def _text_to_date(s: str, padded: bool, culture: str) -> V.MValue:

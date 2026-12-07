@@ -926,8 +926,9 @@ def _time_from_number(x: float) -> MValue:
         raise MError("DataFormat.Error", "We couldn't convert to Time.")
     # 0 <= x < 1: the fraction of the day in 100 ns ticks, rounded to the nearest tick (guess: the half-tick rule is
     # not measured)
-    ticks = int((_decimal.Decimal(repr(x)) * TPD).to_integral_value(_decimal.ROUND_HALF_EVEN))
-    return V.Time(ticks % TPD)  # measured: 0.99999999999999 is 00:00:00, the rounding wraps to the next day
+    # measured (r1_102..r1_149, b1_x4): the tick is the double product rounded half to even, and a rounding that reaches
+    # the next day wraps to 00:00:00 (0.99999999999999 is 00:00:00)
+    return V.Time(round(x * TPD) % TPD)
 
 
 # ---- the From functions -----------------------------------------------------
