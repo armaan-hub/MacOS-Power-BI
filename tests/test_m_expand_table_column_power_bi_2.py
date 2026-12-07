@@ -41,7 +41,6 @@ REFUSAL = "is not supported by this engine yet"
 #     logical, date, binary). Power BI gives a value for some accesses; the engine raises the conversion error and
 #     counts an engine gap. Checked: ERR, and the engine-gap counter moved.
 KNOWN_DIFFERENT: dict = {
-    "p00": ("outside-refusal", "Table.Pivot after an expansion with key ordering: engine refuses"),
     "p03": ("sort-tie-after-expand", "Table.Sort descending over expanded rows with key ties: same rows, other order"),
     "c00": ("lazy-or-list-cell", "list cell in RowCount: Power BI counts the list as a table (2 rows)"),
     "c04": ("lazy-or-list-cell", "date cell in ColumnNames: Power BI gives the column names (lazy)"),
@@ -128,7 +127,7 @@ def test_row_and_kind_counts() -> None:
     by_kind: dict = {}
     for kind, _reason in KNOWN_DIFFERENT.values():
         by_kind[kind] = by_kind.get(kind, 0) + 1
-    assert by_kind == {"outside-refusal": 1, "sort-tie-after-expand": 1, "lazy-or-list-cell": 32}
+    assert by_kind == {"sort-tie-after-expand": 1, "lazy-or-list-cell": 32}
     assert len(ROWS) == 218
     assert len({row["id"] for row in ROWS}) == len(ROWS)
     assert set(KNOWN_DIFFERENT) <= set(ROW_BY_ID)

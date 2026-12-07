@@ -641,9 +641,12 @@ class ScriptStepConversionProbeTests(unittest.TestCase):
                 f'Table.TransformColumnTypes(#table({{"c"}}, {{{{"{source}"}}}}), {{{{"c", {target}}}}}){{0}}[c]')
             self.assertTrue(actual.startswith("ERR:") and SCRIPT_STEP_REFUSAL in actual, f"{source} {target}: {actual}")
 
-    def test_pivot_rows_in_an_unmeasured_order_are_refused(self) -> None:
-        self.assertIn(SCRIPT_STEP_REFUSAL, evaluate_to_text(
-            'Table.Pivot(#table({"r","s","k","v"}, {{"b",1,"y",3},{"a",2,"x",1}}), {"x","y"}, "k", "v", List.Count)'))
+    def test_pivot_rows_follow_the_sorted_key_order(self) -> None:
+        # SORT2 pass 1 (was a refusal): the key columns r, s are sorted first, so the row for a comes first
+        self.assertEqual(evaluate_to_text(
+            'Table.Pivot(#table({"r","s","k","v"}, {{"b",1,"y",3},{"a",2,"x",1}}), {"x","y"}, "k", "v", List.Count)'),
+            'V:table:cols=["r":"any","s":"any","x":"number","y":"number"];'
+            'rows=[list:[text:"a",number:2,number:1,number:0],list:[text:"b",number:1,number:0,number:1]]')
 
 
 if __name__ == "__main__":

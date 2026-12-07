@@ -3124,35 +3124,16 @@ def _aggregate_kind(fn: V.Function, column_kind: str) -> str:
     raise _unsupported("pivot aggregation over a typed column")
 
 
-def _pivot_row_order(t: V.Table, others: list, groups: dict, order: list) -> list:
-    """The order of a Table.Pivot's rows. Measured (one case, text keys): the rows come sorted by the key column, not
-    in first-appearance order. Only that is modelled: the order is computed for a single text key column whose
-    ordinal and case-folded sorts agree, and any other key set whose sorted order differs from first appearance is
-    refused."""
-    if len(order) < 2:
-        return order
-    keyed = [([V.force(groups[key][0][j]) for j in others], key) for key in order]
-    if len(others) == 1 and all(isinstance(values[0], V.Text) for values, _ in keyed):
-        texts = [(values[0].value, key) for values, key in keyed]
-        by_ordinal = sorted(texts, key=lambda item: item[0])
-        by_folded = sorted(texts, key=lambda item: (item[0].casefold(), item[0]))
-        if [k for _, k in by_ordinal] != [k for _, k in by_folded]:
-            raise _unsupported("pivot row order of keys that differ in letter case")
-        return [key for _, key in by_ordinal]
-    ordered = [key for _values, key in sorted(keyed, key=cmp_to_key(
-        lambda x, y: _compare_rows(x[0], y[0])))] if all(
-        not isinstance(cell, V.Null) for values, _ in keyed for cell in values) else None
-    if ordered != order:
-        raise _unsupported("pivot row order of these key columns")
-    return order
-
-
-def _compare_rows(left: list, right: list) -> int:
-    for x, y in zip(left, right):
-        result = compare(x, y)
-        if result:
-            return result
-    return 0
+def _pivot_sorted_rows(t: V.Table, others: list) -> list:
+    """SORT2 pass 1 (finding B2, measured 24/24 corp_sales cells and 48/48 synthetic cells): Table.Pivot first sorts ALL
+    rows by the key columns (every column except the attribute and value columns), ascending, with the .NET introsort
+    permutation (ties above 16 rows are not stable). The output rows and each cell's list follow that sorted order.
+    Returns the row indexes in that order."""
+    if not others:  # no key column: Power BI keeps the base order (measured: 22:pv_sum, a permutation would change the sum)
+        return list(range(len(t.rows)))
+    keys = [tuple(V.force(row[j]) for j in others) for row in t.rows]
+    untyped = any(kind == "any" for _, kind in t.columns)
+    return _introsort(list(range(len(t.rows))), keys, (False,) * len(others), untyped)
 
 
 _TOO_MANY_ELEMENTS = "There were too many elements in the enumeration to complete the operation."
@@ -3183,13 +3164,13 @@ def _pivot(table: MValue, values: MValue, attribute: MValue, value_column: MValu
     value_kind = _col(value_type, True) if fn is None else _aggregate_kind(fn, t.columns[vi][1])
     groups: dict = {}
     order = []
-    for row in t.rows:
+    for index in _pivot_sorted_rows(t, others):
+        row = t.rows[index]
         key = _key(tuple(V.force(row[j]) for j in others))
         if key not in groups:
             groups[key] = []
             order.append(key)
         groups[key].append(row)
-    order = _pivot_row_order(t, others, groups, order)
     columns = tuple(t.columns[j] for j in others) + tuple((p, value_kind) for p in pivots)
     B.will_items(len(order) * max(1, len(pivots)))  # LIM1: groups x pivot columns, before the cells are built
     rows = []
