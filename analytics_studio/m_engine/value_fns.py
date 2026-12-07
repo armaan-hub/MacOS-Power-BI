@@ -80,7 +80,12 @@ def _native(params: tuple, fn: Callable[..., MValue], return_type: Optional[V.Ty
     specs = tuple(V.ParamSpec(name, None, optional) for name, optional in params)
 
     def invoke(bound: list) -> MValue:
-        return fn(*[V.force(item) for item in bound])
+        args = [V.force(item) for item in bound]
+        result = fn(*args)
+        if any(isinstance(a, V.Table) and a.pend is not None for a in args):  # SORT2: a pending sort is carried on
+            from .table_fns import _propagate_pend
+            result = _propagate_pend(fn, fn.__name__, args, result)
+        return result
 
     return V.Function(specs, invoke, return_type)
 

@@ -253,3 +253,78 @@ def test_unmeasured_step_is_an_explicit_gap_when_the_order_differs():
     m = _group(SORTED, 'Table.AddColumn({t}, "Z", each 1)')
     text = evaluate_to_text(m)
     assert text.startswith("ERR:") and GAP_MARK in text
+
+
+# ---- review fixes (SORT2 pass 2, FAIL round): a gap must survive a Distinct, whole-row Distinct with duplicates,
+# and Value.ReplaceType ----------------------------------------------------------------------------------------------
+REPRO_TABLE = ('#table({"Id","Region","Cat","Amount"},{{1,"S","X",5},{2,"N","X",9},{3,"S","Y",7},{4,"N","Y",7},'
+               '{5,"E","X",1},{6,"S","X",3}})')
+GROUP_IDS = 'R = Table.Group(D, {"Region"}, {{"Ids", each [Id]}})'
+
+
+def test_gap_survives_add_column_then_distinct_then_group():
+    # the model: unread AddColumn is pruned, Distinct passes, Group sees the base order S, N, E; the engine must not
+    # silently return the sorted order E, N, S. It raises the explicit gap instead (the comparison differs).
+    m = ("let T = " + REPRO_TABLE + ', S = Table.Sort(T, {{"Region", Order.Ascending}}), '
+         'X = Table.AddColumn(S, "Q", each 1), D = Table.Distinct(X, {"Region"}), ' + GROUP_IDS + " in R")
+    text = evaluate_to_text(m)
+    assert text.startswith("ERR:") and GAP_MARK in text
+
+
+@pytest.mark.parametrize("chain", [
+    'X = Table.SelectColumns(S, {"Id", "Region", "Amount"}), D = Table.Distinct(X)',
+    'X = Table.ReorderColumns(S, {"Amount", "Id", "Region", "Cat"}), D = Table.Distinct(X, {"Region"})',
+])
+def test_gap_survives_projection_distinct_group_variants(chain):
+    sorted_key = 'S = Table.Sort(T, {{each [Region], Order.Ascending}})'
+    m = "let T = " + REPRO_TABLE + ", " + sorted_key + ", " + chain + ", " + GROUP_IDS + " in R"
+    text = evaluate_to_text(m)
+    assert text.startswith("ERR:") and GAP_MARK in text
+
+
+def _rows_literal(count: int, duplicate: bool) -> str:
+    rows = [f'{{{i},"{"SNE"[i % 3]}",{(i * 7) % 5}}}' for i in range(1, count + 1)]
+    if duplicate:
+        rows.append(rows[0])  # an exact duplicate of the first row
+    return "#table({\"Id\",\"Region\",\"Amount\"}, {" + ",".join(rows) + "})"
+
+
+def _whole_row_distinct(lit: str) -> tuple:
+    sorted_src = 'S = Table.Sort(T, {{"Amount", Order.Descending}})'
+    sort_of = 'R = Table.Sort(Table.Distinct(T), {{"Amount", Order.Descending}})'
+    return (evaluate_to_text("let T = " + lit + ", " + sorted_src + ", R = Table.Distinct(S) in R"),
+            evaluate_to_text("let T = " + lit + ", " + sort_of + " in R"))
+
+
+def test_whole_row_distinct_with_duplicates_over_16_rows_is_a_gap():
+    lit = _rows_literal(19, duplicate=True)  # 20 rows, one exact duplicate
+    text = evaluate_to_text("let T = " + lit + ", S = Table.Sort(T, {{\"Amount\", Order.Descending}}), "
+                            "R = Table.Distinct(S) in R")
+    assert text.startswith("ERR:") and GAP_MARK in text
+
+
+def test_whole_row_distinct_with_duplicates_up_to_16_rows_still_computes():
+    lit = _rows_literal(15, duplicate=True)  # 16 rows, one exact duplicate
+    applied, sort_of = _whole_row_distinct(lit)
+    assert applied == sort_of
+
+
+def test_whole_row_distinct_of_unique_rows_over_16_rows_still_computes():
+    applied, sort_of = _whole_row_distinct(_rows_literal(20, duplicate=False))
+    assert applied == sort_of
+
+
+def test_value_replace_type_keeps_the_pending_sort_unmeasured():
+    # Value.ReplaceType on a sorted table: the sort is ignored or applied, not measured: explicit gap at the consumer
+    m = ("let T = " + REPRO_TABLE + ', S = Table.Sort(T, {{"Region", Order.Ascending}}), '
+         "R0 = Value.ReplaceType(S, type table [Id=Int64.Type, Region=text, Cat=text, Amount=number]), " + GROUP_IDS.replace("D,", "R0,") + " in R")
+    text = evaluate_to_text(m)
+    assert text.startswith("ERR:") and GAP_MARK in text
+
+
+def test_value_replace_type_without_a_sort_is_unchanged():
+    m = ("let T = " + REPRO_TABLE + ", R0 = Value.ReplaceType(T, type table [Id=Int64.Type, Region=text, Cat=text, "
+         "Amount=number]), " + GROUP_IDS.replace("D,", "R0,") + " in R")
+    typed = evaluate_to_text(m)
+    base = evaluate_to_text("let T = " + REPRO_TABLE + ", " + GROUP_IDS.replace("D,", "T,") + " in R")
+    assert typed.split("rows=", 1)[1] == base.split("rows=", 1)[1]  # the column kinds are the only change

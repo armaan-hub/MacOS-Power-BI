@@ -2257,7 +2257,7 @@ class _Pend:
 
 
 _PEND_CONSUMERS = frozenset({"_group", "_pivot", "_distinct", "_sort"})  # read or create the pending sort themselves
-_PEND_ALWAYS_PASS = frozenset({"_select_rows"})
+_PEND_ALWAYS_PASS = frozenset({"_select_rows", "_value_replace_metadata"})
 _PEND_IDENTITY_PASS = frozenset({"_remove_first_n", "_rename_columns", "_transform_column_names", "_transform_columns"})
 _PEND_REORDER = frozenset({"_reorder_columns"})  # passes only when the column order does not change
 _PEND_PROJECTIONS = frozenset({"_select_columns", "_remove_columns"})  # passes when every key stays in the same order
@@ -2344,22 +2344,29 @@ def _pend_pivot(table: MValue, values: MValue, attribute: MValue, value_column: 
 def _pend_distinct(table: MValue, criteria: MValue) -> MValue:
     """Table.Distinct(Sort(T), criteria) = Sort(Distinct(T, criteria)) (measured for column criteria; whole-row Distinct
     answers the same in the probes 'sel_distinct', 'group_after_distinct', so it is treated the same way)."""
+    import dataclasses
     t = _table(table)
     p = t.pend
     if p is None:
         return _distinct(_plain(t), criteria)
     if p.base is None:
         raise _unsupported(_PEND_GAP_TEXT)
+    if isinstance(criteria, (V.Null, V.Function)) and len(p.base.rows) > 16:
+        # whole-row Distinct with duplicate rows: the unstable introsort makes the two readings differ (not measured)
+        if len(_distinct(p.base, criteria).rows) < len(p.base.rows):
+            raise _unsupported("whole-row Table.Distinct under a pending Table.Sort with duplicate rows and more than 16 rows")
     if p.gap or p.resorted:
         sorted_value = _distinct(_plain(t), criteria)
         try:
-            ignored_value = _sort(_distinct(p.base, criteria), p.criteria)
-            same = to_canonical(sorted_value) == to_canonical(ignored_value)
+            base_d = _distinct(p.base, criteria)
+            same = to_canonical(sorted_value) == to_canonical(_sort(base_d, p.criteria))
         except MError:
-            same = False
-        if same:
-            return sorted_value
-        raise _unsupported(_PEND_GAP_TEXT)
+            base_d, same = None, False
+        if not same:
+            raise _unsupported(_PEND_GAP_TEXT)
+        # the views agree, but the ambiguity survives: the result keeps a pending sort (base = Distinct of the base
+        # rows, gap set) so that a later step or consumer decides again instead of seeing silently sorted rows
+        return dataclasses.replace(sorted_value, pend=_Pend(base_d, True, p.criteria, p.key_names, p.resorted))
     base_d = _distinct(p.base, criteria)
     res = _attach_sort_pend(base_d, p.criteria, _sort(base_d, p.criteria))
     if t.top_tag is not None and isinstance(res, V.Table) and res.top_tag is not None:
