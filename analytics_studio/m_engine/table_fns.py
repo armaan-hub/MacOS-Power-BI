@@ -116,7 +116,7 @@ def _native(params: tuple, fn: Callable[..., MValue], return_type: Optional[V.Ty
         # until a step that removes the effect (_SORT_TAG_CLEARERS). Table.Sort itself sets its own tag.
         if fn_name in _SORT_TAG_CLEARERS:
             result = _set_sort_tag(result, None)
-        elif fn_name != "_sort" and any(_has_sort_tag(a) for a in args):
+        elif fn_name not in _SORT_TAG_JOINS and fn_name != "_sort" and any(_has_sort_tag(a) for a in args):
             result = _set_sort_tag(result, True)
         return result
 
@@ -125,6 +125,7 @@ def _native(params: tuple, fn: Callable[..., MValue], return_type: Optional[V.Ty
 
 # JOIN1: steps that remove the sort-before-join effect (measured: Buffer, FromRows(ToRows), ReverseRows, LastN,
 # RemoveLastN, RemoveRows, FromRecords(TransformRows)); the function names of the engine's implementations
+_SORT_TAG_JOINS = frozenset({"_join", "_join_algorithm", "_nested_join", "_nested_join_checked"})  # own refusal/order
 _SORT_TAG_CLEARERS = frozenset({"_buffer", "_from_rows", "_reverse_rows", "_last_n", "_remove_last_n",
                                 "_remove_rows", "_from_records"})
 
@@ -1912,11 +1913,86 @@ def _sorted_rows(table: V.Table, specs: list) -> list:
     return [cr[-1] for cr in computed_rows]
 
 
+class _SortTag:
+    """JOIN1 pass 2: the tag of an unbuffered Table.Sort result. orig = the rows before the first sort of the chain,
+    perm[k] = the orig index of sorted row k, keys[o] = the last sort's key values of orig row o, descs = its
+    descending flags. A join reads the sorted rows (physical sort); a fused ExpandTableColumn(NestedJoin(...)) uses
+    orig rows with the last sort applied to its output."""
+
+    __slots__ = ("orig", "perm", "keys", "descs")
+
+    def __init__(self, orig: tuple, perm: tuple, keys: tuple, descs: tuple) -> None:
+        self.orig, self.perm, self.keys, self.descs = orig, perm, keys, descs
+
+
+def _sort_keys(table: V.Table, specs: list) -> list:
+    names = _names_of(table)
+    out = []
+    for row in table.rows:
+        rec = None
+        row_keys = []
+        for spec, _desc in specs:
+            if isinstance(spec, int):
+                row_keys.append(V.force(row[spec]))
+            else:
+                if rec is None:
+                    rec = _record(names, row)
+                row_keys.append(V.force(_apply(spec, rec)))
+        out.append(tuple(row_keys))
+    return out
+
+
+def _sort_order_cmp(keys: list, descs: tuple):
+    def cmp(a: int, b: int) -> int:
+        ka, kb = keys[a], keys[b]
+        for x, y, desc in zip(ka, kb, descs):
+            c = compare(x, y)
+            if c:
+                return -c if desc else c
+        return 0
+    return cmp
+
+
 def _sort(table: MValue, criteria: MValue) -> MValue:
+    """Table.Sort: the .NET introsort order (JOIN1 pass 2; ties above 16 rows are not stable)."""
     t = _table(table)
     specs = _sort_specs(t, criteria)
-    return V.Table(t.columns, tuple(_sorted_rows(t, specs)),
-                   keys=t.keys, keys_unmeasured=t.keys_unmeasured, sort_tag=True)
+    # a constant key (a function whose value does not depend on the row) is never compared (as before JOIN1)
+    keep = [k for k, (spec, _d) in enumerate(specs) if isinstance(spec, int) or not _fn_is_constant_key(spec)]
+    descs = tuple(bool(specs[k][1]) for k in keep)
+
+    def reduce(rows_keys: list) -> list:
+        return [tuple(row[k] for k in keep) for row in rows_keys]
+
+    untyped = any(kind == "any" for _, kind in t.columns)
+    if t.sort_tag is True:  # a step between a sort and this one: keep the rows sorted, no fused view
+        keys = reduce(_sort_keys(t, specs))
+        order = _introsort(list(range(len(t.rows))), keys, descs, untyped)
+        return V.Table(t.columns, tuple(t.rows[k] for k in order), keys=t.keys,
+                       keys_unmeasured=t.keys_unmeasured, sort_tag=True)
+    keys = reduce(_sort_keys(t, specs))
+    order = _introsort(list(range(len(t.rows))), keys, descs, untyped)
+    rows = tuple(t.rows[k] for k in order)
+    if isinstance(t.sort_tag, _SortTag):
+        orig = t.sort_tag.orig
+        perm = tuple(t.sort_tag.perm[k] for k in order)
+        orig_keys = reduce(_sort_keys(V.Table(t.columns, orig), specs))
+    else:
+        orig = t.rows
+        perm = tuple(order)
+        orig_keys = keys
+    tag = _SortTag(orig, perm, tuple(orig_keys), descs)
+    return V.Table(t.columns, rows, keys=t.keys, keys_unmeasured=t.keys_unmeasured, sort_tag=tag)
+
+
+def _introsort(items: list, keys: list, descs: tuple, untyped: bool = True) -> list:
+    try:
+        return J.intro_sort(items, _sort_order_cmp(keys, descs))
+    except MError as e:
+        # as before JOIN1: the engine gap only for a table with an untyped column; otherwise Power BI's error
+        if untyped and "We cannot apply operator <" in str(e):
+            raise _unsupported("sort on table with uncomparable values")
+        raise
 
 
 def _extreme_rows(table: V.Table, column: MValue, descending: bool) -> list:
@@ -2985,7 +3061,7 @@ def _key_count_mismatch() -> MError:
 def _refuse_sorted_input(*tables: V.Table) -> None:
     """JOIN1 pass 1: a join over an unbuffered Table.Sort result is an explicit gap (pass 2 implements the measured
     order of the sorted input)."""
-    if any(t.sort_tag is not None for t in tables):
+    if any(t.sort_tag is True for t in tables):
         raise V.generic_error("A join over a table that is sorted without Table.Buffer is not supported by this "
                               "engine yet.")
 
@@ -3106,11 +3182,12 @@ def _nested_join(table1: MValue, key1: MValue, table2: MValue, key2: MValue, new
         msg = f"The column '{new}' already exists in the table."
         raise MError("Expression.Error", msg, fmt=msg)
     _refuse_sorted_input(left, right)
+    name = _JOIN_NAMES[join_kind]
+    # the nested table rows are read from the rows as they are: a sorted input is its physical (sorted) order
     left_keys = _join_row_keys(left, left_idx, "L")
     right_keys = _join_row_keys(right, right_idx, "R")
     null_left = (V.Null(),) * len(left.columns)
     null_right = (V.Null(),) * len(right.columns)
-    name = _JOIN_NAMES[join_kind]
     rows = []
     row_of: dict = {}
     position_of: list = []
@@ -3120,16 +3197,47 @@ def _nested_join(table1: MValue, key1: MValue, table2: MValue, key2: MValue, new
         row_of[i] = len(rows)
         position_of.append({j: p for p, j in enumerate(js)})
         rows.append(lrow + (V.Table(right.columns, nested),))
-    # the expanded order of the same join (Table.ExpandTableColumn follows it, measured)
+    # the expanded order (Table.ExpandTableColumn follows it). A sorted left input is the fused form: the join runs on
+    # the unsorted left rows (and the unsorted right rows when the right is sorted), then the last left sort is applied
+    # to the join output (model.join_then_sort: the right sort is ignored in that form)
+    fused = left.sort_tag if isinstance(left.sort_tag, _SortTag) else None
+    rtag = right.sort_tag if isinstance(right.sort_tag, _SortTag) else None
+    lkeys_j, rkeys_j = left_keys, right_keys
+    lphys = rphys = None
+    if fused is not None:
+        lkeys_j = _join_row_keys(V.Table(left.columns, fused.orig), left_idx, "L")
+        lphys = {orig: phys for phys, orig in enumerate(fused.perm)}
+    if rtag is not None:  # the expanded order ignores a right sort (model.join_then_sort): unsorted right rows
+        rkeys_j = _join_row_keys(V.Table(right.columns, rtag.orig), right_idx, "R")
+        rphys = {orig: phys for phys, orig in enumerate(rtag.perm)}
+    pairs = J.join_pairs(lkeys_j, rkeys_j, name)
+    if fused is not None:
+        pairs = J.intro_sort(pairs, _fused_pair_cmp(fused))
     order = []
-    for i, j in J.join_pairs(left_keys, right_keys, name):
-        r = row_of[i]
-        order.append((r, position_of[r].get(j) if j is not None else None))
+    for i, j in pairs:
+        pi = None if i is None else (lphys[i - 1] + 1 if lphys is not None else i)
+        pj = None if j is None else (rphys[j - 1] + 1 if rphys is not None else j)
+        r = row_of[pi]
+        order.append((r, position_of[r].get(pj) if pj is not None else None))
     rows_t = tuple(rows)
     static = _nullable_columns(right.columns) if join_kind in (_JOIN_LEFT_OUTER, _JOIN_FULL_OUTER, _JOIN_LEFT_ANTI) \
         else tuple(right.columns)
     return V.Table(left.columns + ((new, "table"),), rows_t,
                    expand_order=(rows_t, tuple(order), tuple(static)))
+
+
+def _fused_pair_cmp(fused: "_SortTag"):
+    """Order of the join output by the last left sort: a pair with no left row (unmatched right) has null keys."""
+    def key(pair, k):
+        return V.Null() if pair[0] is None else fused.keys[pair[0] - 1][k]
+
+    def cmp(a, b) -> int:
+        for k, desc in enumerate(fused.descs):
+            c = compare(key(a, k), key(b, k))
+            if c:
+                return -c if desc else c
+        return 0
+    return cmp
 
 
 def _nested_join_checked(table1: MValue, key1: MValue, table2: MValue, key2: MValue, new_name: MValue,

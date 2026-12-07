@@ -24,7 +24,7 @@ with open(os.path.join(_ROOT, "tests", "pq_join_answers.json"), encoding="utf-8"
     ROWS = json.load(fh)
 
 GAP_MARKERS = ("is not supported by this engine yet", "sorted without Table.Buffer")
-PENDING_PASS2 = {"s7_sort_17", "s7_sort_20", "s7_sort_40"}  # Table.Sort ties above 16 rows (introsort), pass 2
+PENDING_PASS2 = set()  # JOIN1 pass 2 done: Table.Sort ties above 16 rows follow the introsort
 _ALGORITHM_GAP = re.compile(r"JoinAlgorithm\.(SortMerge|LeftHash|RightHash|LeftIndex|RightIndex)")
 
 
@@ -123,11 +123,12 @@ def test_nested_left_outer_keeps_left_order_without_expand():
     assert rows == [(1, [2, 3]), (2, []), (3, [1])]
 
 
-def test_sorted_input_refused_by_join():
+def test_sorted_input_join_is_physical():
+    # Table.Sort feeding Table.Join: the sort is physical (model: sort both sides, then the plain join)
     text = evaluate_to_text(
-        "Table.Join(Table.Sort(#table(type table [k = text, id = Int64.Type], {{\"b\", 1}, {\"a\", 2}}), {\"k\"}),"
-        " \"k\", #table(type table [k2 = text, b = text], {{\"a\", \"R\"}}), \"k2\")")
-    assert "sorted without Table.Buffer" in text or "not supported by this engine yet" in text
+        "Table.ToRows(Table.Join(Table.Sort(#table(type table [k = text, id = Int64.Type], {{\"b\", 1}, {\"a\", 2}}), "
+        "{\"k\"}), \"k\", #table(type table [k2 = text, b = text], {{\"a\", \"R\"}}), \"k2\"))")
+    assert text == 'V:list:[list:[text:"a",number:2,text:"a",text:"R"]]'
 
 
 def test_buffer_removes_the_sort_tag_for_joins():

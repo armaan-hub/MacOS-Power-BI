@@ -10,6 +10,8 @@ prefix, or the unmatched rows of the major side when that side is kept. Then the
 table order, then the unmatched rows of the minor side grouped by key in entry order. Anti joins: table order.
 """
 
+import math
+
 JOIN_KINDS = ("Inner", "LeftOuter", "RightOuter", "FullOuter", "LeftAnti", "RightAnti")
 
 
@@ -101,3 +103,94 @@ def nested_rows(left: list, right: list, kind: str = "LeftOuter") -> list:
         elif kind == "FullOuter":
             rows[idx[i]][1].append(0)
     return [(r[0], r[1]) for r in rows]
+
+
+def intro_sort(items: list, cmp) -> list:
+    """Power BI's Table.Sort order: the .NET introsort over the items with comparer cmp(a, b) -> int. Up to 16 items
+    it is an insertion sort (stable); above that, tied items come out in the introsort's order (JOIN1). Port of
+    pbi_scratch/corpus1/join/netsort.py, checked against Power BI's answers for 10, 60 and 288 rows."""
+    keys = list(items)
+    n = len(keys)
+    if n < 2:
+        return keys
+
+    def swap_if_greater(i, j):
+        if i != j and cmp(keys[i], keys[j]) > 0:
+            keys[i], keys[j] = keys[j], keys[i]
+
+    def insertion(lo, hi):
+        for i in range(lo, hi):
+            t = keys[i + 1]
+            j = i
+            while j >= lo and cmp(t, keys[j]) < 0:
+                keys[j + 1] = keys[j]
+                j -= 1
+            keys[j + 1] = t
+
+    def heapsort(lo, hi):
+        nn = hi - lo + 1
+
+        def down(i, nn, lo):
+            d = keys[lo + i - 1]
+            while i <= nn // 2:
+                child = 2 * i
+                if child < nn and cmp(keys[lo + child - 1], keys[lo + child]) < 0:
+                    child += 1
+                if not (cmp(d, keys[lo + child - 1]) < 0):
+                    break
+                keys[lo + i - 1] = keys[lo + child - 1]
+                i = child
+            keys[lo + i - 1] = d
+
+        for i in range(nn // 2, 0, -1):
+            down(i, nn, lo)
+        for i in range(nn, 1, -1):
+            keys[lo], keys[lo + i - 1] = keys[lo + i - 1], keys[lo]
+            down(1, i - 1, lo)
+
+    def pick_pivot_and_partition(lo, hi):
+        middle = lo + ((hi - lo) // 2)
+        swap_if_greater(lo, middle)
+        swap_if_greater(lo, hi)
+        swap_if_greater(middle, hi)
+        pivot = keys[middle]
+        keys[middle], keys[hi - 1] = keys[hi - 1], keys[middle]
+        left, right = lo, hi - 1
+        while left < right:
+            left += 1
+            while cmp(keys[left], pivot) < 0:
+                left += 1
+            right -= 1
+            while cmp(pivot, keys[right]) < 0:
+                right -= 1
+            if left >= right:
+                break
+            keys[left], keys[right] = keys[right], keys[left]
+        if left != hi - 1:
+            keys[left], keys[hi - 1] = keys[hi - 1], keys[left]
+        return left
+
+    def intro(lo, hi, depth):
+        while hi > lo:
+            size = hi - lo + 1
+            if size <= 16:
+                if size == 2:
+                    swap_if_greater(lo, hi)
+                    return
+                if size == 3:
+                    swap_if_greater(lo, hi - 1)
+                    swap_if_greater(lo, hi)
+                    swap_if_greater(hi - 1, hi)
+                    return
+                insertion(lo, hi)
+                return
+            if depth == 0:
+                heapsort(lo, hi)
+                return
+            depth -= 1
+            p = pick_pivot_and_partition(lo, hi)
+            intro(p + 1, hi, depth)
+            hi = p - 1
+
+    intro(0, n - 1, 2 * (int(math.log2(n)) + 1))
+    return keys
