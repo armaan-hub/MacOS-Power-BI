@@ -905,3 +905,7 @@ Table.Pivot order and cell sums, Table.Group/Pivot/Distinct after Table.Sort fol
 ## 13.104 FIX3a shipped (2026-12-08)
 
 Table.Pivot aggregators over typed columns and Table.FromColumns over computed lists follow Power BI. Commits 28d6ff6, e65b136, b0a6c09. Gate: 70,826 passed, 575 measures equal, 831,798 saved answers DIFF 0. 242 saved Power BI probes replay equal. Open low items in HANDOFF.md.
+
+## 13.105 FIX3b shipped (2026-12-08)
+
+Date, DateTime, DateTimeZone and Time text parsing follows Power BI's measured rules for six culture settings (analytics_studio/m_engine/date_text.py). Commits 09af4a2, 6dbc94a. Gate: 70,898 passed, 575 measures equal, 831,798 saved answers DIFF 0. 25,615 replay rows equal. Open low items in HANDOFF.md.
