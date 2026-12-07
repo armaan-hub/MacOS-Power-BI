@@ -46,9 +46,6 @@ KNOWN_DIFFERENT: dict = {
     "t95x_b2_d15": ("eager-error", "error value inside a cell table: Power BI RowCount gives 1; engine raises"),
     "t95x_s1_s31": ("outside-pivot", "Table.Pivot after an expansion: engine refuses (pivot over the value column)"),
     "t95x_b1_c24": ("typed-schema", "Table.Schema of a typed expansion: Kind and TypeName of x and y differ (engine any / Any.Type)"),
-    "t95x_s1_g08": ("refused-typed-join", "NestedJoin of typed columns: engine refuses, Power BI gives a table"),
-    "t95x_s1_g11": ("refused-typed-join", "NestedJoin of typed columns: engine refuses, Power BI gives a table"),
-    "t95x_s1_g12": ("refused-typed-join", "NestedJoin of typed columns: engine refuses, Power BI gives a table"),
 }
 
 
@@ -108,8 +105,7 @@ def test_known_different_counts_by_kind() -> None:
     by_kind: dict = {}
     for kind, _reason in KNOWN_DIFFERENT.values():
         by_kind[kind] = by_kind.get(kind, 0) + 1
-    assert by_kind == {"typed-kind": 10, "eager-error": 5, "outside-pivot": 1, "typed-schema": 1,
-                       "refused-typed-join": 3}
+    assert by_kind == {"typed-kind": 10, "eager-error": 5, "outside-pivot": 1, "typed-schema": 1}
     assert set(KNOWN_DIFFERENT) <= set(ROW_BY_ID)
 
 
@@ -139,7 +135,7 @@ def test_own_nested_join_untyped_then_expanded() -> None:
         'Table.ExpandTableColumn(Table.NestedJoin(#table({"k"},{{1},{2},{3}}),"k",'
         '#table({"k","v"},{{3,"c"},{1,"a"},{1,"b"}}),"k","j",JoinKind.LeftOuter),"j",{"v"})')
     assert out == ('V:table:cols=["k":"any","v":"any"];'
-                   'rows=[list:[number:1,text:"a"],list:[number:1,text:"b"],list:[number:2,null],list:[number:3,text:"c"]]')
+                   'rows=[list:[number:1,text:"a"],list:[number:1,text:"b"],list:[number:3,text:"c"],list:[number:2,null]]')
 
 
 def test_own_pivot_after_xml_tables_expansion_runs() -> None:

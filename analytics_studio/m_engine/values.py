@@ -253,6 +253,8 @@ class Table(MValue):
     meta: Optional["Record"] = None
     keys: Optional[tuple] = None  # tuple of Record (Columns, Primary)
     keys_unmeasured: bool = False
+    sort_tag: Optional[object] = None  # JOIN1: set while the table is the unbuffered result of Table.Sort
+    expand_order: Optional[tuple] = None  # JOIN1: (rows, ((row, nested position or None), ...)) of a NestedJoin
 
     def __post_init__(self) -> None:
         if _budget_engaged[0] and _budget_local.budget is not None:

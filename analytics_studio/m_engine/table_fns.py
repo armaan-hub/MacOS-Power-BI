@@ -20,6 +20,7 @@ from typing import Callable, Optional
 from . import ast as A
 from . import column_types
 from . import budget as B
+from . import join_order as J
 from . import values as V
 from .canonical import duration_text, number_text
 from .list_fns import _hash_key, _order, compare, last_n_count
@@ -111,9 +112,37 @@ def _native(params: tuple, fn: Callable[..., MValue], return_type: Optional[V.Ty
         if fn_name not in _MEASURED_KEY_PROPAGATORS:
             if any(_carries_keys(a) for a in args):
                 result = _mark_unmeasured(result)
+        # JOIN1 central sort-tag propagation: the unbuffered result of Table.Sort taints the tables derived from it
+        # until a step that removes the effect (_SORT_TAG_CLEARERS). Table.Sort itself sets its own tag.
+        if fn_name in _SORT_TAG_CLEARERS:
+            result = _set_sort_tag(result, None)
+        elif fn_name != "_sort" and any(_has_sort_tag(a) for a in args):
+            result = _set_sort_tag(result, True)
         return result
 
     return V.Function(specs, invoke, return_type)
+
+
+# JOIN1: steps that remove the sort-before-join effect (measured: Buffer, FromRows(ToRows), ReverseRows, LastN,
+# RemoveLastN, RemoveRows, FromRecords(TransformRows)); the function names of the engine's implementations
+_SORT_TAG_CLEARERS = frozenset({"_buffer", "_from_rows", "_reverse_rows", "_last_n", "_remove_last_n",
+                                "_remove_rows", "_from_records"})
+
+
+def _has_sort_tag(val) -> bool:
+    """A tagged table, or a list holding one (already evaluated items only, like _carries_keys)."""
+    if isinstance(val, V.Table):
+        return val.sort_tag is not None
+    if isinstance(val, V.List):
+        return any(not isinstance(item, V.Thunk) and _has_sort_tag(item) for item in val.items)
+    return False
+
+
+def _set_sort_tag(val: MValue, tag) -> MValue:
+    if isinstance(val, V.Table):
+        import dataclasses
+        return dataclasses.replace(val, sort_tag=tag)
+    return val
 
 
 def _unsupported(what: str) -> MError:
@@ -1527,13 +1556,24 @@ def _expand_table_column(table: MValue, column: MValue, names_arg: MValue, new_a
         if name in rest:
             raise _exists(name)
     count = len(field_names)
-    columns = tuple(t.columns[:i]) + tuple((name, "any") for name in out_names) + tuple(t.columns[i + 1:])
+    # JOIN1: an expanded column keeps the type of the nested table's column (nullable once a row is null-filled)
+    source_kind: list = [None] * count
+    null_filled = [False] * count
+    # JOIN1: a NestedJoin result expands in the join's own order (entries of (row, nested position or None));
+    # any other table expands row by row
+    tagged = t.expand_order is not None and t.expand_order[0] is t.rows and i == len(t.columns) - 1
+    entries = list(t.expand_order[1]) if tagged else [(r, _ALL_NESTED) for r in range(len(t.rows))]
+    if tagged:  # the static column types of the join's nested table (they hold even when no row is left)
+        static = dict(t.expand_order[2])
+        source_kind = [static.get(name) for name in field_names]
     rows = []
-    for row in t.rows:
+    for r, pos in entries:
+        row = t.rows[r]
         cell = V.force(row[i])
         before, after = tuple(row[:i]), tuple(row[i + 1:])
         if isinstance(cell, V.Null):
             rows.append(before + (V.Null(),) * count + after)
+            null_filled = [True] * count
             continue
         if not isinstance(cell, V.Table):
             # Power BI is lazy per row and may expand a list cell like a table: an engine gap, so a try ... otherwise
@@ -1542,14 +1582,30 @@ def _expand_table_column(table: MValue, column: MValue, names_arg: MValue, new_a
             raise V.convert_error(cell, V.TypeValue("table"))
         cell_names = _names_of(cell)
         picks = [cell_names.index(name) if name in cell_names else None for name in field_names]
-        if not cell.rows:
+        for k, pick in enumerate(picks):
+            if pick is not None and source_kind[k] is None:
+                source_kind[k] = cell.columns[pick][1]
+            if pick is None:
+                null_filled[k] = True
+        if pos is None or not cell.rows:
             rows.append(before + (V.Null(),) * count + after)
+            null_filled = [True] * count
             continue
-        B.will_items((len(rows) + len(cell.rows)) * max(1, count))  # LIM1: before the rows are built
-        for nested in cell.rows:
+        nested_rows = cell.rows if pos is _ALL_NESTED else (cell.rows[pos],)
+        B.will_items((len(rows) + len(nested_rows)) * max(1, count))  # LIM1: before the rows are built
+        for nested in nested_rows:
             values = tuple(nested[k] if k is not None else V.Null() for k in picks)
             rows.append(before + values + after)
+    # Power BI's kind comes from the DECLARED nested type (model.expanded_column_kind): the typed right table of a
+    # NestedJoin; an untyped nested column is "any" (cell tables do not decide it); a name not in the declared type is "null"
+    kinds = []
+    for source, name in zip(field_names, out_names):
+        kinds.append((name, static.get(source, "null") if tagged else "any"))
+    columns = tuple(t.columns[:i]) + tuple(kinds) + tuple(t.columns[i + 1:])
     return V.Table(columns, tuple(rows))
+
+
+_ALL_NESTED = object()  # JOIN1: expand every row of a nested table
 
 
 # ---- rows: selection, order, search ---------------------------------------------
@@ -1860,7 +1916,7 @@ def _sort(table: MValue, criteria: MValue) -> MValue:
     t = _table(table)
     specs = _sort_specs(t, criteria)
     return V.Table(t.columns, tuple(_sorted_rows(t, specs)),
-                   keys=t.keys, keys_unmeasured=t.keys_unmeasured)
+                   keys=t.keys, keys_unmeasured=t.keys_unmeasured, sort_tag=True)
 
 
 def _extreme_rows(table: V.Table, column: MValue, descending: bool) -> list:
@@ -2890,19 +2946,8 @@ def _combine(tables: MValue, columns: MValue) -> MValue:
 
 def _join_key_indexes(table: V.Table, keys: MValue) -> list:
     names = _names(keys)
-    _no_repeat(names)
+    _no_repeat_exists(names)
     return [_index(table, name) for name in names]
-
-
-def _join_key(row: tuple, indexes: list) -> tuple:
-    return _key(tuple(V.force(row[i]) for i in indexes))
-
-
-def _join_index(table: V.Table, indexes: list) -> dict:
-    index: dict = {}
-    for row in table.rows:
-        index.setdefault(_join_key(row, indexes), []).append(row)
-    return index
 
 
 def _join_kind(value: MValue, default: int) -> int:
@@ -2911,32 +2956,102 @@ def _join_kind(value: MValue, default: int) -> int:
     return _count(value)
 
 
+_JOIN_NAMES = {_JOIN_INNER: "Inner", _JOIN_LEFT_OUTER: "LeftOuter", _JOIN_RIGHT_OUTER: "RightOuter",
+               _JOIN_FULL_OUTER: "FullOuter", _JOIN_LEFT_ANTI: "LeftAnti", _JOIN_RIGHT_ANTI: "RightAnti"}
+
+
+def _join_row_keys(table: V.Table, indexes: list, side: str) -> list:
+    """One equality key per row (JOIN1). Keys are ordinal and case-sensitive, null equals null, numbers compare by
+    value (1, 1.0 and -0 agree). A key with NaN is unique to its row, so it never matches."""
+    keys: list = []
+    for pos, row in enumerate(table.rows):
+        values = tuple(V.force(row[i]) for i in indexes)
+        if any(isinstance(v, V.Number) and math.isnan(v.value) for v in values):
+            keys.append(("nan", side, pos))
+        else:
+            keys.append(_key(values))
+    return keys
+
+
+def _nullable_columns(columns: tuple) -> tuple:
+    return tuple((name, _col(_parts(kind)[1], True)) for name, kind in columns)
+
+
+def _key_count_mismatch() -> MError:
+    msg = "A join operation requires the same number and type of columns for each key."
+    return MError("Expression.Error", msg, fmt=msg)
+
+
+def _refuse_sorted_input(*tables: V.Table) -> None:
+    """JOIN1 pass 1: a join over an unbuffered Table.Sort result is an explicit gap (pass 2 implements the measured
+    order of the sorted input)."""
+    if any(t.sort_tag is not None for t in tables):
+        raise V.generic_error("A join over a table that is sorted without Table.Buffer is not supported by this "
+                              "engine yet.")
+
+
 def _join_algorithm(table1: MValue, key1: MValue, table2: MValue, key2: MValue, kind: MValue,
                     algorithm: MValue, comparers: MValue) -> MValue:
-    """Table.Join with JoinAlgorithm.Dynamic (0) joins as the default algorithm (the measured rows match). Any other
-    algorithm, or key equality comparers, is an engine gap."""
-    dynamic = isinstance(algorithm, V.Null) or (isinstance(algorithm, V.Number) and algorithm.value == 0.0)
-    if not dynamic or not isinstance(comparers, V.Null):
-        raise V.generic_error("The Table.Join joinAlgorithm or keyEqualityComparers argument is not supported by this "
-                              "engine yet.")
+    """Table.Join (JOIN1). Dynamic and PairwiseHash give the measured order. An explicit algorithm with an anti kind,
+    or LeftIndex with RightOuter/FullOuter, or RightIndex with LeftOuter/FullOuter, is Power BI's refusal. The other
+    algorithms (SortMerge, LeftHash, RightHash, LeftIndex, RightIndex) are engine gaps. Key equality comparers raise
+    Power BI's error (eager here; Power BI raises when the rows are read)."""
+    _check_comparers(comparers)
+    name = "Dynamic"
+    if isinstance(algorithm, V.Number):
+        name = _JOIN_ALGORITHM_NAMES.get(algorithm.value, "?")
+    elif not isinstance(algorithm, V.Null):
+        raise _unsupported("join algorithm argument")
+    if name == "?":
+        raise _unsupported("join algorithm argument")
+    join_kind = _JOIN_INNER if isinstance(kind, V.Null) else _count(kind)
+    if name not in ("Dynamic", "PairwiseHash"):
+        kind_name = _JOIN_NAMES.get(join_kind)
+        if join_kind in (_JOIN_LEFT_ANTI, _JOIN_RIGHT_ANTI) or \
+                (name == "LeftIndex" and kind_name in ("RightOuter", "FullOuter")) or \
+                (name == "RightIndex" and kind_name in ("LeftOuter", "FullOuter")):
+            msg = "The specified join algorithm doesn't support the specified join kind."
+            raise MError("Expression.Error", msg, fmt=msg)
+        raise V.generic_error(f"The Table.Join JoinAlgorithm.{name} is not supported by this engine yet.")
+    if join_kind in (_JOIN_LEFT_ANTI, _JOIN_RIGHT_ANTI) and name == "PairwiseHash":
+        msg = "The specified join algorithm doesn't support the specified join kind."
+        raise MError("Expression.Error", msg, fmt=msg)
     return _join(table1, key1, table2, key2, kind)
 
 
+_JOIN_ALGORITHM_NAMES = {0.0: "Dynamic", 1.0: "PairwiseHash", 2.0: "SortMerge", 3.0: "LeftHash", 4.0: "RightHash",
+                         5.0: "LeftIndex", 6.0: "RightIndex"}
+
+
+def _check_comparers(comparers: MValue) -> None:
+    """keyEqualityComparers (JOIN1, measured): a bare function is a type error (the argument is a list). A list of
+    comparers is an engine gap: Power BI's answer depends on what reads the rows (Table.RowCount raises
+    "Local evaluation of Table.Join or Table.NestedJoin with key equality comparers is not supported.", Table.ToRows
+    does not), so no single value is safe."""
+    if isinstance(comparers, V.Null):
+        return
+    if not isinstance(comparers, V.List):
+        raise V.convert_error(comparers, V.TypeValue("list"))
+    raise _unsupported("join with key equality comparers")
+
+
 def _join(table1: MValue, key1: MValue, table2: MValue, key2: MValue, kind: MValue) -> MValue:
-    """Inner, LeftOuter, LeftAnti, RightAnti, LeftSemi, RightSemi joins."""
+    """The six JoinKinds (order and values measured; see join_order.py) and the semi kinds of the engine."""
     join_kind = _JOIN_INNER if isinstance(kind, V.Null) else _count(kind)
     left, right = _table(table1), _table(table2)
     left_idx = _join_key_indexes(left, key1)
     right_idx = _join_key_indexes(right, key2)
     if len(left_idx) != len(right_idx):
-        raise _unsupported("join keys of different lengths")
+        raise _key_count_mismatch()
+    if join_kind not in _JOIN_NAMES and join_kind not in (_JOIN_LEFT_SEMI, _JOIN_RIGHT_SEMI):
+        raise _unsupported("join kind other than Inner, LeftOuter, RightOuter, FullOuter, LeftAnti or RightAnti")
+    _refuse_sorted_input(left, right)
 
     dedup_right_indexes = set()
     if join_kind == _JOIN_INNER:
         for l_i, r_i in zip(left_idx, right_idx):
             if left.columns[l_i][0] == right.columns[r_i][0]:
                 dedup_right_indexes.add(r_i)
-
     right_non_key = [i for i in range(len(right.columns)) if i not in dedup_right_indexes]
     right_cols = tuple(right.columns[i] for i in right_non_key)
 
@@ -2947,90 +3062,81 @@ def _join(table1: MValue, key1: MValue, table2: MValue, key2: MValue, kind: MVal
             raise MError("Expression.Error", msg, fmt=msg)
         seen.add(col_name)
 
-    if join_kind not in (_JOIN_INNER, _JOIN_LEFT_OUTER, _JOIN_LEFT_ANTI, _JOIN_RIGHT_ANTI, _JOIN_LEFT_SEMI, _JOIN_RIGHT_SEMI):
-        raise _unsupported("join kind other than Inner, LeftOuter, LeftAnti, RightAnti, LeftSemi or RightSemi")
+    left_keys = _join_row_keys(left, left_idx, "L")
+    right_keys = _join_row_keys(right, right_idx, "R")
+    absent_left = (V.Null(),) * len(left.columns)
+    absent_right = (V.Null(),) * len(right_cols)
 
-    if join_kind in (_JOIN_LEFT_ANTI, _JOIN_RIGHT_ANTI, _JOIN_LEFT_SEMI, _JOIN_RIGHT_SEMI):
-        # Power BI schema: for Left* kinds, left columns retain their types and right columns become nullable.
-        # For Right* kinds, by symmetry with Left* kinds (where the unmatched side columns become nullable),
-        # left columns become nullable because rows hold nulls on the unmatched left side.
-        if join_kind in (_JOIN_LEFT_ANTI, _JOIN_LEFT_SEMI):
-            nullable_right_cols = tuple((name, _col(_parts(k)[1], True)) for name, k in right_cols)
-            result_cols = left.columns + nullable_right_cols
+    if join_kind in (_JOIN_LEFT_SEMI, _JOIN_RIGHT_SEMI):
+        result_cols = left.columns + _nullable_columns(right_cols) if join_kind == _JOIN_LEFT_SEMI \
+            else _nullable_columns(left.columns) + right_cols
+        right_set, left_set = set(right_keys), set(left_keys)
+        if join_kind == _JOIN_LEFT_SEMI:
+            rows = [tuple(row) + absent_right for row, key in zip(left.rows, left_keys) if key in right_set]
         else:
-            nullable_left_cols = tuple((name, _col(_parts(k)[1], True)) for name, k in left.columns)
-            result_cols = nullable_left_cols + right_cols
-
-        left_index = _join_index(left, left_idx)
-        right_index = _join_index(right, right_idx)
-        left_keys = [_join_key(row, left_idx) for row in left.rows]
-        right_keys = [_join_key(row, right_idx) for row in right.rows]
-
-        absent_left = (V.Null(),) * len(left.columns)
-        absent_right = (V.Null(),) * len(right_cols)
-        rows = []
-        if join_kind == _JOIN_LEFT_ANTI:
-            for row, key in zip(left.rows, left_keys):
-                if key not in right_index:
-                    rows.append(tuple(row) + absent_right)
-        elif join_kind == _JOIN_RIGHT_ANTI:
-            for row, key in zip(right.rows, right_keys):
-                if key not in left_index:
-                    rows.append(absent_left + tuple(row[i] for i in right_non_key))
-        elif join_kind == _JOIN_LEFT_SEMI:
-            for row, key in zip(left.rows, left_keys):
-                if key in right_index:
-                    rows.append(tuple(row) + absent_right)
-        elif join_kind == _JOIN_RIGHT_SEMI:
-            for row, key in zip(right.rows, right_keys):
-                if key in left_index:
-                    rows.append(absent_left + tuple(row[i] for i in right_non_key))
+            rows = [absent_left + tuple(row[i] for i in right_non_key)
+                    for row, key in zip(right.rows, right_keys) if key in left_set]
         return V.Table(result_cols, tuple(rows))
 
-    for _name, kind_ in left.columns + right_cols:
-        if kind_ != "any" and join_kind != _JOIN_INNER:
-            raise _unsupported("join of typed columns")
-
-    index = _join_index(right, right_idx)
-    left_keys = [_join_key(row, left_idx) for row in left.rows]
-    matched = sum(1 for key in left_keys if key in index)
-    if (join_kind == _JOIN_INNER and matched > 1) or \
-            (join_kind == _JOIN_LEFT_OUTER and matched > 0 and len(left_keys) > 1):
-        raise _unsupported("join that lists several left rows in a hash order")
-    absent = (V.Null(),) * len(right_cols)
+    name = _JOIN_NAMES[join_kind]
+    left_nullable = join_kind in (_JOIN_RIGHT_OUTER, _JOIN_FULL_OUTER, _JOIN_RIGHT_ANTI)
+    right_nullable = join_kind in (_JOIN_LEFT_OUTER, _JOIN_FULL_OUTER, _JOIN_LEFT_ANTI)
+    result_left = _nullable_columns(left.columns) if left_nullable else left.columns
+    result_right = _nullable_columns(right_cols) if right_nullable else right_cols
     rows = []
-    for row, key in zip(left.rows, left_keys):
-        matches = index.get(key, [])
-        if matches:
-            rows += [tuple(row) + tuple(match[i] for i in right_non_key) for match in matches]
-        elif join_kind == _JOIN_LEFT_OUTER:
-            rows.append(tuple(row) + absent)
-    return V.Table(left.columns + right_cols, tuple(rows))
+    for i, j in J.join_pairs(left_keys, right_keys, name):
+        lrow = tuple(left.rows[i - 1]) if i is not None else absent_left
+        rrow = tuple(right.rows[j - 1][k] for k in right_non_key) if j is not None else absent_right
+        rows.append(lrow + rrow)
+    return V.Table(result_left + result_right, tuple(rows))
 
 
 def _nested_join(table1: MValue, key1: MValue, table2: MValue, key2: MValue, new_name: MValue,
                  kind: MValue) -> MValue:
     join_kind = _join_kind(kind, _JOIN_LEFT_OUTER)
-    if join_kind not in (_JOIN_LEFT_OUTER, _JOIN_INNER):
-        raise _unsupported("nested join kind other than LeftOuter")
+    if join_kind not in _JOIN_NAMES:
+        raise _unsupported("nested join kind other than the six JoinKinds")
     left, right = _table(table1), _table(table2)
     left_idx = _join_key_indexes(left, key1)
     right_idx = _join_key_indexes(right, key2)
     if len(left_idx) != len(right_idx):
-        raise _unsupported("join keys of different lengths")
+        raise _key_count_mismatch()
     new = _text(new_name)
     if new in _names_of(left):
-        raise _unsupported("nested column over an existing column name")
-    if join_kind != _JOIN_INNER and any(kind_ != "any" for _, kind_ in right.columns):
-        raise _unsupported("nested join of typed columns")
-    index = _join_index(right, right_idx)
+        msg = f"The column '{new}' already exists in the table."
+        raise MError("Expression.Error", msg, fmt=msg)
+    _refuse_sorted_input(left, right)
+    left_keys = _join_row_keys(left, left_idx, "L")
+    right_keys = _join_row_keys(right, right_idx, "R")
+    null_left = (V.Null(),) * len(left.columns)
+    null_right = (V.Null(),) * len(right.columns)
+    name = _JOIN_NAMES[join_kind]
     rows = []
-    for row in left.rows:
-        matches = tuple(index.get(_join_key(row, left_idx), []))
-        if join_kind == _JOIN_INNER and not matches:
-            continue
-        rows.append(tuple(row) + (V.Table(right.columns, matches),))
-    return V.Table(left.columns + ((new, "table"),), tuple(rows))
+    row_of: dict = {}
+    position_of: list = []
+    for i, js in J.nested_rows(left_keys, right_keys, name):
+        lrow = tuple(left.rows[i - 1]) if i is not None else null_left
+        nested = tuple(right.rows[j - 1] if j else null_right for j in js)
+        row_of[i] = len(rows)
+        position_of.append({j: p for p, j in enumerate(js)})
+        rows.append(lrow + (V.Table(right.columns, nested),))
+    # the expanded order of the same join (Table.ExpandTableColumn follows it, measured)
+    order = []
+    for i, j in J.join_pairs(left_keys, right_keys, name):
+        r = row_of[i]
+        order.append((r, position_of[r].get(j) if j is not None else None))
+    rows_t = tuple(rows)
+    static = _nullable_columns(right.columns) if join_kind in (_JOIN_LEFT_OUTER, _JOIN_FULL_OUTER, _JOIN_LEFT_ANTI) \
+        else tuple(right.columns)
+    return V.Table(left.columns + ((new, "table"),), rows_t,
+                   expand_order=(rows_t, tuple(order), tuple(static)))
+
+
+def _nested_join_checked(table1: MValue, key1: MValue, table2: MValue, key2: MValue, new_name: MValue,
+                         kind: MValue, comparers: MValue) -> MValue:
+    _check_comparers(comparers)
+    return _nested_join(table1, key1, table2, key2, new_name, kind)
+
 
 
 # ---- constructors -----------------------------------------------------------
@@ -3479,7 +3585,14 @@ TABLE_GLOBALS: dict = {
     "JoinKind.RightAnti": V.Number(5.0),
     "JoinKind.LeftSemi": V.Number(6.0),
     "JoinKind.RightSemi": V.Number(7.0),
+    # JOIN1: the numbers of the JoinAlgorithm members other than Dynamic are a guess (only the names are measured)
     "JoinAlgorithm.Dynamic": V.Number(0.0),
+    "JoinAlgorithm.PairwiseHash": V.Number(1.0),
+    "JoinAlgorithm.SortMerge": V.Number(2.0),
+    "JoinAlgorithm.LeftHash": V.Number(3.0),
+    "JoinAlgorithm.RightHash": V.Number(4.0),
+    "JoinAlgorithm.LeftIndex": V.Number(5.0),
+    "JoinAlgorithm.RightIndex": V.Number(6.0),
     "GroupKind.Local": V.Number(0.0),
     "GroupKind.Global": V.Number(1.0),
     "RankKind.Competition": V.Number(0.0),
@@ -3590,8 +3703,7 @@ TABLE_GLOBALS: dict = {
                           _join_algorithm),
     "Table.NestedJoin": _native((("table1", False), ("key1", False), ("table2", False), ("key2", False),
                                  ("newColumnName", False), ("joinKind", True), ("keyEqualityComparers", True)),
-                                V.refuse_given_optionals(_nested_join, 6,
-                                                         "Table.NestedJoin keyEqualityComparers argument")),
+                                _nested_join_checked),
     "Table.FromRows": _native((("rows", False), ("columns", True)), _from_rows),
     "Table.FromColumns": _native((("lists", False), ("columns", True)), _from_columns),
     "Table.FromList": _native((("list", False), ("splitter", True), ("columns", True), ("default", True),
