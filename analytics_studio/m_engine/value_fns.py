@@ -1724,7 +1724,10 @@ def _binary_from_list(value: MValue) -> MValue:
 
 
 def _binary_length(value: MValue) -> MValue:
-    return V.Number(float(len(_binary_of(value).value)))
+    binary = _binary_of(value)
+    if binary.reported_length is not None:
+        return V.Number(float(binary.reported_length))
+    return V.Number(float(len(binary.value)))
 
 
 def _binary_approximate_length(value: MValue) -> MValue:
@@ -1875,12 +1878,16 @@ def _csv_document(source: MValue, columns: Optional[MValue] = None, delimiter: O
 
 def _binary_range(value: MValue, offset: MValue, count: MValue) -> MValue:
     data = _binary_of(value).value
+    if isinstance(offset, V.Number) and offset.value < 0:
+        raise MError("Expression.Error", "The 'offset' argument is out of range.", fmt="The 'offset' argument is out of range.")
     start = _whole(offset, 0)
     if isinstance(count, V.Null):
         end = len(data)
     else:
         end = start + _whole(count, 0)
-    if start > len(data) or end > len(data):
+    if start > len(data):  # FILE1 measured: Binary.Length of the range is the data length minus the offset (negative)
+        return V.Binary(b"", reported_length=len(data) - start)
+    if end > len(data):
         raise _unsupported("binary range past the end")
     return V.Binary(data[start:end])
 
@@ -2128,14 +2135,27 @@ class _JsonReader:
 
 
 def _json_document(text: MValue, encoding: MValue) -> MValue:
-    """Json.Document of text (or binary, read as UTF-8); null gives null."""
-    if not isinstance(encoding, V.Null):
+    """Json.Document of text (or binary, read as UTF-8; a UTF-16 LE byte order mark reads as UTF-16); null gives null.
+    The encoding argument: null or 65001 (UTF-8) only; other encodings are an explicit gap."""
+    if not (isinstance(encoding, V.Null) or (isinstance(encoding, V.Number) and encoding.value == 65001.0)):
         raise _unsupported("Json.Document encoding argument")
     if isinstance(text, V.Null):
         return V.Null()
     if isinstance(text, V.Binary):
+        data = _binary_of(text).value
+        if data.startswith(b"\xff\xfe"):  # FILE1 measured: UTF-16 LE text; its first character is read as JSON
+            try:
+                source = data[2:].decode("utf-16-le")
+            except UnicodeDecodeError:
+                raise _unsupported("binary that is not UTF-8")
+            stripped = source.lstrip(" \t\r\n")
+            if stripped and stripped[0] not in '[{"-tfn0123456789':
+                raise MError("DataFormat.Error", "We found an unexpected character in the JSON input.",
+                             detail=V.Record((("Value", V.Text(stripped[0])), ("Position", V.Number(float(len(source) - len(stripped)))))),
+                             fmt="We found an unexpected character in the JSON input.")
+            return _JsonReader(source).document()
         try:
-            source = _binary_of(text).value.decode("utf-8")
+            source = data.decode("utf-8")
         except UnicodeDecodeError:
             raise _unsupported("binary that is not UTF-8")
         if source.startswith("\ufeff"):

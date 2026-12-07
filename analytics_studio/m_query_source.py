@@ -58,11 +58,6 @@ class FileChoiceNeeded(TransformationError):
 
 
 FILE_SHAPE_REFUSAL = 'Reading a file is only supported as Csv.Document(File.Contents("path"), [Delimiter=",", Encoding=65001]).'
-QUOTE_REFUSAL = "This CSV file contains a double quote. A query cannot read quoted CSV files yet. Use Get Data > Text/CSV."
-BOM_REFUSAL = (
-    "This file starts with a byte-order mark. A query cannot read it yet. Save it as UTF-8 without BOM, "
-    "or use Get Data > Text/CSV."
-)
 ROW_REFUSAL = f"The table exceeds the {MAX_DATA_ROWS:,}-row import limit."
 CELL_REFUSAL = f"The table exceeds the {MAX_CELLS:,}-cell import limit."
 QUERY_FILE_SUFFIXES = (".csv", ".txt", ".tsv")
@@ -78,7 +73,7 @@ KIND_EXCEL = "excel"
 _ZIP_MAGIC = b"PK\x03\x04"
 _FILE_NAMES = ("File.Contents", "Csv.Document", "Excel.Workbook")
 _DELIMITERS = (",", ";", "\t", "|")
-_RECORD_FIELDS = ("Delimiter", "Columns", "Encoding", "QuoteStyle")
+_RECORD_FIELDS = ("Delimiter", "Columns", "Encoding", "QuoteStyle", "CsvStyle")  # FILE1: the measured option shapes
 _MAX_COLUMNS_READ = 512
 
 
@@ -133,16 +128,25 @@ def _file_read(call: A.Invocation) -> FileRead:
     columns = None
     if "Columns" in fields:
         count = fields["Columns"]
-        if not (isinstance(count, A.NumberLiteral) and isinstance(count.value, int) and 1 <= count.value <= _MAX_COLUMNS_READ):
+        if isinstance(count, A.ListExpr) and count.items and all(
+                isinstance(item, A.TextLiteral) and item.value for item in count.items):
+            columns = len(count.items)  # the names are read by the engine; the count bounds the pre-checks
+        elif isinstance(count, A.NumberLiteral) and isinstance(count.value, int) and 1 <= count.value <= _MAX_COLUMNS_READ:
+            columns = count.value
+        else:
             raise _refuse(FILE_SHAPE_REFUSAL)
-        columns = count.value
     if "Encoding" in fields:
         encoding = fields["Encoding"]
-        if not (isinstance(encoding, A.NumberLiteral) and encoding.value in (65001, 1252)):
+        if not (isinstance(encoding, A.NumberLiteral) and encoding.value in (65001, 1252, 1200)):
             raise _refuse(FILE_SHAPE_REFUSAL)
     if "QuoteStyle" in fields:
         quote = fields["QuoteStyle"]
         if not (isinstance(quote, A.Identifier) and not quote.quoted and quote.name in ("QuoteStyle.None", "QuoteStyle.Csv")):
+            raise _refuse(FILE_SHAPE_REFUSAL)
+    if "CsvStyle" in fields:
+        style = fields["CsvStyle"]
+        if not (isinstance(style, A.Identifier) and not style.quoted
+                and style.name in ("CsvStyle.QuoteAlways", "CsvStyle.QuoteAfterDelimiter")):
             raise _refuse(FILE_SHAPE_REFUSAL)
     return FileRead(contents.args[0].value, delimiter.value, columns, KIND_CSV)
 
@@ -279,7 +283,7 @@ def _file_function(files: dict[str, bytes]) -> V.Function:
         path = V.force(bound[0]).value
         if path not in files:
             raise V.generic_error("The file for this query was not chosen.")
-        return V.Binary(files[path])  # solid=False: the byte-order-mark refusal stays on
+        return V.Binary(files[path], solid=True)  # the bytes of a whole file: Csv.Document reads any byte-order mark
 
     return V.Function((V.ParamSpec("path"),), contents)
 
@@ -309,10 +313,6 @@ def _friendly(message: str) -> str:
     for name, text in MISSING_FUNCTION_REFUSALS.items():
         if message == f"The function {name} is not supported by this engine yet.":
             return text
-    if "Csv.Document over text that contains a double quote" in message:
-        return QUOTE_REFUSAL
-    if "Csv.Document over a binary whose chunking" in message:
-        return BOM_REFUSAL
     if XL.GAP_NOT_XLSX in message:  # a truncated zip, a non-OOXML zip or PK followed by garbage (XL2c fix 4)
         return EXCEL_CONTAINER_REFUSAL
     return message

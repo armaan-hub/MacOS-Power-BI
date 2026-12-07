@@ -293,11 +293,12 @@ def _error_record(reason: MValue, message: MValue = V.Null(), detail: MValue = V
 
 
 def _character_to_number(value: MValue) -> MValue:
-    """Code point of the first character of the text (an empty text or NUL is a DataFormat.Error)."""
+    """Code point of the first character of the text (an empty text is a DataFormat.Error). NUL is 0 (FILE1 saved
+    answer: Character.ToNumber of the NUL in UTF-16 text read as Windows-1252 gives 0)."""
     if isinstance(value, V.Null):
         return V.Null()
     text = _text(value)
-    if not text or text[0] == "\x00":
+    if not text:
         raise MError("DataFormat.Error", "We couldn't convert to Number.")
     return V.Number(float(ord(text[0])))
 

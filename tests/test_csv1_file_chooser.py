@@ -151,24 +151,25 @@ class SafetyTests(CsvFileTestCase):
         self.assertEqual(str(caught.exception), "This file is not an .xlsx workbook.")
         self.assertNotEqual(str(caught.exception), SHAPE)
 
-    def test_refused_files_have_their_own_messages(self) -> None:
+    def test_quoted_and_byte_order_mark_files_now_run(self) -> None:
+        # FILE1 (measured): a double quote and a byte-order mark are read by Csv.Document; they are no longer refused
         cases = {
-            "double quote": (b'Count,Name\n1,"x"\n', query_source.QUOTE_REFUSAL),
-            "utf-8 byte-order mark": (b"\xef\xbb\xbfCount,Name\n1,x\n", query_source.BOM_REFUSAL),
-            "utf-16 byte-order mark": (b"\xff\xfeC\x00", query_source.BOM_REFUSAL),
+            "double quote": b'Count,Name\n1,"x"\n',
+            "utf-8 byte-order mark": b"\xef\xbb\xbfCount,Name\n1,x\n",
         }
-        for label, (data, message) in cases.items():
+        for label, data in cases.items():
             with self.subTest(file=label):
                 path = str(self.write(f"{label.replace(' ', '_')}.csv", data))
-                with self.assertRaises(TransformationError) as caught:
-                    evaluate_m_query(head_script(path), "src", "Q", files={path: data})
-                self.assertEqual(str(caught.exception), message)
+                candidate = evaluate_m_query(head_script(path), "src", "Q", files={path: data})
+                self.assertEqual(candidate.headers, ["Count", "Name"])
+                self.assertEqual(len(candidate.rows), 1)
 
-    def test_invalid_utf8_is_refused(self) -> None:
+    def test_invalid_utf8_is_read_with_replacement_characters(self) -> None:
+        # FILE1 (measured): invalid UTF-8 is read as U+FFFD, not refused
         data = b"Count,Name\n1,\xff\xfe\n"
         path = str(self.write("bad.csv", data))
-        with self.assertRaises(TransformationError):
-            evaluate_m_query(head_script(path), "src", "Q", files={path: data})
+        candidate = evaluate_m_query(head_script(path), "src", "Q", files={path: data})
+        self.assertEqual(candidate.headers, ["Count", "Name"])
 
     def test_read_query_file_refuses_wrong_suffix_symlink_folder_missing_and_large(self) -> None:
         wrong = self.write("sheet.xlsx", b"PK")
@@ -212,15 +213,12 @@ class SafetyTests(CsvFileTestCase):
             "1 values could not be converted (first: column Count, row 1). Change that column's type in the script.",
         )
 
-    def test_binary_is_not_solid_so_the_byte_order_mark_refusal_stays(self) -> None:
+    def test_file_bytes_are_solid_so_a_byte_order_mark_is_read(self) -> None:
+        # FILE1: the bytes of a chosen file are a whole file; Csv.Document reads its byte-order mark (no refusal)
         data = b"\xef\xbb\xbfCount,Name\n1,x\n"
         path = str(self.write("bom.csv", data))
-        with patch.object(query_source.V, "Binary", wraps=query_source.V.Binary) as binary:
-            with self.assertRaises(TransformationError):
-                evaluate_m_query(head_script(path), "src", "Q", files={path: data})
-        self.assertTrue(binary.called)
-        for call in binary.call_args_list:
-            self.assertFalse(call.kwargs.get("solid", False))
+        candidate = evaluate_m_query(head_script(path), "src", "Q", files={path: data})
+        self.assertEqual(candidate.headers, ["Count", "Name"])
 
 
 class ProjectFormatTests(CsvFileTestCase):
@@ -323,7 +321,7 @@ class ControllerFileTests(CsvFileTestCase):
         csv.write_bytes(b"Count,Name\n3,Anna\n4,Ben\n")
         controller.refresh_all_sources()
         self.assertEqual(len(controller._loaded_candidates[source_id].rows), 2)
-        csv.write_bytes(b'Count,Name\n3,"Anna"\n')
+        csv.write_bytes(b"PK\x03\x04 not a csv")  # a zip container is refused (FILE1 keeps the CSV container check)
         controller.refresh_all_sources()
         self.assertEqual(len(controller._loaded_candidates[source_id].rows), 2)
         self.assertEqual(controller._project["data_sources"][0]["files"][0]["path"], str(csv.resolve()))
@@ -399,7 +397,7 @@ class Review2Tests(CsvFileTestCase):
 
     def test_change_file_to_a_refused_file_disables_done_and_keeps_no_old_rows(self) -> None:
         good = self.write("good.csv", b"Count,Name\n3,Anna\n")
-        quoted = self.write("quoted.csv", b'Count,Name\n3,"Anna"\n')
+        quoted = self.write("quoted.csv", b"PK\x03\x04 zip bytes")  # FILE1: a double quote is no longer a refusal
         dialog, _ = self.make_dialog(good)
         self.choose(dialog, good)
         self.assertTrue(dialog.done_button.isEnabled())
@@ -407,7 +405,7 @@ class Review2Tests(CsvFileTestCase):
         self.assertFalse(dialog.done_button.isEnabled())
         self.assertIsNone(dialog._candidate)
         self.assertEqual(dialog.previewed_files, {})
-        self.assertIn("double quote", dialog.status_label.text())
+        self.assertIn("Excel workbook", dialog.status_label.text())
         dialog._accept_query()  # Done cannot create the table from the old rows
         self.assertIsNone(dialog._candidate)
 

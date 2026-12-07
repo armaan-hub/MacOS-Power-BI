@@ -1,0 +1,842 @@
+[
+ {
+  "id": "r_a_c1",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),[Columns=1]))",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"id\"],list:[text:\"1\"],list:[text:\"2\"],list:[text:\"3\"]]]"
+ },
+ {
+  "id": "r_rag_c2",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\ragged.csv\"),[Columns=2]))",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"a\",text:\"b\"],list:[text:\"1\",text:\"2\"],list:[text:\"3\",text:\"4\"],list:[text:\"\",text:\"\"],list:[text:\"7\",text:\"8\"]]]"
+ },
+ {
+  "id": "r_quotes_c1",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[Columns=1]))",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"a\"],list:[text:\"x \\\"q\\\" y\"],list:[text:\"multi\\nline\"],list:[text:\"ab\\\"cd\"],list:[text:\"abcd\"]]]"
+ },
+ {
+  "id": "r_a_none_c",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),[QuoteStyle=QuoteStyle.None,Delimiter=\";\"]))",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"id,name,amount\"],list:[text:\"1,Alice,10.5\"],list:[text:\"2,Bob,20\"],list:[text:\"3,\\\"Smith, J\\\",30.25\"]]]"
+ },
+ {
+  "id": "r_semi_none",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\semi_quote.csv\"),[QuoteStyle=QuoteStyle.None,Delimiter=\";\"]))",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"a\",text:\"b\"],list:[text:\"1;2\",text:\"3\"]]]"
+ },
+ {
+  "id": "r_qad_ragged",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[CsvStyle=CsvStyle.QuoteAfterDelimiter,QuoteStyle=QuoteStyle.None]))",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"a\",text:\"b\"],list:[text:\"x \\\"q\\\" y\",text:\"2\"],list:[text:\"multi\",text:\"\"],list:[text:\"line\\\"\",text:\"3\"],list:[text:\"ab\\\"cd\",text:\"4\"],list:[text:\"abcd\",text:\"5\"]]]"
+ },
+ {
+  "id": "r_blank_c1",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\blank.csv\"),[Columns=1]))",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"a\"],list:[text:\"\"],list:[text:\"1\"],list:[text:\"\"],list:[text:\"\"],list:[text:\"3\"],list:[text:\"\"]]]"
+ },
+ {
+  "id": "r_nonl_cols",
+  "m": "try Table.ColumnNames(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\nonl.csv\"),[Delimiter=\",\",Columns=4]))",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[text:\"Column1\",text:\"Column2\",text:\"Column3\",text:\"Column4\"]]"
+ },
+ {
+  "id": "s_noopt",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"))){3}",
+  "answer": "V:list:[text:\"abcd,4\\nabcd,5\\n\",text:\"\"]"
+ },
+ {
+  "id": "s_empty_rec",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[])){3}",
+  "answer": "V:list:[text:\"ab\\\"cd\",text:\"4\"]"
+ },
+ {
+  "id": "s_delim",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[Delimiter=\",\"])){3}",
+  "answer": "V:list:[text:\"ab\\\"cd\",text:\"4\"]"
+ },
+ {
+  "id": "s_enc",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[Encoding=65001])){3}",
+  "answer": "V:list:[text:\"ab\\\"cd\",text:\"4\"]"
+ },
+ {
+  "id": "s_cols2",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[Columns=2])){3}",
+  "answer": "V:list:[text:\"ab\\\"cd\",text:\"4\"]"
+ },
+ {
+  "id": "s_pos_cols",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),2)){3}",
+  "answer": "V:list:[text:\"abcd,4\\nabcd,5\\n\",text:\"\"]"
+ },
+ {
+  "id": "s_pos_delim",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),null,\",\")){3}",
+  "answer": "V:list:[text:\"abcd,4\\nabcd,5\\n\",text:\"\"]"
+ },
+ {
+  "id": "s_pos_enc",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),null,\",\",null,65001)){3}",
+  "answer": "V:list:[text:\"abcd,4\\nabcd,5\\n\",text:\"\"]"
+ },
+ {
+  "id": "s_qa_explicit",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[CsvStyle=CsvStyle.QuoteAlways])){3}",
+  "answer": "V:list:[text:\"abcd,4\\nabcd,5\\n\",text:\"\"]"
+ },
+ {
+  "id": "s_cols_qa",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[Columns=2,CsvStyle=CsvStyle.QuoteAlways])){3}",
+  "answer": "V:list:[text:\"abcd,4\\nabcd,5\\n\",text:\"\"]"
+ },
+ {
+  "id": "u_none_qa",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[QuoteStyle=QuoteStyle.None,CsvStyle=CsvStyle.QuoteAlways]))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"x \\\"q\\\" y\",text:\"2\"],list:[text:\"multi\",text:\"\"],list:[text:\"line,3\",text:\"\"],list:[text:\"abcd,4\",text:\"\"],list:[text:\"abcd\",text:\"5\"]]"
+ },
+ {
+  "id": "u_csv_qa",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[QuoteStyle=QuoteStyle.Csv,CsvStyle=CsvStyle.QuoteAlways]))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"x \\\"q\\\" y\",text:\"2\"],list:[text:\"multi\\nline\",text:\"3\"],list:[text:\"abcd,4\\nabcd,5\\n\",text:\"\"]]"
+ },
+ {
+  "id": "u_none_qad",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[QuoteStyle=QuoteStyle.None,CsvStyle=CsvStyle.QuoteAfterDelimiter]))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"x \\\"q\\\" y\",text:\"2\"],list:[text:\"multi\",text:\"\"],list:[text:\"line\\\"\",text:\"3\"],list:[text:\"ab\\\"cd\",text:\"4\"],list:[text:\"abcd\",text:\"5\"]]"
+ },
+ {
+  "id": "u_bad_style",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[CsvStyle=5]))",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The specified CsvStyle is invalid.\",\"Detail\"=number:5,\"Message.Format\"=text:\"The specified CsvStyle is invalid.\",\"Message.Parameters\"=null,\"ErrorCode\"=text:\"10539\"]]"
+ },
+ {
+  "id": "u_bad_qs",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[QuoteStyle=5]))",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The specified QuoteStyle is invalid.\",\"Detail\"=number:5,\"Message.Format\"=text:\"The specified QuoteStyle is invalid.\",\"Message.Parameters\"=null,\"ErrorCode\"=text:\"10219\"]]"
+ },
+ {
+  "id": "u_pos_style",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),null,null,null,null))",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"a\",text:\"b\"],list:[text:\"x \\\"q\\\" y\",text:\"2\"],list:[text:\"multi\\nline\",text:\"3\"],list:[text:\"abcd,4\\nabcd,5\\n\",text:\"\"]]]"
+ },
+ {
+  "id": "b_len",
+  "m": "Binary.Length(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"))",
+  "answer": "V:number:56"
+ },
+ {
+  "id": "b_hex",
+  "m": "Binary.ToText(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),BinaryEncoding.Hex)",
+  "answer": "V:text:\"69642c6e616d652c616d6f756e740a312c416c6963652c31302e350a322c426f622c32300a332c22536d6974682c204a222c33302e32350a\""
+ },
+ {
+  "id": "b_b64",
+  "m": "Binary.ToText(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),BinaryEncoding.Base64)",
+  "answer": "V:text:\"aWQsbmFtZSxhbW91bnQKMSxBbGljZSwxMC41CjIsQm9iLDIwCjMsIlNtaXRoLCBKIiwzMC4yNQo=\""
+ },
+ {
+  "id": "b_default",
+  "m": "Binary.ToText(File.Contents(\"\\\\Fixtures\\f1\\notes.txt\"))",
+  "answer": "V:text:\"bGluZSBvbmUKbGluZSB0d28NCmxpbmUgdGhyZWU=\""
+ },
+ {
+  "id": "b_list20",
+  "m": "List.FirstN(Binary.ToList(File.Contents(\"\\\\Fixtures\\f1\\big.csv\")),20)",
+  "answer": "V:list:[number:105,number:100,number:44,number:110,number:97,number:109,number:101,number:44,number:97,number:109,number:111,number:117,number:110,number:116,number:10,number:48,number:44,number:110,number:97,number:109]"
+ },
+ {
+  "id": "b_range",
+  "m": "Binary.ToText(Binary.Range(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),3,5),BinaryEncoding.Hex)",
+  "answer": "V:text:\"6e616d652c\""
+ },
+ {
+  "id": "b_range_noc",
+  "m": "Binary.ToText(Binary.Range(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),3),BinaryEncoding.Hex)",
+  "answer": "V:text:\"6e616d652c616d6f756e740a312c416c6963652c31302e350a322c426f622c32300a332c22536d6974682c204a222c33302e32350a\""
+ },
+ {
+  "id": "b_range_oob",
+  "m": "Binary.Length(Binary.Range(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),100,5))",
+  "answer": "V:number:-44"
+ },
+ {
+  "id": "b_range_neg",
+  "m": "Binary.Length(Binary.Range(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),-1,5))",
+  "answer": "ERR:Expression.Error: The 'offset' argument is out of range."
+ },
+ {
+  "id": "b_combine",
+  "m": "Binary.Length(Binary.Combine({File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),File.Contents(\"\\\\Fixtures\\f1\\B.csv\")}))",
+  "answer": "ERR:PARTITION: Exception calling \"ExecuteNonQuery\" with \"0\" argument(s): \"OLE DB or ODBC error: [Information is needed in order to combine data. Please specify a privacy level for each data source.] .\""
+ },
+ {
+  "id": "b_combine_same",
+  "m": "Binary.Length(Binary.Combine({File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),File.Contents(\"\\\\Fixtures\\f1\\a.csv\")}))",
+  "answer": "V:number:112"
+ },
+ {
+  "id": "b_combine_lit",
+  "m": "Binary.ToText(Binary.Combine({Binary.FromText(\"QUI=\",BinaryEncoding.Base64),Binary.FromText(\"4142\",BinaryEncoding.Hex)}),BinaryEncoding.Hex)",
+  "answer": "V:text:\"41424142\""
+ },
+ {
+  "id": "b_fromtext_b64",
+  "m": "Binary.ToText(Binary.FromText(\"QUJD\",BinaryEncoding.Base64),BinaryEncoding.Hex)",
+  "answer": "V:text:\"414243\""
+ },
+ {
+  "id": "b_fromtext_hex",
+  "m": "Binary.Length(Binary.FromText(\"00ff10\",BinaryEncoding.Hex))",
+  "answer": "V:number:3"
+ },
+ {
+  "id": "b_fromtext_def",
+  "m": "Binary.Length(Binary.FromText(\"QUJD\"))",
+  "answer": "V:number:3"
+ },
+ {
+  "id": "b_fromtext_badhex",
+  "m": "Binary.Length(Binary.FromText(\"0g\",BinaryEncoding.Hex))",
+  "answer": "ERR:DataFormat.Error: Invalid hex digit."
+ },
+ {
+  "id": "b_buffer",
+  "m": "Binary.Length(Binary.Buffer(File.Contents(\"\\\\Fixtures\\f1\\a.csv\")))",
+  "answer": "V:number:56"
+ },
+ {
+  "id": "b_compress",
+  "m": "Binary.ToText(Binary.Compress(Binary.FromText(\"QUJD\",BinaryEncoding.Base64),Compression.GZip),BinaryEncoding.Hex)",
+  "answer": "V:text:\"1f8b08000000000004007374720600480383a303000000\""
+ },
+ {
+  "id": "b_roundtrip",
+  "m": "Binary.ToText(Binary.Decompress(Binary.Compress(Binary.FromText(\"QUJDQUJDQUJD\",BinaryEncoding.Base64),Compression.Deflate),Compression.Deflate),BinaryEncoding.Base64)",
+  "answer": "V:text:\"QUJDQUJDQUJD\""
+ },
+ {
+  "id": "b_decomp_gz",
+  "m": "Binary.ToText(Binary.Decompress(Binary.Compress(Binary.FromText(\"QUJDQUJD\",BinaryEncoding.Base64),Compression.GZip),Compression.GZip),BinaryEncoding.Base64)",
+  "answer": "V:text:\"QUJDQUJD\""
+ },
+ {
+  "id": "fc_missing",
+  "m": "Binary.Length(File.Contents(\"\\\\Fixtures\\f1\\nope.csv\"))",
+  "answer": "ERR:DataSource.NotFound: File or Folder: Could not find file '\\\\fixtures\\f1\\nope.csv'."
+ },
+ {
+  "id": "fc_missing_dir",
+  "m": "Binary.Length(File.Contents(\"\\\\Fixtures\\f1_nodir\\x.csv\"))",
+  "answer": "ERR:DataSource.NotFound: File or Folder: Could not find a part of the path '\\\\fixtures\\f1_nodir\\x.csv'."
+ },
+ {
+  "id": "fc_isdir",
+  "m": "Binary.Length(File.Contents(\"\\\\Fixtures\\f1\\sub\"))",
+  "answer": "ERR:Expression.Error: The path '\\\\fixtures\\f1\\sub' is a folder path. A file path is expected."
+ },
+ {
+  "id": "fc_relative",
+  "m": "Binary.Length(File.Contents(\"a.csv\"))",
+  "answer": "ERR:DataFormat.Error: The supplied file path must be a valid absolute path."
+ },
+ {
+  "id": "fc_fwd",
+  "m": "Binary.Length(File.Contents(\"//Fixtures/f1/a.csv\"))",
+  "answer": "V:number:56"
+ },
+ {
+  "id": "fc_isres",
+  "m": "Binary.Length(File.Contents(\"\\\\Fixtures\\f1\\a.csv\",[IsResource=true]))",
+  "answer": "ERR:DataSource.Error: File.Contents: This function doesn't support the query option 'IsResource' with value 'true'."
+ },
+ {
+  "id": "fc_opt_empty",
+  "m": "Binary.Length(File.Contents(\"\\\\Fixtures\\f1\\a.csv\",[]))",
+  "answer": "V:number:56"
+ },
+ {
+  "id": "fc_opt_bad",
+  "m": "Binary.Length(File.Contents(\"\\\\Fixtures\\f1\\a.csv\",[Foo=1]))",
+  "answer": "ERR:DataSource.Error: File.Contents: This function doesn't support the query option 'Foo' with value '1'."
+ },
+ {
+  "id": "fc_zero",
+  "m": "Binary.Length(File.Contents(\"\\\\Fixtures\\f1\\empty.csv\"))",
+  "answer": "V:number:0"
+ },
+ {
+  "id": "fc_hidden",
+  "m": "Binary.Length(File.Contents(\"\\\\Fixtures\\f1\\.hidden\"))",
+  "answer": "V:number:14"
+ },
+ {
+  "id": "fc_null",
+  "m": "Binary.Length(File.Contents(null))",
+  "answer": "ERR:Expression.Error: We cannot convert the value null to type Text."
+ },
+ {
+  "id": "fc_empty",
+  "m": "Binary.Length(File.Contents(\"\"))",
+  "answer": "ERR:Expression.Error: The path is not of a legal form."
+ },
+ {
+  "id": "fc_type",
+  "m": "Value.Type(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"))",
+  "answer": "V:type"
+ },
+ {
+  "id": "fc_meta",
+  "m": "Value.Metadata(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"))",
+  "answer": "V:record:[\"Content.Type\"=text:\"text/csv\",\"Content.Uri\"=function,\"Content.Name\"=text:\"a.csv\",\"Headers\"=record:[],\"Request.Options\"=null,\"Response.Status\"=null]"
+ },
+ {
+  "id": "t_a_def",
+  "m": "Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"))",
+  "answer": "V:text:\"id,name,amount\\n1,Alice,10.5\\n2,Bob,20\\n3,\\\"Smith, J\\\",30.25\\n\""
+ },
+ {
+  "id": "t_a_utf8",
+  "m": "Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),TextEncoding.Utf8)",
+  "answer": "V:text:\"id,name,amount\\n1,Alice,10.5\\n2,Bob,20\\n3,\\\"Smith, J\\\",30.25\\n\""
+ },
+ {
+  "id": "t_c_bom_def",
+  "m": "Text.ToList(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\c.csv\"))){0}",
+  "answer": "V:text:\"i\""
+ },
+ {
+  "id": "t_c_bom_len",
+  "m": "Text.Length(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\c.csv\")))",
+  "answer": "V:number:56"
+ },
+ {
+  "id": "t_c_bom_code",
+  "m": "Character.ToNumber(Text.Start(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\c.csv\")),1))",
+  "answer": "V:number:105"
+ },
+ {
+  "id": "t_u16_def",
+  "m": "Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\utf16.csv\"))",
+  "answer": "V:text:\"id,name\\n1,Zoë\\n2,Žižek\\n\""
+ },
+ {
+  "id": "t_u16_utf16",
+  "m": "Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\utf16.csv\"),TextEncoding.Utf16)",
+  "answer": "V:text:\"id,name\\n1,Zoë\\n2,Žižek\\n\""
+ },
+ {
+  "id": "t_u16_code",
+  "m": "List.Transform(Text.ToList(Text.Start(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\utf16.csv\")),3)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:105,number:100,number:44]"
+ },
+ {
+  "id": "t_u16_win",
+  "m": "Text.Length(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\utf16.csv\"),TextEncoding.Windows))",
+  "answer": "V:number:46"
+ },
+ {
+  "id": "t_lat_def",
+  "m": "List.Transform(Text.ToList(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"))),each Character.ToNumber(_))",
+  "answer": "V:list:[number:105,number:100,number:44,number:110,number:97,number:109,number:101,number:10,number:49,number:44,number:67,number:97,number:102,number:65533,number:10,number:50,number:44,number:77,number:65533,number:108,number:108,number:101,number:114,number:10,number:51,number:44,number:83,number:101,number:65533,number:111,number:114,number:10]"
+ },
+ {
+  "id": "t_c_utf8",
+  "m": "List.Transform(Text.ToList(Text.Start(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\c.csv\"),TextEncoding.Utf8),4)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:105,number:100,number:44,number:110]"
+ },
+ {
+  "id": "t_c_win",
+  "m": "List.Transform(Text.ToList(Text.Start(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\c.csv\"),TextEncoding.Windows),4)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:239,number:187,number:191,number:105]"
+ },
+ {
+  "id": "t_c_ascii",
+  "m": "List.Transform(Text.ToList(Text.Start(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\c.csv\"),TextEncoding.Ascii),4)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:63,number:63,number:63,number:105]"
+ },
+ {
+  "id": "t_c_65001",
+  "m": "List.Transform(Text.ToList(Text.Start(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\c.csv\"),65001),4)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:105,number:100,number:44,number:110]"
+ },
+ {
+  "id": "t_u16_win_codes",
+  "m": "List.Transform(Text.ToList(Text.Start(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\utf16.csv\"),TextEncoding.Windows),6)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:255,number:254,number:105,number:0,number:100,number:0]"
+ },
+ {
+  "id": "t_u16_utf8_codes",
+  "m": "List.Transform(Text.ToList(Text.Start(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\utf16.csv\"),TextEncoding.Utf8),6)),each Character.ToNumber(_))",
+  "answer": "ERR:DataFormat.Error: The unicode byte order marks didn't match the specified encoding."
+ },
+ {
+  "id": "t_lat_1252",
+  "m": "List.Transform(Text.ToList(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"),1252)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:105,number:100,number:44,number:110,number:97,number:109,number:101,number:10,number:49,number:44,number:67,number:97,number:102,number:233,number:10,number:50,number:44,number:77,number:252,number:108,number:108,number:101,number:114,number:10,number:51,number:44,number:83,number:101,number:241,number:111,number:114,number:10]"
+ },
+ {
+  "id": "t_lat_28591",
+  "m": "List.Transform(Text.ToList(Text.Range(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"),28591),0,12)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:105,number:100,number:44,number:110,number:97,number:109,number:101,number:10,number:49,number:44,number:67,number:97]"
+ },
+ {
+  "id": "t_lat_win",
+  "m": "List.Transform(Text.ToList(Text.Range(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"),TextEncoding.Windows),0,12)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:105,number:100,number:44,number:110,number:97,number:109,number:101,number:10,number:49,number:44,number:67,number:97]"
+ },
+ {
+  "id": "t_lat_ascii",
+  "m": "List.Transform(Text.ToList(Text.Range(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"),TextEncoding.Ascii),0,12)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:105,number:100,number:44,number:110,number:97,number:109,number:101,number:10,number:49,number:44,number:67,number:97]"
+ },
+ {
+  "id": "t_lat_28591b",
+  "m": "List.Transform(Text.ToList(Text.Range(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"),28591),12,5)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:102,number:233,number:10,number:50,number:44]"
+ },
+ {
+  "id": "t_lat_winb",
+  "m": "List.Transform(Text.ToList(Text.Range(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"),TextEncoding.Windows),12,5)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:102,number:233,number:10,number:50,number:44]"
+ },
+ {
+  "id": "t_lat_asciib",
+  "m": "List.Transform(Text.ToList(Text.Range(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"),TextEncoding.Ascii),12,5)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:102,number:63,number:10,number:50,number:44]"
+ },
+ {
+  "id": "t_lat_utf8b",
+  "m": "List.Transform(Text.ToList(Text.Range(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"),TextEncoding.Utf8),12,5)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:102,number:65533,number:10,number:50,number:44]"
+ },
+ {
+  "id": "t_lat_utf16b",
+  "m": "Text.Length(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"),TextEncoding.Utf16))",
+  "answer": "V:number:16"
+ },
+ {
+  "id": "t_lat_bigend",
+  "m": "Text.Length(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"),1201))",
+  "answer": "V:number:16"
+ },
+ {
+  "id": "t_lat_bad",
+  "m": "Text.Length(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"),99999))",
+  "answer": "ERR:Expression.Error: The text encoding is invalid."
+ },
+ {
+  "id": "t_lat_null",
+  "m": "Text.Length(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"),null))",
+  "answer": "V:number:32"
+ },
+ {
+  "id": "t_u16_1200",
+  "m": "List.Transform(Text.ToList(Text.Start(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\utf16.csv\"),1200),3)),each Character.ToNumber(_))",
+  "answer": "V:list:[number:105,number:100,number:44]"
+ },
+ {
+  "id": "t_u16_1201",
+  "m": "List.Transform(Text.ToList(Text.Start(Text.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\utf16.csv\"),1201),3)),each Character.ToNumber(_))",
+  "answer": "ERR:DataFormat.Error: The unicode byte order marks didn't match the specified encoding."
+ },
+ {
+  "id": "c_a_def",
+  "m": "let T=Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\a.csv\")) in {Table.ColumnNames(T),Table.ToRows(T),Table.Schema(T)[TypeName]}",
+  "answer": "V:list:[list:[text:\"Column1\",text:\"Column2\",text:\"Column3\"],list:[list:[text:\"id\",text:\"name\",text:\"amount\"],list:[text:\"1\",text:\"Alice\",text:\"10.5\"],list:[text:\"2\",text:\"Bob\",text:\"20\"],list:[text:\"3\",text:\"Smith, J\",text:\"30.25\"]],list:[text:\"Text.Type\",text:\"Text.Type\",text:\"Text.Type\"]]"
+ },
+ {
+  "id": "c_a_comma",
+  "m": "let T=Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),[Delimiter=\",\"]) in {Table.ColumnNames(T),Table.ToRows(T),Table.Schema(T)[TypeName]}",
+  "answer": "V:list:[list:[text:\"Column1\",text:\"Column2\",text:\"Column3\"],list:[list:[text:\"id\",text:\"name\",text:\"amount\"],list:[text:\"1\",text:\"Alice\",text:\"10.5\"],list:[text:\"2\",text:\"Bob\",text:\"20\"],list:[text:\"3\",text:\"Smith, J\",text:\"30.25\"]],list:[text:\"Text.Type\",text:\"Text.Type\",text:\"Text.Type\"]]"
+ },
+ {
+  "id": "c_B_def",
+  "m": "let T=Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\B.csv\")) in {Table.ColumnNames(T),Table.ToRows(T),Table.Schema(T)[TypeName]}",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "c_B_semi",
+  "m": "let T=Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\B.csv\"),[Delimiter=\";\"]) in {Table.ColumnNames(T),Table.ToRows(T),Table.Schema(T)[TypeName]}",
+  "answer": "V:list:[list:[text:\"Column1\",text:\"Column2\",text:\"Column3\"],list:[list:[text:\"id\",text:\"name\",text:\"amount\"],list:[text:\"1\",text:\"Anna\",text:\"10,5\"],list:[text:\"2\",text:\"Ben\",text:\"20\"]],list:[text:\"Text.Type\",text:\"Text.Type\",text:\"Text.Type\"]]"
+ },
+ {
+  "id": "c_c_bom_def",
+  "m": "let T=Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\c.csv\")) in {Table.ColumnNames(T),Table.ToRows(T),Table.Schema(T)[TypeName]}",
+  "answer": "V:list:[list:[text:\"Column1\",text:\"Column2\",text:\"Column3\"],list:[list:[text:\"id\",text:\"name\",text:\"amount\"],list:[text:\"1\",text:\"Alice\",text:\"10.5\"],list:[text:\"2\",text:\"Bob\",text:\"20\"],list:[text:\"3\",text:\"Smith, J\",text:\"30.25\"]],list:[text:\"Text.Type\",text:\"Text.Type\",text:\"Text.Type\"]]"
+ },
+ {
+  "id": "c_c_bom_utf8",
+  "m": "let T=Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\c.csv\"),[Encoding=65001]) in {Table.ColumnNames(T),Table.ToRows(T),Table.Schema(T)[TypeName]}",
+  "answer": "V:list:[list:[text:\"Column1\",text:\"Column2\",text:\"Column3\"],list:[list:[text:\"id\",text:\"name\",text:\"amount\"],list:[text:\"1\",text:\"Alice\",text:\"10.5\"],list:[text:\"2\",text:\"Bob\",text:\"20\"],list:[text:\"3\",text:\"Smith, J\",text:\"30.25\"]],list:[text:\"Text.Type\",text:\"Text.Type\",text:\"Text.Type\"]]"
+ },
+ {
+  "id": "c_c_bom_1252",
+  "m": "let T=Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\c.csv\"),[Encoding=1252]) in {Table.ColumnNames(T),Table.ToRows(T),Table.Schema(T)[TypeName]}",
+  "answer": "V:list:[list:[text:\"Column1\",text:\"Column2\",text:\"Column3\"],list:[list:[text:\"id\",text:\"name\",text:\"amount\"],list:[text:\"1\",text:\"Alice\",text:\"10.5\"],list:[text:\"2\",text:\"Bob\",text:\"20\"],list:[text:\"3\",text:\"Smith, J\",text:\"30.25\"]],list:[text:\"Text.Type\",text:\"Text.Type\",text:\"Text.Type\"]]"
+ },
+ {
+  "id": "c_u16_def",
+  "m": "let T=Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\utf16.csv\")) in {Table.ColumnNames(T),Table.ToRows(T),Table.Schema(T)[TypeName]}",
+  "answer": "V:list:[list:[text:\"Column1\",text:\"Column2\"],list:[list:[text:\"id\",text:\"name\"],list:[text:\"1\",text:\"Zoë\"],list:[text:\"2\",text:\"Žižek\"]],list:[text:\"Text.Type\",text:\"Text.Type\"]]"
+ },
+ {
+  "id": "c_u16_1200",
+  "m": "let T=Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\utf16.csv\"),[Encoding=1200]) in {Table.ColumnNames(T),Table.ToRows(T),Table.Schema(T)[TypeName]}",
+  "answer": "V:list:[list:[text:\"Column1\",text:\"Column2\"],list:[list:[text:\"id\",text:\"name\"],list:[text:\"1\",text:\"Zoë\"],list:[text:\"2\",text:\"Žižek\"]],list:[text:\"Text.Type\",text:\"Text.Type\"]]"
+ },
+ {
+  "id": "c_lat_def",
+  "m": "let T=Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\")) in {Table.ColumnNames(T),Table.ToRows(T),Table.Schema(T)[TypeName]}",
+  "answer": "V:list:[list:[text:\"Column1\",text:\"Column2\"],list:[list:[text:\"id\",text:\"name\"],list:[text:\"1\",text:\"Caf�\"],list:[text:\"2\",text:\"M�ller\"],list:[text:\"3\",text:\"Se�or\"]],list:[text:\"Text.Type\",text:\"Text.Type\"]]"
+ },
+ {
+  "id": "c_B_def_cols",
+  "m": "Table.ColumnNames(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\B.csv\")))",
+  "answer": "V:list:[text:\"Column1\"]"
+ },
+ {
+  "id": "c_B_def_rows",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\B.csv\")))",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "c_B_def_cnt",
+  "m": "Table.RowCount(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\B.csv\")))",
+  "answer": "V:number:3"
+ },
+ {
+  "id": "c_B_def_schema",
+  "m": "Table.Schema(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\B.csv\")))[TypeName]",
+  "answer": "V:list:[text:\"Text.Type\"]"
+ },
+ {
+  "id": "c_lat_1252",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"),[Encoding=1252]))",
+  "answer": "V:list:[list:[text:\"id\",text:\"name\"],list:[text:\"1\",text:\"Café\"],list:[text:\"2\",text:\"Müller\"],list:[text:\"3\",text:\"Señor\"]]"
+ },
+ {
+  "id": "c_a_cols1",
+  "m": "Table.ColumnNames(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),[Columns=1]))",
+  "answer": "V:list:[text:\"Column1\"]"
+ },
+ {
+  "id": "c_a_cols5",
+  "m": "Table.ColumnNames(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),[Columns=5]))",
+  "answer": "V:list:[text:\"Column1\",text:\"Column2\",text:\"Column3\",text:\"Column4\",text:\"Column5\"]"
+ },
+ {
+  "id": "c_a_cols2",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),[Columns=2]))",
+  "answer": "V:list:[list:[text:\"id\",text:\"name\"],list:[text:\"1\",text:\"Alice\"],list:[text:\"2\",text:\"Bob\"],list:[text:\"3\",text:\"Smith, J\"]]"
+ },
+ {
+  "id": "c_a_cols5rows",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),[Columns=5])){1}",
+  "answer": "V:list:[text:\"1\",text:\"Alice\",text:\"10.5\",text:\"\",text:\"\"]"
+ },
+ {
+  "id": "c_a_names",
+  "m": "Table.ColumnNames(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),[Columns={\"x\",\"y\",\"z\"}]))",
+  "answer": "V:list:[text:\"x\",text:\"y\",text:\"z\"]"
+ },
+ {
+  "id": "n_B_row0",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\B.csv\"))){0}",
+  "answer": "V:list:[text:\"id;name;amount\"]"
+ },
+ {
+  "id": "n_B_col",
+  "m": "Table.Column(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\B.csv\")),\"Column1\")",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "n_ragged",
+  "m": "{Table.ColumnNames(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\ragged.csv\"))),Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\ragged.csv\")))}",
+  "answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "n_ragged_c3",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\ragged.csv\"),[Columns=3]))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\",text:\"c\"],list:[text:\"1\",text:\"2\",text:\"\"],list:[text:\"3\",text:\"4\",text:\"5\"],list:[text:\"\",text:\"\",text:\"\"],list:[text:\"7\",text:\"8\",text:\"9\"]]"
+ },
+ {
+  "id": "n_quotes",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\")))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"x \\\"q\\\" y\",text:\"2\"],list:[text:\"multi\\nline\",text:\"3\"],list:[text:\"abcd,4\\nabcd,5\\n\",text:\"\"]]"
+ },
+ {
+  "id": "n_quotes_none",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[QuoteStyle=QuoteStyle.None]))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"x \\\"q\\\" y\",text:\"2\"],list:[text:\"multi\",text:\"\"],list:[text:\"line\\\"\",text:\"3\"],list:[text:\"ab\\\"cd\",text:\"4\"],list:[text:\"abcd\",text:\"5\"]]"
+ },
+ {
+  "id": "n_quotes_csv",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[QuoteStyle=QuoteStyle.Csv]))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"x \\\"q\\\" y\",text:\"2\"],list:[text:\"multi\\nline\",text:\"3\"],list:[text:\"ab\\\"cd\",text:\"4\"],list:[text:\"abcd\",text:\"5\"]]"
+ },
+ {
+  "id": "n_tab_def",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\tab.tsv\")))",
+  "answer": "V:list:[list:[text:\"a\\tb\"],list:[text:\"1\\t2\"]]"
+ },
+ {
+  "id": "n_tab_delim",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\tab.tsv\"),[Delimiter=#(tab)]))",
+  "answer": "ERR:PARTITION: Exception calling \"ExecuteNonQuery\" with \"0\" argument(s): \"M Engine error: 'Microsoft.Data.Mashup.Preview; Token Literal expected.'.\""
+ },
+ {
+  "id": "n_multi",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\multi.csv\"),[Delimiter=\"||\"]))",
+  "answer": "ERR:Expression.Error: The value isn't a single-character string."
+ },
+ {
+  "id": "o_B_r0",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\B.csv\"))){0}",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[text:\"id;name;amount\"]]"
+ },
+ {
+  "id": "o_B_r1",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\B.csv\"))){1}",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"DataFormat.Error\",\"Message\"=text:\"There were more columns in the result than expected.\",\"Detail\"=record:[\"Count\"=number:1],\"Message.Format\"=text:\"There were more columns in the result than expected.\",\"Message.Parameters\"=null,\"ErrorCode\"=text:\"10216\"]]"
+ },
+ {
+  "id": "o_B_r2",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\B.csv\"))){2}",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[text:\"2;Ben;20\"]]"
+ },
+ {
+  "id": "o_rag_r0",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\ragged.csv\"))){0}",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[text:\"a\",text:\"b\",text:\"c\"]]"
+ },
+ {
+  "id": "o_rag_r1",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\ragged.csv\"))){1}",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[text:\"1\",text:\"2\",text:\"\"]]"
+ },
+ {
+  "id": "o_rag_r2",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\ragged.csv\"))){2}",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"DataFormat.Error\",\"Message\"=text:\"There were more columns in the result than expected.\",\"Detail\"=record:[\"Count\"=number:3],\"Message.Format\"=text:\"There were more columns in the result than expected.\",\"Message.Parameters\"=null,\"ErrorCode\"=text:\"10216\"]]"
+ },
+ {
+  "id": "o_rag_r3",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\ragged.csv\"))){3}",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[text:\"\",text:\"\",text:\"\"]]"
+ },
+ {
+  "id": "o_rag_r4",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\ragged.csv\"))){4}",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[text:\"7\",text:\"8\",text:\"9\"]]"
+ },
+ {
+  "id": "o_rag_cols",
+  "m": "Table.ColumnNames(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\ragged.csv\")))",
+  "answer": "V:list:[text:\"Column1\",text:\"Column2\",text:\"Column3\"]"
+ },
+ {
+  "id": "o_rag_cnt",
+  "m": "Table.RowCount(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\ragged.csv\")))",
+  "answer": "V:number:5"
+ },
+ {
+  "id": "p_nonl",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\nonl.csv\")))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"1\",text:\"2\"]]"
+ },
+ {
+  "id": "p_crlf",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\crlf.csv\")))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"1\",text:\"2\"],list:[text:\"3\",text:\"4\"]]"
+ },
+ {
+  "id": "p_cr",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\cr.csv\")))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"1\",text:\"2\"],list:[text:\"3\",text:\"4\"]]"
+ },
+ {
+  "id": "p_blank",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\blank.csv\")))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"\",text:\"\"],list:[text:\"1\",text:\"2\"],list:[text:\"\",text:\"\"],list:[text:\"\",text:\"\"],list:[text:\"3\",text:\"4\"],list:[text:\"\",text:\"\"]]"
+ },
+ {
+  "id": "p_spaces",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\spaces.csv\")))",
+  "answer": "V:list:[list:[text:\"a\",text:\" b \",text:\"c\"],list:[text:\" 1 \",text:\" x \",text:\"\"]]"
+ },
+ {
+  "id": "p_emptycells",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\empty_cells.csv\")))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\",text:\"c\"],list:[text:\"\",text:\"\",text:\"\"],list:[text:\"1\",text:\"\",text:\"3\"]]"
+ },
+ {
+  "id": "p_semiq",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\semi_quote.csv\"),[Delimiter=\";\"]))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"1;2\",text:\"3\"]]"
+ },
+ {
+  "id": "p_bomonly",
+  "m": "{Table.ColumnNames(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\bomonly.csv\"))),Table.RowCount(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\bomonly.csv\")))}",
+  "answer": "V:list:[list:[],number:0]"
+ },
+ {
+  "id": "p_emptyfile",
+  "m": "{Table.ColumnNames(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\empty.csv\"))),Table.RowCount(Csv.Document(File.Contents(\"\\\\Fixtures\\f1\\empty.csv\")))}",
+  "answer": "V:list:[list:[],number:0]"
+ },
+ {
+  "id": "p_nums",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\nums.csv\")))",
+  "answer": "V:list:[list:[text:\"n\",text:\"d\"],list:[text:\"001\",text:\"2020-01-02\"],list:[text:\"1.5\",text:\"x\"]]"
+ },
+ {
+  "id": "q_style_csv",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[CsvStyle=CsvStyle.QuoteAfterDelimiter]))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"x \\\"q\\\" y\",text:\"2\"],list:[text:\"multi\\nline\",text:\"3\"],list:[text:\"ab\\\"cd\",text:\"4\"],list:[text:\"abcd\",text:\"5\"]]"
+ },
+ {
+  "id": "q_style_qad_ws",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\spaces.csv\"),[CsvStyle=CsvStyle.QuoteAfterDelimiter]))",
+  "answer": "V:list:[list:[text:\"a\",text:\" b \",text:\"c\"],list:[text:\" 1 \",text:\" x \",text:\"\"]]"
+ },
+ {
+  "id": "q_style_qa",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\quotes.csv\"),[CsvStyle=CsvStyle.QuoteAlways]))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"x \\\"q\\\" y\",text:\"2\"],list:[text:\"multi\\nline\",text:\"3\"],list:[text:\"abcd,4\\nabcd,5\\n\",text:\"\"]]"
+ },
+ {
+  "id": "q_extra_ignore",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\ragged.csv\"),[ExtraValues=ExtraValues.Ignore]))",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"a\",text:\"b\",text:\"c\"],list:[text:\"1\",text:\"2\",text:\"\"],list:[text:\"3\",text:\"4\",text:\"5\"],list:[text:\"\",text:\"\",text:\"\"],list:[text:\"7\",text:\"8\",text:\"9\"]]]"
+ },
+ {
+  "id": "q_extra_list",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\ragged.csv\"),[ExtraValues=ExtraValues.List]))",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"a\",text:\"b\",text:\"c\"],list:[text:\"1\",text:\"2\",text:\"\"],list:[text:\"3\",text:\"4\",text:\"5\"],list:[text:\"\",text:\"\",text:\"\"],list:[text:\"7\",text:\"8\",text:\"9\"]]]"
+ },
+ {
+  "id": "q_extra_error",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\ragged.csv\"),[ExtraValues=ExtraValues.Error]))",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"a\",text:\"b\",text:\"c\"],list:[text:\"1\",text:\"2\",text:\"\"],list:[text:\"3\",text:\"4\",text:\"5\"],list:[text:\"\",text:\"\",text:\"\"],list:[text:\"7\",text:\"8\",text:\"9\"]]]"
+ },
+ {
+  "id": "q_delim_empty",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\tab.tsv\"),[Delimiter=\"\"]))",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"Expression.Error\",\"Message\"=text:\"The value isn't a single-character string.\",\"Detail\"=record:[\"Value\"=text:\"\"],\"Message.Format\"=text:\"The value isn't a single-character string.\",\"Message.Parameters\"=null,\"ErrorCode\"=text:\"10399\"]]"
+ },
+ {
+  "id": "q_delim_nl",
+  "m": "Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\tab.tsv\"),[Delimiter=\"#(tab)\"]))",
+  "answer": "V:list:[list:[text:\"a\",text:\"b\"],list:[text:\"1\",text:\"2\"]]"
+ },
+ {
+  "id": "q_enc_null",
+  "m": "try Table.ToRows(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\tab.tsv\"),[Encoding=null]))",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[list:[text:\"a\\tb\"],list:[text:\"1\\t2\"]]]"
+ },
+ {
+  "id": "q_cols_null",
+  "m": "try Table.ColumnNames(Csv.Document(File.Contents(\"\\\\Fixtures\\f1p\\tab.tsv\"),[Columns=null]))",
+  "answer": "V:record:[\"HasError\"=false,\"Value\"=list:[text:\"Column1\"]]"
+ },
+ {
+  "id": "l_notes",
+  "m": "Lines.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\notes.txt\"))",
+  "answer": "V:list:[text:\"line one\",text:\"line two\",text:\"line three\"]"
+ },
+ {
+  "id": "l_notes_nokeep",
+  "m": "Lines.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\notes.txt\"),false)",
+  "answer": "ERR:Expression.Error: The specified QuoteStyle is invalid."
+ },
+ {
+  "id": "l_notes_keep",
+  "m": "Lines.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\notes.txt\"),true)",
+  "answer": "ERR:Expression.Error: The specified QuoteStyle is invalid."
+ },
+ {
+  "id": "l_notes_cr",
+  "m": "Lines.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\notes.txt\"),null,null,1252)",
+  "answer": "V:list:[text:\"line one\",text:\"line two\",text:\"line three\"]"
+ },
+ {
+  "id": "l_a_trail",
+  "m": "Lines.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"))",
+  "answer": "V:list:[text:\"id,name,amount\",text:\"1,Alice,10.5\",text:\"2,Bob,20\",text:\"3,\\\"Smith, J\\\",30.25\"]"
+ },
+ {
+  "id": "l_c_bom",
+  "m": "List.Transform(Lines.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\c.csv\")),each Text.Start(_,3)){0}",
+  "answer": "V:text:\"id,\""
+ },
+ {
+  "id": "l_u16",
+  "m": "Lines.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\utf16.csv\"))",
+  "answer": "V:list:[text:\"id,name\",text:\"1,Zoë\",text:\"2,Žižek\"]"
+ },
+ {
+  "id": "l_empty",
+  "m": "Lines.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\empty.csv\"))",
+  "answer": "V:list:[]"
+ },
+ {
+  "id": "l_u16_enc",
+  "m": "Lines.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\utf16.csv\"),null,null,1200)",
+  "answer": "V:list:[text:\"id,name\",text:\"1,Zoë\",text:\"2,Žižek\"]"
+ },
+ {
+  "id": "l_lat_1252",
+  "m": "Lines.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\latin1.csv\"),null,null,1252)",
+  "answer": "V:list:[text:\"id,name\",text:\"1,Café\",text:\"2,Müller\",text:\"3,Señor\"]"
+ },
+ {
+  "id": "l_incl",
+  "m": "Lines.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\notes.txt\"),null,true)",
+  "answer": "V:list:[text:\"line one\\n\",text:\"line two\\r\\n\",text:\"line three\"]"
+ },
+ {
+  "id": "l_qs_none",
+  "m": "Lines.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\notes.txt\"),QuoteStyle.None)",
+  "answer": "V:list:[text:\"line one\",text:\"line two\",text:\"line three\"]"
+ },
+ {
+  "id": "l_qs_csv_incl",
+  "m": "Lines.FromBinary(File.Contents(\"\\\\Fixtures\\f1\\a.csv\"),QuoteStyle.Csv,false)",
+  "answer": "V:list:[text:\"id,name,amount\",text:\"1,Alice,10.5\",text:\"2,Bob,20\",text:\"3,\\\"Smith, J\\\",30.25\"]"
+ },
+ {
+  "id": "j_doc",
+  "m": "Json.Document(File.Contents(\"\\\\Fixtures\\f1\\data.json\"))",
+  "answer": "V:record:[\"a\"=number:1,\"b\"=list:[number:1,number:2,number:3],\"c\"=record:[\"d\"=text:\"x\"]]"
+ },
+ {
+  "id": "j_doc_enc",
+  "m": "Json.Document(File.Contents(\"\\\\Fixtures\\f1\\data.json\"),65001)",
+  "answer": "V:record:[\"a\"=number:1,\"b\"=list:[number:1,number:2,number:3],\"c\"=record:[\"d\"=text:\"x\"]]"
+ },
+ {
+  "id": "j_doc_u16",
+  "m": "try Json.Document(File.Contents(\"\\\\Fixtures\\f1\\utf16.csv\"))",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"DataFormat.Error\",\"Message\"=text:\"We found an unexpected character in the JSON input.\",\"Detail\"=record:[\"Value\"=text:\"i\",\"Position\"=number:0],\"Message.Format\"=text:\"We found an unexpected character in the JSON input.\",\"Message.Parameters\"=null,\"ErrorCode\"=null]]"
+ },
+ {
+  "id": "j_empty",
+  "m": "try Json.Document(File.Contents(\"\\\\Fixtures\\f1\\empty.csv\"))",
+  "answer": "V:record:[\"HasError\"=true,\"Error\"=record:[\"Reason\"=text:\"DataFormat.Error\",\"Message\"=text:\"We reached the end of the buffer.\",\"Detail\"=null,\"Message.Format\"=text:\"We reached the end of the buffer.\",\"Message.Parameters\"=null,\"ErrorCode\"=null]]"
+ },
+ {
+  "id": "x_tables",
+  "m": "Table.ColumnNames(Xml.Tables(File.Contents(\"\\\\Fixtures\\f1\\data.xml\")))",
+  "answer": "V:list:[text:\"Name\",text:\"Table\"]"
+ },
+ {
+  "id": "x_tables_rows",
+  "m": "Table.ToRows(Xml.Tables(File.Contents(\"\\\\Fixtures\\f1\\data.xml\")))",
+  "answer": "V:list:[list:[text:\"item\",table:cols=[\"name\":\"text\",\"Attribute:id\":\"text\"];rows=[list:[text:\"A\",text:\"1\"],list:[text:\"B\",text:\"2\"]]]]"
+ },
+ {
+  "id": "x_doc",
+  "m": "Table.ColumnNames(Xml.Document(File.Contents(\"\\\\Fixtures\\f1\\data.xml\")))",
+  "answer": "V:list:[text:\"Name\",text:\"Namespace\",text:\"Value\",text:\"Attributes\"]"
+ }
+]

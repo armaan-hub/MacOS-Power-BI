@@ -784,7 +784,19 @@ def _to_records(table: MValue) -> MValue:
 
 def _to_rows(table: MValue) -> MValue:
     t = _table(table)
-    return V.List(tuple(V.List(tuple(row)) for row in t.rows))
+    return V.List(tuple(_row_item(row) for row in t.rows))
+
+
+def _row_item(row: tuple) -> MValue:
+    """One row of Table.ToRows; a row error (FILE1 Csv.Document) is an item that raises when it is read."""
+    error = getattr(row, "row_error", None)
+    if error is not None:
+        return V.Thunk(lambda: _raise_row_error(error))
+    return V.List(tuple(row))
+
+
+def _raise_row_error(error: MValue):
+    raise error
 
 
 def _to_columns(table: MValue) -> MValue:
