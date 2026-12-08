@@ -110,11 +110,20 @@ def generate(out_dir):
     pd.DataFrame({"a":[1,2],"b":["x","y"]},index=pd.Index([10,20],name="idx")).to_parquet(O+"pandas_idx.parquet")
     pd.DataFrame({"a":[1,2],"b":["x","y"]}).to_parquet(O+"pandas_plain.parquet")
     # bad files
-    open(O+"corrupt.parquet","wb").write(open(O+"one_row.parquet","rb").read()[:60])
-    open(O+"corrupt2.parquet","wb").write(open(O+"all.parquet","rb").read()[:-8]+b"XXXXXXXX")
-    open(O+"text.parquet","w").write("hello,world\n1,2\n")
-    open(O+"empty.parquet","wb").close()
-    open(O+"magic_only.parquet","wb").write(b"PAR1PAR1")
+    with open(O+"one_row.parquet", "rb") as source:
+        head = source.read()[:60]
+    with open(O+"corrupt.parquet", "wb") as target:
+        target.write(head)
+    with open(O+"all.parquet", "rb") as source:
+        whole = source.read()
+    with open(O+"corrupt2.parquet", "wb") as target:
+        target.write(whole[:-8] + b"XXXXXXXX")
+    with open(O+"text.parquet", "w", encoding="utf-8") as target:
+        target.write("hello,world\n1,2\n")
+    with open(O+"empty.parquet", "wb"):
+        pass
+    with open(O+"magic_only.parquet", "wb") as target:
+        target.write(b"PAR1PAR1")
     # file without extension / upper ext
     shutil.copy(O+"one_row.parquet",O+"noext"); shutil.copy(O+"one_row.parquet",O+"UP.PARQUET")
     os.makedirs(O+"folder",exist_ok=True)

@@ -34,21 +34,55 @@ EXPECTED_COUNTS = {"equal": 253, "gap": 16, "different": 1}
 # Gap rows must be Parquet.Metadata of a valid file (its field values are not verified yet; see parquet_document.py).
 
 
+# Files the generator writes on purpose as not-parquet, or as zero bytes: exempt from the readable check.
+NOT_PARQUET = {"corrupt.parquet", "corrupt2.parquet", "text.parquet", "empty.parquet", "magic_only.parquet"}
+
+
+def load_fixture_files(folder: Path) -> dict:
+    """Generate the fixture files into ``folder`` and return their bytes, keyed by the path under it ('/' separated).
+
+    Every file is verified before it is used: a file that should hold data must not be empty, and a parquet file must
+    open with pyarrow. The bytes are kept in memory, so a test never reads the disk again (a later change to the folder
+    cannot change an answer).
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    parq1_gen.generate(folder)
+    files: dict = {}
+    for path in sorted(folder.rglob("*")):
+        if path.is_file():
+            files[path.relative_to(folder).as_posix()] = path.read_bytes()
+    verify_fixture_files(files)
+    return files
+
+
+def verify_fixture_files(files: dict) -> None:
+    import io
+    import pyarrow.parquet as pq
+
+    for name, data in files.items():
+        if name in NOT_PARQUET:
+            continue
+        assert len(data) > 0, f"generated fixture file is empty: {name}"
+        try:
+            pq.ParquetFile(io.BytesIO(data))
+        except Exception as error:  # noqa: BLE001 - the name is the point of the message
+            raise AssertionError(f"generated fixture file does not open as parquet: {name}: {error}") from error
+
+
 @pytest.fixture(scope="session")
-def fixture_dir(tmp_path_factory) -> Path:
+def fixture_files(tmp_path_factory) -> dict:
     folder = tmp_path_factory.mktemp("parq1") / "fixtures"
     folder.mkdir()
-    parq1_gen.generate(folder)
-    return folder
+    return load_fixture_files(folder)
 
 
 class FixtureProvider(F.FileProvider):
-    """Serves the generated files; the path tail after ``\\fixtures\\`` names a file in the fixture folder."""
+    """Serves the in-memory fixture files; the path tail after ``\\fixtures\\`` names a file or folder in them."""
 
-    def __init__(self, root: Path) -> None:
-        self.root = root
+    def __init__(self, files: dict) -> None:
+        self.files = files
 
-    def _local(self, path: str):
+    def _key(self, path: str):
         text = path.replace("/", "\\")
         at = text.lower().find("\\fixtures")
         if at < 0:
@@ -56,34 +90,43 @@ class FixtureProvider(F.FileProvider):
         rest = text[at + len("\\fixtures"):]
         if rest not in ("", "\\") and not rest.startswith("\\"):
             return None
-        return self.root / rest.strip("\\").replace("\\", "/")
+        return rest.strip("\\").replace("\\", "/")
 
     def kind(self, path: str):
-        local = self._local(path)
-        if local is None:
+        key = self._key(path)
+        if key is None:
             return None
-        if local.is_dir():
-            return "dir"
-        if local.is_file():
+        if key in self.files:
             return "file"
+        if key == "" or any(name.startswith(key + "/") for name in self.files):
+            return "dir"
         return None
 
     def read_file(self, path: str) -> bytes:
-        return self._local(path).read_bytes()
+        return self.files[self._key(path)]
 
     def list_dir(self, path: str) -> list:
-        out = []
+        key = self._key(path)
+        prefix = "" if key == "" else key + "/"
+        names: list = []
+        for name in self.files:
+            if name.startswith(prefix):
+                head = name[len(prefix):].split("/", 1)[0]
+                if head not in names:
+                    names.append(head)
         # the guest's enumeration order for this fixture folder (p2 before p1), as the saved answers show it
-        for item in sorted(self._local(path).iterdir(), key=lambda p: p.name, reverse=True):
-            stat = item.stat()
-            out.append(dict(name=item.name, is_dir=item.is_dir(), size=0 if item.is_dir() else stat.st_size,
-                            hidden=False, readonly=False, mtime=None, btime=None, atime=None))
+        out = []
+        for name in sorted(names, reverse=True):
+            is_dir = any(other.startswith(prefix + name + "/") for other in self.files)
+            size = 0 if is_dir else len(self.files[prefix + name])
+            out.append(dict(name=name, is_dir=is_dir, size=size, hidden=False, readonly=False,
+                            mtime=None, btime=None, atime=None))
         return out
 
 
 @pytest.fixture
-def provider(fixture_dir):
-    with F.use_provider(FixtureProvider(fixture_dir)):
+def provider(fixture_files):
+    with F.use_provider(FixtureProvider(fixture_files)):
         yield
 
 
@@ -354,3 +397,32 @@ def test_size_guard_bytes_is_gap(monkeypatch) -> None:
     monkeypatch.setattr(PD, "MAX_BYTES", 8)
     message = _gap_text(_pq_bytes(pa.table({"a": [1]})))
     assert message == "Parquet.Document of a file this large is not supported by this engine yet."
+
+
+# ---- fixture generation (the first-run failure: d_t_* rows read a 0-byte file on one worker) ----------------------
+
+def test_generation_writes_every_file_non_empty_and_openable(tmp_path) -> None:
+    files = load_fixture_files(tmp_path / "fixtures")
+    assert len(files) == 163  # 161 top-level probe files, the folder holds two
+    assert all(len(data) > 0 for name, data in files.items() if name not in NOT_PARQUET)
+    assert files["empty.parquet"] == b""
+
+
+def test_verifier_names_an_empty_file() -> None:
+    with pytest.raises(AssertionError) as info:
+        verify_fixture_files({"t_int8.parquet": b""})
+    assert "generated fixture file is empty: t_int8.parquet" in str(info.value)
+
+
+def test_verifier_names_a_file_that_does_not_open() -> None:
+    with pytest.raises(AssertionError) as info:
+        verify_fixture_files({"t_int8.parquet": b"PAR1 not a parquet footer PAR1"})
+    assert "does not open as parquet: t_int8.parquet" in str(info.value)
+
+
+def test_provider_serves_the_bytes_made_at_generation(tmp_path) -> None:
+    files = load_fixture_files(tmp_path / "fixtures")
+    provider = FixtureProvider(files)
+    assert provider.kind("\\\\Mac\\Home\\fixtures\\t_int8.parquet") == "file"
+    assert provider.read_file("\\\\Mac\\Home\\fixtures\\t_int8.parquet") == files["t_int8.parquet"]
+    assert provider.kind("\\\\Mac\\Home\\fixtures\\folder") == "dir"
