@@ -66,3 +66,33 @@ def test_ordinal_titlecase_without_comparer_unchanged():
     assert evaluate_to_text('Text.Contains("ǅ", "ǆ")') == "V:false"
 
 
+# Item 3: an engine refusal inside an error cell is not an error to replace, remove or select ----------------------
+
+def test_refusal_cell_is_not_replaced():
+    got = evaluate_to_text('Table.ReplaceErrorValues(Table.TransformColumnTypes(#table({"FR"},{{"1234,5"}}), '
+                           '{{"FR", type number}}, "fr-FR"), {{"FR", null}})')
+    assert GAP in got, got
+
+
+def test_refusal_cell_is_not_removed_or_selected():
+    base = 'Table.TransformColumnTypes(#table({"FR"},{{"1234,5"}}), {{"FR", type number}}, "fr-FR")'
+    assert GAP in evaluate_to_text(f"Table.RemoveRowsWithErrors({base})")
+    assert GAP in evaluate_to_text(f"Table.SelectRowsWithErrors({base})")
+
+
+def test_real_error_cell_still_replaced():
+    assert evaluate_to_text('Table.ReplaceErrorValues(Table.AddColumn(#table({"a"},{{1},{2}}),"b",'
+                            'each if [a]=1 then error "x" else 5),{{"b",0}})') \
+        == 'V:table:cols=["a":"any","b":"any"];rows=[list:[number:1,number:0],list:[number:2,number:5]]'
+
+
+def test_real_error_row_still_removed():
+    got = evaluate_to_text('Table.RemoveRowsWithErrors(Table.AddColumn(#table({"a"},{{1},{2}}),"b",'
+                           'each if [a]=1 then error "x" else 5))')
+    assert got == 'V:table:cols=["a":"any","b":"any"];rows=[list:[number:2,number:5]]', got
+
+
+def test_real_data_error_still_replaced():
+    assert evaluate_to_text('Table.ReplaceErrorValues(Table.TransformColumnTypes(#table({"FR"},{{"x"}}), '
+                            '{{"FR", type number}}),{{"FR", -1}})') \
+        == 'V:table:cols=["FR":"number"];rows=[list:[number:-1]]'

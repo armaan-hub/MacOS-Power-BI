@@ -26,6 +26,7 @@ from . import budget as B
 from . import join_order as J
 from . import values as V
 from .canonical import duration_text, number_text, to_canonical
+from .live_source_names import is_gap_message
 from .list_fns import _average, _hash_key, _order, _standard_deviation, compare, last_n_count
 from .record_fns import MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL, _exists, _missing, _missing_option
 from .return_types import RETURN_TYPES
@@ -3467,7 +3468,8 @@ def _row_has_error_at(row: tuple, indexes: list) -> bool:
     for i in indexes:
         try:
             V.force(row[i])
-        except MError:
+        except MError as exc:
+            _raise_if_refusal(exc)  # FIX9 item 3: an engine refusal is not a Power BI error cell
             return True
     return False
 
@@ -3503,6 +3505,15 @@ def _error_replacement_pairs(value: MValue) -> list:
     return pairs
 
 
+def _raise_if_refusal(error: MError) -> None:
+    """FIX9 item 3 (c5_291, c5_292, c5_302, c5_337-339, c5_341, c5_342): an error cell that holds an engine refusal
+    (a "not supported by this engine yet" error, e.g. a culture the type change cannot read) is not a Power BI error.
+    Error handling (ReplaceErrorValues, RemoveRowsWithErrors, SelectRowsWithErrors) re-raises it, so the refusal is
+    shown instead of a null or a dropped row. Real M errors are not refusals and keep their behaviour."""
+    if is_gap_message(error.message):
+        raise error
+
+
 def _replace_error_values(table: MValue, errorReplacement: MValue) -> MValue:
     t = _table(table)
     replacement = {}
@@ -3514,7 +3525,8 @@ def _replace_error_values(table: MValue, errorReplacement: MValue) -> MValue:
         for i, value in replacement.items():
             try:
                 V.force(cells[i])
-            except MError:
+            except MError as exc:
+                _raise_if_refusal(exc)
                 cells[i] = value  # the column type is kept, as Power BI does
         rows.append(tuple(cells))
     return V.Table(t.columns, tuple(rows))
