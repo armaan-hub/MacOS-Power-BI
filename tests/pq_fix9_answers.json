@@ -244,5 +244,29 @@
   "source": "corpus5 c5_134 saved Power BI answer (first chunk, positions 0-9 after Text.Lower)",
   "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"Order ID\",\"Order ID_1\",\"Column3\",\"Unit.Price\",\"Net  Amount\",\"Line#(lf)Total\",\" lead\",\"trail \",\"Name\",\"name\"},{{1,2,3,4,5,6,7,8,9,10}}), Text.Lower))",
   "power_bi_answer": "V:list:[text:\"order id\",text:\"order id_1\",text:\"column3\",text:\"unit.price\",text:\"net  amount\",text:\"line\\ntotal\",text:\" lead\",text:\"trail \",text:\"name1\",text:\"name\"]"
+ },
+ {
+  "id": "fix9b_probe5_1",
+  "source": "review_fix9 probes_5 (Power BI measured)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"a\",\"b\",\"c\"},{}), each if _ = \"c\" then \"x1\" else \"x\"))",
+  "power_bi_answer": "V:list:[text:\"x\",text:\"x1\",text:\"x11\"]"
+ },
+ {
+  "id": "fix9b_probe5_2",
+  "source": "review_fix9 probes_5 (Power BI measured)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"a\",\"b\",\"c\"},{}), each if _ = \"a\" then \"x1\" else \"x\"))",
+  "power_bi_answer": "V:list:[text:\"x1\",text:\"x\",text:\"x2\"]"
+ },
+ {
+  "id": "fix9b_probe5_3",
+  "source": "review_fix9 probes_5 (Power BI measured)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"a\",\"b\",\"c\",\"d\"},{}), each if _ = \"d\" then \"x2\" else \"x\"))",
+  "power_bi_answer": "V:list:[text:\"x\",text:\"x1\",text:\"x2\",text:\"x21\"]"
+ },
+ {
+  "id": "fix9b_probe5_4",
+  "source": "review_fix9 probes_5 (Power BI measured)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"a\",\"b\",\"x1\"},{}), each if _ = \"a\" then \"x1\" else if _ = \"b\" then \"x\" else \"x1\"))",
+  "power_bi_answer": "V:list:[text:\"x11\",text:\"x\",text:\"x1\"]"
  }
 ]

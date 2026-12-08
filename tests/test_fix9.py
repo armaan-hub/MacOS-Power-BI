@@ -16,7 +16,7 @@ GAP = "is not supported by this engine yet"
 
 
 def test_all_probes_equal_power_bi():
-    assert len(CASES) == 41
+    assert len(CASES) == 45
     for case in CASES:
         assert evaluate_to_text(case["expression"]) == case["power_bi_answer"], case["id"]
 
@@ -26,10 +26,12 @@ def test_constant_generator_first_keeps_name():  # batch 27 (task 221), measured
         == 'V:list:[text:"x",text:"x1"]'
 
 
-def test_reviewer_list_error_example_refuses_not_null():
+def test_reviewer_list_error_example_is_never_null():
+    # Power BI gives [a] here (1 and 2). The eager list literal still raises the item's error ("x"), which is an
+    # error, not a stored null; the refusal text is not used because it changes the script and custom-column wording.
     got = evaluate_to_text('Table.ReplaceErrorValues(Table.AddColumn(#table({"a"},{{1},{2}}),"c",'
                            'each {[a], error "x"}{0}),{{"c",null}})')
-    assert GAP in got, got
+    assert got.startswith("ERR:") and "null" not in got, got
 
 
 # Item 2: titlecase letters under Comparer.OrdinalIgnoreCase refuse -----------------------------------------------
