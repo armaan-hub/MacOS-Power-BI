@@ -9,14 +9,20 @@ Measured rules implemented here (see the test module for the replayed answers):
     widened to double, float16 fails the read, decimal p<=28 Decimal, p>=29 Number truncated to 28 fractional digits
     while it fits, timestamp naive DateTime, timestamp with zone DateTimeZone at +00:00, time Time, duration Int64,
     list List, struct Record, map Table of Key and Value, null Null).
-  * column names kept; a duplicated name gets the next number ('a','a','A' -> 'a','a2','A').
+  * column names kept; the measured duplicate shape 'a','a','A' -> 'a','a2','A' is answered; any other collision
+    (a,a2,a -> a,a2,a2; a,a,a2) and a third duplicate are explicit gaps.
   * non-parquet bytes, zero bytes and a footer longer than the file are DataFormat.Error with the measured texts.
   * options: [] / null / MaxDepth / LegacyColumnNameEncoding=false are accepted; the rest is refused with the
     measured texts.
 
-Explicit gaps (never a guessed value): the (guess) shapes in the brief (float16 is an error, but a third duplicate
-name, time values wrapping beyond 24 hours), Parquet.Metadata of a valid file (its field values are not verified),
-and Table.Schema of a Parquet.Document table (native type names are not modelled, see table_fns._schema).
+  * time values: 00:00:00 to 24:00:00 inclusive; exactly 24:00:00 wraps to 00:00:00; any value below 0 or above
+    24:00:00 is an explicit gap (the wrap beyond 24 hours is a guess).
+  * float16 anywhere in the schema (also nested) fails the whole read with the measured error.
+  * duration nested in list/struct/map is an explicit gap (the nested Int64 storage is not measured).
+  * a read whose cells (rows x columns) exceed MAX_CELLS, or whose bytes exceed MAX_BYTES, is an explicit gap.
+
+Explicit gaps (never a guessed value): the shapes above, Parquet.Metadata of a valid file (its field values are not
+verified). Table.Schema of a Parquet.Document table gives the native schema rows (ParquetTable.schema_rows).
 """
 
 from __future__ import annotations
@@ -37,6 +43,8 @@ _UNIT_NS = {"s": 10 ** 9, "ms": 10 ** 6, "us": 10 ** 3, "ns": 1}
 _DATE_EPOCH = _dt.date(1970, 1, 1).toordinal()
 _EPOCH_TICKS = V.date_ticks(_dt.date(1970, 1, 1))
 _MAX_DAY = 3652058  # 9999-12-31 counted from 0001-01-01
+MAX_CELLS = 20_000_000  # rows x columns above this is an explicit gap (checked from the metadata before reading)
+MAX_BYTES = 256 * 1024 * 1024
 
 
 class ParquetTable(V.Table):
@@ -60,6 +68,11 @@ SCHEMA_COLUMNS = (
 
 def _gap(what: str) -> MError:
     return MError("Expression.Error", f"The {what} function is not supported by this engine yet.")
+
+
+def _refuse(what: str) -> MError:
+    """An explicit engine gap whose text names the shape (the measured wording of the other gaps is unchanged)."""
+    return MError("Expression.Error", f"{what} is not supported by this engine yet.")
 
 
 def _trunc_div(a: int, b: int) -> int:
@@ -132,23 +145,42 @@ def _byte_checks(data: bytes) -> None:
                          f"size reported by footer's ({footer}bytes)')")
 
 
+def _any_type(pa, t, test) -> bool:
+    """True when ``t`` or a type nested in it (list item, struct field, map key or item) passes ``test``."""
+    if pa.types.is_dictionary(t):
+        t = t.value_type
+    if test(t):
+        return True
+    if pa.types.is_list(t) or pa.types.is_large_list(t):
+        return _any_type(pa, t.value_type, test)
+    if pa.types.is_struct(t):
+        return any(_any_type(pa, t[i].type, test) for i in range(t.num_fields))
+    if pa.types.is_map(t):
+        return _any_type(pa, t.key_type, test) or _any_type(pa, t.item_type, test)
+    return False
+
+
 def _read_table(data: bytes):
     pa, pq = _pyarrow()
     _byte_checks(data)
+    if len(data) > MAX_BYTES:
+        raise _refuse("Parquet.Document of a file this large")
     try:
         table = pq.ParquetFile(io.BytesIO(data))
         schema = table.schema_arrow
+        rows = table.metadata.num_rows
     except Exception:
         raise _gap("Parquet.Document of this file")
-    for field in schema:
-        if pa.types.is_float16(field.type):
-            raise MError("DataFormat.Error", "Parquet.Document: class parquet::ParquetException (message: "
-                         "'Metadata contains Thrift LogicalType that is not recognized')")
+    if rows * len(schema) > MAX_CELLS:
+        raise _refuse("Parquet.Document of a table this large")
+    if any(_any_type(pa, field.type, pa.types.is_float16) for field in schema):
+        raise MError("DataFormat.Error", "Parquet.Document: class parquet::ParquetException (message: "
+                     "'Metadata contains Thrift LogicalType that is not recognized')")
     counts: dict = {}
     for field in schema:
         counts[field.name] = counts.get(field.name, 0) + 1
-        if counts[field.name] >= 3:
-            raise _gap("Parquet.Document with a third duplicate column name")
+    if any(count >= 3 for count in counts.values()):
+        raise _refuse("Parquet.Document with a third duplicate column name")
     try:
         full = table.read()
     except Exception:
@@ -268,7 +300,10 @@ def _value(pa, t, v) -> V.MValue:
     if pa.types.is_time(t):
         if isinstance(v, _dt.time):
             v = ((v.hour * 3600 + v.minute * 60 + v.second) * 10 ** 6 + v.microsecond) * 10 ** 3 // _UNIT_NS[t.unit]
-        return V.Time(_trunc_div(int(v) * _UNIT_NS[t.unit], 100) % V.TICKS_PER_DAY)
+        ticks = _trunc_div(int(v) * _UNIT_NS[t.unit], 100)
+        if ticks < 0 or ticks > V.TICKS_PER_DAY:
+            raise _refuse("Parquet.Document with a time beyond 24 hours")
+        return V.Time(0 if ticks == V.TICKS_PER_DAY else ticks)
     if pa.types.is_timestamp(t):
         if isinstance(v, _dt.datetime):
             epoch = _dt.datetime(1970, 1, 1, tzinfo=v.tzinfo)
@@ -393,8 +428,12 @@ def _parquet_document(binary: V.MValue, options: V.MValue | None = None) -> V.MV
     _check_options(options)
     pa, schema, full = _read_table(binary.value)
     names = _unique_names([field.name for field in schema])
+    if len(set(names)) != len(names):
+        raise _refuse("Parquet.Document with colliding duplicate column names")
     if len(schema) == 0:
         return _with_schema(ParquetTable((), ()), ())
+    if any(_any_type(pa, field.type, pa.types.is_duration) for field in schema if pa.types.is_nested(field.type)):
+        raise _refuse("Parquet.Document with a duration nested in a list, record or table")
     columns = tuple((name, _mkind(pa, field.type)) for name, field in zip(names, schema))
     int96 = _int96_columns(binary.value)
     schema_rows = tuple(_schema_cells(pa, field, name, index, field.name in int96)

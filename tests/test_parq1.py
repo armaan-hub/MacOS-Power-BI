@@ -279,3 +279,69 @@ def test_metadata_non_parquet_error() -> None:
         PD._parquet_metadata(V.Binary(b"hello"))
     assert info.value.reason == "DataSource.Error"
     assert info.value.message == "This does not appear to be a valid Parquet file."
+
+
+# ---- review refusals (PARQ1 review B1-B3, S1, S3): each shape is an explicit gap, never a guessed value -------------
+
+def _gap_text(binary: V.Binary) -> str:
+    with pytest.raises(V.MError) as info:
+        PD._parquet_document(binary)
+    return info.value.message
+
+
+def test_time_beyond_24_hours_is_gap() -> None:
+    message = _gap_text(_pq_bytes(pa.table({"t": pa.array([86400 * 10 ** 6 + 1], pa.time64("us"))})))
+    assert message == "Parquet.Document with a time beyond 24 hours is not supported by this engine yet."
+
+
+def test_negative_time_is_gap() -> None:
+    message = _gap_text(_pq_bytes(pa.table({"t": pa.array([-1], pa.time64("us"))})))
+    assert message == "Parquet.Document with a time beyond 24 hours is not supported by this engine yet."
+
+
+def test_exact_24_hours_wraps_to_midnight() -> None:
+    t = PD._parquet_document(_pq_bytes(pa.table({"t": pa.array([86400], pa.time32("s"))})))
+    assert _cells(t, 0)[0].ticks == 0
+
+
+@pytest.mark.parametrize("names", [["a", "a2", "a"], ["a", "a", "a2"]])
+def test_colliding_duplicate_names_are_gap(names) -> None:
+    table = pa.Table.from_arrays([pa.array([1]), pa.array([2]), pa.array([3])], names=names)
+    assert _gap_text(_pq_bytes(table)) == \
+        "Parquet.Document with colliding duplicate column names is not supported by this engine yet."
+
+
+def test_measured_duplicate_shape_still_answers() -> None:
+    table = pa.Table.from_arrays([pa.array([1]), pa.array([2]), pa.array([3])], names=["a", "a", "A"])
+    assert [name for name, _ in PD._parquet_document(_pq_bytes(table)).columns] == ["a", "a2", "A"]
+
+
+def test_nested_float16_fails_the_read() -> None:
+    table = pa.table({"l": pa.array([[1.0]], pa.list_(pa.float16()))})
+    with pytest.raises(V.MError) as info:
+        PD._parquet_document(_pq_bytes(table))
+    assert info.value.reason == "DataFormat.Error"
+    assert "Metadata contains Thrift LogicalType that is not recognized" in info.value.message
+
+
+def test_nested_duration_is_gap() -> None:
+    table = pa.table({"l": pa.array([[1]], pa.list_(pa.duration("s")))})
+    assert _gap_text(_pq_bytes(table)) == \
+        "Parquet.Document with a duration nested in a list, record or table is not supported by this engine yet."
+
+
+def test_top_level_duration_stays_raw_count() -> None:
+    t = PD._parquet_document(_pq_bytes(pa.table({"d": pa.array([5], pa.duration("s"))})))
+    assert t.columns == (("d", "number"),) and _cells(t, 0)[0].exact == "5"
+
+
+def test_size_guard_cells_is_gap(monkeypatch) -> None:
+    monkeypatch.setattr(PD, "MAX_CELLS", 1)
+    message = _gap_text(_pq_bytes(pa.table({"a": [1, 2], "b": [3, 4]})))
+    assert message == "Parquet.Document of a table this large is not supported by this engine yet."
+
+
+def test_size_guard_bytes_is_gap(monkeypatch) -> None:
+    monkeypatch.setattr(PD, "MAX_BYTES", 8)
+    message = _gap_text(_pq_bytes(pa.table({"a": [1]})))
+    assert message == "Parquet.Document of a file this large is not supported by this engine yet."
