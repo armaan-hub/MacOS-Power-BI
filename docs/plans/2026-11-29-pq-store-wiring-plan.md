@@ -973,3 +973,7 @@ Safety: try no longer swallows the engine's own refusals. Dates and times read w
 ## 13.121 FIX9 shipped (2026-12-09)
 
 Corpus5 (413 dirty real-world scripts: 357 equal) found three silent wrong values, now fixed: column-name de-duplication after a rename function (Power BI's measured model, 44 probes), Comparer.OrdinalIgnoreCase with titlecase letters (refuses), and error cells made by engine refusals (never replaced by null). Commits 563240cc, a8e1676f, 1147bf3d, 00f2c3c8, 703538dc. Gate: 72,368 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
+
+## 13.122 FIX10 shipped (2026-12-09)
+
+Number text in ten cultures (ar-AE, fr-FR, es-ES, it-IT, pt-BR, en-IN, ru-RU, tr-TR, ja-JP, zh-CN) and fr-FR date text follow Power BI answers measured in 400+ batches (CULT1); ar-AE date text stays refused because Power BI itself crashes on it. Commits b082dfdc, b6a75341, 8537f4fb, 0a03a970, d3496178, aeab3fa8. Gate: 74,668 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
