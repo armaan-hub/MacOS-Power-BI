@@ -3069,6 +3069,23 @@ def _combine_columns_to_record(table: MValue, new_name: MValue, columns: MValue)
     return V.Table(new_columns, tuple(new_rows))
 
 
+# FIX6b B2 scope: only these three aggregators are measured on an empty nested table (saved answers c4_197, c4_275,
+# c4_230, c4_276). Named or as `each List.X(_)`. Every other aggregator refuses on that input.
+_EMPTY_NESTED_AGGREGATORS = ("List.Count", "List.Sum", "List.Average")
+
+
+def _empty_nested_aggregator_measured(agg_fn: V.Function) -> bool:
+    if agg_fn.origin is None:
+        return _library_name(agg_fn) in _EMPTY_NESTED_AGGREGATORS
+    body = agg_fn.ast
+    if agg_fn.origin != "closure" or not isinstance(body, A.Invocation) or len(body.args) != 1 \
+            or len(agg_fn.params) != 1 or agg_fn.params[0].name != "_":
+        return False
+    target, arg = body.target, body.args[0]
+    return (isinstance(target, A.Identifier) and not target.inclusive and target.name in _EMPTY_NESTED_AGGREGATORS
+            and isinstance(arg, A.Identifier) and not arg.inclusive and arg.name == "_")
+
+
 def _aggregate_table_column(table: MValue, column: MValue, aggregations: MValue) -> MValue:
     t = _table(table)
     col_name = _text(column)
@@ -3099,9 +3116,11 @@ def _aggregate_table_column(table: MValue, column: MValue, aggregations: MValue)
         for agg_col, agg_fn, new_name in agg_specs:
             nested_idx = _index(nested, agg_col)
             if not nested.rows:
-                # FIX6 item 7 / FIX6b B2 (saved answers c4_197, c4_275): Power BI aggregates an empty nested table as
-                # one null row, so every aggregator receives a list holding one null (List.Count 1, List.Sum and
-                # List.Average null).
+                # FIX6 item 7 / FIX6b B2 (saved answers c4_197, c4_275, c4_230, c4_276): Power BI aggregates an empty
+                # nested table as one null row, so List.Count, List.Sum and List.Average receive a list holding one
+                # null (List.Count 1, List.Sum and List.Average null). Other aggregators are not measured: refuse.
+                if not _empty_nested_aggregator_measured(agg_fn):
+                    raise _unsupported("Table.AggregateTableColumn aggregator over an empty nested table")
                 col_list = V.List((V.Null(),))
             else:
                 col_list = V.List(tuple(nested_row[nested_idx] for nested_row in nested.rows))

@@ -19,6 +19,10 @@ Rule for every saved case: the engine equals the Power BI answer, or it raises t
 import json
 import os
 
+import pytest
+
+from analytics_studio.m_engine import stdlib
+from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import evaluate_to_text
 
 ANSWERS = os.path.join(os.path.dirname(__file__), "pq_fix6_answers.json")
@@ -197,6 +201,83 @@ def test_aggregate_nonempty_nested_values_unchanged():
         == "V:number:3"
     assert _run(f'Table.ToRecords(Table.AggregateTableColumn({NESTED_NONEMPTY}, "Nested", {{{{"v", List.Sum, "S"}}}})){{1}}[S]') \
         == "V:null"
+
+
+# FIX6b B2 scope: only List.Count, List.Sum and List.Average (named, or as `each List.X(_)`) are measured on an empty
+# nested table. Every other aggregator refuses there.
+
+EMPTY_NESTED = '#table({"G", "Nested"}, {{"y", #table({"v"}, {})}})'
+
+
+def test_aggregate_empty_nested_measured_forms_equal_saved_answers():
+    # c4_197 row y: List.Count 1, each List.Average(_) null (named and each forms)
+    assert _run(f'Table.ToRecords(Table.AggregateTableColumn({EMPTY_NESTED}, "Nested", {{{{"v", each List.Count(_), "N"}}}})){{0}}[N]') \
+        == "V:number:1"
+    assert _run(f'Table.ToRecords(Table.AggregateTableColumn({EMPTY_NESTED}, "Nested", {{{{"v", List.Average, "Avg"}}}})){{0}}[Avg]') \
+        == "V:null"
+    assert _run(f'Table.ToRecords(Table.AggregateTableColumn({EMPTY_NESTED}, "Nested", {{{{"v", each List.Average(_), "Avg"}}}})){{0}}[Avg]') \
+        == "V:null"
+    # c4_275 shape: List.Sum null, List.Count 1 (each form of Sum)
+    assert _run(f'Table.ToRecords(Table.AggregateTableColumn({EMPTY_NESTED}, "Nested", {{{{"v", each List.Sum(_), "S"}}}})){{0}}[S]') \
+        == "V:null"
+
+
+@pytest.mark.parametrize("aggregator", [
+    "List.Max", "List.Min", "List.IsEmpty", "List.Distinct", "each _", "each List.Max(_)",
+    "each List.Count(_)+1", "each if List.Count(_) > 0 then 1 else 0", "each List.Count(_) * 2",
+    "each List.Sum(_) ?? 0", "each try List.Count(_) otherwise 0",
+])
+def test_aggregate_other_aggregators_on_empty_nested_refuse(aggregator):
+    got = _run(f'Table.ToRecords(Table.AggregateTableColumn({EMPTY_NESTED}, "Nested", {{{{"v", {aggregator}, "X"}}}}))')
+    assert GAP in got, f"{aggregator}: {got!r}"
+
+
+def test_aggregate_empty_nested_refusal_does_not_affect_nonempty_rows():
+    # the refusal is per empty nested table; a non-empty one with the same aggregator still computes
+    nested = '#table({"G", "Nested"}, {{"x", #table({"v"}, {{1}, {2}})}})'
+    assert _run(f'Table.ToRecords(Table.AggregateTableColumn({nested}, "Nested", {{{{"v", List.Max, "X"}}}})){{0}}[X]') \
+        == "V:number:2"
+
+
+# FIX6b B2 full-table equality: c4_230 and c4_276 (Table.CombineColumnsToRecord then an aggregate-free table). The
+# script is in corpus4/scripts.json and the Power BI answers in corpus4/pbi_chunks.json (scratch files, outside the repo).
+# The ledger workbook is corpus3/workbooks/c3_ledger.xlsx. The test skips when those scratch files are absent.
+SCRATCH_ROOT = os.environ.get("PBI_SCRATCH_DIR", os.path.join(os.path.expanduser("~"), "pbi_scratch"))
+CORPUS4_SCRIPTS = os.path.join(SCRATCH_ROOT, "corpus4", "scripts.json")
+CORPUS4_ANSWERS = os.path.join(SCRATCH_ROOT, "corpus4", "pbi_chunks.json")
+LEDGER_XLSX = os.path.join(SCRATCH_ROOT, "corpus3", "workbooks", "c3_ledger.xlsx")
+
+
+def _corpus4_case(case_id: str):
+    if not all(os.path.exists(path) for path in (CORPUS4_SCRIPTS, CORPUS4_ANSWERS, LEDGER_XLSX)):
+        pytest.skip("corpus4 scratch files are not present")
+    with open(CORPUS4_SCRIPTS, encoding="utf-8") as handle:
+        script = {row["id"]: row for row in json.load(handle)}[case_id]["script"]
+    with open(CORPUS4_ANSWERS, encoding="utf-8") as handle:
+        answer = json.load(handle)[f"{case_id}|first"]
+    with open(LEDGER_XLSX, "rb") as handle:
+        data = handle.read()
+    return script, answer, data
+
+
+def _combine_case_output(case_id: str, monkeypatch) -> tuple:
+    script, answer, data = _corpus4_case(case_id)
+    monkeypatch.setitem(stdlib.GLOBALS, "File.Contents", stdlib._native((("path", False),), lambda p: V.Binary(data)))
+    expr = script.replace("<PATH>", '"ledger.xlsx"')
+    # the saved answer is {row count, first 10 rows} (the saved answers cap the table at 10 rows): wrap the same way
+    return evaluate_to_text(f"let Final = {expr} in {{Table.RowCount(Final), Table.FirstN(Final, 10)}}"), answer
+
+
+def test_combine_columns_c4_230_full_table_equals_power_bi(monkeypatch) -> None:
+    got, answer = _combine_case_output("c4_230", monkeypatch)
+    assert got == answer
+
+
+@pytest.mark.xfail(strict=True, reason="c4_276 rows match; Table.ExpandRecordColumn gives the P and C columns "
+                                       "kind any where Power BI gives text (header only, not a FIX6b B2 item)")
+def test_combine_columns_c4_276_full_table_equals_power_bi(monkeypatch) -> None:
+    got, answer = _combine_case_output("c4_276", monkeypatch)
+    assert got == answer
 
 
 # Item 8 ------------------------------------------------------------------------------------------------------------
