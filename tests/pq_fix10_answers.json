@@ -1,5 +1,5 @@
 {
- "about": "FIX10 measured Power BI answers (2026-12-09). number_text: Number.FromText(text, culture) for the ten rule cultures; Table.TransformColumnTypes number answers are identical (checked on all 136 texts).",
+ "about": "FIX10 measured Power BI answers (2026-12-09). number_text: Number.FromText(text, culture) for the ten rule cultures; Table.TransformColumnTypes number answers are identical (checked on all 136 texts). fr_date_text: fr-FR Date.FromText / TransformColumnTypes (type date) / DateTime.FromText (corpus6 res/fr-FR_dateparse.json; 'error' = any error, 'date:...' / 'datetime:...' = the value).",
  "number_text": [
   {
    "culture": "ar-AE",
@@ -11016,6 +11016,1604 @@
     "Int64.From": "1000000000000000",
     "Decimal.From": "1000000000000000"
    }
+  }
+ ],
+ "fr_date_text": [
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5/3/2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5/3/26",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/26",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "13/03/2026",
+   "expect": "date:2026-03-13"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "03/13/2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "31/12/2026",
+   "expect": "date:2026-12-31"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "12/31/2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "29/02/2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "29/02/2028",
+   "expect": "date:2028-02-29"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05.03.2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5.3.2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05.03.26",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05-03-2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5-3-2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05-03-26",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "2026-03-05",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "2026-3-5",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "2026/03/05",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "2026/3/5",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "2026.03.05",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "20260305",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "260305",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05 03 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 3 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5/3",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "2026-03",
+   "expect": "date:2026-03-01"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "03/2026",
+   "expect": "date:2026-03-01"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "3/2026",
+   "expect": "date:2026-03-01"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "2026",
+   "expect": "date:2026-01-01"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "1/1/0001",
+   "expect": "date:0001-01-01"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "12/31/9999",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "31/12/9999",
+   "expect": "date:9999-12-31"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 ",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "  05/03/2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 ",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "2026-03-05T00:00:00",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "2026-03-05T14:07:09",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 14:07",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 2:07 PM",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 2:07 ص",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 2:07 م",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 14:07:05.123",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "٠٥/٠٣/٢٠٢٦",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "٥/٣/٢٠٢٦",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "٢٠٢٦-٠٣-٠٥",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/٠٣/2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "‏05/03/2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026‏",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 3 26",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05,03,2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05_03_2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05\\03\\2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026/",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "/05/03/2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5/3/2026 5:30",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/1930",
+   "expect": "date:1930-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/29",
+   "expect": "date:2029-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/30",
+   "expect": "date:2030-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/49",
+   "expect": "date:2049-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/50",
+   "expect": "date:1950-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/99",
+   "expect": "date:1999-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/00",
+   "expect": "date:2000-03-05"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "00/03/2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/00/2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "32/03/2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "05/13/2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "1/2/3",
+   "expect": "date:2003-02-01"
+  },
+  {
+   "batch": "DATE-FT numeric",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "01/02/0003",
+   "expect": "date:0003-02-01"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 janvier 2026",
+   "expect": "date:2026-01-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 février 2026",
+   "expect": "date:2026-02-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 avril 2026",
+   "expect": "date:2026-04-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 mai 2026",
+   "expect": "date:2026-05-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 juin 2026",
+   "expect": "date:2026-06-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 juillet 2026",
+   "expect": "date:2026-07-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 août 2026",
+   "expect": "date:2026-08-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 septembre 2026",
+   "expect": "date:2026-09-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 octobre 2026",
+   "expect": "date:2026-10-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 novembre 2026",
+   "expect": "date:2026-11-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 décembre 2026",
+   "expect": "date:2026-12-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 janv. 2026",
+   "expect": "date:2026-01-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 févr. 2026",
+   "expect": "date:2026-02-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 avr. 2026",
+   "expect": "date:2026-04-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 juil. 2026",
+   "expect": "date:2026-07-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 sept. 2026",
+   "expect": "date:2026-09-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 oct. 2026",
+   "expect": "date:2026-10-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 nov. 2026",
+   "expect": "date:2026-11-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 déc. 2026",
+   "expect": "date:2026-12-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "mars 5, 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "mars 5 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "mars 2026",
+   "expect": "date:2026-03-01"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5-mars-26",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5-mars-2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5/mars/2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 mars",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "mars 5",
+   "expect": "date:2005-03-01"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "jeudi 5 mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "jeudi, 5 mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "jeudi mars 5, 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "jeudi, mars 5, 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "jeu. 5 mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "jeu., 5 mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "jeudi 5/3/2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "jeudi 05/03/2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "lundi 05/03/2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "jeudi, 05/03/2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "jeu. 05/03/2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 MARS 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 Mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 mars  2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5  mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5mars2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 mars 26",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 mars, 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 de mars de 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5. mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 March 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "March 5, 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 Mar 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "Thursday, March 5, 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 مارس 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 مارس ٢٠٢٦",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 März 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 marzo 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 Mart 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 марта 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "2026年3月5日",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "2026年03月05日",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "3月5日",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 janv 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 févr 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 avr 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 juil 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 sept 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 oct 2026",
+   "expect": "date:2026-10-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 nov 2026",
+   "expect": "date:2026-11-05"
+  },
+  {
+   "batch": "DATE-FT names",
+   "function": "Date.FromText",
+   "culture": "fr-FR",
+   "text": "5 déc 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 janvier 2026",
+   "expect": "date:2026-01-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 février 2026",
+   "expect": "date:2026-02-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 avril 2026",
+   "expect": "date:2026-04-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 mai 2026",
+   "expect": "date:2026-05-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 juin 2026",
+   "expect": "date:2026-06-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 juillet 2026",
+   "expect": "date:2026-07-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 août 2026",
+   "expect": "date:2026-08-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 septembre 2026",
+   "expect": "date:2026-09-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 octobre 2026",
+   "expect": "date:2026-10-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 novembre 2026",
+   "expect": "date:2026-11-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 décembre 2026",
+   "expect": "date:2026-12-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 janv. 2026",
+   "expect": "date:2026-01-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 févr. 2026",
+   "expect": "date:2026-02-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 avr. 2026",
+   "expect": "date:2026-04-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 juil. 2026",
+   "expect": "date:2026-07-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 sept. 2026",
+   "expect": "date:2026-09-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 oct. 2026",
+   "expect": "date:2026-10-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 nov. 2026",
+   "expect": "date:2026-11-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 déc. 2026",
+   "expect": "date:2026-12-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "mars 5, 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "mars 5 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "mars 2026",
+   "expect": "date:2026-03-01"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5-mars-26",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5-mars-2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5/mars/2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 mars",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "mars 5",
+   "expect": "date:2005-03-01"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "jeudi 5 mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "jeudi, 5 mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "jeudi mars 5, 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "jeudi, mars 5, 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "jeu. 5 mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "jeu., 5 mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "jeudi 5/3/2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "jeudi 05/03/2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "lundi 05/03/2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "jeudi, 05/03/2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "jeu. 05/03/2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 MARS 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 Mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 mars  2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5  mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5mars2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 mars 26",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 mars, 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 de mars de 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5. mars 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 March 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "March 5, 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 Mar 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "Thursday, March 5, 2026",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 مارس 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 مارس ٢٠٢٦",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 März 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 marzo 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 Mart 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 марта 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "2026年3月5日",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "2026年03月05日",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "3月5日",
+   "expect": "date:2026-03-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 janv 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 févr 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 avr 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 juil 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 sept 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 oct 2026",
+   "expect": "date:2026-10-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 nov 2026",
+   "expect": "date:2026-11-05"
+  },
+  {
+   "batch": "DATE-CT names",
+   "function": "Table.TransformColumnTypes",
+   "culture": "fr-FR",
+   "text": "5 déc 2026",
+   "expect": "error"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 14:07",
+   "expect": "datetime:2026-03-05T14:07:00.0000000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 14:07:05",
+   "expect": "datetime:2026-03-05T14:07:05.0000000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 2:07 PM",
+   "expect": "datetime:2026-03-05T14:07:00.0000000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 2:07 pm",
+   "expect": "datetime:2026-03-05T14:07:00.0000000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 2:07PM",
+   "expect": "datetime:2026-03-05T14:07:00.0000000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 02:07:05 AM",
+   "expect": "datetime:2026-03-05T02:07:05.0000000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 14:07 PM",
+   "expect": "datetime:2026-03-05T14:07:00.0000000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 12:00 AM",
+   "expect": "datetime:2026-03-05T00:00:00.0000000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 12:00 PM",
+   "expect": "datetime:2026-03-05T12:00:00.0000000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 24:00",
+   "expect": "error"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 14:07:05.123",
+   "expect": "datetime:2026-03-05T14:07:05.1230000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 14.07",
+   "expect": "error"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "05/03/2026 14h07",
+   "expect": "error"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "2026-03-05 14:07:09",
+   "expect": "datetime:2026-03-05T14:07:09.0000000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "2026-03-05T14:07:09",
+   "expect": "datetime:2026-03-05T14:07:09.0000000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "2026-03-05T14:07:09Z",
+   "expect": "datetime:2026-03-05T19:37:09.0000000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "2026-03-05T14:07:09+04:00",
+   "expect": "error"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "2026-03-05 14:07:09.5",
+   "expect": "datetime:2026-03-05T14:07:09.5000000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "2026-03-05T14:07",
+   "expect": "datetime:2026-03-05T14:07:00.0000000"
+  },
+  {
+   "batch": "DATETIME-FT",
+   "function": "DateTime.FromText",
+   "culture": "fr-FR",
+   "text": "2026-03-05T14",
+   "expect": "datetime:2026-03-05T14:00:00.0000000"
   }
  ]
 }

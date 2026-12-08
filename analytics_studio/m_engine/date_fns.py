@@ -659,10 +659,23 @@ def _measured_text_value(text: str, kind: str, culture: Optional[str]) -> MValue
     return V.make_datetimezone(payload[0], payload[1])
 
 
+# FIX10 (measured 2026-12-09, corpus6 fr-FR_dateparse DATETIME-FT, first 20 texts): DateTime.FromText(t, "fr-FR")
+# for exactly these texts. The 20th, "2026-03-05T14:07:09Z", is converted to the guest's zone (not modelled): refused.
+_FR_DATETIME_MEASURED = frozenset([
+    "05/03/2026 14:07", "05/03/2026 14:07:05", "05/03/2026 2:07 PM", "05/03/2026 2:07 pm", "05/03/2026 2:07PM",
+    "05/03/2026 02:07:05 AM", "05/03/2026 14:07 PM", "05/03/2026 12:00 AM", "05/03/2026 12:00 PM",
+    "05/03/2026 24:00", "05/03/2026 14:07:05.123", "05/03/2026 14.07", "05/03/2026 14h07", "2026-03-05 14:07:09",
+    "2026-03-05T14:07:09", "2026-03-05T14:07:09+04:00", "2026-03-05 14:07:09.5", "2026-03-05T14:07", "2026-03-05T14",
+])
+
+
 def _parse_text_value(value: MValue, kind: str, options: MValue = V.Null()) -> MValue:
     text = _text_arg(value)
     if text is None:
         return V.Null()
+    if kind == "DateTime" and isinstance(options, V.Text) and options.value == "fr-FR" \
+            and text in _FR_DATETIME_MEASURED:
+        return _measured_text_value(text, kind, "fr-FR")
     if isinstance(options, V.Text) and kind not in ("Date", "Time"):
         raise _unsupported(f"{kind} text with a culture argument")  # FIX8: measured for Date and Time only
     fmt, culture_value = _record_format(options)

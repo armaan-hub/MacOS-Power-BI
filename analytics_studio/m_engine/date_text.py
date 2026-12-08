@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import re
+import unicodedata
 from typing import Optional
 
 from . import clock
@@ -728,16 +729,54 @@ _DATE_SHAPE = re.compile(r"\d{1,4}[-/.]\d{1,2}[-/.]\d|\d[-/]\d")
 _WORD = re.compile(r"[^\W\d_]{3,}")
 
 
+_FR_JAPANESE_YMD = re.compile(r"([0-9]{4})年([0-9]{1,2})月([0-9]{1,2})日")  # measured: 2026年3月5日, 2026年03月05日
+_FR_JAPANESE_MD = re.compile(r"([0-9]{1,2})月([0-9]{1,2})日")  # measured: 3月5日 (the year is the clock's year)
+
+
+_FR_GLUED_CLOCK = re.compile(r"\d{2}/\d{2}/\d{4} \d{1,2}:\d{2}(?i:am|pm)")
+
+
+def _fr_glued_clock(text: str, culture: Optional["_Culture"], kind: str) -> bool:
+    """FIX10 (measured fr-FR DateTime, "05/03/2026 2:07PM" = 14:07): a date with a 12-hour clock glued to AM or PM."""
+    return culture is not None and culture.name == "fr-fr" and kind == "DateTime" and _FR_GLUED_CLOCK.fullmatch(text) is not None
+
+
+def _fr_fix10(text: str, run: "_Run", kind: str):
+    """FIX10 fr-FR rules measured on 2026-12-09 (corpus6 fr-FR_dateparse): digits of any script other than
+    0-9 are an error (Arabic-Indic, Persian, full-width, Devanagari); the Japanese year-month-day and month-day
+    shapes are read as dates. None: the text is not one of these shapes."""
+    if any(unicodedata.category(ch) == "Nd" and ch not in "0123456789" for ch in text):
+        return ("E",) + _ERRORS[kind]
+    m = _FR_JAPANESE_YMD.fullmatch(text)
+    md = None if m else _FR_JAPANESE_MD.fullmatch(text)
+    if m is None and md is None:
+        return None
+    if kind != "Date":
+        raise Unsupported("a Japanese date text for " + kind)
+    if m is not None:
+        year, month, day = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    else:
+        year, month, day = run.today_local().year, int(md.group(1)), int(md.group(2))
+    try:
+        return ("V", ("date", _mk_date(year, month, day)))
+    except _Fail:
+        return ("E",) + _ERRORS[kind]
+
+
 def parse(text: str, culture: Optional[str], kind: str):
     """The Power BI answer for ``kind``.FromText of ``text`` in ``culture`` (None: en-US).
 
     Returns ("N",), ("V", (tag, payload)) or ("E", reason, message). Raises Unsupported for a gap."""
     if text.strip(" ") == "" or text == "null":
         return ("N",)
-    if _GLUED_MERIDIEM.search(text) and not _CLOCK_12H.fullmatch(text):
-        raise Unsupported("AM or PM glued to a number")
     culture_table = _culture_for(culture)
+    if _GLUED_MERIDIEM.search(text) and not _CLOCK_12H.fullmatch(text) and not _fr_glued_clock(text, culture_table, kind):
+        raise Unsupported("AM or PM glued to a number")
     run = _Run(culture_table, kind)
+    if culture_table is not None and culture_table.name == "fr-fr":
+        fr = _fr_fix10(text, run, kind)
+        if fr is not None:
+            return fr
     try:
         result = _finish(run, _parse_core(run, text, kind), kind)
     except _Fail:

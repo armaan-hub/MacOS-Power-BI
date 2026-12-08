@@ -114,3 +114,64 @@ def test_measured_arabic_currency_forms_parse():
     assert evaluate_to_text('Number.FromText("(5 د.إ.‏)", "ar-AE")') == "V:number:-5"
     assert evaluate_to_text('Number.FromText("-د.إ.‏ 5", "ar-AE")') == "V:number:-5"
     assert evaluate_to_text('Number.FromText("1,234.50 د.إ.‏", "ar-AE")') == "V:number:1234.5"
+
+
+# Item 2: fr-FR date text (Date.FromText, Table.TransformColumnTypes type date, DateTime.FromText) -------------------
+
+FR_DATE = FIXTURE["fr_date_text"]
+# batch 70 texts (crashed Power BI; never sent to it): Arabic AM/PM and Arabic-Indic digits, compact ISO "T"
+CRASH_TEXTS_DATETIME = ["20260305T140709", "20260305 1407", "05/03/2026 #(0662):#(0660)#(0667)",
+                        "05/03/2026 2:07 #(0635)", "05/03/2026 2:07 #(0645)", "05/03/2026 02:07:05 #(0635)",
+                        "05/03/2026 02:07:05 #(0645)", "05/03/2026 14:07 #(0645)", "#(0635) 2:07 05/03/2026",
+                        "2:07 #(0645) 05/03/2026"]
+
+
+def _fr_date_expr(row):
+    text = _m_literal(row["text"])
+    if row["function"] == "Table.TransformColumnTypes":
+        return 'Table.TransformColumnTypes(#table({"a"},{{%s}}), {{"a", type date}}, "fr-FR"){0}[a]' % text
+    return '%s(%s, "fr-FR")' % (row["function"], text)
+
+
+def _battery_form(got):
+    if got.startswith("ERR:Expression.Error") and "not supported" in got:
+        return "GAP"
+    if got.startswith("ERR:"):
+        return "error"
+    return got[2:] if got.startswith("V:") else got
+
+
+def test_fr_date_text_equals_power_bi():
+    for row in FR_DATE:
+        if row["text"].endswith("Z"):
+            continue  # zone-dependent: the guest's zone is not modelled, see the refusal test
+        assert _battery_form(evaluate_to_text(_fr_date_expr(row))) == row["expect"], row
+
+
+def test_fr_date_names_match_table_transform():  # 69 name texts: Date.FromText equals TransformColumnTypes
+    names = [r for r in FR_DATE if r["batch"] == "DATE-FT names"]
+    for r in names:
+        ct = dict(r, function="Table.TransformColumnTypes")
+        assert _battery_form(evaluate_to_text(_fr_date_expr(r))) == _battery_form(evaluate_to_text(_fr_date_expr(ct))), r
+
+
+def test_fr_datetime_zulu_refuses():  # "...Z" is converted to the guest's zone (+05:30): not modelled
+    expr = 'DateTime.FromText("2026-03-05T14:07:09Z", "fr-FR")'
+    assert GAP in evaluate_to_text(expr)
+
+
+@pytest.mark.parametrize("m_body", CRASH_TEXTS_DATETIME)
+def test_fr_datetime_crasher_shapes_refuse(m_body):  # m_body is the M string body (escapes as Power BI wrote them)
+    assert GAP in evaluate_to_text('DateTime.FromText("%s", "fr-FR")' % m_body)
+
+
+def test_arabic_date_text_never_implemented():  # Power BI crashes on ar-AE date text: the engine refuses every form
+    assert GAP in evaluate_to_text('Date.FromText("05/03/2026", "ar-AE")')
+    assert GAP in evaluate_to_text('Date.FromText("05/03/2026", [Culture="ar-AE"])')
+    assert GAP in evaluate_to_text('DateTime.FromText("05/03/2026 14:07", "ar-AE")')
+    assert GAP in evaluate_to_text('Table.TransformColumnTypes(#table({"a"},{{"05/03/2026"}}), {{"a", type date}}, '
+                                   '"ar-AE"){0}[a]')
+
+
+def test_japanese_datetime_text_refuses():  # Japanese month names are measured for Date only
+    assert GAP in evaluate_to_text('DateTime.FromText("2026年3月5日 14:07", "fr-FR")')
