@@ -913,3 +913,7 @@ Date, DateTime, DateTimeZone and Time text parsing follows Power BI's measured r
 ## 13.106 FILE1 shipped (2026-12-08)
 
 Csv.Document, File.Contents, Folder.Files, Folder.Contents and Excel.CurrentWorkbook follow Power BI's measured rules, reading only inside a folder the user chooses (analytics_studio/m_engine/csv_document.py, files.py, folder_fns.py). Commits db1dbdf, 2cca865, acf75a9, 565a44a. Gate: 71,205 passed, 575 measures equal, 831,798 saved answers DIFF 0. 89 folder answers replay equal. Open low items in HANDOFF.md.
+
+## 13.107 FIX3c1 shipped (2026-12-08)
+
+Date, DateTime, DateTimeZone and Time `.ToText` with Format and Culture follow Power BI for 18 cultures (analytics_studio/m_engine/date_format.py, culture_data.py, culture_patterns.py, hijri_data.py). Commits c319ee2, 4cf3827, 2900369. Gate: 71,239 passed (one known flaky UI test passed alone), 575 measures equal, 831,798 saved answers DIFF 0. 17,288 saved ToText answers replay equal. Open low items in HANDOFF.md.

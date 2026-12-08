@@ -3422,3 +3422,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-08 FIX3a: pivot with Max/Min/Average/Median and others, and FromColumns over computed lists, follow Power BI. Gate PASS (70,826 tests).
 - 2026-12-08 FIX3b: text such as 04-Mar-2026 or 3/4/2026 1:05 PM now becomes a date or time as in Power BI. Gate PASS (70,898 tests).
 - 2026-12-08 FILE1: CSV files and folders (File.Contents, Folder.Files, Folder.Contents) work as in Power BI, inside a chosen folder. Gate PASS (71,205 tests).
+- 2026-12-08 FIX3c1: dates and times turned into text with a culture (French, German, Arabic, Thai and 14 more) now match Power BI. Gate PASS (71,239 tests; one known flaky screen test passed alone).
