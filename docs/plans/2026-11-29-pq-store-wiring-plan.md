@@ -929,3 +929,7 @@ Number.ToText, Number.FromText and the text readers of the number types follow P
 ## 13.110 CONN1 shipped (2026-12-08)
 
 Power Query names that read a server, an account or a service (306 names) and names that need a local Python, R or Access driver (3 names) are refused with their own plain message and counted apart from other gaps (analytics_studio/m_engine/live_source_names.py, tools/m_coverage_counts.py). Commits 1af7c18, b87af2e. Gate: 71,449 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
+
+## 13.111 FIX3c3 shipped (2026-12-08)
+
+Number.ToText for en-US and de-DE answers the 43 measured custom formats the older code refused (analytics_studio/m_engine/number.py, number_format.py). Values with more than 15 significant digits or above 1E+15 in those formats are refused for all 28 cultures. Commits 8a603df, 246f444. Gate: 71,476 passed, 575 measures equal, 831,798 saved answers DIFF 0. 18,990 measured cells replay with 0 different. Open low items in HANDOFF.md.
