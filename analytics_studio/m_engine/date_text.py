@@ -747,6 +747,7 @@ _FR_MIDDLE_YEAR_OTHER = re.compile(r"[0-9]{1,2}/[0-9]{4}/[0-9]{1,2}")  # other m
 # fr-FR date text: measured trims are space, CR, NBSP, NNBSP, ideographic space and EM SPACE. TAB and LF are measured
 # as errors in the saved answers ("3/4/2026\t", "3/4/2026\n") and are refused at either end, never trimmed.
 _FR_TRIM = " \r\xa0\u202f\u3000\u2003"
+_NUMBER_WITH_SEPARATOR_FR = re.compile(r"[0-9]+[.,][0-9]+")  # FIX10d: one separator only (measured 3-part texts stay)
 
 _FR_GLUED_CLOCK = re.compile(r"\d{2}/\d{2}/\d{4} \d{1,2}:\d{2}(?i:am|pm)")
 
@@ -835,8 +836,10 @@ def parse(text: str, culture: Optional[str], kind: str):
         trimmed = _fr_text_trim(text, kind)
         if trimmed != text and kind == "Date" and re.fullmatch(r"[0-9]+", trimmed):
             return ("E",) + _ERRORS[kind]  # FIX10c (measured): a padded year-only or digit-only text is an error
-        if trimmed != text and kind == "Time" and ":" not in trimmed:
+        if trimmed != text and kind == "Time" and ":" not in trimmed and not _GLUED_MERIDIEM.search(trimmed):
             return ("E",) + _ERRORS[kind]  # FIX10c (measured): a padded bare hour is an error
+        if kind == "Date" and _NUMBER_WITH_SEPARATOR_FR.fullmatch(trimmed) and not re.search(r"[0-9]{4}", trimmed):
+            raise Unsupported("Date text that is a number with a separator")  # FIX10d: refused, as Change Type does
         text = trimmed
     if _GLUED_MERIDIEM.search(text) and not _CLOCK_12H.fullmatch(text) and not _fr_glued_clock(text, culture_table, kind):
         raise Unsupported("AM or PM glued to a number")

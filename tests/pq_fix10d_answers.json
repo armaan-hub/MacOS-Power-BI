@@ -1,0 +1,131 @@
+{
+ "about": "FIX10d measured Power BI answers for en-US whitespace-only and padded text (copied from corpus6 en-US_num.json, FT = Number.FromText, CT = Table.TransformColumnTypes type number).",
+ "en_us_whitespace": [
+  {
+   "source": "FT-B2",
+   "function": "FT",
+   "culture": "en-US",
+   "text": " 5 ",
+   "expect": "num:5"
+  },
+  {
+   "source": "FT-B2",
+   "function": "FT",
+   "culture": "en-US",
+   "text": "5 ",
+   "expect": "num:5"
+  },
+  {
+   "source": "FT-B2",
+   "function": "FT",
+   "culture": "en-US",
+   "text": " 5 ",
+   "expect": "num:5"
+  },
+  {
+   "source": "FT-B2",
+   "function": "FT",
+   "culture": "en-US",
+   "text": " 5 ",
+   "expect": "num:5"
+  },
+  {
+   "source": "FT-B2",
+   "function": "FT",
+   "culture": "en-US",
+   "text": "　5",
+   "expect": "num:5"
+  },
+  {
+   "source": "FT-B2",
+   "function": "FT",
+   "culture": "en-US",
+   "text": "\t5",
+   "expect": "num:5"
+  },
+  {
+   "source": "FT-B2",
+   "function": "FT",
+   "culture": "en-US",
+   "text": "5\n",
+   "expect": "num:5"
+  },
+  {
+   "source": "FT-B2",
+   "function": "FT",
+   "culture": "en-US",
+   "text": "",
+   "expect": "null"
+  },
+  {
+   "source": "FT-B2",
+   "function": "FT",
+   "culture": "en-US",
+   "text": "  ",
+   "expect": "null"
+  },
+  {
+   "source": "CT-B2",
+   "function": "CT",
+   "culture": "en-US",
+   "text": " 5 ",
+   "expect": "num:5"
+  },
+  {
+   "source": "CT-B2",
+   "function": "CT",
+   "culture": "en-US",
+   "text": "5 ",
+   "expect": "num:5"
+  },
+  {
+   "source": "CT-B2",
+   "function": "CT",
+   "culture": "en-US",
+   "text": " 5 ",
+   "expect": "num:5"
+  },
+  {
+   "source": "CT-B2",
+   "function": "CT",
+   "culture": "en-US",
+   "text": " 5 ",
+   "expect": "num:5"
+  },
+  {
+   "source": "CT-B2",
+   "function": "CT",
+   "culture": "en-US",
+   "text": "　5",
+   "expect": "num:5"
+  },
+  {
+   "source": "CT-B2",
+   "function": "CT",
+   "culture": "en-US",
+   "text": "\t5",
+   "expect": "num:5"
+  },
+  {
+   "source": "CT-B2",
+   "function": "CT",
+   "culture": "en-US",
+   "text": "5\n",
+   "expect": "num:5"
+  },
+  {
+   "source": "CT-B2",
+   "function": "CT",
+   "culture": "en-US",
+   "text": "",
+   "expect": "null"
+  },
+  {
+   "source": "CT-B2",
+   "function": "CT",
+   "culture": "en-US",
+   "text": "  ",
+   "expect": "null"
+  }
+ ]
+}

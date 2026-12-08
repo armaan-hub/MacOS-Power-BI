@@ -1014,6 +1014,11 @@ def _number_from_text(text: MValue, culture: MValue = V.Null()) -> MValue:
     lang = _culture(culture)
     if _ntr.is_ruled(lang) and _ntr.is_blank(raw):
         return V.Null()  # measured: a white-space-only text is null under the rule cultures
+    if _ntr.is_blank(raw):
+        if lang == _EN and set(raw) == {" "}:
+            return V.Null()  # FIX10d (measured en-US FT-B2 and CT-B2): a text of spaces only is null
+        # FIX10d: other white space only (TAB, NBSP) and the other cultures are not measured: refused, as Change Type does
+        raise V.generic_error("The blank text of this kind is not supported by this engine yet.")
     return _text_number(raw, lang)
 
 
