@@ -310,5 +310,469 @@
   "case": "partition_out_of_range_group1",
   "expression": "Table.RowCount(Table.Partition(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Id\", 2, each 5){1})",
   "power_bi_answer": "V:number:4"
+ },
+ {
+  "id": "FIX7B-01",
+  "script": "fix7b_probe_1",
+  "name": "probe_1_item_1",
+  "case": "probe_1_item_1",
+  "expression": "List.Transform(Table.SplitAt(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), -2), Table.RowCount)",
+  "power_bi_answer": "V:list:[number:0,number:4]"
+ },
+ {
+  "id": "FIX7B-02",
+  "script": "fix7b_probe_1",
+  "name": "probe_1_item_2",
+  "case": "probe_1_item_2",
+  "expression": "List.Transform(Table.SplitAt(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), -100), Table.RowCount)",
+  "power_bi_answer": "V:list:[number:0,number:4]"
+ },
+ {
+  "id": "FIX7B-03",
+  "script": "fix7b_probe_1",
+  "name": "probe_1_item_3",
+  "case": "probe_1_item_3",
+  "expression": "List.Transform(Table.Partition(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Id\", 2, each _), Table.RowCount)",
+  "power_bi_answer": "V:list:[number:2,number:2]"
+ },
+ {
+  "id": "FIX7B-04",
+  "script": "fix7b_probe_1",
+  "name": "probe_1_item_4",
+  "case": "probe_1_item_4",
+  "expression": "List.Transform(Table.Partition(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Id\", 2, each 2), Table.RowCount)",
+  "power_bi_answer": "V:list:[number:4,number:0]"
+ },
+ {
+  "id": "FIX7B-05",
+  "script": "fix7b_probe_1",
+  "name": "probe_1_item_5",
+  "case": "probe_1_item_5",
+  "expression": "List.Transform(Table.Partition(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Id\", 3, each 7), Table.RowCount)",
+  "power_bi_answer": "V:list:[number:0,number:4,number:0]"
+ },
+ {
+  "id": "FIX7B-06",
+  "script": "fix7b_probe_1",
+  "name": "probe_1_item_6",
+  "case": "probe_1_item_6",
+  "expression": "List.Transform(Table.Partition(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Id\", 3, each Number.Mod(_, 3)), Table.RowCount)",
+  "power_bi_answer": "V:list:[number:1,number:2,number:1]"
+ },
+ {
+  "id": "FIX7B-07",
+  "script": "fix7b_probe_1",
+  "name": "probe_1_item_7",
+  "case": "probe_1_item_7",
+  "expression": "List.Transform(Table.Partition(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Id\", 2, each -1), Table.RowCount)",
+  "power_bi_answer": "V:list:[number:0,number:0]"
+ },
+ {
+  "id": "FIX7B-08",
+  "script": "fix7b_probe_1",
+  "name": "probe_1_item_8",
+  "case": "probe_1_item_8",
+  "expression": "Table.Partition(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Id\", 0, null)",
+  "power_bi_answer": "ERR:Expression.Error: We cannot convert the value null to type Function."
+ },
+ {
+  "id": "FIX7B-09",
+  "script": "fix7b_probe_1",
+  "name": "probe_1_item_9",
+  "case": "probe_1_item_9",
+  "expression": "List.Percentile({2.5, 3, 6, 120, 351}, {0.1, 0.3, 0.5, 0.7, 0.9})",
+  "power_bi_answer": "V:list:[number:2.7,number:3.6000000000000005,number:6,number:97.199999999999974,number:258.59999999999991]"
+ },
+ {
+  "id": "FIX7B-10",
+  "script": "fix7b_probe_1",
+  "name": "probe_1_item_10",
+  "case": "probe_1_item_10",
+  "expression": "List.Percentile({10, 20, 30, 40, 50}, {0, 0.1, 0.33, 0.5, 0.9, 1}, [PercentileMode = PercentileMode.ExcelInc])",
+  "power_bi_answer": "V:list:[number:10,number:14,number:23.200000000000003,number:30,number:46,number:50]"
+ },
+ {
+  "id": "FIX7B-11",
+  "script": "fix7b_probe_2",
+  "name": "probe_2_item_1",
+  "case": "probe_2_item_1",
+  "expression": "List.Percentile({1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, {0, 0.1, 0.3, 0.5, 0.6, 0.7, 0.9, 1}, [PercentileMode = PercentileMode.SqlDisc])",
+  "power_bi_answer": "V:list:[number:1,number:1,number:3,number:5,number:6,number:7,number:9,number:10]"
+ },
+ {
+  "id": "FIX7B-12",
+  "script": "fix7b_probe_2",
+  "name": "probe_2_item_2",
+  "case": "probe_2_item_2",
+  "expression": "List.Percentile({5, 1, 9, 3, 7, 5}, {0.2, 0.5, 0.8}, [PercentileMode = PercentileMode.SqlDisc])",
+  "power_bi_answer": "V:list:[number:3,number:5,number:7]"
+ },
+ {
+  "id": "FIX7B-13",
+  "script": "fix7b_probe_2",
+  "name": "probe_2_item_3",
+  "case": "probe_2_item_3",
+  "expression": "List.Percentile({1, null, 3}, {0.25, 0.5, 0.75})",
+  "power_bi_answer": "V:list:[number:1.5,number:2,number:2.5]"
+ },
+ {
+  "id": "FIX7B-14",
+  "script": "fix7b_probe_2",
+  "name": "probe_2_item_4",
+  "case": "probe_2_item_4",
+  "expression": "List.Percentile({null}, 0.5)",
+  "power_bi_answer": "V:null"
+ },
+ {
+  "id": "FIX7B-15",
+  "script": "fix7b_probe_2",
+  "name": "probe_2_item_5",
+  "case": "probe_2_item_5",
+  "expression": "List.Percentile({#date(2026,1,1), #date(2026,1,3), #date(2026,1,9), #date(2026,1,11)}, {0, 0.25, 0.5, 0.75, 1})",
+  "power_bi_answer": "V:list:[date:2026-01-01,date:2026-01-02,date:2026-01-06,date:2026-01-09,date:2026-01-11]"
+ },
+ {
+  "id": "FIX7B-16",
+  "script": "fix7b_probe_2",
+  "name": "probe_2_item_6",
+  "case": "probe_2_item_6",
+  "expression": "List.Percentile({#date(2026,1,1), #date(2026,1,4)}, 0.5)",
+  "power_bi_answer": "V:date:2026-01-02"
+ },
+ {
+  "id": "FIX7B-17",
+  "script": "fix7b_probe_2",
+  "name": "probe_2_item_7",
+  "case": "probe_2_item_7",
+  "expression": "List.Percentile({#date(2026,3,1), null, #date(2026,1,1), #date(2026,2,1)}, 0.5)",
+  "power_bi_answer": "V:date:2026-02-01"
+ },
+ {
+  "id": "FIX7B-18",
+  "script": "fix7b_probe_2",
+  "name": "probe_2_item_8",
+  "case": "probe_2_item_8",
+  "expression": "Table.ReplaceMatchingRows(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {{[Id = 9, Name = \"z\", Amt = 0], [Id = 1, Name = \"x\", Amt = 1]}})",
+  "power_bi_answer": "V:table:cols=[\"Id\":\"number\",\"Name\":\"text\",\"Amt\":\"number\"];rows=[list:[number:1,text:\"a\",number:10],list:[number:2,text:\"b\",number:20],list:[number:3,text:\"a\",number:30],list:[number:4,null,number:40]]"
+ },
+ {
+  "id": "FIX7B-19",
+  "script": "fix7b_probe_2",
+  "name": "probe_2_item_9",
+  "case": "probe_2_item_9",
+  "expression": "Table.ReplaceMatchingRows(#table({\"Id\", \"Name\"}, {{1, \"a\"}, {1, \"a\"}, {2, \"b\"}}), {{[Id = 1, Name = \"a\"], [Id = 7, Name = \"q\"]}})",
+  "power_bi_answer": "V:table:cols=[\"Id\":\"any\",\"Name\":\"any\"];rows=[list:[number:7,text:\"q\"],list:[number:7,text:\"q\"],list:[number:2,text:\"b\"]]"
+ },
+ {
+  "id": "FIX7B-20",
+  "script": "fix7b_probe_2",
+  "name": "probe_2_item_10",
+  "case": "probe_2_item_10",
+  "expression": "Table.ReplaceMatchingRows(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {{[Name = \"a\"], [Id = 0, Name = \"A\", Amt = 0]}})",
+  "power_bi_answer": "V:table:cols=[\"Id\":\"number\",\"Name\":\"text\",\"Amt\":\"number\"];rows=[list:[number:1,text:\"a\",number:10],list:[number:2,text:\"b\",number:20],list:[number:3,text:\"a\",number:30],list:[number:4,null,number:40]]"
+ },
+ {
+  "id": "FIX7B-21",
+  "script": "fix7b_probe_3",
+  "name": "probe_3_item_1",
+  "case": "probe_3_item_1",
+  "expression": "Table.ReplaceMatchingRows(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {{[Id = 1, Name = \"zzz\"], [Id = 0, Name = \"A\", Amt = 0]}}, \"Id\")",
+  "power_bi_answer": "V:table:cols=[\"Id\":\"number\",\"Name\":\"text\",\"Amt\":\"number\"];rows=[list:[number:0,text:\"A\",number:0],list:[number:2,text:\"b\",number:20],list:[number:3,text:\"a\",number:30],list:[number:4,null,number:40]]"
+ },
+ {
+  "id": "FIX7B-22",
+  "script": "fix7b_probe_3",
+  "name": "probe_3_item_2",
+  "case": "probe_3_item_2",
+  "expression": "Table.ReplaceMatchingRows(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {{[Id = 2, Name = \"b\", Amt = 20], [Amt = 5, Name = \"x\", Id = 9]}})",
+  "power_bi_answer": "V:table:cols=[\"Id\":\"number\",\"Name\":\"text\",\"Amt\":\"number\"];rows=[list:[number:1,text:\"a\",number:10],list:[number:9,text:\"x\",number:5],list:[number:3,text:\"a\",number:30],list:[number:4,null,number:40]]"
+ },
+ {
+  "id": "FIX7B-23",
+  "script": "fix7b_probe_3",
+  "name": "probe_3_item_3",
+  "case": "probe_3_item_3",
+  "expression": "Table.ReplaceMatchingRows(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {{[Name = null], [Id = 0, Name = \"N\", Amt = 0]}}, \"Name\")",
+  "power_bi_answer": "V:table:cols=[\"Id\":\"number\",\"Name\":\"text\",\"Amt\":\"number\"];rows=[list:[number:1,text:\"a\",number:10],list:[number:2,text:\"b\",number:20],list:[number:3,text:\"a\",number:30],list:[number:0,text:\"N\",number:0]]"
+ },
+ {
+  "id": "FIX7B-24",
+  "script": "fix7b_probe_3",
+  "name": "probe_3_item_4",
+  "case": "probe_3_item_4",
+  "expression": "Table.ReplaceMatchingRows(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {{[Id = 1, Name = \"a\", Amt = 10], [Id = 11, Name = \"A\", Amt = 11]}, {[Id = 2, Name = \"b\", Amt = 20], [Id = 22, Name = \"B\", Amt = 22]}})",
+  "power_bi_answer": "V:table:cols=[\"Id\":\"number\",\"Name\":\"text\",\"Amt\":\"number\"];rows=[list:[number:11,text:\"A\",number:11],list:[number:22,text:\"B\",number:22],list:[number:3,text:\"a\",number:30],list:[number:4,null,number:40]]"
+ },
+ {
+  "id": "FIX7B-25",
+  "script": "fix7b_probe_3",
+  "name": "probe_3_item_5",
+  "case": "probe_3_item_5",
+  "expression": "Table.ContainsAll(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {[Id = 1, Name = \"a\"], [Id = 3, Name = \"b\"]}, {\"Id\", \"Name\"})",
+  "power_bi_answer": "V:false"
+ },
+ {
+  "id": "FIX7B-26",
+  "script": "fix7b_probe_3",
+  "name": "probe_3_item_6",
+  "case": "probe_3_item_6",
+  "expression": "Table.Contains(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Id = 1], \"Name\")",
+  "power_bi_answer": "ERR:Expression.Error: The field 'Name' of the record wasn't found."
+ },
+ {
+  "id": "FIX7B-27",
+  "script": "fix7b_probe_3",
+  "name": "probe_3_item_7",
+  "case": "probe_3_item_7",
+  "expression": "Table.PositionOf(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Name = \"a\"], Occurrence.All)",
+  "power_bi_answer": "V:list:[]"
+ },
+ {
+  "id": "FIX7B-28",
+  "script": "fix7b_probe_3",
+  "name": "probe_3_item_8",
+  "case": "probe_3_item_8",
+  "expression": "Table.PositionOfAny(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {[Id = 1, Name = \"zzz\"], [Id = 4, Name = \"q\"]}, Occurrence.All, {\"Id\"})",
+  "power_bi_answer": "V:list:[number:0,number:3]"
+ },
+ {
+  "id": "FIX7B-29",
+  "script": "fix7b_probe_3",
+  "name": "probe_3_item_9",
+  "case": "probe_3_item_9",
+  "expression": "Table.Min(#table({\"a\", \"b\"}, {{1, 5}, {1, 6}, {2, 7}}), each [a])[b]",
+  "power_bi_answer": "V:number:6"
+ },
+ {
+  "id": "FIX7B-30",
+  "script": "fix7b_probe_3",
+  "name": "probe_3_item_10",
+  "case": "probe_3_item_10",
+  "expression": "Table.Min(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), each [Name])[Id]",
+  "power_bi_answer": "V:number:4"
+ },
+ {
+  "id": "FIX7B-31",
+  "script": "fix7b_probe_4",
+  "name": "probe_4_item_1",
+  "case": "probe_4_item_1",
+  "expression": "Table.RowCount(Table.MinN(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Amt\", each [Id] <> 2))",
+  "power_bi_answer": "V:number:1"
+ },
+ {
+  "id": "FIX7B-32",
+  "script": "fix7b_probe_4",
+  "name": "probe_4_item_2",
+  "case": "probe_4_item_2",
+  "expression": "Table.Column(Table.MinN(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Amt\", each [Amt] <= 30), \"Id\")",
+  "power_bi_answer": "V:list:[number:1,number:2,number:3]"
+ },
+ {
+  "id": "FIX7B-33",
+  "script": "fix7b_probe_4",
+  "name": "probe_4_item_3",
+  "case": "probe_4_item_3",
+  "expression": "Table.Column(Table.MinN(#table(type table [Id = Int64.Type, Amt = number], {{1, 30}, {2, null}, {3, 10}, {4, 20}}), \"Amt\", each [Amt] < 25), \"Id\")",
+  "power_bi_answer": "UNREPRESENTABLE"
+ },
+ {
+  "id": "FIX7B-34",
+  "script": "fix7b_probe_4",
+  "name": "probe_4_item_4",
+  "case": "probe_4_item_4",
+  "expression": "Table.Column(Table.MaxN(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Amt\", each [Amt] > 25), \"Id\")",
+  "power_bi_answer": "V:list:[number:4,number:3]"
+ },
+ {
+  "id": "FIX7B-35",
+  "script": "fix7b_probe_4",
+  "name": "probe_4_item_5",
+  "case": "probe_4_item_5",
+  "expression": "Table.Column(Table.MinN(#table({\"a\", \"b\"}, {{1, \"x\"}, {1, \"y\"}, {2, \"z\"}}), \"a\", each [a] < 2), \"b\")",
+  "power_bi_answer": "V:list:[text:\"x\",text:\"y\"]"
+ },
+ {
+  "id": "FIX7B-36",
+  "script": "fix7b_probe_4",
+  "name": "probe_4_item_6",
+  "case": "probe_4_item_6",
+  "expression": "List.Transform({Lines.ToBinary({}, \"#(lf)\", TextEncoding.Utf16, true), Lines.ToBinary({}, \"#(lf)\", TextEncoding.Windows, true), Lines.ToBinary({}), Lines.ToBinary({}, null, null, true)}, Binary.Length)",
+  "power_bi_answer": "V:list:[number:0,number:0,number:0,number:0]"
+ },
+ {
+  "id": "FIX7B-37",
+  "script": "fix7b_probe_4",
+  "name": "probe_4_item_7",
+  "case": "probe_4_item_7",
+  "expression": "List.Percentile({2.5, 3, 6, 120, 351}, {0.2, 0.3, 0.5, 0.7, 0.8}, [PercentileMode = PercentileMode.ExcelExc])",
+  "power_bi_answer": "V:list:[number:2.6,number:2.9,number:6,number:166.19999999999982,number:304.80000000000018]"
+ },
+ {
+  "id": "FIX7B-38",
+  "script": "fix7b_probe_4",
+  "name": "probe_4_item_8",
+  "case": "probe_4_item_8",
+  "expression": "Table.ReplaceMatchingRows(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {{[Id = 1, Name = \"a\", Amt = 10], [Id = \"x\", Name = \"a\", Amt = 10]}})",
+  "power_bi_answer": "V:table:cols=[\"Id\":\"number\",\"Name\":\"text\",\"Amt\":\"number\"];rows=[list:[text:\"x\",text:\"a\",number:10],list:[number:2,text:\"b\",number:20],list:[number:3,text:\"a\",number:30],list:[number:4,null,number:40]]"
+ },
+ {
+  "id": "FIX7B-39",
+  "script": "fix7b_probe_4",
+  "name": "probe_4_item_9",
+  "case": "probe_4_item_9",
+  "expression": "Table.Column(Table.MinN(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), each -[Amt], 2), \"Id\")",
+  "power_bi_answer": "V:list:[number:4,number:3]"
+ },
+ {
+  "id": "FIX7B-40",
+  "script": "fix7b_probe_4",
+  "name": "probe_4_item_10",
+  "case": "probe_4_item_10",
+  "expression": "Table.Min(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {\"Amt\", Order.Descending})[Id]",
+  "power_bi_answer": "V:number:4"
+ },
+ {
+  "id": "FIX7B-41",
+  "script": "fix7b_probe_5",
+  "name": "probe_5_item_1",
+  "case": "probe_5_item_1",
+  "expression": "Table.Contains(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Name = \"a\"])",
+  "power_bi_answer": "V:true"
+ },
+ {
+  "id": "FIX7B-42",
+  "script": "fix7b_probe_5",
+  "name": "probe_5_item_2",
+  "case": "probe_5_item_2",
+  "expression": "Table.Contains(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Id = 1, Name = \"a\", Amt = 10])",
+  "power_bi_answer": "V:true"
+ },
+ {
+  "id": "FIX7B-43",
+  "script": "fix7b_probe_5",
+  "name": "probe_5_item_3",
+  "case": "probe_5_item_3",
+  "expression": "Table.PositionOf(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Id = 1, Name = \"a\", Amt = 10])",
+  "power_bi_answer": "V:number:0"
+ },
+ {
+  "id": "FIX7B-44",
+  "script": "fix7b_probe_5",
+  "name": "probe_5_item_4",
+  "case": "probe_5_item_4",
+  "expression": "Table.PositionOf(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Name = \"a\"])",
+  "power_bi_answer": "V:number:-1"
+ },
+ {
+  "id": "FIX7B-45",
+  "script": "fix7b_probe_5",
+  "name": "probe_5_item_5",
+  "case": "probe_5_item_5",
+  "expression": "Table.ContainsAny(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {[Name = \"a\"]})",
+  "power_bi_answer": "V:true"
+ },
+ {
+  "id": "FIX7B-46",
+  "script": "fix7b_probe_5",
+  "name": "probe_5_item_6",
+  "case": "probe_5_item_6",
+  "expression": "Table.ContainsAll(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {[Id = 1, Name = \"a\", Amt = 10], [Id = 2, Name = \"b\", Amt = 20]})",
+  "power_bi_answer": "V:true"
+ },
+ {
+  "id": "FIX7B-47",
+  "script": "fix7b_probe_5",
+  "name": "probe_5_item_7",
+  "case": "probe_5_item_7",
+  "expression": "Table.PositionOfAny(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {[Id = 3, Name = \"a\", Amt = 30]})",
+  "power_bi_answer": "V:number:2"
+ },
+ {
+  "id": "FIX7B-48",
+  "script": "fix7b_probe_5",
+  "name": "probe_5_item_8",
+  "case": "probe_5_item_8",
+  "expression": "Table.PositionOfAny(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {[Name = \"a\"]})",
+  "power_bi_answer": "V:number:-1"
+ },
+ {
+  "id": "FIX7B-49",
+  "script": "fix7b_probe_5",
+  "name": "probe_5_item_9",
+  "case": "probe_5_item_9",
+  "expression": "Table.PositionOf(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Name = \"a\"], Occurrence.All, \"Name\")",
+  "power_bi_answer": "V:list:[number:0,number:2]"
+ },
+ {
+  "id": "FIX7B-50",
+  "script": "fix7b_probe_5",
+  "name": "probe_5_item_10",
+  "case": "probe_5_item_10",
+  "expression": "Table.ReplaceMatchingRows(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {{[Id = 1, Name = \"a\", Amt = 10], [Id = 9, Name = \"z\", Amt = 99]}})",
+  "power_bi_answer": "V:table:cols=[\"Id\":\"number\",\"Name\":\"text\",\"Amt\":\"number\"];rows=[list:[number:9,text:\"z\",number:99],list:[number:2,text:\"b\",number:20],list:[number:3,text:\"a\",number:30],list:[number:4,null,number:40]]"
+ },
+ {
+  "id": "FIX7B-51",
+  "script": "fix7b_probe_6",
+  "name": "probe_6_item_1",
+  "case": "probe_6_item_1",
+  "expression": "Table.Column(Table.MinN(#table(type table [Id = Int64.Type, Amt = number], {{1, 5}, {2, 30}, {3, 10}, {4, 40}, {5, 8}}), \"Amt\", each [Amt] > 8), \"Id\")",
+  "power_bi_answer": "V:list:[]"
+ },
+ {
+  "id": "FIX7B-52",
+  "script": "fix7b_probe_6",
+  "name": "probe_6_item_2",
+  "case": "probe_6_item_2",
+  "expression": "Table.Column(Table.MaxN(#table(type table [Id = Int64.Type, Amt = number], {{1, 5}, {2, 30}, {3, 10}, {4, 40}, {5, 8}}), \"Amt\", each [Amt] < 35), \"Id\")",
+  "power_bi_answer": "V:list:[]"
+ },
+ {
+  "id": "FIX7B-53",
+  "script": "fix7b_probe_6",
+  "name": "probe_6_item_3",
+  "case": "probe_6_item_3",
+  "expression": "Table.Column(Table.MinN(#table(type table [Id = Int64.Type, Amt = number], {{1, 5}, {2, 30}, {3, 10}, {4, 40}, {5, 8}}), \"Amt\", each [Amt] < 35), \"Id\")",
+  "power_bi_answer": "V:list:[number:1,number:5,number:3,number:2]"
+ },
+ {
+  "id": "FIX7B-54",
+  "script": "fix7b_probe_6",
+  "name": "probe_6_item_4",
+  "case": "probe_6_item_4",
+  "expression": "Table.Column(Table.MaxN(#table(type table [Id = Int64.Type, Amt = number], {{1, 5}, {2, 30}, {3, 10}, {4, 40}, {5, 8}}), each -[Amt], 3), \"Id\")",
+  "power_bi_answer": "V:list:[number:1,number:5,number:3]"
+ },
+ {
+  "id": "FIX7B-55",
+  "script": "fix7b_probe_6",
+  "name": "probe_6_item_7",
+  "case": "probe_6_item_7",
+  "expression": "List.Percentile({2.5, 3, 6, 120, 351}, {0.1, 0.3, 0.5, 0.7, 0.9}, [PercentileMode = PercentileMode.SqlDisc])",
+  "power_bi_answer": "V:list:[number:2.5,number:3,number:6,number:120,number:351]"
+ },
+ {
+  "id": "FIX7B-56",
+  "script": "fix7b_probe_6",
+  "name": "probe_6_item_8",
+  "case": "probe_6_item_8",
+  "expression": "List.Percentile({2.5, 3, 6, 120, 351}, {0.1, 0.3, 0.5, 0.7, 0.9}, [PercentileMode = PercentileMode.ExcelInc])",
+  "power_bi_answer": "V:list:[number:2.7,number:3.6000000000000005,number:6,number:97.199999999999974,number:258.59999999999991]"
+ },
+ {
+  "id": "FIX7B-57",
+  "script": "fix7b_probe_6",
+  "name": "probe_6_item_9",
+  "case": "probe_6_item_9",
+  "expression": "List.Percentile({2.5, 3, 6, 120, 351}, {0.1, 0.3, 0.5, 0.7, 0.9}, [PercentileMode = PercentileMode.SqlCont])",
+  "power_bi_answer": "V:list:[number:2.7,number:3.6000000000000005,number:6,number:97.199999999999974,number:258.59999999999991]"
+ },
+ {
+  "id": "FIX7B-58",
+  "script": "fix7b_probe_6",
+  "name": "probe_6_item_10",
+  "case": "probe_6_item_10",
+  "expression": "List.Percentile({2.5, 3, 6, 120, 351}, {0.3, 0.6}, [PercentileMode = PercentileMode.ExcelExc])",
+  "power_bi_answer": "V:list:[number:2.9,number:74.399999999999963]"
  }
 ]

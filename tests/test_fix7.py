@@ -119,9 +119,12 @@ def test_replacematchingrows_single_column_equation_matches_saved_answer():
     assert _run(f"{expr}[Id]") == "V:list:[number:0,number:2,number:0,number:4]"
 
 
-def test_replacematchingrows_multiple_pairs_refuse():
-    expr = f'Table.ReplaceMatchingRows({T}, {{{{[Id = 1], [Id = 5, Name = "a", Amt = 1]}}, {{[Id = 2], [Id = 6, Name = "b", Amt = 2]}}}})'
-    assert GAP in _run(expr)
+def test_replacematchingrows_multiple_pairs_apply_in_order():
+    # FIX7b item 1 (probe P3.4): each full-row pair is applied; a partial record ([Id = 1]) matches no row
+    full = f'Table.ReplaceMatchingRows({T}, {{{{[Id = 1, Name = "a", Amt = 10], [Id = 11, Name = "A", Amt = 11]}}, {{[Id = 2, Name = "b", Amt = 20], [Id = 22, Name = "B", Amt = 22]}}}})'
+    assert _run(full).startswith('V:table:cols=["Id":"number","Name":"text","Amt":"number"];rows=[list:[number:11,text:"A",number:11]')
+    partial = f'Table.ReplaceMatchingRows({T}, {{{{[Id = 1], [Id = 5, Name = "a", Amt = 1]}}, {{[Id = 2], [Id = 6, Name = "b", Amt = 2]}}}})'
+    assert _run(partial) == _run(T)
 
 
 # Item 5 (c4_162, c4_166, c4_167: Table.Contains / PositionOf / PositionOfAny options) -----------------------------
@@ -186,8 +189,9 @@ def test_partition_hash_five_with_two_groups_goes_to_group_one():
     assert _run(f'Table.RowCount(Table.Partition({T}, "Id", 2, each 5){{1}})') == "V:number:4"
 
 
-def test_partition_negative_hash_still_refuses():
-    assert GAP in _run(f'Table.Partition({T}, "Id", 2, each -1)')
+def test_partition_negative_hash_drops_rows():
+    # FIX7b item 5 (probe P1.7): a negative remainder is in no group; Power BI gives RowCount [0,0]
+    assert _run(f'List.Transform(Table.Partition({T}, "Id", 2, each -1), Table.RowCount)') == "V:list:[number:0,number:0]"
 
 
 def test_containsall_containsany_equation_column_saved():
@@ -195,3 +199,23 @@ def test_containsall_containsany_equation_column_saved():
     assert _run(f'Table.ContainsAll({T}, {{[Id = 1], [Id = 3]}}, "Id")') == "V:true"
     assert _run(f'Table.ContainsAny({T}, {{[Id = 9], [Id = 3]}}, "Id")') == "V:true"
     assert _run(f'Table.ContainsAny({T}, {{[Id = 9]}}, "Id")') == "V:false"
+
+
+# FIX7b ------------------------------------------------------------------------------------------------------------
+# The 58 Power BI probes (review_fix7 probes_1..6; probe 6 items 5 and 6 are the author's own mistakes and are left out).
+# Each must equal Power BI exactly, except the two that stay refused by design (see the notes).
+FIX7B_REFUSED = {
+    "probe_3_item_6",  # Table.Contains with a column outside the record: refused (FIX7b item 6)
+    "probe_4_item_3",  # Power BI answers UNREPRESENTABLE for a null predicate in MinN: refused
+}
+
+
+def test_fix7b_probes_equal_power_bi_or_refuse():
+    probes = [c for c in CASES if c["id"].startswith("FIX7B-")]
+    assert len(probes) == 58
+    for case in probes:
+        got = _run(case["expression"])
+        if case["name"] in FIX7B_REFUSED:
+            assert GAP in got, f"{case['name']}: expected refusal, got {got!r}"
+        else:
+            assert got == case["power_bi_answer"], f"{case['name']}: {got!r} vs {case['power_bi_answer']!r}"

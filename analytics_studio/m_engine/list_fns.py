@@ -1035,7 +1035,9 @@ def _percentile_mode(options: MValue) -> str:
 
 
 def _percentile_dates(items: list, percentile: MValue) -> MValue:
-    """FIX7 item 3 (c4_065 dates): the default mode interpolates between whole days; a fraction of a day is refused."""
+    """FIX7 item 3 (c4_065 dates): the default mode interpolates between whole days. FIX7b item 4 (probe P2.5, P2.6):
+    a .5-day step between two days gives the day it falls on (Power BI measured Jan 2 for Jan 1.5); other fractions
+    of a day are refused."""
     import datetime as _dt
     days = sorted(item.value.toordinal() for item in items)
     count = len(days)
@@ -1043,13 +1045,14 @@ def _percentile_dates(items: list, percentile: MValue) -> MValue:
     def at(p: float) -> MValue:
         if not 0.0 <= p <= 1.0:
             raise _unsupported("List.Percentile outside 0 to 1")
-        position = p * (count - 1)
-        low = math.floor(position)
+        rank = 1 + p * (count - 1)
+        low = math.floor(rank) - 1
         high = min(low + 1, count - 1)
-        step = (position - low) * (days[high] - days[low])
-        if step != int(step):
+        frac = rank - math.floor(rank)
+        step = frac * (days[high] - days[low])
+        if step != math.floor(step) and step - math.floor(step) != 0.5:
             raise _unsupported("List.Percentile of dates between two days")
-        return V.Date(_dt.date.fromordinal(days[low] + int(step)))
+        return V.Date(_dt.date.fromordinal(days[low] + math.floor(step)))
 
     if isinstance(percentile, V.List):
         return V.List(tuple(at(_number(V.force(item))) for item in percentile.items))
@@ -1091,11 +1094,15 @@ def _percentile(lst: MValue, percentile: MValue, options: MValue) -> MValue:
             index = 0 if p == 0.0 else math.ceil(p * count) - 1
             return ordered[min(max(index, 0), count - 1)]
         if mode in ("SqlCont", "ExcelInc"):
-            position = p * (count - 1)
-        else:
-            position = p * (count + 1) - 1
-            if position < 0 or position > count - 1:
-                raise _unsupported("List.Percentile outside the ExcelExc range")
+            # FIX7b item 4 (probes P1.9, P1.10, P6.8, P6.9): the rank 1 + p*(n-1) and its fraction, bit for bit
+            rank = 1 + p * (count - 1)
+            low = math.floor(rank) - 1
+            high = min(low + 1, count - 1)
+            fraction = rank - math.floor(rank)
+            return ordered[low] + fraction * (ordered[high] - ordered[low])
+        position = p * (count + 1) - 1
+        if position < 0 or position > count - 1:
+            raise _unsupported("List.Percentile outside the ExcelExc range")
         low = math.floor(position)
         high = min(low + 1, count - 1)
         fraction = position - low

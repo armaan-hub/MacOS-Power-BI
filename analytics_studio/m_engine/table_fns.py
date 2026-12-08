@@ -2563,6 +2563,16 @@ def _introsort(items: list, keys: list, descs: tuple, untyped: bool = True) -> l
 def _extreme_rows(table: V.Table, column: MValue, descending: bool) -> list:
     """SORT1 (R4): Table.Max / Table.Min: the extreme row; among tied extreme values Power BI answers the LAST one in
     table order (value order of R5 through compare)."""
+    if isinstance(column, V.List):
+        # FIX7b item 3 (probe P4.10): Table.Min(t, {"Col", Order.Descending}) with one column pair; Table.Max with a
+        # list criteria is not measured and is refused
+        if descending:
+            raise _unsupported("Table.Max with a list criteria")
+        items = [V.force(i) for i in column.items]
+        if len(items) != 2 or not isinstance(items[0], V.Text) or not isinstance(items[1], V.Number) \
+                or items[1].value not in (0.0, 1.0):
+            raise _unsupported("Table.Min with this list criteria")
+        return _extreme_rows(table, items[0], items[1].value == 1.0)
     if isinstance(column, V.Function):
         # FIX7 item 2 (c4_165 min_func): Table.Min(t, each f) keys each row by f; only the Min shape is measured
         if descending or len(column.params) != 1:
@@ -2646,23 +2656,30 @@ def _extreme_result(t: V.Table, column: MValue, descending: bool, rows: list) ->
     return V.Table(t.columns, tuple(rows), top_tag=_TopTag(keys, (bool(descending),), None, (column.value,)))
 
 
-def _max_n(table: MValue, column: MValue, count: MValue) -> MValue:
-    t = _table(table)
-    if isinstance(count, V.Function):
-        raise _unsupported("Table.MaxN with a condition")  # FIX7: only the MinN condition is measured
-    rows = _top_extreme(t, column, True, count)
-    return _extreme_result(t, column, True, rows)
+def _top_by_function(t: V.Table, fn: V.Function, descending: bool, count: MValue) -> list:
+    """FIX7b item 3 (probes P4.9, P6.4): MinN / MaxN(t, each f, count) sort the rows by f(row) and keep count rows."""
+    cnt = _count(count)
+    names = _names_of(t)
+    keys = [V.force(_apply(fn, _record(names, row))) for row in t.rows]
+
+    def cmp(a: int, b: int) -> int:
+        c = compare(keys[a], keys[b])
+        return -c if descending else c
+
+    order = J.top_n(list(range(len(t.rows))), cnt, cmp)
+    return [t.rows[k] for k in order]
 
 
-def _min_while(t: V.Table, column: MValue, predicate: V.Function) -> list:
-    """FIX7 item 2 (c4_165 minn_cond): Table.MinN(t, column, each cond) keeps the rows in ascending order while cond holds."""
+def _top_while(t: V.Table, column: MValue, predicate: V.Function, descending: bool) -> list:
+    """FIX7 item 2 (c4_165 minn_cond), FIX7b item 3 (probes P6.1, P6.2): MinN / MaxN(t, column, each cond) keep the rows
+    in ascending (MinN) or descending (MaxN) order while cond holds: a TAKE-WHILE over the sorted rows."""
     if not isinstance(column, V.Text) or column.value not in _names_of(t):
         raise _sort_invalid()
     if len(predicate.params) != 1:
         raise _unsupported("predicate function with arity != 1")
     idx = _names_of(t).index(column.value)
-    keys = _sort_keys(t, [(idx, False)])
-    cmp = _sort_order_cmp(keys, (False,))
+    keys = _sort_keys(t, [(idx, descending)])
+    cmp = _sort_order_cmp(keys, (descending,))
     order = J.top_n(list(range(len(t.rows))), len(t.rows), cmp)
     names = _names_of(t)
     kept = []
@@ -2676,10 +2693,34 @@ def _min_while(t: V.Table, column: MValue, predicate: V.Function) -> list:
     return kept
 
 
+def _function_result(t: V.Table, rows: list) -> V.Table:
+    return V.Table(t.columns, tuple(rows))
+
+
+def _max_n(table: MValue, column: MValue, count: MValue) -> MValue:
+    t = _table(table)
+    if isinstance(column, V.List):
+        raise _unsupported("Table.MaxN with a list criteria")
+    if isinstance(column, V.Function):
+        if isinstance(count, V.Function):
+            raise _unsupported("Table.MaxN with a function criteria and a condition")
+        return _function_result(t, _top_by_function(t, column, True, count))
+    if isinstance(count, V.Function):
+        return _extreme_result(t, column, True, _top_while(t, column, count, True))
+    rows = _top_extreme(t, column, True, count)
+    return _extreme_result(t, column, True, rows)
+
+
 def _min_n(table: MValue, column: MValue, count: MValue) -> MValue:
     t = _table(table)
+    if isinstance(column, V.List):
+        raise _unsupported("Table.MinN with a list criteria")
+    if isinstance(column, V.Function):
+        if isinstance(count, V.Function):
+            raise _unsupported("Table.MinN with a function criteria and a condition")
+        return _function_result(t, _top_by_function(t, column, False, count))
     if isinstance(count, V.Function):
-        return _extreme_result(t, column, False, _min_while(t, column, count))
+        return _extreme_result(t, column, False, _top_while(t, column, count, False))
     rows = _top_extreme(t, column, False, count)
     return _extreme_result(t, column, False, rows)
 
@@ -2724,13 +2765,22 @@ def _contains_any(table: MValue, records: MValue, equation: MValue = V.Null()) -
     return V.Logical(any(_matches_on(names, row, c, keys) for row in t.rows for c, keys in pairs))
 
 
+def _position_matches(names: list, row: tuple, criteria: V.Record, keys) -> bool:
+    """FIX7b item 2 (probes P3.7, P5.4, P5.8): without an equation a position needs WHOLE-row equality (a partial record
+    finds nothing), unlike Table.Contains, which accepts a partial record."""
+    if keys is None:
+        if sorted(f for f, _ in criteria.fields) != sorted(names):
+            return False
+    return _matches_on(names, row, criteria, keys)
+
+
 def _position_of(table: MValue, record: MValue, occurrence: MValue, criteria_fn: MValue) -> MValue:
     # FIX7 item 5 (c4_166, c4_167): Occurrence.First / Last / All and an equation column are measured
     t = _table(table)
     criteria = _record_arg(record)
     names = _names_of(t)
     keys = _equation_keys(names, criteria, criteria_fn)
-    hits = [pos for pos, row in enumerate(t.rows) if _matches_on(names, row, criteria, keys)]
+    hits = [pos for pos, row in enumerate(t.rows) if _position_matches(names, row, criteria, keys)]
     mode = _occurrence(occurrence)
     if mode == _ALL:
         return V.List(tuple(V.Number(float(p)) for p in hits))
@@ -2927,33 +2977,39 @@ def _replace_matching_rows(table: MValue, replacements: MValue, equation_criteri
         if any(not (isinstance(V.force(it), V.List) and len(it.items) == 2) for it in items):
             raise MError("Expression.Error", "We expected a ListReplacementOperations value.",
                          fmt="We expected a ListReplacementOperations value.")
-        # FIX7 item 4 (c4_182, c4_183, c4_184, c4_277): one (old, new) pair; the rows whose listed columns equal
-        # the old record's values become the new record. Several pairs are not measured.
-        if len(items) == 1:
-            t = _table(table)
-            pair = V.force(items[0])
+        # FIX7 item 4 (c4_182, c4_183, c4_184, c4_277) and FIX7b item 1 (probes P2.10, P3.1-P3.4, P5.10): each (old, new)
+        # pair is applied in order. An equation column name matches on those columns; without one, the old record must
+        # hold EVERY column of the table (a partial record replaces nothing).
+        if not items:
+            raise _unsupported("Table.ReplaceMatchingRows with an empty list of operations")
+        t = _table(table)
+        names = _names_of(t)
+        rows = list(t.rows)
+        for item in items:
+            pair = V.force(item)
             old = _record_arg(V.force(pair.items[0]))
             new = _record_arg(V.force(pair.items[1]))
-            names = _names_of(t)
             old_names = [f for f, _ in old.fields]
-            if isinstance(equation_criteria, V.Null):
-                keys = old_names
-            elif isinstance(equation_criteria, V.Text):
-                keys = [equation_criteria.value]
-            else:
-                raise _unsupported("Table.ReplaceMatchingRows equation criteria")
-            if not keys or any(k not in names or k not in old_names for k in keys):
-                raise _unsupported("Table.ReplaceMatchingRows with columns outside the table")
             if sorted(f for f, _ in new.fields) != sorted(names):
                 raise _unsupported("Table.ReplaceMatchingRows with a replacement that is not the table's columns")
+            if isinstance(equation_criteria, V.Null):
+                if any(f not in names for f in old_names):
+                    raise _unsupported("Table.ReplaceMatchingRows with columns outside the table")
+                if sorted(old_names) != sorted(names):
+                    continue  # a partial record matches no row
+                keys = list(names)
+            elif isinstance(equation_criteria, V.Text):
+                keys = [equation_criteria.value]
+                if not keys or any(k not in names or k not in old_names for k in keys):
+                    raise _unsupported("Table.ReplaceMatchingRows with columns outside the table")
+            else:
+                raise _unsupported("Table.ReplaceMatchingRows equation criteria")
             new_cells = tuple(new.get(n) for n in names)
-            rows = []
-            for row in t.rows:
-                if all(_equals(V.force(row[names.index(k)]), V.force(old.get(k))) for k in keys):
-                    rows.append(new_cells)
-                else:
-                    rows.append(row)
-            return V.Table(t.columns, tuple(rows))
+            rows = [
+                new_cells if all(_equals(V.force(row[names.index(k)]), V.force(old.get(k))) for k in keys) else row
+                for row in rows
+            ]
+        return V.Table(t.columns, tuple(rows))
     raise _unsupported("Table.ReplaceMatchingRows")
 
 
@@ -2993,10 +3049,11 @@ def _partition(table: MValue, column: MValue, groups: MValue, hash_fn: MValue) -
     t = _table(table)
     idx = _index(t, _text(column))
     num_groups = _count(groups)
-    if num_groups == 0:
-        return V.List(())  # FIX7 item 6 (c4_186 partition_zero): zero groups give an empty list
+    # FIX7b item 5 (probe P1.8): the hash argument is checked before the zero-groups shortcut
     if not isinstance(hash_fn, V.Function):
         raise V.convert_error(hash_fn, V.TypeValue("function"))
+    if num_groups == 0:
+        return V.List(())  # FIX7 item 6 (c4_186 partition_zero): zero groups give an empty list
     buckets = [[] for _ in range(num_groups)]
     for row in t.rows:
         val = V.force(row[idx])
@@ -3006,9 +3063,11 @@ def _partition(table: MValue, column: MValue, groups: MValue, hash_fn: MValue) -
         x = bucket_val.value
         if not (math.isfinite(x) and x == math.floor(x)):
             raise _unsupported("hash result that is not a whole number")
-        if x < 0:
-            raise _unsupported("hash result outside 0..groups-1")  # FIX7: 5 with two groups is measured (c4_186)
-        b = int(x) % num_groups
+        # FIX7b item 5 (probe P1.7): the hash is a remainder with C# sign semantics; a negative remainder is in no group
+        # and the row is dropped (5 with two groups is group 1, c4_186)
+        b = int(math.fmod(x, num_groups))
+        if b < 0:
+            continue
         buckets[b].append(row)
     return V.List(tuple(V.Table(t.columns, tuple(b_rows)) for b_rows in buckets))
 
@@ -3131,7 +3190,7 @@ def _position_of_any_rows(table: MValue, rows_arg: MValue, occurrence: MValue, c
     criteria = [_record_arg(item) for item in _items(rows_arg)]
     hits = []
     for pos, row in enumerate(t.rows):
-        if any(_matches_on(names, row, c, _equation_keys(names, c, criteria_fn)) for c in criteria):
+        if any(_position_matches(names, row, c, _equation_keys(names, c, criteria_fn)) for c in criteria):
             hits.append(pos)
     mode = _occurrence(occurrence)
     if mode == _ALL:

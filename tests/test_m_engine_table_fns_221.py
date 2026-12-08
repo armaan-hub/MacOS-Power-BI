@@ -96,9 +96,9 @@ def test_fix3_combine_columns_to_record_clashing_name() -> None:
 
 
 def test_fix4_partition_hash_out_of_range() -> None:
-    # Hash results outside 0..groups-1 refuse as unsupported.
-    res_neg = evaluate_to_text('Table.Partition(#table({"K","V"}, {{"a",1}}), "V", 2, each -1)')
-    assert res_neg == "ERR:Expression.Error: The hash result outside 0..groups-1 is not supported by this engine yet."
+    # FIX7b item 5 (probe P1.7): a negative hash remainder is in no group; the row is dropped (Power BI RowCount [0,0])
+    res_neg = evaluate_to_text('List.Transform(Table.Partition(#table({"K","V"}, {{"a",1}}), "V", 2, each -1), Table.RowCount)')
+    assert res_neg == "V:list:[number:0,number:0]"
     # FIX7 item 6 (c4_186 partition_out_of_range): 5 with two groups is measured (5 mod 2 = group 1), not a refusal
     res_out = evaluate_to_text('Table.Partition(#table({"id"}, {{1}}), "id", 2, each 5)')
     assert res_out.startswith("V:list:")
