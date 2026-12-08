@@ -3425,3 +3425,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-08 FIX3c1: dates and times turned into text with a culture (French, German, Arabic, Thai and 14 more) now match Power BI. Gate PASS (71,239 tests; one known flaky screen test passed alone).
 - 2026-12-08 FIX3d: changing a text column to date, date-time or time type now gives the same answers and the same errors as Power BI (33,936 cases checked). Gate PASS (71,394 tests).
 - 2026-12-08 FIX3c2: numbers turned into text, and text turned into numbers, with a culture (28 cultures, e.g. Indian grouping, Swiss apostrophe, French spaces) now match Power BI. Gate PASS (71,415 tests).
+- 2026-12-08 CONN1: connectors that need a server, an account or a local Python/R/Access driver (309 names) now say so in plain words and are counted apart on the status page. Gate PASS (71,449 tests).

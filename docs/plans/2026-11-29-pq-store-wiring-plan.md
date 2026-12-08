@@ -925,3 +925,7 @@ Change Type of text to Date, DateTime, DateTimeZone and Time follows Power BI's 
 ## 13.109 FIX3c2 shipped (2026-12-08)
 
 Number.ToText, Number.FromText and the text readers of the number types follow Power BI for 28 measured cultures (analytics_studio/m_engine/number_culture_data.py, number_format.py, number.py). Commits 47d5298, f2a58ec, bc6582b. Gate: 71,415 passed, 575 measures equal, 831,798 saved answers DIFF 0. 18,990 measured cells replay with 0 different. Open low items in HANDOFF.md.
+
+## 13.110 CONN1 shipped (2026-12-08)
+
+Power Query names that read a server, an account or a service (306 names) and names that need a local Python, R or Access driver (3 names) are refused with their own plain message and counted apart from other gaps (analytics_studio/m_engine/live_source_names.py, tools/m_coverage_counts.py). Commits 1af7c18, b87af2e. Gate: 71,449 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
