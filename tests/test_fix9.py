@@ -57,12 +57,12 @@ def test_ordinal_titlecase_without_comparer_unchanged():
 
 def test_refusal_cell_is_not_replaced():
     got = evaluate_to_text('Table.ReplaceErrorValues(Table.TransformColumnTypes(#table({"FR"},{{"1234,5"}}), '
-                           '{{"FR", type number}}, "fr-FR"), {{"FR", null}})')
+                           '{{"FR", type number}}, "es-MX"), {{"FR", null}})')
     assert GAP in got, got
 
 
 def test_refusal_cell_is_not_removed_or_selected():
-    base = 'Table.TransformColumnTypes(#table({"FR"},{{"1234,5"}}), {{"FR", type number}}, "fr-FR")'
+    base = 'Table.TransformColumnTypes(#table({"FR"},{{"1234,5"}}), {{"FR", type number}}, "es-MX")'
     assert GAP in evaluate_to_text(f"Table.RemoveRowsWithErrors({base})")
     assert GAP in evaluate_to_text(f"Table.SelectRowsWithErrors({base})")
 

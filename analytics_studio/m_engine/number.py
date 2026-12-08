@@ -28,6 +28,7 @@ from . import number_format as _nf
 from . import values as V
 from .canonical import number_text, number_text_of
 from .number_culture_data import CULTURE_NFI
+from . import number_text_rules as _ntr
 from .values import MError, MValue
 
 _CTX = _decimal.Context(prec=400, rounding=_decimal.ROUND_HALF_EVEN, Emax=10 ** 6, Emin=-10 ** 6)
@@ -763,6 +764,8 @@ def _culture(value: MValue) -> str:
         return _DE
     if name in _CULTURE_NAMES:
         return _CULTURE_NAMES[name]
+    if name == "ar-ae" and _ntr.is_ruled("ar-AE"):
+        return "ar-AE"  # FIX10: number text rules only (see _number_to_text for the unpinned formats)
     raise _unpinned("culture")
 
 
@@ -846,7 +849,41 @@ def _scan(s: str, culture: str, spaced: bool, symbols: Optional[tuple] = None) -
 def _parse_text(text: str, culture: str) -> Optional[V.Number]:
     if culture in (_EN, _DE):
         return _parse_exact(text, culture)
+    if _ntr.is_ruled(culture):
+        return _parse_ruled(text, culture)
     return _parse_culture(text, culture)
+
+
+def _parse_ruled(text: str, culture: str) -> Optional[V.Number]:
+    """FIX10: Number.FromText for the ten rule cultures (number_text_rules.py, measured per culture). None is an
+    error; a shape the rules never measured raises the explicit gap."""
+    try:
+        got = _ntr.scan(text, culture)
+    except _ntr.Unmeasured:
+        raise _unpinned("number text")
+    if got is None:
+        return None
+    if got[0] == "null":
+        return None  # callers test for blank text first (null); this path is never a value
+    if got[0] == "nan":
+        return V.Number(math.nan)
+    if got[0] == "inf":
+        return V.Number(math.inf if got[1] > 0 else -math.inf)
+    _, negative, body, percent = got
+    number = V.number_from_literal(("-" if negative else "") + body)
+    if not percent:
+        return number
+    with _decimal.localcontext(_CTX):
+        d = _decimal_of(number)
+        if abs(d) >= DECIMAL_LIMIT:
+            raise _range("a decimal value")
+        q = d.scaleb(-2, context=_CTX)
+        if _scale(q) > 28:
+            q = q.quantize(_decimal.Decimal(1).scaleb(-28), rounding=_decimal.ROUND_HALF_EVEN, context=_CTX)
+        q = q.normalize(context=_CTX)
+        if q.as_tuple().exponent > 0:
+            q = q.quantize(_decimal.Decimal(1), context=_CTX)
+        return _decimal_result(q)
 
 
 def _parse_culture(text: str, culture: str) -> Optional[V.Number]:
@@ -935,7 +972,7 @@ def _as_typed(value: MValue, culture: str = _EN) -> Optional[V.Number]:
     if isinstance(value, V.Logical):
         return V.Number(1.0 if value.value else 0.0)
     if isinstance(value, V.Text):
-        if value.value == "":
+        if value.value == "" or (_ntr.is_ruled(culture) and _ntr.is_blank(value.value)):
             return None
         return _text_number(value.value, culture)
     if isinstance(value, V.Date):
@@ -974,7 +1011,10 @@ def _number_from_text(text: MValue, culture: MValue = V.Null()) -> MValue:
     raw = _text_arg(text)
     if raw == "":
         return V.Null()
-    return _text_number(raw, _culture(culture))
+    lang = _culture(culture)
+    if _ntr.is_ruled(lang) and _ntr.is_blank(raw):
+        return V.Null()  # measured: a white-space-only text is null under the rule cultures
+    return _text_number(raw, lang)
 
 
 def _integer_digits(source: V.Number) -> _decimal.Decimal:
@@ -1424,6 +1464,8 @@ def _number_to_text(value: MValue, fmt: MValue = V.Null(), culture: MValue = V.N
         return V.Null()
     x = _num(value)
     lang = _culture(culture)
+    if lang not in CULTURE_NFI and lang not in (_EN, _DE):
+        raise _unpinned("culture")  # FIX10: ar-AE is measured for number text only
     spec = None if isinstance(fmt, V.Null) else _text_arg(fmt)
     if lang not in (_EN, _DE):
         return V.Text(_culture_text(value, spec, CULTURE_NFI[lang]))

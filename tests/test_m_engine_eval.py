@@ -586,7 +586,7 @@ class ScriptStepEngineCaseTests(unittest.TestCase):
 
     def test_unmeasured_culture_and_column_type_are_refused(self) -> None:
         self.assertIn(SCRIPT_STEP_REFUSAL, evaluate_to_text(
-            'Table.TransformColumnTypes(#table({"c"}, {{"1,5"}}), {{"c", type number}}, "fr-FR"){0}[c]'))
+            'Table.TransformColumnTypes(#table({"c"}, {{"1,5"}}), {{"c", type number}}, "es-MX"){0}[c]'))
         self.assertIn(SCRIPT_STEP_REFUSAL, evaluate_to_text(
             'Table.TransformColumnTypes(#table({"c"}, {{"12"}}), {{"c", type binary}}){0}[c]'))
         self.assertEqual(evaluate_to_text(

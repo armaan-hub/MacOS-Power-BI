@@ -23,6 +23,7 @@ from typing import Optional
 
 from . import values as V
 from . import date_text
+from . import number_text_rules as _ntr
 from .canonical import number_text, number_text_of
 from .number import (NOT_LOGICAL_TEXT, NOT_NUMBER_TEXT, _integer_from, _logical_from, _logical_from_text, _parse_text,
                      currency_result)
@@ -406,6 +407,13 @@ def _text_to_logical(s: str, padded: bool) -> V.MValue:
     raise V.MError("Expression.Error", NOT_LOGICAL_TEXT)  # measured for numbers, dates, times and words
 
 
+def _rule_culture(culture: Optional[str]) -> Optional[str]:
+    """The canonical name of a number-text rule culture (FIX10), case-insensitive; None for any other culture."""
+    if culture is None:
+        return None
+    return {name.lower(): name for name in _ntr.RULES}.get(culture.lower())
+
+
 def _culture_accepted(text: str, type_name: str, culture: str) -> bool:
     """en-US is the engine's default culture. de-DE is measured for Number.Type. Under de-DE, Int64.Type is accepted
     only for plain digits ("12", "7") and Percentage.Type only for "10%" or "5,5%" (c3_252); the text is unpadded.
@@ -416,6 +424,8 @@ def _culture_accepted(text: str, type_name: str, culture: str) -> bool:
         return re.fullmatch(r"[0-9]+", text) is not None
     if type_name == "Percentage.Type" and culture == "de-DE":
         return re.fullmatch(r"[0-9]+(,[0-9]+)?%", text) is not None
+    if type_name == "Number.Type" and _rule_culture(culture) is not None:
+        return True  # FIX10: measured number text rules for the ten cultures (number_text_rules.py)
     return _CULTURES.get(type_name) == culture
 
 
@@ -424,6 +434,8 @@ def _convert_text(text: str, type_name: str, base: str, culture: Optional[str]) 
         return V.Text(text)  # measured for en-US and de-DE: a culture does not change text  # measured: text stays text, blank or not
     if base in _MEASURED_BASES:
         return _text_to_measured(text, base, culture)
+    if text.strip(" ") == "" and type_name == "Number.Type" and _rule_culture(culture) is not None:
+        return V.Null()  # FIX10 (measured, every rule culture): an empty or space-only text is null
     if text.strip(" ") == "":
         # measured: an empty (not space-only) Int64 or Percentage cell under de-DE is null too (c3_251, c3_252)
         blank_de = text == "" and culture == "de-DE" and type_name in ("Int64.Type", "Percentage.Type")
@@ -437,6 +449,8 @@ def _convert_text(text: str, type_name: str, base: str, culture: Optional[str]) 
     if culture is not None and not _culture_accepted(text, type_name, culture):
         raise _unsupported("culture argument")
     use = culture or "en-US"
+    if _rule_culture(culture) is not None:
+        use = _rule_culture(culture)  # FIX10: the canonical name the number rules are keyed by
     if base == "number":
         return _text_to_number(s, type_name, use)
     if base == "duration":
