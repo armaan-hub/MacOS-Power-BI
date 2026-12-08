@@ -1,0 +1,228 @@
+"""MATH1: Number.* math functions against Power BI's saved answers (math corpus, 287 batch answers = 6,068 rows).
+
+tests/pq_math1_answers.json holds one row per batch: "id" (function, input set, batch number), "m" (the M expression
+Power BI evaluated) and "answer" (Power BI's answer text, a list of rows: inputs, then the result or an error).
+Each batch is evaluated with evaluate_to_text. A row must either equal Power BI's answer, or be an explicit refusal
+("cannot be reproduced exactly by the local engine"). A row that differs is a bug, except the rows listed in
+KNOWN_DIFFERENT (one-ulp misses of the same ln that Number.Ln, Number.Log10 and Number.Log use, measured 328/330).
+
+The equal and gap counts per function are pinned in EXPECTED below. A count that drops is a regression; a count that
+rises means a refusal was lifted and must be backed by a rule.
+"""
+from __future__ import annotations
+
+import json
+import os
+from collections import Counter, defaultdict
+
+import pytest
+
+from analytics_studio.m_engine.evaluator import evaluate_to_text
+
+ANSWERS = os.path.join(os.path.dirname(__file__), "pq_math1_answers.json")
+GAP = "cannot be reproduced exactly by the local engine"
+
+# batch id -> (first input text of the row, reason). Each differs from Power BI by one unit in the last place.
+KNOWN_DIFFERENT: dict = {
+    ("ln_fin_100", "930.35007141079302"): "the ln the engine uses for Number.Ln (and Number.Log, Log(x) form) gives ...598 "
+    "where Power BI gives ...589 (1 ulp); measured 328/330 for ln, the rule is not known, kept computed (no extra refusal)",
+    ("log1_fin_100", "930.35007141079302"): "same 1-ulp ln miss as ln_fin_100 (Number.Log with one argument)",
+    ("log10_fin_150", "70.510000000000005"): "log10 gives ...426 where Power BI gives ...424 (1 ulp); measured 328/330",
+}
+
+# function -> (equal rows, explicit refusal rows) over all batches of that function (fin + inf sets).
+EXPECTED: dict = {
+    "acos": (10, 310), "asin": (10, 310), "atan": (5, 338), "atan2": (21, 328), "cos": (10, 327),
+    "cosh": (17, 330), "exp": (329, 0), "ln": (329, 0), "log10": (329, 0), "log1": (329, 0),
+    "log2": (78, 313), "power": (76, 564), "sin": (10, 327), "sinh": (16, 331), "sqrt": (330, 0),
+    "tan": (7, 330), "tanh": (28, 323),
+}
+
+
+def _split_rows(text: str):
+    """Row strings of a V:list:[...] answer, e.g. 'list:[text:"1",text:"2"]'. None when the text is not a list."""
+    if not text.startswith("V:list:["):
+        return None
+    body = text[len("V:list:["):-1]
+    rows, depth, current, in_text = [], 0, "", False
+    for ch in body:
+        if ch == '"':
+            in_text = not in_text
+        if not in_text:
+            if ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+            elif ch == "," and depth == 0:
+                rows.append(current)
+                current = ""
+                continue
+        current += ch
+    if current:
+        rows.append(current)
+    return rows
+
+
+def _first_input(row: str) -> str:
+    start = row.index('text:"') + len('text:"')
+    return row[start:row.index('"', start)]
+
+
+def _function(batch_id: str) -> str:
+    return batch_id.rsplit("_", 2)[0]
+
+
+def _classify():
+    with open(ANSWERS, encoding="utf-8") as handle:
+        batches = json.load(handle)
+    counts = defaultdict(Counter)
+    differs = []      # (batch id, first input, engine text, Power BI text)
+    errors = []       # batch-level or non-refusal error texts
+    for batch in batches:
+        function = _function(batch["id"])
+        got = evaluate_to_text(batch["m"])
+        if got == batch["answer"]:
+            counts[function]["equal"] += len(_split_rows(batch["answer"]) or [1])
+            continue
+        want_rows, got_rows = _split_rows(batch["answer"]), _split_rows(got)
+        if want_rows is None or got_rows is None or len(want_rows) != len(got_rows):
+            errors.append((batch["id"], got[:200], batch["answer"][:200]))
+            continue
+        for want, have in zip(want_rows, got_rows):
+            if want == have:
+                counts[function]["equal"] += 1
+            elif GAP in have:
+                counts[function]["gap"] += 1
+            elif have.startswith("ERR:"):
+                errors.append((batch["id"], have[:200], want[:200]))
+            else:
+                counts[function]["different"] += 1
+                differs.append((batch["id"], _first_input(want), have, want))
+    return batches, counts, differs, errors
+
+
+_BATCHES, _COUNTS, _DIFFERS, _ERRORS = _classify()
+
+
+def test_all_rows_are_present() -> None:
+    assert len(_BATCHES) == 287
+    assert sum(sum(c.values()) for c in _COUNTS.values()) == 6068
+
+
+@pytest.mark.parametrize("batch_id", [b["id"] for b in _BATCHES])
+def test_batch_has_no_unexplained_error(batch_id: str) -> None:
+    assert not [e for e in _ERRORS if e[0] == batch_id]
+
+
+def test_no_row_differs_except_the_known_ulp_misses() -> None:
+    seen = {(batch_id, first) for batch_id, first, _, _ in _DIFFERS}
+    assert seen == set(KNOWN_DIFFERENT), _DIFFERS
+    assert len(KNOWN_DIFFERENT) <= 3
+
+
+@pytest.mark.parametrize("function", sorted(EXPECTED))
+def test_counts_per_function_are_pinned(function: str) -> None:
+    counts = _COUNTS[function]
+    equal, gap = EXPECTED[function]
+    assert counts["equal"] == equal, f"{function}: equal {counts['equal']} != {equal}"
+    assert counts["gap"] == gap, f"{function}: gap {counts['gap']} != {gap}"
+
+
+def test_expected_totals() -> None:
+    assert sum(e for e, _ in EXPECTED.values()) == 1934
+    assert sum(g for _, g in EXPECTED.values()) == 4131
+    assert sum(c["different"] for c in _COUNTS.values()) == len(KNOWN_DIFFERENT)
+
+
+def _eval(expression: str) -> str:
+    return evaluate_to_text(expression)
+
+
+def _refused(name: str) -> str:
+    return f"ERR:Expression.Error: The result of Number.{name} for this input {GAP}."
+
+
+# ---- focused special cases (rule measured in Power BI; see analytics_studio/m_engine/number.py) -----------------
+
+@pytest.mark.parametrize("expression, want", [
+    ("Number.Power(0,-1)", "V:number:+Infinity"),
+    ("Number.Power(0,0.5)", "V:number:0"),
+    ("Number.Power(0,0)", "V:number:NaN"),
+    ("Number.Power(1/0,0)", "V:number:NaN"),
+    ("Number.Power(2,-1074)", "V:number:0"),        # flushed below 2^-1022
+    ("Number.Power(10,-308)", "V:number:0"),
+    ("Number.Power(1,0/0)", "V:number:NaN"),
+    ("Number.Power(1,1/0)", "V:number:NaN"),
+    ("Number.Power(-1,1/0)", "V:number:NaN"),
+    ("Number.Power(-8,1/3)", "V:number:NaN"),
+    ("Number.Power(-1/0,3)", "V:number:-Infinity"),
+    ("Number.Power(10,400)", "V:number:+Infinity"),
+    ("Number.Power(-10,401)", "V:number:-Infinity"),
+    ("Number.Power(2,10)", "V:number:1024"),
+])
+def test_power_special_and_exact_cases(expression: str, want: str) -> None:
+    assert _eval(expression) == want
+
+
+@pytest.mark.parametrize("expression, want", [
+    ("Number.Log(0,2)", "V:number:-Infinity"),
+    ("Number.Log(1/0,2)", "V:number:+Infinity"),
+    ("Number.Log(10,10)", "V:number:1"),
+    ("Number.Log(100,10)", "V:number:2"),
+    ("Number.Log(1,5)", "V:number:0"),
+    ("Number.Log(2,1)", "V:number:NaN"),
+    ("Number.Log(2,0)", "V:number:NaN"),
+    ("Number.Log(2,1/0)", "V:number:NaN"),
+    ("Number.Log(0/0,2)", "V:number:NaN"),
+    ("Number.Log(-1,2)", "V:number:NaN"),
+])
+def test_log_with_base_rule(expression: str, want: str) -> None:
+    assert _eval(expression) == want
+
+
+@pytest.mark.parametrize("expression, want", [
+    ("Number.Exp(-745)", "V:number:4.94065645841247E-324"),   # denormal, not flushed
+    ("Number.Exp(710)", "V:number:+Infinity"),
+    ("Number.Exp(-1/0)", "V:number:0"),
+    ("Number.Sqrt(-1)", "V:number:NaN"),
+    ("Number.Sin(0)", "V:number:0"),
+    ("Number.Cos(0)", "V:number:1"),
+    ("Number.Tan(1/0)", "V:number:NaN"),
+    ("Number.Sin(2147483648*2147483648)", "V:number:0"),     # 2^62: 0 for 2^30 < |x| < 2^63
+    ("Number.Tan(2147483648*2147483648)", "V:number:0"),
+    ("Number.Asin(2)", "V:number:NaN"),
+    ("Number.Asin(0)", "V:number:0"),
+    ("Number.Acos(1)", "V:number:0"),
+    ("Number.Acos(2)", "V:number:NaN"),
+    ("Number.Atan(0)", "V:number:0"),
+    ("Number.Atan(1/0)", "V:number:1.5707963267948966"),
+    ("Number.Atan(-1/0)", "V:number:-1.5707963267948966"),
+    ("Number.Atan2(1/0,1/0)", "V:number:NaN"),
+    ("Number.Atan2(0,0)", "V:number:0"),
+    ("Number.Atan2(0/0,1)", "V:number:NaN"),
+    ("Number.Sinh(0)", "V:number:0"),
+    ("Number.Sinh(800)", "V:number:+Infinity"),
+    ("Number.Sinh(-800)", "V:number:-Infinity"),
+    ("Number.Cosh(0)", "V:number:1"),
+    ("Number.Cosh(800)", "V:number:+Infinity"),
+    ("Number.Tanh(20)", "V:number:1"),
+    ("Number.Tanh(-25)", "V:number:-1"),
+])
+def test_exact_special_cases(expression: str, want: str) -> None:
+    assert _eval(expression) == want
+
+
+@pytest.mark.parametrize("expression, name", [
+    ("Number.Power(0.1,2)", "Power"),          # not exact: 1 ulp off math.pow for some inputs
+    ("Number.Sin(1)", "Sin"),                  # |x| <= 2^30 is not measured
+    ("Number.Atan(9.55)", "Atan"),
+    ("Number.Sinh(1)", "Sinh"),
+    ("Number.Cosh(1)", "Cosh"),
+    ("Number.Tanh(19.9)", "Tanh"),             # |x| >= 20 only
+    ("Number.Tan(2147483648*4294967296*2147483648)", "Tan"),   # tan above 2^63 is refused
+    ("Number.Acos(-1)", "Acos"),
+    ("Number.Asin(0.5)", "Asin"),
+    ("Number.Atan2(1,2)", "Atan2"),
+])
+def test_refused_neighbours(expression: str, name: str) -> None:
+    assert _eval(expression) == _refused(name)

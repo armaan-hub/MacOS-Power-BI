@@ -178,7 +178,8 @@ class NumberFunctionSpecTests(unittest.TestCase):
         self.assertEqual(len(cases), 683)
         exact, refused, wrong = _outcomes(cases, _refusal_allowed()["spec"])
         self.assertEqual(wrong, [], "\n".join(wrong))
-        self.assertEqual((exact, refused), (612, 71))
+        # MATH1: Power(1, y) and Power(x, 1) are exact (one more case answered, matching Power BI); was (612, 71)
+        self.assertEqual((exact, refused), (613, 70))
 
     def test_number_held_out_cases_match_power_bi(self):
         """170 further live answers, never seen while writing the number code."""

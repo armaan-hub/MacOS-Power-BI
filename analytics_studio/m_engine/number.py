@@ -290,12 +290,30 @@ def _refusal(name: str) -> MError:
 
 
 def _log(x: float, base: float) -> Optional[float]:
-    if math.isnan(x) or math.isnan(base) or x < 0 or base < 0 or base == 0:
-        return math.nan  # measured: a zero or negative base, a negative number: NaN
-    if x == 1.0 and not math.isinf(base) and base != 1.0:
+    """Number.Log(x, base), .NET Math.Log(a, newBase). Measured: NaN in either argument, base 1, base 0 or
+    +Infinity give NaN unless x is 1; base 10 is log10(x) (42/42 measured); x of 1 is 0 and x equal to the base is 1.
+    A zero or an infinity as x gives the infinity whose sign follows the base (Log(0,2) = -Infinity,
+    Log(Infinity,2) = Infinity, Log(Infinity,0.5) = -Infinity). Any other general argument is refused: the
+    ln(x) / ln(base) ratio is 1 ulp off Power BI for one measured input (342.4, 3.147), so it is not claimed."""
+    if math.isnan(x) or math.isnan(base):
+        return math.nan
+    if base == 1.0:
+        return math.nan
+    if x != 1.0 and (base == 0.0 or math.isinf(base)):
+        return math.nan
+    if x < 0 or base < 0:
+        return math.nan
+    if base == 10.0:
+        return _log10(x)
+    if x == 1.0:
         return 0.0
-    if x == base and not math.isinf(x) and x != 1.0:
+    if x == base:
         return 1.0
+    if x == 0.0 or math.isinf(x):
+        if base == 0.0 or math.isinf(base):
+            return math.nan
+        sign = 1.0 if base > 1.0 else -1.0   # log of 0 or +Infinity: sign of ln(base)
+        return sign * -math.inf if x == 0.0 else sign * math.inf
     return None
 
 
@@ -346,16 +364,20 @@ def _atan(x: float) -> Optional[float]:
     return x if x == 0 else None
 
 
-_HYPERBOLIC_OVERFLOW = 720.0  # sinh and cosh exceed the largest double well before this
-_TANH_ONE = 40.0  # tanh is 1 to the last digit from here on
+_TANH_ONE = 20.0  # measured: tanh is +-1 for |x| >= 20 (the rest is refused)
 
 
 def _sinh(x: float) -> Optional[float]:
+    """Sinh: 0 at 0, NaN for NaN, +-Infinity where the result overflows (measured); otherwise refused."""
     if math.isnan(x):
         return math.nan
-    if x == 0 or abs(x) > _HYPERBOLIC_OVERFLOW:
-        return x if x == 0 else math.copysign(math.inf, x)
-    return None
+    if x == 0:
+        return 0.0
+    try:
+        value = math.sinh(x)
+    except OverflowError:
+        return math.copysign(math.inf, x)
+    return value if math.isinf(value) else None
 
 
 def _cosh(x: float) -> Optional[float]:
@@ -363,14 +385,18 @@ def _cosh(x: float) -> Optional[float]:
         return math.nan
     if x == 0:
         return 1.0
-    return math.inf if abs(x) > _HYPERBOLIC_OVERFLOW else None
+    try:
+        value = math.cosh(x)
+    except OverflowError:
+        return math.inf
+    return value if math.isinf(value) else None
 
 
 def _tanh(x: float) -> Optional[float]:
     if math.isnan(x):
         return math.nan
     if x == 0:
-        return x
+        return 0.0
     return math.copysign(1.0, x) if abs(x) >= _TANH_ONE else None
 
 
@@ -378,46 +404,47 @@ _MIN_NORMAL = 2.0 ** -1022
 
 
 def _power(x: float, y: float) -> Optional[float]:
-    if x == 0 and y == 0:
-        return math.nan  # measured: Number.Power(0, 0) is NaN
-    if math.isnan(x):
-        return math.nan  # measured: Power(NaN, 0) is NaN
-    if math.isnan(y):
-        return None if x == 1.0 else math.nan
-    if math.isinf(x) or math.isinf(y):
-        if abs(x) == 1.0:
-            return None
-        try:
-            return math.pow(x, y)
-        except (OverflowError, ValueError):
-            return None
-    if x == 0:
-        return math.inf if y < 0 else 0.0  # measured: Power(0, -1) is Infinity
-    if y == 0 or x == 1.0:
-        return 1.0
+    """Number.Power. Measured special values, exactly representable results, and results below 2**-1022 (Power BI
+    gives 0). Any other general input is refused: Power BI's pow is 1 ulp off math.pow for about 22 % of them."""
+    if math.isnan(x) or math.isnan(y):
+        return math.nan  # measured: Power(1, NaN), Power(NaN, 0), Power(NaN, 1) are NaN
+    if y == 0:
+        return 1.0 if (not math.isinf(x) and x != 0) else math.nan  # Power(0,0), Power(inf,0) are NaN
+    if math.isinf(y) and abs(x) == 1.0:
+        return math.nan  # Power(1, inf), Power(-1, inf) are NaN
+    if x == 1.0:
+        return 1.0  # exact for every finite y (Power(1, 1e-300) = 1)
     if y == 1.0:
-        return x
-    if y != math.floor(y) or abs(y) > 2000:
-        return None
-    n = int(y)
-    reach = abs(n) * abs(math.log2(abs(x)))
-    if reach > 1100:
-        if n > 0 and abs(x) > 1:
-            return -math.inf if (x < 0 and n % 2) else math.inf
-        return None
-    exact = _fraction.Fraction(x) ** n
-    if exact != 0 and abs(exact) < _MIN_NORMAL:
-        return None  # measured: Power BI gives 0 for 2**-1074; not modelled
+        return x  # exact (Power(1e300, 1) = 1E+300)
+    if x == 0:
+        return math.inf if y < 0 else 0.0  # Power(0, -1) is Infinity, Power(0, 0.5) is 0
+    if x < 0 and not math.isinf(x) and y != math.floor(y) and not math.isinf(y):
+        return math.nan  # (-8)^(1/3) and (-1)^0.5 are NaN
     try:
-        result = float(exact)
+        value = math.pow(x, y)
     except OverflowError:
-        return -math.inf if exact < 0 and abs(exact) >= 2 ** 1024 else (math.inf if exact >= 2 ** 1024 else None)
-    return result if _fraction.Fraction(result) == exact else None
+        return -math.inf if (x < 0 and y == math.floor(y) and int(y) % 2 == 1) else math.inf
+    except ValueError:
+        return math.nan
+    if math.isinf(value) or value == 0.0:
+        return 0.0 if value == 0.0 else value
+    if abs(value) < _MIN_NORMAL:
+        return 0.0  # measured: 10^-308, 2^-1023 and 2^-1074 are 0
+    if y == math.floor(y) and abs(y) <= 2000 and abs(x) < 1e300:
+        try:
+            exact = _fraction.Fraction(x) ** int(y)
+            if _fraction.Fraction(float(exact)) == exact:
+                return float(exact)  # exactly representable: always what Power BI returns
+        except (OverflowError, ZeroDivisionError):
+            pass
+    return None
 
 
 def _atan2(y: float, x: float) -> Optional[float]:
     if math.isnan(y) or math.isnan(x):
         return math.nan
+    if math.isinf(y) and math.isinf(x):
+        return math.nan  # measured: Atan2(+-inf, +-inf) is NaN
     return y if (y == 0 and x >= 0) else None  # measured: Atan2(0, 0) is 0
 
 
