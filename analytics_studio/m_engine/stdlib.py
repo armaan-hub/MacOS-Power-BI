@@ -21,6 +21,7 @@ from .list_fns import LIST_GLOBALS
 from .list_provenance import mark_producers
 from .record_fns import RECORD_GLOBALS
 from .date_fns import DATE_TIME_GLOBALS
+from .live_source_names import gap_message
 from .refused_fns import REFUSED_GLOBALS
 from .table_fns import TABLE_GLOBALS
 from .value_fns import VALUE_GLOBALS
@@ -422,7 +423,7 @@ class _SharedRecord(V.Record):
         if super().has(name):
             return True
         if name in PBI_LIBRARY_NAMES:
-            V.note_engine_gap(f"The function {name} is not supported by this engine yet.")
+            V.note_engine_gap(gap_message(name))
         return False
 
     def read_all(self, what: str) -> None:

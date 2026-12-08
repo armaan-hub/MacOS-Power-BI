@@ -21,6 +21,7 @@ _budget_engaged = B.ENGAGED
 from .canonical import to_canonical
 from .lexer import MSyntaxError
 from .parser import parse
+from .live_source_names import gap_message
 from .pbi_library_names import PBI_LIBRARY_NAMES
 from .stdlib import GLOBALS
 from .table_fns import combine_tables, project_table, table_field, table_item
@@ -52,7 +53,7 @@ class Env:
         if name in PBI_LIBRARY_NAMES:
             # a real Power BI library function this engine does not implement: an engine gap, so a guard that counts
             # gaps refuses even when try ... otherwise hides this error (a typo or unbound user name is not a gap)
-            note_engine_gap(f"The function {name} is not supported by this engine yet.")
+            note_engine_gap(gap_message(name))
         raise MError("Expression.Error", f"The import {name} matches no exports. Did you miss a module reference?")
 
 

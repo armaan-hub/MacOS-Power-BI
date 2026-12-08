@@ -34,6 +34,7 @@ from analytics_studio.m_engine import budget as B
 from analytics_studio.m_engine import clock as C  # CLK1: one clock sample per evaluation
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
+from analytics_studio.m_engine.live_source_names import gap_message, is_gap_message
 from analytics_studio.m_engine.lexer import MSyntaxError
 from analytics_studio.m_engine.parser import parse
 from analytics_studio.power_query_values import PowerQueryCellError
@@ -176,7 +177,7 @@ def pending_refusal(node: Any) -> Any:
 
     for name in sorted(set(_identifier_names(node))):
         if name in PENDING_FUNCTIONS:
-            return f"The function {name} is not supported by this engine yet."
+            return gap_message(name)
     return None
 
 
@@ -192,7 +193,7 @@ def _run(script: str, source_binding: str, headers: list[str], kinds: list[str],
     try:
         value = evaluate(rest, scope)
     except V.MError as err:
-        if V.engine_gap_count() != gaps_before or "is not supported by this engine yet" in (err.message or ""):
+        if V.engine_gap_count() != gaps_before or is_gap_message(err.message or ""):
             # a gap noted during this evaluation names the refusal, even when the error that surfaced is another text
             raise _refuse(_gap_text() if V.engine_gap_count() != gaps_before else err.message or _gap_text())
         raise _refuse(f"The M script failed: {err.message or err.reason}") from err
@@ -279,7 +280,7 @@ def stored_table(
             for row_index in range(len(forced_rows))
         ]
     except TransformationError as exc:
-        if V.engine_gap_count() != gaps_before_rows and "is not supported by this engine yet" not in str(exc):
+        if V.engine_gap_count() != gaps_before_rows and not is_gap_message(str(exc)):
             raise _refuse(_gap_text()) from exc
         raise
     except RecursionError as exc:
@@ -327,7 +328,7 @@ def _forced_cell(cell: Any) -> tuple[Any, Any]:
     try:
         return V.force(cell), None
     except V.MError as err:
-        if "is not supported by this engine yet" in (err.message or ""):
+        if is_gap_message(err.message or ""):
             raise _refuse(err.message or "The M script uses a function that is not supported by this engine yet.")
         return None, err
 

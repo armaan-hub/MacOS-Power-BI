@@ -24,6 +24,7 @@ from analytics_studio.m_custom_column import MFormulaRefused, compile_m_formula,
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import evaluate_to_text
 from analytics_studio.transformations import TransformationError, apply_transformations
+from analytics_studio.m_engine.live_source_names import gap_message, is_gap_message
 
 SCRIPT_HEADERS = ["Region", "Day"]
 SCRIPT_TYPES = {"Region": "text", "Day": "date"}
@@ -154,12 +155,12 @@ EAGER_IF_SCRIPT = "\n".join([
 
 def test_eager_gap_in_if_condition_refuses_script_step() -> None:
     message = _refusal_message(EAGER_IF_SCRIPT)
-    assert GAP_PHRASE in message
+    assert is_gap_message(message)
 
 
 def test_gap_in_let_used_inside_each_refuses_script_step() -> None:
     script = _script("each let k = try Salesforce.Data([Day]) otherwise 0 in k")
-    assert GAP_PHRASE in _refusal_message(script)
+    assert is_gap_message(_refusal_message(script))
 
 
 # ---- item 4: #shared and unbound library names --------------------------------------------------------------------
@@ -168,7 +169,7 @@ def test_shared_has_fields_on_unbound_library_name_is_a_gap() -> None:
     text, moved = _gap_moved_by('Record.HasFields(#shared, "Salesforce.Data")')
     assert text == "V:false"
     assert moved
-    assert V.last_engine_gap_message() == "The function Salesforce.Data is not supported by this engine yet."
+    assert V.last_engine_gap_message() == gap_message("Salesforce.Data")
 
 
 def test_shared_field_on_unbound_library_name_is_a_gap() -> None:
@@ -193,19 +194,19 @@ def test_shared_unbound_library_name_refuses_custom_column() -> None:
     compiled = compile_m_formula('try Record.Field(#shared, "Salesforce.Data") otherwise 0')
     with pytest.raises(MFormulaRefused) as raised:
         evaluate_m_formula(compiled, {})
-    assert str(raised.value) == "The function Salesforce.Data is not supported by this engine yet."
+    assert str(raised.value) == gap_message("Salesforce.Data")
 
 
 def test_shared_unbound_library_name_refuses_script_step() -> None:
     script = _script('each try Record.Field(#shared, "Salesforce.Data") otherwise 0')
-    assert GAP_PHRASE in _refusal_message(script)
+    assert is_gap_message(_refusal_message(script))
 
 
 # ---- item 5: the refusal names the gap's function; no stale name ----------------------------------------------------
 
 def test_hidden_unbound_name_refusal_names_the_function() -> None:
     message = _refusal_message(_script('each try Salesforce.Data([Day]) otherwise 0'))
-    assert message == "The function Salesforce.Data is not supported by this engine yet."
+    assert message == gap_message("Salesforce.Data")
 
 
 def test_refused_script_after_refused_script_names_the_new_function() -> None:

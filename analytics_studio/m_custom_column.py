@@ -25,6 +25,7 @@ from analytics_studio.m_engine.canonical import number_text, number_text_of
 from analytics_studio.m_engine.evaluator import apply_function, evaluate, root_env
 from analytics_studio.m_engine.lexer import MSyntaxError
 from analytics_studio.m_engine.parser import parse
+from analytics_studio.m_engine.live_source_names import gap_message, is_gap_message
 from analytics_studio.m_engine.pbi_library_names import PBI_LIBRARY_NAMES
 from analytics_studio.m_engine.stdlib import GLOBALS
 from analytics_studio.m_engine.values import MError, Thunk
@@ -88,7 +89,7 @@ def compile_m_formula(expression: str, *, app_names: Iterable[str] = ()) -> Comp
     names = set(_identifier_names(node))
     unknown = unbound_names(node)
     unsupported = [
-        f"The function {name} is not supported by this engine yet."
+        gap_message(name)
         for name in sorted(names) if (name not in GLOBALS and name in PBI_LIBRARY_NAMES) or name in PENDING_FUNCTIONS
     ]
     unsupported += [
@@ -141,7 +142,7 @@ def _gap_text() -> str:
 
 def _gap_message(err: MError) -> str:
     message = err.message or ""
-    if "is not supported by this engine yet" in message:
+    if is_gap_message(message):
         return message
     return _gap_text()
 
@@ -226,7 +227,7 @@ def m_to_cell(value: Any) -> Any:
 
 def _is_refusal(err: MError) -> bool:
     message = err.message or ""
-    if "is not supported by this engine yet" in message:
+    if is_gap_message(message):
         return True
     match = _UNKNOWN_IMPORT.match(message)
     return bool(match and match.group(1) in PBI_LIBRARY_NAMES and match.group(1) not in GLOBALS)

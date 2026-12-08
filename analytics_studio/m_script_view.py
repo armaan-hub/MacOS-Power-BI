@@ -25,6 +25,7 @@ from analytics_studio.m_engine import ast as A
 from analytics_studio.m_engine import budget as B
 from analytics_studio.m_engine import clock as C  # CLK1: one clock sample per evaluation
 from analytics_studio.m_engine import values as V
+from analytics_studio.m_engine.live_source_names import is_gap_message
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
 from analytics_studio.m_script_step import (
     _app_type_of_kind,
@@ -118,7 +119,7 @@ def _cell(item: Any) -> Any:
     try:
         value = V.force(item)
     except V.MError as err:
-        if "is not supported by this engine yet" in (err.message or ""):
+        if is_gap_message(err.message or ""):
             raise TransformationError(err.message or _gap_text()) from err
         return PowerQueryCellError(reason=err.reason, message=err.message or "")
     for cls, text in _NESTED_TEXT:

@@ -19,6 +19,7 @@ from analytics_studio.m_engine import evaluate_to_text
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import root_env
 from analytics_studio.m_engine.pbi_library_names import PBI_LIBRARY_NAMES
+from analytics_studio.m_engine.live_source_names import is_gap_message
 from analytics_studio.m_engine.refused_fns import is_refused
 from analytics_studio.m_engine.stdlib import GLOBALS
 from analytics_studio.m_intellisense import complete_m
@@ -78,7 +79,7 @@ def test_script_try_otherwise_refuses_unbound_library_name(name: str) -> None:
 
     with pytest.raises(TransformationError) as raised:
         _run_script(_script(f"each try {name}([Day]) otherwise 0"))
-    assert GAP_PHRASE in str(raised.value), (name, str(raised.value))
+    assert is_gap_message(str(raised.value)), (name, str(raised.value))
 
 
 @pytest.mark.parametrize("name", UNBOUND_NOW)

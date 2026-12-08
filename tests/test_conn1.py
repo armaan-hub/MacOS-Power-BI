@@ -1,0 +1,134 @@
+"""CONN1: a connector or server/account/service library name gets the live-source refusal, counted apart.
+
+Such a name (Sql.Database, Odbc.DataSource, Python.Execute, Snowflake.Databases ...) reads a live source this engine
+cannot reach, so it is refused with the live-source text and never run or guessed. Every other gap keeps the generic
+text. The name list is literal data in m_engine/live_source_names.py (derived once from PBI_LIBRARY_NAMES).
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from analytics_studio.file_import import ImportCandidate
+from analytics_studio.m_engine import values as V
+from analytics_studio.m_engine.evaluator import evaluate_to_text, root_env
+from analytics_studio.m_engine.live_source_names import (
+    LIVE_SOURCE_PHRASE,
+    NEEDS_LIVE_SOURCE,
+    gap_message,
+    is_gap_message,
+    live_source_count,
+    needs_live_source,
+)
+from analytics_studio.m_engine.pbi_library_names import PBI_LIBRARY_NAMES
+from analytics_studio.m_engine.refused_fns import is_refused
+from analytics_studio.m_engine.stdlib import GLOBALS
+
+CORE_NAMESPACES = frozenset("""Table List Text Number Date DateTime DateTimeZone Time Duration Record Value Binary
+BinaryFormat Logical Currency Decimal Double Single Int8 Int16 Int32 Int64 Percentage Character Guid Uri Json Xml Csv
+Excel File Folder Lines Splitter Combiner Replacer Comparer Function Type Error Diagnostics Expression Action Cube
+Identity AccessControlEntry Variable Culture Tables Parquet Pdf Html Web OData Embedded Graph Module Resource""".split())
+# Engine-unbound names that stay on the generic gap text (core, local-file, web, or ambiguous).
+GENERIC_GAP_NAMES = ("Html.Table", "Parquet.Document", "Web.Contents", "OData.Feed", "Pdf.Tables")
+AMBIGUOUS_NAMES = ("RData.FromBinary", "Twilio.URL", "Odbc.InferOptions", "Supermetrics.Render")
+LIVE_CALLS = (
+    'Sql.Database("server", "db")',
+    'Odbc.DataSource("dsn")',
+    'Python.Execute("x")',
+    'Snowflake.Databases("a", "b")',
+)
+SCRIPT_HEADERS = ["Region", "Day"]
+SCRIPT_TYPES = {"Region": "text", "Day": "date"}
+SCRIPT_RAW = [["North", "2024-01-15"], ["South", "2024-01-20"]]
+GENERIC_PHRASE = "is not supported by this engine yet"
+
+
+def _implemented() -> frozenset:
+    return frozenset(n for n in PBI_LIBRARY_NAMES if n in GLOBALS and not is_refused(n))
+
+
+def _run_script(script: str):
+    from analytics_studio.transformations import apply_transformations
+
+    candidate = ImportCandidate("inline", list(SCRIPT_HEADERS),
+                                [dict(zip(SCRIPT_HEADERS, row)) for row in SCRIPT_RAW], {}, [])
+    step = [{"op": "m_script", "script": script, "source_binding": "Source"}]
+    return apply_transformations(candidate, step, initial_types=SCRIPT_TYPES)
+
+
+def _script(body: str) -> str:
+    return "\n".join(["let", "    Source = Sales,", f'    Added = Table.AddColumn(Source, "N", {body}, type any)',
+                      "in", "    Added"])
+
+
+def test_live_source_names_are_library_names_and_not_implemented() -> None:
+    assert NEEDS_LIVE_SOURCE <= PBI_LIBRARY_NAMES
+    assert not (NEEDS_LIVE_SOURCE & _implemented())
+    assert not any(name in root_env().vars for name in NEEDS_LIVE_SOURCE)
+
+
+def test_no_live_source_name_is_a_core_namespace() -> None:
+    assert not {name.split(".")[0] for name in NEEDS_LIVE_SOURCE} & CORE_NAMESPACES
+    assert not any(name.startswith("#") for name in NEEDS_LIVE_SOURCE)
+
+
+def test_known_connectors_are_listed() -> None:
+    for name in ("Sql.Database", "Odbc.DataSource", "Odbc.Query", "Python.Execute", "R.Execute",
+                 "Snowflake.Databases", "AzureStorage.Blobs", "SharePoint.Files", "Exchange.Contents",
+                 "Salesforce.Data", "Anaplan.Contents", "Access.Database", "Oracle.Database"):
+        assert needs_live_source(name), name
+
+
+@pytest.mark.parametrize("name", GENERIC_GAP_NAMES + AMBIGUOUS_NAMES)
+def test_generic_and_ambiguous_names_stay_generic(name: str) -> None:
+    assert name in PBI_LIBRARY_NAMES
+    assert not needs_live_source(name)
+    assert gap_message(name) == f"The function {name} is not supported by this engine yet."
+
+
+def test_count_helper_matches_the_set() -> None:
+    assert live_source_count() == len(NEEDS_LIVE_SOURCE)
+    assert len(NEEDS_LIVE_SOURCE) == 313
+
+
+def test_names_are_disjoint_from_implemented_set() -> None:
+    assert not (NEEDS_LIVE_SOURCE & _implemented())
+
+
+@pytest.mark.parametrize("call", LIVE_CALLS)
+def test_live_call_notes_live_source_gap(call: str) -> None:
+    name = call.split("(")[0]
+    before = V.engine_gap_count()
+    text = evaluate_to_text(call)
+    assert text.startswith("ERR:"), text
+    assert V.engine_gap_count() == before + 1
+    assert V.last_engine_gap_message() == gap_message(name)
+    assert LIVE_SOURCE_PHRASE in V.last_engine_gap_message()
+    assert GENERIC_PHRASE not in V.last_engine_gap_message()
+
+
+@pytest.mark.parametrize("name", ["Sql.Database", "Odbc.DataSource", "Python.Execute", "Snowflake.Databases"])
+def test_live_call_is_refused_by_script_step(name: str) -> None:
+    from analytics_studio.transformations import TransformationError
+
+    with pytest.raises(TransformationError) as raised:
+        _run_script(_script(f'each try {name}("a") otherwise 0'))
+    message = str(raised.value)
+    assert is_gap_message(message)
+    assert f"The function {name} reads a live data source" in message
+    assert "It cannot be run or checked here without that source, so this engine does not run it." in message
+
+
+def test_non_connector_gap_keeps_generic_text() -> None:
+    before = V.engine_gap_count()
+    text = evaluate_to_text('Html.Table("a")')
+    assert text.startswith("ERR:"), text
+    assert V.engine_gap_count() == before + 1
+    assert V.last_engine_gap_message() == "The function Html.Table is not supported by this engine yet."
+
+
+def test_gap_message_helper_and_detector() -> None:
+    assert is_gap_message(gap_message("Sql.Database"))
+    assert is_gap_message(gap_message("Table.Foo"))
+    assert not is_gap_message("The import Sql.Database matches no exports.")
+    assert not is_gap_message(None)

@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 from . import budget as B
+from .live_source_names import is_gap_message
 
 _budget_local = B.local  # LIM1: work budget; the constructors test it before they call it
 _budget_engaged = B.ENGAGED
@@ -85,7 +86,7 @@ class MError(Exception):
     def __init__(self, reason: str, message: Optional[str], detail: Any = None,
                  fmt: Optional[str] = None, params: Optional[tuple] = None, code: Optional[str] = None):
         super().__init__(message or "")
-        if message and "is not supported by this engine yet" in message:
+        if message and is_gap_message(message):
             note_engine_gap(message)
         self.reason = reason
         self.message = message

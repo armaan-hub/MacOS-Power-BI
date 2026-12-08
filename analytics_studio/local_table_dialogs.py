@@ -9,6 +9,8 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
+
+from analytics_studio.m_engine.live_source_names import is_gap_message
 from uuid import uuid4
 
 from PySide6.QtCore import (
@@ -510,7 +512,7 @@ class CustomColumnDialog(QDialog):
             except PowerQueryExpressionError as exc:
                 msg = str(exc)
                 if (
-                    "is not supported by this engine yet" in msg
+                    is_gap_message(msg)
                     or "app parameter or saved function" in msg
                 ):
                     status_text = "No syntax errors have been detected."

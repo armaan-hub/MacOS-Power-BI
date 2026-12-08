@@ -19,8 +19,9 @@ from analytics_studio.file_import import ImportCandidate
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import evaluate_to_text
 from analytics_studio.m_script_step import run_m_script
+from analytics_studio.m_engine.live_source_names import gap_message, is_gap_message
 
-SALES_GAP = "The function Salesforce.Data is not supported by this engine yet."
+SALES_GAP = gap_message("Salesforce.Data")
 GAP_PHRASE = "is not supported by this engine yet"
 
 WHOLE_RECORD_READS = {
@@ -70,12 +71,12 @@ def test_whole_record_read_of_shared_is_a_named_gap(name: str) -> None:
     text, moved = _gap_moved_by(WHOLE_RECORD_READS[name])
     assert moved >= 1, f"{name} on #shared stored a value with no gap: {text}"
     assert "on #shared" in V.last_engine_gap_message()
-    assert GAP_PHRASE in V.last_engine_gap_message()
+    assert is_gap_message(V.last_engine_gap_message())
 
 
 @pytest.mark.parametrize("name", sorted(WHOLE_RECORD_READS))
 def test_whole_record_read_of_shared_refuses_script_step(name: str) -> None:
-    assert GAP_PHRASE in _refusal(_script(WHOLE_RECORD_READS[name]))
+    assert is_gap_message(_refusal(_script(WHOLE_RECORD_READS[name])))
 
 
 @pytest.mark.parametrize("name", sorted(KEEP_LIST_READS))

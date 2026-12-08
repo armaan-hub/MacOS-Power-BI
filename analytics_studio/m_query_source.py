@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from analytics_studio.file_import import MAX_CELLS, MAX_DATA_ROWS, MAX_SOURCE_BYTES, ImportCandidate
+from analytics_studio.m_engine.live_source_names import is_gap_message
 from analytics_studio.m_custom_column import unbound_identifiers, unbound_names
 from analytics_studio.m_engine import ast as A
 from analytics_studio.m_engine import budget as B
@@ -517,7 +518,7 @@ def _evaluate_table(
         value = evaluate(node, scope)
     except V.MError as err:
         message = err.message or ""
-        if V.engine_gap_count() != gaps_before or "is not supported by this engine yet" in message:
+        if V.engine_gap_count() != gaps_before or is_gap_message(message):
             raise _refuse(_gap_refusal() if V.engine_gap_count() != gaps_before else _friendly(message) or _gap_refusal())
         if "-cell limit." in message:  # the engine's Excel.Workbook cell limit: the import-limit wording
             raise _refuse(f"The table exceeds the {XL.MAX_CELLS:,}-cell import limit.") from err

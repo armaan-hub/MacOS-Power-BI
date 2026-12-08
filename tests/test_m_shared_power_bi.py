@@ -18,6 +18,7 @@ import pytest
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import evaluate_to_text
+from analytics_studio.m_engine.live_source_names import is_gap_message
 from analytics_studio.m_script_step import run_m_script
 
 GAP_PHRASE = "is not supported by this engine yet"
@@ -39,7 +40,7 @@ def _classify(probe: dict) -> tuple:
     """refused: the script step refuses with an engine-gap text. equal: the engine answer is the saved Power BI answer
     and no gap was noted. dangerous: anything else (a different stored or evaluated value, or an unexplained refusal)."""
     kind, message = _script_outcome(probe["expression"])
-    if kind == "refused" and GAP_PHRASE in (message or ""):
+    if kind == "refused" and is_gap_message(message or ""):
         return ("refused", message)
     before = V.engine_gap_count()
     text = evaluate_to_text(probe["expression"])
