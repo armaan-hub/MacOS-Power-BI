@@ -969,3 +969,7 @@ Corpus4 table and list refusals fixed from saved and freshly measured Power BI a
 ## 13.120 FIX8 shipped (2026-12-09)
 
 Safety: try no longer swallows the engine's own refusals. Dates and times read with a culture name, Number.ToText custom formats (three-section and 0.00E+00) and Json.FromValue escaping, durations and dates follow measured Power BI answers (69 probes, all equal); shapes without a measured answer refuse. Commits 02af683, 55e4a5a, dc24429, 474a247, 1714f86. Gate: 72,354 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
+
+## 13.121 FIX9 shipped (2026-12-09)
+
+Corpus5 (413 dirty real-world scripts: 357 equal) found three silent wrong values, now fixed: column-name de-duplication after a rename function (Power BI's measured model, 44 probes), Comparer.OrdinalIgnoreCase with titlecase letters (refuses), and error cells made by engine refusals (never replaced by null). Commits 563240cc, a8e1676f, 1147bf3d, 00f2c3c8, 703538dc. Gate: 72,368 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
