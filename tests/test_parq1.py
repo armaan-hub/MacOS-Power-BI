@@ -90,8 +90,9 @@ def provider(fixture_dir):
 def _outcome(row: dict) -> str:
     """'equal', 'gap' (an explicit engine gap) or 'different'.
 
-    evaluate_to_text answers UNREPRESENTABLE when a gap is raised while the answer is written (a lazy field of a
-    record), which hides the gap text; the gap is recognised here from the raised error itself.
+    evaluate_to_text answers UNREPRESENTABLE when the canonical writer raises an error (a lazy field of a record). The
+    error is read here from the writer itself, so a failure names the real message (see LAST_ERROR), not only the
+    word UNREPRESENTABLE.
     """
     if row["answer"].startswith("UNREP"):
         return "unrep"
@@ -101,21 +102,29 @@ def _outcome(row: dict) -> str:
     # the saved answer text is cut at 16383 characters by the capture (the probe's own truncation): compare the prefix
     if len(row["answer"]) == TRUNCATED_AT and got.startswith(row["answer"]):
         return "equal"
-    if got == "UNREPRESENTABLE" and row["answer"].startswith("V:") and _lazy_gap(row["m"]):
-        return "gap"
+    if got == "UNREPRESENTABLE" and row["answer"].startswith("V:"):
+        message = _writer_error(row["m"])
+        LAST_ERROR[row["id"]] = message
+        if GAP in message:
+            return "gap"
+        return "different"
     if GAP in got and GAP not in row["answer"]:
         return "gap"
     return "different"
 
 
-def _lazy_gap(source: str) -> bool:
+LAST_ERROR: dict = {}
+
+
+def _writer_error(source: str) -> str:
+    """The message of the error the canonical writer raises for this expression ('' when it writes)."""
     from analytics_studio.m_engine.evaluator import evaluate, parse, root_env
     from analytics_studio.m_engine.canonical import to_canonical
     try:
         to_canonical(evaluate(parse(source), root_env()))
     except V.MError as err:
-        return GAP in (err.message or "")
-    return False
+        return f"{err.reason}: {err.message or ''}"
+    return ""
 
 
 SAVED = [r for r in ROWS if not r["answer"].startswith("UNREP")]
@@ -135,9 +144,9 @@ def test_saved_rows_count():
 def test_saved_power_bi_answer_is_equal_or_gap(row: dict, provider) -> None:
     outcome = _outcome(row)
     if outcome == "gap":
-        assert "Parquet.Metadata" in row["m"], f"a non-Metadata gap: {evaluate_to_text(row['m'])[:200]}"
+        assert "Parquet.Metadata" in row["m"], f"a non-Metadata gap: {LAST_ERROR.get(row['id'], '')}"
         pytest.skip("explicit engine gap: Parquet.Metadata of a valid file")
-    assert outcome == "equal", evaluate_to_text(row["m"])
+    assert outcome == "equal", LAST_ERROR.get(row["id"]) or evaluate_to_text(row["m"])
 
 
 @pytest.mark.xfail(strict=True, reason="Character.ToNumber on a UTF-16 half of an emoji (text functions, not PARQ1)")
