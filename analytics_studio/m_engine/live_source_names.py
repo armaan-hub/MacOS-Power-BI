@@ -1,23 +1,28 @@
-"""Power Query library names that read a live data source (a server, an account or a service).
+"""Power Query library names this engine refuses because they need something outside this engine.
 
-These names are in PBI_LIBRARY_NAMES, and this engine does not implement them. They cannot be run or checked here
-without that source and its credentials, so the engine refuses them with the live-source text (never a guessed value).
-They are counted apart from the other engine gaps, so the status page can show "needs a live data source" separately
-from "not built yet".
+Two kinds, each with its own refusal text (the names are in PBI_LIBRARY_NAMES and this engine does not implement them):
 
-The list is a literal, derived once from PBI_LIBRARY_NAMES minus (a) the implemented names, (b) the refused names
-(refused_fns.py), (c) core, local-file and web names (generic gap text) and (d) ambiguous names (generic gap text).
-The derivation script is not part of the app. App code never matches patterns at run time.
+- NEEDS_LIVE_SOURCE: connectors to a live server, account or service (Sql.Database, Odbc.*, Snowflake.*, ...). They
+  cannot be run or checked here without that source and its credentials.
+- NEEDS_LOCAL_RUNTIME: names that run a script on a local Python or R installation, or read a local Access database
+  through a driver (Python.Execute, R.Execute, Access.Database).
+
+Both are refused (never run, never guessed) and counted apart from the other engine gaps, so the status page can show
+them separately from "not built yet".
+
+The lists are literals, derived once from PBI_LIBRARY_NAMES minus (a) the implemented names, (b) the refused names
+(refused_fns.py), (c) core, local-file and web names and ambiguous names (generic gap text). The derivation scripts are
+not part of the app. App code never matches patterns at run time.
 """
 
 from __future__ import annotations
 
 GAP_PHRASE = "is not supported by this engine yet"
 LIVE_SOURCE_PHRASE = "reads a live data source (a server, an account or a service)."
+LOCAL_RUNTIME_PHRASE = "needs a local runtime or driver (a Python or R installation, or an Access database driver)."
 
 NEEDS_LIVE_SOURCE: frozenset[str] = frozenset({
     'ADPAnalytics.Contents',
-    'Access.Database',
     'Acterys.Contents',
     'Actian.Contents',
     'ActiveDirectory.Domains',
@@ -101,8 +106,6 @@ NEEDS_LIVE_SOURCE: frozenset[str] = frozenset({
     'Databricks.Query',
     'DatabricksMultiCloud.Catalogs',
     'DatabricksMultiCloud.Query',
-    'DeltaLake.Metadata',
-    'DeltaLake.Table',
     'DeltaSharing.Contents',
     'Denodo.Contents',
     'DocumentDB.Contents',
@@ -151,14 +154,11 @@ NEEDS_LIVE_SOURCE: frozenset[str] = frozenset({
     'HdInsight.Files',
     'Hdfs.Contents',
     'Hdfs.Files',
-    'HexagonSmartApi.ApplySelectList',
-    'HexagonSmartApi.ApplyUnitsOfMeasure',
     'HexagonSmartApi.ExecuteParametricFilterOnFilterRecord',
     'HexagonSmartApi.ExecuteParametricFilterOnFilterUrl',
     'HexagonSmartApi.Feed',
     'HexagonSmartApi.GenerateParametricFilterByFilterSourceType',
     'HexagonSmartApi.GetODataMetadata',
-    'HexagonSmartApi.Typecast',
     'IRIS.Database',
     'Impala.Database',
     'Indexima.Database',
@@ -210,6 +210,7 @@ NEEDS_LIVE_SOURCE: frozenset[str] = frozenset({
     'MySQL.Database',
     'Netezza.Database',
     'Odbc.DataSource',
+    'Odbc.InferOptions',
     'Odbc.Query',
     'OleDb.DataSource',
     'OleDb.Query',
@@ -232,13 +233,11 @@ NEEDS_LIVE_SOURCE: frozenset[str] = frozenset({
     'Profisee.Tables',
     'Progress.DataSourceProgress',
     'Projectplace.Feed',
-    'Python.Execute',
     'QubolePresto.Contents',
     'QuickBase.Contents',
     'QuickBooks.Query',
     'QuickBooks.Report',
     'QuickBooks.Tables',
-    'R.Execute',
     'Roamler.Contents',
     'SDMX.Contents',
     'Salesforce.Data',
@@ -331,10 +330,21 @@ NEEDS_LIVE_SOURCE: frozenset[str] = frozenset({
     'kxkdbinsightsenterprise.Contents',
 })
 
+NEEDS_LOCAL_RUNTIME: frozenset[str] = frozenset({
+    'Access.Database',
+    'Python.Execute',
+    'R.Execute',
+})
+
 
 def needs_live_source(name: str) -> bool:
     """True when ``name`` is a library name that reads a live data source this engine cannot reach."""
     return name in NEEDS_LIVE_SOURCE
+
+
+def needs_local_runtime(name: str) -> bool:
+    """True when ``name`` needs a local Python or R installation or an Access database driver this engine lacks."""
+    return name in NEEDS_LOCAL_RUNTIME
 
 
 def live_source_count() -> int:
@@ -342,14 +352,21 @@ def live_source_count() -> int:
     return len(NEEDS_LIVE_SOURCE)
 
 
+def local_runtime_count() -> int:
+    """How many library names need a local runtime or driver (the status-page count)."""
+    return len(NEEDS_LOCAL_RUNTIME)
+
+
 def gap_message(name: str) -> str:
-    """The engine-gap text for an unimplemented library name: the live-source text for a connector, else the generic
-    text (the wording every existing caller already used)."""
+    """The engine-gap text for an unimplemented library name: the live-source text for a connector, the local-runtime
+    text for a local runtime or driver name, else the generic text (the wording every other caller already used)."""
     if needs_live_source(name):
         return f"The function {name} {LIVE_SOURCE_PHRASE} It cannot be run or checked here without that source, so this engine does not run it."
+    if needs_local_runtime(name):
+        return f"The function {name} needs a local runtime or driver (a Python or R installation, or an Access database driver). It cannot be run or checked here, so this engine does not run it."
     return f"The function {name} {GAP_PHRASE}."
 
 
 def is_gap_message(message: str | None) -> bool:
-    """True for an engine-gap message: the generic phrase or the live-source text."""
-    return bool(message) and (GAP_PHRASE in message or LIVE_SOURCE_PHRASE in message)
+    """True for an engine-gap message: the generic phrase, the live-source text or the local-runtime text."""
+    return bool(message) and (GAP_PHRASE in message or LIVE_SOURCE_PHRASE in message or LOCAL_RUNTIME_PHRASE in message)
