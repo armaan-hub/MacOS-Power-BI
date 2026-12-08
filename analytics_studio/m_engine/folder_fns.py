@@ -128,14 +128,24 @@ def _attributes(entry: dict, ctype: str) -> V.Record:
     return V.Record(tuple((name, values[name]) for name in ATTR_FIELDS))
 
 
+def _head(provider, path: str) -> bytes:
+    """The first 256 bytes for sniffing. A file the provider refuses (a link out of the folder, a fifo, a device) has
+    no head: its Content Type is "" and its Content fails when it is read, the row stays."""
+    try:
+        return provider.read_head(path, 256)
+    except MError:
+        return b""
+
+
 def _content_type(provider, child: str, entry: dict) -> str:
-    """Content Type: the extension table first; a name outside the table is sniffed from its first 256 bytes."""
+    """Content Type: the extension table first; a name outside the table is sniffed from its first 256 bytes (only
+    those are read; the sniff is not a delivery of the content)."""
     if entry["is_dir"]:
         return ""
     ext = extension(entry["name"], False).lower()
     if ext in EXT_MIME:
         return EXT_MIME[ext]
-    return sniff(provider.read_file(child)[:256])
+    return sniff(_head(provider, child))
 
 
 def _binary(provider, child: str, entry: dict, ctype: str) -> V.Binary:
@@ -239,7 +249,7 @@ def _file_contents(path_arg, options=None) -> V.MValue:
     if kind == "dir":
         raise MError("Expression.Error", f"The path '{_normalize(path)}' is a folder path. A file path is expected.")
     name = path.replace("/", "\\").rsplit("\\", 1)[-1]
-    head = provider.read_file(path)[:256]
+    head = provider.read_head(path, 256)
     ctype = EXT_MIME.get(extension(name, False).lower()) or sniff(head)
     meta = V.Record((("Content.Type", V.Text(ctype)), ("Content.Uri", V.Function((), lambda bound: V.Null())),
                      ("Content.Name", V.Text(name)), ("Headers", V.Record(())), ("Request.Options", V.Null()),

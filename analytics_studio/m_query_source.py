@@ -225,6 +225,10 @@ def scan_file_reads(node: A.Node) -> list[FileRead]:
             raise _refuse(FILE_SHAPE_REFUSAL if item.name != "Excel.Workbook" else EXCEL_SHAPE_REFUSAL)
         if isinstance(item, (A.LetBinding, A.Param, A.RecordField)) and item.name in _FILE_NAMES:
             raise _refuse(FILE_SHAPE_REFUSAL)
+    folder_keys = {read.script_path.replace("/", "\\").rstrip("\\").lower() for read in reads if read.kind == KIND_FOLDER}
+    file_keys = {read.script_path.replace("/", "\\").rstrip("\\").lower() for read in reads if read.kind != KIND_FOLDER}
+    if folder_keys & file_keys:
+        raise _refuse("This path is used as a folder and as a file.")
     kinds: dict[str, str] = {}
     for read in reads:
         if read.kind == KIND_FOLDER:
@@ -286,6 +290,7 @@ def read_query_file(path: str, kind: str = KIND_CSV) -> bytes:
     suffix of its kind (.csv, .txt or .tsv for "csv"; .xlsx or .xlsm for "excel") of at most MAX_SOURCE_BYTES is read;
     nothing else is opened. For kind "folder" nothing is read: the resolved folder path (text) is returned."""
     if kind == KIND_FOLDER:
+        # no suffix limit for a folder (same trust model as the saved file paths)
         try:
             resolved = Path(path).resolve(strict=True)
         except (OSError, ValueError, RuntimeError) as exc:
@@ -322,13 +327,18 @@ def read_query_file(path: str, kind: str = KIND_CSV) -> bytes:
 
 
 class _ChosenFoldersProvider(F.FileProvider):
-    """The file provider of a query's folder reads (FILE1 pass 2): each script folder path maps to the folder the user
-    chose for it. Any path outside those folders is refused (no file is opened); the bytes read are counted against
-    MAX_SOURCE_BYTES in total."""
+    """The file provider of a query's folder reads (FILE1 pass 2, hardened in pass 3): each script folder path maps to
+    the folder the user chose for it. The longest matching script folder wins when two overlap. A path outside the
+    chosen folders, or a link that leads out of them, is refused and nothing outside is opened. A symbolic link, a fifo
+    or a device inside a chosen folder is listed as an ordinary entry; reading its content is refused. The bytes of a
+    file's content are counted against MAX_SOURCE_BYTES once, on the first delivery of that file (sniffing reads only
+    the first 256 bytes and is not counted)."""
 
     def __init__(self, pairs: list[tuple[str, str]]):
-        self._pairs = [(folder_path_text(script).rstrip("\\").lower(), Path(real)) for script, real in pairs]
+        keyed = [(folder_path_text(script).rstrip("\\").lower(), Path(real)) for script, real in pairs]
+        self._pairs = sorted(keyed, key=lambda pair: len(pair[0]), reverse=True)  # longest key first
         self._total = 0
+        self._delivered: set[str] = set()
 
     def _local(self, path: str) -> Path | None:
         text = path.replace("/", "\\").rstrip("\\")
@@ -353,13 +363,24 @@ class _ChosenFoldersProvider(F.FileProvider):
             return "dir"
         return "file" if target.is_file() else None
 
+    def read_head(self, path: str, count: int) -> bytes:
+        target = self._local(path)
+        if target is None or not target.is_file():
+            raise V.MError("DataSource.NotFound", f"File or Folder: Could not find file '{path}'.")
+        with open(target, "rb") as handle:
+            return handle.read(count)
+
     def read_file(self, path: str) -> bytes:
         target = self._local(path)
         if target is None or not target.is_file():
             raise V.MError("DataSource.NotFound", f"File or Folder: Could not find file '{path}'.")
-        self._total += target.stat().st_size
-        if self._total > MAX_SOURCE_BYTES:
-            raise V.MError("DataSource.Error", f"The file is larger than the {MAX_SOURCE_BYTES // (1024 * 1024)} MiB import limit.")
+        key = str(target)
+        if key not in self._delivered:  # counted once per file, on its first delivery to the script
+            size = target.stat().st_size
+            if self._total + size > MAX_SOURCE_BYTES:
+                raise V.MError("DataSource.Error", f"The file is larger than the {MAX_SOURCE_BYTES // (1024 * 1024)} MiB import limit.")
+            self._total += size
+            self._delivered.add(key)
         with open(target, "rb") as handle:
             return handle.read()
 
@@ -369,13 +390,23 @@ class _ChosenFoldersProvider(F.FileProvider):
             raise V.MError("DataSource.NotFound", f"File or Folder: We couldn't find the folder '{path}\\*'.")
         out = []
         for entry in os.scandir(target):
-            st = entry.stat(follow_symlinks=False)
+            st = entry.stat(follow_symlinks=False)  # a link is listed as itself; it is not followed here
+            # guess (unmeasured on the Mac share): a dot-named file is Hidden, so it is not Normal
             hidden = entry.name.startswith(".") or bool(getattr(st, "st_flags", 0) & getattr(stat, "UF_HIDDEN", 0x8000))
-            ticks = lambda ts: int(ts * 10_000_000) + 621_355_968_000_000_000  # noqa: E731
+            birth = getattr(st, "st_birthtime", None)
+            if birth is None:  # no birth time on this system: the earliest of the modification and change times
+                birth = min(st.st_mtime, st.st_ctime)
             out.append(dict(name=entry.name, is_dir=entry.is_dir(follow_symlinks=False), size=st.st_size, hidden=hidden,
-                            readonly=not (st.st_mode & 0o200), mtime=ticks(st.st_mtime), btime=ticks(st.st_ctime),
-                            atime=ticks(st.st_atime)))
+                            readonly=not (st.st_mode & 0o200), mtime=_local_ticks(st.st_mtime),
+                            btime=_local_ticks(birth), atime=_local_ticks(st.st_atime)))
         return out
+
+
+def _local_ticks(timestamp: float) -> int:
+    """A file time as a naive LOCAL datetime (ticks since 0001): the machine's zone at that instant (FILE1 measured:
+    the dates are local naive times; the zone comes from the engine clock)."""
+    utc = int(timestamp * 10_000_000) + 621_355_968_000_000_000
+    return utc + C.local_offset_minutes(utc) * 600_000_000
 
 
 def _folder_text(value: object) -> str:

@@ -30,6 +30,11 @@ class FileProvider:
     def read_file(self, path: str) -> bytes:
         raise NotImplementedError
 
+    def read_head(self, path: str, count: int) -> bytes:
+        """The first ``count`` bytes of a file, for content sniffing. It is not a delivery of the file's content:
+        a provider that counts delivered bytes must not count it. Refused files raise MError."""
+        return self.read_file(path)[:count]
+
     def list_dir(self, path: str) -> list:
         raise NotImplementedError
 

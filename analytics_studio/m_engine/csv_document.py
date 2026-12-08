@@ -412,8 +412,9 @@ def _csv_document(source: MValue, columns: Optional[MValue] = None, delimiter: O
 
 
 def _decode_utf8_measured(data: bytes) -> str:
-    """UTF-8 as Csv.Document reads it (measured): a multi-byte sequence cut off at the end of the file is dropped, not
-    replaced (a file of only EF BB is empty); the other invalid bytes use the .NET U+FFFD grouping of Text.FromBinary."""
+    """UTF-8 as Csv.Document reads it. A multi-byte sequence cut off at the end of the file is dropped: measured for a
+    file of only EF BB (empty); guess for other cut-off tails (csv_model.py gives U+FFFD). Other invalid bytes use the
+    measured .NET U+FFFD grouping of Text.FromBinary."""
     from .text import _decode_utf8  # the measured .NET U+FFFD grouping lives with Text.FromBinary
     for back in (1, 2, 3):
         if len(data) < back:
