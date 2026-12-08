@@ -4891,11 +4891,11 @@ class PowerQueryMEditorDialog(QDialog):
         if self._whole_query:
             self.help_label.setText(
                 "This query can read CSV files you choose. It cannot read other queries yet. "
-                "Excel workbooks (.xlsx, .xlsm) you choose work too."
+                "Excel workbooks (.xlsx, .xlsm) you choose work too, as do Parquet (.parquet) and JSON (.json) files."
             )
             help_text = (
                 "A query script: a let ... in expression that returns a table. "
-                "It can read CSV, .txt or .tsv files and .xlsx or .xlsm workbooks you choose with Choose file...; "
+                "It can read CSV, .txt or .tsv files, .xlsx or .xlsm workbooks, and .parquet or .json files you choose with Choose file...; "
                 "it cannot read other queries yet."
             )
         self.help_label.setToolTip(help_text)

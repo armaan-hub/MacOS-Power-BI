@@ -448,7 +448,21 @@ def _parquet_document(binary: V.MValue, options: V.MValue | None = None) -> V.MV
             raw = _raw_values(pa, array)
         cells.append([_value(pa, field.type, x) for x in raw])
     rows = tuple(tuple(column[r] for column in cells) for r in range(full.num_rows))
+    columns = tuple((name, _whole_kind(kind, row)) for (name, kind), row in zip(columns, schema_rows))
     return _with_schema(ParquetTable(columns, rows), schema_rows)
+
+
+# APP2 kind fidelity: the integer TypeNames of the Table.Schema row (Int8.Type from an int8 column, Byte.Type from uint8,
+# Int64.Type from int64 and from a duration column) are kept on the column, so the app stores a whole number.
+_WHOLE_TYPE_NAMES = ("Int8.Type", "Int16.Type", "Int32.Type", "Int64.Type", "Byte.Type")
+
+
+def _whole_kind(kind: str, schema_row: tuple) -> str:
+    """The column kind with its TypeName when the schema row names an integer type; any other kind is unchanged."""
+    type_name = schema_row[2]
+    if kind == "number" and isinstance(type_name, V.Text) and type_name.value in _WHOLE_TYPE_NAMES:
+        return f"number~{type_name.value}~1"
+    return kind
 
 
 def _with_schema(table: ParquetTable, schema_rows: tuple) -> ParquetTable:

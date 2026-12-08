@@ -313,7 +313,7 @@ class BlankQueryUiTests(unittest.TestCase):
             "digits": (REFUSALS["5000-digit number"], query_source.READ_NUMBER_TOO_LONG),
             "File.Contents": (
                 'let S = File.Contents("x") in S',
-                'Reading a file is only supported as Csv.Document(File.Contents("path"), [Delimiter=",", Encoding=65001]).',
+                'Reading a file is only supported with Csv.Document(File.Contents("path"), [...]), Excel.Workbook(File.Contents("path"), ...), Parquet.Document(File.Contents("path")), Json.Document(File.Contents("path")), Folder.Files("path") or Folder.Contents("path").',
             ),
             "Excel.Workbook": (
                 'let S = Excel.Workbook("x") in S',

@@ -66,7 +66,10 @@ class FileChoiceNeeded(TransformationError):
         super().__init__(f"This query reads {self.script_paths[0]}. Choose that {what} on this Mac.")
 
 
-FILE_SHAPE_REFUSAL = 'Reading a file is only supported as Csv.Document(File.Contents("path"), [Delimiter=",", Encoding=65001]).'
+FILE_SHAPE_REFUSAL = (
+    'Reading a file is only supported with Csv.Document(File.Contents("path"), [...]), Excel.Workbook(File.Contents("path"), ...), '
+    'Parquet.Document(File.Contents("path")), Json.Document(File.Contents("path")), Folder.Files("path") or Folder.Contents("path").'
+)
 ROW_REFUSAL = f"The table exceeds the {MAX_DATA_ROWS:,}-row import limit."
 CELL_REFUSAL = f"The table exceeds the {MAX_CELLS:,}-cell import limit."
 QUERY_FILE_SUFFIXES = (".csv", ".txt", ".tsv")
@@ -86,15 +89,18 @@ FOLDER_ITEM_LIMIT_NOTE = "The folder is read as a table of its files."
 KIND_PARQUET = "parquet"  # APP2: Parquet.Document(File.Contents("path") [, options]) of one chosen file
 KIND_JSON = "json"  # APP2: Json.Document(File.Contents("path") [, 65001]) of one chosen file
 PARQUET_SHAPE_REFUSAL = (
-    'Reading a Parquet file is only supported as Parquet.Document(File.Contents("path")) '
-    "or Parquet.Document(File.Contents(\"path\"), [options])."
+    'Reading a Parquet file is only supported as Parquet.Document(File.Contents("path")) or Parquet.Document(File.Contents("path"), [options]), '
+    "where the options are MaxDepth, LegacyColumnNameEncoding or Compression."
 )
 JSON_SHAPE_REFUSAL = 'Reading a JSON file is only supported as Json.Document(File.Contents("path")) or Json.Document(File.Contents("path"), 65001).'
+JSON_BOM_REFUSAL = "This JSON file starts with a byte order mark (BOM), which cannot be read yet. Save it as UTF-8 without a BOM."
+PARQUET_INVALID_REFUSAL = "This file is not a valid Parquet file."
 PARQUET_OPTION_NAMES = ("MaxDepth", "LegacyColumnNameEncoding", "Compression")  # APP2: the measured option names
 JSON_UTF8 = 65001
 QUERY_PARQUET_SUFFIXES = (".parquet",)
 QUERY_JSON_SUFFIXES = (".json",)
 _ZIP_MAGIC = b"PK\x03\x04"
+_UTF8_BOM = b"\xef\xbb\xbf"
 _FILE_NAMES = ("File.Contents", "Csv.Document", "Excel.Workbook", "Folder.Files", "Folder.Contents")
 _DELIMITERS = (",", ";", "\t", "|")
 _RECORD_FIELDS = ("Delimiter", "Columns", "Encoding", "QuoteStyle", "CsvStyle")  # FILE1: the measured option shapes
@@ -104,7 +110,7 @@ _KIND_NAMES = {KIND_CSV: "CSV", KIND_EXCEL: "an Excel workbook", KIND_PARQUET: "
 
 @dataclass(frozen=True)
 class FileRead:
-    """One accepted ``Csv.Document(File.Contents("path"), [...])`` or ``Excel.Workbook(File.Contents("path"), ...)`` read.
+    """One accepted ``Csv.Document``, ``Excel.Workbook``, ``Parquet.Document`` or ``Json.Document`` read of a File.Contents path.
     ``kind`` is "csv", "excel", "parquet" or "json". ``delimiter`` and ``columns`` are the CSV options the pre-checks use
     (None for the other kinds)."""
 
@@ -251,7 +257,8 @@ def _is_folder_call(item: object) -> bool:
 
 def scan_file_reads(node: A.Node) -> list[FileRead]:
     """The file reads of a script, in source order. A script that uses File.Contents may read only the accepted shapes:
-    ``Csv.Document(File.Contents("path"), [...])`` and ``Excel.Workbook(File.Contents("path"), ...)``. Any other use of
+    Csv.Document, Excel.Workbook, Parquet.Document and Json.Document of File.Contents("path"), and Folder.Files or
+    Folder.Contents of a path. Any other use of
     File.Contents, Csv.Document or Excel.Workbook, and any name bound to one of them, is refused. A script that uses
     Web.Contents keeps its own refusal (no file is read)."""
     try:
@@ -296,11 +303,12 @@ def scan_file_reads(node: A.Node) -> list[FileRead]:
     file_keys = {read.script_path.replace("/", "\\").rstrip("\\").lower() for read in reads if read.kind != KIND_FOLDER}
     if folder_keys & file_keys:
         raise _refuse("This path is used as a folder and as a file.")
-    kinds: dict[str, str] = {}
+    kinds: dict[str, tuple[str, str]] = {}  # the same key as the folder/file check: slashes and case do not matter
     for read in reads:
         if read.kind == KIND_FOLDER:
             continue
-        first = kinds.setdefault(read.script_path, read.kind)
+        key = read.script_path.replace("/", "\\").rstrip("\\").lower()
+        first = kinds.setdefault(key, (read.kind, read.script_path))[0]
         if first != read.kind:
             if {first, read.kind} == {KIND_CSV, KIND_EXCEL}:
                 raise _refuse("The same file is read as CSV and as an Excel workbook. Read it one way.")
@@ -315,8 +323,8 @@ def script_file_paths(script: str) -> tuple[str, ...]:
 
 
 def script_file_reads(script: str) -> dict[str, str]:
-    """The script paths a query script reads, each with its read kind ("csv" or "excel"), in script order. It parses
-    once; callers pass the kind to ``read_query_file`` so they never guess it."""
+    """The script paths a query script reads, each with its read kind (csv, excel, parquet, json or folder), in script
+    order. It parses once; callers pass the kind to ``read_query_file`` so they never guess it."""
     try:
         node = _parse_let(script)
     except TransformationError:
@@ -337,7 +345,14 @@ def _check_file_bytes(read: FileRead, data: bytes) -> None:
     """The container check and, for a CSV read, the row and cell limits, checked on the bytes before any row is read.
     A CSV engine never gets a zip (xlsx) file and the Excel engine never gets a non-zip file. A folder read carries the
     chosen folder, and its files are checked as the engine reads them (_ChosenFoldersProvider)."""
-    if read.kind in (KIND_FOLDER, KIND_PARQUET, KIND_JSON):  # APP2: the engine checks Parquet and JSON bytes itself
+    if read.kind == KIND_FOLDER:
+        return
+    if read.kind == KIND_PARQUET:
+        _parquet_limits(data)  # APP2: the row and cell limits are checked on the footer, before any row is converted
+        return
+    if read.kind == KIND_JSON:
+        if data.startswith(_UTF8_BOM):  # APP2: the engine cannot read a UTF-8 BOM yet (measured answers: none)
+            raise _refuse(JSON_BOM_REFUSAL)
         return
     is_zip = data.startswith(_ZIP_MAGIC)
     if read.kind == KIND_EXCEL:
@@ -355,9 +370,28 @@ def _check_file_bytes(read: FileRead, data: bytes) -> None:
         raise _refuse(CELL_REFUSAL)
 
 
+def _parquet_limits(data: bytes) -> None:
+    """The row and cell pre-checks of a Parquet file, from its footer (no rows are read). Bytes that are not a readable
+    file are left to the engine, which gives the file's own error; without pyarrow the engine gives its gap."""
+    try:
+        import io
+
+        import pyarrow.parquet as pq
+
+        footer = pq.ParquetFile(io.BytesIO(data))
+        rows, columns = footer.metadata.num_rows, len(footer.schema_arrow)
+    except Exception:  # noqa: BLE001 - any failure here is the engine's to report
+        return
+    if rows > MAX_DATA_ROWS:
+        raise _refuse(ROW_REFUSAL)
+    if rows * columns > MAX_CELLS:
+        raise _refuse(CELL_REFUSAL)
+
+
 def read_query_file(path: str, kind: str = KIND_CSV) -> bytes:
     """The bytes of a file the user chose for a query. Only a regular file (after symbolic links are resolved) with the
-    suffix of its kind (.csv, .txt or .tsv for "csv"; .xlsx or .xlsm for "excel") of at most MAX_SOURCE_BYTES is read;
+    suffix of its kind (.csv, .txt or .tsv for "csv"; .xlsx or .xlsm for "excel"; .parquet for "parquet"; .json for
+    "json") of at most its size limit (MAX_SOURCE_BYTES, or the Parquet engine limit) is read;
     nothing else is opened. For kind "folder" nothing is read: the resolved folder path (text) is returned."""
     if kind == KIND_FOLDER:
         # no suffix limit for a folder (same trust model as the saved file paths)
@@ -369,7 +403,7 @@ def read_query_file(path: str, kind: str = KIND_CSV) -> bytes:
             raise _refuse("A query can only read a folder for Folder.Files or Folder.Contents.")
         return str(resolved).encode("utf-8")
     if kind not in (KIND_CSV, KIND_EXCEL, KIND_PARQUET, KIND_JSON):
-        raise _refuse("A query can only read a CSV or an Excel file.")
+        raise _refuse("A query can only read a CSV, Excel, Parquet or JSON file.")
     try:
         resolved = Path(path).resolve(strict=True)
     except FileNotFoundError as exc:
@@ -599,6 +633,8 @@ def _evaluate_table(
         value = evaluate(node, scope)
     except V.MError as err:
         message = err.message or ""
+        if "Parquet.Document: class parquet::ParquetInvalidOrCorruptedFileException" in message or "Parquet file size is" in message:
+            raise _refuse(PARQUET_INVALID_REFUSAL) from err  # APP2: the engine's own text is kept on the engine path only
         if V.engine_gap_count() != gaps_before or is_gap_message(message):
             raise _refuse(_gap_refusal() if V.engine_gap_count() != gaps_before else _friendly(message) or _gap_refusal())
         if "-cell limit." in message:  # the engine's Excel.Workbook cell limit: the import-limit wording
@@ -856,7 +892,13 @@ def evaluate_m_query(
             # to refuse the table, so a huge table is never read to the end.
             column_count = max(1, len(table.columns))
             max_rows = min(MAX_DATA_ROWS, MAX_CELLS // column_count) + 1
-            headers, app_types, rows = stored_table(table, max_rows=max_rows)
+            try:
+                headers, app_types, rows = stored_table(table, max_rows=max_rows)
+            except TransformationError as exc:  # the storage refusal names the query's column, not a script step
+                message = str(exc)
+                if "cannot be stored by a Power Query script step." in message:
+                    raise _refuse(message.replace("cannot be stored by a Power Query script step.", "cannot be stored in this query.")) from exc
+                raise
     except B.EvaluationLimit as stop:
         raise _refuse(B.refusal_text(stop)) from None
     if reads:

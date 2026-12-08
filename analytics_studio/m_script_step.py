@@ -66,7 +66,9 @@ class DurationDays(Decimal):
     """WIRE1: a stored duration (its days). The subclass marks the cell so a later script step can refuse to read it."""
 
 _NUMBER_TYPE_NAMES = {"Number.Type": "decimal_number", "Currency.Type": "decimal_number",
-                      "Percentage.Type": "decimal_number", "Int64.Type": "whole_number"}
+                      "Percentage.Type": "decimal_number", "Int64.Type": "whole_number",
+                      "Int8.Type": "whole_number", "Int16.Type": "whole_number", "Int32.Type": "whole_number",
+                      "Byte.Type": "whole_number"}  # the integer TypeNames of Parquet.Document columns (APP2)
 
 
 def _refuse(message: str) -> Exception:

@@ -232,7 +232,9 @@ def _cells(table: V.Table, column: int) -> list:
 def test_integer_maps_to_m_types() -> None:
     t = PD._parquet_document(_pq_bytes(pa.table({"a": pa.array([1], pa.int8()), "b": pa.array([2], pa.uint16()),
                                                   "c": pa.array([3], pa.uint32()), "d": pa.array([4], pa.uint64())})))
-    assert [kind for _name, kind in t.columns] == ["number", "number", "number", "number"]
+    # APP2: the integer TypeName of the schema row is kept on the column; uint64 is Decimal.Type and stays a bare number
+    assert t.columns == (("a", "number~Int8.Type~1"), ("b", "number~Int32.Type~1"), ("c", "number~Int64.Type~1"),
+                         ("d", "number"))
     assert [v.exact for v in _cells(t, 3)] == ["4"]
 
 
@@ -384,7 +386,8 @@ def test_nested_duration_is_gap() -> None:
 
 def test_top_level_duration_stays_raw_count() -> None:
     t = PD._parquet_document(_pq_bytes(pa.table({"d": pa.array([5], pa.duration("s"))})))
-    assert t.columns == (("d", "number"),) and _cells(t, 0)[0].exact == "5"
+    # APP2: a duration column is Int64.Type in the schema (measured), so its kind is the whole number; the value is the raw count
+    assert t.columns == (("d", "number~Int64.Type~1"),) and _cells(t, 0)[0].exact == "5"
 
 
 def test_size_guard_cells_is_gap(monkeypatch) -> None:
