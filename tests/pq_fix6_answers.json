@@ -1,0 +1,166 @@
+[
+ {
+  "id": "FIX6-01",
+  "script": "c4_128",
+  "name": "date_torecord_edges",
+  "case": "null",
+  "expression": "Date.ToRecord(null)",
+  "power_bi_answer": "ERR:Expression.Error"
+ },
+ {
+  "id": "FIX6-02",
+  "script": "c4_130",
+  "name": "datetime_torecord_edges",
+  "case": "null",
+  "expression": "DateTime.ToRecord(null)",
+  "power_bi_answer": "ERR:Expression.Error"
+ },
+ {
+  "id": "FIX6-03",
+  "script": "c4_132",
+  "name": "time_torecord_edges",
+  "case": "null",
+  "expression": "Time.ToRecord(null)",
+  "power_bi_answer": "ERR:Expression.Error"
+ },
+ {
+  "id": "FIX6-04",
+  "script": "c4_134",
+  "name": "duration_torecord_edges",
+  "case": "null",
+  "expression": "Duration.ToRecord(null)",
+  "power_bi_answer": "ERR:Expression.Error"
+ },
+ {
+  "id": "FIX6-05",
+  "script": "c4_143",
+  "name": "datetimezone_torecord_edges",
+  "case": "null",
+  "expression": "DateTimeZone.ToRecord(null)",
+  "power_bi_answer": "ERR:Expression.Error"
+ },
+ {
+  "id": "FIX6-06",
+  "script": "c4_156",
+  "name": "number_random_free_bounds",
+  "case": "between_swapped",
+  "expression": "Number.RandomBetween(10, 5)",
+  "power_bi_answer": "ERR:Expression.Error"
+ },
+ {
+  "id": "FIX6-07",
+  "script": "c4_156",
+  "name": "number_random_free_bounds",
+  "case": "between_null",
+  "expression": "Number.RandomBetween(null, 5)",
+  "power_bi_answer": "ERR:Expression.Error"
+ },
+ {
+  "id": "FIX6-08",
+  "script": "c4_156",
+  "name": "number_random_free_bounds",
+  "case": "between_same",
+  "expression": "Number.RandomBetween(7, 7)",
+  "power_bi_answer": "V:number:7"
+ },
+ {
+  "id": "FIX6-09",
+  "script": "c4_160",
+  "name": "number_from_conversions_wave1",
+  "case": "from_text_space",
+  "expression": "Number.From(\"  \")",
+  "power_bi_answer": "V:null"
+ },
+ {
+  "id": "FIX6-10",
+  "script": "c4_160",
+  "name": "number_from_conversions_wave1",
+  "case": "from_text_empty",
+  "expression": "Number.From(\"\")",
+  "power_bi_answer": "V:null"
+ },
+ {
+  "id": "FIX6-11",
+  "script": "c4_160",
+  "name": "number_from_conversions_wave1",
+  "case": "from_dtz",
+  "expression": "Number.From(#datetimezone(2026,1,1,12,0,0,0,0))",
+  "power_bi_answer": "V:number:46023.729166666664",
+  "engine_refuses": true
+ },
+ {
+  "id": "FIX6-12",
+  "script": "c4_188",
+  "name": "table_combinecolumnstorecord_edges",
+  "case": "cols_after",
+  "expression": "Table.ColumnNames(Table.CombineColumnsToRecord(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Rec\", {\"Name\", \"Amt\"}))",
+  "power_bi_answer": "V:list:[text:\"Id\",text:\"Rec\"]"
+ },
+ {
+  "id": "FIX6-13",
+  "script": "c4_188",
+  "name": "table_combinecolumnstorecord_edges",
+  "case": "empty_cols",
+  "expression": "Table.ColumnNames(Table.CombineColumnsToRecord(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Rec\", {}))",
+  "power_bi_answer": "V:list:[text:\"Id\",text:\"Name\",text:\"Rec\",text:\"Amt\"]",
+  "engine_refuses": true
+ },
+ {
+  "id": "FIX6-14",
+  "script": "c4_177",
+  "name": "table_repeat_zero",
+  "case": "zero",
+  "expression": "Table.Repeat(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), 0)",
+  "power_bi_answer": "V:table:cols=[];rows=[]"
+ },
+ {
+  "id": "FIX6-15",
+  "script": "c4_179",
+  "name": "table_replacerows_basic",
+  "case": "basic",
+  "expression": "Table.ReplaceRows(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), 1, 2, {[Id = 90, Name = \"x\", Amt = 900]})",
+  "power_bi_answer": "V:table:cols=[\"Id\":\"number\",\"Name\":\"text\",\"Amt\":\"number\"];rows=[list:[number:1,text:\"a\",number:10],list:[number:90,text:\"x\",number:900],list:[number:4,null,number:40]]"
+ },
+ {
+  "id": "FIX6-16",
+  "script": "c4_180",
+  "name": "table_replacerows_zero_count",
+  "case": "zero_count",
+  "expression": "Table.ReplaceRows(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), 2, 0, {[Id = 90, Name = \"x\", Amt = 900], [Id = 91, Name = \"y\", Amt = 901]})",
+  "power_bi_answer": "V:table:cols=[\"Id\":\"number\",\"Name\":\"text\",\"Amt\":\"number\"];rows=[list:[number:1,text:\"a\",number:10],list:[number:2,text:\"b\",number:20],list:[number:90,text:\"x\",number:900],list:[number:91,text:\"y\",number:901],list:[number:3,text:\"a\",number:30],list:[number:4,null,number:40]]"
+ },
+ {
+  "id": "FIX6-17",
+  "script": "c4_181",
+  "name": "table_replacerows_empty_repl",
+  "case": "empty_repl",
+  "expression": "Table.ReplaceRows(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), 1, 2, {})",
+  "power_bi_answer": "V:table:cols=[\"Id\":\"number\",\"Name\":\"text\",\"Amt\":\"number\"];rows=[list:[number:1,text:\"a\",number:10],list:[number:4,null,number:40]]"
+ },
+ {
+  "id": "FIX6-18",
+  "script": "c4_197",
+  "name": "table_aggregatetablecolumn_count",
+  "case": "empty_nested_both",
+  "expression": "Table.AggregateTableColumn(#table({\"G\", \"Nested\"}, {{\"x\", #table({\"v\"}, {{1}, {2}})}, {\"y\", #table({\"v\"}, {})}}), \"Nested\", {{\"v\", List.Count, \"N\"}, {\"v\", each List.Average(_), \"Avg\"}})",
+  "power_bi_answer": "V:table:cols=[\"G\":\"any\",\"N\":\"number\",\"Avg\":\"any\"];rows=[list:[text:\"x\",number:2,number:1.5],list:[text:\"y\",number:1,null]]",
+  "engine_refuses": true
+ },
+ {
+  "id": "FIX6-19",
+  "script": "c4_099",
+  "name": "record_fromlist_edges",
+  "case": "type_conv",
+  "expression": "Record.FromList({\"1\"}, type [n = number])[n]",
+  "power_bi_answer": "V:text:\"1\""
+ },
+ {
+  "id": "FIX6-20",
+  "script": "c4_099",
+  "name": "record_fromlist_edges",
+  "case": "type_short",
+  "expression": "Record.FromList({1}, type [n = number, s = text])",
+  "power_bi_answer": "ERR:Expression.Error",
+  "engine_refuses": true
+ }
+]
