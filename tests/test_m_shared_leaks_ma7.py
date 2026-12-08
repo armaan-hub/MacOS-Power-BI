@@ -103,7 +103,7 @@ def test_direct_literal_error_keeps_its_own_error_text() -> None:
 def test_try_over_gap_literal_notes_the_gap_once_with_its_name() -> None:
     before = V.engine_gap_count()
     text = evaluate_to_text('try #table({"x"},{{Salesforce.Data(1)}}) otherwise 0')
-    assert text == "V:number:0"
+    assert "reads a live data source" in text  # FIX8b: try does not catch a refusal; the refusal is the outcome
     assert V.engine_gap_count() - before == 1
     assert V.last_engine_gap_message() == SALES_GAP
 

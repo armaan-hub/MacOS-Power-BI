@@ -174,7 +174,7 @@ def test_shared_has_fields_on_unbound_library_name_is_a_gap() -> None:
 
 def test_shared_field_on_unbound_library_name_is_a_gap() -> None:
     text, moved = _gap_moved_by('try Record.Field(#shared, "Salesforce.Data") otherwise 0')
-    assert text == "V:number:0"
+    assert "reads a live data source" in text  # FIX8b: try does not catch a refusal
     assert moved
 
 

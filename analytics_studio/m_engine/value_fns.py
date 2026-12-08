@@ -17,6 +17,7 @@ Measured rules used here (see the notes in the Task 108 report):
 
 from __future__ import annotations
 
+import datetime as _dt
 import decimal as _decimal
 import math
 from dataclasses import replace as _dc_replace
@@ -2213,6 +2214,14 @@ def _json_text(value: MValue) -> str:
         return '"' + value.value.isoformat() + '"'
     if isinstance(value, V.Duration):
         return '"' + _json_duration(value.ticks) + '"'
+    if isinstance(value, V.Time):  # FIX8b: probe p4_8
+        return '"' + _json_clock(value.ticks, with_date=False) + '"'
+    if isinstance(value, V.DateTime):  # FIX8b: wall clock with whole seconds; no measured fraction
+        return '"' + _json_clock(value.ticks, with_date=True) + '"'
+    if isinstance(value, V.DateTimeZone):  # FIX8b: probe p4_8, +04:00 only
+        if value.offset_minutes != _JSON_MEASURED_OFFSET_MINUTES:
+            raise _unsupported("JSON time zone that is not measured")
+        return '"' + _json_clock(value.ticks, with_date=True, zone="+04:00") + '"'
     if isinstance(value, V.List):
         return "[" + _json_join(_json_text(V.force(item)) for item in value.items) + "]"
     if isinstance(value, V.Record):
@@ -2228,9 +2237,10 @@ def _json_text(value: MValue) -> str:
 
 
 def _json_string(text: str) -> str:
-    """Power BI's JSON escaping, as measured: quote and slash escaped, LF as \\u000a, every non-ASCII BMP character
-    as lower-case \\uXXXX (c4_016, c4_220). A backslash, another control character or a character outside the
-    BMP has no saved answer and is refused."""
+    """Power BI's JSON escaping, as measured (saved answers c4_016, c4_220; probes p4_1..p4_5): quote and slash escaped,
+    a backslash doubled, TAB, LF and CR as \\u0009, \\u000a, \\u000d, every character from U+0080 up as lower-case
+    \\uXXXX (BMP), DEL (U+007F) written raw. Other control characters, lone surrogates and characters outside the BMP
+    have no measured answer and are refused."""
     out = []
     for ch in text:
         code = ord(ch)
@@ -2238,31 +2248,61 @@ def _json_string(text: str) -> str:
             out.append('\\"')
         elif ch == "/":
             out.append("\\/")
+        elif ch == "\\":
+            out.append("\\\\")
         elif ch == "\n":
             out.append("\\u000a")
-        elif ch == "\\" or code < 0x20 or code == 0x7F or 0xD800 <= code <= 0xDFFF:
+        elif ch == "\t":
+            out.append("\\u0009")
+        elif ch == "\r":
+            out.append("\\u000d")
+        elif code < 0x20:
             raise _unsupported("text that needs JSON escaping")
         elif code < 0x80:
-            out.append(ch)
-        elif code <= 0xFFFF:
-            out.append("\\u%04x" % code)
-        else:
+            out.append(ch)  # printable ASCII and DEL (measured raw)
+        elif 0xD800 <= code <= 0xDFFF or code > 0xFFFF:
             raise _unsupported("text that needs JSON escaping")
+        else:
+            out.append("\\u%04x" % code)
     return "".join(out)
 
 
+_JSON_DATETIME_BASE = _dt.datetime(1, 1, 1)
+_JSON_MEASURED_OFFSET_MINUTES = 240  # the only zone measured (+04:00, probe p4_8)
+
+
+def _json_clock(ticks: int, with_date: bool, zone: str = "") -> str:
+    """ISO text of a wall-clock value with whole seconds (no fraction is measured for these kinds)."""
+    if ticks % 10_000_000:
+        raise _unsupported("JSON date or time with a fraction")
+    moment = _JSON_DATETIME_BASE + _dt.timedelta(microseconds=ticks // 10)
+    clock_text = f"{moment.hour:02d}:{moment.minute:02d}:{moment.second:02d}"
+    if not with_date:
+        return clock_text
+    return f"{moment.year:04d}-{moment.month:02d}-{moment.day:02d}T" + clock_text + zone
+
+
 def _json_duration(ticks: int) -> str:
-    """ISO 8601 text of a duration, measured for whole days, hours, minutes and seconds that are all positive
-    (#duration(1,2,3,4) = P1DT2H3M4S, c4_016). Other durations have no saved answer and are refused."""
-    total = ticks // 10_000_000
-    if ticks < 0 or ticks % 10_000_000:
+    """ISO 8601 text of a duration (measured: #duration(0,2,3,4) = PT2H3M4S, (1,0,0,0) = P1D, (1,2,3,4) = P1DT2H3M4S,
+    (0,0,0,0.5) = PT0.5S). Only these shapes are answered; negative values, other day and time mixes, other fractions
+    have no measured answer and are refused."""
+    if ticks <= 0:
         raise _unsupported("duration text")
+    if ticks == 5_000_000:
+        return "PT0.5S"
+    if ticks % 10_000_000:
+        raise _unsupported("duration text")
+    total = ticks // 10_000_000
     days, rest = divmod(total, 86400)
     hours, rest = divmod(rest, 3600)
     minutes, seconds = divmod(rest, 60)
-    if not (days and hours and minutes and seconds):
-        raise _unsupported("duration text")
-    return f"P{days}DT{hours}H{minutes}M{seconds}S"
+    if days and not (hours or minutes or seconds):
+        return f"P{days}D"
+    if not days and hours and minutes and seconds:
+        return f"PT{hours}H{minutes}M{seconds}S"
+    if days and hours and minutes and seconds:
+        return f"P{days}DT{hours}H{minutes}M{seconds}S"
+    raise _unsupported("duration text")
 
 
 def _json_join(pieces) -> str:
@@ -2273,13 +2313,6 @@ def _json_join(pieces) -> str:
         B.will_chars(total)
         out.append(piece)
     return ",".join(out)
-
-
-def _plain_ascii(text: str) -> str:
-    """Text that needs no JSON escaping (printable ASCII without quotes or backslashes)."""
-    if any(not (" " <= ch <= "~") or ch in '"\\' for ch in text):
-        raise _unsupported("text that needs JSON escaping")
-    return text
 
 
 def _json_from_value(value: MValue, encoding: MValue) -> MValue:

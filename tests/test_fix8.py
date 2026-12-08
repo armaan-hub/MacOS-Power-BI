@@ -80,7 +80,7 @@ def test_number_totext_custom_matches_saved_answers():
 def test_number_totext_unmeasured_custom_still_refuses():
     assert GAP in _run('Number.ToText(1, "Z")')
     assert GAP in _run('Number.ToText(1, "")')  # saved "" answer covers only the value 1; general format unmeasured
-    assert GAP in _run('Number.ToText(-12345, "0.00E+00")')  # negative custom scientific unmeasured
+    assert _run('Number.ToText(-12345, "0.00E+00")') == 'V:text:"-1.23E+04"'  # measured by FIX8b (probe batch 3)
 
 
 # Item 4 ------------------------------------------------------------------------------------------------------------
@@ -114,6 +114,5 @@ def test_json_utf16_text_matches_saved_answer():
 
 
 def test_json_unmeasured_escapes_refuse():
-    assert GAP in _run('Json.FromValue("a\\b")')  # backslash: no saved answer
-    assert GAP in _run('Json.FromValue("a#(tab)b")')  # tab: only LF is measured
-    assert GAP in _run('Json.FromValue("a#(cr)b")')
+    assert _run('Text.FromBinary(Json.FromValue("a\\b")) = """a\\\\b"""') == "V:true"  # backslash measured by FIX8b (p4_2)
+    assert GAP in _run('Json.FromValue("a#(0001)b")')  # other control characters stay refused

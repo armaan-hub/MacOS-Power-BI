@@ -1,0 +1,197 @@
+[
+ {
+  "id": "fix8b_b1_01",
+  "expression": "Time.FromText(\"1:45 PM\",\"de-DE\")",
+  "power_bi_answer": "V:time:13:45:00.0000000"
+ },
+ {
+  "id": "fix8b_b1_02",
+  "expression": "Time.FromText(\"1:45 PM\",\"fr-FR\")",
+  "power_bi_answer": "V:time:13:45:00.0000000"
+ },
+ {
+  "id": "fix8b_b1_03",
+  "expression": "Time.FromText(\"13:45 PM\",\"en-GB\")",
+  "power_bi_answer": "V:time:13:45:00.0000000"
+ },
+ {
+  "id": "fix8b_b1_04",
+  "expression": "Date.FromText(\"5 sept. 2026\",\"fr-FR\")",
+  "power_bi_answer": "V:date:2026-09-05"
+ },
+ {
+  "id": "fix8b_b1_05",
+  "expression": "Date.FromText(\"5 Dez. 2026\",\"de-DE\")",
+  "power_bi_answer": "V:date:2026-12-05"
+ },
+ {
+  "id": "fix8b_b1_06",
+  "expression": "Date.FromText(\"Thursday 05/03/2026\",\"en-GB\")",
+  "power_bi_answer": "V:date:2026-03-05"
+ },
+ {
+  "id": "fix8b_b1_07",
+  "expression": "{Date.FromText(\"5/3/49\",\"en-GB\"), Date.FromText(\"5/3/50\",\"nl-NL\")}",
+  "power_bi_answer": "V:list:[date:2049-03-05,date:1950-03-05]"
+ },
+ {
+  "id": "fix8b_b1_08",
+  "expression": "Date.FromText(\"05/03/2026\",\"\")",
+  "power_bi_answer": "V:date:2026-05-03"
+ },
+ {
+  "id": "fix8b_b1_09",
+  "expression": "Date.FromText(\"5 mar 2026\",\"de-DE\")",
+  "power_bi_answer": "V:date:2026-03-05"
+ },
+ {
+  "id": "fix8b_b1_10",
+  "expression": "Date.FromText(\"2026.03.05\",\"fr-FR\")",
+  "power_bi_answer": "V:date:2026-03-05"
+ },
+ {
+  "id": "fix8b_b2_01",
+  "expression": "Number.ToText(0.4,\"#,##0;(#,##0);-\")",
+  "power_bi_answer": "V:text:\"-\""
+ },
+ {
+  "id": "fix8b_b2_02",
+  "expression": "Number.ToText(0.04,\"#,##0.0;(#,##0.0);-\")",
+  "power_bi_answer": "V:text:\"-\""
+ },
+ {
+  "id": "fix8b_b2_03",
+  "expression": "Number.ToText(-0.5,\"#,##0;(#,##0);-\")",
+  "power_bi_answer": "V:text:\"(1)\""
+ },
+ {
+  "id": "fix8b_b2_04",
+  "expression": "Number.ToText(0.5,\"#,##0;(#,##0);-\")",
+  "power_bi_answer": "V:text:\"1\""
+ },
+ {
+  "id": "fix8b_b2_05",
+  "expression": "Number.ToText(2.5,\"#,##0;(#,##0);-\")",
+  "power_bi_answer": "V:text:\"3\""
+ },
+ {
+  "id": "fix8b_b2_06",
+  "expression": "Number.ToText(-2.5,\"#,##0;(#,##0);-\")",
+  "power_bi_answer": "V:text:\"(3)\""
+ },
+ {
+  "id": "fix8b_b2_07",
+  "expression": "Number.ToText(0.35,\"#,##0.0;(#,##0.0);-\")",
+  "power_bi_answer": "V:text:\"0.4\""
+ },
+ {
+  "id": "fix8b_b2_08",
+  "expression": "Number.ToText(-0.35,\"#,##0.0;(#,##0.0);-\")",
+  "power_bi_answer": "V:text:\"(0.4)\""
+ },
+ {
+  "id": "fix8b_b2_09",
+  "expression": "Number.ToText(1234.5499999999997,\"#,##0.0;(#,##0.0);-\")",
+  "power_bi_answer": "V:text:\"1,234.5\""
+ },
+ {
+  "id": "fix8b_b2_10",
+  "expression": "Number.ToText(0.49999999999999994,\"#,##0;(#,##0);-\")",
+  "power_bi_answer": "V:text:\"-\""
+ },
+ {
+  "id": "fix8b_b3_01",
+  "expression": "Number.ToText(9.995,\"0.00E+00\")",
+  "power_bi_answer": "V:text:\"1.00E+01\""
+ },
+ {
+  "id": "fix8b_b3_02",
+  "expression": "Number.ToText(1E15,\"0.00E+00\")",
+  "power_bi_answer": "V:text:\"1.00E+15\""
+ },
+ {
+  "id": "fix8b_b3_03",
+  "expression": "Number.ToText(0.00012345,\"0.00E+00\")",
+  "power_bi_answer": "V:text:\"1.23E-04\""
+ },
+ {
+  "id": "fix8b_b3_04",
+  "expression": "Number.ToText(0,\"0.00E+00\")",
+  "power_bi_answer": "V:text:\"0.00E+00\""
+ },
+ {
+  "id": "fix8b_b3_05",
+  "expression": "Number.ToText(-12345,\"0.00E+00\")",
+  "power_bi_answer": "V:text:\"-1.23E+04\""
+ },
+ {
+  "id": "fix8b_b3_06",
+  "expression": "Number.ToText(1234567890123456.7,\"#,##0.0;(#,##0.0);-\")",
+  "power_bi_answer": "V:text:\"1,234,567,890,123,456.7\""
+ },
+ {
+  "id": "fix8b_b3_07",
+  "expression": "Number.ToText(1234567890123456,\"#,##0;(#,##0);-\")",
+  "power_bi_answer": "V:text:\"1,234,567,890,123,456\""
+ },
+ {
+  "id": "fix8b_b3_08",
+  "expression": "Number.ToText(1.4499999999999999,\"#,##0.0;(#,##0.0);-\")",
+  "power_bi_answer": "V:text:\"1.4\""
+ },
+ {
+  "id": "fix8b_b3_09",
+  "expression": "Number.ToText(1E-5,\"#,##0.0;(#,##0.0);-\")",
+  "power_bi_answer": "V:text:\"-\""
+ },
+ {
+  "id": "fix8b_b3_10",
+  "expression": "Number.ToText(12345,\"0.00E+00\",\"en-US\")",
+  "power_bi_answer": "V:text:\"1.23E+04\""
+ },
+ {
+  "id": "fix8b_p4_0",
+  "expression": "Text.FromBinary(Json.FromValue(\"a<b>&'c+d`\"))",
+  "power_bi_answer": "V:text:\"\\\"a<b>&'c+d`\\\"\""
+ },
+ {
+  "id": "fix8b_p4_1",
+  "expression": "Text.FromBinary(Json.FromValue(\"a#(tab)b\"))",
+  "power_bi_answer": "V:text:\"\\\"a\\\\u0009b\\\"\""
+ },
+ {
+  "id": "fix8b_p4_2",
+  "expression": "Text.FromBinary(Json.FromValue(\"a\\b\"))",
+  "power_bi_answer": "V:text:\"\\\"a\\\\\\\\b\\\"\""
+ },
+ {
+  "id": "fix8b_p4_3",
+  "expression": "Text.FromBinary(Json.FromValue(\"a#(000D)b\"))",
+  "power_bi_answer": "V:text:\"\\\"a\\\\u000db\\\"\""
+ },
+ {
+  "id": "fix8b_p4_4",
+  "expression": "Text.FromBinary(Json.FromValue(\"a#(007F)b\"))",
+  "power_bi_answer": "V:text:\"\\\"a\\u007Fb\\\"\""
+ },
+ {
+  "id": "fix8b_p4_5",
+  "expression": "Text.FromBinary(Json.FromValue(\"#(2028)#(00A0)#(0080)\"))",
+  "power_bi_answer": "V:text:\"\\\"\\\\u2028\\\\u00a0\\\\u0080\\\"\""
+ },
+ {
+  "id": "fix8b_p4_7",
+  "expression": "Text.FromBinary(Json.FromValue({#duration(0,2,3,4), #duration(1,0,0,0), #duration(0,0,0,0.5)}))",
+  "power_bi_answer": "V:text:\"[\\\"PT2H3M4S\\\",\\\"P1D\\\",\\\"PT0.5S\\\"]\""
+ },
+ {
+  "id": "fix8b_p4_8",
+  "expression": "Text.FromBinary(Json.FromValue({#datetime(2026,3,5,1,2,3), #time(1,2,3), #datetimezone(2026,3,5,1,2,3,4,0), #date(2026,3,5)}))",
+  "power_bi_answer": "V:text:\"[\\\"2026-03-05T01:02:03\\\",\\\"01:02:03\\\",\\\"2026-03-05T01:02:03+04:00\\\",\\\"2026-03-05\\\"]\""
+ },
+ {
+  "id": "fix8b_p4_9",
+  "expression": "Text.FromBinary(Json.FromValue(#table({\"a\"},{{#table({\"x\"},{{1}})}})))",
+  "power_bi_answer": "V:text:\"[{\\\"a\\\":[{\\\"x\\\":1}]}]\""
+ }
+]

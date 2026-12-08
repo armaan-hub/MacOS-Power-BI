@@ -75,6 +75,13 @@ def volatile_call_count() -> int:
     return getattr(_VOLATILE, "count", 0)
 
 
+def same_gap_refusal(message: str) -> "MError":
+    """The refusal for a gap that was already noted on this thread: the same text, not counted a second time."""
+    error = MError("Expression.Error", None)
+    error.message = message
+    return error
+
+
 def last_engine_gap_message() -> Optional[str]:
     """The text of the most recent engine gap noted on this thread, or None when it had none."""
     return getattr(_GAPS, "message", None)

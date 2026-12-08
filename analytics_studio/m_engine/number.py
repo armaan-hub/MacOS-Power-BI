@@ -1267,6 +1267,8 @@ def _custom(number: V.Number, fmt: str, culture: str) -> str:
     sections = fmt.split(";")
     if len(sections) > 3 or any(section == "" or '"' in section for section in sections):
         raise _unpinned("custom number format")  # unmeasured: empty sections such as "0.00;;\"nil\""
+    if x == 0 and len(sections) == 3 and sections[2] == "-" and math.copysign(1.0, x) > 0:
+        return "-"  # FIX8: zero takes the third section, the literal dash (c4_159, probe batch 2)
     if x > 0 or (x == 0 and len(sections) < 3):
         section, sign, flip = sections[0], "", False
     elif x < 0 and len(sections) >= 2:
@@ -1292,7 +1294,7 @@ def _custom(number: V.Number, fmt: str, culture: str) -> str:
     magnitude = V.Number(abs(x), exact=(number.exact.lstrip("-") if number.exact is not None else None))
     whole, frac, _ = _fixed_parts(magnitude, max_frac, scale)
     if x > 0 and len(sections) == 3 and not any(c != "0" for c in whole + frac) \
-            and re.fullmatch(r"[A-Za-z ]+", sections[2]):
+            and (sections[2] == "-" or re.fullmatch(r"[A-Za-z ]+", sections[2])):
         return sections[2]  # measured: a positive value that rounds to zero takes the third (literal) section
     if sign == "-" and not any(c != "0" for c in whole + frac):
         sign = ""  # a negative value that rounds to zero has no sign (measured)
@@ -1405,8 +1407,16 @@ def _culture_text(number: V.Number, fmt: Optional[str], nfi: dict) -> str:
     return _nf.transform_en(en, fmt, nfi)
 
 
-# FIX8: custom formats with a saved Power BI answer (c4_159, c4_329) for Number.ToText in en-US, answered by number_format.py
-_TOTEXT_MEASURED_CUSTOM = frozenset(["#,##0.0;(#,##0.0);-", "#,##0;(#,##0);-", "0.00E+00"])
+def _sci_exact_ok(number: V.Number) -> bool:
+    """A literal whose exact digits are longer than 15 significant digits is not in the measured shapes (refused)."""
+    if number.exact is None:
+        return True
+    digits = re.sub(r"[eE].*$", "", number.exact).replace(".", "").replace("-", "").replace("+", "")
+    return len(digits.strip("0")) <= 15
+
+
+# FIX8b: the scientific shape measured in batch 3 (zero, negative, 9.995, 1E15, 0.00012345); answered by number_format.py
+_SCIENTIFIC_MEASURED = "0.00E+00"
 
 
 def _number_to_text(value: MValue, fmt: MValue = V.Null(), culture: MValue = V.Null()) -> MValue:
@@ -1419,12 +1429,9 @@ def _number_to_text(value: MValue, fmt: MValue = V.Null(), culture: MValue = V.N
         return V.Text(_culture_text(value, spec, CULTURE_NFI[lang]))
     if spec is None and not _is_special(x):
         return V.Text(number_text_of(value).replace(".", _SYMBOLS[lang][1]))
-    if spec in _TOTEXT_MEASURED_CUSTOM and lang == _EN and not _is_special(x):
-        if spec == "0.00E+00" and x <= 0:
-            raise _unpinned("number format")  # FIX8: only the positive scientific value is saved (c4_159)
-        if x < 0 and round(abs(x), 1 if ".0" in spec else 0) == 0:
-            raise _unpinned("custom number format section of a negative value that rounds to zero")  # unmeasured
-        return V.Text(_nf.format_culture_number(x, spec, CULTURE_NFI[lang]))
+    if spec == _SCIENTIFIC_MEASURED and lang == _EN and not _is_special(x) and _sci_exact_ok(value) \
+            and (x == 0 or 1e-99 <= abs(x) < 1e100):  # two-digit exponents only (measured range)
+        return V.Text(_nf.format_culture_number(x, spec, CULTURE_NFI[lang]))  # FIX8b: measured 0.00E+00 shapes
     try:
         return V.Text(_format_number(value, spec, lang))
     except MError as error:  # FIX3c3: the measured formats the legacy code refuses are answered by the model
