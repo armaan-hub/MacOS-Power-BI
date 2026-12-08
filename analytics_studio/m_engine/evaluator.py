@@ -802,6 +802,32 @@ def _binary(node: A.BinaryOp, env: Env) -> MValue:
     return arithmetic(op, left, right)
 
 
+def _unforced_select(node, env: Env, lets: Optional[dict] = None, depth: int = 0) -> bool:
+    """True when the value of a try body is itself a Table.SelectRows table that Power BI would not force: the call,
+    a let whose body returns it, Value.Is's first argument, or a call of a function written in M whose body does so.
+    Power BI's SelectRows is lazy, so a failing predicate there does not fail the try (c7_121, c7_174)."""
+    if depth > 30:
+        return False
+    if isinstance(node, A.LetExpr):
+        scope = dict(lets or {})
+        scope.update({b.name: b.value for b in node.bindings})
+        return _unforced_select(node.body, env, scope, depth + 1)
+    if isinstance(node, A.Identifier) and lets and node.name in lets:
+        return _unforced_select(lets[node.name], env, lets, depth + 1)
+    if not isinstance(node, A.Invocation) or not isinstance(node.target, A.Identifier):
+        return False
+    name = node.target.name
+    if name == "Table.SelectRows":
+        return True
+    if name == "Value.Is":
+        return bool(node.args) and _unforced_select(node.args[0], env, lets, depth + 1)
+    try:
+        fn = force(env.lookup(name))
+    except MError:
+        return False
+    return isinstance(fn, V.Function) and isinstance(fn.ast, A.Node) and _unforced_select(fn.ast, env, None, depth + 1)
+
+
 def _try(node: A.TryExpr, env: Env) -> MValue:
     gaps_before = engine_gap_count()
     try:
@@ -809,6 +835,10 @@ def _try(node: A.TryExpr, env: Env) -> MValue:
     except MError as err:
         if is_gap_message(err.message):  # FIX8: an engine refusal is never a Power BI error; try cannot hide it
             raise
+        if getattr(err, "unforced_select", False) and _unforced_select(node.operand, env):
+            # a predicate error that Power BI keeps as an error cell of a lazy table: refuse, never a fallback value
+            raise V.generic_error("The Table.SelectRows predicate error (Power BI evaluates it lazily and keeps "
+                                  "error cells) is not supported by this engine yet.")
         gap_text = last_engine_gap_message()
         if engine_gap_count() != gaps_before and gap_text:  # FIX8b: a refusal noted in the body was hidden: refuse
             raise same_gap_refusal(gap_text)  # the refusal was counted once already; it is not counted again

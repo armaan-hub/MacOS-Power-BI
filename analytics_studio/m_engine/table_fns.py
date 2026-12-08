@@ -2869,12 +2869,17 @@ def _select_rows(table: MValue, predicate: MValue) -> MValue:
     names = _names_of(t)
     # Power BI answer (Task 214, item 41): a null predicate result drops the row instead of raising.
     kept = []
-    for row in t.rows:
-        verdict = _apply(predicate, _record(names, row))
-        if isinstance(verdict, V.Null):
-            continue
-        if _truth(verdict):
-            kept.append(row)
+    try:
+        for row in t.rows:
+            verdict = _apply(predicate, _record(names, row))
+            if isinstance(verdict, V.Null):
+                continue
+            if _truth(verdict):
+                kept.append(row)
+    except MError as err:
+        if not is_gap_message(err.message):
+            err.unforced_select = True  # evaluator._try: Power BI keeps this error in a lazy table (try cannot catch it)
+        raise
     return V.Table(t.columns, tuple(kept),
                    meta=None, keys=t.keys, keys_unmeasured=t.keys_unmeasured)
 
