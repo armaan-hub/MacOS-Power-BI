@@ -1050,9 +1050,9 @@ PAIRS = [
     ('let r = try BinaryFormat.List(BinaryFormat.Transform(BinaryFormat.Null,each 1),2)(#binary({1})) in if r[HasError] then {"E", r[Error][Reason], r[Error][Message]} else r[Value]', 'V:list:[number:1,number:1]'),
     # Task 229 fix 2: nested over-limit refusals
     ('let r = try BinaryFormat.List(BinaryFormat.List(BinaryFormat.Null,100000),100000)(#binary({1,2,3})) in if r[HasError] then {"E", r[Error][Reason], r[Error][Message]} else r[Value]',
-     'V:list:[text:"E",text:"Expression.Error",text:"The binary format result too large is not supported by this engine yet."]'),
+     'ERR:Expression.Error: The binary format result too large is not supported by this engine yet.'),  # FIX8: try does not catch a refusal
     ('let r = try BinaryFormat.List(BinaryFormat.List(BinaryFormat.Null,100000),1000)(#binary({1,2,3})) in if r[HasError] then {"E", r[Error][Reason], r[Error][Message]} else r[Value]',
-     'V:list:[text:"E",text:"Expression.Error",text:"The binary format result too large is not supported by this engine yet."]'),
+     'ERR:Expression.Error: The binary format result too large is not supported by this engine yet.'),  # FIX8: try does not catch a refusal
     ('BinaryFormat.List(BinaryFormat.List(BinaryFormat.Null,100000),100000)(#binary({1,2,3}))',
      'ERR:Expression.Error: The binary format result too large is not supported by this engine yet.'),
     ('BinaryFormat.List(BinaryFormat.List(BinaryFormat.Null,100000),1000)(#binary({1,2,3}))',

@@ -185,9 +185,20 @@ def test_answer_rows_present():
     assert all(row["answer"].startswith(("V:", "ERR:")) for row in ROWS)
 
 
+# FIX8: the saved answer "none" came from try ... otherwise catching the engine's own refusal of the library
+# function's parameter type. try cannot catch a refusal any more, so these two rows are refused (never a guessed "none").
+FIX8_REFUSED_BY_TRY = {
+    "g10-v085": "GeographyPoint.From parameter type is not measured",
+    "g10-v104": "GeometryPoint.From parameter type is not measured",
+}
+
+
 @pytest.mark.parametrize("row", ROWS, ids=[row["id"] for row in ROWS])
 def test_matches_power_bi_saved_answer(row):
     got = evaluate_to_text(row["expr"])
+    if row["id"] in FIX8_REFUSED_BY_TRY:
+        assert "is not supported by this engine yet" in got, got
+        return
     if row["id"] in KNOWN_DIFFERENT:
         assert got != row["answer"], f"now matches; remove from KNOWN_DIFFERENT: {KNOWN_DIFFERENT[row['id']]}"
         return

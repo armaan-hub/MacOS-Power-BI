@@ -21,7 +21,7 @@ _budget_engaged = B.ENGAGED
 from .canonical import to_canonical
 from .lexer import MSyntaxError
 from .parser import parse
-from .live_source_names import gap_message
+from .live_source_names import gap_message, is_gap_message
 from .pbi_library_names import PBI_LIBRARY_NAMES
 from .stdlib import GLOBALS
 from .table_fns import combine_tables, project_table, table_field, table_item
@@ -806,6 +806,8 @@ def _try(node: A.TryExpr, env: Env) -> MValue:
     try:
         value = evaluate(node.operand, env)
     except MError as err:
+        if is_gap_message(err.message):  # FIX8: an engine refusal is never a Power BI error; try cannot hide it
+            raise
         if node.otherwise is not None:
             return evaluate(node.otherwise, env)
         if node.catch is not None:

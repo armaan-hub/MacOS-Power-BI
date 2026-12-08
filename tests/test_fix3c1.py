@@ -58,6 +58,8 @@ def _run(expr: str, offset: int = MEASURED_OFFSET):
         got = evaluate_to_text(_wrap(expr))
     if got == "V:null":
         return ("V", None)
+    if got.startswith("ERR:") and GAP in got:  # FIX8: try no longer catches an engine refusal; the refusal is the outcome
+        return ("G", got)
     match = re.fullmatch(r'V:text:"(.*)"', got, re.S)
     assert match, got
     inner = match.group(1).replace('""', '"')

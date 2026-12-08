@@ -150,11 +150,11 @@ def test_refused_sample_through_let_bound_alias(category: str, args: str) -> Non
 
 @pytest.mark.parametrize("category", sorted(ALL_SAMPLES))
 def test_refused_sample_inside_try_is_counted_as_an_engine_gap(category: str) -> None:
-    # try ... otherwise catches the refusal (Power Query semantics), so the value is the otherwise value. The engine
-    # gap counter must still move, because the custom column path refuses on that count (see test_m_custom_column).
+    # FIX8: try ... otherwise no longer catches an engine refusal: the whole expression is refused, exactly as without
+    # the try. The gap counter must still move, because the custom column path refuses on that count.
     name = ALL_SAMPLES[category]
     before = V.engine_gap_count()
-    assert evaluate_to_text(f"try {name}(1, 2, 3, 4, 5) otherwise 7") == "V:number:7"
+    assert evaluate_to_text(f"try {name}(1, 2, 3, 4, 5) otherwise 7") == evaluate_to_text(f"{name}(1, 2, 3, 4, 5)")
     assert V.engine_gap_count() > before
 
 

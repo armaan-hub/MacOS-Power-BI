@@ -49,6 +49,8 @@ def _outcome(expr):
     got = evaluate_to_text(_WRAP % expr)
     if got == "V:null":
         return "NULL"
+    if got.startswith("ERR:") and GAP in got:  # FIX8: try no longer catches an engine refusal; the refusal is the outcome
+        return got
     match = re.fullmatch(r'V:text:"(.*)"', got, re.S)
     assert match, got
     return match.group(1).replace('""', '"')
