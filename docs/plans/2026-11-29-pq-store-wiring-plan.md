@@ -961,3 +961,7 @@ Corpus4 (first 96 function-coverage scripts) found silent wrong values: List.Fin
 ## 13.118 FIX6 shipped (2026-12-08)
 
 Eight more silent wrong values from the function-coverage corpus fixed from saved Power BI answers: X.ToRecord(null), Number.RandomBetween bounds, Number.From of spaces, CombineColumnsToRecord column position, Table.Repeat 0, ReplaceRows column types, AggregateTableColumn over an empty nested table (Count, Sum, Average only), typed Record.FromList. Shapes without a saved answer refuse. Commits 96bae9c, c754126, 8665e4a, 169e138. Gate: 72,300 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
+
+## 13.119 FIX7 shipped (2026-12-08)
+
+Corpus4 table and list refusals fixed from saved and freshly measured Power BI answers: Lines.ToBinary empty list, Table.Min/Max/MinN/MaxN function and condition forms, List.Percentile (bit exact rank form, dates), Table.ReplaceMatchingRows, Table.Contains family, Table.PositionOf family, Table.Partition, Table.SplitAt. Order among equal sort keys in the condition and function forms is not reproducible and refuses. Commits 9460ca3, 244acfd, b7d1571, 943803e, e9efd2a, c330895. Gate: 72,337 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
