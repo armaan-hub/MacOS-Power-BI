@@ -37,7 +37,7 @@ from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
 from analytics_studio.m_engine.lexer import MSyntaxError
 from analytics_studio.m_engine.parser import parse
-from analytics_studio.m_script_step import _gap_text, _with_position, stored_table
+from analytics_studio.m_script_step import DurationDays, _gap_text, _with_position, stored_table
 from analytics_studio.power_query_values import PowerQueryCellError
 from analytics_studio.project import MAX_M_SCRIPT_LENGTH
 from analytics_studio.transformations import TransformationError
@@ -781,6 +781,10 @@ def evaluate_m_query(
     if reads:
         _refuse_unconverted(headers, rows)
     _check_candidate_limits(headers, rows)
+    # WIRE2: the duration columns of the result (kind duration or stored durations), as run_m_script marks them, so a
+    # later step never reads a stored duration as a plain number
+    kind_durations = {col_name for col_name, kind in table.columns if kind == "duration"}
+    stored_durations = {h for h in headers if any(isinstance(row.get(h), DurationDays) for row in rows)}
     return ImportCandidate(
         kind="m_query",
         headers=headers,
@@ -789,5 +793,6 @@ def evaluate_m_query(
         notices=[],
         source_id=source_id,
         column_types=dict(zip(headers, app_types)),
+        duration_headers=tuple(h for h in headers if h in kind_durations | stored_durations),
     )
 

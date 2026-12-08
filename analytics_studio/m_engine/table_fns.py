@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import datetime as _dt
 import functools
 import math
 from functools import cmp_to_key
@@ -25,7 +26,7 @@ from . import budget as B
 from . import join_order as J
 from . import values as V
 from .canonical import duration_text, number_text, to_canonical
-from .list_fns import _hash_key, _order, compare, last_n_count
+from .list_fns import _hash_key, _order, _standard_deviation, compare, last_n_count
 from .record_fns import MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL, _exists, _missing, _missing_option
 from .return_types import RETURN_TYPES
 from .text import _ALL, _FIRST, _occurrence
@@ -4091,7 +4092,8 @@ def _ordinal_min_max(values: list) -> tuple:
 def _profile(table: MValue) -> MValue:
     t = _table(table)
     rows = []
-    for i, (name, kind) in enumerate(t.columns):
+    for i, (name, column_kind) in enumerate(t.columns):
+        kind = column_kind.split("~")[0]  # a kind string is base~TypeName~nullable
         cells = [V.force(row[i]) for row in t.rows]
         count = len(cells)
         nulls = sum(1 for cell in cells if isinstance(cell, V.Null))
@@ -4100,23 +4102,40 @@ def _profile(table: MValue) -> MValue:
             rows.append((V.Text(name), V.Null(), V.Null(), V.Null(), V.Null(),
                          V.Number(float(count)), V.Number(float(nulls)), V.Null()))
             continue
-        if nulls or not values:
+        if not values or (nulls and kind != "text"):
             raise _unsupported("profile of a typed column with nulls or no values")
-        distinct = len({_key((cell,)) for cell in values})
+        # WIRE2 (saved Power BI answer c2_172, Region with 3 nulls): DistinctCount counts null as one value, and the
+        # NullCount is the number of nulls. Only that text case is measured with nulls; other kinds are refused.
+        distinct = len({_key((cell,)) for cell in values}) + (1 if nulls else 0)
         if kind == "number":
             xs = [cell.value for cell in values]
             if len(xs) < 2 or any(math.isnan(x) for x in xs):
                 raise _unsupported("profile of this number column")
             mean = sum(xs) / len(xs)
-            deviation = math.sqrt(sum((x - mean) ** 2 for x in xs) / (len(xs) - 1))
+            # WIRE2: the same Welford deviation as List.StandardDeviation (last-bit match to the saved answers of c2_172)
+            deviation = _standard_deviation(V.List(tuple(values))).value
             rows.append((V.Text(name), V.Number(min(xs)), V.Number(max(xs)), V.Number(mean), V.Number(deviation),
                          V.Number(float(count)), V.Number(0.0), V.Number(float(distinct))))
         elif kind == "text":
             low, high = _ordinal_min_max(values)
             rows.append((V.Text(name), low, high, V.Null(), V.Null(),
+                         V.Number(float(count)), V.Number(float(nulls)), V.Number(float(distinct))))
+        elif kind == "date":
+            # WIRE2 (saved Power BI answer c2_172): Min, Max and Count are measured; the Average is the date of the
+            # mean day number. Only the floor rule is measured, so a mean whose fraction is 0.5 or more is refused.
+            ordinals = [cell.value.toordinal() for cell in values]
+            mean = sum(ordinals) / len(ordinals)
+            if mean - math.floor(mean) >= 0.5:
+                raise _unsupported("profile of a date column whose average rounds up")
+            low = min(values, key=lambda cell: cell.value)
+            high = max(values, key=lambda cell: cell.value)
+            average = V.Date(_dt.date.fromordinal(math.floor(mean)))
+            rows.append((V.Text(name), low, high, average, V.Null(),
                          V.Number(float(count)), V.Number(0.0), V.Number(float(distinct))))
         else:
             raise _unsupported("profile of this column type")
+    # WIRE2 (saved Power BI answer c2_172): one row per column, in column-name order (measured on one 5-column table)
+    rows.sort(key=lambda row: row[0].value)
     columns = (("Column", "text"), ("Min", "any"), ("Max", "any"), ("Average", "any"),
                ("StandardDeviation", _col("Number.Type", True)), ("Count", "number"), ("NullCount", "any"), ("DistinctCount", "any"))
     return V.Table(columns, tuple(rows))
