@@ -98,3 +98,83 @@ def test_month_name_counts_pinned():
 def test_date_fns_module_loads():
     assert date_fns._date_from_format("01-Jan-26", "dd-MMM-yy", date_fns._CULTURES["en-us"]).isoformat() == \
         "2026-01-01"
+
+
+# Restrictions (FIX4 review): every behaviour without a saved Power BI answer stays a refusal -----------------------
+
+def _gap(expr: str) -> bool:
+    return GAP in _run(expr) or _run(expr).startswith("UNREPRESENTABLE")
+
+
+def test_logical_replace_only_null_to_false():
+    # measured (c3_133): null -> false only; every other logical replacement keeps the old refusal
+    base = 'Table.ReplaceValue(#table(type table [A=logical],{{false},{true}}), %s, %s, Replacer.ReplaceValue, {"A"})'
+    assert _gap(base % ("true", "false"))
+    assert _gap(base % ("null", "true"))
+    assert _gap(base % ("false", "true"))
+    assert _gap(base % ("false", "false"))
+    assert _gap('Table.ReplaceValue(#table(type table [A=logical],{{false},{true}}), "x", false, '
+                'Replacer.ReplaceValue, {"A"})')
+    assert _run(base % ("null", "false")).startswith("V:table:cols=[\"A\":\"logical\"]")
+
+
+_NAME_NEIGHBOURS = [
+    ("01-01-26", "dd-MM-yy"), ("1/1/26", "d/M/yy"), ("26-Jan-01", "yy-MMM-dd"), ("01.Jan.26", "dd.MMM.yy"),
+    ("1-Jan-26", "d-MMM-yy"), ("1 Jan 2026", "d MMM yyyy"), ("01/Jan/2026", "dd/MMM/yyyy"),
+    ("01 January 2026", "dd MMMM yyyy"), ("Mar 4, 2026", "MMM d, yyyy"),
+]
+
+
+@pytest.mark.parametrize("text,fmt", _NAME_NEIGHBOURS)
+def test_date_format_neighbours_keep_the_gap(text, fmt):
+    assert _gap(f'Date.FromText("{text}", [Format="{fmt}", Culture="en-US"])'), (text, fmt)
+
+
+def test_date_format_measured_shapes_need_exact_culture_and_year_range():
+    assert _gap('Date.FromText("01-Jan-26", [Format="dd-MMM-yy", Culture="en-us"])')  # lower-case name
+    assert _gap('Date.FromText("01-Jan-26", [Format="dd-MMM-yy", Culture="de-DE"])')
+    assert _gap('Date.FromText("01-Jan-30", [Format="dd-MMM-yy", Culture="en-US"])')  # pivot unmeasured from 30
+    assert _gap('Date.FromText("01-Jan-99", [Format="dd-MMM-yy"])')
+    assert _run('Date.FromText("01-Jan-29", [Format="dd-MMM-yy", Culture="en-US"])') == "V:date:2029-01-01"
+    assert _run('Date.FromText("01-Jan-26", [Format="dd-MMM-yy"])') == "V:date:2026-01-01"
+
+
+def test_date_format_case_and_spacing_as_measured_in_e2():
+    # e2 (MMM d, yyyy): upper- and lower-case month names are read; a trailing or leading space, a leading "0" or
+    # a text with the wrong shape is a parse error (not a value)
+    assert _run('Date.FromText("01-JAN-26", [Format="dd-MMM-yy", Culture="en-US"])') == "V:date:2026-01-01"
+    assert _run('Date.FromText("01-jan-26", [Format="dd-MMM-yy", Culture="en-US"])') == "V:date:2026-01-01"
+    assert "We couldn't parse" in _run('Date.FromText("01-Jan-26 ", [Format="dd-MMM-yy", Culture="en-US"])')
+    assert "We couldn't parse" in _run('Date.FromText(" 01-Jan-26", [Format="dd-MMM-yy", Culture="en-US"])')
+    assert "We couldn't parse" in _run('Date.FromText("001-Jan-26", [Format="dd-MMM-yy", Culture="en-US"])')
+
+
+def test_month_and_day_names_only_for_measured_pairs():
+    assert _run("Date.MonthName(#date(2026,4,7), \"es-ES\")") == 'V:text:"abril"'  # c3_270
+    assert _gap('Date.DayOfWeekName(#date(2026,4,7), "es-ES")')
+    assert _gap('Date.MonthName(#date(2026,4,7), "it-IT")')
+    assert _gap('Date.DayOfWeekName(#date(2026,4,7), "it-IT")')
+    assert _run('Date.MonthName(#date(2026,4,7), "en-US")') == 'V:text:"April"'
+    assert _run('Date.DayOfWeekName(#date(2026,4,7), "de-DE")') == 'V:text:"Dienstag"'
+
+
+def test_percentage_and_int64_under_de_de_measured_shapes_only():
+    def conv(value: str, type_name: str) -> str:
+        return _run(f'Table.TransformColumnTypes(#table({{"A"}},{{{{{value}}}}}), {{{{"A", {type_name}}}}}, "de-DE")')
+
+    assert conv('"10%"', "Percentage.Type") == 'V:table:cols=["A":"number"];rows=[list:[number:0.1]]'
+    assert conv('"5,5%"', "Percentage.Type") == 'V:table:cols=["A":"number"];rows=[list:[number:0.055]]'
+    assert conv('""', "Percentage.Type") == 'V:table:cols=["A":"number"];rows=[list:[null]]'
+    for neighbour in ['"5.5%"', '"1.234,5%"', '"-5%"', '" 5%"', '"  "', '"5,5"']:
+        assert _gap(f'Table.TransformColumnTypes(#table({{"A"}},{{{{{neighbour}}}}}), {{{{"A", Percentage.Type}}}}, "de-DE")'), neighbour
+    assert conv('"12"', "Int64.Type") == 'V:table:cols=["A":"number"];rows=[list:[number:12]]'
+    assert conv('""', "Int64.Type") == 'V:table:cols=["A":"number"];rows=[list:[null]]'
+    for neighbour in ['"1.234"', '"-3"', '"+3"', '"3 "', '"  "']:
+        assert _gap(f'Table.TransformColumnTypes(#table({{"A"}},{{{{{neighbour}}}}}), {{{{"A", Int64.Type}}}}, "de-DE")'), neighbour
+
+
+def test_en_us_is_no_culture_only_for_number_to_text():
+    assert _run('Table.TransformColumnTypes(#table({"A"},{{0.75}}), {{"A", type text}}, "en-US")') == \
+        'V:table:cols=["A":"text"];rows=[list:[text:"0.75"]]'
+    # any other pair under en-US keeps its previous behaviour: the fractional number to a date is refused
+    assert _gap('Table.TransformColumnTypes(#table({"A"},{{0.5}}), {{"A", type date}}, "en-US")')

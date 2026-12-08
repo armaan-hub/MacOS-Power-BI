@@ -45,8 +45,16 @@ def _run(entry: dict, script: str | None = None):
     book = base64.b64decode(entry["workbook_base64"])
     path = "C:\\Users\\x\\" + entry["workbook"]
     text = (script if script is not None else entry["script"]).replace("<PATH>", '"' + path + '"')
+    # restore the previous File.Contents afterwards: a leaked stub made later Parquet tests read 0 bytes (FIX4)
+    previous = stdlib.GLOBALS.get("File.Contents")
     stdlib.GLOBALS["File.Contents"] = stdlib._native((("path", False),), lambda p: V.Binary(book))
-    return evaluate_m_query(text, "src", "Q", files={path: book})
+    try:
+        return evaluate_m_query(text, "src", "Q", files={path: book})
+    finally:
+        if previous is None:
+            stdlib.GLOBALS.pop("File.Contents", None)
+        else:
+            stdlib.GLOBALS["File.Contents"] = previous
 
 
 def _power_bi_days(text: str) -> Fraction:

@@ -34,7 +34,7 @@ BASE_OF_TYPE = {
     "Time.Type": "time", "Duration.Type": "duration",
     "DateTimeZone.Type": "datetimezone",
 }
-_CULTURES = {"Number.Type": "de-DE", "Date.Type": "en-GB", "Percentage.Type": "de-DE"}  # measured non-default cultures per target (Percentage: c3_252)
+_CULTURES = {"Number.Type": "de-DE", "Date.Type": "en-GB"}  # the only non-default cultures measured, per target
 
 _DATE_PARSE = "We couldn't parse the input provided as a Date value."
 _DATETIME_PARSE = "We couldn't parse the input provided as a DateTime value."
@@ -406,14 +406,17 @@ def _text_to_logical(s: str, padded: bool) -> V.MValue:
     raise V.MError("Expression.Error", NOT_LOGICAL_TEXT)  # measured for numbers, dates, times and words
 
 
-def _culture_accepted(s: str, type_name: str, culture: str) -> bool:
-    """en-US is the engine's default culture. de-DE is measured for Number.Type; for Int64.Type it is accepted only
-    for plain digits, where no separator can change the reading (measured: "12" and "7")."""
+def _culture_accepted(text: str, type_name: str, culture: str) -> bool:
+    """en-US is the engine's default culture. de-DE is measured for Number.Type. Under de-DE, Int64.Type is accepted
+    only for plain digits ("12", "7") and Percentage.Type only for "10%" or "5,5%" (c3_252); the text is unpadded.
+    Every other shape keeps the refusal."""
     if culture == "en-US":
         return True
-    if _CULTURES.get(type_name) == culture:
-        return True
-    return type_name == "Int64.Type" and culture == "de-DE" and re.fullmatch(r"[+-]?[0-9]+", s) is not None
+    if type_name == "Int64.Type" and culture == "de-DE":
+        return re.fullmatch(r"[0-9]+", text) is not None
+    if type_name == "Percentage.Type" and culture == "de-DE":
+        return re.fullmatch(r"[0-9]+(,[0-9]+)?%", text) is not None
+    return _CULTURES.get(type_name) == culture
 
 
 def _convert_text(text: str, type_name: str, base: str, culture: Optional[str]) -> V.MValue:
@@ -422,15 +425,16 @@ def _convert_text(text: str, type_name: str, base: str, culture: Optional[str]) 
     if base in _MEASURED_BASES:
         return _text_to_measured(text, base, culture)
     if text.strip(" ") == "":
-        # measured: a blank Int64 or Percentage cell under de-DE is null too (c3_251 Menge, c3_252 Rabatt)
-        if culture is not None and culture != "en-US" and not (culture == "de-DE" and type_name in ("Int64.Type", "Percentage.Type")):
+        # measured: an empty (not space-only) Int64 or Percentage cell under de-DE is null too (c3_251, c3_252)
+        blank_de = text == "" and culture == "de-DE" and type_name in ("Int64.Type", "Percentage.Type")
+        if culture is not None and culture != "en-US" and not blank_de:
             raise _unsupported("culture argument")
         return V.Null()  # measured: empty and space-only text is null for every other type
     s = text.strip(" \t")
     if s == "":
         raise _unsupported("blank text of this kind")
     padded = s != text
-    if culture is not None and not _culture_accepted(s, type_name, culture):
+    if culture is not None and not _culture_accepted(text, type_name, culture):
         raise _unsupported("culture argument")
     use = culture or "en-US"
     if base == "number":
@@ -607,9 +611,9 @@ def convert_cell(value: V.MValue, type_name: str, culture: Optional[str] = None)
         return _convert_text(value.value, type_name, base, culture)
     if base == "datetimezone":
         raise _unsupported("non-text value as DateTimeZone")  # FIX3d: only text is measured for this target
-    if culture == "en-US":  # en-US is the default culture: the same conversion as no culture (FIX4, c3_111)
-        culture = None
-    if culture is not None and (culture not in ("de-DE", "en-GB") or not _culture_free(value, base)):
+    if culture == "en-US" and isinstance(value, V.Number) and base == "text":
+        culture = None  # measured (c3_111): number to text under en-US is the no-culture conversion
+    if culture is not None and (culture not in ("en-US", "de-DE", "en-GB") or not _culture_free(value, base)):
         raise _unsupported("culture argument")  # measured only for the pairs in _culture_free
     if isinstance(value, V.Number):
         return _number_source(value, base, type_name)

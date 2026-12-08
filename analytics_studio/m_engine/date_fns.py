@@ -380,16 +380,21 @@ def _add_month_count(value: MValue, count: MValue, factor: int) -> MValue:
     return _add_months(w, _whole(count, "month count") * factor)
 
 
-def _name_culture(culture: MValue) -> _Culture:
-    """The culture of Date.MonthName / Date.DayOfWeekName: the four cultures of this module, else the measured
-    culture table of date_format (the culture names Date.ToText already uses). A culture with no name list is the gap."""
+# (function, culture) pairs measured beyond the four cultures of this module (Power BI answers c3_270): MonthName es-ES.
+# DayOfWeekName es-ES and every other pair outside the four cultures keep the gap.
+MEASURED_NAME_PAIRS = {("MonthName", "es-es")}
+
+
+def _name_culture(culture: MValue, function: str = "MonthName") -> _Culture:
+    """The culture of Date.MonthName / Date.DayOfWeekName: the four cultures of this module; beyond them only the
+    measured (function, culture) pairs of MEASURED_NAME_PAIRS, read from date_format. Anything else is the gap."""
     if isinstance(culture, V.Null) or not isinstance(culture, V.Text):
         return _culture(culture)
     key = culture.value.lower() or "en-us"
     if key in _CULTURES:
         return _CULTURES[key]
     data = date_format.CULTURES.get(key)
-    if data is None or data.months is None or data.days is None:
+    if data is None or data.months is None or data.days is None or (function, key) not in MEASURED_NAME_PAIRS:
         return _culture(culture)  # raises the culture gap (or the DataFormat.Error for a name that is no culture)
     return _Culture(data.name, tuple(data.months), tuple(data.abbr_months) if data.abbr_months else None,
                     tuple(data.days), tuple(data.abbr_days) if data.abbr_days else None, data.date_sep)
@@ -399,7 +404,7 @@ def _month_name(value: MValue, culture: MValue = V.Null()) -> MValue:
     w = _when(value, DATE_ARG, text_is_date=True)
     if w is None:
         return V.Null()
-    text_culture = _name_culture(culture)
+    text_culture = _name_culture(culture, "MonthName")
     if w.kind == "date" and w.wall == 0:  # measured: the first day of year 1 has no local time (positive zones)
         raise MError("DataFormat.Error", "We couldn't convert to DateTimeZone.")
     if text_culture.months is None:
@@ -411,7 +416,7 @@ def _day_of_week_name(value: MValue, culture: MValue = V.Null()) -> MValue:
     w = _when(value, DATE_ARG, text_is_date=True)
     if w is None:
         return V.Null()
-    text_culture = _name_culture(culture)
+    text_culture = _name_culture(culture, "DayOfWeekName")
     if w.kind == "date" and w.wall == 0:  # measured, as for MonthName
         raise MError("DataFormat.Error", "We couldn't convert to DateTimeZone.")
     if text_culture.days is None:
@@ -516,9 +521,22 @@ def _make_day(year: int, month: int, day: int) -> _dt.date:
 _FORMAT_TOKEN = re.compile(r"yyyy|yy|MMMM|MMM|MM|M|dd|d|[-/. ,]")
 
 
+# The only month-name and two-digit-year Format shapes measured against Power BI (c3_214, c3_297). Every other shape
+# with MMM, MMMM or yy keeps the gap, and so does a two-digit year of 30 or more (the pivot is unmeasured here).
+MEASURED_NAME_FORMATS = ("dd-MMM-yy", "dd-MMM-yyyy")
+MEASURED_NAME_CULTURE = "en-US"
+
+
+def is_name_or_short_year_format(fmt: str) -> bool:
+    """True for a Format that uses month names (MMM, MMMM) or a two-digit year (yy)."""
+    return "MMM" in fmt or re.search(r"(?<!y)yy(?!y)", fmt) is not None
+
+
 def _date_from_format(text: str, fmt: str, culture: _Culture) -> _dt.date:
     """Date.FromText with a custom Format: yyyy, yy, MM, M, MMM, MMMM (culture month names), dd, d and the separators
     - / . space comma. A yy year is read with the two-digit pivot (date_text._pivot). Any other letter is a gap."""
+    if is_name_or_short_year_format(fmt) and fmt not in MEASURED_NAME_FORMATS:
+        raise _Refuse()  # only the two measured shapes read month names or two-digit years
     parts = []
     seen = set()
     two_digit_year = False
@@ -558,6 +576,8 @@ def _date_from_format(text: str, fmt: str, culture: _Culture) -> _dt.date:
         raise _Invalid()
     year = int(match.group("year"))
     if two_digit_year and len(match.group("year")) == 2:
+        if year >= 30:
+            raise _Refuse()  # the two-digit pivot is measured only for 00 to 29 on the Format path
         year = date_text._pivot(year)
     month_text = match.group("month")
     if month_text.isdigit():
@@ -639,6 +659,8 @@ def _parse_text_value(value: MValue, kind: str, options: MValue = V.Null()) -> M
     fmt, culture_value = _record_format(options)
     if fmt is None:
         return _measured_text_value(text, kind, _culture_name(culture_value))
+    if is_name_or_short_year_format(fmt) and not _measured_name_culture(culture_value):
+        raise _unsupported(f"{kind} text '{text}'")  # the measured shapes are read for en-US (or no culture) only
     culture = _culture(culture_value)
     try:
         return _parse_as(text, kind, culture, fmt)
@@ -646,6 +668,13 @@ def _parse_text_value(value: MValue, kind: str, options: MValue = V.Null()) -> M
         raise _parse_failure(kind)
     except _Refuse:
         raise _unsupported(f"{kind} text '{text}'") from None
+
+
+def _measured_name_culture(culture_value: MValue) -> bool:
+    """No Culture option, or the exact culture name en-US (a lower-case name is not measured on this path)."""
+    if isinstance(culture_value, V.Null):
+        return True
+    return isinstance(culture_value, V.Text) and culture_value.value == MEASURED_NAME_CULTURE
 
 
 def _record_format(options: MValue) -> tuple:

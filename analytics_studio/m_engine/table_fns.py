@@ -1538,7 +1538,7 @@ def _transform_column_types(table: MValue, transforms: MValue, culture: MValue) 
     return V.Table(tuple(columns), tuple(rows), keys=new_keys, keys_unmeasured=t.keys_unmeasured)
 
 
-def _replaced_kind(replacer: V.Function, old_kind: str, new: MValue) -> str:
+def _replaced_kind(replacer: V.Function, old_kind: str, new: MValue, old: MValue = V.Null()) -> str:
     """The kind of a column after Table.ReplaceValue. Replacer.ReplaceValue keeps the column's type when the new
     value fits it, makes it nullable for a null, and otherwise turns it into any; any other replacer gives the
     column its declared return type."""
@@ -1549,8 +1549,8 @@ def _replaced_kind(replacer: V.Function, old_kind: str, new: MValue) -> str:
         return old_kind
     if base == "date" and isinstance(new, V.Null):  # a null makes the date column nullable Date? (same check)
         return _col(type_name, True)
-    if base == "logical" and isinstance(new, V.Logical):  # measured: null -> false keeps the logical column (c3_133)
-        return old_kind
+    if base == "logical" and isinstance(new, V.Logical) and new.value is False and old is not None and isinstance(old, V.Null):
+        return old_kind  # measured only: null -> false keeps the logical column (c3_133); other pairs stay refused
     if base not in ("any", "number", "text"):
         raise _unsupported("replacement in a " + base + " column")
     if base == "any":
@@ -1576,7 +1576,7 @@ def _replace_value_table(table: MValue, old: MValue, new: MValue, replacer: MVal
         for i in targets:
             cells[i] = V.Thunk(lambda cell=row[i]: _apply(replacer, V.force(cell), old, new))
         rows.append(tuple(cells))
-    kinds = {i: _replaced_kind(replacer, t.columns[i][1], new) for i in targets}
+    kinds = {i: _replaced_kind(replacer, t.columns[i][1], new, old) for i in targets}
 
     # Key propagation:
     # Table.ReplaceValue on a key column: key dropped.
