@@ -124,7 +124,6 @@ def test_null_or_omitted_optional_argument_is_todays_behaviour(expr, expected):
     "Number.IntegerDivide(7,2,0)",
     "Value.Add(1,2,0)",
     "List.Min({1,2},null,null,0)",
-    "Date.ToText(#date(2024,1,2),null,\"en-US\")",
     "Table.Transpose(#table({\"a\"},{{1}}),\"x\")",
     "Table.Buffer(#table({\"a\"},{{1}}),5)",
 ])

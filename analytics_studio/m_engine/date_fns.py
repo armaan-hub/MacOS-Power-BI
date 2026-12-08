@@ -16,13 +16,12 @@ from __future__ import annotations
 
 import calendar
 import datetime as _dt
-import decimal as _decimal
 import math
 import re
 from dataclasses import dataclass
 from typing import Optional
 
-from . import date_text
+from . import date_format, date_text
 from . import values as V
 from .clock_fns import CLOCK_GLOBALS, CLOCK_NAMES
 from .values import MError, MValue
@@ -101,13 +100,6 @@ class _Culture:
     days: Optional[tuple]  # Sunday first, as .NET DayOfWeek
     abbr_days: Optional[tuple]
     date_sep: str
-    am: Optional[str]
-    pm: Optional[str]
-    short_date: Optional[str]  # standard "d"
-    long_date: Optional[str]  # standard "D"
-    general: Optional[str]  # standard "G" (date and time)
-    short_time: Optional[str]  # standard "t"
-    numeric_order: Optional[str]  # order of a slash date when parsing: "MDY" or "DMY"
 
 
 _EN_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -122,14 +114,10 @@ _FR_MONTHS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", 
               "novembre", "décembre")
 
 _CULTURES = {
-    "en-us": _Culture("en-us", _EN_MONTHS, _EN_ABBR_MONTHS, _EN_DAYS, _EN_ABBR_DAYS, "/", "AM", "PM",
-                      "M/d/yyyy", "dddd, MMMM d, yyyy", "M/d/yyyy h:mm:ss tt", "h:mm tt", "MDY"),
-    "en-gb": _Culture("en-gb", _EN_MONTHS, _EN_ABBR_MONTHS, _EN_DAYS, _EN_ABBR_DAYS, "/", None, None,
-                      None, None, None, None, "DMY"),
-    "de-de": _Culture("de-de", _DE_MONTHS, None, _DE_DAYS, None, ".", None, None,
-                      None, "dddd, d. MMMM yyyy", None, None, None),
-    "fr-fr": _Culture("fr-fr", _FR_MONTHS, None, None, None, "/", None, None,
-                      None, None, None, None, None),
+    "en-us": _Culture("en-us", _EN_MONTHS, _EN_ABBR_MONTHS, _EN_DAYS, _EN_ABBR_DAYS, "/"),
+    "en-gb": _Culture("en-gb", _EN_MONTHS, _EN_ABBR_MONTHS, _EN_DAYS, _EN_ABBR_DAYS, "/"),
+    "de-de": _Culture("de-de", _DE_MONTHS, None, _DE_DAYS, None, "."),
+    "fr-fr": _Culture("fr-fr", _FR_MONTHS, None, None, None, "/"),
 }
 
 
@@ -426,150 +414,6 @@ def _date_to_record(value: MValue) -> MValue:
 
 # ---- formatting ------------------------------------------------------------
 
-_CUSTOM_LETTERS = "yMdhHmstfz"
-
-
-def _standard_pattern(letter: str, culture: _Culture, kind: str) -> str:
-    """A one-letter format is a standard format: only the measured or unambiguous ones are expanded."""
-    if letter == "d" and kind in ("date", "datetime", "datetimezone") and culture.short_date:
-        return culture.short_date
-    if letter == "D" and kind in ("date", "datetime") and culture.long_date:
-        return culture.long_date
-    if letter == "G" and kind in ("datetime", "datetimezone") and culture.general:
-        return culture.general
-    if letter == "t" and kind == "time" and culture.short_time:
-        return culture.short_time
-    raise _unsupported(f"standard format {letter}")
-
-
-def _default_pattern(culture: _Culture, kind: str) -> str:
-    if kind == "date":
-        pattern = culture.short_date
-    elif kind == "datetime":
-        pattern = culture.general
-    elif kind == "datetimezone":
-        pattern = None if culture.general is None else culture.general + " zzz"
-    else:
-        pattern = culture.short_time
-    if pattern is None:
-        raise _unsupported("default format in this culture")
-    return pattern
-
-
-def _field(ch: str, count: int, w: _When, culture: _Culture) -> str:
-    kind = w.kind
-    if ch in "yMd":
-        if kind == "time":
-            raise _unsupported("date field in a time format")
-        day = _day(w)
-        if ch == "y":
-            if count > 5:
-                raise _unsupported("year format")
-            if count == 1:
-                return str(day.year % 100)
-            if count == 2:
-                return f"{day.year % 100:02d}"
-            return f"{day.year:0{count}d}"
-        if ch == "M":
-            if count == 1:
-                return str(day.month)
-            if count == 2:
-                return f"{day.month:02d}"
-            if count == 3 and culture.abbr_months:
-                return culture.abbr_months[day.month - 1]
-            if count == 4:
-                return culture.months[day.month - 1]
-            raise _unsupported("month format")
-        net = _net_dow(day)
-        if count == 1:
-            return str(day.day)
-        if count == 2:
-            return f"{day.day:02d}"
-        if count == 3 and culture.abbr_days:
-            return culture.abbr_days[net]
-        if count == 4 and culture.days:
-            return culture.days[net]
-        raise _unsupported("day format")
-    if kind == "date":
-        raise _unsupported("time field in a date format")
-    hour = (w.wall % TPD) // TPH
-    minute = (w.wall % TPH) // TPM
-    second = (w.wall % TPM) // TPS
-    fraction = w.wall % TPS
-    if ch in "hH":
-        if count > 2:
-            raise _unsupported("hour format")
-        shown = (hour % 12 or 12) if ch == "h" else hour
-        return str(shown) if count == 1 else f"{shown:02d}"
-    if ch == "m":
-        if count > 2:
-            raise _unsupported("minute format")
-        return str(minute) if count == 1 else f"{minute:02d}"
-    if ch == "s":
-        if count > 2:
-            raise _unsupported("second format")
-        return str(second) if count == 1 else f"{second:02d}"
-    if ch == "f":
-        if count > 7:
-            raise _unsupported("fraction format")
-        return f"{fraction:07d}"[:count]
-    if ch == "t":
-        if count > 2 or culture.am is None:
-            raise _unsupported("AM/PM format")
-        marker = culture.am if hour < 12 else culture.pm
-        return marker if count == 2 else marker[0]
-    # ch == "z": the offset of a DateTimeZone
-    if kind != "datetimezone" or count > 3:
-        raise _unsupported("offset format")
-    sign = "+" if w.offset >= 0 else "-"
-    hours, minutes = divmod(abs(w.offset), 60)
-    if count == 1:
-        return f"{sign}{hours}"
-    if count == 2:
-        return f"{sign}{hours:02d}"
-    return f"{sign}{hours:02d}:{minutes:02d}"
-
-
-def _custom(pattern: str, culture: _Culture, w: _When) -> str:
-    out = []
-    i = 0
-    while i < len(pattern):
-        ch = pattern[i]
-        if ch in "'\"\\%":
-            raise _unsupported("format specifier")
-        if ch == "/":
-            out.append(culture.date_sep)
-            i += 1
-        elif ch == ":":
-            out.append(":")
-            i += 1
-        elif ch in _CUSTOM_LETTERS:
-            j = i
-            while j < len(pattern) and pattern[j] == ch:
-                j += 1
-            out.append(_field(ch, j - i, w, culture))
-            i = j
-        elif ch == "T":  # not a .NET format character: copied as a literal
-            out.append("T")
-            i += 1
-        elif ch.isalpha():
-            raise _unsupported("format specifier")
-        else:
-            out.append(ch)
-            i += 1
-    return "".join(out)
-
-
-def _format(w: _When, fmt: Optional[str], culture: _Culture) -> str:
-    if fmt is None:
-        pattern = _default_pattern(culture, w.kind)
-    elif len(fmt) == 1:
-        pattern = _standard_pattern(fmt, culture, w.kind)
-    else:
-        pattern = fmt
-    return _custom(pattern, culture, w)
-
-
 def _text_option(value: MValue) -> Optional[str]:
     if isinstance(value, V.Null):
         return None
@@ -594,12 +438,51 @@ def _format_options(value: MValue) -> tuple:
     return _text_option(fmt if fmt is not None else V.Null()), culture if culture is not None else V.Null()
 
 
-def _date_to_text(value: MValue, options: MValue = V.Null()) -> MValue:
+def _value_dict(w: _When) -> dict:
+    """The value in the shape date_format reads (wall-clock fields, fraction ticks, offset of a DateTimeZone)."""
+    day = _day(w)
+    tod = w.wall % TPD
+    return {"kind": _kind_name(w.kind), "y": day.year, "mo": day.month, "d": day.day, "h": tod // TPH,
+            "mi": (tod % TPH) // TPM, "s": (tod % TPM) // TPS, "ticks": w.wall % TPS,
+            "off": w.offset if w.kind == "datetimezone" else None}
+
+
+def _format_culture(culture: MValue) -> str:
+    """The culture name of a ToText call: null is en-US; a name the formatting rules do not know is a gap, and a
+    name that is no culture at all is Power BI's DataFormat.Error."""
+    if isinstance(culture, V.Null):
+        return "en-US"
+    if not isinstance(culture, V.Text):
+        raise _unsupported("culture that is not text")
+    name = culture.value or "en-US"
+    if date_format.CULTURES.get(name.lower()) is None:
+        from .stdlib import _unsupported_culture  # local import: stdlib registers this module
+
+        raise _unsupported_culture(name)
+    return name
+
+
+def _text(w: _When, options: MValue, culture_arg: MValue, what: str) -> MValue:
+    """ToText of a moment: the format and culture come from the record, the text or the third argument."""
+    fmt, culture = _format_options(options)
+    if not isinstance(culture_arg, V.Null):
+        if not isinstance(culture, V.Null):
+            raise _unsupported(f"{what} culture given both in the record and as an argument")
+        culture = culture_arg
+    name = _format_culture(culture)
+    try:
+        return V.Text(date_format.to_text(_value_dict(w), fmt, date_format.culture_of(name)))
+    except date_format.FormatError as error:  # Power BI's measured error text
+        raise V.generic_error(str(error)) from None
+    except date_format.Unsupported as gap:
+        raise _unsupported(f"{what} format ({gap})") from None
+
+
+def _date_to_text(value: MValue, options: MValue = V.Null(), culture: MValue = V.Null()) -> MValue:
     w = _when(value, ("date",), convert_from=("datetime", "datetimezone"), convert_to="date")
     if w is None:
         return V.Null()
-    fmt, culture = _format_options(options)
-    return V.Text(_format(w, fmt, _culture(culture)))
+    return _text(w, options, culture, "Date.ToText")
 
 
 # ---- parsing --------------------------------------------------------------
@@ -939,12 +822,11 @@ def _time_to_record(value: MValue) -> MValue:
                      ("Second", V.Number((w.wall % TPM) / TPS))))
 
 
-def _time_to_text(value: MValue, options: MValue = V.Null()) -> MValue:
+def _time_to_text(value: MValue, options: MValue = V.Null(), culture: MValue = V.Null()) -> MValue:
     w = _when(value, ("time",))
     if w is None:
         return V.Null()
-    fmt, culture = _format_options(options)
-    return V.Text(_format(w, fmt, _culture(culture)))
+    return _text(w, options, culture, "Time.ToText")
 
 
 def _datetime_parts(w: _When) -> tuple:
@@ -962,12 +844,11 @@ def _datetime_to_record(value: MValue) -> MValue:
                      ("Minute", _num(mi)), ("Second", s)))
 
 
-def _datetime_to_text(value: MValue, options: MValue = V.Null()) -> MValue:
+def _datetime_to_text(value: MValue, options: MValue = V.Null(), culture: MValue = V.Null()) -> MValue:
     w = _when(value, ("datetime",), convert_from=("datetimezone",), convert_to="datetime")
     if w is None:
         return V.Null()
-    fmt, culture = _format_options(options)
-    return V.Text(_format(w, fmt, _culture(culture)))
+    return _text(w, options, culture, "DateTime.ToText")
 
 
 def _datetime_date(value: MValue) -> MValue:
@@ -1043,12 +924,11 @@ def _datetimezone_to_record(value: MValue) -> MValue:
                      ("ZoneMinutes", _zone_minutes(value))))
 
 
-def _datetimezone_to_text(value: MValue, options: MValue = V.Null()) -> MValue:
+def _datetimezone_to_text(value: MValue, options: MValue = V.Null(), culture: MValue = V.Null()) -> MValue:
     w = _dtz(value)
     if w is None:
         return V.Null()
-    fmt, culture = _format_options(options)
-    return V.Text(_format(w, fmt, _culture(culture)))
+    return _text(w, options, culture, "DateTimeZone.ToText")
 
 
 def _to_local(value: MValue) -> MValue:
@@ -1156,8 +1036,7 @@ DATE_GLOBALS: dict = {
     "Date.MonthName": _native((("date", False), ("culture", True)), _month_name),
     "Date.DayOfWeekName": _native((("date", False), ("culture", True)), _day_of_week_name),
     "Date.ToRecord": _native((("date", False),), _date_to_record),
-    "Date.ToText": _native((("date", False), ("format", True), ("culture", True)),
-                           V.refuse_given_optionals(_date_to_text, 2, "Date.ToText culture argument")),
+    "Date.ToText": _native((("date", False), ("format", True), ("culture", True)), _date_to_text),
     "Date.FromText": _native((("text", False), ("options", True)), _date_from_text),
     "Date.From": _native((("value", False), ("culture", True)), _date_from),
     "Date.Type": V.TypeValue("date"),
@@ -1174,8 +1053,7 @@ DATETIME_GLOBALS: dict = {
     "DateTime.Date": _native((("datetime", False),), _datetime_date),
     "DateTime.Time": _native((("datetime", False),), _datetime_time),
     "DateTime.ToRecord": _native((("datetime", False),), _datetime_to_record),
-    "DateTime.ToText": _native((("datetime", False), ("format", True), ("culture", True)),
-                               V.refuse_given_optionals(_datetime_to_text, 2, "DateTime.ToText culture argument")),
+    "DateTime.ToText": _native((("datetime", False), ("format", True), ("culture", True)), _datetime_to_text),
     "DateTime.FromText": _native((("text", False), ("options", True)), _date_time_from_text),
     "DateTime.From": _native((("value", False), ("culture", True)), _date_time_from),
     "DateTime.AddZone": _native((("datetime", False), ("hours", False), ("minutes", True)), _add_zone),
@@ -1191,8 +1069,7 @@ DATETIMEZONE_GLOBALS: dict = {
     "DateTimeZone.RemoveZone": _native((("datetimezone", False),), _remove_zone),
     "DateTimeZone.ToRecord": _native((("datetimezone", False),), _datetimezone_to_record),
     "DateTimeZone.ToText": _native((("datetimezone", False), ("format", True), ("culture", True)),
-                                   V.refuse_given_optionals(_datetimezone_to_text, 2,
-                                                            "DateTimeZone.ToText culture argument")),
+                                   _datetimezone_to_text),
     "DateTimeZone.FromText": _native((("text", False), ("options", True)), _datetimezone_from_text),
     "DateTimeZone.From": _native((("value", False), ("culture", True)), _datetimezone_from),
     "DateTimeZone.ToLocal": _native((("datetimezone", False),), _to_local),
@@ -1206,8 +1083,7 @@ TIME_GLOBALS: dict = {
     "Time.StartOfHour": _native((("time", False),), _start_of_hour),
     "Time.EndOfHour": _native((("time", False),), _end_of_hour),
     "Time.ToRecord": _native((("time", False),), _time_to_record),
-    "Time.ToText": _native((("time", False), ("format", True), ("culture", True)),
-                           V.refuse_given_optionals(_time_to_text, 2, "Time.ToText culture argument")),
+    "Time.ToText": _native((("time", False), ("format", True), ("culture", True)), _time_to_text),
     "Time.FromText": _native((("text", False), ("options", True)), _time_from_text),
     "Time.From": _native((("value", False), ("culture", True)), _time_from),
     "Time.Type": V.TypeValue("time"),
