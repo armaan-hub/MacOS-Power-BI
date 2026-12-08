@@ -2208,15 +2208,61 @@ def _json_text(value: MValue) -> str:
             raise _unsupported("JSON number in exponent form")
         return text
     if isinstance(value, V.Text):
-        return '"' + _plain_ascii(value.value) + '"'
+        return '"' + _json_string(value.value) + '"'
     if isinstance(value, V.Date):
         return '"' + value.value.isoformat() + '"'
+    if isinstance(value, V.Duration):
+        return '"' + _json_duration(value.ticks) + '"'
     if isinstance(value, V.List):
         return "[" + _json_join(_json_text(V.force(item)) for item in value.items) + "]"
     if isinstance(value, V.Record):
-        return "{" + _json_join('"' + _plain_ascii(name) + '":' + _json_text(V.force(item))
+        return "{" + _json_join('"' + _json_string(name) + '":' + _json_text(V.force(item))
                                 for name, item in value.fields) + "}"
+    if isinstance(value, V.Table):  # FIX8: a table is a list of records of its columns (c4_016)
+        names = [name for name, _kind in value.columns]
+        return "[" + _json_join(
+            "{" + _json_join('"' + _json_string(name) + '":' + _json_text(V.force(cell))
+                             for name, cell in zip(names, row)) + "}"
+            for row in value.rows) + "]"
     raise _unsupported("Json.FromValue of this kind")
+
+
+def _json_string(text: str) -> str:
+    """Power BI's JSON escaping, as measured: quote and slash escaped, LF as \\u000a, every non-ASCII BMP character
+    as lower-case \\uXXXX (c4_016, c4_220). A backslash, another control character or a character outside the
+    BMP has no saved answer and is refused."""
+    out = []
+    for ch in text:
+        code = ord(ch)
+        if ch == '"':
+            out.append('\\"')
+        elif ch == "/":
+            out.append("\\/")
+        elif ch == "\n":
+            out.append("\\u000a")
+        elif ch == "\\" or code < 0x20 or code == 0x7F or 0xD800 <= code <= 0xDFFF:
+            raise _unsupported("text that needs JSON escaping")
+        elif code < 0x80:
+            out.append(ch)
+        elif code <= 0xFFFF:
+            out.append("\\u%04x" % code)
+        else:
+            raise _unsupported("text that needs JSON escaping")
+    return "".join(out)
+
+
+def _json_duration(ticks: int) -> str:
+    """ISO 8601 text of a duration, measured for whole days, hours, minutes and seconds that are all positive
+    (#duration(1,2,3,4) = P1DT2H3M4S, c4_016). Other durations have no saved answer and are refused."""
+    total = ticks // 10_000_000
+    if ticks < 0 or ticks % 10_000_000:
+        raise _unsupported("duration text")
+    days, rest = divmod(total, 86400)
+    hours, rest = divmod(rest, 3600)
+    minutes, seconds = divmod(rest, 60)
+    if not (days and hours and minutes and seconds):
+        raise _unsupported("duration text")
+    return f"P{days}DT{hours}H{minutes}M{seconds}S"
 
 
 def _json_join(pieces) -> str:
@@ -2237,9 +2283,11 @@ def _plain_ascii(text: str) -> str:
 
 
 def _json_from_value(value: MValue, encoding: MValue) -> MValue:
-    if not isinstance(encoding, V.Null):
-        raise _unsupported("Json.FromValue encoding argument")
-    return V.Binary(_json_text(value).encode("utf-8"))
+    if isinstance(encoding, V.Null):
+        return V.Binary(_json_text(value).encode("utf-8"))
+    if isinstance(encoding, V.Number) and encoding.value == 1200.0:  # FIX8: TextEncoding.Utf16 (c4_016 utf16)
+        return V.Binary(_json_text(value).encode("utf-16-le"))
+    raise _unsupported("Json.FromValue encoding argument")
 
 
 def _lines_from_text(text: MValue, quote: MValue, include_separators: MValue) -> MValue:

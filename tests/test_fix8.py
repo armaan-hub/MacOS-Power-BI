@@ -82,3 +82,38 @@ def test_number_totext_unmeasured_custom_still_refuses():
     assert GAP in _run('Number.ToText(1, "")')  # saved "" answer covers only the value 1; general format unmeasured
     assert GAP in _run('Number.ToText(-12345, "0.00E+00")')  # negative custom scientific unmeasured
 
+
+# Item 4 ------------------------------------------------------------------------------------------------------------
+# Saved answers: c4_016 (quotes, é€, utf16 "A" = 22 00 41 00 22 00, #duration(1,2,3,4) = "P1DT2H3M4S", table rows) and
+# c4_220 (東京 = 東京, "Refund \/ credit note", LF = \u000a).
+
+def _mtext(s: str) -> str:
+    return '"' + s.replace('"', '""') + '"'
+
+
+def _json_is(value_expr: str, expected_json: str) -> bool:
+    got = _run(f"Text.FromBinary(Json.FromValue({value_expr})) = {_mtext(expected_json)}")
+    return got == "V:true"
+
+
+def test_json_text_escaping_matches_saved_answers():
+    assert _json_is('"he said ""hi"""', '"he said \\"hi\\""')
+    assert _json_is('"é€"', '"\\u00e9\\u20ac"')
+    assert _json_is('"東京 branch"', '"\\u6771\\u4eac branch"')
+    assert _json_is('"Refund / credit note"', '"Refund \\/ credit note"')
+    assert _json_is('"Line one#(lf)Line two"', '"Line one\\u000aLine two"')
+
+
+def test_json_duration_and_table_match_saved_answers():
+    assert _json_is("#duration(1,2,3,4)", '"P1DT2H3M4S"')
+    assert _json_is('#table({"a","b"},{{1,"x"},{2,"y"}})', '[{"a":1,"b":"x"},{"a":2,"b":"y"}]')
+
+
+def test_json_utf16_text_matches_saved_answer():
+    assert _run('Binary.ToText(Json.FromValue("A", TextEncoding.Utf16), BinaryEncoding.Hex)') == 'V:text:"220041002200"'
+
+
+def test_json_unmeasured_escapes_refuse():
+    assert GAP in _run('Json.FromValue("a\\b")')  # backslash: no saved answer
+    assert GAP in _run('Json.FromValue("a#(tab)b")')  # tab: only LF is measured
+    assert GAP in _run('Json.FromValue("a#(cr)b")')
