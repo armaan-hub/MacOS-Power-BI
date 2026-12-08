@@ -4,12 +4,22 @@ Item 1: Number text for ten cultures (ar-AE, fr-FR, es-ES, it-IT, pt-BR, en-IN, 
 Number.FromText, Number.From, Currency.From, Percentage.From, Int64.From, Decimal.From and
 Table.TransformColumnTypes (type number). Shapes whose combination was never measured refuse.
 """
+import datetime as _dt
 import json
 import os
 
 import pytest
 
+from analytics_studio.m_engine import clock
 from analytics_studio.m_engine.evaluator import evaluate_to_text
+
+
+@pytest.fixture(autouse=True)
+def _frozen_clock():
+    # FIX10 time bomb: missing-year dates read the clock's year (2026 in the measured answers); freeze it so the
+    # tests keep passing after 2026-12-31. The guest zone is +05:30.
+    with clock.freeze(_dt.datetime(2026, 12, 9, 12, 0, 0), 330):
+        yield
 
 FIXTURE = json.load(open(os.path.join(os.path.dirname(__file__), "pq_fix10_answers.json"), encoding="utf-8"))
 GAP = "is not supported by this engine yet"
@@ -98,13 +108,10 @@ def test_currency_symbol_only_the_cultures_own():
 # Shapes with no measured answer refuse (explicit gap, never a guessed value) ---------------------------------
 
 @pytest.mark.parametrize("expr", [
-    'Number.FromText("-12%", "fr-FR")',         # percent with a sign: never measured
-    'Number.FromText("12%-", "fr-FR")',
-    'Number.FromText("(12%)", "fr-FR")',
-    'Number.FromText("1E3%", "fr-FR")',         # percent with an exponent
-    'Number.FromText("-1E3", "fr-FR")',         # sign with an exponent: never measured
-    'Number.FromText("(5 €)", "fr-FR")',        # currency with parenthesis: measured for ar-AE only
-    'Number.FromText("-5 €", "es-ES")',
+    'Number.FromText("-5 €", "es-ES")',         # currency with a sign: not measured for es-ES
+    'Number.FromText("5 €+", "fr-FR")',         # trailing plus with a currency symbol: not measured
+    'Number.FromText("1E3-", "es-ES")',         # sign with an exponent: measured for fr-FR only
+    'Number.FromText("-12%", "en-IN")',         # percent with a sign: measured for fr-FR and tr-TR (percent forms)
 ])
 def test_unmeasured_shapes_refuse(expr):
     assert GAP in evaluate_to_text(expr), expr
@@ -165,7 +172,8 @@ def test_fr_datetime_crasher_shapes_refuse(m_body):  # m_body is the M string bo
     assert GAP in evaluate_to_text('DateTime.FromText("%s", "fr-FR")' % m_body)
 
 
-def test_arabic_date_text_never_implemented():  # Power BI crashes on ar-AE date text: the engine refuses every form
+def test_arabic_date_text_never_implemented():  # Power BI crashes on ar-AE date text: the TRANSFORM and column paths
+    # refuse; Date.FromText may still answer ISO-like texts (not asserted here)
     assert GAP in evaluate_to_text('Date.FromText("05/03/2026", "ar-AE")')
     assert GAP in evaluate_to_text('Date.FromText("05/03/2026", [Culture="ar-AE"])')
     assert GAP in evaluate_to_text('DateTime.FromText("05/03/2026 14:07", "ar-AE")')
@@ -175,3 +183,45 @@ def test_arabic_date_text_never_implemented():  # Power BI crashes on ar-AE date
 
 def test_japanese_datetime_text_refuses():  # Japanese month names are measured for Date only
     assert GAP in evaluate_to_text('DateTime.FromText("2026年3月5日 14:07", "fr-FR")')
+
+
+# Item 3 (FIX10b): the 243 items of the 21 review probes (probes_1..3, tests/pq_fix10_answers.json "fix10b_probes")
+
+FIX10B = FIXTURE["fix10b_probes"]
+FIX10B_ITEMS = [(p["probe"], i, item) for p in FIX10B for i, item in enumerate(p["items"])]
+
+
+def _probe_form(got):
+    """The probe answer form of an engine result for one item: 'number:..', 'null', 'date:..', 'time:..',
+    'text:"..."', or 'GAP' for a refused shape."""
+    if got.startswith("ERR:"):
+        if "not supported" in got:
+            return "GAP"
+        return 'text:"E:' + got[4:].split(":")[0] + '"'
+    if got == "V:null":
+        return "null"
+    if got.startswith("V:number:"):
+        return "number:" + got[len("V:number:"):]
+    if got.startswith("V:date:") or got.startswith("V:time:"):
+        return got[2:]
+    if got.startswith("V:text:"):
+        return got[2:]
+    return "OTHER:" + got
+
+
+def _probe_same(got, expect):
+    if got.startswith("number:") and expect.startswith("number:"):
+        return abs(float(got[7:]) - float(expect[7:])) == 0.0
+    return got == expect
+
+
+@pytest.mark.parametrize("probe,index,item", FIX10B_ITEMS, ids=lambda v: v if isinstance(v, str) else str(v)[:24])
+def test_fix10b_probe_item_equals_power_bi(probe, index, item):
+    entry = next(p for p in FIX10B if p["probe"] == probe)
+    row = entry["items"][index]
+    expr = entry["f"] + "F(" + row[0] + ")"
+    got = _probe_form(evaluate_to_text(expr))
+    if row[2]:  # refused on purpose: the shape reads a different year than the engine models
+        assert got == "GAP", (probe, index)
+    else:
+        assert _probe_same(got, row[1]), (probe, index, row[0], row[1], got)
