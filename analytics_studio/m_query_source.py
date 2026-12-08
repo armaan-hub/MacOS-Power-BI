@@ -32,6 +32,7 @@ from analytics_studio.m_engine import budget as B
 from analytics_studio.m_engine import clock as C  # CLK1: one clock sample per evaluation
 from analytics_studio.m_engine import excel_workbook as XL
 from analytics_studio.m_engine import files as F
+from analytics_studio.m_engine import parquet_document as PQ
 from analytics_studio.m_engine.folder_fns import folder_path_text
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
@@ -82,17 +83,30 @@ KIND_FOLDER = "folder"  # FILE1 pass 2: Folder.Files / Folder.Contents of one ch
 FOLDER_FUNCTIONS = ("Folder.Files", "Folder.Contents")
 FOLDER_SHAPE_REFUSAL = 'Reading a folder is only supported as Folder.Files("path") or Folder.Contents("path").'
 FOLDER_ITEM_LIMIT_NOTE = "The folder is read as a table of its files."
+KIND_PARQUET = "parquet"  # APP2: Parquet.Document(File.Contents("path") [, options]) of one chosen file
+KIND_JSON = "json"  # APP2: Json.Document(File.Contents("path") [, 65001]) of one chosen file
+PARQUET_SHAPE_REFUSAL = (
+    'Reading a Parquet file is only supported as Parquet.Document(File.Contents("path")) '
+    "or Parquet.Document(File.Contents(\"path\"), [options])."
+)
+JSON_SHAPE_REFUSAL = 'Reading a JSON file is only supported as Json.Document(File.Contents("path")) or Json.Document(File.Contents("path"), 65001).'
+PARQUET_OPTION_NAMES = ("MaxDepth", "LegacyColumnNameEncoding", "Compression")  # APP2: the measured option names
+JSON_UTF8 = 65001
+QUERY_PARQUET_SUFFIXES = (".parquet",)
+QUERY_JSON_SUFFIXES = (".json",)
 _ZIP_MAGIC = b"PK\x03\x04"
 _FILE_NAMES = ("File.Contents", "Csv.Document", "Excel.Workbook", "Folder.Files", "Folder.Contents")
 _DELIMITERS = (",", ";", "\t", "|")
 _RECORD_FIELDS = ("Delimiter", "Columns", "Encoding", "QuoteStyle", "CsvStyle")  # FILE1: the measured option shapes
 _MAX_COLUMNS_READ = 512
+_KIND_NAMES = {KIND_CSV: "CSV", KIND_EXCEL: "an Excel workbook", KIND_PARQUET: "Parquet", KIND_JSON: "JSON"}
 
 
 @dataclass(frozen=True)
 class FileRead:
     """One accepted ``Csv.Document(File.Contents("path"), [...])`` or ``Excel.Workbook(File.Contents("path"), ...)`` read.
-    ``kind`` is "csv" or "excel". ``delimiter`` and ``columns`` are the CSV options the pre-checks use (None for excel)."""
+    ``kind`` is "csv", "excel", "parquet" or "json". ``delimiter`` and ``columns`` are the CSV options the pre-checks use
+    (None for the other kinds)."""
 
     script_path: str
     delimiter: str | None
@@ -179,6 +193,50 @@ def _excel_read(call: A.Invocation) -> FileRead:
     return FileRead(contents.args[0].value, None, None, KIND_EXCEL)
 
 
+def _is_contents_call(node: object) -> bool:
+    return isinstance(node, A.Invocation) and _is_name(node.target, "File.Contents")
+
+
+def _contents_path(node: object) -> str | None:
+    """The literal path of ``File.Contents("path")``, or None when the node is any other expression."""
+    if (
+        isinstance(node, A.Invocation) and _is_name(node.target, "File.Contents")
+        and len(node.args) == 1 and isinstance(node.args[0], A.TextLiteral) and node.args[0].value
+    ):
+        return node.args[0].value
+    return None
+
+
+def _parquet_read(call: A.Invocation) -> FileRead:
+    """``Parquet.Document(File.Contents("path"))`` or with a record of the measured option names. The option values are
+    the engine's to accept or refuse; the names are checked here."""
+    if not 1 <= len(call.args) <= 2:
+        raise _refuse(PARQUET_SHAPE_REFUSAL)
+    path = _contents_path(call.args[0])
+    if path is None:  # a parameter, a name or a concatenation as the path
+        raise _refuse(f"{PARQUET_SHAPE_REFUSAL} {EXCEL_PATH_TEXT_NOTE}")
+    if len(call.args) == 2:
+        options = call.args[1]
+        if not isinstance(options, A.RecordExpr):
+            raise _refuse(PARQUET_SHAPE_REFUSAL)
+        names = [field_.name for field_ in options.fields]
+        if len(set(names)) != len(names) or any(name not in PARQUET_OPTION_NAMES for name in names):
+            raise _refuse(PARQUET_SHAPE_REFUSAL)
+    return FileRead(path, None, None, KIND_PARQUET)
+
+
+def _json_read(call: A.Invocation) -> FileRead:
+    """``Json.Document(File.Contents("path"))``, or with the measured UTF-8 code page 65001 as the second argument."""
+    if not 1 <= len(call.args) <= 2:
+        raise _refuse(JSON_SHAPE_REFUSAL)
+    path = _contents_path(call.args[0])
+    if path is None:  # a parameter, a name or a concatenation as the path
+        raise _refuse(f"{JSON_SHAPE_REFUSAL} {EXCEL_PATH_TEXT_NOTE}")
+    if len(call.args) == 2 and not (isinstance(call.args[1], A.NumberLiteral) and call.args[1].value == JSON_UTF8):
+        raise _refuse(JSON_SHAPE_REFUSAL)
+    return FileRead(path, None, None, KIND_JSON)
+
+
 def _folder_read(call: A.Invocation) -> FileRead:
     """The read of ``Folder.Files("path")`` or ``Folder.Contents("path")``: one literal path; an options record is the
     engine's to refuse or accept (it accepts an empty record)."""
@@ -219,6 +277,14 @@ def scan_file_reads(node: A.Node) -> list[FileRead]:
         elif isinstance(item, A.Invocation) and _is_name(item.target, "Excel.Workbook"):
             reads.append(_excel_read(item))
             accepted.update((id(item.target), id(item.args[0].target)))
+        elif isinstance(item, A.Invocation) and _is_name(item.target, "Parquet.Document") and _is_contents_call(
+                item.args[0] if item.args else None):
+            reads.append(_parquet_read(item))
+            accepted.update((id(item.target), id(item.args[0].target)))
+        elif isinstance(item, A.Invocation) and _is_name(item.target, "Json.Document") and _is_contents_call(
+                item.args[0] if item.args else None):
+            reads.append(_json_read(item))
+            accepted.update((id(item.target), id(item.args[0].target)))
     for item in nodes:
         if isinstance(item, A.Identifier) and item.name in _FILE_NAMES and id(item) not in accepted:
             if has_folder and item.name == "Csv.Document":
@@ -234,8 +300,11 @@ def scan_file_reads(node: A.Node) -> list[FileRead]:
     for read in reads:
         if read.kind == KIND_FOLDER:
             continue
-        if kinds.setdefault(read.script_path, read.kind) != read.kind:
-            raise _refuse("The same file is read as CSV and as an Excel workbook. Read it one way.")
+        first = kinds.setdefault(read.script_path, read.kind)
+        if first != read.kind:
+            if {first, read.kind} == {KIND_CSV, KIND_EXCEL}:
+                raise _refuse("The same file is read as CSV and as an Excel workbook. Read it one way.")
+            raise _refuse(f"The same file is read as {_KIND_NAMES[first]} and as {_KIND_NAMES[read.kind]}. Read it one way.")
     return reads
 
 
@@ -268,7 +337,7 @@ def _check_file_bytes(read: FileRead, data: bytes) -> None:
     """The container check and, for a CSV read, the row and cell limits, checked on the bytes before any row is read.
     A CSV engine never gets a zip (xlsx) file and the Excel engine never gets a non-zip file. A folder read carries the
     chosen folder, and its files are checked as the engine reads them (_ChosenFoldersProvider)."""
-    if read.kind == KIND_FOLDER:
+    if read.kind in (KIND_FOLDER, KIND_PARQUET, KIND_JSON):  # APP2: the engine checks Parquet and JSON bytes itself
         return
     is_zip = data.startswith(_ZIP_MAGIC)
     if read.kind == KIND_EXCEL:
@@ -299,7 +368,7 @@ def read_query_file(path: str, kind: str = KIND_CSV) -> bytes:
         if not resolved.is_dir():
             raise _refuse("A query can only read a folder for Folder.Files or Folder.Contents.")
         return str(resolved).encode("utf-8")
-    if kind not in (KIND_CSV, KIND_EXCEL):
+    if kind not in (KIND_CSV, KIND_EXCEL, KIND_PARQUET, KIND_JSON):
         raise _refuse("A query can only read a CSV or an Excel file.")
     try:
         resolved = Path(path).resolve(strict=True)
@@ -313,17 +382,29 @@ def read_query_file(path: str, kind: str = KIND_CSV) -> bytes:
             raise _refuse(EXCEL_BINARY_REFUSAL)
         if suffix not in QUERY_EXCEL_SUFFIXES:
             raise _refuse("A query can only read an .xlsx or .xlsm workbook.")
+    elif kind == KIND_PARQUET:
+        if suffix not in QUERY_PARQUET_SUFFIXES:
+            raise _refuse("A query can only read a .parquet file.")
+    elif kind == KIND_JSON:
+        if suffix not in QUERY_JSON_SUFFIXES:
+            raise _refuse("A query can only read a .json file.")
     elif suffix not in QUERY_FILE_SUFFIXES:
         raise _refuse("A query can only read a .csv, .txt or .tsv file.")
+    # APP2: the Parquet engine's byte limit (parquet_document.MAX_BYTES) for a Parquet file, the CSV/Excel/JSON limit otherwise;
+    # the size is checked on the file before any byte is read into memory
+    limit = PQ.MAX_BYTES if kind == KIND_PARQUET else MAX_SOURCE_BYTES
     try:
         if not stat.S_ISREG(resolved.stat().st_mode):
             raise _refuse("A query can only read a regular file.")
+        size = resolved.stat().st_size
+        if size > limit:
+            raise _refuse(f"The file is larger than the {limit // (1024 * 1024)} MiB import limit.")
         with open(resolved, "rb") as handle:
-            data = handle.read(MAX_SOURCE_BYTES + 1)
+            data = handle.read(limit + 1)
     except OSError as exc:  # PermissionError and the like name the file, never escape
         raise _refuse(f"The file for this query could not be read: {path} ({exc.strerror or exc}).") from exc
-    if len(data) > MAX_SOURCE_BYTES:
-        raise _refuse(f"The file is larger than the {MAX_SOURCE_BYTES // (1024 * 1024)} MiB import limit.")
+    if len(data) > limit:
+        raise _refuse(f"The file is larger than the {limit // (1024 * 1024)} MiB import limit.")
     return data
 
 

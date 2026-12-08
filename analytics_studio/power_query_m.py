@@ -5245,7 +5245,7 @@ class PowerQueryMEditorDialog(QDialog):
 
     def _choose_query_file(self) -> None:
         """The only place a file chooser opens: the Choose file button. The chosen file is read and the query previewed."""
-        from analytics_studio.m_query_source import KIND_EXCEL, KIND_FOLDER, read_query_file
+        from analytics_studio.m_query_source import KIND_EXCEL, KIND_FOLDER, KIND_JSON, KIND_PARQUET, read_query_file
 
         if self._file_script_path is None:
             return
@@ -5255,6 +5255,10 @@ class PowerQueryMEditorDialog(QDialog):
             )
         elif self._file_script_kind == KIND_EXCEL:
             mac_path, _ = QFileDialog.getOpenFileName(self, "Choose file", "", "Excel workbooks (*.xlsx *.xlsm)")
+        elif self._file_script_kind == KIND_PARQUET:  # APP2
+            mac_path, _ = QFileDialog.getOpenFileName(self, "Choose file", "", "Parquet files (*.parquet)")
+        elif self._file_script_kind == KIND_JSON:  # APP2
+            mac_path, _ = QFileDialog.getOpenFileName(self, "Choose file", "", "JSON files (*.json)")
         else:
             mac_path, _ = QFileDialog.getOpenFileName(self, "Choose file", "", "CSV files (*.csv *.txt *.tsv)")
         if not mac_path:
