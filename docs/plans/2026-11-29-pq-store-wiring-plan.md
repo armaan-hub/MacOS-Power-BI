@@ -945,3 +945,7 @@ Parquet.Document and Parquet.Metadata (valid-file metadata is an explicit gap) f
 ## 13.114 APP2 shipped (2026-12-08)
 
 The app runs pasted lines that read one Parquet file or one JSON file (analytics_studio/m_query_source.py, m_script_step.py, power_query_m.py). Integer Parquet columns arrive as whole numbers. Commits 8d5d242, a9423b4. Gate: 71,831 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
+
+## 13.115 FIX4 shipped (2026-12-08)
+
+Fixes from corpus3 (316 new scripts): exact Int64.From of whole doubles, logical null-to-false replace, Date.FromText dd-MMM-yy/dd-MMM-yyyy for en-US, MonthName es-ES, de-DE blank Int64/Percentage text, en-US number-to-text; every unmeasured shape stays refused. Commits e01acf3, 76d2bca. Corpus 3: 295 of 316 equal (was 287). Gate: 71,860 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.

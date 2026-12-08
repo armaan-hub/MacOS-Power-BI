@@ -3430,3 +3430,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-08 WIRE2: the column profile (counts, min, max, average, deviation) matches Power BI for number, text and date columns; shapes not measured are refused. Gate PASS (71,501 tests).
 - 2026-12-08 PARQ1: Parquet files can be read (Parquet.Document) with Power BI's column types, names and error messages; metadata of valid files is refused. Gate PASS (71,788 tests).
 - 2026-12-08 APP2: a pasted query that reads one Parquet or JSON file now runs in the app; whole-number Parquet columns stay whole numbers. Gate PASS (71,831 tests).
+- 2026-12-08 FIX4: a third corpus of 316 new queries found one wrong big-number result and several refusals; these are fixed or kept refused, and 295 of 316 now match Power BI. Gate PASS (71,860 tests).
