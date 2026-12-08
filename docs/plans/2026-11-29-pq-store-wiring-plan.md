@@ -921,3 +921,7 @@ Date, DateTime, DateTimeZone and Time `.ToText` with Format and Culture follow P
 ## 13.108 FIX3d shipped (2026-12-08)
 
 Change Type of text to Date, DateTime, DateTimeZone and Time follows Power BI's measured rules, equal to the FromText functions in 33,936 measured cells (analytics_studio/m_engine/column_types.py through date_text.py). Commits 3c254ad, a0a7870. Gate: 71,394 passed, 575 measures equal, 831,798 saved answers DIFF 0. 46,952 measured cells replay with 0 different. Open low items in HANDOFF.md.
+
+## 13.109 FIX3c2 shipped (2026-12-08)
+
+Number.ToText, Number.FromText and the text readers of the number types follow Power BI for 28 measured cultures (analytics_studio/m_engine/number_culture_data.py, number_format.py, number.py). Commits 47d5298, f2a58ec, bc6582b. Gate: 71,415 passed, 575 measures equal, 831,798 saved answers DIFF 0. 18,990 measured cells replay with 0 different. Open low items in HANDOFF.md.
