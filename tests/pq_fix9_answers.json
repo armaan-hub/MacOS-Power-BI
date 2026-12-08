@@ -1,0 +1,8 @@
+[
+ {
+  "id": "c5_134_shape",
+  "source": "corpus5 c5_134 saved Power BI answer (first chunk, names at positions 0-9 after Text.Lower); expression rebuilt from the same promoted headers as #table",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"Order ID\",\"Order ID_1\",\"Column3\",\"Unit.Price\",\"Net  Amount\",\"Line#(lf)Total\",\" lead\",\"trail \",\"Name\",\"name\"},{{1,2,3,4,5,6,7,8,9,10}}), Text.Lower))",
+  "power_bi_answer": "V:list:[text:\"order id\",text:\"order id_1\",text:\"column3\",text:\"unit.price\",text:\"net  amount\",text:\"line\\ntotal\",text:\" lead\",text:\"trail \",text:\"name1\",text:\"name\"]"
+ }
+]

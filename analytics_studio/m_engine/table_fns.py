@@ -3210,16 +3210,33 @@ def _transform_column_names(table: MValue, name_generator: MValue) -> MValue:
     t = _table(table)
     if not isinstance(name_generator, V.Function):
         raise V.convert_error(name_generator, V.TypeValue("function"))
-    seen = {}
+    generated = [_text(_apply(name_generator, V.Text(name))) for name, _ in t.columns]
+    counts = {}
+    for gen in generated:
+        counts[gen] = counts.get(gen, 0) + 1
+    if any(c > 2 for c in counts.values()):
+        raise _unsupported("Table.TransformColumnNames with three or more names that become the same")
+    # FIX9 item 1: two names that become the same. Measured (c5_134): Name, name -> name1, name and x, X -> x, x1 (the
+    # column already in generated form keeps the name); batch 27 (constant generator "x" on K, V): neither is in
+    # generated form, the first keeps x and the second gets x1. Rule: the column already in generated form keeps gen,
+    # otherwise the first one does; the others get gen1.
     new_cols = []
-    for name, kind in t.columns:
-        gen = _text(_apply(name_generator, V.Text(name)))
-        if gen not in seen:
-            seen[gen] = 0
+    for idx, ((name, kind), gen) in enumerate(zip(t.columns, generated)):
+        if counts[gen] == 1:
             final_name = gen
         else:
-            seen[gen] += 1
-            final_name = f"{gen}{seen[gen]}"
+            members = [i for i, g in enumerate(generated) if g == gen]
+            unchanged = [i for i in members if t.columns[i][0] == gen]
+            if len(unchanged) > 1:
+                raise _unsupported("Table.TransformColumnNames rename of names that are all in generated form")
+            keeper = unchanged[0] if unchanged else members[0]
+            if idx == keeper:
+                final_name = gen
+            else:
+                candidate = f"{gen}1"
+                if candidate in counts:
+                    raise _unsupported("Table.TransformColumnNames rename that collides with a generated name")
+                final_name = candidate
         new_cols.append((final_name, kind))
     return V.Table(tuple(new_cols), t.rows)
 
