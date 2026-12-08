@@ -1050,8 +1050,7 @@ def _percentile_dates(items: list, percentile: MValue) -> MValue:
         high = min(low + 1, count - 1)
         frac = rank - math.floor(rank)
         step = frac * (days[high] - days[low])
-        if step != math.floor(step) and step - math.floor(step) != 0.5:
-            raise _unsupported("List.Percentile of dates between two days")
+        # FIX7c item 2 (probes 7.5, 7.6): Power BI floors the interpolated day offset for every fraction
         return V.Date(_dt.date.fromordinal(days[low] + math.floor(step)))
 
     if isinstance(percentile, V.List):

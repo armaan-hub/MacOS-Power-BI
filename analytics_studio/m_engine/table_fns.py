@@ -2574,9 +2574,10 @@ def _extreme_rows(table: V.Table, column: MValue, descending: bool) -> list:
             raise _unsupported("Table.Min with this list criteria")
         return _extreme_rows(table, items[0], items[1].value == 1.0)
     if isinstance(column, V.Function):
-        # FIX7 item 2 (c4_165 min_func): Table.Min(t, each f) keys each row by f; only the Min shape is measured
-        if descending or len(column.params) != 1:
-            raise _unsupported("Table.Max with a function criteria")
+        # FIX7 item 2 (c4_165 min_func), FIX7c item 2 (probe 9.1): Table.Min / Table.Max(t, each f) keep the row with the
+        # lowest / highest f; ties give the last row (saved FIX7B-29, probe 9.1)
+        if len(column.params) != 1:
+            raise _unsupported("Table.Min / Table.Max with a function criteria of this arity")
         names = _names_of(table)
         keyed = [(V.force(_apply(column, _record(names, row))), row) for row in table.rows]
         best = None
@@ -2585,9 +2586,16 @@ def _extreme_rows(table: V.Table, column: MValue, descending: bool) -> list:
             if best is None:
                 best, best_key = row, key
                 continue
-            if compare(key, best_key) <= 0:  # ties: the last row, as for a column criteria
+            if (compare(key, best_key) >= 0) if descending else (compare(key, best_key) <= 0):
                 best, best_key = row, key
-        return [] if best is None else [best]
+        if best is None:
+            return []
+        if not descending and not any(kind == "any" for _, kind in table.columns):
+            # probe 8.8 (typed table, Table.Min(t, each -[Amt]) gives the FIRST tied row, not the last): not reproduced,
+            # so a tie for the lowest key in a typed table is refused
+            if sum(1 for key, _ in keyed if compare(key, best_key) == 0) > 1:
+                raise _unsupported("Table.Min with a function criteria and rows that tie on the lowest key in a typed table")
+        return [best]
     if not isinstance(column, V.Text):
         raise _sort_invalid()
     name = column.value
@@ -2984,7 +2992,10 @@ def _replace_matching_rows(table: MValue, replacements: MValue, equation_criteri
             raise _unsupported("Table.ReplaceMatchingRows with an empty list of operations")
         t = _table(table)
         names = _names_of(t)
-        rows = list(t.rows)
+        # FIX7c item 1 (probes 7.1, 9.7-9.9): every pair is matched against the ORIGINAL rows at once (not one after
+        # another). Two pairs with equal old records (or equal keys through an equation column) make Power BI fail with
+        # an internal error, so they are refused.
+        matches = []  # (key (name, value) pairs, new cells or None for a partial record, old field names)
         for item in items:
             pair = V.force(item)
             old = _record_arg(V.force(pair.items[0]))
@@ -2996,7 +3007,9 @@ def _replace_matching_rows(table: MValue, replacements: MValue, equation_criteri
                 if any(f not in names for f in old_names):
                     raise _unsupported("Table.ReplaceMatchingRows with columns outside the table")
                 if sorted(old_names) != sorted(names):
-                    continue  # a partial record matches no row
+                    # a partial record matches no row (its equal-record check still applies)
+                    matches.append((tuple((k, V.force(old.get(k))) for k in old_names), None, old_names))
+                    continue
                 keys = list(names)
             elif isinstance(equation_criteria, V.Text):
                 keys = [equation_criteria.value]
@@ -3005,10 +3018,24 @@ def _replace_matching_rows(table: MValue, replacements: MValue, equation_criteri
             else:
                 raise _unsupported("Table.ReplaceMatchingRows equation criteria")
             new_cells = tuple(new.get(n) for n in names)
-            rows = [
-                new_cells if all(_equals(V.force(row[names.index(k)]), V.force(old.get(k))) for k in keys) else row
-                for row in rows
-            ]
+            matches.append((tuple((k, V.force(old.get(k))) for k in keys), new_cells, old_names))
+        for a in range(len(matches)):
+            for b in range(a + 1, len(matches)):
+                va, vb = dict(matches[a][0]), dict(matches[b][0])
+                if sorted(matches[a][2]) == sorted(matches[b][2]) and all(_equals(va[k], vb[k]) for k in va):
+                    raise _unsupported("Table.ReplaceMatchingRows with two pairs that have equal old records (or equal "
+                                       "keys through an equation column): Power BI fails there with an internal error, "
+                                       "so this engine refuses")
+        rows = []
+        for row in t.rows:
+            hit = None
+            for key_pairs, new_cells, _ in matches:
+                if new_cells is None:
+                    continue
+                if all(_equals(V.force(row[names.index(k)]), v) for k, v in key_pairs):
+                    hit = new_cells
+                    break
+            rows.append(row if hit is None else hit)
         return V.Table(t.columns, tuple(rows))
     raise _unsupported("Table.ReplaceMatchingRows")
 
