@@ -937,3 +937,7 @@ Number.ToText for en-US and de-DE answers the 43 measured custom formats the old
 ## 13.112 WIRE2 shipped (2026-12-08)
 
 Table.Profile covers number (Int64/number), text-with-nulls and date columns with the measured rules, and duration marks reach later steps for empty duration columns (analytics_studio/m_engine/table_fns.py, m_query_source.py, m_script_step.py). Commits 729c9ac, 156dbbf. Corpus 2: 222 of 234 equal (was 221), corpus 1: 198 of 220. Gate: 71,501 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
+
+## 13.113 PARQ1 shipped (2026-12-08)
+
+Parquet.Document and Parquet.Metadata (valid-file metadata is an explicit gap) follow Power BI's measured rules (analytics_studio/m_engine/parquet_document.py). Commits d32b0b1, 2227ed9, 2e4cc0f, 3729b2a, e431d0b. 253 of 286 saved answers equal, 16 explicit gaps, 0 different. Gate: 71,788 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
