@@ -909,3 +909,7 @@ Table.Pivot aggregators over typed columns and Table.FromColumns over computed l
 ## 13.105 FIX3b shipped (2026-12-08)
 
 Date, DateTime, DateTimeZone and Time text parsing follows Power BI's measured rules for six culture settings (analytics_studio/m_engine/date_text.py). Commits 09af4a2, 6dbc94a. Gate: 70,898 passed, 575 measures equal, 831,798 saved answers DIFF 0. 25,615 replay rows equal. Open low items in HANDOFF.md.
+
+## 13.106 FILE1 shipped (2026-12-08)
+
+Csv.Document, File.Contents, Folder.Files, Folder.Contents and Excel.CurrentWorkbook follow Power BI's measured rules, reading only inside a folder the user chooses (analytics_studio/m_engine/csv_document.py, files.py, folder_fns.py). Commits db1dbdf, 2cca865, acf75a9, 565a44a. Gate: 71,205 passed, 575 measures equal, 831,798 saved answers DIFF 0. 89 folder answers replay equal. Open low items in HANDOFF.md.
