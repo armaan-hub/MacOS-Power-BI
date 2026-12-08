@@ -2014,6 +2014,8 @@ class _JsonReader:
                 raise _unsupported("JSON number with more than 15 significant digits that is not measured")
             if "." in text:  # measured: 12.50000000000000000 prints as 12.5, trailing fraction zeros are dropped
                 text = text.rstrip("0").rstrip(".")
+                if len(text.partition(".")[2]) > 28:  # number_from_literal would round to 28 places: no measured answer
+                    raise _unsupported("JSON decimal with more than 28 decimal places that is not measured")
             return V.number_from_literal(text)
         for word, result in (("true", V.Logical(True)), ("false", V.Logical(False)), ("null", V.Null())):
             if c == word[0]:

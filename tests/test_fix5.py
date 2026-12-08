@@ -74,6 +74,17 @@ def test_json_unmeasured_big_numbers_refuse_not_round():
     assert GAP in _run('Json.Document("1e400")')                  # infinite when parsed
 
 
+def test_json_decimal_over_28_places_refuses_not_rounded():
+    # 34 decimal places and 17 significant digits: number_from_literal would round to 28 places, so refuse
+    assert GAP in _run('Json.Document("-0.0000000000000000012345678901234567")')
+    assert GAP in _run('Json.Document("0.00000000000000000000000000001234567890123456789")')
+
+
+def test_json_28_place_decimal_with_17_digits_still_exact():
+    # exactly 28 decimal places and 17 significant digits: still the exact text, as before
+    assert _run('Json.Document("0.000000000012345678901234567")') == "V:number:0.000000000012345678901234567"
+
+
 def test_json_decimals_keep_exact_digits():
     # measured (j_out1/j_out2): a decimal prints its own digits; trailing fraction zeros do not count
     assert _run('Json.Document("1.2345678901234567")') == "V:number:1.2345678901234567"
