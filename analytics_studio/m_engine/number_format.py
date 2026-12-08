@@ -467,3 +467,54 @@ def parse_culture_text(text: str, nfi: dict) -> Optional[float]:
     if pct:
         value /= 100
     return -value if neg else value
+
+
+# ------------------------------------------------------------------ legacy en-US text restyled for a culture
+
+# The 43 formats measured for every one of the 28 cultures (Power BI's answers). A measured format that the legacy
+# en-US code does not answer (the scientific and per-mille custom forms, quoted literals, the currency symbol in a
+# custom format) is answered by the measured rules above, never refused, so the measured cells stay equal.
+MEASURED_FORMATS = frozenset([
+    "C", "C0", "C3", "P", "P1", "P0", "N", "N2", "N0", "N5", "E", "E3", "E0", "F", "F2", "F0", "G", "G3", "G10", "D",
+    "D5", "X", "x4", "R", "#,0.00", "0.00", "#,##0", "0.###", "0%", "0.0%", "0.0E+0", "0.###E+0", "00000",
+    "#.##;(#.##)", "(0.00)", "$#,0.00", "0.00 'u'", "#,##0;-#,##0;zero", "#,#", "0,", "0.0\u2030", "\u00a4#,0.00",
+    "#,0.00 \u00a4"])
+
+_TOKEN = re.compile(r"[0-9.,]*[0-9][0-9.,]*")  # the digits of one number, with its separators
+_LETTER = re.compile(r"([A-Za-z])(\d{0,2})")
+
+
+def _restyle_token(token: str, dec: str, grp: str, sizes) -> str:
+    """One number token of legacy en-US text (digits, a '.', and ',' group marks) in the culture's separators."""
+    ip, sep, fp = token.partition(".")
+    digits = ip.replace(",", "")
+    body = _group(digits, sizes, grp) if "," in ip else digits
+    return body + (dec + fp if sep else "")
+
+
+def transform_en(en: str, fmt, nfi: dict) -> str:
+    """The culture's text for a legacy en-US text of the same format: the digits, rounding and refusals come from
+    the legacy code (the authority); only the separators and the currency / percent / negative patterns change."""
+    if en == "NaN":
+        return nfi["nan"]
+    if en in (_INFINITY, "-" + _INFINITY):
+        return en
+    m = _LETTER.fullmatch(fmt) if fmt else None
+    letter = m.group(1).upper() if m else None
+    if letter == "N":
+        neg = en.startswith("-")
+        token = _TOKEN.search(en).group(0)
+        body = _restyle_token(token, nfi["dec"], nfi["grp"], nfi["sizes"])
+        return nfi["neg_pat"].replace("n", body) if neg else body
+    if letter == "C":
+        neg = en.startswith("(")
+        token = _TOKEN.search(en).group(0)
+        body = _restyle_token(token, nfi["cur_dec"], nfi["cur_grp"], nfi["cur_sizes"])
+        return (nfi["cur_neg"] if neg else nfi["cur_pos"]).replace("n", body)
+    if letter == "P":
+        neg = en.startswith("-")
+        token = _TOKEN.search(en).group(0)
+        body = _restyle_token(token, nfi["pct_dec"], nfi["pct_grp"], nfi["pct_sizes"])
+        return (nfi["pct_neg"] if neg else nfi["pct_pos"]).replace("n", body)
+    grp = "" if letter == "F" else nfi["grp"]
+    return _TOKEN.sub(lambda t: _restyle_token(t.group(0), nfi["dec"], grp, nfi["sizes"]), en)

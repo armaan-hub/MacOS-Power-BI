@@ -641,6 +641,8 @@ def _permutations(n: MValue, k: MValue) -> MValue:
 _EPOCH_TICKS = V.date_ticks(_dt.date(1899, 12, 30))
 _EN, _DE = "en-US", "de-DE"
 _SYMBOLS = {_EN: (",", ".", "$"), _DE: (".", ",", "€")}  # group separator, decimal separator, currency symbol
+for _name, _nfi in CULTURE_NFI.items():  # the other measured cultures (en-US and de-DE keep the entries above)
+    _SYMBOLS.setdefault(_name, (_nfi["grp"], _nfi["dec"], _nfi["cur_pos"].replace("n", "").strip()))
 
 
 _CULTURE_NAMES = {name.lower(): name for name in CULTURE_NFI}  # the 28 measured cultures, by lower-case name
@@ -661,13 +663,14 @@ def _culture(value: MValue) -> str:
     raise _unpinned("culture")
 
 
-def _scan(s: str, culture: str, spaced: bool) -> Optional[tuple]:
+def _scan(s: str, culture: str, spaced: bool, symbols: Optional[tuple] = None) -> Optional[tuple]:
     """The .NET "Any" number scan: (negative, plain number text) or None.
 
     Leading: white space (not after a sign unless ``spaced``), one sign or an opening parenthesis, one currency
     symbol, in any order. Then digits with group separators, one decimal separator, an exponent. Trailing: white
     space, one sign (only when no leading sign), the closing parenthesis, one currency symbol."""
-    group, decimal_sep, currency = _SYMBOLS[culture]
+    group, decimal_sep, currency = symbols or _SYMBOLS[culture]
+    groups = group + " " if group == "\u00a0" and culture not in (_EN, _DE) else group  # measured: a space too
     n = len(s)
     i = 0
     signed = paren = cur_seen = negative = False
@@ -697,7 +700,7 @@ def _scan(s: str, culture: str, spaced: bool) -> Optional[tuple]:
         elif ch == decimal_sep and not seen_decimal:
             seen_decimal = True
             digits.append(".")
-        elif ch == group and count > 0 and not seen_decimal:
+        elif ch in groups and count > 0 and not seen_decimal:
             pass
         else:
             break
@@ -738,16 +741,34 @@ def _scan(s: str, culture: str, spaced: bool) -> Optional[tuple]:
 
 
 def _parse_text(text: str, culture: str) -> Optional[V.Number]:
+    if culture in (_EN, _DE):
+        return _parse_exact(text, culture)
+    return _parse_culture(text, culture)
+
+
+def _parse_culture(text: str, culture: str) -> Optional[V.Number]:
+    """Number.FromText for the 26 other measured cultures: the legacy reader (exact digits, percent as a Decimal)
+    gives the value; the measured model must agree with it, otherwise the shape is an explicit gap."""
+    exact = _parse_exact(text, culture)
+    try:
+        model = _nf.parse_culture_text(text, CULTURE_NFI[culture])
+    except _nf.NumError:
+        model = "error"
+    if exact is None and (model is None or model == "error"):
+        return None
+    if exact is None or model is None or model == "error":
+        raise _unpinned("number text")
+    got = exact.value
+    if (math.isnan(got) and math.isnan(model)) or got == model or math.isclose(got, model, rel_tol=1e-12):
+        return exact
+    raise _unpinned("number text")
+
+
+def _parse_exact(text: str, culture: str) -> Optional[V.Number]:
     """The Number a numeric text denotes (en-US / de-DE), or None when the text is not a number.
 
     A number the .NET Decimal holds keeps its exact digits like a literal (``Number.FromText`` of 17 digits).
     A percent sign (one, before or after the number, or ``-%n`` / ``n%-``) divides by 100 as a Decimal."""
-    if culture not in (_EN, _DE):
-        try:
-            value = _nf.parse_culture_text(text, CULTURE_NFI[culture])
-        except _nf.NumError:
-            return None
-        return None if value is None else V.Number(value)
     s = text.strip()
     percent = False
     extra_negative = False
@@ -760,12 +781,19 @@ def _parse_text(text: str, culture: str) -> Optional[V.Number]:
     elif s.endswith("%-"):
         s, percent, extra_negative = s[:-2], True, True
     s = s.strip() if percent else s
-    special = {"NaN": math.nan, "∞": math.inf, "-∞": -math.inf}.get(s)
+    if culture in (_EN, _DE):
+        special = {"NaN": math.nan, "∞": math.inf, "-∞": -math.inf}.get(s)
+    else:  # the culture's own NaN text (the English "NaN" is not read in the cultures measured that way)
+        special = {CULTURE_NFI[culture]["nan"]: math.nan, "∞": math.inf, "-∞": -math.inf}.get(s)
     if special is not None:
         if percent:
             raise _range("a decimal value")
         return V.Number(special)
     scanned = _scan(s, culture, percent)
+    if scanned is None and culture not in (_EN, _DE):  # measured: the currency separators are tried as well
+        nfi = CULTURE_NFI[culture]
+        cur = nfi["cur_pos"].replace("n", "").strip()
+        scanned = _scan(s, culture, percent, (nfi["cur_grp"], nfi["cur_dec"], cur))
     if scanned is None:
         return None
     negative, body = scanned
@@ -1113,11 +1141,11 @@ def _integer_of(number: V.Number) -> int:
 
 def _custom(number: V.Number, fmt: str, culture: str) -> str:
     x = number.value
-    if x != 0 and x == math.floor(x) and 1e15 <= abs(x) < 2.0 ** 96 and number.exact is None:
+    if _plain_integer(number):
         return number_text(x).replace(".", _SYMBOLS[culture][1])
     sections = fmt.split(";")
-    if len(sections) > 3:
-        raise _unpinned("custom number format")
+    if len(sections) > 3 or any(section == "" or '"' in section for section in sections):
+        raise _unpinned("custom number format")  # unmeasured: empty sections such as "0.00;;\"nil\""
     if x > 0 or (x == 0 and len(sections) < 3):
         section, sign, flip = sections[0], "", False
     elif x < 0 and len(sections) >= 2:
@@ -1134,6 +1162,8 @@ def _custom(number: V.Number, fmt: str, culture: str) -> str:
     trailing_commas = len(int_part) - len(int_part.rstrip(","))  # measured: each one divides by 1000
     int_part = int_part.rstrip(",")
     scale = (2 if "%" in prefix + suffix else 0) - 3 * trailing_commas
+    if not int_part or "." in frac_part or "," in frac_part or (trailing_commas and frac_part):
+        raise _unpinned("custom number format")  # unmeasured shapes: ".00", "0.0.0", "0.0,"
     grouping = "," in int_part
     min_int = int_part.count("0")
     min_frac = frac_part.count("0")
@@ -1157,6 +1187,13 @@ def _custom(number: V.Number, fmt: str, culture: str) -> str:
         whole = _group(whole, group)
     text = whole + (decimal_sep + frac if frac else "")
     return sign + prefix + text + suffix
+
+
+def _plain_integer(number: V.Number) -> bool:
+    """A double integer of 1E+15 or more (not a decimal literal) is written as its plain digits, whatever the
+    format (the legacy code's rule)."""
+    x = number.value
+    return math.isfinite(x) and x != 0 and x == math.floor(x) and 1e15 <= abs(x) < 2.0 ** 96 and number.exact is None
 
 
 def _format_number(number: V.Number, fmt: Optional[str], culture: str) -> str:
@@ -1190,7 +1227,7 @@ def _format_number(number: V.Number, fmt: Optional[str], culture: str) -> str:
         n = _integer_of(number)
         text = format(n + (2 ** 64 if n < 0 else 0), "x" if lower else "X")
         return text.zfill(prec or 1)
-    if number.exact is None and x != 0 and x == math.floor(x) and 1e15 <= abs(x) < 2.0 ** 96:
+    if _plain_integer(number):
         return number_text(x)
     if letter == "G":
         text = _general(number, prec or 0, lower)
@@ -1217,6 +1254,24 @@ def _format_number(number: V.Number, fmt: Optional[str], culture: str) -> str:
     raise _unpinned("number format")
 
 
+def _culture_text(number: V.Number, fmt: Optional[str], nfi: dict) -> str:
+    """Number.ToText for the 26 other measured cultures: the legacy en-US text (the digits, rounding and refusals
+    are the legacy code's) with the culture's separators and patterns. A measured format the legacy code leaves
+    open is answered by the measured rules in number_format.py."""
+    legacy_fmt = "C%d" % nfi["cur_digits"] if fmt == "C" else fmt  # the default currency digits are per culture
+    try:
+        en = _format_number(number, legacy_fmt, _EN)
+    except MError as error:
+        if fmt in _nf.MEASURED_FORMATS and "is not supported by this engine yet" in str(error):
+            if number.value < 0 and ";" in fmt:  # legacy refuses a negative value that rounds to zero in sections
+                raise
+            return _nf.format_culture_number(number.value, fmt, nfi)
+        raise
+    if fmt is not None and not re.fullmatch(r"[DdXxRr]\d{0,2}", fmt) and _plain_integer(number):
+        return number_text(number.value)  # the legacy code writes the plain digits before it reads the format
+    return _nf.transform_en(en, fmt, nfi)
+
+
 def _number_to_text(value: MValue, fmt: MValue = V.Null(), culture: MValue = V.Null()) -> MValue:
     if isinstance(value, V.Null):
         return V.Null()
@@ -1224,12 +1279,7 @@ def _number_to_text(value: MValue, fmt: MValue = V.Null(), culture: MValue = V.N
     lang = _culture(culture)
     spec = None if isinstance(fmt, V.Null) else _text_arg(fmt)
     if lang not in (_EN, _DE):
-        try:
-            return V.Text(_nf.format_culture_number(x, spec, CULTURE_NFI[lang]))
-        except _nf.NumError as error:
-            if str(error) == INTEGER_EXPECTED:  # measured for D and X of a non-integer or NaN
-                raise MError("Expression.Error", INTEGER_EXPECTED)
-            raise _unpinned("number format")  # not measured: an explicit gap
+        return V.Text(_culture_text(value, spec, CULTURE_NFI[lang]))
     if spec is None and not _is_special(x):
         return V.Text(number_text_of(value).replace(".", _SYMBOLS[lang][1]))
     return V.Text(_format_number(value, spec, lang))

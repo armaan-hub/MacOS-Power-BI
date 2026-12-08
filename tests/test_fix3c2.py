@@ -213,3 +213,80 @@ def test_new_culture_text_reaches_decimal_from_without_a_gap():
     got = _outcome('Decimal.From("1 234,5", "fr-FR")')
     assert GAP not in got
     assert got == _outcome('Number.FromText("1 234,5", "fr-FR")')
+
+
+# ---- legacy authority: the en-US / de-DE code decides every shape the measured grid did not cover ----
+
+from analytics_studio.m_engine import number as _N  # noqa: E402
+from analytics_studio.m_engine import number_format as _nf  # noqa: E402
+from analytics_studio.m_engine import values as _V  # noqa: E402
+from analytics_studio.m_engine.number_culture_data import CULTURE_NFI  # noqa: E402
+
+_INVARIANT_VALUES = [
+    0.0, -0.0, 1.0, -1.0, 0.5, -0.5, 2.5, 2.675, 1.005, 0.125, 0.001, -0.001, -0.004, 99999.995, 12.0, -12.5, 255.0,
+    1234.5, -1234.5, 1234567.891, 12345678.0, 1e10, 1e15, 1e16, 1e20, 123456789012345678.0, 123456789.123456789,
+    1 / 3, -1 / 3, 0.1 + 0.2, math.sqrt(2), math.pi, 1e-7, 7e-5, 1.7976931348623157e308, 5e-324, math.nan, math.inf,
+    -math.inf,
+]
+_INVARIANT_FORMATS = [
+    "N", "N0", "N2", "N5", "N15", "N16", "N17", "N20", "N100", "F", "F0", "F2", "F15", "F20", "F-1", "C", "C0", "C3",
+    "C17", "P", "P1", "P15", "P17", "E", "E0", "E3", "E16", "E20", "G", "G0", "G3", "G5", "G15", "G16", "G17", "R",
+    "D", "D4", "D5", "X", "x4", "g5", "e", "x", "0.00", "#,##0.0", "#.##", "0.###", "0%", "0.0%", "#,#", "0,", "0.0,",
+    "0.0,,", "#,,,0", ".00", ".0", "00-00", "(000) 000", "0.0.0", "0.0 \"kg\"", "\\#0.0", "'#'0",
+    "0.00;;\"nil\"", "0.00;-0.00;zero", "#,##0;-#,##0;zero", "#.##;(#.##)", "0.00 'u'", "0.0E+0", "0.00E+00",
+    "#,##0.00 \"AED\"", "0.0000000000000000E+0", "#.################", "0.0000000000000000000",
+]
+
+
+def _legacy(value, fmt, culture):
+    try:
+        return ("V", _N._format_number(_V.Number(value), fmt, culture))
+    except _N.MError as error:
+        return ("E", str(error))
+
+
+def _new(value, fmt, nfi):
+    try:
+        return ("V", _N._culture_text(_V.Number(value), fmt, nfi))
+    except _N.MError as error:
+        return ("E", str(error))
+
+
+_RANDOM = __import__("random").Random(7)  # fresh values with 1 to 16 significant digits, seeded
+_INVARIANT_VALUES += [float(f"{_RANDOM.uniform(-1e6, 1e6):.{_RANDOM.randint(1, 16)}g}") * 10 ** _RANDOM.randint(-8, 14)
+                      for _ in range(60)]
+
+
+def test_invariant_with_en_us_and_de_de_format_info_reproduces_legacy():
+    """Fresh (value, format) combinations (formats the measured grid did not cover): the restyled text with the
+    en-US and de-DE format info equals the legacy answer; where legacy refuses, the new text refuses the same way."""
+    combos = [(value, fmt) for value in _INVARIANT_VALUES for fmt in _INVARIANT_FORMATS
+              if fmt not in _nf.MEASURED_FORMATS]
+    assert len(combos) >= 2000, len(combos)
+    checked = 0
+    for value, fmt in combos:
+        for culture, nfi in (("en-US", CULTURE_NFI["en-US"]), ("de-DE", CULTURE_NFI["de-DE"])):
+            legacy = _legacy(value, fmt, culture)
+            new = _new(value, fmt, nfi)
+            assert new == legacy, (culture, value, fmt, legacy, new)
+            checked += 1
+    assert checked == 2 * len(combos)
+
+
+def test_review_shapes_are_refused_or_match_legacy():
+    for fmt in (".00", ".0", "00-00", "(000) 000", "0.0.0", "0.0,", "0.00;;\"nil\"", "0.0 \"kg\"", "'#'0"):
+        assert _legacy(1234.5, fmt, "en-US")[0] == "E", fmt
+        assert _new(1234.5, fmt, CULTURE_NFI["fr-FR"])[0] == "E", fmt
+    assert _new(1e20, "D", CULTURE_NFI["fr-FR"]) == _legacy(1e20, "D", "en-US")
+    assert _new(1e16, "G", CULTURE_NFI["fr-FR"]) == _legacy(1e16, "G", "en-US")
+    assert _new(0.1 + 0.2, "G", CULTURE_NFI["en-GB"]) == ("V", "0.3")
+
+
+def test_exact_digits_and_percent_as_legacy_en_us():
+    assert _outcome('Number.FromText("123456789012345678", "en-GB")') == "123456789012345678"
+    assert _outcome('Number.FromText("1234567.123456789012345", "en-GB")') == "1234567.123456789012345"
+    assert _outcome('Number.FromText("0.07%", "en-GB")') == _outcome('Number.FromText("0.07%", "en-US")') == "0.0007"
+    assert _outcome('Number.ToText(123456789012345678, "N0", "fr-FR")') == _outcome(
+        'Number.ToText(123456789012345678, "N0", "en-US")').replace(",", "\u202f").replace(".", ",")
+    assert GAP in _outcome('Number.FromText("- 1.5", "en-GB")')
+    assert GAP in _outcome('Number.FromText("\t1.5", "en-GB")')
