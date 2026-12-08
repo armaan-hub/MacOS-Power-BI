@@ -1,0 +1,314 @@
+[
+ {
+  "id": "FIX7-01",
+  "script": "c4_341",
+  "name": "m_lines_text_memo",
+  "case": "empty_list_bom_true",
+  "expression": "Binary.Length(Lines.ToBinary({}, \"#(lf)\", TextEncoding.Utf8, true))",
+  "power_bi_answer": "V:number:0"
+ },
+ {
+  "id": "FIX7-02",
+  "script": "c4_341",
+  "name": "m_lines_text_memo",
+  "case": "empty_list_bom_false",
+  "expression": "Binary.Length(Lines.ToBinary({}, \"#(lf)\", TextEncoding.Utf8, false))",
+  "power_bi_answer": "V:number:0"
+ },
+ {
+  "id": "FIX7-03",
+  "script": "c4_341",
+  "name": "m_lines_text_memo",
+  "case": "one_empty_line_bom_true",
+  "expression": "Binary.Length(Lines.ToBinary({\"\"}, \"#(lf)\", TextEncoding.Utf8, true))",
+  "power_bi_answer": "V:number:4"
+ },
+ {
+  "id": "FIX7-04",
+  "script": "c4_165",
+  "name": "table_first_last_min_b",
+  "case": "min_empty_default",
+  "expression": "Table.Min(#table(type table [Id = Int64.Type, Name = text, Amt = number], {}), \"Amt\", [Id = -1])[Id]",
+  "power_bi_answer": "V:number:-1"
+ },
+ {
+  "id": "FIX7-05",
+  "script": "c4_165",
+  "name": "table_first_last_min_b",
+  "case": "min_func",
+  "expression": "Table.Min(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), each -[Amt])[Id]",
+  "power_bi_answer": "V:number:4"
+ },
+ {
+  "id": "FIX7-06",
+  "script": "c4_165",
+  "name": "table_first_last_min_b",
+  "case": "min_missing_col",
+  "expression": "Table.Min(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Zzz\")",
+  "power_bi_answer": "ERR:Expression.Error"
+ },
+ {
+  "id": "FIX7-07",
+  "script": "c4_165",
+  "name": "table_first_last_min_b",
+  "case": "minn_cond",
+  "expression": "Table.RowCount(Table.MinN(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Amt\", each [Amt] < 25))",
+  "power_bi_answer": "V:number:2"
+ },
+ {
+  "id": "FIX7-08",
+  "script": "c4_165",
+  "name": "table_first_last_min_b",
+  "case": "min_n",
+  "expression": "Table.RowCount(Table.MinN(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Amt\", 2))",
+  "power_bi_answer": "V:number:2"
+ },
+ {
+  "id": "FIX7-09",
+  "script": "c4_165",
+  "name": "table_first_last_min_b",
+  "case": "max_n_over",
+  "expression": "Table.RowCount(Table.MaxN(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Amt\", 10))",
+  "power_bi_answer": "V:number:4"
+ },
+ {
+  "id": "FIX7-10",
+  "script": "c4_165",
+  "name": "table_first_last_min_b",
+  "case": "maxn_zero",
+  "expression": "Table.RowCount(Table.MaxN(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Amt\", 0))",
+  "power_bi_answer": "V:number:0"
+ },
+ {
+  "id": "FIX7-11",
+  "script": "c4_165",
+  "name": "table_first_last_min_b",
+  "case": "max_empty",
+  "expression": "Table.Max(#table(type table [Id = Int64.Type, Name = text, Amt = number], {}), \"Amt\")",
+  "power_bi_answer": "V:null"
+ },
+ {
+  "id": "FIX7-12",
+  "script": "c4_165",
+  "name": "table_first_last_min_b",
+  "case": "max_amt",
+  "expression": "Table.Max(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Amt\")[Id]",
+  "power_bi_answer": "V:number:4"
+ },
+ {
+  "id": "FIX7-13",
+  "script": "c4_165",
+  "name": "table_first_last_min_b",
+  "case": "max_name",
+  "expression": "Table.Max(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Name\")[Id]",
+  "power_bi_answer": "V:number:2"
+ },
+ {
+  "id": "FIX7-14",
+  "script": "c4_065",
+  "name": "list_percentile_options",
+  "case": "p25_disc",
+  "expression": "List.Percentile({1,2,3,4}, 0.25, [PercentileMode=PercentileMode.SqlDisc])",
+  "power_bi_answer": "V:number:1"
+ },
+ {
+  "id": "FIX7-15",
+  "script": "c4_065",
+  "name": "list_percentile_options",
+  "case": "p75_inc",
+  "expression": "List.Percentile({1,2,3,4,5,6}, 0.75, [PercentileMode=PercentileMode.ExcelInc])",
+  "power_bi_answer": "V:number:4.75"
+ },
+ {
+  "id": "FIX7-16",
+  "script": "c4_065",
+  "name": "list_percentile_options",
+  "case": "nulls",
+  "expression": "List.Percentile({1,null,3}, 0.5)",
+  "power_bi_answer": "V:number:2"
+ },
+ {
+  "id": "FIX7-17",
+  "script": "c4_065",
+  "name": "list_percentile_options",
+  "case": "dates",
+  "expression": "List.Percentile({#date(2026,1,1), #date(2026,1,3)}, 0.5)",
+  "power_bi_answer": "V:date:2026-01-02"
+ },
+ {
+  "id": "FIX7-18",
+  "script": "c4_065",
+  "name": "list_percentile_options",
+  "case": "out",
+  "expression": "List.Percentile({5,1,9}, 1.5)",
+  "power_bi_answer": "ERR:Expression.Error"
+ },
+ {
+  "id": "FIX7-19",
+  "script": "c4_065",
+  "name": "list_percentile_options",
+  "case": "text",
+  "expression": "List.Percentile({\"a\",\"b\"}, 0.5)",
+  "power_bi_answer": "ERR:Expression.Error"
+ },
+ {
+  "id": "FIX7-21",
+  "script": "c4_162",
+  "name": "table_contains_edges_a",
+  "case": "equation_cols",
+  "expression": "Table.Contains(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Id = 99, Name = \"a\"], {\"Name\"})",
+  "power_bi_answer": "V:true"
+ },
+ {
+  "id": "FIX7-22",
+  "script": "c4_162",
+  "name": "table_contains_edges_a",
+  "case": "equation_col_text",
+  "expression": "Table.Contains(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Name = \"a\"], \"Name\")",
+  "power_bi_answer": "V:true"
+ },
+ {
+  "id": "FIX7-23",
+  "script": "c4_162",
+  "name": "table_contains_edges_a",
+  "case": "null_field",
+  "expression": "Table.Contains(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Id = 4, Name = null, Amt = 40])",
+  "power_bi_answer": "V:true"
+ },
+ {
+  "id": "FIX7-24",
+  "script": "c4_162",
+  "name": "table_contains_edges_a",
+  "case": "extra_field",
+  "expression": "Table.Contains(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Id = 2, Name = \"b\", Amt = 20, Z = 1])",
+  "power_bi_answer": "V:false"
+ },
+ {
+  "id": "FIX7-25",
+  "script": "c4_166",
+  "name": "table_positionof_matches_a",
+  "case": "pos_all",
+  "expression": "Table.PositionOf(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Name = \"a\"], Occurrence.All, \"Name\")",
+  "power_bi_answer": "V:list:[number:0,number:2]"
+ },
+ {
+  "id": "FIX7-26",
+  "script": "c4_166",
+  "name": "table_positionof_matches_a",
+  "case": "pos_last",
+  "expression": "Table.PositionOf(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Name = \"a\"], Occurrence.Last, \"Name\")",
+  "power_bi_answer": "V:number:2"
+ },
+ {
+  "id": "FIX7-27",
+  "script": "c4_166",
+  "name": "table_positionof_matches_a",
+  "case": "pos_first",
+  "expression": "Table.PositionOf(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Name = \"a\"], Occurrence.First, \"Name\")",
+  "power_bi_answer": "V:number:0"
+ },
+ {
+  "id": "FIX7-28",
+  "script": "c4_166",
+  "name": "table_positionof_matches_a",
+  "case": "pos_all_miss",
+  "expression": "Table.PositionOf(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Name = \"z\"], Occurrence.All, \"Name\")",
+  "power_bi_answer": "V:list:[]"
+ },
+ {
+  "id": "FIX7-29",
+  "script": "c4_166",
+  "name": "table_positionof_matches_a",
+  "case": "pos_null_default",
+  "expression": "Table.PositionOf(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), [Id = 3, Name = \"a\", Amt = 30], null)",
+  "power_bi_answer": "V:number:2"
+ },
+ {
+  "id": "FIX7-30",
+  "script": "c4_166",
+  "name": "table_positionof_matches_a",
+  "case": "any_first",
+  "expression": "Table.PositionOfAny(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {[Id = 3], [Id = 2]}, Occurrence.First, \"Id\")",
+  "power_bi_answer": "V:number:1"
+ },
+ {
+  "id": "FIX7-31",
+  "script": "c4_166",
+  "name": "table_positionof_matches_a",
+  "case": "any_all",
+  "expression": "Table.PositionOfAny(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {[Id = 3], [Id = 2]}, Occurrence.All, \"Id\")",
+  "power_bi_answer": "V:list:[number:1,number:2]"
+ },
+ {
+  "id": "FIX7-32",
+  "script": "c4_167",
+  "name": "table_positionof_matches_b",
+  "case": "any_last",
+  "expression": "Table.PositionOfAny(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {[Id = 3], [Id = 2]}, Occurrence.Last, \"Id\")",
+  "power_bi_answer": "V:number:2"
+ },
+ {
+  "id": "FIX7-33",
+  "script": "c4_167",
+  "name": "table_positionof_matches_b",
+  "case": "any_miss",
+  "expression": "Table.PositionOfAny(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {[Id = 9]}, Occurrence.First, \"Id\")",
+  "power_bi_answer": "V:number:-1"
+ },
+ {
+  "id": "FIX7-34",
+  "script": "c4_167",
+  "name": "table_positionof_matches_b",
+  "case": "any_empty_list",
+  "expression": "Table.PositionOfAny(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), {})",
+  "power_bi_answer": "V:number:-1"
+ },
+ {
+  "id": "FIX7-35",
+  "script": "c4_185",
+  "name": "table_splitat_partition_a",
+  "case": "splitat_neg_first",
+  "expression": "Table.RowCount(Table.SplitAt(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), -1){0})",
+  "power_bi_answer": "V:number:0"
+ },
+ {
+  "id": "FIX7-36",
+  "script": "c4_185",
+  "name": "table_splitat_partition_a",
+  "case": "splitat_neg_second",
+  "expression": "Table.RowCount(Table.SplitAt(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), -1){1})",
+  "power_bi_answer": "V:number:4"
+ },
+ {
+  "id": "FIX7-37",
+  "script": "c4_185",
+  "name": "table_splitat_partition_a",
+  "case": "splitat_zero",
+  "expression": "Table.RowCount(Table.SplitAt(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), 0){0})",
+  "power_bi_answer": "V:number:0"
+ },
+ {
+  "id": "FIX7-38",
+  "script": "c4_185",
+  "name": "table_splitat_partition_a",
+  "case": "splitat_over",
+  "expression": "Table.RowCount(Table.SplitAt(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), 10){0})",
+  "power_bi_answer": "V:number:4"
+ },
+ {
+  "id": "FIX7-39",
+  "script": "c4_186",
+  "name": "table_splitat_partition_b",
+  "case": "partition_zero",
+  "expression": "Table.Partition(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Id\", 0, each 0)",
+  "power_bi_answer": "V:list:[]"
+ },
+ {
+  "id": "FIX7-40",
+  "script": "c4_186",
+  "name": "table_splitat_partition_b",
+  "case": "partition_out_of_range_group1",
+  "expression": "Table.RowCount(Table.Partition(#table(type table [Id = Int64.Type, Name = text, Amt = number], {{1, \"a\", 10}, {2, \"b\", 20}, {3, \"a\", 30}, {4, null, 40}}), \"Id\", 2, each 5){1})",
+  "power_bi_answer": "V:number:4"
+ }
+]

@@ -81,12 +81,12 @@ def test_fix1_from_partitions_no_clash() -> None:
 
 
 def test_fix2_replace_matching_rows_optional_criteria() -> None:
-    # 2-arg call is accepted by arity; valid unmeasured replacement list refuses as unsupported.
+    # FIX7 item 4: one (old, new) pair with the table's columns is the measured row rule (c4_182, c4_184); the 2-arg
+    # and 3-arg calls now give that rule's value instead of the old blanket refusal.
     res2 = evaluate_to_text('Table.ReplaceMatchingRows(#table({"id"},{{1}}), {{[id=1],[id=9]}})')
-    assert res2 == "ERR:Expression.Error: The Table.ReplaceMatchingRows is not supported by this engine yet."
-    # 3-arg call is also accepted by arity.
+    assert res2 == 'V:table:cols=["id":"any"];rows=[list:[number:9]]'
     res3 = evaluate_to_text('Table.ReplaceMatchingRows(#table({"id"},{{1}}), {{[id=1],[id=9]}}, "id")')
-    assert res3 == "ERR:Expression.Error: The Table.ReplaceMatchingRows is not supported by this engine yet."
+    assert res3 == 'V:table:cols=["id":"any"];rows=[list:[number:9]]'
 
 
 def test_fix3_combine_columns_to_record_clashing_name() -> None:
@@ -99,8 +99,9 @@ def test_fix4_partition_hash_out_of_range() -> None:
     # Hash results outside 0..groups-1 refuse as unsupported.
     res_neg = evaluate_to_text('Table.Partition(#table({"K","V"}, {{"a",1}}), "V", 2, each -1)')
     assert res_neg == "ERR:Expression.Error: The hash result outside 0..groups-1 is not supported by this engine yet."
+    # FIX7 item 6 (c4_186 partition_out_of_range): 5 with two groups is measured (5 mod 2 = group 1), not a refusal
     res_out = evaluate_to_text('Table.Partition(#table({"id"}, {{1}}), "id", 2, each 5)')
-    assert res_out == "ERR:Expression.Error: The hash result outside 0..groups-1 is not supported by this engine yet."
+    assert res_out.startswith("V:list:")
 
 
 def test_fix5_partition_hash_equal_to_groups_wraps() -> None:
@@ -115,7 +116,6 @@ def test_fix5_partition_hash_groups_minus_one_works() -> None:
 
 
 def test_fix5_partition_zero_groups_refuses_cleanly() -> None:
+    # FIX7 item 6 (c4_186 partition_zero): zero groups give an empty list in Power BI
     res = evaluate_to_text('Table.Partition(#table({"id"},{{1}}),"id",0,each 0)')
-    assert res.startswith("ERR:")
-    assert "not supported by this engine yet" in res
-    assert "ZeroDivisionError" not in res
+    assert res == "V:list:[]"

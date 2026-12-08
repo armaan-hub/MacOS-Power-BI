@@ -2563,6 +2563,21 @@ def _introsort(items: list, keys: list, descs: tuple, untyped: bool = True) -> l
 def _extreme_rows(table: V.Table, column: MValue, descending: bool) -> list:
     """SORT1 (R4): Table.Max / Table.Min: the extreme row; among tied extreme values Power BI answers the LAST one in
     table order (value order of R5 through compare)."""
+    if isinstance(column, V.Function):
+        # FIX7 item 2 (c4_165 min_func): Table.Min(t, each f) keys each row by f; only the Min shape is measured
+        if descending or len(column.params) != 1:
+            raise _unsupported("Table.Max with a function criteria")
+        names = _names_of(table)
+        keyed = [(V.force(_apply(column, _record(names, row))), row) for row in table.rows]
+        best = None
+        best_key = None
+        for key, row in keyed:
+            if best is None:
+                best, best_key = row, key
+                continue
+            if compare(key, best_key) <= 0:  # ties: the last row, as for a column criteria
+                best, best_key = row, key
+        return [] if best is None else [best]
     if not isinstance(column, V.Text):
         raise _sort_invalid()
     name = column.value
@@ -2633,40 +2648,95 @@ def _extreme_result(t: V.Table, column: MValue, descending: bool, rows: list) ->
 
 def _max_n(table: MValue, column: MValue, count: MValue) -> MValue:
     t = _table(table)
+    if isinstance(count, V.Function):
+        raise _unsupported("Table.MaxN with a condition")  # FIX7: only the MinN condition is measured
     rows = _top_extreme(t, column, True, count)
     return _extreme_result(t, column, True, rows)
 
 
+def _min_while(t: V.Table, column: MValue, predicate: V.Function) -> list:
+    """FIX7 item 2 (c4_165 minn_cond): Table.MinN(t, column, each cond) keeps the rows in ascending order while cond holds."""
+    if not isinstance(column, V.Text) or column.value not in _names_of(t):
+        raise _sort_invalid()
+    if len(predicate.params) != 1:
+        raise _unsupported("predicate function with arity != 1")
+    idx = _names_of(t).index(column.value)
+    keys = _sort_keys(t, [(idx, False)])
+    cmp = _sort_order_cmp(keys, (False,))
+    order = J.top_n(list(range(len(t.rows))), len(t.rows), cmp)
+    names = _names_of(t)
+    kept = []
+    for k in order:
+        verdict = _apply(predicate, _record(names, t.rows[k]))
+        if not isinstance(verdict, V.Logical):
+            raise _unsupported("predicate returning non-logical value")
+        if not verdict.value:
+            break
+        kept.append(t.rows[k])
+    return kept
+
+
 def _min_n(table: MValue, column: MValue, count: MValue) -> MValue:
     t = _table(table)
+    if isinstance(count, V.Function):
+        return _extreme_result(t, column, False, _min_while(t, column, count))
     rows = _top_extreme(t, column, False, count)
     return _extreme_result(t, column, False, rows)
 
 
-def _contains(table: MValue, record: MValue) -> MValue:
+def _equation_keys(names: list, criteria: V.Record, equation: MValue):
+    """FIX7 item 5 (c4_162, c4_166): an equationCriteria of one column name or a list of names (c4_162 equation_cols,
+    equation_col_text; c4_166/c4_167 "Id", "Name"). None means every field of the record (the default)."""
+    if isinstance(equation, V.Null):
+        return None
+    if isinstance(equation, V.Text):
+        cols = [equation.value]
+    elif isinstance(equation, V.List) and all(isinstance(V.force(i), V.Text) for i in equation.items):
+        cols = [V.force(i).value for i in equation.items]
+    else:
+        raise _unsupported("equationCriteria argument")
+    fields = [f for f, _ in criteria.fields]
+    if not cols or any(c not in names or c not in fields for c in cols):
+        raise _unsupported("equationCriteria argument for columns outside the record or table")
+    return cols
+
+
+def _matches_on(names: list, row: tuple, criteria: V.Record, keys) -> bool:
+    if keys is None:
+        return _projection_matches(names, row, criteria)
+    return all(_equals(V.force(row[names.index(k)]), V.force(criteria.get(k))) for k in keys)
+
+
+def _contains(table: MValue, record: MValue, equation: MValue = V.Null()) -> MValue:
     t = _table(table)
     criteria = _record_arg(record)
     names = _names_of(t)
-    return V.Logical(any(_projection_matches(names, row, criteria) for row in t.rows))
+    keys = _equation_keys(names, criteria, equation)
+    return V.Logical(any(_matches_on(names, row, criteria, keys) for row in t.rows))
 
 
-def _contains_any(table: MValue, records: MValue) -> MValue:
+def _contains_any(table: MValue, records: MValue, equation: MValue = V.Null()) -> MValue:
     t = _table(table)
     names = _names_of(t)
     criteria = [_record_arg(item) for item in _items(records)]
-    return V.Logical(any(_projection_matches(names, row, c) for row in t.rows for c in criteria))
+    # FIX7 item 5 (c4_163 any_hit, c4_268 any): the equationCriteria column names pick the matching fields
+    pairs = [(c, _equation_keys(names, c, equation)) for c in criteria]
+    return V.Logical(any(_matches_on(names, row, c, keys) for row in t.rows for c, keys in pairs))
 
 
 def _position_of(table: MValue, record: MValue, occurrence: MValue, criteria_fn: MValue) -> MValue:
-    _no_option(occurrence, "occurrence argument")
-    _no_option(criteria_fn, "equationCriteria argument")
+    # FIX7 item 5 (c4_166, c4_167): Occurrence.First / Last / All and an equation column are measured
     t = _table(table)
     criteria = _record_arg(record)
     names = _names_of(t)
-    for position, row in enumerate(t.rows):
-        if _projection_matches(names, row, criteria):
-            return V.Number(float(position))
-    return V.Number(-1.0)
+    keys = _equation_keys(names, criteria, criteria_fn)
+    hits = [pos for pos, row in enumerate(t.rows) if _matches_on(names, row, criteria, keys)]
+    mode = _occurrence(occurrence)
+    if mode == _ALL:
+        return V.List(tuple(V.Number(float(p)) for p in hits))
+    if not hits:
+        return V.Number(-1.0)
+    return V.Number(float(hits[0] if mode == _FIRST else hits[-1]))
 
 
 def _matches_all_rows(table: MValue, predicate: MValue) -> MValue:
@@ -2857,6 +2927,33 @@ def _replace_matching_rows(table: MValue, replacements: MValue, equation_criteri
         if any(not (isinstance(V.force(it), V.List) and len(it.items) == 2) for it in items):
             raise MError("Expression.Error", "We expected a ListReplacementOperations value.",
                          fmt="We expected a ListReplacementOperations value.")
+        # FIX7 item 4 (c4_182, c4_183, c4_184, c4_277): one (old, new) pair; the rows whose listed columns equal
+        # the old record's values become the new record. Several pairs are not measured.
+        if len(items) == 1:
+            t = _table(table)
+            pair = V.force(items[0])
+            old = _record_arg(V.force(pair.items[0]))
+            new = _record_arg(V.force(pair.items[1]))
+            names = _names_of(t)
+            old_names = [f for f, _ in old.fields]
+            if isinstance(equation_criteria, V.Null):
+                keys = old_names
+            elif isinstance(equation_criteria, V.Text):
+                keys = [equation_criteria.value]
+            else:
+                raise _unsupported("Table.ReplaceMatchingRows equation criteria")
+            if not keys or any(k not in names or k not in old_names for k in keys):
+                raise _unsupported("Table.ReplaceMatchingRows with columns outside the table")
+            if sorted(f for f, _ in new.fields) != sorted(names):
+                raise _unsupported("Table.ReplaceMatchingRows with a replacement that is not the table's columns")
+            new_cells = tuple(new.get(n) for n in names)
+            rows = []
+            for row in t.rows:
+                if all(_equals(V.force(row[names.index(k)]), V.force(old.get(k))) for k in keys):
+                    rows.append(new_cells)
+                else:
+                    rows.append(row)
+            return V.Table(t.columns, tuple(rows))
     raise _unsupported("Table.ReplaceMatchingRows")
 
 
@@ -2881,7 +2978,12 @@ def _whole_count(value: MValue) -> int:
 
 def _split_at(table: MValue, count: MValue) -> MValue:
     t = _table(table)
-    n = _count(count)
+    # FIX7 item 6 (c4_185 splitat_neg): a negative whole count gives an empty first part and every row second
+    if isinstance(count, V.Number) and math.isfinite(count.value) and count.value == math.floor(count.value) \
+            and count.value < 0:
+        n = 0
+    else:
+        n = _count(count)
     t1 = V.Table(t.columns, t.rows[:n])
     t2 = V.Table(t.columns, t.rows[n:])
     return V.List((t1, t2))
@@ -2892,7 +2994,7 @@ def _partition(table: MValue, column: MValue, groups: MValue, hash_fn: MValue) -
     idx = _index(t, _text(column))
     num_groups = _count(groups)
     if num_groups == 0:
-        raise _unsupported("partition with zero groups")
+        return V.List(())  # FIX7 item 6 (c4_186 partition_zero): zero groups give an empty list
     if not isinstance(hash_fn, V.Function):
         raise V.convert_error(hash_fn, V.TypeValue("function"))
     buckets = [[] for _ in range(num_groups)]
@@ -2904,8 +3006,8 @@ def _partition(table: MValue, column: MValue, groups: MValue, hash_fn: MValue) -
         x = bucket_val.value
         if not (math.isfinite(x) and x == math.floor(x)):
             raise _unsupported("hash result that is not a whole number")
-        if x < 0 or x > num_groups:
-            raise _unsupported("hash result outside 0..groups-1")
+        if x < 0:
+            raise _unsupported("hash result outside 0..groups-1")  # FIX7: 5 with two groups is measured (c4_186)
         b = int(x) % num_groups
         buckets[b].append(row)
     return V.List(tuple(V.Table(t.columns, tuple(b_rows)) for b_rows in buckets))
@@ -3014,21 +3116,22 @@ def _first_value(table: MValue, default: MValue) -> MValue:
     return default
 
 
-def _contains_all_rows(table: MValue, rows_arg: MValue) -> MValue:
+def _contains_all_rows(table: MValue, rows_arg: MValue, equation: MValue = V.Null()) -> MValue:
     t = _table(table)
     names = _names_of(t)
     criteria = [_record_arg(item) for item in _items(rows_arg)]
-    return V.Logical(all(any(_projection_matches(names, row, c) for row in t.rows) for c in criteria))
+    # FIX7 item 5 (c4_163 all_hit, c4_268 two): as ContainsAny, with the equationCriteria column names
+    pairs = [(c, _equation_keys(names, c, equation)) for c in criteria]
+    return V.Logical(all(any(_matches_on(names, row, c, keys) for row in t.rows) for c, keys in pairs))
 
 
 def _position_of_any_rows(table: MValue, rows_arg: MValue, occurrence: MValue, criteria_fn: MValue) -> MValue:
-    _no_option(criteria_fn, "equationCriteria argument")
     t = _table(table)
     names = _names_of(t)
     criteria = [_record_arg(item) for item in _items(rows_arg)]
     hits = []
     for pos, row in enumerate(t.rows):
-        if any(_projection_matches(names, row, c) for c in criteria):
+        if any(_matches_on(names, row, c, _equation_keys(names, c, criteria_fn)) for c in criteria):
             hits.append(pos)
     mode = _occurrence(occurrence)
     if mode == _ALL:
@@ -4410,11 +4513,8 @@ TABLE_GLOBALS: dict = {
     "Table.Column": _native((("table", False), ("column", False)), _column),
     "Table.Keys": _native((("table", False),), _keys),
     "Table.HasColumns": _native((("table", False), ("columns", False)), _has_columns),
-    "Table.Contains": _native((("table", False), ("row", False), ("equationCriteria", True)),
-                              V.refuse_given_optionals(_contains, 2, "Table.Contains equationCriteria argument")),
-    "Table.ContainsAny": _native((("table", False), ("rows", False), ("equationCriteria", True)),
-                                 V.refuse_given_optionals(_contains_any, 2,
-                                                          "Table.ContainsAny equationCriteria argument")),
+    "Table.Contains": _native((("table", False), ("row", False), ("equationCriteria", True)), _contains),
+    "Table.ContainsAny": _native((("table", False), ("rows", False), ("equationCriteria", True)), _contains_any),
     "Table.PositionOf": _native((("table", False), ("row", False), ("occurrence", True),
                                  ("equationCriteria", True)), _position_of),
     "Table.MatchesAllRows": _native((("table", False), ("condition", False)), _matches_all_rows),
@@ -4532,9 +4632,7 @@ TABLE_GLOBALS: dict = {
                                          V.refuse_given_optionals(_transform_column_names, 2,
                                                                   "Table.TransformColumnNames options argument")),
     "Table.FirstValue": _native((("table", False), ("default", True)), _first_value),
-    "Table.ContainsAll": _native((("table", False), ("rows", False), ("equationCriteria", True)),
-                                 V.refuse_given_optionals(_contains_all_rows, 2,
-                                                          "Table.ContainsAll equationCriteria argument")),
+    "Table.ContainsAll": _native((("table", False), ("rows", False), ("equationCriteria", True)), _contains_all_rows),
     "Table.PositionOfAny": _native((("table", False), ("rows", False), ("occurrence", True),
                                     ("equationCriteria", True)), _position_of_any_rows),
     "Table.CombineColumnsToRecord": _native((("table", False), ("newColumnName", False), ("columns", False),
