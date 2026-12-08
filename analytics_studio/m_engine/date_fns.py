@@ -663,6 +663,8 @@ def _parse_text_value(value: MValue, kind: str, options: MValue = V.Null()) -> M
     text = _text_arg(value)
     if text is None:
         return V.Null()
+    if isinstance(options, V.Text) and kind not in ("Date", "Time"):
+        raise _unsupported(f"{kind} text with a culture argument")  # FIX8: measured for Date and Time only
     fmt, culture_value = _record_format(options)
     if fmt is None:
         return _measured_text_value(text, kind, _culture_name(culture_value))
@@ -687,6 +689,8 @@ def _measured_name_culture(culture_value: MValue) -> bool:
 def _record_format(options: MValue) -> tuple:
     if isinstance(options, V.Null):
         return None, V.Null()
+    if isinstance(options, V.Text):  # FIX8: a text second argument is the culture name (c4_149, c4_310, c4_363)
+        return None, options
     if not isinstance(options, V.Record):
         raise _unsupported("parse options that are not a record")
     for name in options.names():
