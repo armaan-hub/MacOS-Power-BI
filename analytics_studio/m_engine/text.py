@@ -140,7 +140,16 @@ def _upper_unit(ch: str, turkic: bool) -> str:
 def _fold(units: str) -> str:
     """OrdinalIgnoreCase: each unit upper-cased the same way as Text.Upper, except dotless i (U+0131): measured,
     OrdinalIgnoreCase keeps it apart from I (Power BI answer a7_cult_oi)."""
+    # FIX9 item 2 (c5_362, c5_413): a titlecase letter (Unicode Lt: U+01C5 ǅ, U+01C8, U+01CB, U+01F2, U+1F88-U+1FAF ...)
+    # folds differently in Power BI (.NET) than here: Comparer.OrdinalIgnoreCase("ǅ", "ǆ") is 1 in Power BI, not 0.
+    # Not measured beyond that pair, so the comparison refuses.
+    if any(unicodedata.category(ch) == "Lt" for ch in units):
+        raise _unsupported_fold()
     return "".join(ch if ch == "\u0131" else _upper_unit(ch, False) for ch in units)
+
+
+def _unsupported_fold() -> MError:
+    return V.generic_error("The Comparer.OrdinalIgnoreCase comparison of a titlecase letter is not supported by this engine yet.")
 
 
 def _check_comparer(comparer: MValue) -> None:

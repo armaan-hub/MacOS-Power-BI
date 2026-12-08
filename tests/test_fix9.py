@@ -47,3 +47,22 @@ def test_unique_names_unchanged():
         == 'V:list:[text:"a",text:"b"]'
 
 
+# Item 2: titlecase letters under Comparer.OrdinalIgnoreCase refuse -----------------------------------------------
+
+def test_ordinal_ignore_case_titlecase_refuses():
+    for expr in ('Comparer.OrdinalIgnoreCase("ǅ", "ǆ")',
+                 'Text.Contains("ǅ", "ǆ", Comparer.OrdinalIgnoreCase)',
+                 'Text.StartsWith("ǅx", "ǆ", Comparer.OrdinalIgnoreCase)',
+                 'Comparer.Equals(Comparer.OrdinalIgnoreCase, "ǅ", "ǆ")'):
+        assert GAP in evaluate_to_text(expr), expr
+
+
+def test_ordinal_ignore_case_ordinary_letters_unchanged():
+    assert evaluate_to_text('Comparer.OrdinalIgnoreCase("abc", "ABC")') == "V:number:0"
+    assert evaluate_to_text('Text.Contains("abc", "B", Comparer.OrdinalIgnoreCase)') == "V:true"
+
+
+def test_ordinal_titlecase_without_comparer_unchanged():
+    assert evaluate_to_text('Text.Contains("ǅ", "ǆ")') == "V:false"
+
+
