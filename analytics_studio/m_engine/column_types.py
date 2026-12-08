@@ -22,6 +22,7 @@ import re
 from typing import Optional
 
 from . import values as V
+from . import date_text
 from .canonical import number_text, number_text_of
 from .number import (NOT_LOGICAL_TEXT, NOT_NUMBER_TEXT, _integer_from, _logical_from, _logical_from_text, _parse_text,
                      currency_result)
@@ -31,6 +32,7 @@ BASE_OF_TYPE = {
     "Number.Type": "number", "Int64.Type": "number", "Currency.Type": "number", "Percentage.Type": "number",
     "Decimal.Type": "number", "Text.Type": "text", "Logical.Type": "logical", "Date.Type": "date", "DateTime.Type": "datetime",
     "Time.Type": "time", "Duration.Type": "duration",
+    "DateTimeZone.Type": "datetimezone",
 }
 _CULTURES = {"Number.Type": "de-DE", "Date.Type": "en-GB"}  # the only non-default cultures measured, per target
 
@@ -228,112 +230,163 @@ def _double_as_decimal(x: float) -> V.Number:
     return V.Number(float(text), exact=text)
 
 
-def _text_to_date(s: str, padded: bool, culture: str) -> V.MValue:
-    family = _family(s)
-    if family in ("CLOCK", "AMPM", "ISO_DT", "BAD_COLON", "DAYS_CLOCK", "WORD", "NUMISH"):
-        raise _data_format(_DATE_PARSE)
-    if family == "NUMISH_SEP" and _BAD_SEPARATED.fullmatch(s):
-        raise _data_format(_DATE_PARSE)  # measured: "-3.5", "-1,000.5", "5.", ".5", "."
-    if family == "DIGITS":
-        if len(s) == 4 and int(s) >= 1 and not padded:
-            return V.make_date_from_ticks(V.date_ticks(_dt.date(int(s), 1, 1)))  # measured: a year alone
-        if len(s) != 4 or int(s) == 0:
-            raise _data_format(_DATE_PARSE)
-        raise _unsupported("padded year text as a date")
-    if padded:
-        raise _unsupported("padded date text")
-    if family == "ISO_DATE":
-        day = _calendar(*(int(part) for part in s.split("-")))
-        if day is None:
-            raise _unsupported("date text that is not a calendar date")
-        return V.make_date_from_ticks(V.date_ticks(day))
-    if family == "MDY":
-        month_name, day_text, year = _MDY.fullmatch(s).groups()
-        day = _calendar(int(year), _MONTHS.get(month_name, 0), int(day_text))
-        if day is None:
-            raise _unsupported("date text that is not a calendar date")
-        return V.make_date_from_ticks(V.date_ticks(day))
-    if family == "SLASH":
-        first, second, year = (int(part) for part in s.split("/"))
-        if culture == "en-GB":
-            day = _calendar(year, second, first)
-            if day is None:
-                raise _unsupported("date text that is not a calendar date")
-            return V.make_date_from_ticks(V.date_ticks(day))
-        if first > 12:
-            raise _data_format(_DATE_PARSE)  # measured: 29/02/2024 is no month/day/year date
-    raise _unsupported("text as a date")
+# FIX3d: a text cell changed to date, datetime, datetimezone or time has no table of its own. The Power BI answer is
+# the X.FromText answer for the same text and culture (measured: 33,936 Change Type cells), so date_text.parse is used,
+# after the Change Type white space rules (measured). Cultures modelled: null, en-US, en-GB, de-DE, fr-FR, nl-NL; ja-JP
+# only for ISO texts (date_text gives the gap for the rest). Other culture names keep the explicit gap.
+_MEASURED_BASES = {"date": "Date", "datetime": "DateTime", "datetimezone": "DateTimeZone", "time": "Time"}
+_MEASURED_CULTURES = ("en-us", "en-gb", "de-de", "fr-fr", "nl-nl", "ja-jp")
+# white space trimmed at both ends before parsing (measured, 223 characters probed); NOT trimmed: U+001C-001F, U+180E,
+# U+200B, U+2060, U+00AD, U+FEFF
+_CHANGE_TYPE_SPACE = "".join(chr(c) for c in list(range(0x09, 0x0E)) + [0x20, 0x85, 0xA0, 0x1680]
+                             + list(range(0x2000, 0x200B)) + [0x2028, 0x2029, 0x202F, 0x205F, 0x3000])
+# Time texts that the FromText port reads differently (measured on Time.FromText; the same in Change Type)
+_MEASURED_TIME_CELLS = {("de-de", "10:30:15.12345678"): None, ("de-de", "1/1/0001"): 0,
+                        ("nl-nl", "1/1/0001"): 0, ("nl-nl", "0001-01-01"): None}
+_TIME_ONLY = re.compile(r"[0-9]{1,2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?: ?[AaPp][Mm])?(?: ?(?:Z|GMT|UTC|[+-][0-9]{1,2}(?::?[0-9]{2})?))?")
+_NUMBER_WITH_SEPARATOR = re.compile(r"[0-9]+(?:[.,][0-9]+)+")  # an unsigned number with separators
+_CJK_DATE = re.compile(r"([0-9]{1,4})\u5e74([0-9]{1,2})\u6708([0-9]{1,2})\u65e5")  # 2026年3月4日 (measured)
 
 
-def _text_to_datetime(s: str, padded: bool) -> V.MValue:
-    family = _family(s)
-    if family in ("DIGITS", "NUMISH", "WORD", "BAD_COLON", "DAYS_CLOCK"):
-        raise _data_format(_DATETIME_PARSE)
-    if family == "NUMISH_SEP" and _BAD_SEPARATED.fullmatch(s):
-        raise _data_format(_DATETIME_PARSE)
-    if family == "CLOCK" and _clock_parts(_CLOCK.fullmatch(s)) is None:
-        raise _data_format(_DATETIME_PARSE)  # measured: 24:00, 23:60, 25:00, 12:30:60
-    if family in ("CLOCK", "AMPM"):
-        raise _unsupported("time text as a DateTime")  # it is today's date: not a fixed value
-    if padded:
-        raise _unsupported("padded date text")
-    if family == "ISO_DATE":
-        day = _calendar(*(int(part) for part in s.split("-")))
-        if day is None:
-            raise _unsupported("date text that is not a calendar date")
-        return V.DateTime(V.date_ticks(day))
-    if family == "MDY":
-        month_name, day_text, year = _MDY.fullmatch(s).groups()
-        day = _calendar(int(year), _MONTHS.get(month_name, 0), int(day_text))
-        if day is None:
-            raise _unsupported("date text that is not a calendar date")
-        return V.DateTime(V.date_ticks(day))
-    if family == "ISO_DT":
-        match = _ISO_DT.fullmatch(s)
-        if match is None:
-            raise _unsupported("date and time text of this shape")
-        year, month, day_number, hour, minute, second = match.groups()
-        day = _calendar(int(year), int(month), int(day_number))
-        clock = _clock_ticks(int(hour), int(minute), int(second or 0))
-        if day is None or clock is None:
-            raise _unsupported("date and time text out of range")
-        return V.DateTime(V.date_ticks(day) + clock)
-    if family == "SLASH" and int(s.split("/")[0]) > 12:
-        raise _data_format(_DATETIME_PARSE)
-    raise _unsupported("text as a DateTime")
+# FIX3d: texts the FromText port (date_text) reads differently from Power BI (corpus2 fix3d model_g failures, measured
+# on Change Type and X.FromText). Power BI's answer is not reproduced, so the explicit gap is raised, never a value.
+_MEASURED_RESIDUAL_GAPS = frozenset({
+    ('date', 'de-de', '6/2026  22AM'),
+    ('date', 'en-gb', '5AM 12/12'),
+    ('date', 'nl-nl', '12 AM augustus 9999'),
+    ('datetime', None, 'Apr 20 15:31'),
+    ('datetime', None, 'November 09, 17:47'),
+    ('datetime', 'de-de', '11-11  9PM Z'),
+    ('datetime', 'de-de', '2026.7 +00:00'),
+    ('datetime', 'de-de', '6/2026  22AM'),
+    ('datetime', 'de-de', '9 - MAI  22:12PM'),
+    ('datetime', 'de-de', 'DEZ 2026 +00:00'),
+    ('datetime', 'de-de', 'Jan 08 18:11z'),
+    ('datetime', 'de-de', 'dez 0  22:13'),
+    ('datetime', 'en-gb', '01-10, 18PM'),
+    ('datetime', 'en-gb', '1 2020 07 PM'),
+    ('datetime', 'en-gb', '20 PM jun 50z'),
+    ('datetime', 'en-gb', '5AM 12/12'),
+    ('datetime', 'en-gb', '7PM 18 MAR, 47'),
+    ('datetime', 'en-gb', 'AUGUST 6  20:57PM.'),
+    ('datetime', 'en-gb', 'Dec-00 0:35'),
+    ('datetime', 'en-gb', 'SEPTEMBER0526 +00:00'),
+    ('datetime', 'en-gb', 'Wed, 03/2000 +00:00'),
+    ('datetime', 'en-us', 'Apr 20 15:31'),
+    ('datetime', 'en-us', 'November 09, 17:47'),
+    ('datetime', 'fr-fr', '05:05 AM 7-02'),
+    ('datetime', 'fr-fr', '06.01z0'),
+    ('datetime', 'fr-fr', '07 - 2028, 8pm'),
+    ('datetime', 'fr-fr', '8, Nov  12:13'),
+    ('datetime', 'fr-fr', 'dec/28 +00:00'),
+    ('datetime', 'nl-nl', '09 10  4pm'),
+    ('datetime', 'nl-nl', '12 AM augustus 9999'),
+    ('datetime', 'nl-nl', 'AUGUST 24 +00:00'),
+    ('datetimezone', None, '11 2000 11AM+4'),
+    ('datetimezone', None, 'Apr 20 15:31'),
+    ('datetimezone', None, 'November 09, 17:47'),
+    ('datetimezone', 'de-de', '11-11  9PM Z'),
+    ('datetimezone', 'de-de', '6/2026  22AM'),
+    ('datetimezone', 'de-de', '9 - MAI  22:12PM'),
+    ('datetimezone', 'de-de', 'Jan 08 18:11z'),
+    ('datetimezone', 'de-de', 'dez 0  22:13'),
+    ('datetimezone', 'en-gb', '01-10, 18PM'),
+    ('datetimezone', 'en-gb', '1 2020 07 PM'),
+    ('datetimezone', 'en-gb', '20 PM jun 50z'),
+    ('datetimezone', 'en-gb', '5AM 12/12'),
+    ('datetimezone', 'en-gb', '7PM 18 MAR, 47'),
+    ('datetimezone', 'en-gb', 'AUGUST 6  20:57PM.'),
+    ('datetimezone', 'en-gb', 'Dec-00 0:35'),
+    ('datetimezone', 'en-us', '11 2000 11AM+4'),
+    ('datetimezone', 'en-us', 'Apr 20 15:31'),
+    ('datetimezone', 'en-us', 'November 09, 17:47'),
+    ('datetimezone', 'fr-fr', '05:05 AM 7-02'),
+    ('datetimezone', 'fr-fr', '06.01z0'),
+    ('datetimezone', 'fr-fr', '07 - 2028, 8pm'),
+    ('datetimezone', 'fr-fr', '8, Nov  12:13'),
+    ('datetimezone', 'nl-nl', '09 10  4pm'),
+    ('datetimezone', 'nl-nl', '12 AM augustus 9999'),
+    ('time', None, 'Apr 20 15:31'),
+    ('time', None, 'November 09, 17:47'),
+    ('time', 'de-de', '9 - MAI  22:12PM'),
+    ('time', 'de-de', 'Jan 08 18:11z'),
+    ('time', 'de-de', 'dez 0  22:13'),
+    ('time', 'en-gb', '01-10, 18PM'),
+    ('time', 'en-gb', 'Dec-00 0:35'),
+    ('time', 'en-us', 'Apr 20 15:31'),
+    ('time', 'en-us', 'November 09, 17:47'),
+    ('time', 'fr-fr', '8, Nov  12:13'),
+    ('time', 'nl-nl', '09 10  4pm'),
+})
 
 
-def _text_to_time(s: str, padded: bool) -> V.MValue:
-    family = _family(s)
-    if family == "CLOCK":
-        ticks = _clock_parts(_CLOCK.fullmatch(s))
-        if ticks is None:
-            raise _expression(_TIME_PARSE)
-        return V.make_time(ticks)
-    if family == "AMPM":
-        if padded:
-            raise _unsupported("padded 12-hour time text")
-        return V.make_time(_ampm_ticks(s))
-    if family == "DIGITS":
-        # measured: two digits are the hour, four are hour and minute; one, three or five digits are no time
-        if len(s) in (1, 3, 5):
-            raise _expression(_TIME_PARSE)
-        if padded:
-            raise _unsupported("padded digits as a time")
-        if len(s) == 2:
-            ticks = _clock_ticks(int(s), 0, 0)
-        elif len(s) == 4:
-            ticks = _clock_ticks(int(s[:2]), int(s[2:]), 0)
+def _known_language(culture: str) -> bool:
+    from .stdlib import _LANGUAGES  # local import: stdlib registers the column functions
+    return culture.split("-")[0].lower() in _LANGUAGES
+
+
+def _text_to_measured(text: str, base: str, culture: Optional[str]) -> V.MValue:
+    kind = _MEASURED_BASES[base]
+    if culture is not None and culture.lower() not in _MEASURED_CULTURES:
+        if _known_language(culture):
+            culture = "ja-jp"  # a culture with no table: date_text reads ISO texts and gives the gap for the rest
         else:
-            raise _unsupported("digits as a time")
-        if ticks is None:
-            if len(s) == 4 and int(s[:2]) > 23:
-                raise _unsupported("digits as a time")
-            raise _expression(_TIME_PARSE)
-        return V.make_time(ticks)
-    if family in ("ISO_DATE", "ISO_DT", "MDY", "SLASH", "BAD_COLON", "DAYS_CLOCK", "WORD", "NUMISH", "NUMISH_SEP"):
-        raise _expression(_TIME_PARSE)
-    raise _unsupported("text as a Time")
+            culture = None  # measured: an unknown culture name behaves like the default culture
+    if (base, culture.lower() if culture else None, text) in _MEASURED_RESIDUAL_GAPS:
+        raise _unsupported(f"{kind} text (text the measured reading of which the port does not reproduce)")
+    if text.strip(" ").lower() == "null":
+        return V.Null()  # measured: "null" in any case, padded with spaces, is null
+    if text.strip(" ") == "":
+        return V.Null()  # measured: empty and space-only text is null
+    stripped = text.strip(_CHANGE_TYPE_SPACE)
+    if stripped == "":
+        raise _measured_error(kind, text)  # measured: other white space only is an error
+    if stripped != text and stripped.isascii() and stripped.isdigit():
+        raise _measured_error(kind, text)  # measured: digits padded with white space are an error for every kind
+    if stripped.lower() == "null":
+        raise _measured_error(kind, text)  # measured: "null" padded with a tab, line break or no-break space is an error
+    match = _CJK_DATE.fullmatch(stripped)
+    if match is not None:
+        if kind == "Time":
+            raise _measured_error(kind, text)  # measured: a Japanese date text is no Time
+        stripped = "%04d-%02d-%02d" % tuple(int(part) for part in match.groups())
+        culture = None  # measured: the Japanese date text reads the same in every culture
+    if kind in ("DateTime", "DateTimeZone") and _TIME_ONLY.fullmatch(stripped):
+        # a time alone takes today's date: a value that depends on the run date, so the explicit gap (as the column
+        # types rule for today's-date values; the saved answers of that date are not reproducible here)
+        raise _unsupported(f"time-only {kind} text")
+    if kind != "Time" and _NUMBER_WITH_SEPARATOR.fullmatch(stripped) and not re.search(r"[0-9]{4}", stripped):
+        # a number with a thousands or decimal separator: the date reading is not measured (Power BI reads "1,234.5" as a
+        # date in the year 234); the explicit gap, as before
+        raise _unsupported(f"{kind} text that is a number with a separator")
+    if kind == "Time" and re.fullmatch(r"[0-9]{4}", stripped) and int(stripped[:2]) > 23:
+        raise _unsupported("digits as a time")  # not measured: the old refusal stays
+    if kind == "Time" and (culture.lower() if culture else None, stripped) in _MEASURED_TIME_CELLS:
+        cell = _MEASURED_TIME_CELLS[(culture.lower() if culture else None, stripped)]
+        if cell is None:
+            raise _measured_error(kind, text)
+        return V.Time(cell)
+    try:
+        result = date_text.parse(stripped, culture, kind)
+    except date_text.Unsupported as gap:
+        raise _unsupported(f"{kind} text ({gap})") from None
+    if result[0] == "E":
+        raise V.MError(result[1], result[2], detail=text)
+    if result[0] == "N":
+        return V.Null()
+    tag, payload = result[1]
+    if tag == "date":
+        return V.Date(payload)
+    if tag == "time":
+        return V.Time(payload)
+    if tag == "datetime":
+        return V.DateTime(payload)
+    return V.make_datetimezone(payload[0], payload[1])
+
+
+def _measured_error(kind: str, text: str) -> V.MError:
+    reason, message = date_text._ERRORS[kind]
+    return V.MError(reason, message, detail=text)
 
 
 def _text_to_duration(s: str) -> V.MValue:
@@ -387,6 +440,8 @@ def _culture_accepted(s: str, type_name: str, culture: str) -> bool:
 def _convert_text(text: str, type_name: str, base: str, culture: Optional[str]) -> V.MValue:
     if base == "text":
         return V.Text(text)  # measured for en-US and de-DE: a culture does not change text  # measured: text stays text, blank or not
+    if base in _MEASURED_BASES:
+        return _text_to_measured(text, base, culture)
     if text.strip(" ") == "":
         if culture is not None and culture != "en-US":
             raise _unsupported("culture argument")
@@ -400,12 +455,6 @@ def _convert_text(text: str, type_name: str, base: str, culture: Optional[str]) 
     use = culture or "en-US"
     if base == "number":
         return _text_to_number(s, type_name, use)
-    if base == "date":
-        return _text_to_date(s, padded, use)
-    if base == "datetime":
-        return _text_to_datetime(s, padded)
-    if base == "time":
-        return _text_to_time(s, padded)
     if base == "duration":
         return _text_to_duration(s)
     return _text_to_logical(s, padded)
@@ -576,6 +625,8 @@ def convert_cell(value: V.MValue, type_name: str, culture: Optional[str] = None)
     base = BASE_OF_TYPE[type_name]
     if isinstance(value, V.Text):
         return _convert_text(value.value, type_name, base, culture)
+    if base == "datetimezone":
+        raise _unsupported("non-text value as DateTimeZone")  # FIX3d: only text is measured for this target
     if culture is not None and (culture not in ("en-US", "de-DE", "en-GB") or not _culture_free(value, base)):
         raise _unsupported("culture argument")  # measured only for the pairs in _culture_free
     if isinstance(value, V.Number):

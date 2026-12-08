@@ -637,11 +637,16 @@ class ScriptStepConversionProbeTests(unittest.TestCase):
             'Table.TransformColumnTypes(#table({"c"}, {{""}}), {{"c", type text}}){0}[c]'), 'V:text:""')
 
     def test_unmeasured_shapes_are_refused_not_guessed(self) -> None:
-        for source, target in (("2400", "type time"), ("1,23", "type date"),
-                               ("12:30", "type datetime"), ("2024-02-30", "type date"), ("Feb 30, 2024", "type date")):
+        for source, target in (("2400", "type time"), ("1,23", "type date"), ("12:30", "type datetime")):
             actual = evaluate_to_text(
                 f'Table.TransformColumnTypes(#table({{"c"}}, {{{{"{source}"}}}}), {{{{"c", {target}}}}}){{0}}[c]')
             self.assertTrue(actual.startswith("ERR:") and SCRIPT_STEP_REFUSAL in actual, f"{source} {target}: {actual}")
+        # FIX3d: a day that is not in the month is the FromText port's Power BI parse error (not a saved Power BI answer
+        # of Change Type; it was a refusal before)
+        for source in ("2024-02-30", "Feb 30, 2024"):
+            actual = evaluate_to_text(
+                f'Table.TransformColumnTypes(#table({{"c"}}, {{{{"{source}"}}}}), {{{{"c", type date}}}}){{0}}[c]')
+            self.assertEqual(actual, "ERR:DataFormat.Error: We couldn't parse the input provided as a Date value.")
 
     def test_pivot_rows_follow_the_sorted_key_order(self) -> None:
         # SORT2 pass 1 (was a refusal): the key columns r, s are sorted first, so the row for a comes first
