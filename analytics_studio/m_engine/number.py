@@ -1282,7 +1282,14 @@ def _number_to_text(value: MValue, fmt: MValue = V.Null(), culture: MValue = V.N
         return V.Text(_culture_text(value, spec, CULTURE_NFI[lang]))
     if spec is None and not _is_special(x):
         return V.Text(number_text_of(value).replace(".", _SYMBOLS[lang][1]))
-    return V.Text(_format_number(value, spec, lang))
+    try:
+        return V.Text(_format_number(value, spec, lang))
+    except MError as error:  # FIX3c3: the measured formats the legacy code refuses are answered by the model
+        if spec in _nf.MEASURED_FORMATS and "is not supported by this engine yet" in str(error):
+            if x < 0 and ";" in spec:  # legacy refuses a negative value that rounds to zero in sections
+                raise
+            return V.Text(_nf.format_culture_number(x, spec, CULTURE_NFI[lang]))
+        raise
 
 
 # ---- the table added to the stdlib --------------------------------------------

@@ -27,11 +27,11 @@ with open(ANSWERS, encoding="utf-8") as handle:
 
 # Counts pinned from the replay (see the module docstring).
 TO_TEXT_CELLS = 16856
-TO_TEXT_EQUAL = 16720
-TO_TEXT_GAP = 136            # en-US and de-DE custom formats the existing code still refuses (68 each)
+TO_TEXT_EQUAL = 16856
+TO_TEXT_GAP = 0              # FIX3c3: the 136 en-US/de-DE cells are answered by the measured model now
 GRID_CELLS = 650
-GRID_EQUAL = 525
-GRID_GAP = 125
+GRID_EQUAL = 550            # FIX3c3: 25 more en-US grid cells answered (measured formats only)
+GRID_GAP = 100
 FROM_TEXT_CELLS = 1484
 FROM_TEXT_EQUAL = 1484
 
@@ -99,6 +99,31 @@ def test_new_cultures_have_no_gap_and_no_difference():
             for value, expected in zip(DOC["values"], outs):
                 got = _outcome(f"Number.ToText({value}, {_q(fmt)}, {_q(culture)})")
                 assert got == expected, (culture, fmt, value, expected, got)
+
+
+FAMILY_CELLS = [
+    # (family, format, value) with the saved Power BI answer checked for en-US and de-DE (FIX3c3)
+    ("E+0", "0.0E+0", "1234567.891"),
+    ("E+0", "0.###E+0", "0.000123"),
+    ("quoted literal", "0.00 'u'", "-1234.5"),
+    ("per-mille", "0.0\u2030", "0.5"),
+    ("currency symbol", "\u00a4#,0.00", "1234567.891"),
+    ("currency symbol", "#,0.00 \u00a4", "0.000123"),
+    ("hash-comma", "#,#", "1234567.891"),
+]
+
+
+@pytest.mark.parametrize("culture", ["en-US", "de-DE"])
+@pytest.mark.parametrize("family, fmt, value", FAMILY_CELLS)
+def test_fix3c3_measured_families_for_en_us_and_de_de(family, fmt, value, culture):
+    expected = _measured(culture, fmt, value)
+    assert GAP not in expected
+    assert _outcome(f"Number.ToText({value}, {_q(fmt)}, {_q(culture)})") == expected
+
+
+def test_fix3c3_unmeasured_custom_format_stays_a_gap():
+    assert GAP in _outcome('Number.ToText(1234.5, "0.00 \'v\'", "en-US")')
+    assert GAP in _outcome('Number.ToText(1234.5, "0.0E+00", "de-DE")')
 
 
 def test_en_us_and_de_de_fixed_cells_equal_power_bi():
