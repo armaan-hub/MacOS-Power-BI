@@ -312,8 +312,8 @@ class MCustomColumnTests(unittest.TestCase):
     def test_try_otherwise_cannot_turn_an_engine_gap_into_a_value(self) -> None:
         # The engine has no measured answer for this culture: try ... otherwise must not hide that behind "x".
         for formula in (
-            'try Number.ToText([Amount], "F1", "fr-FR") otherwise "x"',
-            'try Number.ToText([Amount], "F1", "fr-FR") catch (e) => "x"',
+            'try Number.ToText([Amount], "F1", "xx-YY") otherwise "x"',
+            'try Number.ToText([Amount], "F1", "xx-YY") catch (e) => "x"',
         ):
             compiled = compile_m_formula(formula)
             with self.assertRaises(MFormulaRefused, msg=formula):

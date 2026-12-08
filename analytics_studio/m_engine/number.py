@@ -24,8 +24,10 @@ import re
 import struct
 from typing import Callable, Optional
 
+from . import number_format as _nf
 from . import values as V
 from .canonical import number_text, number_text_of
+from .number_culture_data import CULTURE_NFI
 from .values import MError, MValue
 
 _CTX = _decimal.Context(prec=400, rounding=_decimal.ROUND_HALF_EVEN, Emax=10 ** 6, Emin=-10 ** 6)
@@ -641,8 +643,12 @@ _EN, _DE = "en-US", "de-DE"
 _SYMBOLS = {_EN: (",", ".", "$"), _DE: (".", ",", "€")}  # group separator, decimal separator, currency symbol
 
 
+_CULTURE_NAMES = {name.lower(): name for name in CULTURE_NFI}  # the 28 measured cultures, by lower-case name
+
+
 def _culture(value: MValue) -> str:
-    """The culture argument: null means en-US; only en-US and de-DE are measured."""
+    """The culture argument: null means en-US. en-US and de-DE use the measured code in this module; the other 26
+    measured cultures use number_format.py. Any other culture name is an explicit gap (never guessed)."""
     if isinstance(value, V.Null):
         return _EN
     name = _text_arg(value).lower()
@@ -650,6 +656,8 @@ def _culture(value: MValue) -> str:
         return _EN
     if name in ("de-de", "de"):
         return _DE
+    if name in _CULTURE_NAMES:
+        return _CULTURE_NAMES[name]
     raise _unpinned("culture")
 
 
@@ -734,6 +742,12 @@ def _parse_text(text: str, culture: str) -> Optional[V.Number]:
 
     A number the .NET Decimal holds keeps its exact digits like a literal (``Number.FromText`` of 17 digits).
     A percent sign (one, before or after the number, or ``-%n`` / ``n%-``) divides by 100 as a Decimal."""
+    if culture not in (_EN, _DE):
+        try:
+            value = _nf.parse_culture_text(text, CULTURE_NFI[culture])
+        except _nf.NumError:
+            return None
+        return None if value is None else V.Number(value)
     s = text.strip()
     percent = False
     extra_negative = False
@@ -1202,6 +1216,13 @@ def _number_to_text(value: MValue, fmt: MValue = V.Null(), culture: MValue = V.N
     x = _num(value)
     lang = _culture(culture)
     spec = None if isinstance(fmt, V.Null) else _text_arg(fmt)
+    if lang not in (_EN, _DE):
+        try:
+            return V.Text(_nf.format_culture_number(x, spec, CULTURE_NFI[lang]))
+        except _nf.NumError as error:
+            if str(error) == INTEGER_EXPECTED:  # measured for D and X of a non-integer or NaN
+                raise MError("Expression.Error", INTEGER_EXPECTED)
+            raise _unpinned("number format")  # not measured: an explicit gap
     if spec is None and not _is_special(x):
         return V.Text(number_text_of(value).replace(".", _SYMBOLS[lang][1]))
     return V.Text(_format_number(value, spec, lang))

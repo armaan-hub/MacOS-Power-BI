@@ -208,12 +208,16 @@ class NumberFunctionSpecTests(unittest.TestCase):
 
     def test_number_residual_is_refused_or_an_explicit_error(self):
         """Measured answers the engine does not return (inexact transcendental results, the tangent beyond 2**63,
-        formats and cultures not modelled): each must be an explicit ERR, never a value."""
+        formats and cultures not modelled): each must be an explicit ERR, or the Power BI answer itself (FIX3c2
+        models Number.FromText for 26 more cultures, so a measured answer may now be matched), never a value."""
         with NUMBER_PROBES.open(encoding="utf-8") as handle:
             cases = json.load(handle)["residual"]
         self.assertGreater(len(cases), 150)
-        wrong = [f"{case['expression']!r}: {evaluate_to_text(case['expression'])!r}" for case in cases
-                 if not evaluate_to_text(case["expression"]).startswith("ERR:")]
+        wrong = []
+        for case in cases:
+            got = evaluate_to_text(case["expression"])
+            if not got.startswith("ERR:") and got != case["power_bi"]:
+                wrong.append(f"{case['expression']!r}: {got!r}")
         self.assertEqual(wrong, [], "\n".join(wrong))
 
 
