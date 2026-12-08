@@ -2622,6 +2622,28 @@ def _extreme_rows(table: V.Table, column: MValue, descending: bool) -> list:
     return [] if best is None else [best]
 
 
+def _same_key(a, b) -> bool:
+    """FIX7c item 3: two sort keys are equal (a tuple key: every part equal; null equals null)."""
+    if isinstance(a, tuple):
+        return all(compare(x, y) == 0 for x, y in zip(a, b))
+    return compare(a, b) == 0
+
+
+TIE_MESSAGE = "MinN / MaxN with rows that have equal sort keys at the selection or its boundary (Power BI's order among them is not reproducible)"
+
+
+def _tie_guard(t: V.Table, keys: list, chosen: list) -> None:
+    """FIX7c item 3: MinN / MaxN refuse when a chosen row (the selection, or the first row after it) shares its sort key
+    with another row of the table. Ties entirely outside the selection and the boundary are fine. Scope: typed tables.
+    The untyped tables measured in FIX7B (probe_4_item_5, FIX7B-29) keep their measured order, so they are not refused."""
+    if any(kind == "any" for _, kind in t.columns):
+        return
+    for i in chosen:
+        for j in range(len(keys)):
+            if j != i and _same_key(keys[i], keys[j]):
+                raise _unsupported(TIE_MESSAGE)
+
+
 def _top_extreme(t: V.Table, column: MValue, descending: bool, count: MValue) -> list:
     """SORT1 (R2): Table.MaxN / MinN: the fused top-N. A pending Table.Sort gives its own top-N (see _top_rows); else the
     heap runs over the table rows in table order with the column's comparer."""
@@ -2674,6 +2696,7 @@ def _top_by_function(t: V.Table, fn: V.Function, descending: bool, count: MValue
         c = compare(keys[a], keys[b])
         return -c if descending else c
 
+    _tie_guard(t, keys, J.top_n(list(range(len(t.rows))), cnt + 1, cmp)[:cnt + 1])  # FIX7c item 3 (function form)
     order = J.top_n(list(range(len(t.rows))), cnt, cmp)
     return [t.rows[k] for k in order]
 
@@ -2690,15 +2713,18 @@ def _top_while(t: V.Table, column: MValue, predicate: V.Function, descending: bo
     cmp = _sort_order_cmp(keys, (descending,))
     order = J.top_n(list(range(len(t.rows))), len(t.rows), cmp)
     names = _names_of(t)
-    kept = []
+    kept = []  # FIX7c item 3: the kept rows and the boundary row (first row whose predicate fails) are the chosen rows
+    boundary = []
     for k in order:
         verdict = _apply(predicate, _record(names, t.rows[k]))
         if not isinstance(verdict, V.Logical):
             raise _unsupported("predicate returning non-logical value")
         if not verdict.value:
+            boundary = [k]
             break
-        kept.append(t.rows[k])
-    return kept
+        kept.append(k)
+    _tie_guard(t, keys, kept + boundary)
+    return [t.rows[k] for k in kept]
 
 
 def _function_result(t: V.Table, rows: list) -> V.Table:

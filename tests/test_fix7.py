@@ -9,8 +9,6 @@ Rule for every saved case: the engine equals the Power BI answer, or it raises t
 import json
 import os
 
-import pytest
-
 from analytics_studio.m_engine import values as V  # noqa: F401  (import check: the engine package loads)
 from analytics_studio.m_engine.evaluator import evaluate_to_text
 
@@ -34,8 +32,6 @@ def _saved(case_id: str) -> dict:
 
 def test_saved_answers_equal_or_refuse():
     for case in CASES:
-        if case["name"] in FIX7C_OPEN_TIES:
-            continue  # FIX7c item 3 open: checked by test_fix7c_minn_tie_probes_open (strict xfail)
         got = _run(case["expression"])
         want = case["power_bi_answer"]
         if want.startswith("ERR:"):
@@ -226,16 +222,15 @@ def test_fix7b_probes_equal_power_bi_or_refuse():
 
 
 # FIX7c ------------------------------------------------------------------------------------------------------------
-# Batches 7-9 (29 probes, pq_fix7_answers.json FIX7C-*). Each must equal Power BI, or refuse where a rule refuses.
-# Refused: the UNREPRESENTABLE null-key condition (9.6) and Table.Min with a function criteria tied on the lowest key in
-# a typed table (8.8). OPEN (not in this commit): MinN / MaxN with ties at the selection or boundary (FIX7c item 3);
-# the engine's heap order differs from Power BI on 7.8, 7.10, 8.4 and the locked SORT1 answers in test_sort1.py use that
-# heap order, so the tie refusal conflicts with them. See test_fix7c_minn_tie_probes_open.
-FIX7C_REFUSED = {"probe_8_item_8", "probe_9_item_6"}
-FIX7C_OPEN_TIES = {
-    "probe_7_item_7", "probe_7_item_8", "probe_7_item_10",
-    "probe_8_item_1", "probe_8_item_2", "probe_8_item_3", "probe_8_item_4", "probe_8_item_5",
-    "probe_8_item_9", "probe_8_item_10", "probe_9_item_2", "probe_9_item_3",
+# Batches 7-9 (29 probes, pq_fix7_answers.json FIX7C-*). Each equals Power BI, or is refused by an explicit rule:
+# - MinN / MaxN in the condition form or the function-criteria form, when a row chosen (the selection or the boundary
+#   row after it) shares its sort key with another row (7.8, 7.10, 8.4, 8.5, 9.2, 9.3). The count/column form is
+#   unchanged (the SORT1 heap answers, test_sort1.py).
+# - Table.Min with a function criteria tied on the lowest key in a typed table (8.8).
+# - The null-key condition, UNREPRESENTABLE in Power BI (9.6).
+FIX7C_REFUSED = {
+    "probe_7_item_8", "probe_7_item_10", "probe_8_item_4", "probe_8_item_5",
+    "probe_8_item_8", "probe_9_item_2", "probe_9_item_3", "probe_9_item_6",
 }
 
 
@@ -243,22 +238,11 @@ def test_fix7c_probes_equal_power_bi_or_refuse():
     probes = [c for c in CASES if c["id"].startswith("FIX7C-")]
     assert len(probes) == 29
     for case in probes:
-        if case["name"] in FIX7C_OPEN_TIES:
-            continue
         got = _run(case["expression"])
         if case["name"] in FIX7C_REFUSED:
             assert GAP in got, f"{case['name']}: expected refusal, got {got!r}"
         else:
             assert got == case["power_bi_answer"], f"{case['name']}: {got!r} vs {case['power_bi_answer']!r}"
-
-
-@pytest.mark.xfail(strict=True, reason="FIX7c item 3 open: MinN/MaxN tie refusal conflicts with locked SORT1 answers")
-def test_fix7c_minn_tie_probes_open():
-    probes = [c for c in CASES if c["name"] in FIX7C_OPEN_TIES]
-    assert len(probes) == len(FIX7C_OPEN_TIES)
-    for case in probes:
-        got = _run(case["expression"])
-        assert GAP in got or got == case["power_bi_answer"], f"{case['name']}: {got!r}"
 
 
 def test_replacematchingrows_duplicate_old_records_refuse():
