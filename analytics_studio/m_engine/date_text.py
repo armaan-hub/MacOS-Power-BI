@@ -730,12 +730,18 @@ _DATE_SHAPE = re.compile(r"\d{1,4}[-/.]\d{1,2}[-/.]\d|\d[-/]\d")
 _WORD = re.compile(r"[^\W\d_]{3,}")
 
 
-_FR_JAPANESE_YMD = re.compile(r"([0-9]{4})年([0-9]{1,2})月([0-9]{1,2})日")  # measured: 2026年3月5日, 2026年03月05日
-_FR_JAPANESE_MD = re.compile(r"([0-9]{1,2})月([0-9]{1,2})日")  # measured: 3月5日 (the year is the clock's year)
-_FR_JAPANESE_YM = re.compile(r"([0-9]{4})年([0-9]{1,2})月")  # measured: 2026年3月 is 2026-03-01
-_FR_JAPANESE_M = re.compile(r"([0-9]{1,2})月")  # measured: 3月 is the clock's year, March 1
-_FR_SHORT_YEAR_JAPANESE = re.compile(r"[0-9]{1,3}年[0-9]{1,2}月[0-9]{1,2}日")  # measured 1年3月5日 = 2001: not modelled
-_FR_MIDDLE_YEAR = re.compile(r"[0-9]{1,2}/[0-9]{4}/[0-9]{1,2}")  # measured 03/2026/05 = 2026-03-05: not modelled
+# FIX10c: ASCII spaces may stand between the parts of a Japanese date (measured: "2026年 3月5日", "2026年3月5 日")
+_JP_SP = " *"
+_FR_JAPANESE_YMD = re.compile(r"([0-9]{4})" + _JP_SP + "年" + _JP_SP + "([0-9]{1,2})" + _JP_SP + "月" + _JP_SP + "([0-9]{1,2})" + _JP_SP + "日")  # 2026年3月5日, 2026年03月05日
+_FR_JAPANESE_MD = re.compile(r"([0-9]{1,2})" + _JP_SP + "月" + _JP_SP + "([0-9]{1,2})" + _JP_SP + "日")  # measured: 3月5日 (the year is the clock's year)
+_FR_JAPANESE_YM = re.compile(r"([0-9]{4})" + _JP_SP + "年" + _JP_SP + "([0-9]{1,2})" + _JP_SP + "月")  # measured: 2026年3月 is 2026-03-01
+_FR_JAPANESE_M = re.compile(r"([0-9]{1,2})" + _JP_SP + "月")  # measured: 3月 is the clock's year, March 1
+# FIX10c: a one- or two-digit year reads as 2000 + year (measured: 0年3月5日 = 2000, 1年3月5日 = 2001, 26年3月5日 = 2026);
+# years 30 to 99 are not measured and refuse
+_FR_SHORT_JAPANESE = re.compile(r"([0-9]{1,2})" + _JP_SP + "年" + _JP_SP + "([0-9]{1,2})" + _JP_SP + "月" + _JP_SP + "([0-9]{1,2})" + _JP_SP + "日")
+_FR_THREE_DIGIT_YEAR_JAPANESE = re.compile(r"[0-9]{3}" + _JP_SP + "年.*")  # not measured: refuse
+_FR_MIDDLE_YEAR = re.compile(r"([0-9]{2})/([0-9]{4})/([0-9]{2})")  # measured 03/2026/05 = 2026-03-05 (month/year/day)
+_FR_MIDDLE_YEAR_OTHER = re.compile(r"[0-9]{1,2}/[0-9]{4}/[0-9]{1,2}")  # other month/year/day shapes: not measured
 
 
 # fr-FR date text: measured trims are space, CR, NBSP, NNBSP, ideographic space and EM SPACE. TAB and LF are measured
@@ -750,16 +756,52 @@ def _fr_glued_clock(text: str, culture: Optional["_Culture"], kind: str) -> bool
     return culture is not None and culture.name == "fr-fr" and kind == "DateTime" and _FR_GLUED_CLOCK.fullmatch(text) is not None
 
 
+def _fr_text_trim(text: str, kind: str) -> str:
+    """FIX10c fr-FR padding, measured in probes_4 and probes_3. Date: space, CR, NBSP, NNBSP, ideographic space,
+    EM SPACE and TAB are trimmed, and a TAB inside the text is a space; a padded year-only or day-only digit text
+    is a DataFormat.Error (see parse). Time: TAB and the other white space trim; a bare hour is an error (parse).
+    Anything left at an end that is not measured refuses."""
+    if kind == "Date":
+        stripped = text.strip(_FR_TRIM + "\t")
+        if stripped == "":
+            raise Unsupported("a fr-FR date text that is white space only")
+        if "\t" in text and re.fullmatch(r"[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}", stripped.replace("\t", "")) \
+                and not re.fullmatch(r"[0-9]{2}/[0-9]{2}/[0-9]{4}", stripped.replace("\t", "")):
+            raise Unsupported("a fr-FR date with a TAB whose saved fix3b answer is an error (3/4/2026 shape)")
+        stripped = stripped.replace("\t", " ")
+    elif kind == "Time":
+        stripped = text.strip(TRIM_CHARS)
+        if stripped == "":
+            raise Unsupported("a fr-FR text that is white space only")
+    else:
+        stripped = text.strip(_FR_TRIM)  # DateTime and the rest keep the FIX10 trim
+    if stripped[0] in TRIM_CHARS or stripped[-1] in TRIM_CHARS:
+        raise Unsupported("a fr-FR text with a white space that is not measured at its end")
+    return stripped
+
+
 def _fr_fix10(text: str, run: "_Run", kind: str):
     """FIX10 fr-FR rules measured on 2026-12-09 (corpus6 fr-FR_dateparse): digits of any script other than
     0-9 are an error (Arabic-Indic, Persian, full-width, Devanagari); the Japanese year-month-day and month-day
     shapes are read as dates. None: the text is not one of these shapes."""
     if any(unicodedata.category(ch) == "Nd" and ch not in "0123456789" for ch in text):
         return ("E",) + _ERRORS[kind]
-    if _FR_SHORT_YEAR_JAPANESE.fullmatch(text) and not _FR_JAPANESE_YMD.fullmatch(text):
-        raise Unsupported("a Japanese date text with a year of fewer than four digits")
-    if _FR_MIDDLE_YEAR.fullmatch(text):
-        raise Unsupported("a date text of the shape day/year/month")
+    short = _FR_SHORT_JAPANESE.fullmatch(text)
+    if short is not None:
+        if kind != "Date":
+            raise Unsupported("a Japanese date text for " + kind)
+        if int(short.group(1)) >= 30:
+            raise Unsupported("a Japanese date text with a year of 30 to 99 (not measured)")
+        return ("V", ("date", _mk_date(2000 + int(short.group(1)), int(short.group(2)), int(short.group(3)))))
+    if _FR_THREE_DIGIT_YEAR_JAPANESE.fullmatch(text):
+        raise Unsupported("a Japanese date text with a three-digit year")
+    mid = _FR_MIDDLE_YEAR.fullmatch(text)
+    if mid is not None:
+        if kind != "Date":
+            raise Unsupported("a date text of the shape month/year/day for " + kind)
+        return ("V", ("date", _mk_date(int(mid.group(2)), int(mid.group(1)), int(mid.group(3)))))
+    if _FR_MIDDLE_YEAR_OTHER.fullmatch(text):
+        raise Unsupported("a date text of the shape month/year/day (not measured)")
     m = _FR_JAPANESE_YMD.fullmatch(text)
     md = None if m else _FR_JAPANESE_MD.fullmatch(text)
     ym = None if (m or md) else _FR_JAPANESE_YM.fullmatch(text)
@@ -790,11 +832,12 @@ def parse(text: str, culture: Optional[str], kind: str):
         return ("N",)
     culture_table = _culture_for(culture)
     if culture_table is not None and culture_table.name == "fr-fr":
-        # FIX10b (measured fr-FR Date and Table.TransformColumnTypes): space, CR, NBSP, NNBSP, ideographic space and
-        # EM SPACE are trimmed around the text (see _FR_TRIM)
-        text = text.strip(_FR_TRIM)
-        if text == "" or text[0] in TRIM_CHARS or text[-1] in TRIM_CHARS:
-            raise Unsupported("a fr-FR date text with a white space that is not measured at its end")
+        trimmed = _fr_text_trim(text, kind)
+        if trimmed != text and kind == "Date" and re.fullmatch(r"[0-9]+", trimmed):
+            return ("E",) + _ERRORS[kind]  # FIX10c (measured): a padded year-only or digit-only text is an error
+        if trimmed != text and kind == "Time" and ":" not in trimmed:
+            return ("E",) + _ERRORS[kind]  # FIX10c (measured): a padded bare hour is an error
+        text = trimmed
     if _GLUED_MERIDIEM.search(text) and not _CLOCK_12H.fullmatch(text) and not _fr_glued_clock(text, culture_table, kind):
         raise Unsupported("AM or PM glued to a number")
     run = _Run(culture_table, kind)

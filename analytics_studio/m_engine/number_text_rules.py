@@ -23,8 +23,9 @@ import re
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
-TRIM = " \t\n\r\v\f\x85\xa0\u2003\u2009\u202f\u3000"  # trimmed around the text: space, tab, CR, LF, VT, FF, NEL,
-# NBSP, EM SPACE, THIN SPACE, NNBSP, ideographic space (measured). U+200B is not trimmed: DataFormat.Error.
+TRIM = ("\t\n\x0b\x0c\r\x85 \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+        "\u2028\u2029\u202f\u205f\u3000")  # FIX10c: every Unicode white space that Power BI trims (measured in probes_4);
+# U+001C..U+001F and U+200B are not trimmed (DataFormat.Error)
 PERCENT_GAP = " \xa0\u202f\u2009"  # measured before the percent sign: space, NBSP, NNBSP, THIN SPACE
 _DIGITS = frozenset("0123456789")
 
@@ -70,25 +71,32 @@ _EXP = re.compile(r"[eE]([+-]?)([0-9]+)")
 # was measured on that shape (fr-FR, pt-BR, zh-CN, tr-TR, ar-AE from probes_1..3 of FIX10b; the rest from the battery).
 _ALL = frozenset(RULES)
 _CUR_SIGNED = frozenset({"fr-FR", "pt-BR", "zh-CN", "tr-TR", "ar-AE"})
+_FOUR = frozenset({"es-ES", "ja-JP", "ru-RU", "en-IN"})  # FIX10c: probes_4 answered these shapes for these cultures
 ALLOWED = {
     "N": _ALL, "LN": _ALL, "NT": _ALL, "NST": _ALL, "ONX": _ALL,
     "NP": _ALL, "NSP": _ALL, "PN": _ALL,
-    "ONSX": frozenset({"fr-FR"}),
+    "ONSX": frozenset({"fr-FR"}) | _FOUR,
     "NC": _ALL, "NSC": _ALL, "CN": _ALL, "CSN": _ALL,
-    "PSN": frozenset({"tr-TR"}), "PMN": frozenset({"fr-FR", "tr-TR"}), "LPN": frozenset({"fr-FR", "tr-TR"}),
-    "LNP": frozenset({"fr-FR"}), "NPT": frozenset({"fr-FR"}), "CNP": frozenset({"fr-FR", "ar-AE"}),
-    "CMN": _CUR_SIGNED, "CSMN": frozenset({"fr-FR", "pt-BR", "zh-CN", "ar-AE"}),
-    "LCN": _CUR_SIGNED, "LCSN": frozenset({"fr-FR", "pt-BR", "ar-AE"}),
-    "LNC": frozenset({"fr-FR"}), "LNSC": frozenset({"fr-FR"}),
+    "PSN": frozenset({"tr-TR"}), "PMN": frozenset({"fr-FR", "tr-TR"}) | _FOUR, "LPN": frozenset({"fr-FR", "tr-TR"}) | _FOUR,
+    "LNP": frozenset({"fr-FR"}) | _FOUR, "NPT": frozenset({"fr-FR"}) | _FOUR, "CNP": frozenset({"fr-FR", "ar-AE"}),
+    "NTP": frozenset({"fr-FR"}),
+    "CMN": _CUR_SIGNED | _FOUR, "CSMN": frozenset({"fr-FR", "pt-BR", "zh-CN", "ar-AE"}),
+    "LCN": _CUR_SIGNED | _FOUR, "LCSN": frozenset({"fr-FR", "pt-BR", "ar-AE"}),
+    "LNC": frozenset({"fr-FR"}) | _FOUR, "LNSC": frozenset({"fr-FR", "ar-AE"}),
+    "CSNT": frozenset({"ar-AE"}), "CSNSP": frozenset({"ar-AE"}),
     "NCT": frozenset({"fr-FR", "tr-TR"}), "NSCT": frozenset({"fr-FR", "pt-BR", "ar-AE"}),
     "NMC": frozenset({"pt-BR", "zh-CN", "ar-AE"}), "NSMC": frozenset({"fr-FR"}),
-    "OCNX": frozenset({"fr-FR", "pt-BR", "zh-CN", "ar-AE"}), "ONSCX": frozenset({"fr-FR", "ar-AE"}),
+    "OCNX": frozenset({"fr-FR", "pt-BR", "zh-CN", "ar-AE"}), "ONSCX": frozenset({"fr-FR", "ar-AE"}) | _FOUR,
+    "OCSNX": frozenset({"ar-AE"}),
     "CONX": frozenset({"pt-BR", "ar-AE"}), "NSCST": frozenset({"ar-AE"}),
 }
 # Exponent (E3, E-2) allowed after the skeleton only where measured.
 EXP_ALLOWED = {
-    "N": _ALL, "NP": frozenset({"fr-FR"}), "LN": frozenset({"fr-FR"}), "NT": frozenset({"fr-FR"}),
-    "ONX": frozenset({"fr-FR"}), "CSN": frozenset({"ar-AE"}),
+    "N": _ALL, "NP": frozenset({"fr-FR"}) | _FOUR, "LN": frozenset({"fr-FR"}) | _FOUR,
+    "NT": frozenset({"fr-FR"}) | _FOUR, "ONX": frozenset({"fr-FR"}) | _FOUR, "CSN": frozenset({"ar-AE"}),
+    "NSC": frozenset({"ar-AE"}), "LNSC": frozenset({"ar-AE"}),
+    "NSP": frozenset({"fr-FR"}), "LNP": frozenset({"fr-FR"}), "NPT": frozenset({"fr-FR"}),
+    "CN": frozenset({"fr-FR"}), "NC": frozenset({"fr-FR"}), "PN": frozenset({"fr-FR"}), "NTP": frozenset({"fr-FR"}),
 }
 # Measured errors (DataFormat.Error): a skeleton listed here is an error, never a value.
 ERROR_SKELETONS = frozenset({"LS", "OS", "NX", "NSX", "ON", "NPC", "ONPX", "OPN", "CNPX"})
@@ -195,8 +203,9 @@ def scan(text: str, culture: str):
             (frac if seen_dec else ints).append(ch)
         elif ch == rules.dec and not seen_dec:
             seen_dec = True
-        elif ch in rules.groups and not seen_dec and ints:
-            pass  # group separator between digits or before the decimal separator
+        elif ch in rules.groups and not seen_dec and ints and (
+                k + 1 == n or s[k + 1] in _DIGITS or s[k + 1] in (rules.dec, "e", "E", "+", "-") or s[k + 1] in rules.groups):
+            pass  # group separator between digits or before the decimal separator (FIX10c: not before a symbol)
         else:
             break
         k += 1
@@ -223,6 +232,10 @@ def scan(text: str, culture: str):
         return None
     if "O" in skel and "X" not in skel:
         return None
+    if "PC" in skel.replace("S", ""):
+        return None  # measured: "12%€" and "5 % ar" are errors
+    if skel == "NTP" and not exp:
+        raise Unmeasured("trailing sign before a percent sign without an exponent")
     if skel.count("O") > 1 or skel.count("X") > 1:
         return None  # measured: "((1))" is an error
     if skel.count("P") > 1:
