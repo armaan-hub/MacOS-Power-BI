@@ -1,0 +1,74 @@
+[
+ {
+  "id": "FIX5-01",
+  "script": "c4_053",
+  "name": "list_findtext_modes",
+  "case": "numbers",
+  "expression": "List.Count(List.FindText({1, 21, 3}, \"1\"))",
+  "power_bi_answer": "V:number:0"
+ },
+ {
+  "id": "FIX5-02",
+  "script": "c4_053",
+  "name": "list_findtext_modes",
+  "case": "null_items",
+  "expression": "List.Count(List.FindText({\"a\", null, \"ab\"}, \"a\"))",
+  "power_bi_answer": "V:number:2"
+ },
+ {
+  "id": "FIX5-03",
+  "script": "c4_053",
+  "name": "list_findtext_modes",
+  "case": "record",
+  "expression": "List.Count(List.FindText({[a=\"x\", b=\"yz\"], [a=\"q\", b=\"r\"]}, \"y\"))",
+  "power_bi_answer": "V:number:1"
+ },
+ {
+  "id": "FIX5-04",
+  "script": "c4_053",
+  "name": "list_findtext_modes",
+  "case": "table_row",
+  "expression": "List.Count(List.FindText({[Name=\"Zed\", Age=30], [Name=\"Al\", Age=33]}, \"3\"))",
+  "power_bi_answer": "V:number:0"
+ },
+ {
+  "id": "FIX5-05",
+  "script": "c4_015",
+  "name": "json_document_values",
+  "case": "bigint",
+  "expression": "Json.Document(\"9007199254740993\")",
+  "power_bi_answer": "V:number:9007199254740993"
+ },
+ {
+  "id": "FIX5-06",
+  "script": "c4_096",
+  "name": "record_fieldordefault",
+  "case": "null_record",
+  "expression": "Record.FieldOrDefault(null, \"a\", 7)",
+  "power_bi_answer": "V:number:7"
+ },
+ {
+  "id": "FIX5-07",
+  "script": "c4_096",
+  "name": "record_fieldordefault",
+  "case": "error_field",
+  "expression": "Record.FieldOrDefault([a=error \"x\"], \"a\", 7)",
+  "power_bi_answer": "ERR:Expression.Error"
+ },
+ {
+  "id": "FIX5-08",
+  "script": "c4_096",
+  "name": "record_fieldordefault",
+  "case": "empty_name",
+  "expression": "Record.FieldOrDefault([#\"\" =1], \"\", 7)",
+  "power_bi_answer": "V:number:1"
+ },
+ {
+  "id": "FIX5-09",
+  "script": "c4_023",
+  "name": "character_fromnumber",
+  "case": "null",
+  "expression": "Character.FromNumber(null)",
+  "power_bi_answer": "V:null"
+ }
+]

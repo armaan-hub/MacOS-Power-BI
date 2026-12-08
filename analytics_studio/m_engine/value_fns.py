@@ -1617,6 +1617,8 @@ def _expression_evaluate(source: MValue, env: MValue) -> MValue:
 
 
 def _character_from_number(value: MValue) -> MValue:
+    if isinstance(value, V.Null):  # FIX5 measured: null gives null (Power BI answer c4_023)
+        return V.Null()
     if not isinstance(value, V.Number):
         raise _unsupported("Character.FromNumber of a value that is not a number")
     x = value.value
@@ -1989,7 +1991,15 @@ class _JsonReader:
             if self.peek() in ("e", "E"):
                 raise _unsupported("JSON exponent without digits")
             number = match.group(0)
-            return V.Number(float(number[:-1] if number.endswith(".") else number))
+            text = number[:-1] if number.endswith(".") else number
+            # FIX5 measured (Power BI answer c4_015): a whole number of 16 significant digits keeps its exact text
+            # (9007199254740993, below 2^63); other numbers beyond 15 significant digits are not measured: refuse.
+            mantissa = re.split(r"[eE]", text)[0].lstrip("-")
+            if len(mantissa.replace(".", "").lstrip("0")) > 15:
+                if "." in mantissa or "e" in text.lower() or abs(float(text)) >= 2.0 ** 63:
+                    raise _unsupported("JSON number with more than 15 significant digits")
+                return V.number_from_literal(text)
+            return V.Number(float(text))
         for word, result in (("true", V.Logical(True)), ("false", V.Logical(False)), ("null", V.Null())):
             if c == word[0]:
                 if self.text.startswith(word, self.pos):

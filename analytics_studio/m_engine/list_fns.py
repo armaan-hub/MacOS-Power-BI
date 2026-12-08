@@ -24,7 +24,6 @@ from typing import Callable
 
 from . import budget as B
 from . import values as V
-from .canonical import number_text_of
 from .text import _ALL, _FIRST, _occurrence, _text, _text_replace, _units
 from .values import MError, MValue
 
@@ -518,10 +517,10 @@ def _find_text(lst: MValue, text: MValue) -> MValue:
     hits = []
     for raw in _items(lst):
         value = V.force(raw)
+        if isinstance(value, (V.Null, V.Number)):
+            continue  # FIX5 measured: null and number items never match (Power BI answer c4_053)
         if isinstance(value, V.Text):
             haystack = value.value
-        elif isinstance(value, V.Number) and math.isfinite(value.value):
-            haystack = number_text_of(value)
         else:
             raise _unsupported("List.FindText over this kind of item")
         if needle in _units(haystack):

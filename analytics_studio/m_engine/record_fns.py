@@ -138,6 +138,9 @@ def _field(record: MValue, name: MValue) -> MValue:
 
 
 def _field_or_default(record: MValue, name: MValue, default: MValue) -> MValue:
+    if isinstance(record, V.Null):  # FIX5 measured: a null record gives the default (Power BI answer c4_096)
+        _text(name)
+        return default
     rec = _record(record)
     key = _text(name)
     if rec.has(key):
