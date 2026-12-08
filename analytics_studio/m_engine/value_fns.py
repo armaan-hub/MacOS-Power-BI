@@ -2337,6 +2337,9 @@ def _lines_to_binary(lines: MValue, lineSeparator: MValue = V.Null(), encoding: 
     text_val = _lines_to_text(lines, lineSeparator)
     page = _encoding_page(encoding)
     _check_page(page)
+    if isinstance(lines, V.List) and not lines.items:
+        # FIX7 item 1 (c4_341): an empty list gives zero bytes, with or without the byte order mark (Power BI 0)
+        return V.Binary(b"")
     raw = _encode(text_val.value, page, fallback_question=True)
     if isinstance(includeByteOrderMark, V.Logical) and includeByteOrderMark.value:
         bom = None

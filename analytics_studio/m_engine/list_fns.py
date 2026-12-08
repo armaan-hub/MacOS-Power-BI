@@ -1026,16 +1026,54 @@ def _percentile_mode(options: MValue) -> str:
         return "SqlCont"
     if mode == PERCENTILE_MODES["PercentileMode.ExcelExc"]:
         return "ExcelExc"
+    # FIX7 item 3: SqlDisc and ExcelInc are measured by c4_065 (p25_disc = 1, p75_inc = 4.75)
+    if mode == PERCENTILE_MODES["PercentileMode.SqlDisc"]:
+        return "SqlDisc"
+    if mode == PERCENTILE_MODES["PercentileMode.ExcelInc"]:
+        return "ExcelInc"
     raise _unsupported("List.Percentile mode")
+
+
+def _percentile_dates(items: list, percentile: MValue) -> MValue:
+    """FIX7 item 3 (c4_065 dates): the default mode interpolates between whole days; a fraction of a day is refused."""
+    import datetime as _dt
+    days = sorted(item.value.toordinal() for item in items)
+    count = len(days)
+
+    def at(p: float) -> MValue:
+        if not 0.0 <= p <= 1.0:
+            raise _unsupported("List.Percentile outside 0 to 1")
+        position = p * (count - 1)
+        low = math.floor(position)
+        high = min(low + 1, count - 1)
+        step = (position - low) * (days[high] - days[low])
+        if step != int(step):
+            raise _unsupported("List.Percentile of dates between two days")
+        return V.Date(_dt.date.fromordinal(days[low] + int(step)))
+
+    if isinstance(percentile, V.List):
+        return V.List(tuple(at(_number(V.force(item))) for item in percentile.items))
+    return at(_number(percentile))
 
 
 def _percentile(lst: MValue, percentile: MValue, options: MValue) -> MValue:
     mode = _percentile_mode(options)
-    values = []
+    items = []
     for value in _values(lst):
+        if isinstance(value, V.Null):
+            if mode != "SqlCont":
+                raise _unsupported("List.Percentile over this kind of item")
+            continue  # FIX7 item 3 (c4_065 nulls, c4_283): the default mode drops nulls
+        items.append(value)
+    if items and all(isinstance(item, V.Date) for item in items):
+        if mode != "SqlCont":
+            raise _unsupported("List.Percentile over this kind of item")
+        return _percentile_dates(items, percentile)
+    values = []
+    for value in items:
         if isinstance(value, V.Number):
             values.append(value.value)
-        elif isinstance(value, V.Null) or V.kind_of(value) in _TIME_KINDS:
+        elif V.kind_of(value) in _TIME_KINDS:
             raise _unsupported("List.Percentile over this kind of item")
         else:
             raise MError("Expression.Error", PERCENTILE_MESSAGE)
@@ -1049,7 +1087,10 @@ def _percentile(lst: MValue, percentile: MValue, options: MValue) -> MValue:
     def at(p: float) -> float:
         if not 0.0 <= p <= 1.0:
             raise _unsupported("List.Percentile outside 0 to 1")
-        if mode == "SqlCont":
+        if mode == "SqlDisc":
+            index = 0 if p == 0.0 else math.ceil(p * count) - 1
+            return ordered[min(max(index, 0), count - 1)]
+        if mode in ("SqlCont", "ExcelInc"):
             position = p * (count - 1)
         else:
             position = p * (count + 1) - 1
