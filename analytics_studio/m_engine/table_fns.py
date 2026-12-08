@@ -1215,6 +1215,8 @@ def _repeat(table: MValue, count: MValue) -> MValue:
     if len(t.rows) * n > _MAX_ROWS:
         raise _unsupported("repeat of this size")
     B.will_items(len(t.rows) * n)
+    if n == 0:  # FIX6 item 5 (saved answer c4_177): Power BI returns a table with no columns and no rows
+        return V.Table((), ())
     return V.Table(t.columns, t.rows * n)
 
 
@@ -2843,8 +2845,8 @@ def _replace_rows(table: MValue, offset: MValue, count: MValue, rows_arg: MValue
         record = _record_arg(item)
         cells = tuple(record.get(name) for name in names)
         new_rows.append(cells)
-    cols = tuple((col, "any") for col, _ in t.columns)
-    return V.Table(cols, t.rows[:start] + tuple(new_rows) + t.rows[start + n:])
+    # FIX6 item 6 (saved answers c4_179, c4_180, c4_181): the replaced table keeps the original column types
+    return V.Table(t.columns, t.rows[:start] + tuple(new_rows) + t.rows[start + n:])
 
 
 def _replace_matching_rows(table: MValue, replacements: MValue, equation_criteria: MValue = V.Null()) -> MValue:
@@ -3046,13 +3048,21 @@ def _combine_columns_to_record(table: MValue, new_name: MValue, columns: MValue)
     remaining_names = {name for name, _ in remaining_cols}
     if new_col in remaining_names:
         raise _exists(new_col)
-    new_columns = ((new_col, "record~Record.Type~0"),) + tuple(remaining_cols)
+    # FIX6 item 4 (saved answers c4_188 fields/cols_after): the new column takes the place of the combined columns
+    # (Power BI: Id, Rec). Measured only for adjacent columns in table order; other shapes are refused.
+    # An empty column list (c4_188 empty_cols) has no measured rule here, so it is refused too.
+    if not indices:
+        raise _unsupported("Table.CombineColumnsToRecord with an empty column list")
+    start = indices[0]
+    if indices != list(range(start, start + len(indices))):
+        raise _unsupported("Table.CombineColumnsToRecord of columns that are not adjacent or not in table order")
+    new_columns = tuple(remaining_cols[:start]) + ((new_col, "record~Record.Type~0"),) + tuple(remaining_cols[start:])
     new_rows = []
     for row in t.rows:
         rec_fields = tuple((cols_to_combine[pos], row[idx]) for pos, idx in enumerate(indices))
         rec = V.Record(rec_fields)
         rem_cells = tuple(row[j] for j in range(len(t.columns)) if j not in indices)
-        new_rows.append((rec,) + rem_cells)
+        new_rows.append(rem_cells[:start] + (rec,) + rem_cells[start:])
     return V.Table(new_columns, tuple(new_rows))
 
 
@@ -3083,7 +3093,16 @@ def _aggregate_table_column(table: MValue, column: MValue, aggregations: MValue)
         agg_cells = []
         for agg_col, agg_fn, new_name in agg_specs:
             nested_idx = _index(nested, agg_col)
-            col_list = V.List(tuple(nested_row[nested_idx] for nested_row in nested.rows))
+            if not nested.rows:
+                # FIX6 item 7 (saved answers c4_197, c4_277 are the measured empty-table cases): Power BI's List.Count
+                # of an empty nested table is 1, i.e. the aggregator sees one null. Only List.Count is measured
+                # this way; any other aggregator on an empty nested table is refused.
+                if agg_fn.origin is None and _library_name(agg_fn) == "List.Count":
+                    col_list = V.List((V.Null(),))
+                else:
+                    raise _unsupported("aggregation of an empty nested table")
+            else:
+                col_list = V.List(tuple(nested_row[nested_idx] for nested_row in nested.rows))
             val = V.Thunk(lambda agg_fn=agg_fn, col_list=col_list: _apply(agg_fn, col_list))
             agg_cells.append(val)
         new_rows.append(tuple(row[:idx]) + tuple(agg_cells) + tuple(row[idx + 1:]))

@@ -635,9 +635,12 @@ def _random() -> MValue:
 
 
 def _random_between(low: MValue, high: MValue) -> MValue:
+    # FIX6 item 2 (saved answers c4_156 between_null, between_swapped): a null bound or low > high is an error
     if isinstance(low, V.Null) or isinstance(high, V.Null):
-        return V.Null()
+        raise MError("Expression.Error", "We cannot convert the value null to type Number.")
     a, b = _num(low), _num(high)
+    if a > b:
+        raise MError("Expression.Error", "The low bound of Number.RandomBetween is greater than the high bound.")
     if a == b:
         return V.Number(a)  # no random draw: the same answer on every run
     V.note_volatile_call()  # FB3: an answer that differs between runs
@@ -952,6 +955,13 @@ def _number_from(value: MValue, culture: MValue = V.Null()) -> MValue:
         return V.Null()
     if isinstance(value, V.Number):
         return value
+    # FIX6 item 3 (saved answer c4_160 from_text_space): a text of spaces only is null
+    if isinstance(value, V.Text) and value.value != "" and set(value.value) == {" "}:
+        return V.Null()
+    # FIX6 item 3 (saved answer c4_160 from_dtz): Power BI converts a DateTimeZone to the machine's local time;
+    # that zone is not measured here, so the shape is refused rather than given a guessed value.
+    if isinstance(value, V.DateTimeZone):
+        raise V.generic_error("The Number.From of a DateTimeZone (the machine's zone) is not supported by this engine yet.")
     number = _as_typed(value, _culture(culture))
     return V.Null() if number is None else number
 

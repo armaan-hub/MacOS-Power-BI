@@ -201,9 +201,23 @@ def _combine(records: MValue) -> MValue:
     return V.Record(tuple((name, items[name]) for name in order))
 
 
+def _from_list_typed(values: MValue, keys: MValue) -> MValue:
+    """FIX6 item 8 (saved answer c4_099 type_conv): Record.FromList({"1"}, type [n = number])[n] is the text "1":
+    the value is not converted. Only that one-field, number-typed, text-valued shape is measured; others are refused."""
+    items = _list(values)
+    fields = keys.fields or ()
+    if len(items) == 1 and len(fields) == 1 and fields[0][1].name == "number":
+        value = V.force(items[0])
+        if isinstance(value, V.Text):
+            return V.Record(((fields[0][0], value),))
+    raise _unsupported("Record.FromList with a record type")
+
+
 def _from_list(values: MValue, keys: MValue, converter: MValue) -> MValue:
     if not isinstance(converter, V.Null):
         raise _unsupported("FromList with a field converter")
+    if isinstance(keys, V.TypeValue) and keys.name == "record":
+        return _from_list_typed(values, keys)
     value_items = _list(values)
     names = [_text(key) for key in _list(keys)]
     if len(names) != len(value_items):

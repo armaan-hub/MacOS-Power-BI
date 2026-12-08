@@ -424,7 +424,14 @@ def _day_of_week_name(value: MValue, culture: MValue = V.Null()) -> MValue:
     return V.Text(text_culture.days[_net_dow(_day(w))])
 
 
+def _null_to_record_error(type_name: str) -> MError:
+    """FIX6 item 1: X.ToRecord(null) is an error in Power BI (saved answers c4_128, c4_130, c4_132, c4_134, c4_143)."""
+    return MError("Expression.Error", f"We cannot convert the value null to type {type_name}.")
+
+
 def _date_to_record(value: MValue) -> MValue:
+    if isinstance(value, V.Null):
+        raise _null_to_record_error("Date")
     w = _when(value, ("date",), convert_from=("datetime", "datetimezone"), convert_to="date")
     if w is None:
         return V.Null()
@@ -883,6 +890,8 @@ def _end_of_hour(value: MValue) -> MValue:
 
 
 def _time_to_record(value: MValue) -> MValue:
+    if isinstance(value, V.Null):
+        raise _null_to_record_error("Time")
     w = _when(value, ("time",))
     if w is None:
         return V.Null()
@@ -904,6 +913,8 @@ def _datetime_parts(w: _When) -> tuple:
 
 
 def _datetime_to_record(value: MValue) -> MValue:
+    if isinstance(value, V.Null):
+        raise _null_to_record_error("DateTime")
     w = _when(value, ("datetime",), convert_from=("datetimezone",), convert_to="datetime")
     if w is None:
         return V.Null()
@@ -983,6 +994,8 @@ def _remove_zone(value: MValue) -> MValue:
 
 
 def _datetimezone_to_record(value: MValue) -> MValue:
+    if isinstance(value, V.Null):
+        raise _null_to_record_error("DateTimeZone")
     w = _dtz(value)
     if w is None:
         return V.Null()
@@ -1056,6 +1069,8 @@ def _total(divisor: int):
 
 
 def _duration_to_record(value: MValue) -> MValue:
+    if isinstance(value, V.Null):
+        raise _null_to_record_error("Duration")
     if _dur(value) is None:
         return V.Null()
     return V.Record((("Days", _duration_days(value)), ("Hours", _duration_hours(value)),
