@@ -977,3 +977,7 @@ Corpus5 (413 dirty real-world scripts: 357 equal) found three silent wrong value
 ## 13.122 FIX10 shipped (2026-12-09)
 
 Number text in ten cultures (ar-AE, fr-FR, es-ES, it-IT, pt-BR, en-IN, ru-RU, tr-TR, ja-JP, zh-CN) and fr-FR date text follow Power BI answers measured in 400+ batches (CULT1); ar-AE date text stays refused because Power BI itself crashes on it. Commits b082dfdc, b6a75341, 8537f4fb, 0a03a970, d3496178, aeab3fa8. Gate: 74,668 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
+
+## 13.123 FIX10d shipped (2026-12-09)
+
+Small safety refusals after the FIX10 review: padded fr-FR time text with glued AM/PM, one-separator fr-FR date text, whitespace-only text in en-GB and de-DE; en-US spaces-only number text is null as measured. Commit 10e2a96f. Gate: 74,702 passed, 575 measures equal, 831,798 saved answers DIFF 0.
