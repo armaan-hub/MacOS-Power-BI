@@ -207,6 +207,8 @@ def test_containsall_containsany_equation_column_saved():
 FIX7B_REFUSED = {
     "probe_3_item_6",  # Table.Contains with a column outside the record: refused (FIX7b item 6)
     "probe_4_item_3",  # Power BI answers UNREPRESENTABLE for a null predicate in MinN: refused
+    "probe_3_item_9",  # FIX7c: Table.Min(t, each [a]) with a tie on the extreme key: refused (Power BI's pick not reproducible)
+    "probe_4_item_5",  # FIX7c: MinN condition form with ties among the selected rows (untyped table): refused
 }
 
 
@@ -230,7 +232,7 @@ def test_fix7b_probes_equal_power_bi_or_refuse():
 # - The null-key condition, UNREPRESENTABLE in Power BI (9.6).
 FIX7C_REFUSED = {
     "probe_7_item_8", "probe_7_item_10", "probe_8_item_4", "probe_8_item_5",
-    "probe_8_item_8", "probe_9_item_2", "probe_9_item_3", "probe_9_item_6",
+    "probe_8_item_8", "probe_9_item_1", "probe_9_item_2", "probe_9_item_3", "probe_9_item_6",
 }
 
 
@@ -254,3 +256,19 @@ def test_replacematchingrows_duplicate_old_records_refuse():
 
 def test_percentile_dates_floor_every_fraction():
     assert _run("List.Percentile({#date(2026,1,1), #date(2026,1,4)}, 0.6)") == "V:date:2026-01-02"
+
+
+# FIX7d (probes_10, untyped tables) --------------------------------------------------------------------------------
+# Power BI answers on untyped tables are not the heap order either. Every probes_10 case has a tie in the chosen rows
+# (or on the extreme key for Table.Min), so each is refused. The explicit refusal is the expected result.
+def test_fix7d_untyped_tie_probes_refuse():
+    probes = [c for c in CASES if c["id"].startswith("FIX7D-")]
+    assert len(probes) == 10
+    for case in probes:
+        assert GAP in _run(case["expression"]), case["name"]
+
+
+def test_replacematchingrows_equation_key_equal_refuses_with_different_field_sets():
+    expr = '#table({"Id", "Amt"}, {{1, 10}, {2, 20}})'
+    got = _run(f'Table.ReplaceMatchingRows({expr}, {{{{[Id = 1, Amt = 10], [Id = 5, Amt = 5]}}, {{[Id = 1], [Id = 6, Amt = 6]}}}}, "Id")')
+    assert GAP in got

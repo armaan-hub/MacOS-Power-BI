@@ -2590,11 +2590,11 @@ def _extreme_rows(table: V.Table, column: MValue, descending: bool) -> list:
                 best, best_key = row, key
         if best is None:
             return []
-        if not descending and not any(kind == "any" for _, kind in table.columns):
-            # probe 8.8 (typed table, Table.Min(t, each -[Amt]) gives the FIRST tied row, not the last): not reproduced,
-            # so a tie for the lowest key in a typed table is refused
-            if sum(1 for key, _ in keyed if compare(key, best_key) == 0) > 1:
-                raise _unsupported("Table.Min with a function criteria and rows that tie on the lowest key in a typed table")
+        # FIX7c: Power BI is inconsistent on a tie for the extreme key (probe 8.8: Min gives the first tied row; probe 9.1:
+        # Max gives the last), so a tie on the extreme key is refused for both, typed and untyped
+        if sum(1 for key, _ in keyed if compare(key, best_key) == 0) > 1:
+            raise _unsupported("Table.Min / Table.Max with a function criteria and rows that tie on the extreme key "
+                               "(Power BI's pick among them is not reproducible)")
         return [best]
     if not isinstance(column, V.Text):
         raise _sort_invalid()
@@ -2634,10 +2634,8 @@ TIE_MESSAGE = "MinN / MaxN with rows that have equal sort keys at the selection 
 
 def _tie_guard(t: V.Table, keys: list, chosen: list) -> None:
     """FIX7c item 3: MinN / MaxN refuse when a chosen row (the selection, or the first row after it) shares its sort key
-    with another row of the table. Ties entirely outside the selection and the boundary are fine. Scope: typed tables.
-    The untyped tables measured in FIX7B (probe_4_item_5, FIX7B-29) keep their measured order, so they are not refused."""
-    if any(kind == "any" for _, kind in t.columns):
-        return
+    with another row of the table. Ties entirely outside the selection and the boundary are fine. Typed and untyped
+    tables alike (FIX7c probes 10.x: Power BI's answers on untyped tables are not the heap order either)."""
     for i in chosen:
         for j in range(len(keys)):
             if j != i and _same_key(keys[i], keys[j]):
@@ -3048,7 +3046,12 @@ def _replace_matching_rows(table: MValue, replacements: MValue, equation_criteri
         for a in range(len(matches)):
             for b in range(a + 1, len(matches)):
                 va, vb = dict(matches[a][0]), dict(matches[b][0])
-                if sorted(matches[a][2]) == sorted(matches[b][2]) and all(_equals(va[k], vb[k]) for k in va):
+                if isinstance(equation_criteria, V.Text) or sorted(matches[a][2]) == sorted(matches[b][2]):
+                    same_key = all(_equals(va[k], vb[k]) for k in va) if isinstance(equation_criteria, V.Null) \
+                        else all(_equals(va[k], vb[k]) for k in [equation_criteria.value])
+                else:
+                    same_key = False
+                if same_key:
                     raise _unsupported("Table.ReplaceMatchingRows with two pairs that have equal old records (or equal "
                                        "keys through an equation column): Power BI fails there with an internal error, "
                                        "so this engine refuses")
