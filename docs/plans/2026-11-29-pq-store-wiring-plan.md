@@ -965,3 +965,7 @@ Eight more silent wrong values from the function-coverage corpus fixed from save
 ## 13.119 FIX7 shipped (2026-12-08)
 
 Corpus4 table and list refusals fixed from saved and freshly measured Power BI answers: Lines.ToBinary empty list, Table.Min/Max/MinN/MaxN function and condition forms, List.Percentile (bit exact rank form, dates), Table.ReplaceMatchingRows, Table.Contains family, Table.PositionOf family, Table.Partition, Table.SplitAt. Order among equal sort keys in the condition and function forms is not reproducible and refuses. Commits 9460ca3, 244acfd, b7d1571, 943803e, e9efd2a, c330895. Gate: 72,337 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
+
+## 13.120 FIX8 shipped (2026-12-09)
+
+Safety: try no longer swallows the engine's own refusals. Dates and times read with a culture name, Number.ToText custom formats (three-section and 0.00E+00) and Json.FromValue escaping, durations and dates follow measured Power BI answers (69 probes, all equal); shapes without a measured answer refuse. Commits 02af683, 55e4a5a, dc24429, 474a247, 1714f86. Gate: 72,354 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
