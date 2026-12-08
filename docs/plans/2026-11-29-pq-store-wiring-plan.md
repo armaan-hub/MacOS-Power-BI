@@ -933,3 +933,7 @@ Power Query names that read a server, an account or a service (306 names) and na
 ## 13.111 FIX3c3 shipped (2026-12-08)
 
 Number.ToText for en-US and de-DE answers the 43 measured custom formats the older code refused (analytics_studio/m_engine/number.py, number_format.py). Values with more than 15 significant digits or above 1E+15 in those formats are refused for all 28 cultures. Commits 8a603df, 246f444. Gate: 71,476 passed, 575 measures equal, 831,798 saved answers DIFF 0. 18,990 measured cells replay with 0 different. Open low items in HANDOFF.md.
+
+## 13.112 WIRE2 shipped (2026-12-08)
+
+Table.Profile covers number (Int64/number), text-with-nulls and date columns with the measured rules, and duration marks reach later steps for empty duration columns (analytics_studio/m_engine/table_fns.py, m_query_source.py, m_script_step.py). Commits 729c9ac, 156dbbf. Corpus 2: 222 of 234 equal (was 221), corpus 1: 198 of 220. Gate: 71,501 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
