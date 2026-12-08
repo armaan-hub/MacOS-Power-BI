@@ -434,8 +434,8 @@ def _convert_text(text: str, type_name: str, base: str, culture: Optional[str]) 
         return V.Text(text)  # measured for en-US and de-DE: a culture does not change text  # measured: text stays text, blank or not
     if base in _MEASURED_BASES:
         return _text_to_measured(text, base, culture)
-    if text.strip(" ") == "" and type_name == "Number.Type" and _rule_culture(culture) is not None:
-        return V.Null()  # FIX10 (measured, every rule culture): an empty or space-only text is null
+    if type_name == "Number.Type" and _rule_culture(culture) is not None and _ntr.is_blank(text):
+        return V.Null()  # FIX10 (measured, every rule culture): an empty or white-space-only text is null
     if text.strip(" ") == "":
         # measured: an empty (not space-only) Int64 or Percentage cell under de-DE is null too (c3_251, c3_252)
         blank_de = text == "" and culture == "de-DE" and type_name in ("Int64.Type", "Percentage.Type")
