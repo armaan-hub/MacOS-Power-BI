@@ -380,11 +380,26 @@ def _add_month_count(value: MValue, count: MValue, factor: int) -> MValue:
     return _add_months(w, _whole(count, "month count") * factor)
 
 
+def _name_culture(culture: MValue) -> _Culture:
+    """The culture of Date.MonthName / Date.DayOfWeekName: the four cultures of this module, else the measured
+    culture table of date_format (the culture names Date.ToText already uses). A culture with no name list is the gap."""
+    if isinstance(culture, V.Null) or not isinstance(culture, V.Text):
+        return _culture(culture)
+    key = culture.value.lower() or "en-us"
+    if key in _CULTURES:
+        return _CULTURES[key]
+    data = date_format.CULTURES.get(key)
+    if data is None or data.months is None or data.days is None:
+        return _culture(culture)  # raises the culture gap (or the DataFormat.Error for a name that is no culture)
+    return _Culture(data.name, tuple(data.months), tuple(data.abbr_months) if data.abbr_months else None,
+                    tuple(data.days), tuple(data.abbr_days) if data.abbr_days else None, data.date_sep)
+
+
 def _month_name(value: MValue, culture: MValue = V.Null()) -> MValue:
     w = _when(value, DATE_ARG, text_is_date=True)
     if w is None:
         return V.Null()
-    text_culture = _culture(culture)
+    text_culture = _name_culture(culture)
     if w.kind == "date" and w.wall == 0:  # measured: the first day of year 1 has no local time (positive zones)
         raise MError("DataFormat.Error", "We couldn't convert to DateTimeZone.")
     if text_culture.months is None:
@@ -396,7 +411,7 @@ def _day_of_week_name(value: MValue, culture: MValue = V.Null()) -> MValue:
     w = _when(value, DATE_ARG, text_is_date=True)
     if w is None:
         return V.Null()
-    text_culture = _culture(culture)
+    text_culture = _name_culture(culture)
     if w.kind == "date" and w.wall == 0:  # measured, as for MonthName
         raise MError("DataFormat.Error", "We couldn't convert to DateTimeZone.")
     if text_culture.days is None:
@@ -498,13 +513,15 @@ def _make_day(year: int, month: int, day: int) -> _dt.date:
         raise _Invalid()
 
 
-_FORMAT_TOKEN = re.compile(r"yyyy|MM|M|dd|d|[-/. ,]")
+_FORMAT_TOKEN = re.compile(r"yyyy|yy|MMMM|MMM|MM|M|dd|d|[-/. ,]")
 
 
 def _date_from_format(text: str, fmt: str, culture: _Culture) -> _dt.date:
-    """Date.FromText with a numeric custom format (yyyy, MM, M, dd, d and the separators - / . space comma)."""
+    """Date.FromText with a custom Format: yyyy, yy, MM, M, MMM, MMMM (culture month names), dd, d and the separators
+    - / . space comma. A yy year is read with the two-digit pivot (date_text._pivot). Any other letter is a gap."""
     parts = []
     seen = set()
+    two_digit_year = False
     pos = 0
     while pos < len(fmt):
         token = _FORMAT_TOKEN.match(fmt, pos)
@@ -512,22 +529,44 @@ def _date_from_format(text: str, fmt: str, culture: _Culture) -> _dt.date:
             raise _Refuse()  # any other letter or symbol: not a form this module reads
         piece = token.group(0)
         pos = token.end()
-        if piece in ("yyyy", "MM", "M", "dd", "d"):
-            field = "year" if piece == "yyyy" else "month" if piece in ("MM", "M") else "day"
+        if piece in ("MMMM", "MMM"):
+            names = culture.months if piece == "MMMM" else culture.abbr_months
+            if names is None:
+                raise _Refuse()  # this culture has no measured name list for the month
+            field = "month"
             if field in seen:
                 raise _Refuse()
             seen.add(field)
-            body = {"yyyy": r"\d{4}", "MM": r"\d{2}", "M": r"\d{1,2}", "dd": r"\d{2}", "d": r"\d{1,2}"}[piece]
+            alternatives = "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+            parts.append(f"(?P<{field}>{alternatives})")
+        elif piece in ("yyyy", "yy", "MM", "M", "dd", "d"):
+            field = "year" if piece in ("yyyy", "yy") else "month" if piece in ("MM", "M") else "day"
+            if field in seen:
+                raise _Refuse()
+            seen.add(field)
+            body = {"yyyy": r"\d{4}", "yy": r"\d{2}", "MM": r"\d{2}", "M": r"\d{1,2}", "dd": r"\d{2}",
+                    "d": r"\d{1,2}"}[piece]
+            two_digit_year = two_digit_year or piece == "yy"
             parts.append(f"(?P<{field}>{body})")
         else:
             separator = culture.date_sep if piece == "/" else piece
             parts.append(re.escape(separator))
     if seen != {"year", "month", "day"}:
         raise _Refuse()
-    match = re.fullmatch("".join(parts), text)
+    match = re.fullmatch("".join(parts), text, re.IGNORECASE if "MMM" in fmt else 0)
     if match is None:
         raise _Invalid()
-    return _make_day(int(match.group("year")), int(match.group("month")), int(match.group("day")))
+    year = int(match.group("year"))
+    if two_digit_year and len(match.group("year")) == 2:
+        year = date_text._pivot(year)
+    month_text = match.group("month")
+    if month_text.isdigit():
+        month = int(month_text)
+    else:
+        names = culture.months if len(month_text) > 3 and culture.months else culture.abbr_months
+        lowered = [name.lower() for name in names]
+        month = lowered.index(month_text.lower()) + 1
+    return _make_day(year, month, int(match.group("day")))
 
 
 def _parse_failure(kind: str) -> MError:

@@ -34,7 +34,7 @@ BASE_OF_TYPE = {
     "Time.Type": "time", "Duration.Type": "duration",
     "DateTimeZone.Type": "datetimezone",
 }
-_CULTURES = {"Number.Type": "de-DE", "Date.Type": "en-GB"}  # the only non-default cultures measured, per target
+_CULTURES = {"Number.Type": "de-DE", "Date.Type": "en-GB", "Percentage.Type": "de-DE"}  # measured non-default cultures per target (Percentage: c3_252)
 
 _DATE_PARSE = "We couldn't parse the input provided as a Date value."
 _DATETIME_PARSE = "We couldn't parse the input provided as a DateTime value."
@@ -422,7 +422,8 @@ def _convert_text(text: str, type_name: str, base: str, culture: Optional[str]) 
     if base in _MEASURED_BASES:
         return _text_to_measured(text, base, culture)
     if text.strip(" ") == "":
-        if culture is not None and culture != "en-US":
+        # measured: a blank Int64 or Percentage cell under de-DE is null too (c3_251 Menge, c3_252 Rabatt)
+        if culture is not None and culture != "en-US" and not (culture == "de-DE" and type_name in ("Int64.Type", "Percentage.Type")):
             raise _unsupported("culture argument")
         return V.Null()  # measured: empty and space-only text is null for every other type
     s = text.strip(" \t")
@@ -606,7 +607,9 @@ def convert_cell(value: V.MValue, type_name: str, culture: Optional[str] = None)
         return _convert_text(value.value, type_name, base, culture)
     if base == "datetimezone":
         raise _unsupported("non-text value as DateTimeZone")  # FIX3d: only text is measured for this target
-    if culture is not None and (culture not in ("en-US", "de-DE", "en-GB") or not _culture_free(value, base)):
+    if culture == "en-US":  # en-US is the default culture: the same conversion as no culture (FIX4, c3_111)
+        culture = None
+    if culture is not None and (culture not in ("de-DE", "en-GB") or not _culture_free(value, base)):
         raise _unsupported("culture argument")  # measured only for the pairs in _culture_free
     if isinstance(value, V.Number):
         return _number_source(value, base, type_name)

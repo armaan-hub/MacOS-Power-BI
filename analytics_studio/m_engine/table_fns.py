@@ -1549,6 +1549,8 @@ def _replaced_kind(replacer: V.Function, old_kind: str, new: MValue) -> str:
         return old_kind
     if base == "date" and isinstance(new, V.Null):  # a null makes the date column nullable Date? (same check)
         return _col(type_name, True)
+    if base == "logical" and isinstance(new, V.Logical):  # measured: null -> false keeps the logical column (c3_133)
+        return old_kind
     if base not in ("any", "number", "text"):
         raise _unsupported("replacement in a " + base + " column")
     if base == "any":

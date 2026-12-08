@@ -1,0 +1,129 @@
+{
+ "source": "Power BI answers saved in corpus3: c3_214 (Month text '01-Mon-yy' to MonthStart) and c3_297 (Date.FromText(Date.ToText(PostDate,'dd-MMM-yyyy'),Format) equals PostDate, Same=true rows)",
+ "items": [
+  {
+   "script": "c3_214",
+   "text": "01-Jan-26",
+   "format": "dd-MMM-yy",
+   "culture": "en-US",
+   "expected": "2026-01-01"
+  },
+  {
+   "script": "c3_214",
+   "text": "01-Feb-26",
+   "format": "dd-MMM-yy",
+   "culture": "en-US",
+   "expected": "2026-02-01"
+  },
+  {
+   "script": "c3_214",
+   "text": "01-Mar-26",
+   "format": "dd-MMM-yy",
+   "culture": "en-US",
+   "expected": "2026-03-01"
+  },
+  {
+   "script": "c3_214",
+   "text": "01-Apr-26",
+   "format": "dd-MMM-yy",
+   "culture": "en-US",
+   "expected": "2026-04-01"
+  },
+  {
+   "script": "c3_214",
+   "text": "01-May-26",
+   "format": "dd-MMM-yy",
+   "culture": "en-US",
+   "expected": "2026-05-01"
+  },
+  {
+   "script": "c3_214",
+   "text": "01-Jun-26",
+   "format": "dd-MMM-yy",
+   "culture": "en-US",
+   "expected": "2026-06-01"
+  },
+  {
+   "script": "c3_297",
+   "text": "__PostDate__",
+   "format": "dd-MMM-yyyy",
+   "culture": "en-US",
+   "expected": "2025-12-21"
+  },
+  {
+   "script": "c3_297",
+   "text": "__PostDate__",
+   "format": "dd-MMM-yyyy",
+   "culture": "en-US",
+   "expected": "2026-03-30"
+  },
+  {
+   "script": "c3_297",
+   "text": "__PostDate__",
+   "format": "dd-MMM-yyyy",
+   "culture": "en-US",
+   "expected": "2026-01-02"
+  },
+  {
+   "script": "c3_297",
+   "text": "__PostDate__",
+   "format": "dd-MMM-yyyy",
+   "culture": "en-US",
+   "expected": "2026-02-11"
+  },
+  {
+   "script": "c3_297",
+   "text": "__PostDate__",
+   "format": "dd-MMM-yyyy",
+   "culture": "en-US",
+   "expected": "2025-03-15"
+  },
+  {
+   "script": "c3_297",
+   "text": "__PostDate__",
+   "format": "dd-MMM-yyyy",
+   "culture": "en-US",
+   "expected": "2025-06-15"
+  },
+  {
+   "script": "c3_297",
+   "text": "__PostDate__",
+   "format": "dd-MMM-yyyy",
+   "culture": "en-US",
+   "expected": "2025-06-29"
+  },
+  {
+   "script": "c3_297",
+   "text": "__PostDate__",
+   "format": "dd-MMM-yyyy",
+   "culture": "en-US",
+   "expected": "2025-07-05"
+  },
+  {
+   "script": "c3_297",
+   "text": "__PostDate__",
+   "format": "dd-MMM-yyyy",
+   "culture": "en-US",
+   "expected": "2026-04-07"
+  },
+  {
+   "script": "c3_297",
+   "text": "__PostDate__",
+   "format": "dd-MMM-yyyy",
+   "culture": "en-US",
+   "expected": "2026-05-23"
+  }
+ ],
+ "gap_or_equal_extra": [
+  {
+   "text": "04-Xyz-2026",
+   "format": "dd-MMM-yyyy",
+   "culture": "en-US"
+  },
+  {
+   "text": "04 Mar 2026",
+   "format": "dd MMM yyyy",
+   "culture": "de-DE"
+  }
+ ]
+}

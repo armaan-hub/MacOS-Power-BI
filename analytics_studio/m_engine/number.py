@@ -865,6 +865,15 @@ def _number_from_text(text: MValue, culture: MValue = V.Null()) -> MValue:
     return _text_number(raw, _culture(culture))
 
 
+def _integer_digits(source: V.Number) -> _decimal.Decimal:
+    """The digits an integer conversion rounds. A double that is already a whole number keeps its exact value
+    (Power BI: Int64.From(1.005e17 as double) gives 100499999999999984, not 100500000000000000); other doubles
+    keep the 15 significant digits of _decimal_of."""
+    if source.exact is None and float(source.value).is_integer():
+        return _decimal.Decimal(float(source.value))
+    return _decimal_of(source)
+
+
 def _integer_from(bits: str, lo: int, hi: int, small: bool) -> Callable[..., MValue]:
     """Int8/Int16/Byte/Int32/Int64 .From: round (ToEven unless a mode is given) then range check.
 
@@ -880,7 +889,7 @@ def _integer_from(bits: str, lo: int, hi: int, small: bool) -> Callable[..., MVa
         if _is_special(source.value):
             raise _range("a 64 bit integer value" if small else bits)
         with _decimal.localcontext(_CTX):
-            integer, _ = _nearest(_decimal_of(source), rounding)
+            integer, _ = _nearest(_integer_digits(source), rounding)
             integer = int(integer)
         if not lo <= integer <= hi:
             raise _range(bits)
