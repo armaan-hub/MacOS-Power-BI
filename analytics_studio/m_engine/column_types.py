@@ -244,80 +244,50 @@ _CHANGE_TYPE_SPACE = "".join(chr(c) for c in list(range(0x09, 0x0E)) + [0x20, 0x
 _MEASURED_TIME_CELLS = {("de-de", "10:30:15.12345678"): None, ("de-de", "1/1/0001"): 0,
                         ("nl-nl", "1/1/0001"): 0, ("nl-nl", "0001-01-01"): None}
 _TIME_ONLY = re.compile(r"[0-9]{1,2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?: ?[AaPp][Mm])?(?: ?(?:Z|GMT|UTC|[+-][0-9]{1,2}(?::?[0-9]{2})?))?")
+_CLOCK_HEAD = re.compile(r"([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?")
+_NUMERIC_OFFSET_TAIL = re.compile(r"[+-][0-9]{1,2}:?[0-9]{2}$")
+
+
+def _clock_in_range(text: str) -> bool:
+    """True when the clock of a time-only text is valid: hour 0-23, minute 0-59, second 0-59 (the fraction is free)."""
+    match = _CLOCK_HEAD.match(text)
+    if match is None:
+        return False
+    hour, minute, second = int(match.group(1)), int(match.group(2)), int(match.group(3) or 0)
+    return hour <= 23 and minute <= 59 and second <= 59
 _NUMBER_WITH_SEPARATOR = re.compile(r"[0-9]+(?:[.,][0-9]+)+")  # an unsigned number with separators
 _CJK_DATE = re.compile(r"([0-9]{1,4})\u5e74([0-9]{1,2})\u6708([0-9]{1,2})\u65e5")  # 2026年3月4日 (measured)
 
 
-# FIX3d: texts the FromText port (date_text) reads differently from Power BI (corpus2 fix3d model_g failures, measured
-# on Change Type and X.FromText). Power BI's answer is not reproduced, so the explicit gap is raised, never a value.
+# FIX3d: texts the FromText port (date_text) reads differently from Power BI (measured on Change Type and X.FromText).
+# Power BI's answer is not reproduced, so the explicit gap is raised, never a value. Shapes first: every text of the shape
+# is refused (the siblings of a measured text read wrongly too). The exact list keeps only the texts that fit no shape.
+_RESIDUAL_SHAPES = (
+    # "12 AM augustus 9999": a number, AM or PM, a month name and a year (nl-NL: the measured reading is day 1 of the month)
+    (("date", "datetime", "datetimezone"), ("nl-nl",),
+     re.compile(r"[0-9]{1,2} ?(?:AM|PM) [^\W\d_]+ [0-9]{4}", re.IGNORECASE), "a number, AM or PM, a month name and a year"),
+    # "DEZ 2026 +00:00", "2026.7 +00:00", "dec/28 +00:00": a DateTime with no day part and a +00:00 offset (measured as a
+    # value, the first day of the month, local time: the engine has no such reading)
+    (("datetime",), ("de-de", "en-gb", "fr-fr", "nl-nl"),
+     re.compile(r"(?:[^\W\d_]{3,4}, )?(?:[0-9]{1,2}/[0-9]{4}|[0-9]{4}\.[0-9]{1,2}|[^\W\d_][^\W\d_.]{1,8}\.?[ /]*[0-9]{2,4}) \+00:00",
+              re.IGNORECASE), "a year and month without a day, with a +00:00 offset"),
+)
 _MEASURED_RESIDUAL_GAPS = frozenset({
-    ('date', 'de-de', '6/2026  22AM'),
-    ('date', 'en-gb', '5AM 12/12'),
-    ('date', 'nl-nl', '12 AM augustus 9999'),
-    ('datetime', None, 'Apr 20 15:31'),
-    ('datetime', None, 'November 09, 17:47'),
-    ('datetime', 'de-de', '11-11  9PM Z'),
-    ('datetime', 'de-de', '2026.7 +00:00'),
-    ('datetime', 'de-de', '6/2026  22AM'),
-    ('datetime', 'de-de', '9 - MAI  22:12PM'),
-    ('datetime', 'de-de', 'DEZ 2026 +00:00'),
-    ('datetime', 'de-de', 'Jan 08 18:11z'),
-    ('datetime', 'de-de', 'dez 0  22:13'),
-    ('datetime', 'en-gb', '01-10, 18PM'),
-    ('datetime', 'en-gb', '1 2020 07 PM'),
     ('datetime', 'en-gb', '20 PM jun 50z'),
-    ('datetime', 'en-gb', '5AM 12/12'),
-    ('datetime', 'en-gb', '7PM 18 MAR, 47'),
-    ('datetime', 'en-gb', 'AUGUST 6  20:57PM.'),
-    ('datetime', 'en-gb', 'Dec-00 0:35'),
-    ('datetime', 'en-gb', 'SEPTEMBER0526 +00:00'),
-    ('datetime', 'en-gb', 'Wed, 03/2000 +00:00'),
-    ('datetime', 'en-us', 'Apr 20 15:31'),
-    ('datetime', 'en-us', 'November 09, 17:47'),
-    ('datetime', 'fr-fr', '05:05 AM 7-02'),
-    ('datetime', 'fr-fr', '06.01z0'),
-    ('datetime', 'fr-fr', '07 - 2028, 8pm'),
-    ('datetime', 'fr-fr', '8, Nov  12:13'),
-    ('datetime', 'fr-fr', 'dec/28 +00:00'),
-    ('datetime', 'nl-nl', '09 10  4pm'),
-    ('datetime', 'nl-nl', '12 AM augustus 9999'),
-    ('datetime', 'nl-nl', 'AUGUST 24 +00:00'),
-    ('datetimezone', None, '11 2000 11AM+4'),
-    ('datetimezone', None, 'Apr 20 15:31'),
-    ('datetimezone', None, 'November 09, 17:47'),
-    ('datetimezone', 'de-de', '11-11  9PM Z'),
-    ('datetimezone', 'de-de', '6/2026  22AM'),
-    ('datetimezone', 'de-de', '9 - MAI  22:12PM'),
-    ('datetimezone', 'de-de', 'Jan 08 18:11z'),
-    ('datetimezone', 'de-de', 'dez 0  22:13'),
-    ('datetimezone', 'en-gb', '01-10, 18PM'),
-    ('datetimezone', 'en-gb', '1 2020 07 PM'),
     ('datetimezone', 'en-gb', '20 PM jun 50z'),
-    ('datetimezone', 'en-gb', '5AM 12/12'),
-    ('datetimezone', 'en-gb', '7PM 18 MAR, 47'),
-    ('datetimezone', 'en-gb', 'AUGUST 6  20:57PM.'),
-    ('datetimezone', 'en-gb', 'Dec-00 0:35'),
-    ('datetimezone', 'en-us', '11 2000 11AM+4'),
-    ('datetimezone', 'en-us', 'Apr 20 15:31'),
-    ('datetimezone', 'en-us', 'November 09, 17:47'),
+    ('datetime', 'fr-fr', '05:05 AM 7-02'),
     ('datetimezone', 'fr-fr', '05:05 AM 7-02'),
+    ('datetime', 'fr-fr', '06.01z0'),
     ('datetimezone', 'fr-fr', '06.01z0'),
-    ('datetimezone', 'fr-fr', '07 - 2028, 8pm'),
-    ('datetimezone', 'fr-fr', '8, Nov  12:13'),
-    ('datetimezone', 'nl-nl', '09 10  4pm'),
-    ('datetimezone', 'nl-nl', '12 AM augustus 9999'),
-    ('time', None, 'Apr 20 15:31'),
-    ('time', None, 'November 09, 17:47'),
-    ('time', 'de-de', '9 - MAI  22:12PM'),
-    ('time', 'de-de', 'Jan 08 18:11z'),
-    ('time', 'de-de', 'dez 0  22:13'),
-    ('time', 'en-gb', '01-10, 18PM'),
-    ('time', 'en-gb', 'Dec-00 0:35'),
-    ('time', 'en-us', 'Apr 20 15:31'),
-    ('time', 'en-us', 'November 09, 17:47'),
-    ('time', 'fr-fr', '8, Nov  12:13'),
-    ('time', 'nl-nl', '09 10  4pm'),
 })
+
+
+def _residual_shape_gap(kind: str, culture: Optional[str], stripped: str) -> Optional[str]:
+    """The shape name when the text is of a refused shape for this kind and culture, else None."""
+    for kinds, cultures, pattern, name in _RESIDUAL_SHAPES:
+        if kind in kinds and culture is not None and culture.lower() in cultures and pattern.fullmatch(stripped):
+            return name
+    return None
 
 
 def _known_language(culture: str) -> bool:
@@ -332,8 +302,6 @@ def _text_to_measured(text: str, base: str, culture: Optional[str]) -> V.MValue:
             culture = "ja-jp"  # a culture with no table: date_text reads ISO texts and gives the gap for the rest
         else:
             culture = None  # measured: an unknown culture name behaves like the default culture
-    if (base, culture.lower() if culture else None, text) in _MEASURED_RESIDUAL_GAPS:
-        raise _unsupported(f"{kind} text (text the measured reading of which the port does not reproduce)")
     if text.strip(" ").lower() == "null":
         return V.Null()  # measured: "null" in any case, padded with spaces, is null
     if text.strip(" ") == "":
@@ -341,6 +309,11 @@ def _text_to_measured(text: str, base: str, culture: Optional[str]) -> V.MValue:
     stripped = text.strip(_CHANGE_TYPE_SPACE)
     if stripped == "":
         raise _measured_error(kind, text)  # measured: other white space only is an error
+    if (base, culture.lower() if culture else None, stripped) in _MEASURED_RESIDUAL_GAPS:
+        raise _unsupported(f"{kind} text (text the measured reading of which the port does not reproduce)")
+    shape = _residual_shape_gap(base, culture, stripped)
+    if shape is not None:
+        raise _unsupported(f"{kind} text ({shape}; the measured reading of such texts is not reproduced)")
     if stripped != text and stripped.isascii() and stripped.isdigit():
         raise _measured_error(kind, text)  # measured: digits padded with white space are an error for every kind
     if stripped.lower() == "null":
@@ -352,7 +325,13 @@ def _text_to_measured(text: str, base: str, culture: Optional[str]) -> V.MValue:
         stripped = "%04d-%02d-%02d" % tuple(int(part) for part in match.groups())
         culture = None  # measured: the Japanese date text reads the same in every culture
     if kind in ("DateTime", "DateTimeZone") and _TIME_ONLY.fullmatch(stripped):
-        # a time alone takes today's date: a value that depends on the run date, so the explicit gap (as the column
+        # measured: a clock outside 0-23 : 0-59 : 0-59 ("24:00", "25:00", "23:60", "12:30:60") is a parse error
+        if not _clock_in_range(stripped):
+            raise _measured_error(kind, text)
+        # measured: a time alone with a numeric offset ("10:30:15+04:00") is a parse error as DateTime, a DateTimeZone value
+        if kind == "DateTime" and _NUMERIC_OFFSET_TAIL.search(stripped):
+            raise _measured_error(kind, text)
+        # a valid time alone takes today's date: a value that depends on the run date, so the explicit gap (as the column
         # types rule for today's-date values; the saved answers of that date are not reproducible here)
         raise _unsupported(f"time-only {kind} text")
     if kind != "Time" and _NUMBER_WITH_SEPARATOR.fullmatch(stripped) and not re.search(r"[0-9]{4}", stripped):

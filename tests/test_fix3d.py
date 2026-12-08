@@ -25,8 +25,8 @@ FROZEN_OFFSET = 330
 TARGET = {"date": "Date.Type", "datetime": "DateTime.Type", "datetimezone": "DateTimeZone.Type", "time": "Time.Type"}
 # Replay counts of the build (pinned: a change here means the engine's reading changed and must be explained).
 EXPECTED_ROWS = 9358
-EXPECTED_EQUAL = 7523
-EXPECTED_GAP = 1835
+EXPECTED_EQUAL = 7542
+EXPECTED_GAP = 1816
 
 
 @pytest.fixture
@@ -235,6 +235,80 @@ def test_datetime_column_from_a_japanese_date_text(frozen):
 def test_padded_digits_in_a_column_are_an_error_in_the_cell(frozen):
     text = evaluate_to_text('Table.TransformColumnTypes(#table({"c"},{{"  2026  "}}), {{"c", type date}}){0}[c]')
     assert text.startswith("ERR:DataFormat.Error:")
+
+
+# ---- FIX3d_fix: time-only texts by clock, offset and shape (measured) ------------------------------------------------
+
+_DATETIME_ERROR = "We couldn't parse the input provided as a DateTime value."
+_DATETIMEZONE_ERROR = "We couldn't parse the input provided as a DateTimeZone value."
+
+
+@pytest.mark.parametrize("culture", [None, "de-DE", "en-GB", "en-US", "fr-FR", "ja-JP", "nl-NL"])
+@pytest.mark.parametrize("text", ["24:00", "24:60:00", "25:00", "23:60", "12:30:60"])
+def test_invalid_clock_time_only_is_a_parse_error(frozen, culture, text):
+    assert _outcome(text, "datetime", culture) == ["E", "DataFormat.Error", _DATETIME_ERROR]
+    assert _outcome(text, "datetimezone", culture) == ["E", "DataFormat.Error", _DATETIMEZONE_ERROR]
+
+
+@pytest.mark.parametrize("culture", [None, "de-DE", "en-US", "nl-NL"])
+@pytest.mark.parametrize("text", ["23:59", "00:00", "10:30:15.1234567", "10:30 PM", "13:00 PM", "10:30 GMT"])
+def test_valid_clock_time_only_is_the_explicit_gap(frozen, culture, text):
+    assert _outcome(text, "datetime", culture)[0] == "GAP"
+    assert _outcome(text, "datetimezone", culture)[0] == "GAP"
+
+
+@pytest.mark.parametrize("culture", [None, "de-DE", "en-GB", "fr-FR"])
+@pytest.mark.parametrize("text", ["10:30:15+04:00", "10:30 +04:00"])
+def test_time_only_with_numeric_offset_is_a_parse_error_as_datetime(frozen, culture, text):
+    assert _outcome(text, "datetime", culture) == ["E", "DataFormat.Error", _DATETIME_ERROR]
+    assert _outcome(text, "datetimezone", culture)[0] == "GAP"
+
+
+def test_time_only_as_time_is_unchanged(frozen):
+    assert _value("24:00", "time", None)[0] == "E"
+
+
+# ---- FIX3d_fix: residual shapes (every sibling of a measured residual is refused) ---------------------------------
+
+@pytest.mark.parametrize("text", ["12 AM augustus 9999", "11 AM augustus 9999", "12 AM juli 2025", "3 PM mei 1999"])
+@pytest.mark.parametrize("kind", ["date", "datetime", "datetimezone"])
+def test_number_ampm_month_name_year_in_nl_nl_is_refused(frozen, kind, text):
+    assert _outcome(text, kind, "nl-NL")[0] == "GAP"
+
+
+def test_number_ampm_month_name_year_time_is_unchanged(frozen):
+    assert _outcome("12 AM augustus 9999", "time", "nl-NL") == [
+        "E", "Expression.Error", "We couldn't parse the input provided as a Time value."]
+
+
+@pytest.mark.parametrize("text,kind,culture", [
+    ("DEZ 2026 +00:00", "datetime", "de-DE"),
+    ("2026.7 +00:00", "datetime", "de-DE"),
+    ("SEPTEMBER0526 +00:00", "datetime", "en-GB"),
+    ("Wed, 03/2000 +00:00", "datetime", "en-GB"),
+    ("dec/28 +00:00", "datetime", "fr-FR"),
+    ("AUGUST 24 +00:00", "datetime", "nl-NL"),
+    ("Jul 2030 +00:00", "datetime", "en-GB"),
+])
+def test_year_and_month_without_day_with_offset_as_datetime_is_refused(frozen, text, kind, culture):
+    assert _outcome(text, kind, culture)[0] == "GAP"
+
+
+@pytest.mark.parametrize("text,culture", [("dec/28 +00:00", "fr-FR"), ("AUGUST 24 +00:00", "nl-NL"),
+                                          ("DEZ 2026 +00:00", "de-DE")])
+def test_year_and_month_with_offset_as_datetimezone_is_still_a_value(frozen, text, culture):
+    assert _outcome(text, "datetimezone", culture)[0] == "V"
+
+
+@pytest.mark.parametrize("text", ["2026-03-04 +00:00", "27 Jan/50 +00:00", "4Nov2050 +00:00"])
+def test_full_date_with_offset_as_datetime_is_not_refused(frozen, text):
+    assert _outcome(text, "datetime", "nl-NL")[0] != "GAP"
+
+
+@pytest.mark.parametrize("text", ["05:05 AM 7-02", "06.01z0"])
+def test_exact_residuals_in_fr_fr_are_refused(frozen, text):
+    assert _outcome(text, "datetime", "fr-FR")[0] == "GAP"
+    assert _outcome(text, "datetimezone", "fr-FR")[0] == "GAP"
 
 
 def _d(year, month, day):
