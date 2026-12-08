@@ -1,10 +1,10 @@
-"""FIX9: three silent-wrong-value fixes, each backed by saved Power BI answers (corpus5).
+"""FIX9 and FIX9b: silent-wrong-value fixes, each backed by saved or measured Power BI answers.
 
-Item 1 (c5_134): Table.TransformColumnNames with two names that become the same: the earlier column gets name1 and
-the later keeps name, as Power BI does. Three or more colliding names refuse.
-Item 2 (c5_362, c5_413): Comparer.OrdinalIgnoreCase with a titlecase letter refuses (Power BI differs, not measured).
-Item 3 (c5_291, c5_292, c5_302, c5_337-339, c5_341, c5_342): an error cell that holds an engine refusal is re-raised
-by ReplaceErrorValues, RemoveRowsWithErrors and SelectRowsWithErrors; real M error cells keep their behaviour.
+Item 1 (FIX9b model, 40 probes in pq_fix9_answers.json plus c5_134): Table.TransformColumnNames de-duplication in two
+phases: unchanged names are reserved first, then the others take their new name or the first free name+k.
+Item 2 (c5_362, c5_413, c5_354): Comparer.OrdinalIgnoreCase over a titlecase letter refuses.
+Item 3 (c5_291, c5_292, c5_302, c5_337-339, c5_341, c5_342): an engine refusal in an error cell is re-raised by
+ReplaceErrorValues, RemoveRowsWithErrors and SelectRowsWithErrors; real M error cells keep their behaviour.
 """
 import json
 import os
@@ -15,36 +15,21 @@ CASES = json.load(open(os.path.join(os.path.dirname(__file__), "pq_fix9_answers.
 GAP = "is not supported by this engine yet"
 
 
-def test_c5_134_shape_equals_power_bi():
+def test_all_probes_equal_power_bi():
+    assert len(CASES) == 41
     for case in CASES:
         assert evaluate_to_text(case["expression"]) == case["power_bi_answer"], case["id"]
 
 
-def test_dup_names_constant_generator_first_keeps_name():  # batch 27 (task 221), measured
+def test_constant_generator_first_keeps_name():  # batch 27 (task 221), measured
     assert evaluate_to_text('Table.ColumnNames(Table.TransformColumnNames(#table({"A","B"},{{1,2}}), each "x"))') \
         == 'V:list:[text:"x",text:"x1"]'
 
 
-def test_generated_form_keeps_name_whichever_position():  # c5_134 x, X (earlier unchanged) and Name, name (later)
-    assert evaluate_to_text('Table.ColumnNames(Table.TransformColumnNames(#table({"x","X"},{{1,2}}), Text.Lower))') \
-        == 'V:list:[text:"x",text:"x1"]'
-    assert evaluate_to_text('Table.ColumnNames(Table.TransformColumnNames(#table({"name","Name"},{{1,2}}), Text.Lower))') \
-        == 'V:list:[text:"name",text:"name1"]'
-
-
-def test_three_colliding_names_refuse():
-    got = evaluate_to_text('Table.ColumnNames(Table.TransformColumnNames(#table({"A","a","AA"},{{1,2,3}}), each "x"))')
+def test_reviewer_list_error_example_refuses_not_null():
+    got = evaluate_to_text('Table.ReplaceErrorValues(Table.AddColumn(#table({"a"},{{1},{2}}),"c",'
+                           'each {[a], error "x"}{0}),{{"c",null}})')
     assert GAP in got, got
-
-
-def test_suffix_that_is_a_generated_name_refuses():
-    got = evaluate_to_text('Table.ColumnNames(Table.TransformColumnNames(#table({"name","Name","name1"},{{1,2,3}}), Text.Lower))')
-    assert GAP in got, got
-
-
-def test_unique_names_unchanged():
-    assert evaluate_to_text('Table.ColumnNames(Table.TransformColumnNames(#table({"A","B"},{{1,2}}), Text.Lower))') \
-        == 'V:list:[text:"a",text:"b"]'
 
 
 # Item 2: titlecase letters under Comparer.OrdinalIgnoreCase refuse -----------------------------------------------
@@ -96,3 +81,7 @@ def test_real_data_error_still_replaced():
     assert evaluate_to_text('Table.ReplaceErrorValues(Table.TransformColumnTypes(#table({"FR"},{{"x"}}), '
                             '{{"FR", type number}}),{{"FR", -1}})') \
         == 'V:table:cols=["FR":"number"];rows=[list:[number:-1]]'
+
+
+def test_titlecase_in_haystack_only_refuses():  # c5_354 shape: only the text holds the titlecase letter
+    assert GAP in evaluate_to_text('Text.Contains("ǅx", "x", Comparer.OrdinalIgnoreCase)')

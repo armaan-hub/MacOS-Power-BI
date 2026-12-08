@@ -3212,34 +3212,26 @@ def _transform_column_names(table: MValue, name_generator: MValue) -> MValue:
     if not isinstance(name_generator, V.Function):
         raise V.convert_error(name_generator, V.TypeValue("function"))
     generated = [_text(_apply(name_generator, V.Text(name))) for name, _ in t.columns]
-    counts = {}
-    for gen in generated:
-        counts[gen] = counts.get(gen, 0) + 1
-    if any(c > 2 for c in counts.values()):
-        raise _unsupported("Table.TransformColumnNames with three or more names that become the same")
-    # FIX9 item 1: two names that become the same. Measured (c5_134): Name, name -> name1, name and x, X -> x, x1 (the
-    # column already in generated form keeps the name); batch 27 (constant generator "x" on K, V): neither is in
-    # generated form, the first keeps x and the second gets x1. Rule: the column already in generated form keeps gen,
-    # otherwise the first one does; the others get gen1.
-    new_cols = []
-    for idx, ((name, kind), gen) in enumerate(zip(t.columns, generated)):
-        if counts[gen] == 1:
-            final_name = gen
-        else:
-            members = [i for i, g in enumerate(generated) if g == gen]
-            unchanged = [i for i in members if t.columns[i][0] == gen]
-            if len(unchanged) > 1:
-                raise _unsupported("Table.TransformColumnNames rename of names that are all in generated form")
-            keeper = unchanged[0] if unchanged else members[0]
-            if idx == keeper:
-                final_name = gen
-            else:
-                candidate = f"{gen}1"
-                if candidate in counts:
-                    raise _unsupported("Table.TransformColumnNames rename that collides with a generated name")
-                final_name = candidate
-        new_cols.append((final_name, kind))
-    return V.Table(tuple(new_cols), t.rows)
+    # FIX9b: Power BI de-duplicates in two phases (40 measured probes, c5_134, batch 27). Phase 1: a column whose new
+    # name equals its old name keeps it and reserves it. Phase 2: the other columns left to right take their new name
+    # if it is free, else the first free of name1, name2, ... (the used set holds reserved and assigned names only).
+    used = set()
+    final = [None] * len(generated)
+    for i, ((name, _), gen) in enumerate(zip(t.columns, generated)):
+        if gen == name:
+            final[i] = gen
+            used.add(gen)
+    for i, gen in enumerate(generated):
+        if final[i] is not None:
+            continue
+        candidate = gen
+        k = 0
+        while candidate in used:
+            k += 1
+            candidate = f"{gen}{k}"
+        final[i] = candidate
+        used.add(candidate)
+    return V.Table(tuple((n, kind) for n, (_, kind) in zip(final, t.columns)), t.rows)
 
 
 def _first_value(table: MValue, default: MValue) -> MValue:
@@ -3466,10 +3458,7 @@ def _error_check_indexes(t: V.Table, columns: MValue) -> list:
 
 def _row_has_error_at(row: tuple, indexes: list) -> bool:
     for i in indexes:
-        try:
-            V.force(row[i])
-        except MError as exc:
-            _raise_if_refusal(exc)  # FIX9 item 3: an engine refusal is not a Power BI error cell
+        if _force_checked(row[i]) is not None:
             return True
     return False
 
@@ -3505,13 +3494,22 @@ def _error_replacement_pairs(value: MValue) -> list:
     return pairs
 
 
-def _raise_if_refusal(error: MError) -> None:
-    """FIX9 item 3 (c5_291, c5_292, c5_302, c5_337-339, c5_341, c5_342): an error cell that holds an engine refusal
-    (a "not supported by this engine yet" error, e.g. a culture the type change cannot read) is not a Power BI error.
-    Error handling (ReplaceErrorValues, RemoveRowsWithErrors, SelectRowsWithErrors) re-raises it, so the refusal is
-    shown instead of a null or a dropped row. Real M errors are not refusals and keep their behaviour."""
-    if is_gap_message(error.message):
-        raise error
+def _force_checked(cell: MValue):
+    """Force one cell for an error check. Returns the MError a real M error raised, or None when the cell is a value.
+
+    FIX9 item 3 (c5_291, c5_292, c5_302, c5_337-339, c5_341, c5_342) and FIX9b: an engine refusal (a gap noted on this
+    thread) is never a Power BI error cell. If the cell raises a refusal, or the gap counter moved while the cell was
+    forced, the refusal is re-raised so error handling cannot turn it into null or drop the row."""
+    before = V.engine_gap_count()
+    try:
+        V.force(cell)
+    except MError as exc:
+        if is_gap_message(exc.message) or V.engine_gap_count() != before:
+            raise
+        return exc
+    if V.engine_gap_count() != before:
+        raise V.same_gap_refusal(V.last_engine_gap_message() or "The error check is not supported by this engine yet.")
+    return None
 
 
 def _replace_error_values(table: MValue, errorReplacement: MValue) -> MValue:
@@ -3523,10 +3521,7 @@ def _replace_error_values(table: MValue, errorReplacement: MValue) -> MValue:
     for row in t.rows:
         cells = list(row)
         for i, value in replacement.items():
-            try:
-                V.force(cells[i])
-            except MError as exc:
-                _raise_if_refusal(exc)
+            if _force_checked(cells[i]) is not None:
                 cells[i] = value  # the column type is kept, as Power BI does
         rows.append(tuple(cells))
     return V.Table(t.columns, tuple(rows))

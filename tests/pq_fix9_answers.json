@@ -1,7 +1,247 @@
 [
  {
+  "id": "fix9b_probe_01",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"name\",\"Name\"},{}), Text.Lower))",
+  "power_bi_answer": "V:list:[text:\"name\",text:\"name1\"]"
+ },
+ {
+  "id": "fix9b_probe_02",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"NAME\",\"Name\"},{}), Text.Lower))",
+  "power_bi_answer": "V:list:[text:\"name\",text:\"name1\"]"
+ },
+ {
+  "id": "fix9b_probe_03",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"Name\",\"NAME\",\"name\"},{}), Text.Lower))",
+  "power_bi_answer": "V:list:[text:\"name1\",text:\"name2\",text:\"name\"]"
+ },
+ {
+  "id": "fix9b_probe_04",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"name\",\"Name\",\"NAME\"},{}), Text.Lower))",
+  "power_bi_answer": "V:list:[text:\"name\",text:\"name1\",text:\"name2\"]"
+ },
+ {
+  "id": "fix9b_probe_05",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"Name\",\"name\",\"name1\"},{}), Text.Lower))",
+  "power_bi_answer": "V:list:[text:\"name2\",text:\"name\",text:\"name1\"]"
+ },
+ {
+  "id": "fix9b_probe_06",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"Name\",\"name1\",\"name\"},{}), Text.Lower))",
+  "power_bi_answer": "V:list:[text:\"name2\",text:\"name1\",text:\"name\"]"
+ },
+ {
+  "id": "fix9b_probe_07",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"A\",\"a\",\"B\",\"b\"},{}), Text.Upper))",
+  "power_bi_answer": "V:list:[text:\"A\",text:\"A1\",text:\"B\",text:\"B1\"]"
+ },
+ {
+  "id": "fix9b_probe_08",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"a\",\"b\",\"A\"},{}), Text.Upper))",
+  "power_bi_answer": "V:list:[text:\"A1\",text:\"B\",text:\"A\"]"
+ },
+ {
+  "id": "fix9b_probe_09",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\" a\",\"a\"},{}), Text.Trim))",
+  "power_bi_answer": "V:list:[text:\"a1\",text:\"a\"]"
+ },
+ {
+  "id": "fix9b_probe_10",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"a \",\" a\",\"a\"},{}), Text.Trim))",
+  "power_bi_answer": "V:list:[text:\"a1\",text:\"a2\",text:\"a\"]"
+ },
+ {
+  "id": "fix9b_probe_11",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"K\",\"V\",\"W\"},{}), each \"x\"))",
+  "power_bi_answer": "V:list:[text:\"x\",text:\"x1\",text:\"x2\"]"
+ },
+ {
+  "id": "fix9b_probe_12",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"K\",\"V\",\"x\"},{}), each \"x\"))",
+  "power_bi_answer": "V:list:[text:\"x1\",text:\"x2\",text:\"x\"]"
+ },
+ {
+  "id": "fix9b_probe_13",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"x\",\"K\",\"V\"},{}), each \"x\"))",
+  "power_bi_answer": "V:list:[text:\"x\",text:\"x1\",text:\"x2\"]"
+ },
+ {
+  "id": "fix9b_probe_14",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"ab\",\"aB\"},{}), each Text.Start(_,1)))",
+  "power_bi_answer": "V:list:[text:\"a\",text:\"a1\"]"
+ },
+ {
+  "id": "fix9b_probe_15",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"ab\",\"ac\",\"ad\"},{}), each Text.Start(_,1)))",
+  "power_bi_answer": "V:list:[text:\"a\",text:\"a1\",text:\"a2\"]"
+ },
+ {
+  "id": "fix9b_probe_16",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"a\",\"b\"},{}), each \"\"))",
+  "power_bi_answer": "V:list:[text:\"\",text:\"1\"]"
+ },
+ {
+  "id": "fix9b_probe_17",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"a\"},{}), each \"\"))",
+  "power_bi_answer": "V:list:[text:\"\"]"
+ },
+ {
+  "id": "fix9b_probe_18",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"a\",\"b\",\"c\"},{}), each \"\"))",
+  "power_bi_answer": "V:list:[text:\"\",text:\"1\",text:\"2\"]"
+ },
+ {
+  "id": "fix9b_probe_19",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"a\",\"A\"},{}), Text.Upper))",
+  "power_bi_answer": "V:list:[text:\"A1\",text:\"A\"]"
+ },
+ {
+  "id": "fix9b_probe_20",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"Name\",\"name\",\"Other\",\"other\"},{}), Text.Lower))",
+  "power_bi_answer": "V:list:[text:\"name1\",text:\"name\",text:\"other1\",text:\"other\"]"
+ },
+ {
+  "id": "fix9b_probe_21",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"A\",\"B\"},{}), each if _ = \"A\" then \"B\" else if _ = \"B\" then \"A\" else _))",
+  "power_bi_answer": "V:list:[text:\"B\",text:\"A\"]"
+ },
+ {
+  "id": "fix9b_probe_22",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"A\",\"B\"},{}), each if _ = \"A\" then \"B\" else if _ = \"B\" then \"C\" else _))",
+  "power_bi_answer": "V:list:[text:\"B\",text:\"C\"]"
+ },
+ {
+  "id": "fix9b_probe_23",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"A\",\"B\",\"C\"},{}), each if _ = \"A\" then \"B\" else if _ = \"B\" then \"C\" else if _ = \"C\" then \"A\" else _))",
+  "power_bi_answer": "V:list:[text:\"B\",text:\"C\",text:\"A\"]"
+ },
+ {
+  "id": "fix9b_probe_24",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"A\",\"B\"},{}), each if _ = \"A\" then \"B\" else _))",
+  "power_bi_answer": "V:list:[text:\"B1\",text:\"B\"]"
+ },
+ {
+  "id": "fix9b_probe_25",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"A\",\"B\"},{}), each if _ = \"B\" then \"A\" else _))",
+  "power_bi_answer": "V:list:[text:\"A\",text:\"A1\"]"
+ },
+ {
+  "id": "fix9b_probe_26",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"K\",\"V\",\"x1\"},{}), each if _ = \"x1\" then \"y\" else \"x\"))",
+  "power_bi_answer": "V:list:[text:\"x\",text:\"x1\",text:\"y\"]"
+ },
+ {
+  "id": "fix9b_probe_27",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"K\",\"V\",\"x1\"},{}), each if _ = \"x1\" then \"x1\" else \"x\"))",
+  "power_bi_answer": "V:list:[text:\"x\",text:\"x2\",text:\"x1\"]"
+ },
+ {
+  "id": "fix9b_probe_28",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"K\",\"x1\",\"V\"},{}), each if _ = \"x1\" then \"z\" else \"x\"))",
+  "power_bi_answer": "V:list:[text:\"x\",text:\"z\",text:\"x1\"]"
+ },
+ {
+  "id": "fix9b_probe_29",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"A\",\"B\",\"C\"},{}), each if _ = \"A\" then \"C\" else if _ = \"B\" then \"C\" else _))",
+  "power_bi_answer": "V:list:[text:\"C1\",text:\"C2\",text:\"C\"]"
+ },
+ {
+  "id": "fix9b_probe_30",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"A\",\"B\",\"C\"},{}), each if _ = \"C\" then \"A\" else _))",
+  "power_bi_answer": "V:list:[text:\"A\",text:\"B\",text:\"A1\"]"
+ },
+ {
+  "id": "fix9b_probe_31",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.RenameColumns(#table({\"A\",\"B\"},{}), {{\"A\",\"B\"}}))",
+  "power_bi_answer": "ERR:Expression.Error: The field 'B' already exists in the record."
+ },
+ {
+  "id": "fix9b_probe_32",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.RenameColumns(#table({\"A\",\"B\"},{}), {{\"A\",\"B\"},{\"B\",\"A\"}}))",
+  "power_bi_answer": "V:list:[text:\"B\",text:\"A\"]"
+ },
+ {
+  "id": "fix9b_probe_33",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{}), {{\"A\",\"B\"},{\"B\",\"C\"}}))",
+  "power_bi_answer": "ERR:Expression.Error: The field 'C' already exists in the record."
+ },
+ {
+  "id": "fix9b_probe_34",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.RenameColumns(#table({\"A\",\"B\",\"C\"},{}), {{\"A\",\"X\"},{\"B\",\"X\"}}))",
+  "power_bi_answer": "ERR:Expression.Error: The field 'X' already exists in the record."
+ },
+ {
+  "id": "fix9b_probe_35",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.RenameColumns(#table({\"A\",\"a\"},{}), {{\"A\",\"a\"}}))",
+  "power_bi_answer": "ERR:Expression.Error: The field 'a' already exists in the record."
+ },
+ {
+  "id": "fix9b_probe_36",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.RenameColumns(#table({\"A\"},{}), {{\"Z\",\"A\"}},MissingField.UseNull))",
+  "power_bi_answer": "ERR:Expression.Error: The field 'A' already exists in the record."
+ },
+ {
+  "id": "fix9b_probe_37",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.RenameColumns(#table({\"A\",\"B\"},{}), {{\"Z\",\"A\"}},MissingField.Ignore))",
+  "power_bi_answer": "V:list:[text:\"A\",text:\"B\"]"
+ },
+ {
+  "id": "fix9b_probe_38",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.PrefixColumns(#table({\"a\",\"b\"},{}), \"p\"))",
+  "power_bi_answer": "V:list:[text:\"p.a\",text:\"p.b\"]"
+ },
+ {
+  "id": "fix9b_probe_39",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.PrefixColumns(#table({\"a\",\"p.a\"},{}), \"p\"))",
+  "power_bi_answer": "V:list:[text:\"p.a\",text:\"p.p.a\"]"
+ },
+ {
+  "id": "fix9b_probe_40",
+  "source": "review_fix9 probes_1-4 (Power BI measured, planner 2026-12-09)",
+  "expression": "Table.ColumnNames(Table.PrefixColumns(#table({\"a\",\".a\"},{}), \"\"))",
+  "power_bi_answer": "V:list:[text:\".a\",text:\"..a\"]"
+ },
+ {
   "id": "c5_134_shape",
-  "source": "corpus5 c5_134 saved Power BI answer (first chunk, names at positions 0-9 after Text.Lower); expression rebuilt from the same promoted headers as #table",
+  "source": "corpus5 c5_134 saved Power BI answer (first chunk, positions 0-9 after Text.Lower)",
   "expression": "Table.ColumnNames(Table.TransformColumnNames(#table({\"Order ID\",\"Order ID_1\",\"Column3\",\"Unit.Price\",\"Net  Amount\",\"Line#(lf)Total\",\" lead\",\"trail \",\"Name\",\"name\"},{{1,2,3,4,5,6,7,8,9,10}}), Text.Lower))",
   "power_bi_answer": "V:list:[text:\"order id\",text:\"order id_1\",text:\"column3\",text:\"unit.price\",text:\"net  amount\",text:\"line\\ntotal\",text:\" lead\",text:\"trail \",text:\"name1\",text:\"name\"]"
  }

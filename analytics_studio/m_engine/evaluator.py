@@ -700,12 +700,15 @@ def evaluate(node: A.Node, env: Env) -> MValue:
             else:
                 try:
                     items.append(evaluate(item, env))
-                except MError:
+                except MError as exc:
                     # Power BI builds list literals lazily; this engine builds them eagerly. An item that raises
                     # would be hidden by try ... otherwise, so refuse (engine gap) instead of storing a value.
-                    if engine_gap_count() == gaps_before:
-                        note_engine_gap()
-                    raise
+                    # FIX9b: the raw item error (e.g. error "x" in {[a], error "x"}{0}, which Power BI never raises)
+                    # is replaced by the refusal, so no error handler can read it as a Power BI error cell.
+                    if is_gap_message(exc.message) or engine_gap_count() != gaps_before:
+                        raise
+                    note_engine_gap()
+                    raise same_gap_refusal("The list literal with an error item is not supported by this engine yet.")
         return V.List(tuple(items), None, True)
     if isinstance(node, A.UnaryOp):
         return _unary(node.op, evaluate(node.operand, env))
