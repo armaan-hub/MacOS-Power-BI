@@ -949,3 +949,7 @@ The app runs pasted lines that read one Parquet file or one JSON file (analytics
 ## 13.115 FIX4 shipped (2026-12-08)
 
 Fixes from corpus3 (316 new scripts): exact Int64.From of whole doubles, logical null-to-false replace, Date.FromText dd-MMM-yy/dd-MMM-yyyy for en-US, MonthName es-ES, de-DE blank Int64/Percentage text, en-US number-to-text; every unmeasured shape stays refused. Commits e01acf3, 76d2bca. Corpus 3: 295 of 316 equal (was 287). Gate: 71,860 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
+
+## 13.116 MATH1 shipped (2026-12-08)
+
+Number.Power special values and exact cases, Log base-10 and special cases, hyperbolic and inverse-trig special points follow 6,068 measured Power BI answers; ln/log10 refuse inputs within 0.001 ulp of a rounding midpoint; general Power, Sin/Cos/Tan and general Log base stay refused (not reproducible bit for bit) (analytics_studio/m_engine/number.py). Commits 1cf25b7, 6faa200, 065058d. Gate: 72,250 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
