@@ -917,3 +917,7 @@ Csv.Document, File.Contents, Folder.Files, Folder.Contents and Excel.CurrentWork
 ## 13.107 FIX3c1 shipped (2026-12-08)
 
 Date, DateTime, DateTimeZone and Time `.ToText` with Format and Culture follow Power BI for 18 cultures (analytics_studio/m_engine/date_format.py, culture_data.py, culture_patterns.py, hijri_data.py). Commits c319ee2, 4cf3827, 2900369. Gate: 71,239 passed (one known flaky UI test passed alone), 575 measures equal, 831,798 saved answers DIFF 0. 17,288 saved ToText answers replay equal. Open low items in HANDOFF.md.
+
+## 13.108 FIX3d shipped (2026-12-08)
+
+Change Type of text to Date, DateTime, DateTimeZone and Time follows Power BI's measured rules, equal to the FromText functions in 33,936 measured cells (analytics_studio/m_engine/column_types.py through date_text.py). Commits 3c254ad, a0a7870. Gate: 71,394 passed, 575 measures equal, 831,798 saved answers DIFF 0. 46,952 measured cells replay with 0 different. Open low items in HANDOFF.md.
