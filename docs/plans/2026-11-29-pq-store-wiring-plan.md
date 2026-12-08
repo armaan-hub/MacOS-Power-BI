@@ -957,3 +957,7 @@ Number.Power special values and exact cases, Log base-10 and special cases, hype
 ## 13.117 FIX5 shipped (2026-12-08)
 
 Corpus4 (first 96 function-coverage scripts) found silent wrong values: List.FindText over number and null items, Json.Document big numbers, Record.FieldOrDefault of a null record, Character.FromNumber(null). Fixed from saved Power BI answers; Json.Document keeps a plain number's exact digits up to 20 significant digits as Power BI does (15 new Power BI probes), everything unmeasured refuses (analytics_studio/m_engine/value_fns.py). Commits a1fd378, aa7715e, 4b903d7. Gate: 72,265 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
+
+## 13.118 FIX6 shipped (2026-12-08)
+
+Eight more silent wrong values from the function-coverage corpus fixed from saved Power BI answers: X.ToRecord(null), Number.RandomBetween bounds, Number.From of spaces, CombineColumnsToRecord column position, Table.Repeat 0, ReplaceRows column types, AggregateTableColumn over an empty nested table (Count, Sum, Average only), typed Record.FromList. Shapes without a saved answer refuse. Commits 96bae9c, c754126, 8665e4a, 169e138. Gate: 72,300 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
