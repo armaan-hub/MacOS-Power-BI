@@ -227,10 +227,10 @@ def test_innocent_script_after_refused_script_is_not_tainted() -> None:
 
 
 def test_custom_column_refusal_names_the_function() -> None:
-    compiled = compile_m_formula('try Record.Field(#shared, "Parquet.Document") otherwise 0')
+    compiled = compile_m_formula('try Record.Field(#shared, "Cdm.MapToEntity") otherwise 0')
     with pytest.raises(MFormulaRefused) as raised:
         evaluate_m_formula(compiled, {})
-    assert str(raised.value) == "The function Parquet.Document is not supported by this engine yet."
+    assert str(raised.value) == "The function Cdm.MapToEntity is not supported by this engine yet."
 
 
 def test_custom_column_generic_text_kept_when_no_name_recorded() -> None:

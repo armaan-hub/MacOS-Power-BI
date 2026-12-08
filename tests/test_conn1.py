@@ -32,7 +32,7 @@ BinaryFormat Logical Currency Decimal Double Single Int8 Int16 Int32 Int64 Perce
 Excel File Folder Lines Splitter Combiner Replacer Comparer Function Type Error Diagnostics Expression Action Cube
 Identity AccessControlEntry Variable Culture Tables Parquet Pdf Html Web OData Embedded Graph Module Resource""".split())
 # Engine-unbound names that stay on the generic gap text (core, local-file, web, or ambiguous).
-GENERIC_GAP_NAMES = ("Html.Table", "Parquet.Document", "Web.Contents", "OData.Feed", "Pdf.Tables")
+GENERIC_GAP_NAMES = ("Html.Table", "Graph.Nodes", "Web.Contents", "OData.Feed", "Pdf.Tables")
 AMBIGUOUS_NAMES = ("RData.FromBinary", "Twilio.URL", "Supermetrics.Render")
 # Table helpers and a local folder: generic text (CONN1 review item c).
 GENERIC_HELPER_NAMES = ("HexagonSmartApi.Typecast", "HexagonSmartApi.ApplyUnitsOfMeasure",
