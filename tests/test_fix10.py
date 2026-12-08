@@ -110,8 +110,8 @@ def test_currency_symbol_only_the_cultures_own():
 @pytest.mark.parametrize("expr", [
     'Number.FromText("-5 €", "es-ES")',         # currency with a sign: not measured for es-ES
     'Number.FromText("5 €+", "fr-FR")',         # trailing plus with a currency symbol: not measured
-    'Number.FromText("1E3-", "es-ES")',         # sign with an exponent: measured for fr-FR only
-    'Number.FromText("-12%", "en-IN")',         # percent with a sign: measured for fr-FR and tr-TR (percent forms)
+    'Number.FromText("1E3-", "it-IT")',         # sign with an exponent: measured for fr-FR, es-ES, ja-JP, ru-RU, en-IN
+    'Number.FromText("-12%", "it-IT")',         # percent with a sign: not measured for it-IT (probes_4 covers es, ja, ru, en-IN)
 ])
 def test_unmeasured_shapes_refuse(expr):
     assert GAP in evaluate_to_text(expr), expr

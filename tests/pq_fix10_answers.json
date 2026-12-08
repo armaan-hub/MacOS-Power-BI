@@ -13523,7 +13523,7 @@
     [
      "\"1\"&Character.FromNumber(24180)&\"3\"&Character.FromNumber(26376)&\"5\"&Character.FromNumber(26085)&\"\"",
      "date:2001-03-05",
-     true
+     false
     ],
     [
      "\"9999\"&Character.FromNumber(24180)&\"12\"&Character.FromNumber(26376)&\"31\"&Character.FromNumber(26085)&\"\"",
@@ -13540,10 +13540,7 @@
      "date:2028-02-29",
      false
     ]
-   ],
-   "refused_note": {
-    "9": "1年3月5日 reads 2001 in Power BI (short year): not modelled"
-   }
+   ]
   },
   {
    "probe": "probes_2.json#7",
@@ -13699,7 +13696,7 @@
     [
      "\"05/03/2026#(0009)\"",
      "date:2026-03-05",
-     true
+     false
     ],
     [
      "\"05/03/2026.\"",
@@ -13756,10 +13753,7 @@
      "date:0100-03-05",
      false
     ]
-   ],
-   "refused_note": {
-    "4": "fr-FR date text with a trailing TAB: saved answers conflict (fix3b \"3/4/2026\\t\" is an error); refused"
-   }
+   ]
   },
   {
    "probe": "probes_3.json#2",
@@ -13783,7 +13777,7 @@
     [
      "\"03/2026/05\"",
      "date:2026-03-05",
-     true
+     false
     ],
     [
      "\"5/3/2026/1\"",
@@ -13840,10 +13834,7 @@
      "date:2026-03-05",
      false
     ]
-   ],
-   "refused_note": {
-    "3": "03/2026/05 reads 2026-03-05 in Power BI: not modelled"
-   }
+   ]
   },
   {
    "probe": "probes_3.json#3",
@@ -13963,6 +13954,1357 @@
     [
      "\"2026-03-05T14:07\"",
      "text:\"E:Expression.Error\"",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#0",
+   "f": "let F = (t as nullable text) => let r = try (Number.FromText(t, \"fr-FR\")) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\"1#(2000)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2001)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2002)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2004)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2005)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2006)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2007)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2008)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(200a)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2028)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2029)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(205f)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(1680)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(001c)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"1#(001f)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#1",
+   "f": "let F = (t as nullable text) => let r = try (Table.TransformColumnTypes(#table({\"a\"},{{t}}), {{\"a\", type number}}, \"fr-FR\"){0}[a]) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\"1#(2000)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2001)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2002)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2004)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2005)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2006)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2007)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2008)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(200a)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2028)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(2029)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(205f)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(1680)\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1#(001c)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"1#(001f)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#2",
+   "f": "let F = (t as nullable text) => let r = try (Number.FromText(t, \"fr-FR\")) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\"#(000b)\"",
+     "null",
+     false
+    ],
+    [
+     "\"#(000c)\"",
+     "null",
+     false
+    ],
+    [
+     "\"#(0085)\"",
+     "null",
+     false
+    ],
+    [
+     "\"#(2003)\"",
+     "null",
+     false
+    ],
+    [
+     "\"#(2009)\"",
+     "null",
+     false
+    ],
+    [
+     "\"#(000b)#(000c)\"",
+     "null",
+     false
+    ],
+    [
+     "\"#(2003) #(2009)\"",
+     "null",
+     false
+    ],
+    [
+     "\"#(2000)\"",
+     "null",
+     false
+    ],
+    [
+     "\"#(2028)\"",
+     "null",
+     false
+    ],
+    [
+     "\"1#(2003)#(2009) \"",
+     "number:1",
+     false
+    ],
+    [
+     "\"#(000b)1#(000c)\"",
+     "number:1",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#3",
+   "f": "let F = (t as nullable text) => let r = try (Number.FromText(t, \"es-ES\")) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\"(12%)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"12%+\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"12%#(20ac)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"( 5)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"+(1)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"1+\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1  -\"",
+     "number:-1",
+     false
+    ],
+    [
+     "\"(5 )\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"-12%\"",
+     "number:-0.12",
+     false
+    ],
+    [
+     "\"12%-\"",
+     "number:-0.12",
+     false
+    ],
+    [
+     "\"+12%\"",
+     "number:0.12",
+     false
+    ],
+    [
+     "\"%-12\"",
+     "number:-0.12",
+     false
+    ],
+    [
+     "\"1E2%\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"-1E3\"",
+     "number:-1000",
+     false
+    ],
+    [
+     "\"(1E3)\"",
+     "number:-1000",
+     false
+    ],
+    [
+     "\"12E3-\"",
+     "number:-12000",
+     false
+    ],
+    [
+     "\"#(20ac)-5\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"-#(20ac)5\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"(5 #(20ac))\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"-5#(20ac)\"",
+     "number:-5",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#4",
+   "f": "let F = (t as nullable text) => let r = try (Number.FromText(t, \"ja-JP\")) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\"(12%)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"12%+\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"12%#(00a5)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"( 5)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"+(1)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"1+\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1  -\"",
+     "number:-1",
+     false
+    ],
+    [
+     "\"(5 )\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"-12%\"",
+     "number:-0.12",
+     false
+    ],
+    [
+     "\"12%-\"",
+     "number:-0.12",
+     false
+    ],
+    [
+     "\"+12%\"",
+     "number:0.12",
+     false
+    ],
+    [
+     "\"%-12\"",
+     "number:-0.12",
+     false
+    ],
+    [
+     "\"1E2%\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"-1E3\"",
+     "number:-1000",
+     false
+    ],
+    [
+     "\"(1E3)\"",
+     "number:-1000",
+     false
+    ],
+    [
+     "\"12E3-\"",
+     "number:-12000",
+     false
+    ],
+    [
+     "\"#(00a5)-5\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"-#(00a5)5\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"(5 #(00a5))\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"-5#(00a5)\"",
+     "number:-5",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#5",
+   "f": "let F = (t as nullable text) => let r = try (Number.FromText(t, \"ru-RU\")) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\"(12%)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"12%+\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"12%#(20bd)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"( 5)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"+(1)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"1+\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1  -\"",
+     "number:-1",
+     false
+    ],
+    [
+     "\"(5 )\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"-12%\"",
+     "number:-0.12",
+     false
+    ],
+    [
+     "\"12%-\"",
+     "number:-0.12",
+     false
+    ],
+    [
+     "\"+12%\"",
+     "number:0.12",
+     false
+    ],
+    [
+     "\"%-12\"",
+     "number:-0.12",
+     false
+    ],
+    [
+     "\"1E2%\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"-1E3\"",
+     "number:-1000",
+     false
+    ],
+    [
+     "\"(1E3)\"",
+     "number:-1000",
+     false
+    ],
+    [
+     "\"12E3-\"",
+     "number:-12000",
+     false
+    ],
+    [
+     "\"#(20bd)-5\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"-#(20bd)5\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"(5 #(20bd))\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"-5#(20bd)\"",
+     "number:-5",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#6",
+   "f": "let F = (t as nullable text) => let r = try (Number.FromText(t, \"en-IN\")) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\"(12%)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"12%+\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"12%#(20b9)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"( 5)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"+(1)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"1+\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1  -\"",
+     "number:-1",
+     false
+    ],
+    [
+     "\"(5 )\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"-12%\"",
+     "number:-0.12",
+     false
+    ],
+    [
+     "\"12%-\"",
+     "number:-0.12",
+     false
+    ],
+    [
+     "\"+12%\"",
+     "number:0.12",
+     false
+    ],
+    [
+     "\"%-12\"",
+     "number:-0.12",
+     false
+    ],
+    [
+     "\"1E2%\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"-1E3\"",
+     "number:-1000",
+     false
+    ],
+    [
+     "\"(1E3)\"",
+     "number:-1000",
+     false
+    ],
+    [
+     "\"12E3-\"",
+     "number:-12000",
+     false
+    ],
+    [
+     "\"#(20b9)-5\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"-#(20b9)5\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"(5 #(20b9))\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"-5#(20b9)\"",
+     "number:-5",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#7",
+   "f": "let F = (t as nullable text) => let r = try (Number.FromText(t, \"fr-FR\")) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\"12..\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"1,2,\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"7,#(00a0)%\"",
+     "number:0.07",
+     false
+    ],
+    [
+     "\"12   %\"",
+     "number:0.12",
+     false
+    ],
+    [
+     "\"123   %\"",
+     "number:1.23",
+     false
+    ],
+    [
+     "\"+0e12\"",
+     "number:0",
+     false
+    ],
+    [
+     "\"2E-2+\"",
+     "number:0.02",
+     false
+    ],
+    [
+     "\"12,E-2\"",
+     "number:0.12",
+     false
+    ],
+    [
+     "\"1234,E+3\"",
+     "number:1234000",
+     false
+    ],
+    [
+     "\"12 ,5\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"5#(202f)#(00a0)%\"",
+     "number:0.05",
+     false
+    ],
+    [
+     "\"1 %%\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"1E2 %\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1 E2%\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"1E+2%\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"-1E2%\"",
+     "number:-1",
+     false
+    ],
+    [
+     "\"1E2%-\"",
+     "number:-1",
+     false
+    ],
+    [
+     "\"#(20ac)1E2\"",
+     "number:100",
+     false
+    ],
+    [
+     "\"1E2#(20ac)\"",
+     "number:100",
+     false
+    ],
+    [
+     "\"1E-2%\"",
+     "number:0.0001",
+     false
+    ],
+    [
+     "\"1,5E2%\"",
+     "number:1.5",
+     false
+    ],
+    [
+     "\"%1E2\"",
+     "number:1",
+     false
+    ],
+    [
+     "\"1E2-%\"",
+     "number:-1",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#8",
+   "f": "let F = (t as nullable text) => let r = try (Number.FromText(t, \"ar-AE\")) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\"#(062f).#(0625).#(200f)-5\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"-5 #(062f).#(0625).#(200f)\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"(5 #(062f).#(0625).#(200f))\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"-#(062f).#(0625).#(200f) 5\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"5-#(062f).#(0625).#(200f)\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"5 #(062f).#(0625).#(200f)-\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"#(062f).#(0625).#(200f) 5-\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"#(062f).#(0625).#(200f)+5\"",
+     "number:5",
+     false
+    ],
+    [
+     "\"+5 #(062f).#(0625).#(200f)\"",
+     "number:5",
+     false
+    ],
+    [
+     "\"1E3 #(062f).#(0625).#(200f)\"",
+     "number:1000",
+     false
+    ],
+    [
+     "\"-1E3 #(062f).#(0625).#(200f)\"",
+     "number:-1000",
+     false
+    ],
+    [
+     "\"#(062f).#(0625).#(200f) 5 %\"",
+     "number:0.05",
+     false
+    ],
+    [
+     "\"5 % #(062f).#(0625).#(200f)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"(#(062f).#(0625).#(200f) 5)\"",
+     "number:-5",
+     false
+    ],
+    [
+     "\"1e+3\"",
+     "number:1000",
+     false
+    ],
+    [
+     "\"1e-400\"",
+     "number:0",
+     false
+    ],
+    [
+     "\"1234,+\"",
+     "number:1234",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#9",
+   "f": "let F = (t as nullable text) => let r = try (Date.FromText(t, \"fr-FR\")) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\" 2026\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"2026#(00a0)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"2026  \"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"3105 \"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"#(00a0)0305\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\" 2026-03\"",
+     "date:2026-03-01",
+     false
+    ],
+    [
+     "\"03/2026 \"",
+     "date:2026-03-01",
+     false
+    ],
+    [
+     "\" 5 mars\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"5 mars \"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\" mars 2026\"",
+     "date:2026-03-01",
+     false
+    ],
+    [
+     "\"2026#(3000)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"2026#(000d)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#10",
+   "f": "let F = (t as nullable text) => let r = try (Table.TransformColumnTypes(#table({\"a\"},{{t}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\" 2026\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"2026#(00a0)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"2026  \"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"3105 \"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"#(00a0)0305\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\" 2026-03\"",
+     "date:2026-03-01",
+     false
+    ],
+    [
+     "\"03/2026 \"",
+     "date:2026-03-01",
+     false
+    ],
+    [
+     "\" 5 mars\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"5 mars \"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\" mars 2026\"",
+     "date:2026-03-01",
+     false
+    ],
+    [
+     "\"2026#(3000)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"2026#(000d)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#11",
+   "f": "let F = (t as nullable text) => let r = try (Date.FromText(t, \"fr-FR\")) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\"#(0009)sept.31\"",
+     "date:2031-09-01",
+     false
+    ],
+    [
+     "\"#(0009)1oct\"",
+     "date:2026-10-01",
+     false
+    ],
+    [
+     "\"#(0009)Sep3\"",
+     "date:2003-09-01",
+     false
+    ],
+    [
+     "\"#(0009)31oct\"",
+     "date:2026-10-31",
+     false
+    ],
+    [
+     "\"sept.#(0009)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"nov1#(0009)#(0009)\"",
+     "date:2001-11-01",
+     false
+    ],
+    [
+     "\"#(0009)5 mars 2026\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"5#(0009)mars 2026\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"5 mars#(0009)2026\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"05#(0009)03#(0009)2026\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"05/03/2026#(0009)#(0009)\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"#(0009)05/03\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"5/3#(0009)\"",
+     "date:2026-03-05",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#12",
+   "f": "let F = (t as nullable text) => let r = try (Table.TransformColumnTypes(#table({\"a\"},{{t}}), {{\"a\", type date}}, \"fr-FR\"){0}[a]) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\"#(0009)sept.31\"",
+     "date:2031-09-01",
+     false
+    ],
+    [
+     "\"#(0009)1oct\"",
+     "date:2026-10-01",
+     false
+    ],
+    [
+     "\"#(0009)Sep3\"",
+     "date:2003-09-01",
+     false
+    ],
+    [
+     "\"#(0009)31oct\"",
+     "date:2026-10-31",
+     false
+    ],
+    [
+     "\"sept.#(0009)\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"nov1#(0009)#(0009)\"",
+     "date:2001-11-01",
+     false
+    ],
+    [
+     "\"#(0009)5 mars 2026\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"5#(0009)mars 2026\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"5 mars#(0009)2026\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"05#(0009)03#(0009)2026\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"05/03/2026#(0009)#(0009)\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"#(0009)05/03\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"5/3#(0009)\"",
+     "date:2026-03-05",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#13",
+   "f": "let F = (t as nullable text) => let r = try (Time.FromText(t, \"fr-FR\")) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\"11#(00a0)\"",
+     "text:\"E:Expression.Error\"",
+     false
+    ],
+    [
+     "\"#(00a0)21\"",
+     "text:\"E:Expression.Error\"",
+     false
+    ],
+    [
+     "\"14 \"",
+     "text:\"E:Expression.Error\"",
+     false
+    ],
+    [
+     "\"1231#(00a0)\"",
+     "text:\"E:Expression.Error\"",
+     false
+    ],
+    [
+     "\"005002 \"",
+     "text:\"E:Expression.Error\"",
+     false
+    ],
+    [
+     "\"14:07#(0009)\"",
+     "time:14:07:00.0000000",
+     false
+    ],
+    [
+     "\"#(0009)14:07\"",
+     "time:14:07:00.0000000",
+     false
+    ],
+    [
+     "\"14:07#(00a0)\"",
+     "time:14:07:00.0000000",
+     false
+    ],
+    [
+     "\"#(00a0)14:07\"",
+     "time:14:07:00.0000000",
+     false
+    ],
+    [
+     "\"14:07#(3000)\"",
+     "time:14:07:00.0000000",
+     false
+    ],
+    [
+     "\"14:07#(000d)\"",
+     "time:14:07:00.0000000",
+     false
+    ],
+    [
+     "\"#(000d)14:07\"",
+     "time:14:07:00.0000000",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#14",
+   "f": "let F = (t as nullable text) => let r = try (Time.FromText(t, \"fr-FR\")) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\"14\"",
+     "time:14:00:00.0000000",
+     false
+    ],
+    [
+     "\"1\"",
+     "text:\"E:Expression.Error\"",
+     false
+    ],
+    [
+     "\"1407\"",
+     "time:14:07:00.0000000",
+     false
+    ],
+    [
+     "\"14:7\"",
+     "time:14:07:00.0000000",
+     false
+    ],
+    [
+     "\"14:07:5\"",
+     "time:14:07:05.0000000",
+     false
+    ],
+    [
+     "\"0:0\"",
+     "time:00:00:00.0000000",
+     false
+    ],
+    [
+     "\"00:00:00\"",
+     "time:00:00:00.0000000",
+     false
+    ],
+    [
+     "\"23:59:59.9999999\"",
+     "time:23:59:59.9999999",
+     false
+    ],
+    [
+     "\"14:07:05.1234567\"",
+     "time:14:07:05.1234567",
+     false
+    ],
+    [
+     "\"14:07:05,5\"",
+     "time:14:07:05.5000000",
+     false
+    ],
+    [
+     "\"14:07 pm\"",
+     "time:14:07:00.0000000",
+     false
+    ],
+    [
+     "\"14:07:05 AM\"",
+     "text:\"E:Expression.Error\"",
+     false
+    ],
+    [
+     "\"1:07:05 PM\"",
+     "time:13:07:05.0000000",
+     false
+    ],
+    [
+     "\"05/03/2026 14:07\"",
+     "text:\"E:Expression.Error\"",
+     false
+    ]
+   ]
+  },
+  {
+   "probe": "probes_4.json#15",
+   "f": "let F = (t as nullable text) => let r = try (Date.FromText(t, \"fr-FR\")) in if r[HasError] then \"E:\" & r[Error][Reason] else r[Value] in ",
+   "items": [
+    [
+     "\"2026\"&Character.FromNumber(24180)&\"3\"&Character.FromNumber(26376)&\"5\"&Character.FromNumber(26085)&\" \"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"3\"&Character.FromNumber(26376)&\" \"",
+     "date:2026-03-01",
+     false
+    ],
+    [
+     "\"26\"&Character.FromNumber(24180)&\"3\"&Character.FromNumber(26376)&\"5\"&Character.FromNumber(26085)&\"\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"2026\"&Character.FromNumber(24180)&\"3\"&Character.FromNumber(26376)&\"32\"&Character.FromNumber(26085)&\"\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"0\"&Character.FromNumber(24180)&\"3\"&Character.FromNumber(26376)&\"5\"&Character.FromNumber(26085)&\"\"",
+     "date:2000-03-05",
+     false
+    ],
+    [
+     "\"2026\"&Character.FromNumber(24180)&\"3\"&Character.FromNumber(26376)&\"5\"&Character.FromNumber(26085)&\"5\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"2026\"&Character.FromNumber(24180)&\" 3\"&Character.FromNumber(26376)&\"5\"&Character.FromNumber(26085)&\"\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"2026\"&Character.FromNumber(24180)&\"3 \"&Character.FromNumber(26376)&\"5\"&Character.FromNumber(26085)&\"\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"2026\"&Character.FromNumber(24180)&\"3\"&Character.FromNumber(26376)&\" 5\"&Character.FromNumber(26085)&\"\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"2026\"&Character.FromNumber(24180)&\"3\"&Character.FromNumber(26376)&\"5 \"&Character.FromNumber(26085)&\"\"",
+     "date:2026-03-05",
+     false
+    ],
+    [
+     "\"2026\"&Character.FromNumber(24180)&\"1\"&Character.FromNumber(26376)&\"\"",
+     "date:2026-01-01",
+     false
+    ],
+    [
+     "\"2026\"&Character.FromNumber(24180)&\"13\"&Character.FromNumber(26376)&\"\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"2026\"&Character.FromNumber(24180)&\"0\"&Character.FromNumber(26376)&\"\"",
+     "text:\"E:DataFormat.Error\"",
+     false
+    ],
+    [
+     "\"0\"&Character.FromNumber(26376)&\"\"",
+     "text:\"E:DataFormat.Error\"",
      false
     ]
    ]
