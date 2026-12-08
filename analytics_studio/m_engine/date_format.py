@@ -284,12 +284,17 @@ def _machine_offset(v: dict) -> int:
 
     The local ticks are used as the instant (a guess: the two differ by the offset, which matters only at a DST edge)."""
     local = _dt.datetime(v["y"], v["mo"], v["d"], v.get("h", 0), v["mi"], v["s"])
-    return clock.local_offset_minutes((local - _dt.datetime(1, 1, 1)) // _dt.timedelta(microseconds=100))
+    # clock ticks are 100 ns since 0001-01-01: microseconds * 10 (a timedelta of 100 microseconds would be 1000 ticks)
+    ticks = ((local - _dt.datetime(1, 1, 1)) // _dt.timedelta(microseconds=1)) * 10
+    return clock.local_offset_minutes(ticks)
 
 
 def _universal(v: dict, cd: CultureData) -> str:
     """The "U" letter: the universal pattern in Gregorian, after the local-to-UTC conversion with the machine's offset."""
-    value = dict(_shift(v, -_machine_offset(v)), kind="DateTime")
+    try:
+        value = dict(_shift(v, -_machine_offset(v)), kind="DateTime")
+    except OverflowError:  # a date at the edge of the calendar shifted out of range: not measured
+        raise Unsupported("U of a date at the calendar edge is not measured") from None
     pattern = UNIVERSAL_PATTERN.get(cd.name) or STANDARD[cd.name.lower()][LETTERS.index("F")]
     if cd.name == "ar-SA":
         if value["mo"] not in ARSA_GREGORIAN_MEASURED:

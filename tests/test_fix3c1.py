@@ -13,6 +13,9 @@ import datetime
 import json
 import os
 import re
+import subprocess
+import sys
+import time
 
 import pytest
 
@@ -45,11 +48,14 @@ def _expr(kind: str, value: str, fmt: str, culture) -> str:
     return f"{kind}.ToText({value}, [Format={text_fmt}, Culture=\"{culture}\"])"
 
 
-def _run(expr: str):
+def _wrap(expr: str) -> str:
+    return ('let r = try (' + expr + ') in if r[HasError] then "ERR:" & r[Error][Message] else r[Value]')
+
+
+def _run(expr: str, offset: int = MEASURED_OFFSET):
     """('V', text) for a value, ('E', message) for a Power BI error, ('G', message) for an engine gap."""
-    wrapped = ('let r = try (' + expr + ') in if r[HasError] then "ERR:" & r[Error][Message] else r[Value]')
-    with clock.freeze(FROZEN_WALL, MEASURED_OFFSET):
-        got = evaluate_to_text(wrapped)
+    with clock.freeze(FROZEN_WALL, offset):
+        got = evaluate_to_text(_wrap(expr))
     if got == "V:null":
         return ("V", None)
     match = re.fullmatch(r'V:text:"(.*)"', got, re.S)
@@ -173,3 +179,59 @@ def test_u_follows_the_machine_offset():
     with clock.freeze(FROZEN_WALL, 240):
         got = evaluate_to_text('let r = try (DateTime.ToText(#datetime(2026,11,23,15,42,56.5), "U", "ar-SA")) in r[Value]')
     assert got == 'V:text:"23 نوفمبر, 2026 11:42:56 ص"'
+
+
+def _ticks_since_0001(local: datetime.datetime) -> int:
+    delta = local - datetime.datetime(1, 1, 1)
+    return (delta.days * 86_400 + delta.seconds) * 10_000_000 + delta.microseconds * 10
+
+
+def test_u_instant_is_the_local_wall_time_in_100ns_ticks_when_unfrozen(monkeypatch):
+    # no freeze: the clock module is asked for the zone at the local value, read as an instant in 100 ns ticks
+    seen = []
+
+    def record(utc_ticks):
+        seen.append(utc_ticks)
+        return 0
+
+    monkeypatch.setattr(clock, "_machine_offset_minutes", record)
+    assert clock._state.frozen is None
+    local = datetime.datetime(2026, 1, 4, 12, 0, 0)
+    got = evaluate_to_text(_wrap('DateTime.ToText(#datetime(2026,1,4,12,0,0), "U", "en-US")'))
+    assert _ticks_since_0001(local) in seen
+    assert got.startswith('V:text:"') and "12:00:00 PM" in got
+
+
+@pytest.mark.skipif(not hasattr(time, "tzset"), reason="time.tzset is not available on this platform")
+@pytest.mark.parametrize("local, expected", [
+    # Europe/London: winter is +0, summer is +1 (BST); the local value is shifted by the zone at that instant
+    (datetime.datetime(2026, 1, 4, 12, 0, 0), "12:00:00 PM"),
+    (datetime.datetime(2026, 7, 4, 12, 0, 0), "11:00:00 AM"),
+])
+def test_u_follows_the_real_zone_in_a_child_process(local, expected):
+    code = (
+        "import time\n"
+        "time.tzset()\n"
+        "from analytics_studio.m_engine.evaluator import evaluate_to_text\n"
+        "import sys\n"
+        "print(evaluate_to_text(sys.argv[1]))\n"
+    )
+    expr = ('let r = try (DateTime.ToText(#datetime(%d,%d,%d,%d,0,0), "U", "en-US")) in '
+            'if r[HasError] then "ERR:" & r[Error][Message] else r[Value]'
+            % (local.year, local.month, local.day, local.hour))
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ, TZ="Europe/London")
+    done = subprocess.run([sys.executable, "-c", code, expr], cwd=root, env=env, capture_output=True,
+                          text=True, timeout=120)
+    assert done.returncode == 0, done.stderr[-800:]
+    assert expected in done.stdout, done.stdout
+
+
+@pytest.mark.parametrize("expr, offset", [
+    # the shift leaves the calendar: year 0 (year 1 at +05:30) and year 10000 (year 9999 at -05:30)
+    ('DateTime.ToText(#datetime(1,1,1,1,0,0), "U", "en-US")', 330),
+    ('DateTime.ToText(#datetime(9999,12,31,23,0,0), "U", "en-US")', -330),
+])
+def test_u_at_the_calendar_edge_is_an_explicit_gap(expr, offset):
+    kind, text = _run(expr, offset)
+    assert kind == "G" and GAP in text
