@@ -953,3 +953,7 @@ Fixes from corpus3 (316 new scripts): exact Int64.From of whole doubles, logical
 ## 13.116 MATH1 shipped (2026-12-08)
 
 Number.Power special values and exact cases, Log base-10 and special cases, hyperbolic and inverse-trig special points follow 6,068 measured Power BI answers; ln/log10 refuse inputs within 0.001 ulp of a rounding midpoint; general Power, Sin/Cos/Tan and general Log base stay refused (not reproducible bit for bit) (analytics_studio/m_engine/number.py). Commits 1cf25b7, 6faa200, 065058d. Gate: 72,250 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
+
+## 13.117 FIX5 shipped (2026-12-08)
+
+Corpus4 (first 96 function-coverage scripts) found silent wrong values: List.FindText over number and null items, Json.Document big numbers, Record.FieldOrDefault of a null record, Character.FromNumber(null). Fixed from saved Power BI answers; Json.Document keeps a plain number's exact digits up to 20 significant digits as Power BI does (15 new Power BI probes), everything unmeasured refuses (analytics_studio/m_engine/value_fns.py). Commits a1fd378, aa7715e, 4b903d7. Gate: 72,265 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.

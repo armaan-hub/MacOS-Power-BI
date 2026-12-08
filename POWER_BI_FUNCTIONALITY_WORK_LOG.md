@@ -3432,3 +3432,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-08 APP2: a pasted query that reads one Parquet or JSON file now runs in the app; whole-number Parquet columns stay whole numbers. Gate PASS (71,831 tests).
 - 2026-12-08 FIX4: a third corpus of 316 new queries found one wrong big-number result and several refusals; these are fixed or kept refused, and 295 of 316 now match Power BI. Gate PASS (71,860 tests).
 - 2026-12-08 MATH1: power, logarithm and trig functions now match Power BI exactly where its results can be reproduced, and say so honestly where they cannot (6,068 answers checked). Gate PASS (72,250 tests).
+- 2026-12-08 FIX5: a fourth corpus (function coverage) found four wrong results (text search over numbers, big JSON numbers, a record default, a character from nothing); they now match Power BI, and JSON numbers keep their exact digits as Power BI does. Gate PASS (72,265 tests).
