@@ -941,3 +941,7 @@ Table.Profile covers number (Int64/number), text-with-nulls and date columns wit
 ## 13.113 PARQ1 shipped (2026-12-08)
 
 Parquet.Document and Parquet.Metadata (valid-file metadata is an explicit gap) follow Power BI's measured rules (analytics_studio/m_engine/parquet_document.py). Commits d32b0b1, 2227ed9, 2e4cc0f, 3729b2a, e431d0b. 253 of 286 saved answers equal, 16 explicit gaps, 0 different. Gate: 71,788 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
+
+## 13.114 APP2 shipped (2026-12-08)
+
+The app runs pasted lines that read one Parquet file or one JSON file (analytics_studio/m_query_source.py, m_script_step.py, power_query_m.py). Integer Parquet columns arrive as whole numbers. Commits 8d5d242, a9423b4. Gate: 71,831 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open low items in HANDOFF.md.
