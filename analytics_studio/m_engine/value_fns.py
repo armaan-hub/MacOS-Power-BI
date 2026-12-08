@@ -1992,14 +1992,29 @@ class _JsonReader:
                 raise _unsupported("JSON exponent without digits")
             number = match.group(0)
             text = number[:-1] if number.endswith(".") else number
-            # FIX5 measured (Power BI answer c4_015): a whole number of 16 significant digits keeps its exact text
-            # (9007199254740993, below 2^63); other numbers beyond 15 significant digits are not measured: refuse.
+            # What is accepted (measured in Power BI, 2026-12-08, answers j_out1/j_out2 and c4_015/c4_221):
+            # a number keeps its exact digits when printed and is a double in arithmetic. Significant digits are
+            # counted after leading zeros and trailing fraction zeros are dropped.
+            #  - 15 or fewer significant digits: a double, as before FIX5.
+            #  - A plain number (no exponent) of 16 to 20 significant digits, below 2^63: its exact text (a whole number
+            #    of 16 digits is c4_015; decimals of 17 to 20 digits are j_out1/j_out2). A whole number of 17 to 20 digits
+            #    has no measured answer: refuse. A number of 21 or more significant digits has no measured answer: refuse.
+            #  - A number with an exponent of 16 or more significant digits, or one that is infinite (1e400): refuse.
+            import math
             mantissa = re.split(r"[eE]", text)[0].lstrip("-")
-            if len(mantissa.replace(".", "").lstrip("0")) > 15:
-                if "." in mantissa or "e" in text.lower() or abs(float(text)) >= 2.0 ** 63:
-                    raise _unsupported("JSON number with more than 15 significant digits")
-                return V.number_from_literal(text)
-            return V.Number(float(text))
+            int_part, _, frac_part = mantissa.partition(".")
+            significant = len((int_part + frac_part.rstrip("0")).lstrip("0"))
+            if "e" in text.lower():
+                if significant > 15 or not math.isfinite(float(text)):
+                    raise _unsupported("JSON number with an exponent that is not measured")
+                return V.Number(float(text))
+            if significant <= 15:
+                return V.Number(float(text))
+            if abs(float(text)) >= 2.0 ** 63 or significant > 20 or ("." not in text and significant > 16):
+                raise _unsupported("JSON number with more than 15 significant digits that is not measured")
+            if "." in text:  # measured: 12.50000000000000000 prints as 12.5, trailing fraction zeros are dropped
+                text = text.rstrip("0").rstrip(".")
+            return V.number_from_literal(text)
         for word, result in (("true", V.Logical(True)), ("false", V.Logical(False)), ("null", V.Null())):
             if c == word[0]:
                 if self.text.startswith(word, self.pos):

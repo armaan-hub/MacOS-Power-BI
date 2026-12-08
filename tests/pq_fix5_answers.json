@@ -70,5 +70,20 @@
   "case": "null",
   "expression": "Character.FromNumber(null)",
   "power_bi_answer": "V:null"
- }
+ },
+  {"id": "FIX5b-01", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"0.30000000000000004\")", "power_bi_answer": "V:number:0.30000000000000004"},
+  {"id": "FIX5b-02", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"99.90000000000001\")", "power_bi_answer": "V:number:99.90000000000001"},
+  {"id": "FIX5b-03", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"0.1234567890123456\")", "power_bi_answer": "V:number:0.1234567890123456"},
+  {"id": "FIX5b-04", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"1234567890.123456789\")", "power_bi_answer": "V:number:1234567890.123456789"},
+  {"id": "FIX5b-05", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"9007199254740993\")+1", "power_bi_answer": "V:number:9007199254740992"},
+  {"id": "FIX5b-06", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"[99.90000000000001,4995]\")", "power_bi_answer": "V:list:[number:99.90000000000001,number:4995]"},
+  {"id": "FIX5b-07", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"0.10000000000000000555\")", "power_bi_answer": "V:number:0.10000000000000000555"},
+  {"id": "FIX5b-08", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"12.50000000000000000\")", "power_bi_answer": "V:number:12.5"},
+  {"id": "FIX5b-09", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"[1234567.1234567891]\")", "power_bi_answer": "V:list:[number:1234567.1234567891]"},
+  {"id": "FIX5b-10", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"0.1234567890123456789\")", "power_bi_answer": "V:number:0.1234567890123456789"},
+  {"id": "FIX5b-11", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"1234567890123456.5\")", "power_bi_answer": "V:number:1234567890123456.5"},
+  {"id": "FIX5b-12", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"[0.1,0.2]\"){0}+Json.Document(\"[0.1,0.2]\"){1}", "power_bi_answer": "V:number:0.30000000000000004"},
+  {"id": "FIX5b-13", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"0.1\")+Json.Document(\"0.2\")", "power_bi_answer": "V:number:0.30000000000000004"},
+  {"id": "FIX5b-14", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"9007199254740993\")", "power_bi_answer": "V:number:9007199254740993"},
+  {"id": "FIX5b-15", "script": "fix5b_json_decimal", "name": "json_exact_decimal", "case": "json_exact", "expression": "Json.Document(\"9007199254740995\")", "power_bi_answer": "V:number:9007199254740995"}
 ]
