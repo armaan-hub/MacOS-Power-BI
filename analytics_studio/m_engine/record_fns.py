@@ -206,10 +206,16 @@ def _from_list_typed(values: MValue, keys: MValue) -> MValue:
     the value is not converted. Only that one-field, number-typed, text-valued shape is measured; others are refused."""
     items = _list(values)
     fields = keys.fields or ()
-    if len(items) == 1 and len(fields) == 1 and fields[0][1].name == "number":
+    # FIX6b S2: only a plain `type [n = number]` (not Int64.Type, Currency.Type, Percentage.Type, nullable, optional
+    # or open) is measured; every other record type refuses.
+    if len(items) == 1 and len(fields) == 1 and not keys.nullable and not keys.open_record and keys.label is None:
+        name, field_type = fields[0][0], fields[0][1]
+        optional = fields[0][2] if len(fields[0]) > 2 else False
+        plain_number = (field_type.name == "number" and not field_type.nullable and field_type.label is None
+                        and not field_type.open_record and not optional)
         value = V.force(items[0])
-        if isinstance(value, V.Text):
-            return V.Record(((fields[0][0], value),))
+        if plain_number and isinstance(value, V.Text):
+            return V.Record(((name, value),))
     raise _unsupported("Record.FromList with a record type")
 
 

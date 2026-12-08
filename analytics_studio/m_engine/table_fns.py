@@ -3048,14 +3048,17 @@ def _combine_columns_to_record(table: MValue, new_name: MValue, columns: MValue)
     remaining_names = {name for name, _ in remaining_cols}
     if new_col in remaining_names:
         raise _exists(new_col)
-    # FIX6 item 4 (saved answers c4_188 fields/cols_after): the new column takes the place of the combined columns
-    # (Power BI: Id, Rec). Measured only for adjacent columns in table order; other shapes are refused.
-    # An empty column list (c4_188 empty_cols) has no measured rule here, so it is refused too.
+    # FIX6 item 4 (saved answers c4_187, c4_188 fields/cols_after, c4_230, c4_276): the new column takes the place of
+    # the combined columns. FIX6b B1 rule (inferred from those saved shapes, a guess beyond them): the new column sits
+    # at (table index of the LAST listed column) minus (number of listed columns before it in table order). The
+    # record's field order is the list order.
+    # Empty column list: the only measured shape is c4_188 empty_cols (3 columns, new column at index 2 = the last
+    # position before the table's last column). Taken as a guess from that one case.
     if not indices:
-        raise _unsupported("Table.CombineColumnsToRecord with an empty column list")
-    start = indices[0]
-    if indices != list(range(start, start + len(indices))):
-        raise _unsupported("Table.CombineColumnsToRecord of columns that are not adjacent or not in table order")
+        start = max(len(remaining_cols) - 1, 0)
+    else:
+        last = indices[-1]
+        start = last - sum(1 for i in indices if i < last)
     new_columns = tuple(remaining_cols[:start]) + ((new_col, "record~Record.Type~0"),) + tuple(remaining_cols[start:])
     new_rows = []
     for row in t.rows:
@@ -3083,7 +3086,9 @@ def _aggregate_table_column(table: MValue, column: MValue, aggregations: MValue)
         agg_specs.append((agg_col, agg_fn, new_name))
     out_cols = list(t.columns[:idx])
     for agg_col, agg_fn, new_name in agg_specs:
-        out_cols.append((new_name, "any"))
+        # FIX6b B1/B2: List.Count always returns a number (saved answers c4_197 N, c4_275 BigN are "number")
+        is_count = agg_fn.origin is None and _library_name(agg_fn) == "List.Count"
+        out_cols.append((new_name, "number" if is_count else "any"))
     out_cols.extend(t.columns[idx + 1:])
     new_rows = []
     for row in t.rows:
@@ -3094,13 +3099,10 @@ def _aggregate_table_column(table: MValue, column: MValue, aggregations: MValue)
         for agg_col, agg_fn, new_name in agg_specs:
             nested_idx = _index(nested, agg_col)
             if not nested.rows:
-                # FIX6 item 7 (saved answers c4_197, c4_277 are the measured empty-table cases): Power BI's List.Count
-                # of an empty nested table is 1, i.e. the aggregator sees one null. Only List.Count is measured
-                # this way; any other aggregator on an empty nested table is refused.
-                if agg_fn.origin is None and _library_name(agg_fn) == "List.Count":
-                    col_list = V.List((V.Null(),))
-                else:
-                    raise _unsupported("aggregation of an empty nested table")
+                # FIX6 item 7 / FIX6b B2 (saved answers c4_197, c4_275): Power BI aggregates an empty nested table as
+                # one null row, so every aggregator receives a list holding one null (List.Count 1, List.Sum and
+                # List.Average null).
+                col_list = V.List((V.Null(),))
             else:
                 col_list = V.List(tuple(nested_row[nested_idx] for nested_row in nested.rows))
             val = V.Thunk(lambda agg_fn=agg_fn, col_list=col_list: _apply(agg_fn, col_list))

@@ -955,8 +955,10 @@ def _number_from(value: MValue, culture: MValue = V.Null()) -> MValue:
         return V.Null()
     if isinstance(value, V.Number):
         return value
-    # FIX6 item 3 (saved answer c4_160 from_text_space): a text of spaces only is null
+    # FIX6 item 3 (saved answer c4_160 from_text_space): a text of spaces only is null. The culture is checked
+    # first, so an unknown culture still refuses (FIX6b S1).
     if isinstance(value, V.Text) and value.value != "" and set(value.value) == {" "}:
+        _culture(culture)
         return V.Null()
     # FIX6 item 3 (saved answer c4_160 from_dtz): Power BI converts a DateTimeZone to the machine's local time;
     # that zone is not measured here, so the shape is refused rather than given a guessed value.
