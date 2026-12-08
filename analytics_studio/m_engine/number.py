@@ -1254,6 +1254,17 @@ def _format_number(number: V.Number, fmt: Optional[str], culture: str) -> str:
     raise _unpinned("number format")
 
 
+def _fallback_guard(x: float) -> None:
+    """FIX3c3 review: the measured-format model works from the shortest decimal text of the value, so a value with
+    more than 15 significant digits or a magnitude above 1e15 is not answered exactly: an explicit gap. Exactly 1E+15
+    stays answered (measured: the en-US grid cell 1E+15 with the measured formats equals Power BI).
+    NaN, the infinities, zero and small values are not affected."""
+    if not math.isfinite(x) or x == 0:
+        return
+    if abs(x) > 1e15 or len(repr(abs(x)).split("e")[0].replace(".", "").strip("0")) > 15:
+        raise _unpinned("number format")
+
+
 def _culture_text(number: V.Number, fmt: Optional[str], nfi: dict) -> str:
     """Number.ToText for the 26 other measured cultures: the legacy en-US text (the digits, rounding and refusals
     are the legacy code's) with the culture's separators and patterns. A measured format the legacy code leaves
@@ -1265,6 +1276,7 @@ def _culture_text(number: V.Number, fmt: Optional[str], nfi: dict) -> str:
         if fmt in _nf.MEASURED_FORMATS and "is not supported by this engine yet" in str(error):
             if number.value < 0 and ";" in fmt:  # legacy refuses a negative value that rounds to zero in sections
                 raise
+            _fallback_guard(number.value)
             return _nf.format_culture_number(number.value, fmt, nfi)
         raise
     if fmt is not None and not re.fullmatch(r"[DdXxRr]\d{0,2}", fmt) and _plain_integer(number):
@@ -1288,6 +1300,7 @@ def _number_to_text(value: MValue, fmt: MValue = V.Null(), culture: MValue = V.N
         if spec in _nf.MEASURED_FORMATS and "is not supported by this engine yet" in str(error):
             if x < 0 and ";" in spec:  # legacy refuses a negative value that rounds to zero in sections
                 raise
+            _fallback_guard(x)
             return V.Text(_nf.format_culture_number(x, spec, CULTURE_NFI[lang]))
         raise
 

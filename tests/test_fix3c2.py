@@ -3,7 +3,9 @@
 tests/pq_fix3c2_answers.json holds the measured answers: Number.ToText for 28 cultures x 43 formats x 14 values, the
 en-US format grid (26 formats x 25 values) and Number.FromText for 28 cultures x 53 texts. The 26 cultures other than
 en-US and de-DE are answered by analytics_studio/m_engine/number_format.py from the per-culture data in
-number_culture_data.py. en-US and de-DE keep the measured code in number.py (locked by other saved answers).
+number_culture_data.py. en-US and de-DE keep the measured code in number.py (locked by other saved answers). For those two cultures
+(and the 26 others) the measured-format model answers only the 43 measured formats that the legacy code refuses
+(FIX3c3); it refuses, as an explicit gap, values with more than 15 significant digits or a magnitude above 1e15.
 
 Every replayed cell must be either equal to the Power BI answer or the explicit gap "is not supported by this engine
 yet". All 28 cultures replay with 0 different cells; the en-US and de-DE cells that the existing code used to get wrong
@@ -315,3 +317,33 @@ def test_exact_digits_and_percent_as_legacy_en_us():
         'Number.ToText(123456789012345678, "N0", "en-US")').replace(",", "\u202f").replace(".", ",")
     assert GAP in _outcome('Number.FromText("- 1.5", "en-GB")')
     assert GAP in _outcome('Number.FromText("\t1.5", "en-GB")')
+
+
+GUARD_GAPS = [
+    ('Number.ToText(123456789012345678, "0.00 \'u\'", "en-US")'),
+    ('Number.ToText(99999999999999.99, "0.00 \'u\'", "de-DE")'),
+    ('Number.ToText(12345678901234567890, "#,0.00 \u00a4", "en-US")'),
+    ('Number.ToText(1.7976931348623157E+308, "0.0\u2030", "en-US")'),
+    ('Number.ToText(1.7976931348623157E+308, "0.0\u2030", "fr-FR")'),
+    ('Number.ToText(12345678901234567890, "#,0.00 \u00a4", "fr-FR")'),
+]
+
+
+@pytest.mark.parametrize("expr", GUARD_GAPS)
+def test_fix3c3_guard_refuses_values_beyond_15_digits_or_1e15(expr):
+    assert GAP in _outcome(expr)
+
+
+@pytest.mark.parametrize("expr, expected", [
+    ('Number.ToText(1E+10, "0.00 \'u\'", "en-US")', "10000000000.00 u"),
+    ('Number.ToText(123456789012, "0.00 \'u\'", "en-US")', "123456789012.00 u"),
+    ('Number.ToText(0.0001234, "0.00 \'u\'", "en-US")', "0.00 u"),
+    ('Number.ToText(Number.NaN, "0.00 \'u\'", "en-US")', "NaN"),
+    ('Number.ToText(Number.PositiveInfinity, "0.00 \'u\'", "de-DE")', "\u221e"),
+    ('Number.ToText(1E+15, "0.00 \'u\'", "en-US")', None),
+])
+def test_fix3c3_guard_keeps_small_special_and_exact_values_answering(expr, expected):
+    got = _outcome(expr)
+    assert GAP not in got
+    if expected is not None:
+        assert got == expected
