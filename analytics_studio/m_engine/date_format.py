@@ -4,7 +4,8 @@ A port of the measured rules (FIX3c1, from the Power BI answer probes): standard
 pattern table, custom tokens (y M d h H m s f t z K : / quotes and %), genitive month names when the format has a day
 token, the Hijri calendar for ar-SA, the Buddhist year for th-TH, the component checks with Power BI's error texts.
 
-Nothing here reads a file or the clock. Whatever is not measured raises ``Unsupported`` (the engine's explicit gap),
+Nothing here reads a file. The one clock use is the machine's zone offset for the "U" letter (``clock.local_offset_minutes``,
+the machine's zone; a frozen offset in tests). Whatever is not measured raises ``Unsupported`` (the engine's explicit gap),
 never a guessed text. A user format with a backslash is a gap: the measured answer for a format with backslashes is
 not reproduced, while the backslashes inside the measured standard patterns are read as escapes.
 """
@@ -15,13 +16,10 @@ import bisect
 import datetime as _dt
 from dataclasses import replace
 
+from . import clock
 from .culture_data import CULTURES, CultureData
 from .culture_patterns import LETTERS, STANDARD
 from .hijri_data import HIJRI_FIRST_YEAR, HIJRI_LAST_ORDINAL, HIJRI_START
-
-# The Power BI test machine runs at UTC+05:30. The measured DateTime "U" answers convert the local value to UTC with
-# this offset. The engine has no machine zone; this is the one machine-dependent rule kept (measured, see the report).
-MEASURED_MACHINE_OFFSET = 330
 
 # Long universal patterns measured for the two calendar cultures whose "U" is not their F pattern.
 UNIVERSAL_PATTERN = {
@@ -281,9 +279,17 @@ def _shift(v: dict, minutes: int) -> dict:
     return dict(v, y=d.year, mo=d.month, d=d.day, h=d.hour, mi=d.minute, s=d.second)
 
 
+def _machine_offset(v: dict) -> int:
+    """Zone offset in minutes of the local wall time v, from the clock module (the machine's zone; frozen in tests).
+
+    The local ticks are used as the instant (a guess: the two differ by the offset, which matters only at a DST edge)."""
+    local = _dt.datetime(v["y"], v["mo"], v["d"], v.get("h", 0), v["mi"], v["s"])
+    return clock.local_offset_minutes((local - _dt.datetime(1, 1, 1)) // _dt.timedelta(microseconds=100))
+
+
 def _universal(v: dict, cd: CultureData) -> str:
-    """The "U" letter: the universal pattern in Gregorian, after the measured local-to-UTC conversion."""
-    value = dict(_shift(v, -MEASURED_MACHINE_OFFSET), kind="DateTime")
+    """The "U" letter: the universal pattern in Gregorian, after the local-to-UTC conversion with the machine's offset."""
+    value = dict(_shift(v, -_machine_offset(v)), kind="DateTime")
     pattern = UNIVERSAL_PATTERN.get(cd.name) or STANDARD[cd.name.lower()][LETTERS.index("F")]
     if cd.name == "ar-SA":
         if value["mo"] not in ARSA_GREGORIAN_MEASURED:
@@ -314,6 +320,8 @@ def to_text(v: dict, fmt, cd: CultureData) -> str:
         if kind == "DateTimeZone":
             return to_text(v, fmt, cd) + " " + _custom("zzz", v, cd, cal, escapes=False)
     if len(fmt) != 1:
+        if kind == "Time" and cd.name in ("ar-SA", "th-TH"):
+            raise Unsupported("custom Time format for ar-SA / th-TH is not measured")
         _check_components(fmt, kind)
         return _custom(fmt, v, cd, cal, escapes=False)
     letter = fmt

@@ -466,8 +466,8 @@ def _text(w: _When, options: MValue, culture_arg: MValue, what: str) -> MValue:
     """ToText of a moment: the format and culture come from the record, the text or the third argument."""
     fmt, culture = _format_options(options)
     if not isinstance(culture_arg, V.Null):
-        if not isinstance(culture, V.Null):
-            raise _unsupported(f"{what} culture given both in the record and as an argument")
+        if isinstance(options, V.Record):  # a record and a positional culture together: not measured (FIX3c1)
+            raise _unsupported(f"{what} options record with a culture argument")
         culture = culture_arg
     name = _format_culture(culture)
     try:

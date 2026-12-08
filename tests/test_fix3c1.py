@@ -9,13 +9,20 @@ Every answer is evaluated by the engine. The engine must equal the answer, or ra
 "is not supported by this engine yet" (never a different value). A gap is accepted only where the format has a backslash:
 the measured answer for a format with backslashes ("\\d\\d": "truncated") is not reproduced, so the engine refuses it.
 """
+import datetime
 import json
 import os
 import re
 
 import pytest
 
+from analytics_studio.m_engine import clock
 from analytics_studio.m_engine.evaluator import evaluate_to_text
+
+# The "U" letter converts the local value with the machine's zone offset. Every replay runs with the clock frozen at
+# UTC+05:30 (the offset the saved "U" answers were measured at), so the answers do not depend on the test machine.
+FROZEN_WALL = datetime.datetime(2026, 3, 4, 5, 6, 7)
+MEASURED_OFFSET = 330
 
 ANSWERS = os.path.join(os.path.dirname(__file__), "pq_fix3c1_answers.json")
 GAP = "is not supported by this engine yet"
@@ -41,7 +48,8 @@ def _expr(kind: str, value: str, fmt: str, culture) -> str:
 def _run(expr: str):
     """('V', text) for a value, ('E', message) for a Power BI error, ('G', message) for an engine gap."""
     wrapped = ('let r = try (' + expr + ') in if r[HasError] then "ERR:" & r[Error][Message] else r[Value]')
-    got = evaluate_to_text(wrapped)
+    with clock.freeze(FROZEN_WALL, MEASURED_OFFSET):
+        got = evaluate_to_text(wrapped)
     if got == "V:null":
         return ("V", None)
     match = re.fullmatch(r'V:text:"(.*)"', got, re.S)
@@ -111,7 +119,6 @@ def test_every_answer_equals_power_bi_or_is_an_explicit_gap():
     # AM/PM designators per culture (de-DE has an empty designator)
     ('Time.ToText(#time(15,42,56.5), [Format="hh \'o\'\'clock\' tt", Culture="en-US"])', "03 oclock PM"),
     ('Time.ToText(#time(5,6,7.1234567), [Format="hh \'o\'\'clock\' tt", Culture="de-DE"])', "05 oclock "),
-    ('Time.ToText(#time(15,42,56.5), [Format="tt", Culture="ar-SA"])', "م"),
     # standard time letter
     ('Time.ToText(#time(15,42,56.5), [Format="t", Culture="en-US"])', "3:42 PM"),
     ('Time.ToText(#time(5,6,7.1234567), [Format="t", Culture="de-DE"])', "05:06"),
@@ -150,7 +157,19 @@ def test_component_and_culture_errors(expr, message):
     'Date.ToText(#date(2026,3,4), "\\d\\d", "en-US")',
     'Date.ToText(#date(1900,1,1), "d", "ar-SA")',
     'DateTime.ToText(#datetime(2026,1,5,1,2,3), "U", "ar-SA")',
+    # a custom Time format for ar-SA / th-TH: no saved Power BI answer (only t/T are measured)
+    'Time.ToText(#time(15,42,56.5), [Format="tt", Culture="ar-SA"])',
+    'Time.ToText(#time(15,42,56.5), "HH:mm", "th-TH")',
+    # an options record without a culture plus a positional culture: not measured
+    'Date.ToText(#date(2026,3,4), [Format="d"], "fr-FR")',
 ])
 def test_gaps_are_explicit(expr):
     kind, text = _run(expr)
     assert kind == "G" and GAP in text
+
+
+def test_u_follows_the_machine_offset():
+    # the same local value at UTC+04:00 (240 min): 15:42:56.5 - 4 h = 11:42:56
+    with clock.freeze(FROZEN_WALL, 240):
+        got = evaluate_to_text('let r = try (DateTime.ToText(#datetime(2026,11,23,15,42,56.5), "U", "ar-SA")) in r[Value]')
+    assert got == 'V:text:"23 نوفمبر, 2026 11:42:56 ص"'
