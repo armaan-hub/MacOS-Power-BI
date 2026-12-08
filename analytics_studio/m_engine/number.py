@@ -1130,14 +1130,19 @@ def _custom(number: V.Number, fmt: str, culture: str) -> str:
     if m is None or any(ch not in _LITERALS for ch in m.group(1) + m.group(3)):
         raise _unpinned("custom number format")
     prefix, body, suffix = m.group(1), m.group(2), m.group(3)
-    scale = 2 if "%" in prefix + suffix else 0
     int_part, _, frac_part = body.partition(".")
+    trailing_commas = len(int_part) - len(int_part.rstrip(","))  # measured: each one divides by 1000
+    int_part = int_part.rstrip(",")
+    scale = (2 if "%" in prefix + suffix else 0) - 3 * trailing_commas
     grouping = "," in int_part
     min_int = int_part.count("0")
     min_frac = frac_part.count("0")
     max_frac = len(frac_part)
     magnitude = V.Number(abs(x), exact=(number.exact.lstrip("-") if number.exact is not None else None))
     whole, frac, _ = _fixed_parts(magnitude, max_frac, scale)
+    if x > 0 and len(sections) == 3 and not any(c != "0" for c in whole + frac) \
+            and re.fullmatch(r"[A-Za-z ]+", sections[2]):
+        return sections[2]  # measured: a positive value that rounds to zero takes the third (literal) section
     if sign == "-" and not any(c != "0" for c in whole + frac):
         sign = ""  # a negative value that rounds to zero has no sign (measured)
     elif flip and len(sections) >= 2 and not any(c != "0" for c in whole + frac):
@@ -1156,6 +1161,8 @@ def _custom(number: V.Number, fmt: str, culture: str) -> str:
 
 def _format_number(number: V.Number, fmt: Optional[str], culture: str) -> str:
     x = number.value
+    if fmt and re.fullmatch(r"[DdXx]\d{0,2}", fmt) and (math.isnan(x) or math.isinf(x)):
+        raise MError("Expression.Error", INTEGER_EXPECTED)  # measured: D and X of NaN or infinity
     if math.isnan(x):
         return "NaN"
     if math.isinf(x):

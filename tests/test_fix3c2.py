@@ -6,8 +6,8 @@ en-US and de-DE are answered by analytics_studio/m_engine/number_format.py from 
 number_culture_data.py. en-US and de-DE keep the measured code in number.py (locked by other saved answers).
 
 Every replayed cell must be either equal to the Power BI answer or the explicit gap "is not supported by this engine
-yet". The 26 new cultures have no gaps and no differences. Two groups of cells in en-US and de-DE are measured
-differently by the existing code; they are listed by name in KNOWN_LEGACY_DIFFERENCES and pinned, not hidden.
+yet". All 28 cultures replay with 0 different cells; the en-US and de-DE cells that the existing code used to get wrong
+(integer format of NaN or infinity, the literal zero section, trailing-comma scaling) are now equal and checked.
 """
 import json
 import math
@@ -21,16 +21,14 @@ from analytics_studio.m_engine.evaluator import evaluate_to_text
 ANSWERS = os.path.join(os.path.dirname(__file__), "pq_fix3c2_answers.json")
 GAP = "is not supported by this engine yet"
 LEGACY = ("en-US", "de-DE")
-NAN_VALUES = ("Number.NaN", "(1/0)", "(-1/0)")
 
 with open(ANSWERS, encoding="utf-8") as handle:
     DOC = json.load(handle)
 
 # Counts pinned from the replay (see the module docstring).
 TO_TEXT_CELLS = 16856
-TO_TEXT_EQUAL = 16678
-TO_TEXT_GAP = 136            # en-US and de-DE custom formats the legacy code refuses (68 each)
-TO_TEXT_KNOWN_DIFFERENT = 42  # en-US and de-DE, see KNOWN_LEGACY_DIFFERENCES (21 each)
+TO_TEXT_EQUAL = 16720
+TO_TEXT_GAP = 136            # en-US and de-DE custom formats the existing code still refuses (68 each)
 GRID_CELLS = 650
 GRID_EQUAL = 525
 GRID_GAP = 125
@@ -62,24 +60,13 @@ def _as_float(text):
     return float(text)
 
 
-def _known_legacy_difference(culture, fmt, value):
-    """Why the existing en-US / de-DE code differs from the measured answer, or None."""
-    if culture in LEGACY and fmt in ("D", "D5", "X", "x4") and value in NAN_VALUES:
-        return "measured: an integer format of NaN or infinity is an error; the legacy code writes NaN or the symbol"
-    if culture in LEGACY and fmt == "#,##0;-#,##0;zero" and value == "0.000123":
-        return "measured: a value that rounds to zero takes the third section; the legacy code does not"
-    if culture in LEGACY and fmt == "0,":
-        return "measured: each trailing comma divides by 1000; the legacy code does not scale"
-    return None
-
-
 def _measured(culture, fmt, value):
     index = DOC["values"].index(value)
     return DOC["to_text"][culture][fmt][index]
 
 
 def _replay_to_text():
-    counts = {"equal": 0, "gap": 0, "different": 0, "known": 0}
+    counts = {"equal": 0, "gap": 0, "different": 0}
     bad = []
     for culture, formats in DOC["to_text"].items():
         for fmt, outs in formats.items():
@@ -89,8 +76,6 @@ def _replay_to_text():
                     counts["gap"] += 1
                 elif got == expected:
                     counts["equal"] += 1
-                elif _known_legacy_difference(culture, fmt, value):
-                    counts["known"] += 1
                 else:
                     counts["different"] += 1
                     bad.append((culture, fmt, value, expected, got))
@@ -103,7 +88,6 @@ def test_replay_to_text_equal_or_gap_and_counts_pinned():
     assert counts["different"] == 0
     assert counts["equal"] == TO_TEXT_EQUAL
     assert counts["gap"] == TO_TEXT_GAP
-    assert counts["known"] == TO_TEXT_KNOWN_DIFFERENT
     assert sum(counts.values()) == TO_TEXT_CELLS
 
 
@@ -117,16 +101,14 @@ def test_new_cultures_have_no_gap_and_no_difference():
                 assert got == expected, (culture, fmt, value, expected, got)
 
 
-def test_known_legacy_differences_are_exactly_the_listed_cells():
-    observed = set()
-    for culture in LEGACY:
-        for fmt, outs in DOC["to_text"][culture].items():
-            for value, expected in zip(DOC["values"], outs):
-                got = _outcome(f"Number.ToText({value}, {_q(fmt)}, {_q(culture)})")
-                if GAP not in got and got != expected:
-                    observed.add((culture, fmt, value))
-                    assert _known_legacy_difference(culture, fmt, value), (culture, fmt, value, expected, got)
-    assert len(observed) == TO_TEXT_KNOWN_DIFFERENT
+def test_en_us_and_de_de_fixed_cells_equal_power_bi():
+    assert _outcome('Number.ToText(Number.NaN, "D", "en-US")') == "ERR:We expected an integer value."
+    assert _outcome('Number.ToText(1/0, "X", "de-DE")') == "ERR:We expected an integer value."
+    assert _outcome('Number.ToText(0.000123, "#,##0;-#,##0;zero", "en-US")') == "zero"
+    assert _outcome('Number.ToText(0.000123, "#,##0;-#,##0;zero", "de-DE")') == _measured(
+        "de-DE", "#,##0;-#,##0;zero", "0.000123")
+    assert _outcome('Number.ToText(1234567.891, "0,", "en-US")') == "1235"
+    assert _outcome('Number.ToText(-1234.5, "0,", "de-DE")') == "-1"
 
 
 def test_en_us_format_grid_equal_or_gap_only():
