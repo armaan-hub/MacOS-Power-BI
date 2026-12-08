@@ -29,6 +29,7 @@ from .values import MError, MValue, ParamSpec
 from .xml_tables import XML_TABLES_GLOBALS
 from .xml_document import XML_DOCUMENT_GLOBALS
 from .folder_fns import FILE_FOLDER_GLOBALS
+from .parquet_document import PARQUET_GLOBALS
 from .excel_workbook import EXCEL_WORKBOOK_GLOBALS
 from .pbi_library_names import PBI_LIBRARY_NAMES
 from .small_fns import SMALL_GLOBALS
@@ -409,6 +410,7 @@ GLOBALS: dict = {
     **XML_TABLES_GLOBALS,
     **XML_DOCUMENT_GLOBALS,
     **FILE_FOLDER_GLOBALS,
+    **PARQUET_GLOBALS,
     **EXCEL_WORKBOOK_GLOBALS,
     **SMALL_GLOBALS,
     **SPATIAL_GLOBALS,

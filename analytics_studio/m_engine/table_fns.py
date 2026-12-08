@@ -949,6 +949,10 @@ def _transpose(table: MValue) -> MValue:
 
 def _schema(table: MValue) -> MValue:
     t = _table(table)
+    from .parquet_document import parquet_schema  # PARQ1: the native Parquet schema of a Parquet.Document table
+    native = parquet_schema(t)
+    if native is not None:
+        return native
     return _schema_of([(name, kind) for name, kind in t.columns])
 
 

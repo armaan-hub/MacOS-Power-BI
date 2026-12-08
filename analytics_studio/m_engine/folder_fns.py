@@ -245,9 +245,12 @@ def _file_contents(path_arg, options=None) -> V.MValue:
     if kind is None:
         if provider.kind(_parent(path)) is None:
             raise MError("DataSource.NotFound", f"File or Folder: Could not find a part of the path '{_normalize(path)}'.")
-        raise MError("DataSource.NotFound", f"File or Folder: Could not find file '{_normalize(path)}'.")
+        # PARQ1: the measured error carries the path as Detail (Parquet.Document answers show it)
+        raise MError("DataSource.NotFound", f"File or Folder: Could not find file '{_normalize(path)}'.",
+                     detail=V.Text(_normalize(path)))
     if kind == "dir":
-        raise MError("Expression.Error", f"The path '{_normalize(path)}' is a folder path. A file path is expected.")
+        raise MError("Expression.Error", f"The path '{_normalize(path)}' is a folder path. A file path is expected.",
+                     detail=V.Text(_normalize(path)))
     name = path.replace("/", "\\").rsplit("\\", 1)[-1]
     head = provider.read_head(path, 256)
     ctype = EXT_MIME.get(extension(name, False).lower()) or sniff(head)
