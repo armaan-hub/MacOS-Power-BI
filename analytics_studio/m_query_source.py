@@ -783,7 +783,8 @@ def evaluate_m_query(
     _check_candidate_limits(headers, rows)
     # WIRE2: the duration columns of the result (kind duration or stored durations), as run_m_script marks them, so a
     # later step never reads a stored duration as a plain number
-    kind_durations = {col_name for col_name, kind in table.columns if kind == "duration"}
+    from analytics_studio.m_engine.table_fns import _base  # the base kind, not the TypeName (a nullable duration too)
+    kind_durations = {col_name for col_name, kind in table.columns if _base(kind) == "duration"}
     stored_durations = {h for h in headers if any(isinstance(row.get(h), DurationDays) for row in rows)}
     return ImportCandidate(
         kind="m_query",

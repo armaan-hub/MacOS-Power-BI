@@ -138,12 +138,26 @@ def test_duration_column_is_stored_as_days_and_unrelated_columns_unchanged():
 
 
 def test_later_step_that_names_a_duration_column_is_refused():
-    """A script step after a duration column: the step names Dur, so it is refused (WIRE1 rule, now also for pasted queries)."""
+    """A script step after a duration column: the step names Dur, so it is refused (WIRE1 rule, now also for pasted
+    queries). The script starts with the source binding, as a script step must, so only the duration check decides."""
     from analytics_studio.m_script_step import run_m_script
 
     candidate = _run({"workbook": "x.xlsx", "workbook_base64": ""}, _table_script("", "Added"))
-    later = 'let Sorted = Table.Sort(Source, {{"Dur", Order.Ascending}}) in Sorted'
-    with pytest.raises(TransformationError):
+    assert candidate.duration_headers == ("Dur",)  # the pasted-query path must mark the duration column
+    later = 'let Source = Q, Sorted = Table.Sort(Source, {{"Dur", Order.Ascending}}) in Sorted'
+    with pytest.raises(TransformationError, match="reads a duration column"):
+        run_m_script(candidate, later, "Source", dict(candidate.column_types))
+
+
+def test_nullable_duration_column_with_no_rows_is_still_marked_and_refused_later():
+    """The kind of a nullable duration is duration~Duration.Type~1: the marker uses the base kind, so zero rows count."""
+    from analytics_studio.m_script_step import run_m_script
+
+    candidate = _run({"workbook": "x.xlsx", "workbook_base64": ""},
+                     'let Source = #table(type table [Id = number, Dur = nullable duration], {}) in Source')
+    assert candidate.duration_headers == ("Dur",)
+    later = 'let Source = Q, Sorted = Table.Sort(Source, {{"Dur", Order.Ascending}}) in Sorted'
+    with pytest.raises(TransformationError, match="reads a duration column"):
         run_m_script(candidate, later, "Source", dict(candidate.column_types))
 
 
@@ -163,17 +177,67 @@ def test_datetimezone_cell_is_refused_not_stored():
 
 
 def test_profile_sorts_rows_by_column_name_and_counts_null_as_distinct_for_text():
-    script = ('let Source = #table(type table [Name = nullable text, Score = number], '
-              '{{"b", 1}, {null, 3}, {"a", 2}, {"b", 5}}), '
+    """Names given in unsorted order (Score before Name) come out sorted; null counts as one distinct text value."""
+    script = ('let Source = #table(type table [Score = number, Name = nullable text], '
+              '{{1, "b"}, {3, null}, {2, "a"}, {5, "b"}}), '
               "Profile = Table.Profile(Source) in Profile")
     candidate = _run({"workbook": "x.xlsx", "workbook_base64": ""}, script)
-    names = [row["Column"] for row in candidate.rows]
-    assert names == ["Name", "Score"]
+    assert [row["Column"] for row in candidate.rows] == ["Name", "Score"]
     name_row = candidate.rows[0]
     assert name_row["Count"] == Decimal("4")
     assert name_row["NullCount"] == Decimal("1")
     assert name_row["DistinctCount"] == Decimal("3")  # "a", "b" and null
     assert name_row["Min"] == "a" and name_row["Max"] == "b"
+
+
+def _profile_of(declared: str, rows: str) -> str:
+    return f"let Source = #table(type table [{declared}], {rows}), Profile = Table.Profile(Source) in Profile"
+
+
+@pytest.mark.parametrize("values, expected", [("{0.1, 0.2, 0.3}", 0.2), ("{1.1, 2.2, 3.3}", 2.2)])
+def test_profile_average_is_list_average_rule(values, expected):
+    rows = "{" + ", ".join("{" + v + "}" for v in values.strip("{}").split(", ")) + "}"
+    candidate = _run({"workbook": "x.xlsx", "workbook_base64": ""}, _profile_of("A = number", rows))
+    assert candidate.rows[0]["Average"] == Decimal(str(expected))
+
+
+@pytest.mark.parametrize("type_name", ["Currency.Type", "Percentage.Type", "Decimal.Type"])
+def test_profile_refuses_number_type_names_that_are_not_measured(type_name):
+    script = (f'let Source = Table.TransformColumnTypes(#table({{"A"}}, {{{{1}}, {{2}}}}), {{{{"A", {type_name}}}}}), '
+              "Profile = Table.Profile(Source) in Profile")
+    with pytest.raises(TransformationError):
+        _run({"workbook": "x.xlsx", "workbook_base64": ""}, script)
+
+
+@pytest.mark.parametrize("names", [('"a2"', '"a10"'), ('"B"', '"a"', '"A"'), ('"_x"', '"y"'), ('"\u00e9"', '"z"')])
+def test_profile_refuses_row_order_when_collation_is_not_measured(names):
+    columns = ", ".join(names)
+    types = ", ".join(f"{{{n}, Int64.Type}}" for n in names)
+    one = "{" + ", ".join(["1"] * len(names)) + "}"
+    script = (f"let Source = Table.TransformColumnTypes(#table({{{columns}}}, {{{one}, {one}}}), {{{types}}}), "
+              "Profile = Table.Profile(Source) in Profile")
+    with pytest.raises(TransformationError):
+        _run({"workbook": "x.xlsx", "workbook_base64": ""}, script)
+
+
+def test_profile_of_untyped_columns_keeps_input_order():
+    candidate = _run({"workbook": "x.xlsx", "workbook_base64": ""},
+                     'let Source = #table({"a10", "_k"}, {{1, 2}}), Profile = Table.Profile(Source) in Profile')
+    assert [row["Column"] for row in candidate.rows] == ["a10", "_k"]
+
+
+def test_profile_refuses_text_that_differs_only_by_case_or_has_non_ascii():
+    for values in ('{"x", "X"}', '{"\u00e9", "z"}'):
+        rows = "{" + ", ".join("{" + v + "}" for v in values.strip("{}").split(", ")) + "}"
+        script = f'let Source = #table(type table [T = text], {rows}), Profile = Table.Profile(Source) in Profile'
+        with pytest.raises(TransformationError):
+            _run({"workbook": "x.xlsx", "workbook_base64": ""}, script)
+
+
+def test_profile_keeps_ascii_text_min_and_max():
+    candidate = _run({"workbook": "x.xlsx", "workbook_base64": ""},
+                     'let Source = #table(type table [T = text], {{"y"}, {"x"}, {"z"}}), Profile = Table.Profile(Source) in Profile')
+    assert candidate.rows[0]["Min"] == "x" and candidate.rows[0]["Max"] == "z"
 
 
 def test_profile_refuses_date_average_when_fraction_rounds_up():

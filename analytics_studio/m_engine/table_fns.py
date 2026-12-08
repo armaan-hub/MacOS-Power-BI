@@ -26,7 +26,7 @@ from . import budget as B
 from . import join_order as J
 from . import values as V
 from .canonical import duration_text, number_text, to_canonical
-from .list_fns import _hash_key, _order, _standard_deviation, compare, last_n_count
+from .list_fns import _average, _hash_key, _order, _standard_deviation, compare, last_n_count
 from .record_fns import MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL, _exists, _missing, _missing_option
 from .return_types import RETURN_TYPES
 from .text import _ALL, _FIRST, _occurrence
@@ -4093,7 +4093,7 @@ def _profile(table: MValue) -> MValue:
     t = _table(table)
     rows = []
     for i, (name, column_kind) in enumerate(t.columns):
-        kind = column_kind.split("~")[0]  # a kind string is base~TypeName~nullable
+        kind = _base(column_kind)
         cells = [V.force(row[i]) for row in t.rows]
         count = len(cells)
         nulls = sum(1 for cell in cells if isinstance(cell, V.Null))
@@ -4108,21 +4108,36 @@ def _profile(table: MValue) -> MValue:
         # NullCount is the number of nulls. Only that text case is measured with nulls; other kinds are refused.
         distinct = len({_key((cell,)) for cell in values}) + (1 if nulls else 0)
         if kind == "number":
+            # Only the Int64.Type and Number.Type TypeNames are measured; Currency, Percentage and Decimal keep the
+            # explicit refusal. The nullable flag is not used: TransformColumnTypes gives every typed column the same
+            # kind (flag 1), so `type number` and `type nullable number` cannot be told apart here.
+            _base_kind, type_name, _nullable = _parts(column_kind)
+            if type_name not in ("Int64.Type", "Number.Type"):
+                raise _unsupported("profile of this number type")
             xs = [cell.value for cell in values]
             if len(xs) < 2 or any(math.isnan(x) for x in xs):
                 raise _unsupported("profile of this number column")
-            mean = sum(xs) / len(xs)
+            # WIRE2 review: the Average is the List.Average rule (first item plus the mean of the differences)
+            mean = _average(values).value
             # WIRE2: the same Welford deviation as List.StandardDeviation (last-bit match to the saved answers of c2_172)
             deviation = _standard_deviation(V.List(tuple(values))).value
             rows.append((V.Text(name), V.Number(min(xs)), V.Number(max(xs)), V.Number(mean), V.Number(deviation),
                          V.Number(float(count)), V.Number(0.0), V.Number(float(distinct))))
         elif kind == "text":
+            # Ordinal Min and Max are measured for plain ASCII values only; case-only differences and non-ASCII letters
+            # would need the collation, which is not measured.
+            texts = [cell.value for cell in values]
+            if any(ord(ch) > 127 for text in texts for ch in text):
+                raise _unsupported("profile of text with non-ASCII characters")
+            if len(set(texts)) != len({text.lower() for text in texts}):
+                raise _unsupported("profile of text that differs only by case")
             low, high = _ordinal_min_max(values)
             rows.append((V.Text(name), low, high, V.Null(), V.Null(),
                          V.Number(float(count)), V.Number(float(nulls)), V.Number(float(distinct))))
         elif kind == "date":
             # WIRE2 (saved Power BI answer c2_172): Min, Max and Count are measured; the Average is the date of the
-            # mean day number. Only the floor rule is measured, so a mean whose fraction is 0.5 or more is refused.
+            # mean day number. Only "a fraction below 0.5 goes down" is measured (floor); a fraction of 0.5 or more is
+            # refused because the rounding rule for it is not measured.
             ordinals = [cell.value.toordinal() for cell in values]
             mean = sum(ordinals) / len(ordinals)
             if mean - math.floor(mean) >= 0.5:
@@ -4134,11 +4149,22 @@ def _profile(table: MValue) -> MValue:
                          V.Number(float(count)), V.Number(0.0), V.Number(float(distinct))))
         else:
             raise _unsupported("profile of this column type")
-    # WIRE2 (saved Power BI answer c2_172): one row per column, in column-name order (measured on one 5-column table)
-    rows.sort(key=lambda row: row[0].value)
+    # WIRE2 (saved Power BI answer c2_172): one row per column in column-name order. Measured on one table with plain
+    # ASCII letter names only; any other names (digits, underscores, case ties, non-ASCII) are refused, not guessed.
+    # A table made only of untyped (any) columns keeps the input order.
+    if not all(_base(kind) == "any" for _, kind in t.columns):
+        names = [name for name, _ in t.columns]
+        plain = all(name and all(ch in _ASCII_LETTERS for ch in name) for name in names)
+        if not plain or len({name.lower() for name in names}) != len(names) or \
+                sorted(names) != sorted(names, key=str.lower):
+            raise _unsupported("profile row order for these column names")
+        rows.sort(key=lambda row: row[0].value)
     columns = (("Column", "text"), ("Min", "any"), ("Max", "any"), ("Average", "any"),
                ("StandardDeviation", _col("Number.Type", True)), ("Count", "number"), ("NullCount", "any"), ("DistinctCount", "any"))
     return V.Table(columns, tuple(rows))
+
+
+_ASCII_LETTERS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
 
 
 def _columns_of_type(table: MValue, types: MValue) -> MValue:

@@ -309,7 +309,8 @@ def run_m_script(candidate: Any, script: str, source_binding: str, column_types:
     except B.EvaluationLimit as stop:
         raise _refuse(B.refusal_text(stop)) from None
     # WIRE1: the duration columns of the result: duration kind, durations stored, or a duration column of the input
-    kind_durations = {name for name, kind in table.columns if kind == "duration"}
+    from analytics_studio.m_engine.table_fns import _base  # the base kind, not the TypeName (a nullable duration too)
+    kind_durations = {name for name, kind in table.columns if _base(kind) == "duration"}
     stored_durations = {h for h in out_headers if any(isinstance(row.get(h), DurationDays) for row in out_rows)}
     duration_headers = tuple(h for h in out_headers if h in kind_durations | stored_durations | marked_in)
     return ImportCandidate(
