@@ -61,3 +61,24 @@ def test_text_culture_datetime_refuses_until_measured():
 def test_record_culture_still_matches_text_culture():
     assert _run('Date.FromText("05/03/2026", [Culture="en-GB"])') == _run('Date.FromText("05/03/2026", "en-GB")')
 
+
+# Item 3 ------------------------------------------------------------------------------------------------------------
+# Saved answers: c4_159 (#,##0;(#,##0) -1234567 -> (1,234,567); #,##0;(#,##0);- 0 -> -; #,##0, 1234567 -> 1,235;
+# 0.00E+00 12345 -> 1.23E+04; "" 1 -> 1; Z -> refusal) and c4_329 (#,##0.0;(#,##0.0);- on 351, 22.5, -33.25, 12345.6).
+
+def test_number_totext_custom_matches_saved_answers():
+    assert _run('Number.ToText(-1234567, "#,##0;(#,##0)")') == 'V:text:"(1,234,567)"'
+    assert _run('Number.ToText(0, "#,##0;(#,##0);-")') == 'V:text:"-"'
+    assert _run('Number.ToText(1234567, "#,##0,")') == 'V:text:"1,235"'
+    assert _run('Number.ToText(12345, "0.00E+00")') == 'V:text:"1.23E+04"'
+    assert _run('Number.ToText(351, "#,##0.0;(#,##0.0);-")') == 'V:text:"351.0"'
+    assert _run('Number.ToText(22.5, "#,##0.0;(#,##0.0);-")') == 'V:text:"22.5"'
+    assert _run('Number.ToText(-33.25, "#,##0.0;(#,##0.0);-")') == 'V:text:"(33.3)"'
+    assert _run('Number.ToText(12345.6, "#,##0.0;(#,##0.0);-")') == 'V:text:"12,345.6"'
+
+
+def test_number_totext_unmeasured_custom_still_refuses():
+    assert GAP in _run('Number.ToText(1, "Z")')
+    assert GAP in _run('Number.ToText(1, "")')  # saved "" answer covers only the value 1; general format unmeasured
+    assert GAP in _run('Number.ToText(-12345, "0.00E+00")')  # negative custom scientific unmeasured
+

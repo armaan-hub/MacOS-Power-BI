@@ -1405,6 +1405,10 @@ def _culture_text(number: V.Number, fmt: Optional[str], nfi: dict) -> str:
     return _nf.transform_en(en, fmt, nfi)
 
 
+# FIX8: custom formats with a saved Power BI answer (c4_159, c4_329) for Number.ToText in en-US, answered by number_format.py
+_TOTEXT_MEASURED_CUSTOM = frozenset(["#,##0.0;(#,##0.0);-", "#,##0;(#,##0);-", "0.00E+00"])
+
+
 def _number_to_text(value: MValue, fmt: MValue = V.Null(), culture: MValue = V.Null()) -> MValue:
     if isinstance(value, V.Null):
         return V.Null()
@@ -1415,6 +1419,12 @@ def _number_to_text(value: MValue, fmt: MValue = V.Null(), culture: MValue = V.N
         return V.Text(_culture_text(value, spec, CULTURE_NFI[lang]))
     if spec is None and not _is_special(x):
         return V.Text(number_text_of(value).replace(".", _SYMBOLS[lang][1]))
+    if spec in _TOTEXT_MEASURED_CUSTOM and lang == _EN and not _is_special(x):
+        if spec == "0.00E+00" and x <= 0:
+            raise _unpinned("number format")  # FIX8: only the positive scientific value is saved (c4_159)
+        if x < 0 and round(abs(x), 1 if ".0" in spec else 0) == 0:
+            raise _unpinned("custom number format section of a negative value that rounds to zero")  # unmeasured
+        return V.Text(_nf.format_culture_number(x, spec, CULTURE_NFI[lang]))
     try:
         return V.Text(_format_number(value, spec, lang))
     except MError as error:  # FIX3c3: the measured formats the legacy code refuses are answered by the model
