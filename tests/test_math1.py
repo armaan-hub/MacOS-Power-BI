@@ -4,9 +4,10 @@ tests/pq_math1_answers.json holds one row per batch: "id" (function, input set, 
 Power BI evaluated) and "answer" (Power BI's answer text, a list of rows: inputs, then the result or an error).
 Each batch is evaluated with evaluate_to_text. A row must either equal Power BI's answer, or be an explicit refusal
 ("cannot be reproduced exactly by the local engine"). A row that differs is a bug, and none is allowed. The ln and
-log10 guard (number.py, _guarded) refuses values within 0.005 ulp of a rounding midpoint: that covers the two measured
-1-ulp misses ln(930.35007141079302) and log10(70.510000000000005), and 5 measured answers that the guard also refuses
-(ln 4 and Number.Log(x) 4, log10 1; the 4+4 are the same inputs in the ln and Log(x) batches).
+log10 guard (number.py, _guarded) refuses values within 0.001 ulp of a rounding midpoint (fitted to the two measured
+1-ulp misses, ln(930.35007141079302) at 0.00024 and log10(70.510000000000005) at 0.00052 ulp). No saved answer is refused:
+the nearest correct saved answers sit at 0.00118 ulp (ln 0.13129757843454862) and 0.00128 (log10 372.28564).
+Residual risk: a Power BI ln or log10 within 0.005 ulp of a midpoint may still differ in the last digit (guess).
 
 The equal and gap counts per function are pinned in EXPECTED below. A count that drops is a regression; a count that
 rises means a refusal was lifted and must be backed by a rule.
@@ -31,7 +32,7 @@ KNOWN_DIFFERENT: dict = {}
 # function -> (equal rows, explicit refusal rows) over all batches of that function (fin + inf sets).
 EXPECTED: dict = {
     "acos": (10, 310), "asin": (10, 310), "atan": (5, 338), "atan2": (21, 328), "cos": (10, 327),
-    "cosh": (17, 330), "exp": (329, 0), "ln": (325, 5), "log10": (328, 2), "log1": (325, 5),
+    "cosh": (17, 330), "exp": (329, 0), "ln": (329, 1), "log10": (329, 1), "log1": (329, 1),
     "log2": (78, 313), "power": (76, 564), "sin": (10, 327), "sinh": (16, 331), "sqrt": (330, 0),
     "tan": (7, 330), "tanh": (28, 323),
 }
@@ -125,8 +126,8 @@ def test_counts_per_function_are_pinned(function: str) -> None:
 
 
 def test_expected_totals() -> None:
-    assert sum(e for e, _ in EXPECTED.values()) == 1925
-    assert sum(g for _, g in EXPECTED.values()) == 4143
+    assert sum(e for e, _ in EXPECTED.values()) == 1934
+    assert sum(g for _, g in EXPECTED.values()) == 4134
     assert sum(c["different"] for c in _COUNTS.values()) == 0
 
 
@@ -205,6 +206,9 @@ def test_log_with_base_rule(expression: str, want: str) -> None:
     ("Number.Power(10,-323)", "V:number:0"),
     ("Number.Power(0.1,400)", "V:number:0"),    # underflow to zero (measured 0)
     ("Number.Log(1/0,0.5)", "V:number:-Infinity"),
+    ("Number.Log10(561)", "V:number:2.7489628612561616"),         # saved probe answer, 0.0032 ulp from a midpoint
+    ("Number.Ln(0.13129757843454862)", "V:number:-2.0302889408400442"),  # saved, 0.00118 ulp
+    ("Number.Log10(372.28564)", "V:number:2.5708762847033864"),   # saved, 0.00128 ulp
     ("Number.Ln(2)", "V:number:0.69314718055994529"),
     ("Number.Cosh(0)", "V:number:1"),
     ("Number.Cosh(800)", "V:number:+Infinity"),
@@ -236,7 +240,7 @@ def test_exact_special_cases(expression: str, want: str) -> None:
     ("Number.Power(-0,3)", "Power"),            # sign of a zero is not measured
     ("Number.Power(-0.5,2001)", "Power"),       # underflow to a negative zero (odd exponent)
     ("Number.Log(0,0.5)", "Log"),               # only Log(Infinity, 0.5) is measured
-    ("Number.Ln(930.35007141079302)", "Ln"),    # 1-ulp miss: within 0.005 ulp of a midpoint
+    ("Number.Ln(930.35007141079302)", "Ln"),    # 1-ulp miss: 0.00024 ulp from a midpoint
     ("Number.Log10(70.510000000000005)", "Log10"),
     ("Number.Log(930.35007141079302)", "Log"),
 ])

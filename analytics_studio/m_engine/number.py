@@ -289,7 +289,12 @@ def _refusal(name: str) -> MError:
     return MError("Expression.Error", f"The result of {name} for this input cannot be reproduced exactly by the local engine.")
 
 
-_GUARD_DISTANCE = 0.005  # refuse when the true value is within this many ulps of a rounding midpoint
+# Refuse when the true value is within this many ulps of a rounding midpoint. 0.001 is FITTED (a guess) to the two
+# measured 1-ulp misses, ln(930.35007141079302) at 0.00024 and log10(70.510000000000005) at 0.00052 ulp from a midpoint;
+# every measured correct answer sits at 0.00118 ulp or more (margin list: math1_work/margins.json). A Power BI ln or
+# log10 result within 0.005 ulp of a midpoint may still differ in the last digit: known residual risk, about 0.5 % of
+# inputs (guess).
+_GUARD_DISTANCE = 0.001
 
 
 def _guarded(x: float, kind: str) -> Optional[float]:
