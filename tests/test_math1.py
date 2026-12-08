@@ -3,8 +3,10 @@
 tests/pq_math1_answers.json holds one row per batch: "id" (function, input set, batch number), "m" (the M expression
 Power BI evaluated) and "answer" (Power BI's answer text, a list of rows: inputs, then the result or an error).
 Each batch is evaluated with evaluate_to_text. A row must either equal Power BI's answer, or be an explicit refusal
-("cannot be reproduced exactly by the local engine"). A row that differs is a bug, except the rows listed in
-KNOWN_DIFFERENT (one-ulp misses of the same ln that Number.Ln, Number.Log10 and Number.Log use, measured 328/330).
+("cannot be reproduced exactly by the local engine"). A row that differs is a bug, and none is allowed. The ln and
+log10 guard (number.py, _guarded) refuses values within 0.005 ulp of a rounding midpoint: that covers the two measured
+1-ulp misses ln(930.35007141079302) and log10(70.510000000000005), and 5 measured answers that the guard also refuses
+(ln 4 and Number.Log(x) 4, log10 1; the 4+4 are the same inputs in the ln and Log(x) batches).
 
 The equal and gap counts per function are pinned in EXPECTED below. A count that drops is a regression; a count that
 rises means a refusal was lifted and must be backed by a rule.
@@ -22,18 +24,14 @@ from analytics_studio.m_engine.evaluator import evaluate_to_text
 ANSWERS = os.path.join(os.path.dirname(__file__), "pq_math1_answers.json")
 GAP = "cannot be reproduced exactly by the local engine"
 
-# batch id -> (first input text of the row, reason). Each differs from Power BI by one unit in the last place.
-KNOWN_DIFFERENT: dict = {
-    ("ln_fin_100", "930.35007141079302"): "the ln the engine uses for Number.Ln (and Number.Log, Log(x) form) gives ...598 "
-    "where Power BI gives ...589 (1 ulp); measured 328/330 for ln, the rule is not known, kept computed (no extra refusal)",
-    ("log1_fin_100", "930.35007141079302"): "same 1-ulp ln miss as ln_fin_100 (Number.Log with one argument)",
-    ("log10_fin_150", "70.510000000000005"): "log10 gives ...426 where Power BI gives ...424 (1 ulp); measured 328/330",
-}
+# batch id -> (first input text of the row, reason). Empty: the ln and log10 guard refuses the rows that Power BI's ln
+# and log10 round the other way (measured 1-ulp misses) instead of answering them wrongly.
+KNOWN_DIFFERENT: dict = {}
 
 # function -> (equal rows, explicit refusal rows) over all batches of that function (fin + inf sets).
 EXPECTED: dict = {
     "acos": (10, 310), "asin": (10, 310), "atan": (5, 338), "atan2": (21, 328), "cos": (10, 327),
-    "cosh": (17, 330), "exp": (329, 0), "ln": (329, 0), "log10": (329, 0), "log1": (329, 0),
+    "cosh": (17, 330), "exp": (329, 0), "ln": (325, 5), "log10": (328, 2), "log1": (325, 5),
     "log2": (78, 313), "power": (76, 564), "sin": (10, 327), "sinh": (16, 331), "sqrt": (330, 0),
     "tan": (7, 330), "tanh": (28, 323),
 }
@@ -114,10 +112,8 @@ def test_batch_has_no_unexplained_error(batch_id: str) -> None:
     assert not [e for e in _ERRORS if e[0] == batch_id]
 
 
-def test_no_row_differs_except_the_known_ulp_misses() -> None:
-    seen = {(batch_id, first) for batch_id, first, _, _ in _DIFFERS}
-    assert seen == set(KNOWN_DIFFERENT), _DIFFERS
-    assert len(KNOWN_DIFFERENT) <= 3
+def test_no_row_differs() -> None:
+    assert _DIFFERS == []
 
 
 @pytest.mark.parametrize("function", sorted(EXPECTED))
@@ -129,9 +125,9 @@ def test_counts_per_function_are_pinned(function: str) -> None:
 
 
 def test_expected_totals() -> None:
-    assert sum(e for e, _ in EXPECTED.values()) == 1934
-    assert sum(g for _, g in EXPECTED.values()) == 4131
-    assert sum(c["different"] for c in _COUNTS.values()) == len(KNOWN_DIFFERENT)
+    assert sum(e for e, _ in EXPECTED.values()) == 1925
+    assert sum(g for _, g in EXPECTED.values()) == 4143
+    assert sum(c["different"] for c in _COUNTS.values()) == 0
 
 
 def _eval(expression: str) -> str:
@@ -203,6 +199,13 @@ def test_log_with_base_rule(expression: str, want: str) -> None:
     ("Number.Sinh(0)", "V:number:0"),
     ("Number.Sinh(800)", "V:number:+Infinity"),
     ("Number.Sinh(-800)", "V:number:-Infinity"),
+    ("Number.Power(2,-1/0)", "V:number:0"),
+    ("Number.Power(0.5,1/0)", "V:number:0"),
+    ("Number.Power(2,-1074)", "V:number:0"),
+    ("Number.Power(10,-323)", "V:number:0"),
+    ("Number.Power(0.1,400)", "V:number:0"),    # underflow to zero (measured 0)
+    ("Number.Log(1/0,0.5)", "V:number:-Infinity"),
+    ("Number.Ln(2)", "V:number:0.69314718055994529"),
     ("Number.Cosh(0)", "V:number:1"),
     ("Number.Cosh(800)", "V:number:+Infinity"),
     ("Number.Tanh(20)", "V:number:1"),
@@ -223,6 +226,19 @@ def test_exact_special_cases(expression: str, want: str) -> None:
     ("Number.Acos(-1)", "Acos"),
     ("Number.Asin(0.5)", "Asin"),
     ("Number.Atan2(1,2)", "Atan2"),
+    ("Number.Power(-1000,1/0)", "Power"),       # negative finite base, infinite exponent (not -1)
+    ("Number.Power(-745,-1/0)", "Power"),
+    ("Number.Power(-3,1/0)", "Power"),
+    ("Number.Power(-3,-1/0)", "Power"),
+    ("Number.Power(-0.5,1/0)", "Power"),
+    ("Number.Power(1e19,-16.24)", "Power"),     # result in (0, 2^-1022), base not 2 or 10
+    ("Number.Power(0.5,1023)", "Power"),
+    ("Number.Power(-0,3)", "Power"),            # sign of a zero is not measured
+    ("Number.Power(-0.5,2001)", "Power"),       # underflow to a negative zero (odd exponent)
+    ("Number.Log(0,0.5)", "Log"),               # only Log(Infinity, 0.5) is measured
+    ("Number.Ln(930.35007141079302)", "Ln"),    # 1-ulp miss: within 0.005 ulp of a midpoint
+    ("Number.Log10(70.510000000000005)", "Log10"),
+    ("Number.Log(930.35007141079302)", "Log"),
 ])
 def test_refused_neighbours(expression: str, name: str) -> None:
     assert _eval(expression) == _refused(name)

@@ -289,6 +289,40 @@ def _refusal(name: str) -> MError:
     return MError("Expression.Error", f"The result of {name} for this input cannot be reproduced exactly by the local engine.")
 
 
+_GUARD_DISTANCE = 0.005  # refuse when the true value is within this many ulps of a rounding midpoint
+
+
+def _guarded(x: float, kind: str) -> Optional[float]:
+    """ln (kind "ln") or log10 (kind "log10") of a finite positive x != 1, or None (refuse).
+
+    Power BI's ln and log10 are not correctly rounded, but they only miss within a few thousandths of an ulp of a
+    rounding midpoint (measured: ln(930.35007141079302) and log10(70.510000000000005)). The value is refused when the
+    exact value (computed with 50 digits) is that close to a midpoint between two doubles."""
+    c = math.log(x) if kind == "ln" else math.log10(x)
+    with _decimal.localcontext() as ctx:
+        ctx.prec = 50
+        exact = _decimal.Decimal(x).ln() if kind == "ln" else _decimal.Decimal(x).log10()
+        centre = _decimal.Decimal(c)
+        step = (_decimal.Decimal(math.ulp(c)) if exact >= centre
+                else _decimal.Decimal(c) - _decimal.Decimal(math.nextafter(c, -math.inf)))
+        position = float((exact - centre) / step)          # in ulps of c; a correctly rounded value lies in [-0.5, 0.5]
+    if abs(0.5 - abs(position)) < _GUARD_DISTANCE:
+        return None
+    return c
+
+
+def _ln_checked(x: float) -> Optional[float]:
+    if math.isnan(x) or math.isinf(x) or x <= 0 or x == 1.0:
+        return _ln(x)
+    return _guarded(x, "ln")
+
+
+def _log10_checked(x: float) -> Optional[float]:
+    if math.isnan(x) or math.isinf(x) or x <= 0 or x == 1.0:
+        return _log10(x)
+    return _guarded(x, "log10")
+
+
 def _log(x: float, base: float) -> Optional[float]:
     """Number.Log(x, base), .NET Math.Log(a, newBase). Measured: NaN in either argument, base 1, base 0 or
     +Infinity give NaN unless x is 1; base 10 is log10(x) (42/42 measured); x of 1 is 0 and x equal to the base is 1.
@@ -304,7 +338,7 @@ def _log(x: float, base: float) -> Optional[float]:
     if x < 0 or base < 0:
         return math.nan
     if base == 10.0:
-        return _log10(x)
+        return _log10_checked(x)
     if x == 1.0:
         return 0.0
     if x == base:
@@ -312,8 +346,10 @@ def _log(x: float, base: float) -> Optional[float]:
     if x == 0.0 or math.isinf(x):
         if base == 0.0 or math.isinf(base):
             return math.nan
-        sign = 1.0 if base > 1.0 else -1.0   # log of 0 or +Infinity: sign of ln(base)
-        return sign * -math.inf if x == 0.0 else sign * math.inf
+        if base < 1.0:
+            # measured only: Log(Infinity, 0.5) = -Infinity; Log(0, 0.5) is refused
+            return -math.inf if x == math.inf else None
+        return -math.inf if x == 0.0 else math.inf   # base > 1: Log(0) = -Infinity, Log(Infinity) = Infinity
     return None
 
 
@@ -404,8 +440,9 @@ _MIN_NORMAL = 2.0 ** -1022
 
 
 def _power(x: float, y: float) -> Optional[float]:
-    """Number.Power. Measured special values, exactly representable results, and results below 2**-1022 (Power BI
-    gives 0). Any other general input is refused: Power BI's pow is 1 ulp off math.pow for about 22 % of them."""
+    """Number.Power. Measured special values, exact results, and the flush to zero of base 2 and 10 with an integer
+    exponent. Every other general input is refused: Power BI's pow is 1 ulp off math.pow for about 22 % of them, and
+    the sign of a zero, a negative base with an infinite exponent and the other underflows are not measured."""
     if math.isnan(x) or math.isnan(y):
         return math.nan  # measured: Power(1, NaN), Power(NaN, 0), Power(NaN, 1) are NaN
     if y == 0:
@@ -416,20 +453,42 @@ def _power(x: float, y: float) -> Optional[float]:
         return 1.0  # exact for every finite y (Power(1, 1e-300) = 1)
     if y == 1.0:
         return x  # exact (Power(1e300, 1) = 1E+300)
-    if x == 0:
+    if x == 0.0:
+        if math.copysign(1.0, x) < 0:
+            return None  # Power(-0, y): the sign of the zero is not measured
         return math.inf if y < 0 else 0.0  # Power(0, -1) is Infinity, Power(0, 0.5) is 0
-    if x < 0 and not math.isinf(x) and y != math.floor(y) and not math.isinf(y):
-        return math.nan  # (-8)^(1/3) and (-1)^0.5 are NaN
+    if math.isinf(y):
+        if not math.isinf(x) and x < 0:
+            return None  # negative finite base other than -1 with an infinite exponent: not measured
+        try:
+            return math.pow(x, y)  # 0 or Infinity: Power(2, -Infinity) = 0, Power(0.5, Infinity) = 0
+        except (OverflowError, ValueError):
+            return None
+    if math.isinf(x):
+        try:
+            return math.pow(x, y)  # measured: Power(+-Infinity, n) for the integer and 0.5 exponents
+        except (OverflowError, ValueError):
+            return None
+    if x < 0 and y != math.floor(y):
+        return math.nan  # (-8)^(1/3) and (-1)^0.5 are NaN (no error)
     try:
         value = math.pow(x, y)
     except OverflowError:
         return -math.inf if (x < 0 and y == math.floor(y) and int(y) % 2 == 1) else math.inf
     except ValueError:
         return math.nan
-    if math.isinf(value) or value == 0.0:
-        return 0.0 if value == 0.0 else value
+    if value == 0.0:
+        # underflow to zero (measured: 0.1^400 = 0); a negative base with an odd exponent would need the sign of the
+        # zero, which is not measured
+        if x < 0 and y == math.floor(y) and int(y) % 2 == 1:
+            return None
+        return 0.0
     if abs(value) < _MIN_NORMAL:
-        return 0.0  # measured: 10^-308, 2^-1023 and 2^-1074 are 0
+        # measured flush to zero for base 2 and 10 with an integer exponent (2^-1023, 2^-1074, 10^-308, 10^-323);
+        # any other nonzero result in (0, 2^-1022) is refused
+        if x in (2.0, 10.0) and y == math.floor(y):
+            return 0.0
+        return None
     if y == math.floor(y) and abs(y) <= 2000 and abs(x) < 1e300:
         try:
             exact = _fraction.Fraction(x) ** int(y)
@@ -505,13 +564,19 @@ def _sign_of(value: MValue) -> MValue:
 def _ln_of(value: MValue) -> MValue:
     if isinstance(value, V.Null):
         return V.Null()
-    return V.Number(_ln(_num(value)))
+    result = _ln_checked(_num(value))
+    if result is None:
+        raise _refusal("Number.Ln")
+    return V.Number(result)
 
 
 def _log10_of(value: MValue) -> MValue:
     if isinstance(value, V.Null):
         return V.Null()
-    return V.Number(_log10(_num(value)))
+    result = _log10_checked(_num(value))
+    if result is None:
+        raise _refusal("Number.Log10")
+    return V.Number(result)
 
 
 def _log_of(number: MValue, base: MValue = V.Null()) -> MValue:
@@ -519,7 +584,10 @@ def _log_of(number: MValue, base: MValue = V.Null()) -> MValue:
         return V.Null()
     x = _num(number)
     if isinstance(base, V.Null):
-        return V.Number(_ln(x))  # measured: a null base means e
+        result = _ln_checked(x)
+        if result is None:
+            raise _refusal("Number.Log")
+        return V.Number(result)  # measured: a null base means e
     result = _log(x, _num(base))
     if result is None:
         raise _refusal("Number.Log")
