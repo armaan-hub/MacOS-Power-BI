@@ -21,6 +21,13 @@ def _expected(answer: str) -> str:
     assert answer.startswith("T:E:DataFormat.Error"), answer
     return "ERR:DataFormat.Error"
 
+def _check(got: str, answer: str) -> None:
+    """Values and null are compared whole; only the DataFormat.Error case compares the reason's prefix."""
+    if answer.startswith("T:E:DataFormat.Error"):
+        assert got.startswith("ERR:DataFormat.Error"), got
+    else:
+        assert got == _expected(answer), got
+
 
 EN_GB_CASES = [
     ('AED 5', 'T:E:DataFormat.Error', 'T:E:DataFormat.Error'),
@@ -531,12 +538,12 @@ EN_AE_CASES = [
 
 @pytest.mark.parametrize("text, answer, _ct", EN_GB_CASES, ids=[repr(c[0]) for c in EN_GB_CASES])
 def test_en_gb_number_from_text(text, answer, _ct):
-    assert evaluate_to_text(f'Number.FromText({_m(text)}, "en-GB")').startswith(_expected(answer))
+    _check(evaluate_to_text(f'Number.FromText({_m(text)}, "en-GB")'), answer)
 
 
 @pytest.mark.parametrize("text, answer, _ct", EN_AE_CASES, ids=[repr(c[0]) for c in EN_AE_CASES])
 def test_en_ae_number_from_text(text, answer, _ct):
-    assert evaluate_to_text(f'Number.FromText({_m(text)}, "en-AE")').startswith(_expected(answer))
+    _check(evaluate_to_text(f'Number.FromText({_m(text)}, "en-AE")'), answer)
 
 
 def _changed_cell(text: str, culture: str) -> str:
@@ -549,13 +556,13 @@ def _changed_cell(text: str, culture: str) -> str:
 @pytest.mark.parametrize("text, _fromtext, ct", [c for c in EN_GB_CASES if c[2] is not None],
                          ids=[repr(c[0]) for c in EN_GB_CASES if c[2] is not None])
 def test_en_gb_changed_type_number(text, _fromtext, ct):
-    assert _changed_cell(text, "en-GB").startswith(_expected(ct))
+    _check(_changed_cell(text, "en-GB"), ct)
 
 
 @pytest.mark.parametrize("text, _fromtext, ct", [c for c in EN_AE_CASES if c[2] is not None],
                          ids=[repr(c[0]) for c in EN_AE_CASES if c[2] is not None])
 def test_en_ae_changed_type_number(text, _fromtext, ct):
-    assert _changed_cell(text, "en-AE").startswith(_expected(ct))
+    _check(_changed_cell(text, "en-AE"), ct)
 
 
 def _mixed_column(culture: str, column: str, amount_a: str, amount_b: str) -> str:
