@@ -1013,3 +1013,7 @@ File-read shapes that the engine already answered like Power BI are now accepted
 ## 13.131 FIX18 shipped (2026-12-09)
 
 Changed Type with Locale en-GB (and en-AE) on number columns, and Number.FromText with these cultures, follow Power BI: en-US rules with the culture's own currency symbol, TAB as space, and measured shape tables for sign, percent, symbol and parenthesis orders (936 + 240 + 240 texts measured in Power BI; CULT1 replay 0 differences). `+%5` is now DataFormat.Error everywhere (it answered 0.05 in six cultures). Commits 21c2f170, 3a2760a8, 9aa866f4. Gate: 78,167 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.132 FIX19 shipped (2026-12-09)
+
+Number text under the twelve older cultures follows Power BI on the full sign / percent / symbol / parenthesis / space-or-TAB token grammar (5,040 + 2,680 texts measured in Power BI, 0 differences left; CULT1 replay 0 differences). Generated shape tables in number_shape_verdicts.py; en-US and de-DE consult them first. Commits 9e8822cf, 272d5713. Gate: 93,606 passed, 575 measures equal, 831,798 saved answers DIFF 0.
