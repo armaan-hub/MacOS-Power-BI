@@ -851,7 +851,10 @@ def _scan(s: str, culture: str, spaced: bool, symbols: Optional[tuple] = None) -
 
 def _parse_text(text: str, culture: str) -> Optional[V.Number]:
     if culture in (_EN, _DE):
-        return _parse_exact(text, culture)
+        got = _ntr.measured_value(text, culture)  # FIX19: the measured shapes of en-US and de-DE, else the legacy reader
+        if got is _ntr.MISS:
+            return _parse_exact(text, culture)
+        return _scan_number(got)
     if _ntr.is_ruled(culture):
         return _parse_ruled(text, culture)
     return _parse_culture(text, culture)
@@ -864,6 +867,11 @@ def _parse_ruled(text: str, culture: str) -> Optional[V.Number]:
         got = _ntr.scan(text, culture)
     except _ntr.Unmeasured:
         raise _unpinned("number text")
+    return _scan_number(got)
+
+
+def _scan_number(got) -> Optional[V.Number]:
+    """The Number of a scan result (number_text_rules.scan / measured_value); None is an error."""
     if got is None:
         return None
     if got[0] == "null":

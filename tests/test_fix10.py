@@ -111,10 +111,14 @@ def test_currency_symbol_only_the_cultures_own():
     'Number.FromText("-5 €", "es-ES")',         # currency with a sign: not measured for es-ES
     'Number.FromText("5 €+", "fr-FR")',         # trailing plus with a currency symbol: not measured
     'Number.FromText("1E3-", "it-IT")',         # sign with an exponent: measured for fr-FR, es-ES, ja-JP, ru-RU, en-IN
-    'Number.FromText("-12%", "it-IT")',         # percent with a sign: not measured for it-IT (probes_4 covers es, ja, ru, en-IN)
 ])
 def test_unmeasured_shapes_refuse(expr):
     assert GAP in evaluate_to_text(expr), expr
+
+
+def test_percent_with_sign_is_measured_for_it_it():
+    # FIX19 (measured, b19 answers): it-IT "-5%" = -0.05, so the shape "-12%" takes that shape's value (was a gap)
+    assert evaluate_to_text('Number.FromText("-12%", "it-IT")') == "V:number:-0.12"
 
 
 def test_measured_arabic_currency_forms_parse():

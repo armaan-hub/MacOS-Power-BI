@@ -105,172 +105,15 @@ EXP_ALLOWED = {
 ERROR_SKELETONS = frozenset({"LS", "OS", "NX", "NSX", "ON", "NPC", "ONPX", "OPN", "CNPX"})
 
 
-# FIX18b: en-GB and en-AE shapes measured with Power BI (corpus10/b18/answers.json, 420 texts per culture). The key is the
-# shape with its sign characters ("L+" lead plus, "T-" trailing minus, "P" percent, "S" space, "N" number, "C" symbol,
-# "O"/"X" parentheses). A shape in _MEASURED_ERROR_SHAPES is DataFormat.Error; one in _MEASURED_VALUE_SHAPES is a value
-# with the sign and percent of its tokens. Any other shape keeps the existing rules.
-_TAB_CULTURES = ("en-GB", "en-AE")  # FIX18b: TAB between tokens reads as one space (measured for these two cultures only)
-_MEASURED_ERROR_SHAPES = {}
-_MEASURED_VALUE_SHAPES = {}
-# FIX18b: the "+%5" family, measured for these cultures only (the other sign forms of these shapes stay refused)
-_MEASURED_VALUE_SHAPES.update({
-    "it-IT": frozenset({"L- P N", "P M- N", "P M+ N", "L+ N P", "N P T-"}),
-    "pt-BR": frozenset({"L- P N", "P M- N", "P M+ N", "L+ N P", "N P T-"}),
-    "zh-CN": frozenset({"L- P N", "P M- N", "P M+ N", "L+ N P", "N P T-"}),
-    "ar-AE": frozenset({"L- P N", "P M- N", "P M+ N", "L+ N P", "N P T-"}),
-    "tr-TR": frozenset({"L+ N P", "N P T-"}),
-})
-_MEASURED_ERROR_SHAPES["en-GB"] = frozenset({
-    'C M+ P N', 'C M- P N', 'C N P T+', 'C P N',
-    'C P N T+', 'C P N T-', 'C S M+ S P S N', 'C S M- S P S N',
-    'C S N S P S T+', 'C S P S N', 'C S P S N S T+', 'C S P S N S T-',
-    'L+ C P N', 'L+ N P C', 'L+ P C N', 'L+ P N',
-    'L+ P N C', 'L+ S C S N', 'L+ S C S N S P', 'L+ S C S P S N',
-    'L+ S N S C', 'L+ S N S C S P', 'L+ S N S P', 'L+ S N S P S C',
-    'L+ S P S C S N', 'L+ S P S N', 'L+ S P S N S C', 'L- C P N',
-    'L- N P C', 'L- S C S N', 'L- S C S P S N', 'L- S N S C',
-    'L- S N S P S C', 'N C P T+', 'N P C', 'N P C T+',
-    'N P C T-', 'N P T+', 'N S C S P S T+', 'N S P S C',
-    'N S P S C S T+', 'N S P S C S T-', 'N S P S T+', 'N S T+ S P S C',
-    'N S T- S P S C', 'N T+ P C', 'N T- P C', 'O C M+ N P X',
-    'O C M+ N X', 'O C M+ P N X', 'O C M- N P X', 'O C M- N X',
-    'O C M- P N X', 'O C N P T+ X', 'O C N P T- X', 'O C N P X',
-    'O C N T+ X', 'O C N T- X', 'O C P N T+ X', 'O C P N T- X',
-    'O C P N X', 'O C S M+ S N S P X', 'O C S M+ S N X', 'O C S M+ S P S N X',
-    'O C S M- S N S P X', 'O C S M- S N X', 'O C S M- S P S N X', 'O C S N S P S T+ X',
-    'O C S N S P S T- X', 'O C S N S P X', 'O C S N S T+ X', 'O C S N S T- X',
-    'O C S P S N S T+ X', 'O C S P S N S T- X', 'O C S P S N X', 'O M+ C N P X',
-    'O M+ C N X', 'O M+ C P N X', 'O M+ N C P X', 'O M+ N C X',
-    'O M+ N P C X', 'O M+ N P X', 'O M+ P C N X', 'O M+ P N C X',
-    'O M+ P N X', 'O M+ S C S N S P X', 'O M+ S C S N X', 'O M+ S C S P S N X',
-    'O M+ S N S C S P X', 'O M+ S N S C X', 'O M+ S N S P S C X', 'O M+ S N S P X',
-    'O M+ S P S C S N X', 'O M+ S P S N S C X', 'O M+ S P S N X', 'O M- C N P X',
-    'O M- C N X', 'O M- C P N X', 'O M- N C P X', 'O M- N C X',
-    'O M- N P C X', 'O M- N P X', 'O M- P C N X', 'O M- P N C X',
-    'O M- P N X', 'O M- S C S N S P X', 'O M- S C S N X', 'O M- S C S P S N X',
-    'O M- S N S C S P X', 'O M- S N S C X', 'O M- S N S P S C X', 'O M- S N S P X',
-    'O M- S P S C S N X', 'O M- S P S N S C X', 'O M- S P S N X', 'O N C P T+ X',
-    'O N C P T- X', 'O N C P X', 'O N C T+ X', 'O N C T- X',
-    'O N M+ C P X', 'O N M+ C X', 'O N M- C P X', 'O N M- C X',
-    'O N P C T+ X', 'O N P C T- X', 'O N P C X', 'O N P T+ X',
-    'O N P T- X', 'O N P X', 'O N S C S P S T+ X', 'O N S C S P S T- X',
-    'O N S C S P X', 'O N S C S T+ X', 'O N S C S T- X', 'O N S M+ S C S P X',
-    'O N S M+ S C X', 'O N S M- S C S P X', 'O N S M- S C X', 'O N S P S C S T+ X',
-    'O N S P S C S T- X', 'O N S P S C X', 'O N S P S T+ X', 'O N S P S T- X',
-    'O N S P X', 'O N S T+ S P S C X', 'O N S T+ S P X', 'O N S T- S P S C X',
-    'O N S T- S P X', 'O N T+ P C X', 'O N T+ P X', 'O N T- P C X',
-    'O N T- P X', 'O P C N T+ X', 'O P C N T- X', 'O P C N X',
-    'O P M+ C N X', 'O P M+ N C X', 'O P M+ N X', 'O P M- C N X',
-    'O P M- N C X', 'O P M- N X', 'O P N C T+ X', 'O P N C T- X',
-    'O P N C X', 'O P N T+ X', 'O P N T- X', 'O P N X',
-    'O P S C S N S T+ X', 'O P S C S N S T- X', 'O P S C S N X', 'O P S M+ S C S N X',
-    'O P S M+ S N S C X', 'O P S M+ S N X', 'O P S M- S C S N X', 'O P S M- S N S C X',
-    'O P S M- S N X', 'O P S N S C S T+ X', 'O P S N S C S T- X', 'O P S N S C X',
-    'O P S N S T+ X', 'O P S N S T- X', 'O P S N X', 'P S M+ S C S N',
-    'P S M+ S N', 'P S M+ S N S C',
-})
-_MEASURED_VALUE_SHAPES["en-GB"] = frozenset({
-    'C M+ N', 'C M+ N P', 'C M- N', 'C M- N P',
-    'C N', 'C N P', 'C N P T-', 'C N T+',
-    'C N T-', 'C S M+ S N', 'C S M+ S N S P', 'C S M- S N',
-    'C S M- S N S P', 'C S N', 'C S N S P', 'C S N S P S T-',
-    'C S N S T+', 'C S N S T-', 'L+ C N', 'L+ C N P',
-    'L+ N C', 'L+ N C P', 'L+ N P', 'L- C N',
-    'L- C N P', 'L- N C', 'L- N C P', 'L- N P',
-    'L- P C N', 'L- P N', 'L- P N C', 'L- S C S N S P',
-    'L- S N S C S P', 'L- S N S P', 'L- S P S C S N', 'L- S P S N',
-    'L- S P S N S C', 'N C', 'N C P', 'N C P T-',
-    'N C T+', 'N C T-', 'N M+ C', 'N M+ C P',
-    'N M- C', 'N M- C P', 'N P', 'N P T-',
-    'N S C', 'N S C S P', 'N S C S P S T-', 'N S C S T+',
-    'N S C S T-', 'N S M+ S C', 'N S M+ S C S P', 'N S M- S C',
-    'N S M- S C S P', 'N S P', 'N S P S T-', 'N S T+ S P',
-    'N S T- S P', 'N T+ P', 'N T- P', 'O C N X',
-    'O C S N X', 'O N C X', 'O N S C X', 'P C N',
-    'P C N T+', 'P C N T-', 'P M+ C N', 'P M+ N',
-    'P M+ N C', 'P M- C N', 'P M- N', 'P M- N C',
-    'P N', 'P N C', 'P N C T+', 'P N C T-',
-    'P N T+', 'P N T-', 'P S C S N', 'P S C S N S T+',
-    'P S C S N S T-', 'P S M- S C S N', 'P S M- S N', 'P S M- S N S C',
-    'P S N', 'P S N S C', 'P S N S C S T+', 'P S N S C S T-',
-    'P S N S T+', 'P S N S T-',
-})
-_MEASURED_ERROR_SHAPES["en-AE"] = frozenset({
-    'C M+ P N', 'C M- P N', 'C N P T+', 'C P N',
-    'C P N T+', 'C P N T-', 'C S M+ S P S N', 'C S M- S P S N',
-    'C S N S P S T+', 'C S P S N', 'C S P S N S T+', 'C S P S N S T-',
-    'L+ C P N', 'L+ N P C', 'L+ P C N', 'L+ P N',
-    'L+ P N C', 'L+ S C S N', 'L+ S C S N S P', 'L+ S C S P S N',
-    'L+ S N S C', 'L+ S N S C S P', 'L+ S N S P', 'L+ S N S P S C',
-    'L+ S P S C S N', 'L+ S P S N', 'L+ S P S N S C', 'L- C P N',
-    'L- N P C', 'L- S C S N', 'L- S C S P S N', 'L- S N S C',
-    'L- S N S P S C', 'N C P T+', 'N P C', 'N P C T+',
-    'N P C T-', 'N P T+', 'N S C S P S T+', 'N S P S C',
-    'N S P S C S T+', 'N S P S C S T-', 'N S P S T+', 'N S T+ S P S C',
-    'N S T- S P S C', 'N T+ P C', 'N T- P C', 'O C M+ N P X',
-    'O C M+ N X', 'O C M+ P N X', 'O C M- N P X', 'O C M- N X',
-    'O C M- P N X', 'O C N P T+ X', 'O C N P T- X', 'O C N P X',
-    'O C N T+ X', 'O C N T- X', 'O C P N T+ X', 'O C P N T- X',
-    'O C P N X', 'O C S M+ S N S P X', 'O C S M+ S N X', 'O C S M+ S P S N X',
-    'O C S M- S N S P X', 'O C S M- S N X', 'O C S M- S P S N X', 'O C S N S P S T+ X',
-    'O C S N S P S T- X', 'O C S N S P X', 'O C S N S T+ X', 'O C S N S T- X',
-    'O C S P S N S T+ X', 'O C S P S N S T- X', 'O C S P S N X', 'O M+ C N P X',
-    'O M+ C N X', 'O M+ C P N X', 'O M+ N C P X', 'O M+ N C X',
-    'O M+ N P C X', 'O M+ N P X', 'O M+ P C N X', 'O M+ P N C X',
-    'O M+ P N X', 'O M+ S C S N S P X', 'O M+ S C S N X', 'O M+ S C S P S N X',
-    'O M+ S N S C S P X', 'O M+ S N S C X', 'O M+ S N S P S C X', 'O M+ S N S P X',
-    'O M+ S P S C S N X', 'O M+ S P S N S C X', 'O M+ S P S N X', 'O M- C N P X',
-    'O M- C N X', 'O M- C P N X', 'O M- N C P X', 'O M- N C X',
-    'O M- N P C X', 'O M- N P X', 'O M- P C N X', 'O M- P N C X',
-    'O M- P N X', 'O M- S C S N S P X', 'O M- S C S N X', 'O M- S C S P S N X',
-    'O M- S N S C S P X', 'O M- S N S C X', 'O M- S N S P S C X', 'O M- S N S P X',
-    'O M- S P S C S N X', 'O M- S P S N S C X', 'O M- S P S N X', 'O N C P T+ X',
-    'O N C P T- X', 'O N C P X', 'O N C T+ X', 'O N C T- X',
-    'O N M+ C P X', 'O N M+ C X', 'O N M- C P X', 'O N M- C X',
-    'O N P C T+ X', 'O N P C T- X', 'O N P C X', 'O N P T+ X',
-    'O N P T- X', 'O N P X', 'O N S C S P S T+ X', 'O N S C S P S T- X',
-    'O N S C S P X', 'O N S C S T+ X', 'O N S C S T- X', 'O N S M+ S C S P X',
-    'O N S M+ S C X', 'O N S M- S C S P X', 'O N S M- S C X', 'O N S P S C S T+ X',
-    'O N S P S C S T- X', 'O N S P S C X', 'O N S P S T+ X', 'O N S P S T- X',
-    'O N S P X', 'O N S T+ S P S C X', 'O N S T+ S P X', 'O N S T- S P S C X',
-    'O N S T- S P X', 'O N T+ P C X', 'O N T+ P X', 'O N T- P C X',
-    'O N T- P X', 'O P C N T+ X', 'O P C N T- X', 'O P C N X',
-    'O P M+ C N X', 'O P M+ N C X', 'O P M+ N X', 'O P M- C N X',
-    'O P M- N C X', 'O P M- N X', 'O P N C T+ X', 'O P N C T- X',
-    'O P N C X', 'O P N T+ X', 'O P N T- X', 'O P N X',
-    'O P S C S N S T+ X', 'O P S C S N S T- X', 'O P S C S N X', 'O P S M+ S C S N X',
-    'O P S M+ S N S C X', 'O P S M+ S N X', 'O P S M- S C S N X', 'O P S M- S N S C X',
-    'O P S M- S N X', 'O P S N S C S T+ X', 'O P S N S C S T- X', 'O P S N S C X',
-    'O P S N S T+ X', 'O P S N S T- X', 'O P S N X', 'P S M+ S C S N',
-    'P S M+ S N', 'P S M+ S N S C',
-})
-_MEASURED_VALUE_SHAPES["en-AE"] = frozenset({
-    'C M+ N', 'C M+ N P', 'C M- N', 'C M- N P',
-    'C N', 'C N P', 'C N P T-', 'C N T+',
-    'C N T-', 'C S M+ S N', 'C S M+ S N S P', 'C S M- S N',
-    'C S M- S N S P', 'C S N', 'C S N S P', 'C S N S P S T-',
-    'C S N S T+', 'C S N S T-', 'L+ C N', 'L+ C N P',
-    'L+ N C', 'L+ N C P', 'L+ N P', 'L- C N',
-    'L- C N P', 'L- N C', 'L- N C P', 'L- N P',
-    'L- P C N', 'L- P N', 'L- P N C', 'L- S C S N S P',
-    'L- S N S C S P', 'L- S N S P', 'L- S P S C S N', 'L- S P S N',
-    'L- S P S N S C', 'N C', 'N C P', 'N C P T-',
-    'N C T+', 'N C T-', 'N M+ C', 'N M+ C P',
-    'N M- C', 'N M- C P', 'N P', 'N P T-',
-    'N S C', 'N S C S P', 'N S C S P S T-', 'N S C S T+',
-    'N S C S T-', 'N S M+ S C', 'N S M+ S C S P', 'N S M- S C',
-    'N S M- S C S P', 'N S P', 'N S P S T-', 'N S T+ S P',
-    'N S T- S P', 'N T+ P', 'N T- P', 'O C N X',
-    'O C S N X', 'O N C X', 'O N S C X', 'P C N',
-    'P C N T+', 'P C N T-', 'P M+ C N', 'P M+ N',
-    'P M+ N C', 'P M- C N', 'P M- N', 'P M- N C',
-    'P N', 'P N C', 'P N C T+', 'P N C T-',
-    'P N T+', 'P N T-', 'P S C S N', 'P S C S N S T+',
-    'P S C S N S T-', 'P S M- S C S N', 'P S M- S N', 'P S M- S N S C',
-    'P S N', 'P S N S C', 'P S N S C S T+', 'P S N S C S T-',
-    'P S N S T+', 'P S N S T-',
-})
+# FIX18b/FIX19: measured shape verdicts per culture (number_shape_verdicts.py, generated from the Power BI answers).
+# The key is the shape with its sign characters ("L+" lead plus, "T-" trailing minus, "P" percent, "S" space,
+# "N" number, "C" symbol, "O"/"X" parentheses). A shape in ERROR_SHAPES is DataFormat.Error; one in VALUE_SHAPES is a
+# value with the sign and percent of its tokens. Any other shape keeps the rules below.
+from .number_shape_verdicts import ERROR_SHAPES as _MEASURED_ERROR_SHAPES, VALUE_SHAPES as _MEASURED_VALUE_SHAPES
 
+# FIX18b/FIX19: TAB between tokens reads as one space (measured for these fourteen cultures)
+_TAB_CULTURES = ("en-GB", "en-AE", "en-US", "de-DE", "en-IN", "fr-FR", "es-ES", "it-IT", "pt-BR", "ru-RU", "tr-TR",
+                 "ja-JP", "zh-CN", "ar-AE")
 
 def _gap_before_percent(seg: str, i: int) -> bool:
     """A non-ASCII gap (NBSP, NNBSP, THIN SPACE) is measured only directly before a percent sign."""
@@ -360,19 +203,19 @@ def _measured_value(ints, frac, symbols, exp_sign="", exp_digits=""):
     return ("num", negative, body, percent)
 
 
-def scan(text: str, culture: str):
-    rules = RULES[culture]
+# FIX19: the legacy cultures (en-US, de-DE) are read here for their measured shapes only; any other text is left to
+# the legacy parser in number.py (MISS).
+_LEGACY_RULES = {"en-US": Rules(".", ",", "$", ("NaN",)), "de-DE": Rules(",", ".", "€", ("NaN",))}
+MISS = object()
+
+
+def _parts(text: str, culture: str):
+    """The shape of a number text: None when there is no number body or the parts are not a shape, else
+    (key, symbols, ints, frac, exp_sign, exp_digits, has_exp, skeleton). key keeps the sign characters."""
+    rules = RULES.get(culture) or _LEGACY_RULES[culture]
     s = text.strip(TRIM)
     if culture in _TAB_CULTURES:
-        s = s.replace("\t", " ")  # FIX18b
-    if s == "":
-        return ("null",)
-    if s in rules.nan_texts:
-        return ("nan",)
-    if s == "∞":
-        return ("inf", 1)
-    if s == "-∞":
-        return ("inf", -1)
+        s = s.replace("\t", " ")  # FIX18b: a TAB between tokens reads as one space (measured)
     start = _body_start(s, rules)
     if start is None:
         return None
@@ -404,11 +247,43 @@ def scan(text: str, culture: str):
     pre, suf = _merge_spaces(pre), _sign_before_currency(_merge_spaces(suf))
     symbols = pre + [("N", "")] + suf
     skel = "".join(sym[0] for sym in symbols)
-    key = " ".join(sym[0] + (sym[1] if sym[0] in "LMT" else "") for sym in symbols)  # FIX18b: sign characters kept
-    if key in _MEASURED_ERROR_SHAPES.get(culture, ()):  # FIX18c: an exponent takes the verdict of its plain shape
-        return None  # FIX18b (measured, Power BI answer: DataFormat.Error)
+    key = " ".join(sym[0] + (sym[1] if sym[0] in "LMT" else "") for sym in symbols)
+    return (key, symbols, ints, frac, exp_sign, exp_digits, bool(exp), skel)
+
+
+def measured_value(text: str, culture: str):
+    """FIX19: en-US and de-DE. The Power BI answer for a text whose shape was measured (None is DataFormat.Error),
+    or MISS when the shape was not measured and the legacy parser decides."""
+    p = _parts(text, culture)
+    if p is None:
+        return MISS
+    key, symbols, ints, frac, exp_sign, exp_digits = p[:6]
+    if key in _MEASURED_ERROR_SHAPES.get(culture, ()):
+        return None
     if key in _MEASURED_VALUE_SHAPES.get(culture, ()):
-        return _measured_value(ints, frac, symbols, exp_sign, exp_digits)  # FIX18b (measured Power BI answer)
+        return _measured_value(ints, frac, symbols, exp_sign, exp_digits)
+    return MISS
+
+
+def scan(text: str, culture: str):
+    rules = RULES[culture]
+    s = text.strip(TRIM)
+    if s == "":
+        return ("null",)
+    if s in rules.nan_texts:
+        return ("nan",)
+    if s == "∞":
+        return ("inf", 1)
+    if s == "-∞":
+        return ("inf", -1)
+    p = _parts(text, culture)
+    if p is None:
+        return None
+    key, symbols, ints, frac, exp_sign, exp_digits, exp, skel = p
+    if key in _MEASURED_ERROR_SHAPES.get(culture, ()):  # FIX18b/18c: measured DataFormat.Error (an exponent keeps it)
+        return None
+    if key in _MEASURED_VALUE_SHAPES.get(culture, ()):  # FIX18b/18c: measured value
+        return _measured_value(ints, frac, symbols, exp_sign, exp_digits)
     if symbols[0] == ("L", "+") and len(symbols) > 1 and symbols[1][0] == "P":
         return None  # FIX18b (measured): "+%5" is DataFormat.Error in every rule culture
     signs = [sym for sym in symbols if sym[0] in "LMT"]
