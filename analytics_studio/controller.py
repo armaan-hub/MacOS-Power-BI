@@ -13219,6 +13219,7 @@ class StudioController(QObject):
         self._active_source_kind = "m_query"
         self._active_parser_options = {}
         self._raw_candidates[source_id] = parsed
+        self._query_candidates[source_id] = parsed  # FIX23: the raw script output (_install_source stores only the model copy)
         self._source_load_errors.pop(source_id, None)
         self._source_load_errors.pop("__active_selection__", None)
         self._source_warning = self._compose_source_warning()
@@ -21878,11 +21879,9 @@ class StudioController(QObject):
                     old_model.deleteLater()
                 self._store_table_model = model
 
-        # FIX23: a query's error cells load as blanks in the model (Data view, export, visuals, measures); the raw output
-        # stays in _query_candidates for previews, M steps and dependent queries
+        # FIX23: a query's error cells load as blanks in the model (Data view, export, visuals, measures). This stores
+        # only the model copy: the raw output is kept by the caller in _query_candidates (never replaced here)
         loaded = _model_candidate_with_format_errors_as_blank(parsed) if parsed.kind == "m_query" else parsed
-        if parsed.kind == "m_query":
-            self._query_candidates[source_id] = parsed
         self._loaded_candidates[source_id] = loaded
         self._reset_silent_refusal_notice()
         self._source_path = path

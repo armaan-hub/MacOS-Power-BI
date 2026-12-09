@@ -308,3 +308,74 @@ def test_dax_measures_on_the_error_query_through_the_app_path(app_env, tmp_path)
     assert controller._preview_measure_expression("Pv", "COUNTROWS(Q1)") == "10"
     table = next(t for t in controller._project["model"]["tables"] if t.get("source_id") == source_id)
     assert table["column_types"]["Amount"] == "decimal_number"  # the model column type after the Amount type step
+
+
+# ---- re-review: installing the model copy must not replace the raw query output -----------------------------------
+
+def _assert_chain_counts(controller, ids):
+    """The reference queries over Q1 see the error rows: SelectRowsWithErrors 4, RemoveRowsWithErrors 6."""
+    assert len(controller._loaded_candidates[ids["Q2"]].rows) == 6
+    assert len(controller._loaded_candidates[ids["Q3"]].rows) == 4
+
+
+def _reference_counts(controller, base_name: str, name: str):
+    assert controller.create_query_from_script(name, f"let Source = {base_name}, R = Table.SelectRowsWithErrors(Source, {{\"Amount\"}}) in R", files={})
+    select = len(controller._loaded_candidates[str(controller.activeTableId)].rows)
+    assert controller.create_query_from_script(name + "R", f"let Source = {base_name}, R = Table.RemoveRowsWithErrors(Source, {{\"Amount\"}}) in R", files={})
+    remove = len(controller._loaded_candidates[str(controller.activeTableId)].rows)
+    return select, remove
+
+
+def test_select_table_away_and_back_keeps_the_raw_error_rows(app_env, tmp_path):
+    app, root = app_env
+    path = _xlsx(root / "errs.xlsx", [("Errs", ERRS_ROWS)])
+    controller = _controller(app, root)
+    assert controller.create_query_from_script("Query1", _typed_errs_script(path), files={str(path): str(path)})
+    q1 = str(controller.activeTableId)
+    assert controller.create_query_from_script("Query2", "let Source = #table(type table [a = number], {{1}}) in Source", files={})
+    assert controller.selectTable(q1)
+    assert controller.selectTable(q1)
+    assert sum(1 for row in controller._query_candidates[q1].rows if type(row["Amount"]).__name__ == "PowerQueryCellError") == 4
+    assert _reference_counts(controller, "Query1", "RefA") == (4, 6)
+
+
+def test_calculated_column_save_keeps_the_raw_error_rows(app_env, tmp_path):
+    app, root = app_env
+    path = _xlsx(root / "errs.xlsx", [("Errs", ERRS_ROWS)])
+    controller = _controller(app, root)
+    assert controller.create_query_from_script("Query1", _typed_errs_script(path), files={str(path): str(path)})
+    q1 = str(controller.activeTableId)
+    assert controller.save_calculated_column("Dbl", "[Amount]*2") == ""
+    assert controller.selectTable(q1)
+    assert _reference_counts(controller, "Query1", "RefB") == (4, 6)
+
+
+def test_deleting_the_second_table_keeps_the_raw_error_rows(app_env, tmp_path):
+    app, root = app_env
+    path = _xlsx(root / "errs.xlsx", [("Errs", ERRS_ROWS)])
+    controller = _controller(app, root)
+    assert controller.create_query_from_script("Query1", _typed_errs_script(path), files={str(path): str(path)})
+    assert controller.create_query_from_script("Query2", "let Source = #table(type table [a = number], {{1}}) in Source", files={})
+    second = str(controller.activeTableId)
+    from analytics_studio import controller as ctl  # the fixture mocks the message box; the user answers Yes here
+    ctl.QMessageBox.question.return_value = ctl.QMessageBox.StandardButton.Yes
+    assert controller.removeTable(second)
+    assert _reference_counts(controller, "Query1", "RefC") == (4, 6)
+
+
+def test_error_rows_after_refresh_and_save_reopen_with_the_second_query(app_env, tmp_path):
+    app, root = app_env
+    path = _xlsx(root / "errs.xlsx", [("Errs", ERRS_ROWS)])
+    controller = _controller(app, root)
+    assert controller.create_query_from_script("Query1", _typed_errs_script(path), files={str(path): str(path)})
+    q1 = str(controller.activeTableId)
+    assert controller.create_query_from_script("Query2", "let Source = #table(type table [a = number], {{1}}) in Source", files={})
+    assert controller.selectTable(q1)
+    controller.refresh_all_sources()
+    assert _reference_counts(controller, "Query1", "RefD") == (4, 6)
+    project_path = root / "two.aproj"
+    assert controller._save_to(project_path)
+    reopened = _controller(app, root, "two_reopen.ini")
+    assert reopened.open_project_path(project_path)
+    assert reopened.selectTable(q1)
+    assert _reference_counts(reopened, "Query1", "RefE") == (4, 6)
