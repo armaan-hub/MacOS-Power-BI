@@ -1012,7 +1012,8 @@ def _number_from_text(text: MValue, culture: MValue = V.Null()) -> MValue:
     raw = _text_arg(text)
     if raw == "":
         return V.Null()
-    lang = _culture(culture)
+    # FIX13 (corpus8 c8_049): en-AE reads with the en-US rules (Power BI: 1,234.50 -> 1234.5); no other en-AE text is measured
+    lang = _EN if isinstance(culture, V.Text) and culture.value.lower() == "en-ae" else _culture(culture)
     if _ntr.is_ruled(lang) and _ntr.is_blank(raw):
         return V.Null()  # measured: a white-space-only text is null under the rule cultures
     if _ntr.is_blank(raw):
@@ -1465,14 +1466,21 @@ def _sci_exact_ok(number: V.Number) -> bool:
 _SCIENTIFIC_MEASURED = "0.00E+00"
 
 
+# FIX13 (corpus8 c8_049): the Power BI answers for the two UAE cultures with no measured data. Only these formats:
+# answered with the en-US rules (Latin digits, '.' decimal, ',' group). Every other format keeps the gap.
+_AE_TEXT_FORMATS = {"en-ae": frozenset({"N2"}), "ar-ae": frozenset({"N2", "F2", "P1", None})}
+
+
 def _number_to_text(value: MValue, fmt: MValue = V.Null(), culture: MValue = V.Null()) -> MValue:
     if isinstance(value, V.Null):
         return V.Null()
     x = _num(value)
+    spec = None if isinstance(fmt, V.Null) else _text_arg(fmt)
+    if isinstance(culture, V.Text) and spec in _AE_TEXT_FORMATS.get(culture.value.lower(), ()):
+        return V.Text(_format_number(value, spec, _EN))
     lang = _culture(culture)
     if lang not in CULTURE_NFI and lang not in (_EN, _DE):
         raise _unpinned("culture")  # FIX10: ar-AE is measured for number text only
-    spec = None if isinstance(fmt, V.Null) else _text_arg(fmt)
     if lang not in (_EN, _DE):
         return V.Text(_culture_text(value, spec, CULTURE_NFI[lang]))
     if spec is None and not _is_special(x):

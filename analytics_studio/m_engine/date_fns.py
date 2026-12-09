@@ -496,6 +496,8 @@ def _text(w: _When, options: MValue, culture_arg: MValue, what: str) -> MValue:
         if isinstance(options, V.Record):  # a record and a positional culture together: not measured (FIX3c1)
             raise _unsupported(f"{what} options record with a culture argument")
         culture = culture_arg
+    if isinstance(culture, V.Text) and culture.value.lower() == "en-ae" and fmt in EN_AE_FORMATS:
+        culture = V.Text("en-US")  # FIX13 (corpus8 c8_052): en-AE names are the en-US names in these three formats
     name = _format_culture(culture)
     try:
         return V.Text(date_format.to_text(_value_dict(w), fmt, date_format.culture_of(name)))
@@ -530,7 +532,9 @@ _FORMAT_TOKEN = re.compile(r"yyyy|yy|MMMM|MMM|MM|M|dd|d|[-/. ,]")
 
 # The only month-name and two-digit-year Format shapes measured against Power BI (c3_214, c3_297). Every other shape
 # with MMM, MMMM or yy keeps the gap, and so does a two-digit year of 30 or more (the pivot is unmeasured here).
-MEASURED_NAME_FORMATS = ("dd-MMM-yy", "dd-MMM-yyyy")
+MEASURED_NAME_FORMATS = ("dd-MMM-yy", "dd-MMM-yyyy", "d MMM yyyy", "d-MMM-yy")  # d-MMM-yy and d MMM yyyy: FIX13
+# FIX13 (corpus8 c8_052): the en-AE Date.ToText formats measured with the en-US names (Power BI answers).
+EN_AE_FORMATS = ("dd-MMM-yyyy", "MMMM yyyy", "dddd")
 MEASURED_NAME_CULTURE = "en-US"
 
 

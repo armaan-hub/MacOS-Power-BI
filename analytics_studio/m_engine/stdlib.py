@@ -226,12 +226,15 @@ def _text_from(value: MValue, culture: MValue = V.Null()) -> MValue:
     """en-US text of a value, as Power BI's Text.From writes it (measured live)."""
     name = _culture_name(culture)
     if name not in ("", "en-us"):  # other cultures: only the measured cases below, anything else is an ERR
-        if name == "en-gb" and isinstance(value, V.Date):  # measured: dd/MM/yyyy
-            return V.Text(f"{value.value.day:02d}/{value.value.month:02d}/{value.value.year:04d}")
-        if name == "de-de" and isinstance(value, V.Number):  # measured: 1,5; plain decimals only
+        if name in ("en-gb", "de-de", "fr-fr") and isinstance(value, V.Date):
+            # FIX13: the culture's standard short date ("d"), measured: 05/03/2026, 05.03.2026, 05/03/2026
+            from .date_fns import _date_to_text  # local import: date_fns imports this module
+            return _date_to_text(value, V.Text("d"), V.Text(name))
+        if name in ("en-gb", "ar-ae", "de-de") and isinstance(value, V.Number):
+            # measured: plain decimals only; de-DE writes a comma, en-GB and ar-AE write the en-US text (FIX13)
             plain = _text_from(value).value
             if _PLAIN_DECIMAL.fullmatch(plain):
-                return V.Text(plain.replace(".", ","))
+                return V.Text(plain.replace(".", ",") if name == "de-de" else plain)
         raise _unsupported_culture(name)
     if isinstance(value, (V.Null, V.Text)):
         return value
