@@ -206,16 +206,16 @@ def test_comparer_speed_and_refusal():
     global_ordinal_over_500 = 'Table.RowCount(Table.Group(#table({"K"}, List.Transform(List.Numbers(1, 600), each {Text.From(_)})), "K", {{"N", each Table.RowCount(_)}}, GroupKind.Global, Comparer.Ordinal))'
     assert evaluate_to_text(global_ordinal_over_500) == 'V:number:600'
 
-    # Comparer.OrdinalIgnoreCase on actual divergent keys a/A must refuse
+    # FIX21: measured Power BI answer: a and A group together under OrdinalIgnoreCase (no refusal)
     global_divergent = 'Table.Group(#table(type table [K = text, V = Int64.Type], {{"a",1},{"A",2},{"b",3}}), "K", {{"S", each List.Sum([V]), type number}}, GroupKind.Global, Comparer.OrdinalIgnoreCase)'
-    assert evaluate_to_text(global_divergent) == 'ERR:Expression.Error: The comparer whose behavior differs from ordinal equality on actual keys is not supported by this engine yet.'
+    assert evaluate_to_text(global_divergent) == 'V:table:cols=["K":"text","S":"number"];rows=[list:[text:"a",number:3],list:[text:"b",number:3]]'
 
     local_divergent = 'Table.Group(#table(type table [K = text, V = Int64.Type], {{"a",1},{"A",2},{"b",3}}), "K", {{"S", each List.Sum([V]), type number}}, GroupKind.Local, Comparer.OrdinalIgnoreCase)'
-    assert evaluate_to_text(local_divergent) == 'ERR:Expression.Error: The comparer whose behavior differs from ordinal equality on actual keys is not supported by this engine yet.'
+    assert evaluate_to_text(local_divergent) == 'V:table:cols=["K":"text","S":"number"];rows=[list:[text:"a",number:3],list:[text:"b",number:3]]'
 
-    # Non-ordinal comparer with > 500 distinct keys refuses
+    # FIX21: OrdinalIgnoreCase groups by the fold, no pairwise check, so the 500-key cap no longer applies
     global_non_ordinal_over_500 = 'Table.RowCount(Table.Group(#table({"K"}, List.Transform(List.Numbers(1, 600), each {Text.From(_)})), "K", {{"N", each Table.RowCount(_)}}, GroupKind.Global, Comparer.OrdinalIgnoreCase))'
-    assert evaluate_to_text(global_non_ordinal_over_500) == 'ERR:Expression.Error: The Table.Group with comparer on more than 500 distinct keys is not supported by this engine yet.'
+    assert evaluate_to_text(global_non_ordinal_over_500) == 'V:number:600'
 
 
 def test_review_fix_nested_and_operator_unmeasured():

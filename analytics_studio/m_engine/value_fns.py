@@ -641,6 +641,18 @@ def _culture_order(a: MValue, b: MValue, ignore_case: bool) -> int:
     return _value_order(a, b)
 
 
+_CULTURE_COMPARERS: dict = {}  # FIX21: one function per ignoreCase value, so a comparer can be recognised later
+
+
+def _culture_comparer(fold: bool) -> V.Function:
+    if fold not in _CULTURE_COMPARERS:
+        def compare(x: MValue, y: MValue) -> MValue:
+            return V.Number(float(_culture_order(x, y, fold)))
+
+        _CULTURE_COMPARERS[fold] = _native((("x", False), ("y", False)), compare)
+    return _CULTURE_COMPARERS[fold]
+
+
 def _comparer_from_culture(culture: MValue, ignore_case: MValue) -> MValue:
     if not isinstance(culture, V.Text) or culture.value != _CULTURE:
         raise _unsupported("culture other than en-US")
@@ -650,11 +662,20 @@ def _comparer_from_culture(culture: MValue, ignore_case: MValue) -> MValue:
         fold = ignore_case.value
     else:
         raise _unsupported("ignoreCase argument")
+    return _culture_comparer(fold)
 
-    def compare(x: MValue, y: MValue) -> MValue:
-        return V.Number(float(_culture_order(x, y, fold)))
 
-    return _native((("x", False), ("y", False)), compare)
+def case_fold_mode(comparer: MValue):
+    """FIX21: True for Comparer.OrdinalIgnoreCase and Comparer.FromCulture("en-US", true); False for Comparer.Ordinal
+    and Comparer.FromCulture("en-US", false); None for any other comparer (measured only for these)."""
+    if comparer is COMPARER_ORDINAL_IGNORE_CASE:
+        return True
+    if comparer is COMPARER_ORDINAL:
+        return False
+    for fold, fn in _CULTURE_COMPARERS.items():
+        if comparer is fn:
+            return fold
+    return None
 
 
 _DECIMAL_LIMIT = 7.9228162514264337593543950335e28

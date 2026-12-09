@@ -30,7 +30,7 @@ from .live_source_names import is_gap_message
 from .list_fns import _average, _hash_key, _order, _standard_deviation, compare, last_n_count
 from .record_fns import MISSING_ERROR, MISSING_IGNORE, MISSING_USE_NULL, _exists, _missing, _missing_option
 from .return_types import RETURN_TYPES
-from .text import _ALL, _FIRST, _occurrence
+from .text import _ALL, _FIRST, _fold, _occurrence, _units
 from .values import MError, MValue
 
 _MAX_ROWS = 100_000  # longer results are not computed: no measured answer that large
@@ -3580,50 +3580,32 @@ def _group(table: MValue, keys: MValue, aggregates: MValue, kind: MValue, compar
     for row in t.rows:
         _key(tuple(V.force(row[i]) for i in key_indexes))
 
+    # FIX21 (Power BI answer check 2026-12-09, CORP11 c11_332): Comparer.OrdinalIgnoreCase and
+    # Comparer.FromCulture("en-US", true) group text keys by the engine's OrdinalIgnoreCase fold; Comparer.Ordinal and
+    # Comparer.FromCulture("en-US", false) group as ordinal. The group's key is the first-seen row's cells.
+    fold_keys = False
     if not isinstance(comparer, V.Null):
         if not isinstance(comparer, V.Function):
             raise _unsupported("comparer argument of Table.Group")
-        from .value_fns import _equal_for
-        cell_eq = _equal_for(comparer)
-        # Refuse any non-null comparer whose behavior differs from ordinal equality on actual keys
-        if group_kind == _GROUP_LOCAL:
-            # Local grouping only compares adjacent runs
-            last_key = None
-            for row in t.rows:
-                k = tuple(V.force(row[i]) for i in key_indexes)
-                if last_key is not None:
-                    ord_eq = all(_equals(a, b) for a, b in zip(k, last_key))
-                    cmp_eq = all(cell_eq(a, b) for a, b in zip(k, last_key))
-                    if ord_eq != cmp_eq:
-                        raise _unsupported("comparer whose behavior differs from ordinal equality on actual keys")
-                last_key = k
+        from .value_fns import case_fold_mode
+        mode = case_fold_mode(comparer)
+        if mode is True:
+            _refuse_mixed_key_kinds(t, key_indexes)
+            fold_keys = True
+        elif mode is False:
+            pass
         else:
-            # Global grouping: distinct keys by ordinal equality
-            from .text import COMPARER_ORDINAL
-            if comparer is not COMPARER_ORDINAL:
-                distinct_keys = []
-                seen_keys = set()
-                for row in t.rows:
-                    k = tuple(V.force(row[i]) for i in key_indexes)
-                    hk = _key(k)
-                    if hk not in seen_keys:
-                        seen_keys.add(hk)
-                        distinct_keys.append(k)
-                if len(distinct_keys) > 500:
-                    raise _unsupported("Table.Group with comparer on more than 500 distinct keys")
-                for i in range(len(distinct_keys)):
-                    for j in range(i + 1, len(distinct_keys)):
-                        k1, k2 = distinct_keys[i], distinct_keys[j]
-                        cmp_eq = all(cell_eq(a, b) for a, b in zip(k1, k2))
-                        if cmp_eq:  # Since k1 != k2 ordinally, if comparer considers them equal, it differs
-                            raise _unsupported("comparer whose behavior differs from ordinal equality on actual keys")
+            _refuse_unmeasured_comparer(t, key_indexes, group_kind, comparer)
+
+    def cells_of(row) -> tuple:
+        return tuple(V.force(row[i]) for i in key_indexes)
 
     rows = []
     if group_kind == _GROUP_LOCAL:
         grouped_runs: list[tuple[tuple, list]] = []
         for row in t.rows:
-            key_cells = tuple(V.force(row[i]) for i in key_indexes)
-            if grouped_runs and all(_equals(a, b) for a, b in zip(key_cells, grouped_runs[-1][0])):
+            key_cells = cells_of(row)
+            if grouped_runs and _same_group_key(key_cells, grouped_runs[-1][0], fold_keys):
                 grouped_runs[-1][1].append(row)
             else:
                 grouped_runs.append((key_cells, [row]))
@@ -3635,7 +3617,7 @@ def _group(table: MValue, keys: MValue, aggregates: MValue, kind: MValue, compar
         groups: dict = {}
         order = []
         for row in t.rows:
-            key = _key(tuple(V.force(row[i]) for i in key_indexes))
+            key = _fold_key(cells_of(row)) if fold_keys else _key(cells_of(row))
             if key not in groups:
                 groups[key] = []
                 order.append(key)
@@ -3649,14 +3631,80 @@ def _group(table: MValue, keys: MValue, aggregates: MValue, kind: MValue, compar
     columns = tuple((name, t.columns[i][1]) for name, i in zip(key_names, key_indexes))
     columns += tuple((name, kind if kind is not None else _function_spec(fn)) for name, fn, kind in aggs)
 
-    # Key propagation for Table.Group:
-    # Table.Group (any input, keyed or keyless, one or several group columns, group column equal to a key or not):
+    # Key propagation for Table.Group (any input, keyed or keyless, one or several group columns, group column equal to a key or not):
     # result keys = exactly one record [Columns = the group columns in the order given, Primary = true]
     group_key_record = V.Record((
         ("Columns", V.List(tuple(V.Text(name) for name in key_names))),
         ("Primary", V.Logical(True)),
     ))
     return V.Table(columns, tuple(rows), keys=(group_key_record,), keys_unmeasured=False)
+
+
+def _fold_key(cells: tuple) -> tuple:
+    """FIX21: group key under OrdinalIgnoreCase: text folds with the engine's fold (it refuses what it cannot fold);
+    other kinds keep their ordinal key, and null is its own key."""
+    out = []
+    for value in cells:
+        if isinstance(value, V.Text):
+            out.append(("text", _fold(_units(value.value))))
+        else:
+            hk = _hash_key(value)
+            if hk is None:
+                raise _unsupported("value without an equality key")
+            out.append(hk)
+    return tuple(out)
+
+
+def _same_group_key(a: tuple, b: tuple, fold_keys: bool) -> bool:
+    if fold_keys:
+        return _fold_key(a) == _fold_key(b)
+    return all(_equals(x, y) for x, y in zip(a, b))
+
+
+def _refuse_mixed_key_kinds(t: V.Table, key_indexes: list) -> None:
+    """FIX21: under OrdinalIgnoreCase a key column that mixes text with other non-null kinds is unmeasured: refuse."""
+    for i in key_indexes:
+        kinds = {V.kind_of(V.force(row[i])) for row in t.rows if not isinstance(V.force(row[i]), V.Null)}
+        if len(kinds) > 1:
+            raise _unsupported("comparer whose behavior differs from ordinal equality on actual keys")
+
+
+def _refuse_unmeasured_comparer(t: V.Table, key_indexes: list, group_kind: int, comparer: V.Function) -> None:
+    """Refuse any other non-null comparer whose behavior differs from ordinal equality on actual keys."""
+    from .value_fns import _equal_for
+    cell_eq = _equal_for(comparer)
+    # Refuse any non-null comparer whose behavior differs from ordinal equality on actual keys
+    if group_kind == _GROUP_LOCAL:
+        # Local grouping only compares adjacent runs
+        last_key = None
+        for row in t.rows:
+            k = tuple(V.force(row[i]) for i in key_indexes)
+            if last_key is not None:
+                ord_eq = all(_equals(a, b) for a, b in zip(k, last_key))
+                cmp_eq = all(cell_eq(a, b) for a, b in zip(k, last_key))
+                if ord_eq != cmp_eq:
+                    raise _unsupported("comparer whose behavior differs from ordinal equality on actual keys")
+            last_key = k
+    else:
+        # Global grouping: distinct keys by ordinal equality
+        from .text import COMPARER_ORDINAL
+        if comparer is not COMPARER_ORDINAL:
+            distinct_keys = []
+            seen_keys = set()
+            for row in t.rows:
+                k = tuple(V.force(row[i]) for i in key_indexes)
+                hk = _key(k)
+                if hk not in seen_keys:
+                    seen_keys.add(hk)
+                    distinct_keys.append(k)
+            if len(distinct_keys) > 500:
+                raise _unsupported("Table.Group with comparer on more than 500 distinct keys")
+            for i in range(len(distinct_keys)):
+                for j in range(i + 1, len(distinct_keys)):
+                    k1, k2 = distinct_keys[i], distinct_keys[j]
+                    cmp_eq = all(cell_eq(a, b) for a, b in zip(k1, k2))
+                    if cmp_eq:  # Since k1 != k2 ordinally, if comparer considers them equal, it differs
+                        raise _unsupported("comparer whose behavior differs from ordinal equality on actual keys")
 
 
 # FIX3a (Power BI answer check 2026-12-08, corpus 2 Part C, 129 + 18 probes): the kind of a Table.Pivot column made by

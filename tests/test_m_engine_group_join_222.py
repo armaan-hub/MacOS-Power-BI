@@ -81,7 +81,8 @@ def test_fix2_refuse_nan_and_unhashable_keys() -> None:
 
 def test_fix3_refuse_differing_comparer() -> None:
     probe = 'Table.Group(#table({"K"}, {{"a"},{"A"}}), "K", {}, GroupKind.Global, Comparer.OrdinalIgnoreCase)'
-    assert evaluate_to_text(probe) == 'ERR:Expression.Error: The comparer whose behavior differs from ordinal equality on actual keys is not supported by this engine yet.'
+    # FIX21: measured Power BI answer: a and A group together under OrdinalIgnoreCase (first-seen casing kept)
+    assert evaluate_to_text(probe) == 'V:table:cols=["K":"any"];rows=[list:[text:"a"]]'
 
 
 def test_fix4_right_anti_and_right_semi_schema() -> None:
