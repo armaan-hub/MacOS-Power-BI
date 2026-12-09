@@ -825,6 +825,18 @@ def _fr_fix10(text: str, run: "_Run", kind: str):
         return ("E",) + _ERRORS[kind]
 
 
+def has_non_ascii_digit(text: str) -> bool:
+    """FIX24: a digit of another script (Arabic-Indic, Persian, full-width, Devanagari ...), not 0-9. Power BI rejects
+    such digits in every date, time, datetime, datetimezone and duration text (measured 2026-12-09)."""
+    return any((ch.isdigit() or unicodedata.category(ch) == "Nd") and not "0" <= ch <= "9" for ch in text)
+
+
+def is_arabic_culture(culture: Optional[str]) -> bool:
+    """The ar-* and fr-* cultures keep their answers as the engine has them (FIX24, brief): Power BI crashes on ar-*,
+    and fr-FR non-ASCII digit texts have their own measured rules (FIX10) that stay as they are."""
+    return culture is not None and culture.lower().startswith(("ar", "fr"))
+
+
 def parse(text: str, culture: Optional[str], kind: str):
     """The Power BI answer for ``kind``.FromText of ``text`` in ``culture`` (None: en-US).
 
@@ -832,6 +844,8 @@ def parse(text: str, culture: Optional[str], kind: str):
     if text.strip(" ") == "" or text == "null":
         return ("N",)
     culture_table = _culture_for(culture)
+    if has_non_ascii_digit(text) and not is_arabic_culture(culture):
+        return ("E",) + _ERRORS[kind]  # FIX24: non-ASCII digits are an error in every measured culture (not ar-*, fr-*)
     if culture_table is not None and culture_table.name == "fr-fr":
         trimmed = _fr_text_trim(text, kind)
         if trimmed != text and kind == "Date" and re.fullmatch(r"[0-9]+", trimmed):

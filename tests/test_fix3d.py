@@ -25,8 +25,9 @@ FROZEN_OFFSET = 330
 TARGET = {"date": "Date.Type", "datetime": "DateTime.Type", "datetimezone": "DateTimeZone.Type", "time": "Time.Type"}
 # Replay counts of the build (pinned: a change here means the engine's reading changed and must be explained).
 EXPECTED_ROWS = 9358
-EXPECTED_EQUAL = 7542
-EXPECTED_GAP = 1816
+# FIX24: 8 rows with non-ASCII digits (measured Power BI errors) were gaps; the engine now gives the measured error
+EXPECTED_EQUAL = 7550
+EXPECTED_GAP = 1808
 
 
 @pytest.fixture

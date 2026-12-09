@@ -723,6 +723,8 @@ def _parse_text_value(value: MValue, kind: str, options: MValue = V.Null()) -> M
     text = _text_arg(value)
     if text is None:
         return V.Null()
+    if date_text.has_non_ascii_digit(text) and not _arabic_option(options):
+        raise _parse_failure(kind)  # FIX24: non-ASCII digits are a parse error (Power BI, measured 2026-12-09)
     if kind == "DateTime" and isinstance(options, V.Text) and options.value == "fr-FR" \
             and text in _FR_DATETIME_MEASURED:
         return _measured_text_value(text, kind, "fr-FR")
@@ -740,6 +742,16 @@ def _parse_text_value(value: MValue, kind: str, options: MValue = V.Null()) -> M
         raise _parse_failure(kind)
     except _Refuse:
         raise _unsupported(f"{kind} text '{text}'") from None
+
+
+def _arabic_option(options: MValue) -> bool:
+    """True when the parse options name an ar-* culture (text or Culture field of a record)."""
+    if isinstance(options, V.Text):
+        return date_text.is_arabic_culture(options.value)
+    if isinstance(options, V.Record):
+        culture = options.get("Culture")
+        return isinstance(culture, V.Text) and date_text.is_arabic_culture(culture.value)
+    return False
 
 
 def _measured_name_culture(culture_value: MValue) -> bool:
@@ -772,6 +784,8 @@ def _duration_from_text(value: MValue, options: MValue = V.Null()) -> MValue:
     text = _text_arg(value)
     if text is None:
         return V.Null()
+    if date_text.has_non_ascii_digit(text):
+        raise _parse_failure("Duration")  # FIX24: non-ASCII digits are a parse error
     match = _DURATION_CLOCK.fullmatch(text)
     if match:
         days = int(match.group(2) or 0)
