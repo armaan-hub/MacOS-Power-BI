@@ -246,6 +246,15 @@ def _parts(text: str, culture: str):
         return None  # a character that is not part of any measured shape: DataFormat.Error
     pre, suf = _merge_spaces(pre), _sign_before_currency(_merge_spaces(suf))
     symbols = pre + [("N", "")] + suf
+    if exp:
+        # FIX19b: an exponent number takes the shape of its plain number (the same digits without the exponent)
+        plain = _parts(s[:exp.start()] + s[exp.end():], culture)
+        if plain is None:
+            return None
+        return (plain[0], plain[1], ints, frac, exp_sign, exp_digits, True, plain[7])
+    at = len(pre)  # the number token; the space right after it, before a trailing sign, is a group space for ru-RU
+    if " " in rules.groups and frac and len(symbols) > at + 2 and symbols[at + 1][0] == "S" and symbols[at + 2][0] in ("T", "M"):
+        del symbols[at + 1]  # FIX19b (ru-RU, measured): read as the integer body does ("5 +" and "12,5 +" share a shape)
     skel = "".join(sym[0] for sym in symbols)
     key = " ".join(sym[0] + (sym[1] if sym[0] in "LMT" else "") for sym in symbols)
     return (key, symbols, ints, frac, exp_sign, exp_digits, bool(exp), skel)
