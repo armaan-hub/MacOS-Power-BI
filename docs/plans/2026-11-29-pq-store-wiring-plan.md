@@ -1001,3 +1001,7 @@ Record-state List.Accumulate and List.Generate running balances run beyond 100 r
 ## 13.128 FIX15 shipped (2026-12-09)
 
 Running-balance columns through Table.FromColumns (T[Col] typed like Table.Column, list joins typed by Power BI's measured rule, List.Skip keeps the type) and Date.Add* errors for fractional, non-finite, oversized, text and null counts, including the check order (count type before null first argument). 59 reviewer-guess probes in Power BI: 50 equal, 9 conservative refusals. Commits e70486b1, eafa7553, bf86beb3. Gate: 74,884 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.129 FIX16 shipped (2026-12-09)
+
+CORP9 (318 CSV, JSON, text and folder scripts, 246 of 247 value-returning scripts equal to Power BI, no silent wrong value) led to Table.Group with no key columns: one row for a non-empty table, zero rows for an empty one, as Power BI answers (14 probes equal). Commit 0290548e. Gate: 74,899 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open refusals in HANDOFF.md.
