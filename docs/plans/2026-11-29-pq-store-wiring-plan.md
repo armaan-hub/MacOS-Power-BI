@@ -985,3 +985,7 @@ Small safety refusals after the FIX10 review: padded fr-FR time text with glued 
 ## 13.124 FIX11 shipped (2026-12-09)
 
 CORP7 (advanced M patterns: custom and recursive functions, List.Generate/Accumulate, error handling, joins, dates) found 144 of 176 scripts equal to Power BI and one app-visible silent wrong value (try around a lazy Table.SelectRows). Fixed by refusing that shape. Commit f0485644. Gate: 74,717 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.125 FIX12 shipped (2026-12-09)
+
+CORP8 (finance and audit scripts on synthetic data: 20,000-row ledgers, 5,000 invoices, VAT 5% rounding, aging, bank rec, FX, depreciation) found 165 of 199 classified scripts equal to Power BI and one silent wrong value (`try Number.Power(1.05, 10) otherwise 0`). Math refusals (Ln, Log, Log10, Power, Atan2, trig) and the list-range limit are now engine gaps that try and the error-value table functions cannot hide. Commit 372538e4. Gate: 74,725 passed, 575 measures equal, 831,798 saved answers DIFF 0.
