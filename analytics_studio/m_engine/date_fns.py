@@ -351,21 +351,25 @@ def _end_of_year(value: MValue) -> MValue:
     return V.Null() if w is None else _at(w, _dt.date(_ymd(w)[0], 12, 31).toordinal(), last=True)
 
 
-def _add_count(count: MValue, what: str, int32: bool) -> int:
-    """The count argument of a Date.Add* function. Measured in Power BI (Expression.Error): a count that is not a
-    number raises the conversion error ("We cannot convert the value ... to type Number.", Detail = Value and Type);
-    a count that is not a whole number raises the 32 bit range error with the number as Detail. int32 is measured
-    for AddDays and AddMonths only: a whole count outside 32 bits raises the same error there. AddWeeks, AddQuarters
-    and AddYears beyond 32 bits are not measured and keep the whole-number path (no 32 bit check). A non-finite
-    number keeps the gap."""
+DATE_COMPONENT = "The Date value must contain the Date component."
+INT32_RANGE = "The number is out of range of a 32 bit integer value."
+
+
+def _count_number(count: MValue) -> V.Number:
+    """The count of a Date.Add* function, checked first (measured for every first argument, null included): a count
+    that is not a number raises the conversion error ("We cannot convert the value ... to type Number.", Detail = Value
+    and Type)."""
     if not isinstance(count, V.Number):
         raise V.convert_error(count, V.TypeValue("number"))
+    return count
+
+
+def _whole_count(count: V.Number) -> int:
+    """A count outside the 32 bit integers, a fraction and a non-finite number raise the 32 bit range error with the
+    count as Detail (measured for AddDays, AddWeeks, AddMonths, AddQuarters and AddYears)."""
     x = count.value
-    if not math.isfinite(x):
-        raise _unsupported(f"{what} argument that is not a whole number")
-    if x != int(x) or (int32 and not -2147483648 <= x <= 2147483647):
-        message = "The number is out of range of a 32 bit integer value."
-        raise MError("Expression.Error", message, detail=count, fmt=message)
+    if not math.isfinite(x) or x != int(x) or not -2147483648 <= x <= 2147483647:
+        raise MError("Expression.Error", INT32_RANGE, detail=count, fmt=INT32_RANGE)
     return int(x)
 
 
@@ -374,17 +378,28 @@ def _shift_days(w: _When, days: int) -> MValue:
 
 
 def _add_days(value: MValue, count: MValue) -> MValue:
+    number = _count_number(count)
+    if isinstance(value, V.Time):  # measured: the Date component check comes before the count's 32 bit check
+        raise MError("Expression.Error", DATE_COMPONENT, detail=value, fmt=DATE_COMPONENT)
     w = _when(value, DATE_ARG, text_is_date=True)
     if w is None:
         return V.Null()
-    return _shift_days(w, _add_count(count, "day count", int32=True))
+    return _shift_days(w, _whole_count(number))
 
 
 def _add_weeks(value: MValue, count: MValue) -> MValue:
+    number = _count_number(count)
     w = _when(value, DATE_ARG, text_is_date=True)
     if w is None:
         return V.Null()
-    return _shift_days(w, _add_count(count, "week count", int32=False) * 7)
+    days = _whole_count(number) * 7
+    if w.kind == "date" and not -2147483648 <= days <= 2147483647:
+        raise _range("DateTime")  # measured: weeks * 7 beyond 32 bits on a date gives the DateTime message
+    if w.kind == "datetime" and -2147483648 <= days <= 2147483647:
+        wall = w.wall + days * TPD
+        if not 0 <= wall <= V.MAX_DATETIME_TICKS:
+            raise _range("Date")  # measured quirk: AddWeeks on a datetime out of range gives the Date message
+    return _shift_days(w, days)
 
 
 def _add_months(w: _When, months: int) -> MValue:
@@ -402,13 +417,13 @@ def _kind_name(kind: str) -> str:
     return {"date": "Date", "datetime": "DateTime", "datetimezone": "DateTimeZone", "time": "Time"}[kind]
 
 
-def _add_month_count(value: MValue, count: MValue, factor: int, int32: bool) -> MValue:
-    """AddMonths (factor 1, int32 measured), AddQuarters (3) and AddYears (12): see _add_count for the counts."""
+def _add_month_count(value: MValue, count: MValue, factor: int) -> MValue:
+    """AddMonths (factor 1), AddQuarters (3) and AddYears (12): the count is checked as in _add_count."""
+    number = _count_number(count)
     w = _when(value, DATE_ARG, text_is_date=True)
     if w is None:
         return V.Null()
-    what = {1: "month count", 3: "quarter count", 12: "year count"}[factor]
-    return _add_months(w, _add_count(count, what, int32=int32) * factor)
+    return _add_months(w, _whole_count(number) * factor)
 
 
 # (function, culture) pairs measured beyond the four cultures of this module (Power BI answers c3_270): MonthName es-ES.
@@ -1162,11 +1177,11 @@ DATE_GLOBALS: dict = {
     "Date.AddDays": _native((("date", False), ("numberOfDays", False)), _add_days),
     "Date.AddWeeks": _native((("date", False), ("numberOfWeeks", False)), _add_weeks),
     "Date.AddMonths": _native((("date", False), ("numberOfMonths", False)),
-                              lambda v, n: _add_month_count(v, n, 1, int32=True)),
+                              lambda v, n: _add_month_count(v, n, 1)),
     "Date.AddQuarters": _native((("date", False), ("numberOfQuarters", False)),
-                                lambda v, n: _add_month_count(v, n, 3, int32=False)),
+                                lambda v, n: _add_month_count(v, n, 3)),
     "Date.AddYears": _native((("date", False), ("numberOfYears", False)),
-                             lambda v, n: _add_month_count(v, n, 12, int32=False)),
+                             lambda v, n: _add_month_count(v, n, 12)),
     "Date.MonthName": _native((("date", False), ("culture", True)), _month_name),
     "Date.DayOfWeekName": _native((("date", False), ("culture", True)), _day_of_week_name),
     "Date.ToRecord": _native((("date", False),), _date_to_record),

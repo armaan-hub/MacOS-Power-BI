@@ -252,3 +252,94 @@ def test_c8_069_shaped_running_balance_with_add_column_is_exact():
     check = evaluate_to_text(script[:-len(" in R")].replace(
         ', R = Table.FromColumns', ', R = Table.FromColumns') + " in " + "Table.Column(R, \"Bal\") = " + _m_list(prefix))
     assert check == "V:true", check
+
+
+# ---- FIX15 third pass: Date.Add* order of checks, non-finite counts, ranges (measured in Power BI) -----------------
+
+D1 = "#date(2026,1,15)"
+
+
+@pytest.mark.parametrize("expr", [
+    'Date.AddDays(null, "1")', 'Date.AddMonths("2026-01-15", "1")', 'Date.AddWeeks(null, "1")',
+    'Date.AddQuarters(null, "1")', 'Date.AddYears(null, "1")', f'Date.AddDays({D1}, true)',
+    'Date.AddMonths(null, null)',
+])
+def test_non_number_count_is_checked_first_for_every_first_argument(expr):
+    shown = {"true": "true", "null": "null"}.get(expr.rsplit(", ", 1)[1].rstrip(")"),
+             '"1"' if '"1"' in expr else None)
+    assert _message_of(expr) == f"We cannot convert the value {shown} to type Number.", _message_of(expr)
+
+
+def test_convert_error_detail_is_value_and_number_type_when_first_argument_is_null():
+    assert _text('try Date.AddDays(null, "1") catch (e) => e[Detail][Value]') == "1"
+    assert evaluate_to_text('try Date.AddDays(null, "1") catch (e) => e[Detail][Type] = type number') == "V:true"
+
+
+@pytest.mark.parametrize("expr", ["Date.AddDays(null, 1.5)", "Date.AddMonths(null, 1)"])
+def test_null_first_argument_gives_null_for_a_numeric_count(expr):
+    assert evaluate_to_text(expr) == "V:null"
+
+
+@pytest.mark.parametrize("fn, factor_text", [
+    ("Date.AddDays", "Number.PositiveInfinity"), ("Date.AddDays", "Number.NegativeInfinity"),
+    ("Date.AddDays", "Number.NaN"), ("Date.AddMonths", "Number.NegativeInfinity"),
+    ("Date.AddWeeks", "Number.PositiveInfinity"), ("Date.AddQuarters", "Number.NaN"),
+    ("Date.AddYears", "Number.PositiveInfinity"),
+])
+def test_non_finite_count_is_the_range_error_with_the_number_as_detail(fn, factor_text):
+    expr = f"{fn}({D1}, {factor_text})"
+    assert _message_of(expr) == RANGE_MESSAGE
+    assert evaluate_to_text(f"try ({expr}) catch (e) => e[Reason]") == 'V:text:"Expression.Error"'
+    if factor_text == "Number.NaN":
+        assert evaluate_to_text(f"try ({expr}) catch (e) => Number.IsNaN(e[Detail])") == "V:true"
+    else:
+        assert evaluate_to_text(f"try ({expr}) catch (e) => e[Detail] = {factor_text}") == "V:true"
+
+
+@pytest.mark.parametrize("expr, detail", [
+    (f"Date.AddWeeks({D1}, 3000000000)", "3000000000"),
+    (f"Date.AddQuarters({D1}, 3000000000)", "3000000000"),
+    (f"Date.AddYears({D1}, -3000000000)", "-3000000000"),
+])
+def test_out_of_int32_count_of_weeks_quarters_years_is_the_range_error(expr, detail):
+    assert _error_text(expr) == f"Expression.Error|{RANGE_MESSAGE}|{detail}"
+
+
+@pytest.mark.parametrize("expr, message", [
+    (f"Date.AddDays({D1}, 2000000000)", "The Date operation failed because the resulting value falls outside the range of allowed values."),
+    (f"Date.AddDays({D1}, -2000000000)", "The Date operation failed because the resulting value falls outside the range of allowed values."),
+    (f"Date.AddMonths({D1}, 120000)", "The Date operation failed because the resulting value falls outside the range of allowed values."),
+    (f"Date.AddWeeks({D1}, 1000000)", "The Date operation failed because the resulting value falls outside the range of allowed values."),
+    (f"Date.AddWeeks({D1}, -1000000)", "The Date operation failed because the resulting value falls outside the range of allowed values."),
+    (f"Date.AddWeeks({D1}, 300000000)", "The Date operation failed because the resulting value falls outside the range of allowed values."),
+    (f"Date.AddWeeks({D1}, 306783378)", "The Date operation failed because the resulting value falls outside the range of allowed values."),
+    (f"Date.AddQuarters({D1}, 40000)", "The Date operation failed because the resulting value falls outside the range of allowed values."),
+    (f"Date.AddYears({D1}, 8000)", "The Date operation failed because the resulting value falls outside the range of allowed values."),
+    (f"Date.AddYears({D1}, -3000)", "The Date operation failed because the resulting value falls outside the range of allowed values."),
+    (f"Date.AddWeeks({D1}, 306783379)", "The DateTime operation failed because the resulting value falls outside the range of allowed values."),
+    (f"Date.AddWeeks({D1}, 306783380)", "The DateTime operation failed because the resulting value falls outside the range of allowed values."),
+    (f"Date.AddWeeks({D1}, -306783379)", "The DateTime operation failed because the resulting value falls outside the range of allowed values."),
+    (f"Date.AddDays({DT}, 2000000000)", "The DateTime operation failed because the resulting value falls outside the range of allowed values."),
+    (f"Date.AddWeeks({DT}, 1000000)", "The Date operation failed because the resulting value falls outside the range of allowed values."),
+])
+def test_range_messages_for_results_outside_the_date_range(expr, message):
+    assert _message_of(expr) == message
+
+
+def test_range_message_has_null_detail():
+    assert evaluate_to_text(f"try Date.AddMonths({D1}, 120000) catch (e) => e[Detail] = null") == "V:true"
+
+
+def test_time_first_argument_of_add_days_is_the_date_component_error_with_the_time_as_detail():
+    assert _message_of("Date.AddDays(#time(10,0,0), 1.5)") == "The Date value must contain the Date component."
+    assert evaluate_to_text("try Date.AddDays(#time(10,0,0), 1.5) catch (e) => e[Detail] = #time(10,0,0)") == "V:true"
+
+
+def test_add_days_app_route_null_first_argument_with_text_count_fails_not_null():
+    from analytics_studio.m_query_source import evaluate_m_query
+    script = ('let T = #table({"x"}, {{1}}), '
+              'R = Table.AddColumn(T, "d", each Date.AddDays(null, "1")) in R')
+    candidate = evaluate_m_query(script, "src", "Q")
+    cell = candidate.rows[0]["d"]
+    assert getattr(cell, "message", None) == 'We cannot convert the value "1" to type Number.', cell
+    assert getattr(cell, "reason", None) == "Expression.Error"
