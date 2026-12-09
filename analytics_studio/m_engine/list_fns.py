@@ -24,6 +24,7 @@ from typing import Callable
 
 from . import budget as B
 from . import values as V
+from .live_source_names import is_gap_message
 from .text import _ALL, _FIRST, _occurrence, _text, _text_replace, _units
 from .values import MError, MValue
 
@@ -657,10 +658,33 @@ def _transform_many(lst: MValue, selector: MValue, combiner: MValue) -> MValue:
     return V.List(tuple(out))
 
 
+def _force_record_state(state: MValue) -> MValue:
+    """FIX14: force the top-level fields of a record state now, in order, so a running balance built by
+    List.Accumulate or List.Generate never becomes a chain of unevaluated field expressions (reading the last field
+    would recurse once per step). A field that raises an M error stays lazy: nothing is stored, and the error appears
+    only when that field is read, or never. An engine gap noted while forcing (a refusal) is raised, never swallowed.
+    Only the top level of the state is forced; nested records and lists are left as they are."""
+    if not isinstance(state, V.Record):
+        return state
+    for _name, item in state.fields:
+        if not isinstance(item, V.Thunk):
+            continue
+        gaps_before = V.engine_gap_count()
+        try:
+            item.force()
+        except MError as err:
+            if is_gap_message(err.message) or V.engine_gap_count() != gaps_before:
+                raise
+            continue  # the failed thunk is not cached: the error is raised again when the field is read
+        if V.engine_gap_count() != gaps_before:
+            raise V.same_gap_refusal(V.last_engine_gap_message() or "Engine gap while forcing a record state.")
+    return state
+
+
 def _accumulate(lst: MValue, seed: MValue, accumulator: MValue) -> MValue:
     state = seed
     for raw in _items(lst):
-        state = _apply(accumulator, state, raw)
+        state = _force_record_state(_apply(accumulator, state, raw))
     return state
 
 
@@ -671,7 +695,7 @@ def _generate(initial: MValue, condition: MValue, step: MValue, selector: MValue
         out.append(state if isinstance(selector, V.Null) else _apply(selector, state))
         if len(out) > _MAX_ITEMS:
             raise _unsupported("List.Generate that does not stop")
-        state = _apply(step, state)
+        state = _force_record_state(_apply(step, state))
     return V.List(tuple(out))
 
 
