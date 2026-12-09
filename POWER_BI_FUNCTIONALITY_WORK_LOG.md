@@ -3441,3 +3441,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-09 FIX10d: a few odd French time and date texts and blank number text now refuse or return empty exactly as Power BI does. Gate PASS (74,702 tests).
 - 2026-12-09 FIX11: a step that filters rows with a formula that fails, wrapped in try, no longer shows a made-up fallback table (it refuses, because Power BI keeps the rows as errors). Gate PASS (74,717 tests).
 - 2026-12-09 FIX12: a power or logarithm that the app cannot compute exactly, wrapped in try, no longer shows the fallback value (it refuses). 165 of 199 finance and audit test scripts equal Power BI. Gate PASS (74,725 tests).
+- 2026-12-09 FIX13: numbers and dates written as text in British, German, French and UAE styles (for example 5 Mar 2026, or 1234.5 with a UK or Arabic culture) now load as Power BI loads them where Power BI's answers were measured; the rest still refuses. Gate PASS (74,785 tests).
