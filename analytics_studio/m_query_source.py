@@ -102,7 +102,9 @@ QUERY_JSON_SUFFIXES = (".json",)
 _ZIP_MAGIC = b"PK\x03\x04"
 _UTF8_BOM = b"\xef\xbb\xbf"
 _FILE_NAMES = ("File.Contents", "Csv.Document", "Excel.Workbook", "Folder.Files", "Folder.Contents")
-_DELIMITERS = (",", ";", "\t", "|")
+_DELIMITERS = (",", ";", "\t", "|", "~", "=")  # FIX17: "~" and "=" measured (c9_199, c9_209)
+_ENCODINGS = (65001, 1252, 1200, 28591)  # FIX17: 28591 (Latin-1) measured (c9_131)
+_WRAPPERS = ("Lines.FromBinary", "Text.FromBinary", "Binary.Buffer")  # FIX17: text/binary readers of one File.Contents
 _RECORD_FIELDS = ("Delimiter", "Columns", "Encoding", "QuoteStyle", "CsvStyle")  # FILE1: the measured option shapes
 _MAX_COLUMNS_READ = 512
 _KIND_NAMES = {KIND_CSV: "CSV", KIND_EXCEL: "an Excel workbook", KIND_PARQUET: "Parquet", KIND_JSON: "JSON"}
@@ -139,24 +141,59 @@ def _walk(item: object):
             yield from _walk(getattr(item, field_.name))
 
 
-def _file_read(call: A.Invocation) -> FileRead:
-    """The read of a ``Csv.Document`` call, if it has exactly the accepted shape; otherwise a refusal."""
-    if len(call.args) != 2:
+def _literal_path(node: object, literals: dict[str, str] | None = None) -> str | None:
+    """The literal path of a text literal, or of a name the script binds to one (FIX17); None for any other expression."""
+    if isinstance(node, A.TextLiteral):
+        return node.value or None
+    if literals and isinstance(node, A.Identifier) and not node.inclusive and node.name in literals:
+        return literals[node.name]
+    return None
+
+
+def _is_wrapper(node: object) -> bool:
+    return isinstance(node, A.Invocation) and any(_is_name(node.target, name) for name in _WRAPPERS)
+
+
+def _source_contents(node: object, names: tuple[str, ...] = _WRAPPERS) -> object:
+    """The node a file read takes its File.Contents from: the node itself, or the File.Contents under a wrapper among
+    ``names`` such as Binary.Buffer (FIX17)."""
+    if isinstance(node, A.Invocation) and node.args and any(_is_name(node.target, name) for name in names):
+        return node.args[0]
+    return node
+
+
+def _read_ids(call: A.Invocation) -> list[int]:
+    """The identifiers a read consumes: its own function, the File.Contents under it and a wrapper between them (FIX17)."""
+    ids = [id(call.target)]
+    if call.args and isinstance(call.args[0], A.Invocation):
+        ids.append(id(call.args[0].target))
+        if _is_wrapper(call.args[0]) and call.args[0].args and isinstance(call.args[0].args[0], A.Invocation):
+            ids.append(id(call.args[0].args[0].target))
+    return ids
+
+
+def _file_read(call: A.Invocation, literals: dict[str, str] | None = None) -> FileRead:
+    """The read of a ``Csv.Document`` call, if it has exactly the accepted shape; otherwise a refusal. The options record is
+    optional (FIX17: without it the engine reads with its defaults, a comma delimiter, measured in c9_004)."""
+    if not 1 <= len(call.args) <= 2:
         raise _refuse(FILE_SHAPE_REFUSAL)
-    contents, options = call.args
-    if not (
-        isinstance(contents, A.Invocation) and _is_name(contents.target, "File.Contents")
-        and len(contents.args) == 1 and isinstance(contents.args[0], A.TextLiteral) and contents.args[0].value
-    ) or not isinstance(options, A.RecordExpr):
+    contents = call.args[0]
+    path = _contents_path(_source_contents(contents), literals)
+    if path is None:
         raise _refuse(FILE_SHAPE_REFUSAL)
     fields: dict[str, A.Node] = {}
-    for field_ in options.fields:
-        if field_.name in fields or field_.name not in _RECORD_FIELDS:
+    if len(call.args) == 2:
+        options = call.args[1]
+        if not isinstance(options, A.RecordExpr):
             raise _refuse(FILE_SHAPE_REFUSAL)
-        fields[field_.name] = field_.value
+        for field_ in options.fields:
+            if field_.name in fields or field_.name not in _RECORD_FIELDS:
+                raise _refuse(FILE_SHAPE_REFUSAL)
+            fields[field_.name] = field_.value
     delimiter = fields.get("Delimiter")
-    if not (isinstance(delimiter, A.TextLiteral) and delimiter.value in _DELIMITERS):
+    if len(call.args) == 2 and not (isinstance(delimiter, A.TextLiteral) and delimiter.value in _DELIMITERS):
         raise _refuse(FILE_SHAPE_REFUSAL)
+    delimiter_value = delimiter.value if len(call.args) == 2 else ","
     columns = None
     if "Columns" in fields:
         count = fields["Columns"]
@@ -169,7 +206,7 @@ def _file_read(call: A.Invocation) -> FileRead:
             raise _refuse(FILE_SHAPE_REFUSAL)
     if "Encoding" in fields:
         encoding = fields["Encoding"]
-        if not (isinstance(encoding, A.NumberLiteral) and encoding.value in (65001, 1252, 1200)):
+        if not (isinstance(encoding, A.NumberLiteral) and encoding.value in _ENCODINGS):
             raise _refuse(FILE_SHAPE_REFUSAL)
     if "QuoteStyle" in fields:
         quote = fields["QuoteStyle"]
@@ -180,45 +217,40 @@ def _file_read(call: A.Invocation) -> FileRead:
         if not (isinstance(style, A.Identifier) and not style.quoted
                 and style.name in ("CsvStyle.QuoteAlways", "CsvStyle.QuoteAfterDelimiter")):
             raise _refuse(FILE_SHAPE_REFUSAL)
-    return FileRead(contents.args[0].value, delimiter.value, columns, KIND_CSV)
+    return FileRead(path, delimiter_value, columns, KIND_CSV)
 
 
-def _excel_read(call: A.Invocation) -> FileRead:
+def _excel_read(call: A.Invocation, literals: dict[str, str] | None = None) -> FileRead:
     """The read of an ``Excel.Workbook`` call: its first argument is exactly ``File.Contents("path")`` with a literal
     path; the 0-2 other arguments are any expressions (the engine checks them and refuses with its own text)."""
     if not 1 <= len(call.args) <= 3:
         raise _refuse(EXCEL_SHAPE_REFUSAL)
     contents = call.args[0]
-    if not (
-        isinstance(contents, A.Invocation) and _is_name(contents.target, "File.Contents")
-        and len(contents.args) == 1 and isinstance(contents.args[0], A.TextLiteral) and contents.args[0].value
-    ):
+    path = _contents_path(contents, literals)
+    if path is None:
         if isinstance(contents, A.Invocation) and _is_name(contents.target, "File.Contents"):
             raise _refuse(f"{EXCEL_SHAPE_REFUSAL} {EXCEL_PATH_TEXT_NOTE}")  # a parameter, a name or a concatenation
         raise _refuse(EXCEL_SHAPE_REFUSAL)
-    return FileRead(contents.args[0].value, None, None, KIND_EXCEL)
+    return FileRead(path, None, None, KIND_EXCEL)
 
 
 def _is_contents_call(node: object) -> bool:
     return isinstance(node, A.Invocation) and _is_name(node.target, "File.Contents")
 
 
-def _contents_path(node: object) -> str | None:
-    """The literal path of ``File.Contents("path")``, or None when the node is any other expression."""
-    if (
-        isinstance(node, A.Invocation) and _is_name(node.target, "File.Contents")
-        and len(node.args) == 1 and isinstance(node.args[0], A.TextLiteral) and node.args[0].value
-    ):
-        return node.args[0].value
+def _contents_path(node: object, literals: dict[str, str] | None = None) -> str | None:
+    """The literal path of ``File.Contents("path")`` (or of a name bound to a literal, FIX17), or None for any other expression."""
+    if isinstance(node, A.Invocation) and _is_name(node.target, "File.Contents") and len(node.args) == 1:
+        return _literal_path(node.args[0], literals)
     return None
 
 
-def _parquet_read(call: A.Invocation) -> FileRead:
+def _parquet_read(call: A.Invocation, literals: dict[str, str] | None = None) -> FileRead:
     """``Parquet.Document(File.Contents("path"))`` or with a record of the measured option names. The option values are
     the engine's to accept or refuse; the names are checked here."""
     if not 1 <= len(call.args) <= 2:
         raise _refuse(PARQUET_SHAPE_REFUSAL)
-    path = _contents_path(call.args[0])
+    path = _contents_path(call.args[0], literals)
     if path is None:  # a parameter, a name or a concatenation as the path
         raise _refuse(f"{PARQUET_SHAPE_REFUSAL} {EXCEL_PATH_TEXT_NOTE}")
     if len(call.args) == 2:
@@ -231,11 +263,11 @@ def _parquet_read(call: A.Invocation) -> FileRead:
     return FileRead(path, None, None, KIND_PARQUET)
 
 
-def _json_read(call: A.Invocation) -> FileRead:
+def _json_read(call: A.Invocation, literals: dict[str, str] | None = None) -> FileRead:
     """``Json.Document(File.Contents("path"))``, or with the measured UTF-8 code page 65001 as the second argument."""
     if not 1 <= len(call.args) <= 2:
         raise _refuse(JSON_SHAPE_REFUSAL)
-    path = _contents_path(call.args[0])
+    path = _contents_path(_source_contents(call.args[0], ("Text.FromBinary",)), literals)
     if path is None:  # a parameter, a name or a concatenation as the path
         raise _refuse(f"{JSON_SHAPE_REFUSAL} {EXCEL_PATH_TEXT_NOTE}")
     if len(call.args) == 2 and not (isinstance(call.args[1], A.NumberLiteral) and call.args[1].value == JSON_UTF8):
@@ -243,12 +275,13 @@ def _json_read(call: A.Invocation) -> FileRead:
     return FileRead(path, None, None, KIND_JSON)
 
 
-def _folder_read(call: A.Invocation) -> FileRead:
+def _folder_read(call: A.Invocation, literals: dict[str, str] | None = None) -> FileRead:
     """The read of ``Folder.Files("path")`` or ``Folder.Contents("path")``: one literal path; an options record is the
     engine's to refuse or accept (it accepts an empty record)."""
-    if not (1 <= len(call.args) <= 2 and isinstance(call.args[0], A.TextLiteral) and call.args[0].value):
+    path = _literal_path(call.args[0], literals) if 1 <= len(call.args) <= 2 else None
+    if path is None:
         raise _refuse(FOLDER_SHAPE_REFUSAL)
-    return FileRead(call.args[0].value, None, None, KIND_FOLDER)
+    return FileRead(path, None, None, KIND_FOLDER)
 
 
 def _is_folder_call(item: object) -> bool:
@@ -269,29 +302,55 @@ def scan_file_reads(node: A.Node) -> list[FileRead]:
     if "Web.Contents" in names or not names & {"File.Contents", "Excel.Workbook", *FOLDER_FUNCTIONS}:
         return []
     has_folder = any(_is_folder_call(item) for item in nodes)
+    # FIX17: a wrapper that is the first argument of another reader is not a text read, except Text.FromBinary in Json.Document
+    not_text_reads: set[int] = set()
+    for item in nodes:
+        if isinstance(item, A.Invocation) and item.args and _is_wrapper(item.args[0]):
+            if any(_is_name(item.target, name) for name in ("Parquet.Document", "Excel.Workbook", *FOLDER_FUNCTIONS)) or (
+                    _is_name(item.target, "Json.Document") and not _is_name(item.args[0].target, "Text.FromBinary")):
+                not_text_reads.add(id(item.args[0]))
+    # FIX17: a name bound once, in the top-level let, to a text literal is a literal path (a parameter or a second binding is not)
+    literals: dict[str, str] = {}
+    if isinstance(node, A.LetExpr):
+        bound_count: dict[str, int] = {}
+        param_names: set[str] = set()
+        for item in nodes:
+            if isinstance(item, A.LetBinding):
+                bound_count[item.name] = bound_count.get(item.name, 0) + 1
+            elif isinstance(item, A.Param):
+                param_names.add(item.name)
+        for binding in node.bindings:
+            path = _literal_path(binding.value)
+            if path and bound_count.get(binding.name) == 1 and binding.name not in param_names:
+                literals[binding.name] = path
     reads: list[FileRead] = []
     accepted: set[int] = set()
     for item in nodes:
         if _is_folder_call(item):
-            reads.append(_folder_read(item))
+            reads.append(_folder_read(item, literals))
             accepted.add(id(item.target))
         elif isinstance(item, A.Invocation) and _is_name(item.target, "Csv.Document"):
             first = item.args[0] if item.args else None
             if has_folder and not (isinstance(first, A.Invocation) and _is_name(first.target, "File.Contents")):
                 continue  # FILE1 combine-files: Csv.Document over the Content column of the folder rows
-            reads.append(_file_read(item))
-            accepted.update((id(item.target), id(item.args[0].target)))
+            reads.append(_file_read(item, literals))
+            accepted.update(_read_ids(item))
         elif isinstance(item, A.Invocation) and _is_name(item.target, "Excel.Workbook"):
-            reads.append(_excel_read(item))
-            accepted.update((id(item.target), id(item.args[0].target)))
+            reads.append(_excel_read(item, literals))
+            accepted.update(_read_ids(item))
         elif isinstance(item, A.Invocation) and _is_name(item.target, "Parquet.Document") and _is_contents_call(
                 item.args[0] if item.args else None):
-            reads.append(_parquet_read(item))
-            accepted.update((id(item.target), id(item.args[0].target)))
+            reads.append(_parquet_read(item, literals))
+            accepted.update(_read_ids(item))
         elif isinstance(item, A.Invocation) and _is_name(item.target, "Json.Document") and _is_contents_call(
-                item.args[0] if item.args else None):
-            reads.append(_json_read(item))
-            accepted.update((id(item.target), id(item.args[0].target)))
+                _source_contents(item.args[0], ("Text.FromBinary",)) if item.args else None):
+            reads.append(_json_read(item, literals))
+            accepted.update(_read_ids(item))
+        elif _is_wrapper(item) and id(item) not in not_text_reads and id(item.target) not in accepted and _contents_path(
+                _source_contents(item), literals) is not None:
+            # FIX17: Lines.FromBinary, Text.FromBinary or Binary.Buffer of File.Contents("path") is read as a text file
+            reads.append(FileRead(_contents_path(item.args[0], literals), None, None, KIND_CSV))
+            accepted.update(_read_ids(item))
     for item in nodes:
         if isinstance(item, A.Identifier) and item.name in _FILE_NAMES and id(item) not in accepted:
             if has_folder and item.name == "Csv.Document":
@@ -364,7 +423,7 @@ def _check_file_bytes(read: FileRead, data: bytes) -> None:
     breaks = data.count(b"\n") + data.count(b"\r") - data.count(b"\r\n")
     if breaks > MAX_DATA_ROWS + 1:
         raise _refuse(ROW_REFUSAL)
-    if data.count(read.delimiter.encode("ascii")) > MAX_CELLS + 1_000:
+    if read.delimiter is not None and data.count(read.delimiter.encode("ascii")) > MAX_CELLS + 1_000:  # FIX17: text reads have none
         raise _refuse(CELL_REFUSAL)
     if read.columns is not None and breaks * read.columns > MAX_CELLS + read.columns:
         raise _refuse(CELL_REFUSAL)

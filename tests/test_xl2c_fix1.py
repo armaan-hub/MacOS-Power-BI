@@ -134,7 +134,8 @@ class CorruptFileTests(Fix1Base):
 
 class ScriptTextTests(Fix1Base):
     def test_non_literal_path_gets_the_text_sentence(self) -> None:
-        script = 'let P = "x", S = Excel.Workbook(File.Contents(P)) in S'
+        # FIX17: a name bound to a text literal is now a literal path; a name bound to a concatenation still refuses
+        script = 'let P = "x" & "y", S = Excel.Workbook(File.Contents(P)) in S'
         with self.assertRaises(TransformationError) as caught:
             query_source.script_file_paths(script)
         self.assertEqual(

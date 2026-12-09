@@ -121,8 +121,7 @@ class SafetyTests(CsvFileTestCase):
     def test_refused_shapes_show_the_shape_text(self) -> None:
         path = str(self.write("a.csv", b"Count,Name\n1,x\n"))
         shapes = {
-            "one argument": f'let S = Csv.Document(File.Contents("{path}")) in S',
-            "variable path": f'let p = "{path}", S = Csv.Document(File.Contents(p),[Delimiter=","]) in S',
+            "variable path": f'let p = "" & "{path}", S = Csv.Document(File.Contents(p),[Delimiter=","]) in S',
             "empty path": 'let S = Csv.Document(File.Contents(""),[Delimiter=","]) in S',
             "no delimiter": f'let S = Csv.Document(File.Contents("{path}"),[Columns=2]) in S',
             "other delimiter": f'let S = Csv.Document(File.Contents("{path}"),[Delimiter=":"]) in S',
@@ -142,6 +141,12 @@ class SafetyTests(CsvFileTestCase):
                 with self.assertRaises(TransformationError) as caught:
                     evaluate_m_query(script, "src", "Q", files={path: b"Count,Name\n1,x\n"})
                 self.assertEqual(str(caught.exception), SHAPE)
+
+    def test_one_argument_csv_document_reads_the_file(self) -> None:
+        # FIX17: Csv.Document(File.Contents("path")) with no options record is accepted (c9_004 measured)
+        path = str(self.write("a.csv", b"Count,Name\n1,x\n"))
+        candidate = evaluate_m_query(f'let S = Csv.Document(File.Contents("{path}")) in S', "src", "Q", files={path: b"Count,Name\n1,x\n"})
+        self.assertEqual(len(candidate.rows), 2)
 
     def test_excel_and_web_keep_their_own_refusals(self) -> None:
         # XL2c: a query may read an .xlsx through Excel.Workbook; bytes that are not a zip are refused by the container check

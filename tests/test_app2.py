@@ -93,16 +93,16 @@ def test_parquet_option_names_outside_the_measured_set_are_refused(options: str)
     ('let S = Parquet.Document(File.Contents("C:\\x\\t.parquet"), null) in S', PARQUET_SHAPE_REFUSAL),
     ('let S = Parquet.Document(File.Contents("C:\\x\\t.parquet"), 1) in S', PARQUET_SHAPE_REFUSAL),
     ('let S = Parquet.Document(File.Contents("C:\\x\\t.parquet"), [MaxDepth=1], 2) in S', PARQUET_SHAPE_REFUSAL),
-    ('let p = "C:\\x\\t.parquet", S = Parquet.Document(File.Contents(p)) in S',
-     f"{PARQUET_SHAPE_REFUSAL} {query_source.EXCEL_PATH_TEXT_NOTE}"),
+    ('let p = "C:\\x\\" & "t.parquet", S = Parquet.Document(File.Contents(p)) in S',
+     f"{PARQUET_SHAPE_REFUSAL} {query_source.EXCEL_PATH_TEXT_NOTE}"),  # FIX17: a name bound to a literal is now accepted
     ('let S = Json.Document(File.Contents("C:\\x\\d.json"), 1252) in S', JSON_SHAPE_REFUSAL),
     ('let S = Json.Document(File.Contents("C:\\x\\d.json"), null) in S', JSON_SHAPE_REFUSAL),
     ('let S = Json.Document(File.Contents("C:\\x\\d.json"), 65001, 1) in S', JSON_SHAPE_REFUSAL),
     # File.Contents inside another consumer, or bound to a name: the existing shape text
     ('let S = Parquet.Document(Binary.Buffer(File.Contents("C:\\x\\t.parquet"))) in S', FILE_SHAPE_REFUSAL),
-    ('let S = Json.Document(Text.FromBinary(File.Contents("C:\\x\\d.json"))) in S', FILE_SHAPE_REFUSAL),
+    ('let S = Json.Document(Binary.Buffer(File.Contents("C:\\x\\d.json"))) in S', FILE_SHAPE_REFUSAL),  # FIX17: Text.FromBinary is accepted, Binary.Buffer is not
     ('let B = File.Contents("C:\\x\\d.json"), S = Json.Document(B) in S', FILE_SHAPE_REFUSAL),
-    ('let S = Lines.FromBinary(File.Contents("C:\\x\\d.txt")) in S', FILE_SHAPE_REFUSAL),
+    ('let S = Parquet.Document(Lines.FromBinary(File.Contents("C:\\x\\d.txt"))) in S', FILE_SHAPE_REFUSAL),  # FIX17: a text reader inside Parquet.Document stays refused
     ('let P = Parquet.Document, S = P(File.Contents("C:\\x\\t.parquet")) in S', FILE_SHAPE_REFUSAL),
 ])
 def test_other_shapes_are_refused_with_the_existing_text(script: str, expected: str) -> None:
