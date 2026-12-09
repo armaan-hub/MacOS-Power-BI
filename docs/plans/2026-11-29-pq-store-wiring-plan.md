@@ -993,3 +993,7 @@ CORP8 (finance and audit scripts on synthetic data: 20,000-row ledgers, 5,000 in
 ## 13.126 FIX13 shipped (2026-12-09)
 
 CORP8 culture refusals now answer like Power BI where measured: Text.From with en-GB, ar-AE, de-DE and fr-FR, Date.ToText with en-AE, Number.ToText and Number.FromText with ar-AE and en-AE, and Date.FromText with day-month-name-year text. 60 reviewer guesses were probed in Power BI (58 equal, 2 corrected). Commits 60ff108e, e70ccc54. Gate: 74,785 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.127 FIX14 shipped (2026-12-09)
+
+Record-state List.Accumulate and List.Generate running balances run beyond 100 rows (20,000 rows in about one second through the app) by forcing the state's own fields each step from step 30. Error fields stay lazy; engine refusals still refuse. Three review rounds closed two silent-wrong-value holes. 40 laziness probes in Power BI (35 equal). Commits 5546ab04, 6ebb6afd, c88a852b. Gate: 74,811 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open items in HANDOFF.md.
