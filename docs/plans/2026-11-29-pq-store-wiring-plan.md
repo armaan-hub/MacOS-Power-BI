@@ -1021,3 +1021,7 @@ Number text under the twelve older cultures follows Power BI on the full sign / 
 ## 13.133 FIX20 shipped (2026-12-09)
 
 CORP11 (361 Excel workbook scripts, 345 equal to Power BI) found one wrong answer: Excel Table body rows with no row element at the end of the table range are dropped by Power BI, the app kept them as null rows. Measured in 18 probes, fixed in excel_workbook.py. Commit b4ef3f00. Gate: 93,619 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.134 FIX21 + FIX22 shipped (2026-12-09)
+
+Table.Group with Comparer.OrdinalIgnoreCase / Comparer.FromCulture("en-US") answers like Power BI (FIX21). The shared OrdinalIgnoreCase fold was wrong for 990 of 2,909 case-partner pairs (final sigma, newer Unicode letters, Kelvin and Angstrom signs and more) and refused titlecase letters; it now keeps 79 measured code points apart and answers titlecase letters as measured, equal to Power BI on all 3,012 measured pairs (FIX22). Commits 3ac32069, 0a6dbc7c. Gate: 93,692 passed, 575 measures equal, 831,798 saved answers DIFF 0.
