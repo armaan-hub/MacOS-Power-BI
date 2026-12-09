@@ -98,3 +98,66 @@ def test_engine_refusal_in_record_state_still_refuses():
     script = ("let Acc = List.Accumulate({1, 2}, [A = 0, P = Number.Power(1.05, 10)], "
               "(s, x) => [A = s[A] + x, P = Number.Power(1.05, 10)]) in Acc[P]")
     assert evaluate_to_text(script) == plain
+
+
+# ---- revision 1: a failed field keeps its error; no chain re-evaluation -----------------------------------------
+
+@pytest.mark.parametrize("n", [150, 300, 2000])
+def test_unread_error_field_chain_does_not_recurse(n):
+    script = (f'let Acc = List.Accumulate({{1..{n}}}, [A = 0, B = error "x"], '
+              "(s, x) => [A = x, B = s[B] + x]) in Acc[A]")
+    assert _number_value(evaluate_to_text(script)) == n
+
+
+@pytest.mark.parametrize("n", [150, 300])
+def test_mid_run_error_field_read_via_try(n):
+    script = (f'let Acc = List.Accumulate({{1..{n}}}, [A = 0, B = 0], '
+              '(s, x) => [A = x, B = if x = 3 then error "x" else s[B] + x]) in try Acc[B] otherwise -1')
+    assert _number_value(evaluate_to_text(script)) == -1
+
+
+def test_mid_run_error_field_unread_gives_value():
+    script = ('let Acc = List.Accumulate({1..300}, [A = 0, B = 0], '
+              '(s, x) => [A = x, B = if x = 3 then error "x" else s[B] + x]) in Acc[A]')
+    assert _number_value(evaluate_to_text(script)) == 300
+
+
+def test_mid_run_error_field_read_raises():
+    script = ('let Acc = List.Accumulate({1..300}, [A = 0, B = 0], '
+              '(s, x) => [A = x, B = if x = 3 then error "x" else s[B] + x]) in Acc[B]')
+    text = evaluate_to_text(script)
+    assert text.startswith("ERR:") and "x" in text, text
+
+
+# ---- revision 2: an unread gap field answers as before; a read one refuses, with and without try -------------
+
+def test_unread_refusal_field_answers():
+    script = ("let Acc = List.Accumulate({1, 2}, [A = 0, P = Number.Power(1.05, 10)], "
+              "(s, x) => [A = s[A] + x, P = Number.Power(1.05, 10)]) in Acc[A]")
+    assert _number_value(evaluate_to_text(script)) == 3
+
+
+def test_read_refusal_field_refuses_with_try_too():
+    script = ("let Acc = List.Accumulate({1, 2}, [A = 0, P = Number.Power(1.05, 10)], "
+              "(s, x) => [A = s[A] + x, P = Number.Power(1.05, 10)]) in try Acc[P] otherwise 0")
+    assert evaluate_to_text(script).startswith("ERR:")
+
+
+def test_unread_gap_list_literal_field_answers():
+    script = ('let Acc = List.Accumulate({1, 2}, [A = 0, L = {x, error "item"}], '
+              "(s, x) => [A = s[A] + x, L = {x, error \"item\"}]) in Acc[A]")
+    assert _number_value(evaluate_to_text(script)) == 3
+
+
+def test_unread_gap_field_at_30_steps_answers():
+    script = ("let Acc = List.Accumulate({1..30}, [A = 0, P = 0], "
+              "(s, x) => [A = s[A] + x, P = Number.Power(1.05, 10)]) in Acc[A]")
+    assert _number_value(evaluate_to_text(script)) == sum(range(1, 31))
+
+
+# ---- revision 3 and 4: force only from step 30, only fields that refer to the state -----------------------
+
+def test_unread_list_transform_field_not_referring_to_state():
+    script = ("let Acc = List.Accumulate({1..300}, [A = 0, L = 0], "
+              "(s, x) => [A = s[A] + x, L = List.Transform({1..20000}, each _ * 2)]) in Acc[A]")
+    assert _number_value(evaluate_to_text(script)) == sum(range(1, 301))

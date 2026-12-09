@@ -22,6 +22,7 @@ import math
 from functools import cmp_to_key
 from typing import Callable
 
+from . import ast as A
 from . import budget as B
 from . import values as V
 from .live_source_names import is_gap_message
@@ -658,44 +659,98 @@ def _transform_many(lst: MValue, selector: MValue, combiner: MValue) -> MValue:
     return V.List(tuple(out))
 
 
-def _force_record_state(state: MValue) -> MValue:
+_FORCE_RECORD_STATE_FROM = 30  # FIX14: steps with an index below this are left exactly as before
+
+
+def _state_names(fn: MValue) -> frozenset:
+    """FIX14: the names that carry the state into an accumulator or a List.Generate ``next`` (its first parameter,
+    and ``_`` for an ``each`` body)."""
+    if isinstance(fn, V.Function) and fn.params:
+        return frozenset({fn.params[0].name, "_"})
+    return frozenset({"_"})
+
+
+def _mentions_state(node, names: frozenset) -> bool:
+    """FIX14: True when the expression refers to the state (an identifier of ``names``, or an implicit ``[field]``
+    selector). Over-approximates: a True only means the field is forced, which is always safe."""
+    if isinstance(node, (list, tuple)):
+        return any(_mentions_state(item, names) for item in node)
+    if isinstance(node, A.FieldSelector):
+        return True
+    if isinstance(node, A.Identifier):
+        return node.name in names
+    if isinstance(node, A.EachExpr):
+        names = names - {"_"}  # the ``_`` inside a nested ``each`` is that function's own parameter
+    if isinstance(node, A.Node) or hasattr(node, "value"):
+        return any(_mentions_state(item, names) for item in vars(node).values())
+    return False
+
+
+def _raise_again(err: MError):
+    """FIX14: a field that failed keeps the same error object, so reading it later raises that error without
+    evaluating the chain of earlier states again."""
+    def _again():
+        raise err
+    return _again
+
+
+def _force_record_state(state: MValue, body, names: frozenset) -> MValue:
     """FIX14: force the top-level fields of a record state now, in order, so a running balance built by
     List.Accumulate or List.Generate never becomes a chain of unevaluated field expressions (reading the last field
-    would recurse once per step). A field that raises an M error stays lazy: nothing is stored, and the error appears
-    only when that field is read, or never. An engine gap noted while forcing (a refusal) is raised, never swallowed.
-    Only the top level of the state is forced; nested records and lists are left as they are."""
+    would recurse once per step). Only fields whose expression refers to the state are forced (when the body is a
+    record literal). A field that raises an M error keeps that error for every later read. A field that notes an
+    engine gap is left lazy with the gap counter restored, so a later read refuses or answers exactly as before.
+    Only the top level of the state is forced."""
     if not isinstance(state, V.Record):
         return state
-    for _name, item in state.fields:
-        if not isinstance(item, V.Thunk):
+    wanted = None
+    if isinstance(body, A.RecordExpr):
+        wanted = {f.name for f in body.fields if _mentions_state(f.value, names)}
+    for name, item in state.fields:
+        if not isinstance(item, V.Thunk) or (wanted is not None and name not in wanted):
             continue
-        gaps_before = V.engine_gap_count()
+        gaps_before, message_before = V.engine_gap_count(), V.last_engine_gap_message()
         try:
             item.force()
         except MError as err:
             if is_gap_message(err.message) or V.engine_gap_count() != gaps_before:
-                raise
-            continue  # the failed thunk is not cached: the error is raised again when the field is read
+                V.restore_engine_gaps(gaps_before, message_before)
+                continue
+            item._fn = _raise_again(err)
+            continue
         if V.engine_gap_count() != gaps_before:
-            raise V.same_gap_refusal(V.last_engine_gap_message() or "Engine gap while forcing a record state.")
+            V.restore_engine_gaps(gaps_before, message_before)
+            item.unforce()
     return state
 
 
 def _accumulate(lst: MValue, seed: MValue, accumulator: MValue) -> MValue:
     state = seed
-    for raw in _items(lst):
-        state = _force_record_state(_apply(accumulator, state, raw))
+    body, names = _fn_body(accumulator), _state_names(accumulator)
+    for index, raw in enumerate(_items(lst)):
+        state = _apply(accumulator, state, raw)
+        if index >= _FORCE_RECORD_STATE_FROM:
+            state = _force_record_state(state, body, names)
     return state
+
+
+def _fn_body(fn: MValue):
+    return fn.ast if isinstance(fn, V.Function) else None
 
 
 def _generate(initial: MValue, condition: MValue, step: MValue, selector: MValue) -> MValue:
     state = _apply(initial)
     out: list = []
+    body, names = _fn_body(step), _state_names(step)
+    step_index = 0
     while _logical(_apply(condition, state)):
         out.append(state if isinstance(selector, V.Null) else _apply(selector, state))
         if len(out) > _MAX_ITEMS:
             raise _unsupported("List.Generate that does not stop")
-        state = _force_record_state(_apply(step, state))
+        state = _apply(step, state)
+        if step_index >= _FORCE_RECORD_STATE_FROM:
+            state = _force_record_state(state, body, names)
+        step_index += 1
     return V.List(tuple(out))
 
 

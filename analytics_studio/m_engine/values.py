@@ -61,6 +61,13 @@ def engine_gap_count() -> int:
     return getattr(_GAPS, "count", 0)
 
 
+def restore_engine_gaps(count: int, message: Optional[str]) -> None:
+    """FIX14: put the gap counter and last gap message back to an earlier snapshot (taken with engine_gap_count and
+    last_engine_gap_message), so a lazy field that was forced early notes its gap again when it is read."""
+    _GAPS.count = count
+    _GAPS.message = message
+
+
 _VOLATILE = threading.local()
 
 
@@ -112,6 +119,10 @@ class Thunk:
         self._fn = fn
         self._value: Any = None
         self._busy = False
+
+    def unforce(self) -> None:
+        """FIX14: drop the cached value so the next force evaluates the expression again."""
+        self._value = None
 
     def force(self) -> "MValue":
         if self._value is None:
