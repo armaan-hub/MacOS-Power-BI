@@ -4515,7 +4515,8 @@ def table_field(table: V.Table, name: str, optional: bool) -> MValue:
         object.__setattr__(table, "_column_lists", columns)
     column = columns.get(name)
     if column is None:
-        column = columns[name] = V.List(tuple(row[i] for row in table.rows))
+        # FIX15: the column carries its type (item_kind) as Table.Column does; T[Col] and Table.Column agree (measured)
+        column = columns[name] = V.List(tuple(row[i] for row in table.rows), None, False, table.columns[i][1])
     return column
 
 

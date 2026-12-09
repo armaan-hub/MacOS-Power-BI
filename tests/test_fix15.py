@@ -176,3 +176,79 @@ def test_integer_counts_are_unchanged():
     assert evaluate_to_text(f"Date.AddMonths({D}, -13)") == "V:date:2024-12-15"
     assert evaluate_to_text(f"Date.AddDays({D}, 10)") == "V:date:2026-01-25"
     assert evaluate_to_text(f"Date.AddWeeks({D}, 2)") == "V:date:2026-01-29"
+
+
+# ---- FIX15 second pass: typed lists through & , T[Col] and List.Skip (measured in Power BI) ----------------------
+
+import re
+
+TYPED = ('let T = Table.TransformColumnTypes(#table({"a", "t"}, {{1, "x"}, {2, "y"}}), '
+         '{{"a", type number}, {"t", type text}}) in ')
+
+
+def _kind(expr: str) -> str:
+    """The column kind Table.FromColumns gives a column made from expr (Table.Schema TypeName, as measured)."""
+    out = evaluate_to_text(f'Table.FromColumns({{{expr}}}, {{"c"}})')
+    match = re.search(r'cols=\["c":"(\w+)"', out)
+    assert match, out
+    return match.group(1)
+
+
+@pytest.mark.parametrize("expr, kind", [
+    (TYPED + 'Table.Column(T, "a") & {1}', "any"),
+    (TYPED + '{1} & Table.Column(T, "a")', "any"),
+    (TYPED + 'Table.Column(T, "a") & Table.Column(T, "a")', "number"),
+    (TYPED + 'Table.Column(T, "t") & {1}', "any"),
+    (TYPED + 'T[a] & {1}', "any"),
+    (TYPED + 'List.Skip(Table.Column(T, "a"), 1)', "number"),
+    (TYPED + 'T[a]', "number"),
+    (TYPED + 'T[t]', "text"),
+    (TYPED + 'Table.Column(T, "a")', "number"),
+])
+def test_measured_column_kinds_of_typed_lists(expr, kind):
+    assert _kind(expr) == kind
+
+
+def _refusal(expr: str) -> str:
+    """The engine's answer when the expression is evaluated (not inside a try): an ERR line, or the value text."""
+    return evaluate_to_text(expr)
+
+
+def test_typed_lists_of_different_types_refuse():
+    out = _refusal('Table.FromColumns({' + TYPED + 'Table.Column(T, "a") & Table.Column(T, "t")}, {"c"})')
+    assert out.startswith("ERR:") and "The column type of a list that is computed" in out, out
+
+
+def test_unproven_operand_refuses():
+    out = _refusal('Table.FromColumns({' + TYPED + 'List.Transform(Table.Column(T, "a"), each _ + 1) & {1}}, {"c"})')
+    assert out.startswith("ERR:") and "The column type of a list that is computed" in out, out
+
+
+def test_missing_column_error_is_unchanged():
+    message = _message_of(TYPED + 'T[zzz]')
+    assert message == "The column 'zzz' of the table wasn't found.", message
+
+
+def test_c8_069_shaped_running_balance_with_add_column_is_exact():
+    # Voucher text, Net number (A[Net]), Bal any: the balance is a running sum of exact halves (no float drift)
+    n = 60
+    vouchers = [f"V{i + 1:03d}" for i in range(n)]
+    nets = [((i * 7) % 23) * 0.5 - 3 for i in range(n)]
+    rows = ",".join(f'{{"{v}", {i * 7 % 23}}}' for i, v in enumerate(vouchers))
+    script = (
+        f'let T = #table({{"Voucher", "a"}}, {{{rows}}}), '
+        'A = Table.AddColumn(Table.TransformColumnTypes(T, {{"Voucher", type text}, {"a", type number}}), '
+        '"Net", each [a] * 0.5 - 3, type number), '
+        "Bal = List.Skip(List.Accumulate(A[Net], {0}, (s, x) => s & {List.Last(s) + x}), 1), "
+        'R = Table.FromColumns({A[Voucher], A[Net], Bal}, {"Voucher", "Net", "Bal"}) in R'
+    )
+    text = evaluate_to_text(script)
+    assert text.startswith('V:table:cols=["Voucher":"text","Net":"number","Bal":"any"]'), text[:200]
+    prefix = []
+    acc = 0
+    for x in nets:
+        acc = acc + x
+        prefix.append(acc)
+    check = evaluate_to_text(script[:-len(" in R")].replace(
+        ', R = Table.FromColumns', ', R = Table.FromColumns') + " in " + "Table.Column(R, \"Bal\") = " + _m_list(prefix))
+    assert check == "V:true", check

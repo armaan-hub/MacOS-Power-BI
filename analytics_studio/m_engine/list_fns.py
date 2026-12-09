@@ -892,7 +892,8 @@ def _drop_front(lst: MValue, count_or_condition: MValue) -> MValue:
     count = 1 if isinstance(count_or_condition, V.Null) else _whole(count_or_condition)
     if count < 0:
         raise MError("Expression.Error", COUNT_OR_CONDITION_MESSAGE)
-    return V.List(tuple(items[count:]))
+    # FIX15: Skip(count) of a typed list keeps its item type (measured Number.Type); other functions are unchanged
+    return V.List(tuple(items[count:]), None, False, _list(lst).item_kind)
 
 
 def _first_n(lst: MValue, count_or_condition: MValue) -> MValue:

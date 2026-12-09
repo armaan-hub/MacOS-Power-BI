@@ -462,6 +462,21 @@ def _floor_to_day(ticks: int) -> int:
     return ticks - ticks % V.TICKS_PER_DAY
 
 
+def _joined_kind(a: V.List, b: V.List) -> tuple:
+    """(literal, item_kind) of a & b for two lists (FIX15, measured in Power BI with Table.FromColumns):
+    a literal operand with a literal or typed one gives any (literal); two typed operands of the same type keep that
+    type; two typed operands of different types, or any unproven operand, stay unproven (the caller refuses)."""
+    if a.literal and b.literal:
+        return True, None
+    if a.literal and b.item_kind is not None:
+        return True, None
+    if b.literal and a.item_kind is not None:
+        return True, None
+    if a.item_kind is not None and a.item_kind == b.item_kind:
+        return False, a.item_kind
+    return False, None
+
+
 def concat(a: MValue, b: MValue) -> MValue:
     if isinstance(a, V.Null) or isinstance(b, V.Null):
         return _null_operand("&", a, b, _NULL_ARITHMETIC["&"])
@@ -474,9 +489,7 @@ def concat(a: MValue, b: MValue) -> MValue:
         return V.Null()
     if isinstance(a, V.List) and isinstance(b, V.List):
         B.will_items(len(a.items) + len(b.items))
-        # FIX15: the join is literal (item type any) only when both operands are literal. A typed-column list joined
-        # with another list has an item type this engine does not track: unproven, so Table.FromColumns refuses it.
-        return V.List(a.items + b.items, None, a.literal and b.literal)
+        return V.List(a.items + b.items, None, *_joined_kind(a, b))
     if isinstance(a, V.Table) and isinstance(b, V.Table):
         B.will_items(len(a.rows) + len(b.rows))
         return combine_tables([a, b])
