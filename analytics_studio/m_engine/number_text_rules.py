@@ -351,10 +351,12 @@ def _merge_spaces(symbols):
     return merged
 
 
-def _measured_value(ints, frac, symbols):
+def _measured_value(ints, frac, symbols, exp_sign="", exp_digits=""):
     negative = any(sym in (("L", "-"), ("M", "-"), ("T", "-"), ("O", "(")) for sym in symbols)
     percent = any(sym[0] == "P" for sym in symbols)
     body = ("".join(ints) or "0") + ("." + "".join(frac) if frac else "")
+    if exp_digits:
+        body += "e" + exp_sign + exp_digits  # FIX18c: an exponent number keeps its plain shape's verdict
     return ("num", negative, body, percent)
 
 
@@ -403,10 +405,10 @@ def scan(text: str, culture: str):
     symbols = pre + [("N", "")] + suf
     skel = "".join(sym[0] for sym in symbols)
     key = " ".join(sym[0] + (sym[1] if sym[0] in "LMT" else "") for sym in symbols)  # FIX18b: sign characters kept
-    if not exp and key in _MEASURED_ERROR_SHAPES.get(culture, ()):
+    if key in _MEASURED_ERROR_SHAPES.get(culture, ()):  # FIX18c: an exponent takes the verdict of its plain shape
         return None  # FIX18b (measured, Power BI answer: DataFormat.Error)
-    if not exp and key in _MEASURED_VALUE_SHAPES.get(culture, ()):
-        return _measured_value(ints, frac, symbols)  # FIX18b (measured Power BI answer)
+    if key in _MEASURED_VALUE_SHAPES.get(culture, ()):
+        return _measured_value(ints, frac, symbols, exp_sign, exp_digits)  # FIX18b (measured Power BI answer)
     if symbols[0] == ("L", "+") and len(symbols) > 1 and symbols[1][0] == "P":
         return None  # FIX18b (measured): "+%5" is DataFormat.Error in every rule culture
     signs = [sym for sym in symbols if sym[0] in "LMT"]
