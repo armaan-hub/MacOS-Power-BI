@@ -1017,3 +1017,7 @@ Changed Type with Locale en-GB (and en-AE) on number columns, and Number.FromTex
 ## 13.132 FIX19 shipped (2026-12-09)
 
 Number text under the twelve older cultures follows Power BI on the full sign / percent / symbol / parenthesis / space-or-TAB token grammar (5,040 + 2,680 texts measured in Power BI, 0 differences left; CULT1 replay 0 differences). Generated shape tables in number_shape_verdicts.py; en-US and de-DE consult them first. Commits 9e8822cf, 272d5713. Gate: 93,606 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.133 FIX20 shipped (2026-12-09)
+
+CORP11 (361 Excel workbook scripts, 345 equal to Power BI) found one wrong answer: Excel Table body rows with no row element at the end of the table range are dropped by Power BI, the app kept them as null rows. Measured in 18 probes, fixed in excel_workbook.py. Commit b4ef3f00. Gate: 93,619 passed, 575 measures equal, 831,798 saved answers DIFF 0.
