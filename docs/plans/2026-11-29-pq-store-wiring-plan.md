@@ -1025,3 +1025,7 @@ CORP11 (361 Excel workbook scripts, 345 equal to Power BI) found one wrong answe
 ## 13.134 FIX21 + FIX22 shipped (2026-12-09)
 
 Table.Group with Comparer.OrdinalIgnoreCase / Comparer.FromCulture("en-US") answers like Power BI (FIX21). The shared OrdinalIgnoreCase fold was wrong for 990 of 2,909 case-partner pairs (final sigma, newer Unicode letters, Kelvin and Angstrom signs and more) and refused titlecase letters; it now keeps 79 measured code points apart and answers titlecase letters as measured, equal to Power BI on all 3,012 measured pairs (FIX22). Commits 3ac32069, 0a6dbc7c. Gate: 93,692 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.135 FIX23 + FIX24 shipped (2026-12-09)
+
+Queries that read a file are no longer refused when cells hold errors: every error cell (Excel #N/A and friends, failed conversions, M errors) loads as blank in the model with the row kept, as measured by loading tables straight into Power BI's model; previews, steps and reference queries still see the errors (FIX23). Date, time, datetime and duration text with non-ASCII digits is an error as in Power BI, in all measured cultures (FIX24). Commits 5bf75d3b, 4f5b2773, 7d42073d, 176f0ce1. Gate: 93,790 passed, 575 measures equal, 831,798 saved answers DIFF 0.
