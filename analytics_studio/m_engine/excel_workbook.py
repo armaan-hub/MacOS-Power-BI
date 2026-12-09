@@ -795,7 +795,12 @@ def _listing_table(book: _Book, sheet: _Sheet, ref: str, names: list, delay: boo
         else:
             column_names.append(_header_name(value, i + 1))
     column_names = _dedupe(column_names)
-    body = [tuple(_pos_of(cells, r, c) for c in cols) for r in range(r0 + 1, r1 + 1)]
+    # FIX20 (CORP11, measured in Power BI 2026-12-09): body rows after the last row that has a <row> element with at
+    # least one <c> (any column; formatted-empty cells count) are dropped; rows before it stay, blank where no cell
+    # exists. The cells dict holds only rows with a <c>, so a <row> element with no <c> counts as absent (safest choice).
+    last = _last_cell_row(cells, r1)
+    bottom = r0 if last is None or last < r0 else last
+    body = [tuple(_pos_of(cells, r, c) for c in cols) for r in range(r0 + 1, bottom + 1)]
     kinds = ["any"] * len(cols) if delay else [_kind_of_column(body, i) for i in range(len(cols))]
     return V.Table(tuple(zip(column_names, kinds)), tuple(body))
 
