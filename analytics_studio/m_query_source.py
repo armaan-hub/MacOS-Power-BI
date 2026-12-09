@@ -312,16 +312,19 @@ def scan_file_reads(node: A.Node) -> list[FileRead]:
     # FIX17: a name bound once, in the top-level let, to a text literal is a literal path (a parameter or a second binding is not)
     literals: dict[str, str] = {}
     if isinstance(node, A.LetExpr):
+        # Every binder of the script counts: let bindings, function parameters, record field names ([P = ...]) and
+        # type field names. A name is a literal path only when it is bound by exactly one let binding and by no other
+        # binder. Field reads (x[P], [P]) are not binders and do not count.
         bound_count: dict[str, int] = {}
-        param_names: set[str] = set()
+        other_binders: set[str] = set()
         for item in nodes:
             if isinstance(item, A.LetBinding):
                 bound_count[item.name] = bound_count.get(item.name, 0) + 1
-            elif isinstance(item, A.Param):
-                param_names.add(item.name)
+            elif isinstance(item, (A.Param, A.RecordField, A.TypeField)):
+                other_binders.add(item.name)
         for binding in node.bindings:
             path = _literal_path(binding.value)
-            if path and bound_count.get(binding.name) == 1 and binding.name not in param_names:
+            if path and bound_count.get(binding.name) == 1 and binding.name not in other_binders:
                 literals[binding.name] = path
     reads: list[FileRead] = []
     accepted: set[int] = set()

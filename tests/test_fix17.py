@@ -381,3 +381,40 @@ def test_name_bound_to_concatenation_or_parameter_stays_refused(script, expected
     with pytest.raises(TransformationError) as caught:
         script_file_reads(script)
     assert str(caught.value) == expected
+
+
+# Binders: a name is a literal path only when one let binding and no other binder (record field, parameter) binds it.
+# A record field read ([P] or x[P]) is not a binder.
+def test_record_field_shadowing_a_let_name_refuses_without_a_prompt():
+    script = (
+        'let P = "a.csv", S = [P = "b.csv", T = Csv.Document(File.Contents(P), [Delimiter=","])][T] in S'
+    )
+    with pytest.raises(TransformationError) as caught:
+        script_file_reads(script)
+    assert str(caught.value) == FILE_SHAPE_REFUSAL
+    with pytest.raises(TransformationError) as caught:
+        _run(script, {})
+    assert not isinstance(caught.value, FileChoiceNeeded)
+    assert "a.csv" not in str(caught.value)
+
+
+def test_record_field_shadowing_with_a_second_literal_read_refuses_without_a_prompt():
+    script = (
+        'let P = "a.csv", S = [P = "b.csv", T = Csv.Document(File.Contents(P), [Delimiter=","])][T], '
+        'U = Csv.Document(File.Contents("b.csv"), [Delimiter=","]) in S'
+    )
+    with pytest.raises(TransformationError) as caught:
+        script_file_reads(script)
+    assert str(caught.value) == FILE_SHAPE_REFUSAL
+    with pytest.raises(TransformationError) as caught:
+        _run(script, {})
+    assert not isinstance(caught.value, FileChoiceNeeded)
+
+
+def test_name_also_read_as_a_record_field_still_works():
+    script = (
+        f'let P = "{WIN_CSV}", Rec = [Z = 1], V = Rec[P], S = Table.PromoteHeaders(Csv.Document(File.Contents(P), '
+        '[Delimiter=",", Columns=5, Encoding=65001]), [PromoteAllScalars=true]), W = [Q = 2][Q] in S'
+    )
+    assert script_file_reads(script) == {WIN_CSV: "csv"}
+    _assert_table(_run(script, {WIN_CSV: BANK_A_CSV}), EXPECT_C9_287_CSV_NAME)
