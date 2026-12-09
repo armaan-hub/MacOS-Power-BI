@@ -981,3 +981,7 @@ Number text in ten cultures (ar-AE, fr-FR, es-ES, it-IT, pt-BR, en-IN, ru-RU, tr
 ## 13.123 FIX10d shipped (2026-12-09)
 
 Small safety refusals after the FIX10 review: padded fr-FR time text with glued AM/PM, one-separator fr-FR date text, whitespace-only text in en-GB and de-DE; en-US spaces-only number text is null as measured. Commit 10e2a96f. Gate: 74,702 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.124 FIX11 shipped (2026-12-09)
+
+CORP7 (advanced M patterns: custom and recursive functions, List.Generate/Accumulate, error handling, joins, dates) found 144 of 176 scripts equal to Power BI and one app-visible silent wrong value (try around a lazy Table.SelectRows). Fixed by refusing that shape. Commit f0485644. Gate: 74,717 passed, 575 measures equal, 831,798 saved answers DIFF 0.

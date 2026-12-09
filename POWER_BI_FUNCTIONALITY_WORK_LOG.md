@@ -3439,3 +3439,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-09 FIX9: renaming columns so that two names collide (for example upper-casing Name and name) now numbers the duplicates the way Power BI does; a few rare comparisons and error cells now refuse instead of giving a wrong value. Gate PASS (72,368 tests).
 - 2026-12-09 FIX10: numbers written the French, Arabic (UAE), Spanish, Italian, Portuguese, Russian, Turkish, Japanese, Chinese and Indian way, and French dates, now load as Power BI loads them (about 5,400 measured texts). Gate PASS (74,668 tests).
 - 2026-12-09 FIX10d: a few odd French time and date texts and blank number text now refuse or return empty exactly as Power BI does. Gate PASS (74,702 tests).
+- 2026-12-09 FIX11: a step that filters rows with a formula that fails, wrapped in try, no longer shows a made-up fallback table (it refuses, because Power BI keeps the rows as errors). Gate PASS (74,717 tests).
