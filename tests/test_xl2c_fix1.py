@@ -95,24 +95,23 @@ class LimitTests(Fix1Base):
 
 
 class ErrorWordingTests(Fix1Base):
-    def test_source_error_cells_get_the_workbook_wording(self) -> None:
+    def test_source_error_cells_load_as_blanks_in_the_model(self) -> None:  # FIX23 (Power BI measured): no refusal
+        from analytics_studio.controller import _model_candidate_with_format_errors_as_blank
         path = make_xlsx(self.root / "err.xlsx", [("Sheet1", [["Amount"], [("error", "#VALUE!")], [("error", "#N/A")], [3]])])
         script = book_script(path, 'Table.TransformColumnTypes(P, {{"Amount", type number}})')
-        with self.assertRaises(TransformationError) as caught:
-            self.run_query(script, path)
-        self.assertEqual(
-            str(caught.exception),
-            "2 cells in the workbook hold errors (first: column Amount, row 1). "
-            "Remove or replace the errors in the script (Remove Errors / Replace Errors).",
-        )
+        candidate = self.run_query(script, path)
+        self.assertEqual(len(candidate.rows), 3)
+        model = _model_candidate_with_format_errors_as_blank(candidate)
+        self.assertEqual([row["Amount"] for row in model.rows][:2], [None, None])
+        self.assertEqual(model.rows[2]["Amount"], 3)
 
-    def test_type_conversion_failures_keep_the_old_wording(self) -> None:
+    def test_type_conversion_failures_load_as_blanks_in_the_model(self) -> None:  # FIX23: no refusal, the cell is blank
+        from analytics_studio.controller import _model_candidate_with_format_errors_as_blank
         path = make_xlsx(self.root / "text.xlsx", [("Sheet1", [["Amount"], ["abc"], [3]])])
         script = book_script(path, 'Table.TransformColumnTypes(P, {{"Amount", type number}})')
-        with self.assertRaises(TransformationError) as caught:
-            self.run_query(script, path)
-        self.assertIn("values could not be converted", str(caught.exception))
-        self.assertIn("Change that column's type in the script.", str(caught.exception))
+        candidate = self.run_query(script, path)
+        self.assertEqual(len(candidate.rows), 2)
+        self.assertIsNone(_model_candidate_with_format_errors_as_blank(candidate).rows[0]["Amount"])
 
 
 class CorruptFileTests(Fix1Base):

@@ -87,7 +87,7 @@ class ModelDataViewTests(unittest.TestCase):
         )
         return StudioController(self.app, settings)
 
-    def test_model_projection_blanks_only_data_format_errors_and_preserves_query_result(self) -> None:
+    def test_model_projection_blanks_every_error_and_preserves_query_result(self) -> None:  # FIX23 (Power BI measured)
         data_format_error = PowerQueryCellError(
             "DataFormat.Error", "invalid number", "n/a", "number", row=0
         )
@@ -119,7 +119,8 @@ class ModelDataViewTests(unittest.TestCase):
         self.assertIsNone(projected.rows[0]["TRN"])
         self.assertEqual(projected.rows[0]["Other"], "keep")
         self.assertEqual(projected.rows[1]["TRN"], 123)
-        self.assertIs(projected.rows[1]["Other"], stored_expression_error)
+        self.assertIsNone(projected.rows[1]["Other"])  # FIX23: an Expression.Error cell loads as blank too
+        self.assertIs(candidate.rows[1]["Other"], stored_expression_error)  # the raw candidate keeps the error
         self.assertIs(candidate.rows[0]["TRN"], stored_format_error)
         self.assertEqual([row.source_rows for row in projected.rows], source_rows)
         self.assertEqual(projected.options, candidate.options)

@@ -309,11 +309,11 @@ def _format_store_cell(
 def _model_candidate_with_format_errors_as_blank(
     candidate: ImportCandidate,
 ) -> ImportCandidate:
-    """Return a model-facing copy where typed conversion errors load as blanks.
+    """Return a model-facing copy where every error cell loads as a blank.
 
     Power Query keeps the original error-bearing candidate for previews and M
-    operations. The semantic model receives blank values for the DataFormat.Error
-    cells observed during the Power BI Desktop comparison, and its text columns
+    operations. The semantic model receives blank values for the error cells of any
+    reason (FIX23, measured in Power BI Desktop 2026-12-09), and its text columns
     follow the VertiPaq load rules (trailing spaces dropped, ASCII-case variants
     stored under their first-seen spelling) observed in the same comparison.
     """
@@ -323,8 +323,7 @@ def _model_candidate_with_format_errors_as_blank(
         values = {
             key: (
                 None
-                if is_cell_error(value)
-                and getattr(value, "reason", "") == "DataFormat.Error"
+                if is_cell_error(value)  # FIX23: every error reason loads as blank (Power BI, measured 2026-12-09)
                 else normalizers[key](value) if key in normalizers else value
             )
             for key, value in row.items()
@@ -21879,7 +21878,10 @@ class StudioController(QObject):
                     old_model.deleteLater()
                 self._store_table_model = model
 
-        self._loaded_candidates[source_id] = parsed
+        # FIX23: a query's error cells load as blanks in the model; the raw candidate keeps them for previews and M steps
+        self._loaded_candidates[source_id] = (
+            _model_candidate_with_format_errors_as_blank(parsed) if parsed.kind == "m_query" else parsed
+        )
         self._reset_silent_refusal_notice()
         self._source_path = path
         self._source_id = source_id

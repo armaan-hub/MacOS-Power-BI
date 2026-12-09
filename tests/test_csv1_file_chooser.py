@@ -208,15 +208,14 @@ class SafetyTests(CsvFileTestCase):
                 evaluate_m_query(head_script(path), "src", "Q", files={path: data})
             self.assertTrue(str(caught.exception).startswith("The table exceeds the"))
 
-    def test_a_value_that_cannot_convert_is_refused_not_blank(self) -> None:
+    def test_a_value_that_cannot_convert_loads_as_a_blank_in_the_model(self) -> None:
+        # FIX23 (Power BI, measured 2026-12-09): a cell that cannot convert is an error cell; it loads as blank and the row stays
+        from analytics_studio.controller import _model_candidate_with_format_errors_as_blank
         data = b"Count,Name\nabc,x\n"
         path = str(self.write("conv.csv", data))
-        with self.assertRaises(TransformationError) as caught:
-            evaluate_m_query(head_script(path), "src", "Q", files={path: data})
-        self.assertEqual(
-            str(caught.exception),
-            "1 values could not be converted (first: column Count, row 1). Change that column's type in the script.",
-        )
+        candidate = evaluate_m_query(head_script(path), "src", "Q", files={path: data})
+        self.assertEqual(len(candidate.rows), 1)
+        self.assertEqual(_model_candidate_with_format_errors_as_blank(candidate).rows[0]["Count"], None)
 
     def test_file_bytes_are_solid_so_a_byte_order_mark_is_read(self) -> None:
         # FILE1: the bytes of a chosen file are a whole file; Csv.Document reads its byte-order mark (no refusal)
@@ -414,15 +413,16 @@ class Review2Tests(CsvFileTestCase):
         dialog._accept_query()  # Done cannot create the table from the old rows
         self.assertIsNone(dialog._candidate)
 
-    def test_change_file_to_a_conversion_error_disables_done(self) -> None:
+    def test_change_file_to_a_conversion_error_keeps_done_enabled(self) -> None:
+        # FIX23: the unconvertible cell is an error cell that loads as blank; the file is accepted (no refusal)
         good = self.write("good2.csv", b"Count,Name\n3,Anna\n")
         bad = self.write("bad2.csv", b"Count,Name\nabc,Anna\n")
         dialog, _ = self.make_dialog(good)
         self.choose(dialog, good)
         self.choose(dialog, bad)
-        self.assertFalse(dialog.done_button.isEnabled())
-        self.assertIsNone(dialog._candidate)
-        self.assertIn("could not be converted", dialog.status_label.text())
+        self.assertTrue(dialog.done_button.isEnabled())
+        self.assertIsNotNone(dialog._candidate)
+        self.assertNotIn("could not be converted", dialog.status_label.text())
 
     def test_cancelled_chooser_keeps_the_previous_good_preview(self) -> None:
         good = self.write("kept.csv", b"Count,Name\n3,Anna\n")

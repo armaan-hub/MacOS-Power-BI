@@ -79,7 +79,6 @@ EXCEL_SHAPE_REFUSAL = 'Reading an Excel workbook is only supported as Excel.Work
 EXCEL_CONTAINER_REFUSAL = "This file is not an .xlsx workbook."
 CSV_IS_EXCEL_REFUSAL = "This file is an Excel workbook, not a CSV file. Read it with Excel.Workbook instead."
 EXCEL_PATH_TEXT_NOTE = "The path must be written as text in the query, not as a parameter or a name."
-EXCEL_CELL_ERROR_TEXT = "{count} cells in the workbook hold errors (first: column {column}, row {row}). Remove or replace the errors in the script (Remove Errors / Replace Errors)."
 KIND_CSV = "csv"
 KIND_EXCEL = "excel"
 KIND_FOLDER = "folder"  # FILE1 pass 2: Folder.Files / Folder.Contents of one chosen folder
@@ -604,21 +603,6 @@ def _file_function(files: dict[str, bytes]) -> V.Function:
     return V.Function((V.ParamSpec("path"),), contents)
 
 
-def _refuse_unconverted(headers: list[str], rows: list[dict]) -> None:
-    """A file value that the engine could not convert is refused, never shown as a blank cell."""
-    bad = [(header, index) for index, row in enumerate(rows, 1) for header in headers
-           if isinstance(row.get(header), PowerQueryCellError)]
-    if bad and all(_is_source_error(rows[index - 1].get(header)) for header, index in bad):
-        header, index = bad[0]
-        raise _refuse(EXCEL_CELL_ERROR_TEXT.format(count=len(bad), column=header, row=index))
-    if bad:
-        header, index = bad[0]
-        raise _refuse(
-            f"{len(bad)} values could not be converted (first: column {header}, row {index}). "
-            "Change that column's type in the script."
-        )
-
-
 def _gap_refusal() -> str:
     """The refusal for the last engine gap; a missing file or web function gets its own wording."""
     return _friendly(_gap_text())
@@ -632,14 +616,6 @@ def _friendly(message: str) -> str:
     if XL.GAP_NOT_XLSX in message:  # a truncated zip, a non-OOXML zip or PK followed by garbage (XL2c fix 4)
         return EXCEL_CONTAINER_REFUSAL
     return message
-
-
-def _is_source_error(value: object) -> bool:
-    """A cell error that the workbook itself holds (an Excel error such as #VALUE!), not a failed type conversion."""
-    return (
-        isinstance(value, PowerQueryCellError) and value.reason == "DataFormat.Error"
-        and str(value.message).startswith("Invalid cell value '")
-    )
 
 
 def _missing_sheet_text(node: A.LetExpr, files: dict[str, bytes]) -> str | None:
@@ -963,9 +939,7 @@ def evaluate_m_query(
                 raise
     except B.EvaluationLimit as stop:
         raise _refuse(B.refusal_text(stop)) from None
-    if reads:
-        _refuse_unconverted(headers, rows)
-    _check_candidate_limits(headers, rows)
+    _check_candidate_limits(headers, rows)  # FIX23: a file's error cells stay in the candidate (as a literal table's do)
     # WIRE2: the duration columns of the result (kind duration or stored durations), as run_m_script marks them, so a
     # later step never reads a stored duration as a plain number
     from analytics_studio.m_engine.table_fns import _base  # the base kind, not the TypeName (a nullable duration too)

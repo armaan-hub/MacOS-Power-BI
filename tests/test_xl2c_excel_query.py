@@ -208,12 +208,15 @@ class WorkbookReadTests(ExcelQueryTestCase):
 
 
 class WorkbookRefusalTests(ExcelQueryTestCase):
-    def test_error_cell_is_refused_with_the_conversion_text(self) -> None:
+    def test_error_cell_loads_as_a_blank_in_the_model(self) -> None:  # FIX23: no refusal; the error cell is blank in the model
+        from analytics_studio.controller import _model_candidate_with_format_errors_as_blank
         path = self.workbook(rows=[["Amount"], [("error", "#VALUE!")], [3]])
         script = book_script(path, 'Table.TransformColumnTypes(P, {{"Amount", type number}})')
-        with self.assertRaises(TransformationError) as caught:
-            self.run_query(script, path)
-        self.assertIn("hold errors", str(caught.exception))  # XL2c fix 3: a source error, not a conversion
+        candidate = self.run_query(script, path)
+        self.assertEqual(len(candidate.rows), 2)
+        model = _model_candidate_with_format_errors_as_blank(candidate)
+        self.assertIsNone(model.rows[0]["Amount"])
+        self.assertEqual(model.rows[1]["Amount"], 3)
 
     def test_wrong_suffix_is_refused_and_names_the_right_ones(self) -> None:
         path = self.root / "Book.csv"
