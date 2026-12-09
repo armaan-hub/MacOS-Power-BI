@@ -474,7 +474,9 @@ def concat(a: MValue, b: MValue) -> MValue:
         return V.Null()
     if isinstance(a, V.List) and isinstance(b, V.List):
         B.will_items(len(a.items) + len(b.items))
-        return V.List(a.items + b.items, None, True)
+        # FIX15: the join is literal (item type any) only when both operands are literal. A typed-column list joined
+        # with another list has an item type this engine does not track: unproven, so Table.FromColumns refuses it.
+        return V.List(a.items + b.items, None, a.literal and b.literal)
     if isinstance(a, V.Table) and isinstance(b, V.Table):
         B.will_items(len(a.rows) + len(b.rows))
         return combine_tables([a, b])

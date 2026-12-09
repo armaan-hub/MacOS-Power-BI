@@ -351,11 +351,40 @@ def _end_of_year(value: MValue) -> MValue:
     return V.Null() if w is None else _at(w, _dt.date(_ymd(w)[0], 12, 31).toordinal(), last=True)
 
 
+def _add_count(count: MValue, what: str, int32: bool) -> int:
+    """The count argument of a Date.Add* function. Measured in Power BI (Expression.Error): a count that is not a
+    number raises the conversion error ("We cannot convert the value ... to type Number.", Detail = Value and Type);
+    a count that is not a whole number raises the 32 bit range error with the number as Detail. int32 is measured
+    for AddDays and AddMonths only: a whole count outside 32 bits raises the same error there. AddWeeks, AddQuarters
+    and AddYears beyond 32 bits are not measured and keep the whole-number path (no 32 bit check). A non-finite
+    number keeps the gap."""
+    if not isinstance(count, V.Number):
+        raise V.convert_error(count, V.TypeValue("number"))
+    x = count.value
+    if not math.isfinite(x):
+        raise _unsupported(f"{what} argument that is not a whole number")
+    if x != int(x) or (int32 and not -2147483648 <= x <= 2147483647):
+        message = "The number is out of range of a 32 bit integer value."
+        raise MError("Expression.Error", message, detail=count, fmt=message)
+    return int(x)
+
+
+def _shift_days(w: _When, days: int) -> MValue:
+    return _result(w.kind, w.wall + days * TPD, w.offset)
+
+
 def _add_days(value: MValue, count: MValue) -> MValue:
     w = _when(value, DATE_ARG, text_is_date=True)
     if w is None:
         return V.Null()
-    return _result(w.kind, w.wall + _whole(count, "day count") * TPD, w.offset)
+    return _shift_days(w, _add_count(count, "day count", int32=True))
+
+
+def _add_weeks(value: MValue, count: MValue) -> MValue:
+    w = _when(value, DATE_ARG, text_is_date=True)
+    if w is None:
+        return V.Null()
+    return _shift_days(w, _add_count(count, "week count", int32=False) * 7)
 
 
 def _add_months(w: _When, months: int) -> MValue:
@@ -373,11 +402,13 @@ def _kind_name(kind: str) -> str:
     return {"date": "Date", "datetime": "DateTime", "datetimezone": "DateTimeZone", "time": "Time"}[kind]
 
 
-def _add_month_count(value: MValue, count: MValue, factor: int) -> MValue:
+def _add_month_count(value: MValue, count: MValue, factor: int, int32: bool) -> MValue:
+    """AddMonths (factor 1, int32 measured), AddQuarters (3) and AddYears (12): see _add_count for the counts."""
     w = _when(value, DATE_ARG, text_is_date=True)
     if w is None:
         return V.Null()
-    return _add_months(w, _whole(count, "month count") * factor)
+    what = {1: "month count", 3: "quarter count", 12: "year count"}[factor]
+    return _add_months(w, _add_count(count, what, int32=int32) * factor)
 
 
 # (function, culture) pairs measured beyond the four cultures of this module (Power BI answers c3_270): MonthName es-ES.
@@ -1129,14 +1160,13 @@ DATE_GLOBALS: dict = {
     "Date.StartOfYear": _native((("date", False),), _start_of_year),
     "Date.EndOfYear": _native((("date", False),), _end_of_year),
     "Date.AddDays": _native((("date", False), ("numberOfDays", False)), _add_days),
-    "Date.AddWeeks": _native((("date", False), ("numberOfWeeks", False)),
-                             lambda v, n: _add_days(v, V.Number(_whole(n, "week count") * 7.0))),
+    "Date.AddWeeks": _native((("date", False), ("numberOfWeeks", False)), _add_weeks),
     "Date.AddMonths": _native((("date", False), ("numberOfMonths", False)),
-                              lambda v, n: _add_month_count(v, n, 1)),
+                              lambda v, n: _add_month_count(v, n, 1, int32=True)),
     "Date.AddQuarters": _native((("date", False), ("numberOfQuarters", False)),
-                                lambda v, n: _add_month_count(v, n, 3)),
+                                lambda v, n: _add_month_count(v, n, 3, int32=False)),
     "Date.AddYears": _native((("date", False), ("numberOfYears", False)),
-                             lambda v, n: _add_month_count(v, n, 12)),
+                             lambda v, n: _add_month_count(v, n, 12, int32=False)),
     "Date.MonthName": _native((("date", False), ("culture", True)), _month_name),
     "Date.DayOfWeekName": _native((("date", False), ("culture", True)), _day_of_week_name),
     "Date.ToRecord": _native((("date", False),), _date_to_record),
