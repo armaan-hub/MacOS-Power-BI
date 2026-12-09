@@ -1005,3 +1005,7 @@ Running-balance columns through Table.FromColumns (T[Col] typed like Table.Colum
 ## 13.129 FIX16 shipped (2026-12-09)
 
 CORP9 (318 CSV, JSON, text and folder scripts, 246 of 247 value-returning scripts equal to Power BI, no silent wrong value) led to Table.Group with no key columns: one row for a non-empty table, zero rows for an empty one, as Power BI answers (14 probes equal). Commit 0290548e. Gate: 74,899 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open refusals in HANDOFF.md.
+
+## 13.130 FIX17 shipped (2026-12-09)
+
+File-read shapes that the engine already answered like Power BI are now accepted by the app: a path held in a name bound once to a text literal, Csv.Document without options, delimiters ~ and =, Encoding 28591, and Lines.FromBinary, Text.FromBinary and Binary.Buffer of File.Contents. 14 more CORP9 scripts answer (all equal to Power BI), none of the previously answered scripts changed, and a record-field shadowing hole (the prompt could name the wrong file) was found in review and closed. Commits 8f45c980, d1f0b3e4. Gate: 74,939 passed, 575 measures equal, 831,798 saved answers DIFF 0.
