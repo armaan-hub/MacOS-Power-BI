@@ -3568,7 +3568,8 @@ def _group(table: MValue, keys: MValue, aggregates: MValue, kind: MValue, compar
     group_kind = _group_kind(kind)
     t = _table(table)
     key_names = _names(keys)
-    if not key_names:
+    # FIX16: an empty key list (a list value, e.g. {}) is the total row: all rows form one group (zero rows give none).
+    if not key_names and not isinstance(keys, V.List):
         raise _unsupported("grouping without key columns")
     _no_repeat(key_names)
     key_indexes = [_index(t, name) for name in key_names]

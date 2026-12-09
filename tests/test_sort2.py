@@ -80,9 +80,8 @@ GAP_CRITERIA: frozenset[str] = frozenset({
     "so_sort_comparer",
 })
 
-GAP_EMPTY_KEY: frozenset[str] = frozenset({
-    "group_empty_key",
-})
+# FIX16: group_empty_key (Table.Group with {} keys) now matches its saved Power BI answer, so it is no longer a gap.
+GAP_EMPTY_KEY: frozenset[str] = frozenset()
 
 SKIP_WORKBOOK: frozenset[str] = frozenset({
     "c149_all_ids",
