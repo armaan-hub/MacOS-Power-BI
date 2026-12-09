@@ -997,3 +997,7 @@ CORP8 culture refusals now answer like Power BI where measured: Text.From with e
 ## 13.127 FIX14 shipped (2026-12-09)
 
 Record-state List.Accumulate and List.Generate running balances run beyond 100 rows (20,000 rows in about one second through the app) by forcing the state's own fields each step from step 30. Error fields stay lazy; engine refusals still refuse. Three review rounds closed two silent-wrong-value holes. 40 laziness probes in Power BI (35 equal). Commits 5546ab04, 6ebb6afd, c88a852b. Gate: 74,811 passed, 575 measures equal, 831,798 saved answers DIFF 0. Open items in HANDOFF.md.
+
+## 13.128 FIX15 shipped (2026-12-09)
+
+Running-balance columns through Table.FromColumns (T[Col] typed like Table.Column, list joins typed by Power BI's measured rule, List.Skip keeps the type) and Date.Add* errors for fractional, non-finite, oversized, text and null counts, including the check order (count type before null first argument). 59 reviewer-guess probes in Power BI: 50 equal, 9 conservative refusals. Commits e70486b1, eafa7553, bf86beb3. Gate: 74,884 passed, 575 measures equal, 831,798 saved answers DIFF 0.
