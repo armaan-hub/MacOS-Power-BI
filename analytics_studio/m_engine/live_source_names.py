@@ -20,6 +20,8 @@ from __future__ import annotations
 GAP_PHRASE = "is not supported by this engine yet"
 LIVE_SOURCE_PHRASE = "reads a live data source (a server, an account or a service)."
 LOCAL_RUNTIME_PHRASE = "needs a local runtime or driver (a Python or R installation, or an Access database driver)."
+# FIX12: a math function whose exact Power BI result this engine cannot reproduce (Number.Power, Number.Ln, ...)
+MATH_REFUSAL_PHRASE = "cannot be reproduced exactly by the local engine"
 
 NEEDS_LIVE_SOURCE: frozenset[str] = frozenset({
     'ADPAnalytics.Contents',
@@ -368,5 +370,6 @@ def gap_message(name: str) -> str:
 
 
 def is_gap_message(message: str | None) -> bool:
-    """True for an engine-gap message: the generic phrase, the live-source text or the local-runtime text."""
-    return bool(message) and (GAP_PHRASE in message or LIVE_SOURCE_PHRASE in message or LOCAL_RUNTIME_PHRASE in message)
+    """True for an engine-gap message: the generic phrase, the live-source text, the local-runtime text or the math refusal."""
+    return bool(message) and (GAP_PHRASE in message or LIVE_SOURCE_PHRASE in message or LOCAL_RUNTIME_PHRASE in message
+                             or MATH_REFUSAL_PHRASE in message)

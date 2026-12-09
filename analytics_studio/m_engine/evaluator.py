@@ -624,7 +624,9 @@ def _range_items(start: MValue, end: MValue) -> list:
     else:
         raise V.operator_error("..", start, end)
     if high - low >= _MAX_RANGE_ITEMS:
-        raise MError("Expression.Error", "The list range is too large for this engine.")
+        message = "The list range is too large for this engine."
+        note_engine_gap(message)  # FIX12: an engine limit, not a Power BI error
+        raise MError("Expression.Error", message)
     B.will_items(max(0, high - low + 1))
     return [make(k) for k in range(low, high + 1)]
 
@@ -772,7 +774,9 @@ def evaluate(node: A.Node, env: Env) -> MValue:
         raise error_from_value(evaluate(node.operand, env))
     if isinstance(node, A.TryExpr):
         return _try(node, env)
-    raise MError("Expression.Error", "unsupported expression: this form cannot be evaluated by this engine")
+    message = "unsupported expression: this form cannot be evaluated by this engine"
+    note_engine_gap(message)  # FIX12: an engine refusal, so try and the other catch sites cannot hide it
+    raise MError("Expression.Error", message)
 
 
 def _binary(node: A.BinaryOp, env: Env) -> MValue:

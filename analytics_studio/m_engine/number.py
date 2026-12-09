@@ -287,6 +287,7 @@ def _log10(x: float) -> float:
 # Each function below returns None for "refuse".
 
 def _refusal(name: str) -> MError:
+    # FIX12: MError.__init__ notes the gap (the text has MATH_REFUSAL_PHRASE); an extra note_engine_gap would count it twice
     return MError("Expression.Error", f"The result of {name} for this input cannot be reproduced exactly by the local engine.")
 
 

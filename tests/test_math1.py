@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections import Counter, defaultdict
 
 import pytest
@@ -71,6 +72,23 @@ def _function(batch_id: str) -> str:
     return batch_id.rsplit("_", 2)[0]
 
 
+_ROW_CALL = re.compile(r"let r = try (Number\.\w+\(p\{0\}(?:, p\{1\})?\)) in")
+_ARGS = re.compile(r"else \{((?:G\(p\{\d\}\), )*G\(p\{\d\}\)), G\(r\[Value\]\)\}")
+
+
+def _parts(batch: dict):
+    """Split a batch into its shared prefix (the G and H helpers), its row items, its call and its argument tuple.
+    No try is kept: each row is evaluated on its own, so a refusal can never be hidden by the batch."""
+    text = batch["m"]
+    head, _, rest = text.partition("List.Transform(")
+    body_start = rest.index("{{") + 2
+    body_end = rest.index("}}, (p) =>")
+    items = rest[body_start:body_end].split("}, {")
+    call = _ROW_CALL.search(rest).group(1)
+    args = _ARGS.search(rest).group(1)
+    return head, items, call, args
+
+
 def _classify():
     with open(ANSWERS, encoding="utf-8") as handle:
         batches = json.load(handle)
@@ -79,24 +97,32 @@ def _classify():
     errors = []       # batch-level or non-refusal error texts
     for batch in batches:
         function = _function(batch["id"])
-        got = evaluate_to_text(batch["m"])
-        if got == batch["answer"]:
-            counts[function]["equal"] += len(_split_rows(batch["answer"]) or [1])
+        want_rows = _split_rows(batch["answer"])
+        head, items, call, args = _parts(batch)
+        if want_rows is None or len(want_rows) != len(items):
+            errors.append((batch["id"], "row count", batch["answer"][:200]))
             continue
-        want_rows, got_rows = _split_rows(batch["answer"]), _split_rows(got)
-        if want_rows is None or got_rows is None or len(want_rows) != len(got_rows):
-            errors.append((batch["id"], got[:200], batch["answer"][:200]))
-            continue
-        for want, have in zip(want_rows, got_rows):
-            if want == have:
-                counts[function]["equal"] += 1
-            elif GAP in have:
+        for item, want in zip(items, want_rows):
+            row_expr = f"{head}List.Transform({{{{{item}}}}}, (p) => {{{args}, G({call})}})"
+            got = evaluate_to_text(row_expr)
+            if got.startswith("V:list:["):  # a value row: Power BI's row is list:[inputs, value]
+                have = got[len("V:list:["):-1]
+            elif GAP in got:  # an explicit refusal (the row is never answered)
                 counts[function]["gap"] += 1
-            elif have.startswith("ERR:"):
-                errors.append((batch["id"], have[:200], want[:200]))
+                continue
+            elif got.startswith("ERR:"):  # a genuine Power BI error: the row keeps its inputs and the error text
+                inputs = evaluate_to_text(f"{head}List.Transform({{{{{item}}}}}, (p) => {{{args}}})")
+                have = inputs[len("V:list:["):-2] + ',text:"E:' + got[len("ERR:"):] + '"]'
             else:
+                errors.append((batch["id"], got[:200], want[:200]))
+                continue
+            if have == want:
+                counts[function]["equal"] += 1
+            elif have.startswith("list:"):
                 counts[function]["different"] += 1
                 differs.append((batch["id"], _first_input(want), have, want))
+            else:
+                errors.append((batch["id"], have[:200], want[:200]))
     return batches, counts, differs, errors
 
 
