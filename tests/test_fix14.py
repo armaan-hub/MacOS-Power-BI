@@ -161,3 +161,40 @@ def test_unread_list_transform_field_not_referring_to_state():
     script = ("let Acc = List.Accumulate({1..300}, [A = 0, L = 0], "
               "(s, x) => [A = s[A] + x, L = List.Transform({1..20000}, each _ * 2)]) in Acc[A]")
     assert _number_value(evaluate_to_text(script)) == sum(range(1, 301))
+
+
+# ---- FIX14b: a gap that wrote another thunk's cache is never hidden ---------------------------------------------
+
+from analytics_studio.m_query_source import evaluate_m_query  # noqa: E402
+from analytics_studio.transformations import TransformationError  # noqa: E402
+
+
+def test_app_route_gap_in_other_thunk_refuses():
+    script = ('let Acc = List.Accumulate({1..40}, [A = 0, B = 0], (s, x) => '
+              '[A = try {x, error "item"} otherwise s[B], B = s[A] + x]), Out = Acc[B] '
+              'in #table({"V"}, {{Out}})')
+    with pytest.raises(TransformationError):
+        evaluate_m_query(script, "src", "Q")
+
+
+def test_app_route_table_error_cell_gap_in_other_thunk_refuses():
+    script = ('let Acc = List.Accumulate({1..40}, [A = 0, B = 0], (s, x) => '
+              '[A = try Table.RowCount(#table({"A"}, {{error "e"}})) otherwise s[B], B = s[A] + x]), '
+              'Out = Acc[B] in #table({"V"}, {{Out}})')
+    with pytest.raises(TransformationError):
+        evaluate_m_query(script, "src", "Q")
+
+
+def test_app_route_reading_the_gap_field_refuses():
+    script = ('let Acc = List.Accumulate({1..40}, [A = 0, B = 0], (s, x) => '
+              '[A = try {x, error "item"} otherwise s[B], B = s[A] + x]), Out = Acc[A] '
+              'in #table({"V"}, {{Out}})')
+    with pytest.raises(TransformationError):
+        evaluate_m_query(script, "src", "Q")
+
+
+def test_unread_list_literal_gap_field_still_answers_through_app_route():
+    script = ('let Acc = List.Accumulate({1..40}, [A = 0, L = 0], (s, x) => '
+              '[A = s[A] + x, L = {x, error "item"}]), Out = Acc[A] in #table({"V"}, {{Out}})')
+    candidate = evaluate_m_query(script, "src", "Q")
+    assert candidate.rows == [{"V": sum(range(1, 41))}]

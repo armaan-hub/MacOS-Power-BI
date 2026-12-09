@@ -61,6 +61,14 @@ def engine_gap_count() -> int:
     return getattr(_GAPS, "count", 0)
 
 
+_CACHE_WRITES = threading.local()
+
+
+def cache_write_count() -> int:
+    """FIX14b: how many thunks have cached a value on this thread (each Thunk.force that evaluates counts once)."""
+    return getattr(_CACHE_WRITES, "count", 0)
+
+
 def restore_engine_gaps(count: int, message: Optional[str]) -> None:
     """FIX14: put the gap counter and last gap message back to an earlier snapshot (taken with engine_gap_count and
     last_engine_gap_message), so a lazy field that was forced early notes its gap again when it is read."""
@@ -131,6 +139,7 @@ class Thunk:
             self._busy = True
             try:
                 self._value = self._fn()
+                _CACHE_WRITES.count = cache_write_count() + 1
             finally:
                 self._busy = False
         return self._value

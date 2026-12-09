@@ -709,16 +709,30 @@ def _force_record_state(state: MValue, body, names: frozenset) -> MValue:
     for name, item in state.fields:
         if not isinstance(item, V.Thunk) or (wanted is not None and name not in wanted):
             continue
+        was_cached = item._value is not None
         gaps_before, message_before = V.engine_gap_count(), V.last_engine_gap_message()
+        writes_before = V.cache_write_count()
+        failure = None
         try:
             item.force()
         except MError as err:
-            if is_gap_message(err.message) or V.engine_gap_count() != gaps_before:
+            failure = err
+        gap_moved = V.engine_gap_count() != gaps_before
+        own_write = 1 if failure is None and not was_cached else 0
+        other_writes = V.cache_write_count() - writes_before - own_write
+        if gap_moved and other_writes > 0:
+            # FIX14b: another thunk was cached with a value the gap made up: restoring would hide the gap
+            message = V.last_engine_gap_message()
+            if message:
+                raise V.same_gap_refusal(message)
+            continue  # no message: the gap stays counted, so the final check refuses
+        if failure is not None:
+            if is_gap_message(failure.message) or gap_moved:
                 V.restore_engine_gaps(gaps_before, message_before)
                 continue
-            item._fn = _raise_again(err)
+            item._fn = _raise_again(failure)
             continue
-        if V.engine_gap_count() != gaps_before:
+        if gap_moved:
             V.restore_engine_gaps(gaps_before, message_before)
             item.unforce()
     return state
