@@ -45,6 +45,8 @@ class Rules:
 RULES = {
     # ar-AE: en-US number rules with Latin digits; currency symbol is "د.إ." followed by RLM U+200F.
     "ar-AE": Rules(".", ",", "د.إ.‏", ("ليس رقمًا",)),
+    "en-AE": Rules(".", ",", "AED", ("NaN",)),  # FIX18: the text "AED", case sensitive (not the dirham sign)
+    "en-GB": Rules(".", ",", "£", ("NaN",)),  # FIX18: the pound sign only
     "en-IN": Rules(".", ",", "₹", ("NaN",)),
     "fr-FR": Rules(",", " ", "€", ("NaN",)),  # the group separator is U+202F only
     "es-ES": Rules(",", ".", "€", ("NaN",)),
@@ -71,29 +73,30 @@ _EXP = re.compile(r"[eE]([+-]?)([0-9]+)")
 # was measured on that shape (fr-FR, pt-BR, zh-CN, tr-TR, ar-AE from probes_1..3 of FIX10b; the rest from the battery).
 _ALL = frozenset(RULES)
 _CUR_SIGNED = frozenset({"fr-FR", "pt-BR", "zh-CN", "tr-TR", "ar-AE"})
-_FOUR = frozenset({"es-ES", "ja-JP", "ru-RU", "en-IN"})  # FIX10c: probes_4 answered these shapes for these cultures
+_FOUR = frozenset({"es-ES", "ja-JP", "ru-RU", "en-IN", "en-GB", "en-AE"})  # FIX10c: probes_4 answered these shapes for these cultures
 ALLOWED = {
     "N": _ALL, "LN": _ALL, "NT": _ALL, "NST": _ALL, "ONX": _ALL,
     "NP": _ALL, "NSP": _ALL, "PN": _ALL,
     "ONSX": frozenset({"fr-FR"}) | _FOUR,
     "NC": _ALL, "NSC": _ALL, "CN": _ALL, "CSN": _ALL,
     "PSN": frozenset({"tr-TR"}), "PMN": frozenset({"fr-FR", "tr-TR"}) | _FOUR, "LPN": frozenset({"fr-FR", "tr-TR"}) | _FOUR,
-    "LNP": frozenset({"fr-FR"}) | _FOUR, "NPT": frozenset({"fr-FR"}) | _FOUR, "CNP": frozenset({"fr-FR", "ar-AE"}),
+    "LNP": frozenset({"fr-FR"}) | _FOUR, "NPT": frozenset({"fr-FR"}) | _FOUR, "CNP": frozenset({"fr-FR", "ar-AE", "en-GB"}), "CSNP": frozenset({"en-AE"}),
+    "CNT": frozenset({"en-GB"}), "NMSC": frozenset({"en-AE"}),
     "NTP": frozenset({"fr-FR"}),
-    "CMN": _CUR_SIGNED | _FOUR, "CSMN": frozenset({"fr-FR", "pt-BR", "zh-CN", "ar-AE"}),
-    "LCN": _CUR_SIGNED | _FOUR, "LCSN": frozenset({"fr-FR", "pt-BR", "ar-AE"}),
-    "LNC": frozenset({"fr-FR"}) | _FOUR, "LNSC": frozenset({"fr-FR", "ar-AE"}),
-    "CSNT": frozenset({"ar-AE"}), "CSNSP": frozenset({"ar-AE"}),
+    "CMN": _CUR_SIGNED | _FOUR, "CSMN": frozenset({"fr-FR", "pt-BR", "zh-CN", "ar-AE", "en-AE"}),
+    "LCN": _CUR_SIGNED | _FOUR, "LCSN": frozenset({"fr-FR", "pt-BR", "ar-AE", "en-AE"}),
+    "LNC": frozenset({"fr-FR"}) | _FOUR, "LNSC": frozenset({"fr-FR", "ar-AE", "en-AE"}),
+    "CSNT": frozenset({"ar-AE", "en-AE"}), "CSNSP": frozenset({"ar-AE"}),
     "NCT": frozenset({"fr-FR", "tr-TR"}), "NSCT": frozenset({"fr-FR", "pt-BR", "ar-AE"}),
     "NMC": frozenset({"pt-BR", "zh-CN", "ar-AE"}), "NSMC": frozenset({"fr-FR"}),
-    "OCNX": frozenset({"fr-FR", "pt-BR", "zh-CN", "ar-AE"}), "ONSCX": frozenset({"fr-FR", "ar-AE"}) | _FOUR,
-    "OCSNX": frozenset({"ar-AE"}),
+    "OCNX": frozenset({"fr-FR", "pt-BR", "zh-CN", "ar-AE", "en-GB"}), "ONSCX": frozenset({"fr-FR", "ar-AE"}) | _FOUR,
+    "OCSNX": frozenset({"ar-AE", "en-AE"}),
     "CONX": frozenset({"pt-BR", "ar-AE"}), "NSCST": frozenset({"ar-AE"}),
 }
 # Exponent (E3, E-2) allowed after the skeleton only where measured.
 EXP_ALLOWED = {
     "N": _ALL, "NP": frozenset({"fr-FR"}) | _FOUR, "LN": frozenset({"fr-FR"}) | _FOUR,
-    "NT": frozenset({"fr-FR"}) | _FOUR, "ONX": frozenset({"fr-FR"}) | _FOUR, "CSN": frozenset({"ar-AE"}),
+    "NT": frozenset({"fr-FR"}) | _FOUR, "ONX": frozenset({"fr-FR"}) | _FOUR, "CSN": frozenset({"ar-AE", "en-AE"}),
     "NSC": frozenset({"ar-AE"}), "LNSC": frozenset({"ar-AE"}),
     "NSP": frozenset({"fr-FR"}), "LNP": frozenset({"fr-FR"}), "NPT": frozenset({"fr-FR"}),
     "CN": frozenset({"fr-FR"}), "NC": frozenset({"fr-FR"}), "PN": frozenset({"fr-FR"}), "NTP": frozenset({"fr-FR"}),
@@ -236,6 +239,8 @@ def scan(text: str, culture: str):
         return None  # measured: "12%€" and "5 % ar" are errors
     if skel == "NTP" and not exp:
         raise Unmeasured("trailing sign before a percent sign without an exponent")
+    if skel.count("C") > 1 and culture in ("en-GB", "en-AE"):
+        return None  # FIX18 (measured): "AED AED 5" is DataFormat.Error
     if skel.count("O") > 1 or skel.count("X") > 1:
         return None  # measured: "((1))" is an error
     if skel.count("P") > 1:

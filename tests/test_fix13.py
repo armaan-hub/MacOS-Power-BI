@@ -164,8 +164,10 @@ def test_number_from_text_en_ae_dollar_is_data_format_error():
         assert _run(expr) == "ERR:DataFormat.Error: We couldn't convert to Number.", (expr, _run(expr))
 
 
-def test_number_from_text_en_ae_dirham_text_refuses():
-    _refused('Number.FromText("د.إ 1,234.5", "en-AE")')
+def test_number_from_text_en_ae_dirham_text_is_data_format_error():
+    # FIX18 (CULT2, measured): the dirham text is an error in en-AE (was the refusal before FIX18)
+    for expr in ('Number.FromText("د.إ 1,234.5", "en-AE")', 'Number.FromText("د.إ.\u200f5", "en-AE")'):
+        assert _run(expr) == "ERR:DataFormat.Error: We couldn't convert to Number.", (expr, _run(expr))
 
 
 def test_number_from_text_en_ae_other_texts_keep_en_us_rules():

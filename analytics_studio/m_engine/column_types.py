@@ -424,6 +424,10 @@ def _culture_accepted(text: str, type_name: str, culture: str) -> bool:
         return re.fullmatch(r"[0-9]+", text) is not None
     if type_name == "Percentage.Type" and culture == "de-DE":
         return re.fullmatch(r"[0-9]+(,[0-9]+)?%", text) is not None
+    if type_name == "Int64.Type" and _rule_culture(culture) in ("en-GB", "en-AE"):
+        return re.fullmatch(r"[0-9]+", text) is not None  # FIX18 (CULT2 measured shapes): plain digits only
+    if type_name == "Percentage.Type" and _rule_culture(culture) in ("en-GB", "en-AE"):
+        return re.fullmatch(r"[0-9]+(\.[0-9]+)?%", text) is not None  # FIX18: "10%", "5.5%" with "." decimal
     if type_name == "Number.Type" and _rule_culture(culture) is not None:
         return True  # FIX10: measured number text rules for the ten cultures (number_text_rules.py)
     return _CULTURES.get(type_name) == culture

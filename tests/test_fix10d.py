@@ -55,8 +55,9 @@ def test_en_us_number_text_equals_power_bi(item):
 
 @pytest.mark.parametrize("culture", ["en-US", "en-GB", "de-DE"])
 def test_spaces_only_text_is_null_for_en_us_and_refused_elsewhere(culture):
+    # FIX18 (CULT2, measured): en-GB white-space-only text is null (was refused before FIX18), like en-US
     got = evaluate_to_text('Number.FromText("  ", "%s")' % culture)
-    if culture == "en-US":
+    if culture in ("en-US", "en-GB"):
         assert got == "V:null"
     else:
         assert got.startswith("ERR:Expression.Error") and GAP in got, got

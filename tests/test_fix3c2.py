@@ -317,8 +317,9 @@ def test_exact_digits_and_percent_as_legacy_en_us():
     assert _outcome('Number.FromText("0.07%", "en-GB")') == _outcome('Number.FromText("0.07%", "en-US")') == "0.0007"
     assert _outcome('Number.ToText(123456789012345678, "N0", "fr-FR")') == _outcome(
         'Number.ToText(123456789012345678, "N0", "en-US")').replace(",", "\u202f").replace(".", ",")
-    assert GAP in _outcome('Number.FromText("- 1.5", "en-GB")')
-    assert GAP in _outcome('Number.FromText("\t1.5", "en-GB")')
+    # FIX18 (CULT2, measured): en-GB "- 1,5" is DataFormat.Error and a leading TAB is trimmed (was the refusal)
+    assert _outcome('Number.FromText("- 1.5", "en-GB")') == "ERR:We couldn't convert to Number."
+    assert _outcome('Number.FromText("\t1.5", "en-GB")') == "1.5"
 
 
 GUARD_GAPS = [

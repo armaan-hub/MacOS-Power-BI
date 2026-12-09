@@ -767,6 +767,8 @@ def _culture(value: MValue) -> str:
         return _CULTURE_NAMES[name]
     if name == "ar-ae" and _ntr.is_ruled("ar-AE"):
         return "ar-AE"  # FIX10: number text rules only (see _number_to_text for the unpinned formats)
+    if name == "en-ae" and _ntr.is_ruled("en-AE"):
+        return "en-AE"  # FIX18: number text rules only ("AED" symbol); see _number_to_text for the other formats
     raise _unpinned("culture")
 
 
@@ -1012,13 +1014,8 @@ def _number_from_text(text: MValue, culture: MValue = V.Null()) -> MValue:
     raw = _text_arg(text)
     if raw == "":
         return V.Null()
-    # FIX13 (corpus8 c8_049): en-AE reads with the en-US rules (Power BI: 1,234.50 -> 1234.5), except the texts below
-    lang = _EN if isinstance(culture, V.Text) and culture.value.lower() == "en-ae" else _culture(culture)
-    if lang == _EN and isinstance(culture, V.Text) and culture.value.lower() == "en-ae":
-        if "$" in raw:
-            raise MError("DataFormat.Error", NOT_NUMBER_TEXT)  # measured: the en-AE currency symbol is not "$"
-        if "\u062f.\u0625" in raw:
-            raise V.generic_error("The en-AE dirham text is not supported by this engine yet.")  # not measured
+    # FIX18 (CULT2): en-AE reads with the en-US rules and its own symbol "AED" (number_text_rules.py)
+    lang = _culture(culture)
     if _ntr.is_ruled(lang) and _ntr.is_blank(raw):
         return V.Null()  # measured: a white-space-only text is null under the rule cultures
     if _ntr.is_blank(raw):
