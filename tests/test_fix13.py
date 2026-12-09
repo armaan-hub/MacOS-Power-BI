@@ -140,3 +140,35 @@ def test_date_from_text_invalid_dates_are_errors():
     for expr in ('Date.FromText("2026-02-30")', 'Date.FromText("2025-02-29")',
                  'Date.FromText("31/12/2025", "en-US")'):
         _refused(expr)
+
+
+# ---- FIX13 review corrections: ar-AE NaN text and en-AE currency text ------------------------------------------
+
+AR_AE_NAN = "ليس رقمًا"  # Power BI answer (measured): U+0644 U+064A U+0633 U+00A0 U+0631 U+0642 U+0645 U+064B U+0627
+
+
+def test_number_text_nan_ar_ae_is_arabic_text():
+    _text('Number.ToText(Number.NaN, "N2", "ar-AE")', AR_AE_NAN)
+    _text('Number.ToText(Number.NaN, "F2", "ar-AE")', AR_AE_NAN)
+    _text('Number.ToText(Number.NaN, null, "ar-AE")', AR_AE_NAN)
+
+
+def test_number_text_nan_en_ae_and_infinity_unchanged():
+    _text('Number.ToText(Number.NaN, "N2", "en-AE")', "NaN")
+    _text('Number.ToText(Number.PositiveInfinity, "N2", "ar-AE")', "∞")
+    _text('Number.ToText(Number.PositiveInfinity, "N2", "en-AE")', "∞")
+
+
+def test_number_from_text_en_ae_dollar_is_data_format_error():
+    for expr in ('Number.FromText("$1,234.5", "en-AE")', 'Number.FromText("$5", "en-AE")'):
+        assert _run(expr) == "ERR:DataFormat.Error: We couldn't convert to Number.", (expr, _run(expr))
+
+
+def test_number_from_text_en_ae_dirham_text_refuses():
+    _refused('Number.FromText("د.إ 1,234.5", "en-AE")')
+
+
+def test_number_from_text_en_ae_other_texts_keep_en_us_rules():
+    _number('Number.FromText("12.5%", "en-AE")', "0.125")
+    _number('Number.FromText("(1,234.5)", "en-AE")', "-1234.5")
+    _number('Number.FromText("1,2", "en-AE")', "12")

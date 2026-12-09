@@ -120,7 +120,7 @@ def test_logical_replace_only_null_to_false():
 
 _NAME_NEIGHBOURS = [
     ("01-01-26", "dd-MM-yy"), ("1/1/26", "d/M/yy"), ("26-Jan-01", "yy-MMM-dd"), ("01.Jan.26", "dd.MMM.yy"),
-    ("1-Jan-26", "d-MMM-yy"), ("1 Jan 2026", "d MMM yyyy"), ("01/Jan/2026", "dd/MMM/yyyy"),
+    ("01/Jan/2026", "dd/MMM/yyyy"),
     ("01 January 2026", "dd MMMM yyyy"), ("Mar 4, 2026", "MMM d, yyyy"),
 ]
 
@@ -128,6 +128,12 @@ _NAME_NEIGHBOURS = [
 @pytest.mark.parametrize("text,fmt", _NAME_NEIGHBOURS)
 def test_date_format_neighbours_keep_the_gap(text, fmt):
     assert _gap(f'Date.FromText("{text}", [Format="{fmt}", Culture="en-US"])'), (text, fmt)
+
+
+def test_date_format_d_month_shapes_now_measured():
+    # FIX13 (corpus8 c8_197): Power BI answers these as 2026-03-05 for en-US
+    assert _run('Date.FromText("1-Jan-26", [Format="d-MMM-yy", Culture="en-US"])') == "V:date:2026-01-01"
+    assert _run('Date.FromText("1 Jan 2026", [Format="d MMM yyyy", Culture="en-US"])') == "V:date:2026-01-01"
 
 
 def test_date_format_measured_shapes_need_exact_culture_and_year_range():

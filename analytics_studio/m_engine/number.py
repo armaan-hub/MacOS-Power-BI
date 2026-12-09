@@ -1012,8 +1012,13 @@ def _number_from_text(text: MValue, culture: MValue = V.Null()) -> MValue:
     raw = _text_arg(text)
     if raw == "":
         return V.Null()
-    # FIX13 (corpus8 c8_049): en-AE reads with the en-US rules (Power BI: 1,234.50 -> 1234.5); no other en-AE text is measured
+    # FIX13 (corpus8 c8_049): en-AE reads with the en-US rules (Power BI: 1,234.50 -> 1234.5), except the texts below
     lang = _EN if isinstance(culture, V.Text) and culture.value.lower() == "en-ae" else _culture(culture)
+    if lang == _EN and isinstance(culture, V.Text) and culture.value.lower() == "en-ae":
+        if "$" in raw:
+            raise MError("DataFormat.Error", NOT_NUMBER_TEXT)  # measured: the en-AE currency symbol is not "$"
+        if "\u062f.\u0625" in raw:
+            raise V.generic_error("The en-AE dirham text is not supported by this engine yet.")  # not measured
     if _ntr.is_ruled(lang) and _ntr.is_blank(raw):
         return V.Null()  # measured: a white-space-only text is null under the rule cultures
     if _ntr.is_blank(raw):
@@ -1469,6 +1474,7 @@ _SCIENTIFIC_MEASURED = "0.00E+00"
 # FIX13 (corpus8 c8_049): the Power BI answers for the two UAE cultures with no measured data. Only these formats:
 # answered with the en-US rules (Latin digits, '.' decimal, ',' group). Every other format keeps the gap.
 _AE_TEXT_FORMATS = {"en-ae": frozenset({"N2"}), "ar-ae": frozenset({"N2", "F2", "P1", None})}
+_AR_AE_NAN = "ليس\u00a0رقمًا"  # Power BI's NaN text for ar-AE (measured): U+0644 U+064A U+0633 U+00A0 U+0631 ...
 
 
 def _number_to_text(value: MValue, fmt: MValue = V.Null(), culture: MValue = V.Null()) -> MValue:
@@ -1477,6 +1483,8 @@ def _number_to_text(value: MValue, fmt: MValue = V.Null(), culture: MValue = V.N
     x = _num(value)
     spec = None if isinstance(fmt, V.Null) else _text_arg(fmt)
     if isinstance(culture, V.Text) and spec in _AE_TEXT_FORMATS.get(culture.value.lower(), ()):
+        if culture.value.lower() == "ar-ae" and math.isnan(x):
+            return V.Text(_AR_AE_NAN)  # FIX13 (Power BI answer): the Arabic NaN text, no-break space inside
         return V.Text(_format_number(value, spec, _EN))
     lang = _culture(culture)
     if lang not in CULTURE_NFI and lang not in (_EN, _DE):

@@ -122,7 +122,9 @@ class TextFunctionSpecTests(unittest.TestCase):
         number family (Task 103) now models (NaN and infinity inside Text.Format) must equal Power BI exactly."""
         modelled = {'Text.Format("#{0}",{Number.NaN})', 'Text.Format("#{0}",{Number.PositiveInfinity})',
                     'Text.Format("#{0}",{#table({"a"},{})})',
-                    'Text.Format("#{0}",{#table({"a"},{})},"zz")'}
+                    'Text.Format("#{0}",{#table({"a"},{})},"zz")',
+                    'Text.Format("#{0}",{#date(2020,1,2)},"de-DE")',
+                    'Text.Format("#{0}",{#date(2020,1,2)},"fr-FR")'}
         cases = _cases(TEXT_UNMODELLED)
         self.assertEqual(len(cases), 25)
         self.assertEqual({case["expression"] for case in cases} & modelled, modelled)
