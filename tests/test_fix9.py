@@ -36,12 +36,11 @@ def test_reviewer_list_error_example_is_never_null():
 
 # Item 2: titlecase letters under Comparer.OrdinalIgnoreCase refuse -----------------------------------------------
 
-def test_ordinal_ignore_case_titlecase_refuses():
-    for expr in ('Comparer.OrdinalIgnoreCase("ǅ", "ǆ")',
-                 'Text.Contains("ǅ", "ǆ", Comparer.OrdinalIgnoreCase)',
-                 'Text.StartsWith("ǅx", "ǆ", Comparer.OrdinalIgnoreCase)',
-                 'Comparer.Equals(Comparer.OrdinalIgnoreCase, "ǅ", "ǆ")'):
-        assert GAP in evaluate_to_text(expr), expr
+def test_ordinal_ignore_case_titlecase_measured():  # FIX22: Power BI answers, no refusal any more
+    assert evaluate_to_text('Comparer.OrdinalIgnoreCase("ǅ", "ǆ")') == "V:number:1"
+    assert evaluate_to_text('Text.Contains("ǅ", "ǆ", Comparer.OrdinalIgnoreCase)') == "V:false"
+    assert evaluate_to_text('Text.StartsWith("ǅx", "ǆ", Comparer.OrdinalIgnoreCase)') == "V:false"
+    assert evaluate_to_text('Comparer.Equals(Comparer.OrdinalIgnoreCase, "ǅ", "ǆ")') == "V:false"
 
 
 def test_ordinal_ignore_case_ordinary_letters_unchanged():
@@ -85,5 +84,5 @@ def test_real_data_error_still_replaced():
         == 'V:table:cols=["FR":"number"];rows=[list:[number:-1]]'
 
 
-def test_titlecase_in_haystack_only_refuses():  # c5_354 shape: only the text holds the titlecase letter
-    assert GAP in evaluate_to_text('Text.Contains("ǅx", "x", Comparer.OrdinalIgnoreCase)')
+def test_titlecase_in_haystack_only_measured():  # FIX22: c5_354 shape, the engine now answers (Power BI fold)
+    assert evaluate_to_text('Text.Contains("ǅx", "x", Comparer.OrdinalIgnoreCase)') == "V:true"

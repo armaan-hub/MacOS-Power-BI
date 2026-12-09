@@ -119,10 +119,12 @@ def test_hundred_row_table_matches_python_dict_ascii_casefold():
                             f'Comparer.OrdinalIgnoreCase))') == f"V:number:{len(expected)}"
 
 
-def test_titlecase_letter_refuses_with_fold_gap_text():
+def test_titlecase_letter_groups_as_measured():
     t = '#table(type table [k = text, v = number], {{"ǅ",1},{"ǆ",2}})'
     out = _group(t, '{"k"}', "GroupKind.Global", "Comparer.OrdinalIgnoreCase")
-    assert out.startswith("ERR:") and "titlecase letter is not supported" in out
+    # FIX22: measured, ǅ and ǆ are two groups (no refusal)
+    assert out == ('V:table:cols=["k":"text","S":"number","C":"number"];rows=[list:[text:"ǅ",number:1,number:1],'
+                   'list:[text:"ǆ",number:2,number:1]]')
 
 
 @pytest.mark.parametrize("comparer", ['Comparer.FromCulture("tr-TR", true)', 'Comparer.FromCulture("en-US", "x")'])

@@ -137,19 +137,27 @@ def _upper_unit(ch: str, turkic: bool) -> str:
     return upper(ch, turkic)
 
 
+# FIX22 (Power BI answers 2026-12-09, 3,012 measured pairs, residual 0): these characters stay apart from their
+# case partners under Comparer.OrdinalIgnoreCase (Power BI uses an older per-character table). Titlecase letters
+# (Lt) are measured too: the Latin digraphs stay apart, the Greek Lt letters fold to their lowercase partner.
+_FOLD_KEEP = frozenset((
+    "\u00B5", "\u017F", "\u019B", "\u01C5", "\u01C8", "\u01CB", "\u01F2", "\u023F",
+    "\u0240", "\u0252", "\u025C", "\u0261", "\u0264", "\u0265", "\u0266", "\u026A",
+    "\u026C", "\u0282", "\u0287", "\u029D", "\u029E", "\u0345", "\u03C2", "\u03D0",
+    "\u03D1", "\u03D5", "\u03D6", "\u03F0", "\u03F1", "\u03F3", "\u03F5", "\u0525",
+    "\u0527", "\u0529", "\u052B", "\u052D", "\u052F", "\u1D8E", "\u1E9B", "\u1FBE",
+    "\u2C5F", "\u2CEC", "\u2CEE", "\u2CF3", "\u2D27", "\u2D2D", "\uA661", "\uA699",
+    "\uA69B", "\uA791", "\uA793", "\uA794", "\uA797", "\uA799", "\uA79B", "\uA79D",
+    "\uA79F", "\uA7A1", "\uA7A3", "\uA7A5", "\uA7A7", "\uA7A9", "\uA7B5", "\uA7B7",
+    "\uA7B9", "\uA7BB", "\uA7BD", "\uA7BF", "\uA7C1", "\uA7C3", "\uA7C8", "\uA7CA",
+    "\uA7CD", "\uA7D1", "\uA7D7", "\uA7D9", "\uA7DB", "\uA7F6", "\uAB53",
+))
+
+
 def _fold(units: str) -> str:
-    """OrdinalIgnoreCase: each unit upper-cased the same way as Text.Upper, except dotless i (U+0131): measured,
-    OrdinalIgnoreCase keeps it apart from I (Power BI answer a7_cult_oi)."""
-    # FIX9 item 2 (c5_362, c5_413): a titlecase letter (Unicode Lt: U+01C5 ǅ, U+01C8, U+01CB, U+01F2, U+1F88-U+1FAF ...)
-    # folds differently in Power BI (.NET) than here: Comparer.OrdinalIgnoreCase("ǅ", "ǆ") is 1 in Power BI, not 0.
-    # Not measured beyond that pair, so the comparison refuses.
-    if any(unicodedata.category(ch) == "Lt" for ch in units):
-        raise _unsupported_fold()
-    return "".join(ch if ch == "\u0131" else _upper_unit(ch, False) for ch in units)
-
-
-def _unsupported_fold() -> MError:
-    return V.generic_error("The Comparer.OrdinalIgnoreCase comparison of a titlecase letter is not supported by this engine yet.")
+    """OrdinalIgnoreCase: each unit upper-cased the same way as Text.Upper, except the characters in _FOLD_KEEP and
+    dotless i (U+0131): measured, OrdinalIgnoreCase keeps them apart (Power BI answer a7_cult_oi and FIX22 sweep)."""
+    return "".join(ch if ch == "\u0131" or ch in _FOLD_KEEP else _upper_unit(ch, False) for ch in units)
 
 
 def _check_comparer(comparer: MValue) -> None:
