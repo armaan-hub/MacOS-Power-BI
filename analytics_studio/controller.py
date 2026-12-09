@@ -21878,10 +21878,12 @@ class StudioController(QObject):
                     old_model.deleteLater()
                 self._store_table_model = model
 
-        # FIX23: a query's error cells load as blanks in the model; the raw candidate keeps them for previews and M steps
-        self._loaded_candidates[source_id] = (
-            _model_candidate_with_format_errors_as_blank(parsed) if parsed.kind == "m_query" else parsed
-        )
+        # FIX23: a query's error cells load as blanks in the model (Data view, export, visuals, measures); the raw output
+        # stays in _query_candidates for previews, M steps and dependent queries
+        loaded = _model_candidate_with_format_errors_as_blank(parsed) if parsed.kind == "m_query" else parsed
+        if parsed.kind == "m_query":
+            self._query_candidates[source_id] = parsed
+        self._loaded_candidates[source_id] = loaded
         self._reset_silent_refusal_notice()
         self._source_path = path
         self._source_id = source_id
@@ -21898,7 +21900,7 @@ class StudioController(QObject):
             self._active_store_candidate = None
             if self._store_table_model is not None:
                 self._store_table_model.clear()
-            self._rows = list(parsed.rows)
+            self._rows = list(self._loaded_candidates[source_id].rows)  # FIX23: model rows (error cells blank)
             self._table_model.replace_data(
                 self._headers,
                 self._rows,

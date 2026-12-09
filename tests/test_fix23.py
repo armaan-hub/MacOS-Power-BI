@@ -207,3 +207,104 @@ def test_app_refresh_keeps_model_blanks(app_env, tmp_path):
     controller.refresh_all_sources()
     rows = controller._loaded_candidates[source_id].rows
     assert len(rows) == 10 and rows[1]["Amount"] is None
+
+
+# ---- review fixes: reference queries read the raw output; Data view and export show blanks; real measures -------
+
+def _typed_errs_script(path) -> str:
+    return _errs_script(path)[:-len(" in P")] + (
+        ', P2 = Table.TransformColumnTypes(P, {{"Id", Int64.Type}, {"Amount", type number}, {"Name", type text}}) in P2'
+    )
+
+
+def _amounts(rows):
+    return [row["Amount"] for row in rows]
+
+
+def _create_errs_chain(controller, path):
+    """Q1 (typed E1 file query) and the three reference queries; returns their table ids."""
+    assert controller.create_query_from_script("Q1", _typed_errs_script(path), files={str(path): str(path)})
+    ids = {"Q1": str(controller.activeTableId)}
+    for name, body in (
+        ("Q2", "R = Table.RemoveRowsWithErrors(Source, {\"Amount\"}) in R"),
+        ("Q3", "R = Table.SelectRowsWithErrors(Source, {\"Amount\"}) in R"),
+        ("Q4", "R = Table.ReplaceErrorValues(Source, {{\"Amount\", -1}}) in R"),
+    ):
+        assert controller.create_query_from_script(name, "let Source = Q1, " + body, files={})
+        ids[name] = str(controller.activeTableId)
+    return ids
+
+
+def test_reference_queries_see_the_error_cells_not_blanks(app_env, tmp_path):
+    app, root = app_env
+    path = _xlsx(root / "errs.xlsx", [("Errs", ERRS_ROWS)])
+    controller = _controller(app, root)
+    ids = _create_errs_chain(controller, path)
+    assert len(controller._loaded_candidates[ids["Q2"]].rows) == 6
+    assert len(controller._loaded_candidates[ids["Q3"]].rows) == 4
+    assert _amounts(controller._loaded_candidates[ids["Q4"]].rows).count(Decimal("-1")) == 4
+
+
+def test_reference_queries_after_refresh_all_and_save_reopen(app_env, tmp_path):
+    app, root = app_env
+    path = _xlsx(root / "errs.xlsx", [("Errs", ERRS_ROWS)])
+    controller = _controller(app, root)
+    ids = _create_errs_chain(controller, path)
+    controller.refresh_all_sources()
+    assert len(controller._loaded_candidates[ids["Q2"]].rows) == 6
+    assert len(controller._loaded_candidates[ids["Q3"]].rows) == 4
+    assert _amounts(controller._loaded_candidates[ids["Q4"]].rows).count(Decimal("-1")) == 4
+    project_path = root / "chain.aproj"
+    assert controller._save_to(project_path)
+    reopened = _controller(app, root, "chain_reopen.ini")
+    assert reopened.open_project_path(project_path)
+    assert len(reopened._loaded_candidates[ids["Q2"]].rows) == 6
+    assert len(reopened._loaded_candidates[ids["Q3"]].rows) == 4
+    assert _amounts(reopened._loaded_candidates[ids["Q4"]].rows).count(Decimal("-1")) == 4
+
+
+def test_literal_table_reference_queries_see_the_error_row(app_env, tmp_path):
+    app, root = app_env
+    controller = _controller(app, root)
+    lit = ('let S = #table(type table [a = number], {{1},{2},{3}}), '
+           'T = Table.AddColumn(S, "b", each if [a]=2 then error "x" else [a], type number) in T')
+    assert controller.create_query_from_script("Lit", lit, files={})
+    assert controller.create_query_from_script("Sel", "let Source = Lit, R = Table.SelectRowsWithErrors(Source, {\"b\"}) in R", files={})
+    assert len(controller._loaded_candidates[str(controller.activeTableId)].rows) == 1
+    assert controller.create_query_from_script("Rem", "let Source = Lit, R = Table.RemoveRowsWithErrors(Source, {\"b\"}) in R", files={})
+    assert [row["b"] for row in controller._loaded_candidates[str(controller.activeTableId)].rows] == [1, 3]
+    assert controller.create_query_from_script("Rep", "let Source = Lit, R = Table.ReplaceErrorValues(Source, {{\"b\", -1}}) in R", files={})
+    assert [row["b"] for row in controller._loaded_candidates[str(controller.activeTableId)].rows] == [1, -1, 3]
+
+
+def test_data_view_export_and_preview_for_the_error_query(app_env, tmp_path):
+    app, root = app_env
+    path = _xlsx(root / "errs.xlsx", [("Errs", ERRS_ROWS)])
+    controller = _controller(app, root)
+    assert controller.create_query_from_script("Query1", _errs_script(path), files={str(path): str(path)})
+    source_id = str(controller.activeTableId)
+    # Data view rows are the model rows: the error cells are blank
+    assert _amounts(controller._rows)[1] is None and _amounts(controller._rows)[3] is None
+    assert controller._rows[3]["Name"] is None
+    # CSV export writes the blank cells as empty fields
+    out = root / "export.csv"
+    assert controller.export_data_path(out)
+    lines = out.read_text(encoding="utf-8-sig").splitlines()
+    assert lines[2] == "2,,n1"
+    assert "Error" not in out.read_text(encoding="utf-8-sig")
+    # the Power Query output still holds the error cells (previews and steps)
+    raw = controller._query_candidates[source_id]
+    assert type(raw.rows[1]["Amount"]).__name__ == "PowerQueryCellError"
+
+
+def test_dax_measures_on_the_error_query_through_the_app_path(app_env, tmp_path):
+    app, root = app_env
+    path = _xlsx(root / "errs.xlsx", [("Errs", ERRS_ROWS)])
+    controller = _controller(app, root)
+    assert controller.create_query_from_script("Q1", _typed_errs_script(path), files={str(path): str(path)})
+    source_id = str(controller.activeTableId)
+    assert controller._preview_measure_expression("Pv", "SUM(Q1[Amount])") == "330"
+    assert controller._preview_measure_expression("Pv", "COUNT(Q1[Amount])") == "6"
+    assert controller._preview_measure_expression("Pv", "COUNTROWS(Q1)") == "10"
+    table = next(t for t in controller._project["model"]["tables"] if t.get("source_id") == source_id)
+    assert table["column_types"]["Amount"] == "decimal_number"  # the model column type after the Amount type step
