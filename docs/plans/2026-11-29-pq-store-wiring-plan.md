@@ -1037,3 +1037,7 @@ Queries that read a file are no longer refused when cells hold errors: every err
 ## 13.137 FIX26 shipped (2026-12-10)
 
 A record that lacks a column in `Table.FromRecords`, and a row of the wrong length in `Table.FromRows`, make the whole row an error as in Power BI (the model loads the row blank; sums and filters over it error; Replace Errors leaves it; Remove Errors drops it; AddColumn/TransformRows give the row error). `MissingField.Ignore` raises Power BI's error. Measured by loading tables into the unsaved Power BI model and by about 100 answer-check expressions plus 450 fresh random ones (429 equal, 21 differ only in a lazy direct-read case Power BI itself does not repeat once the table is loaded). Commits a621da0f, 58b26555, 9926b0a3, 77cab4ce, 39b184b9. Gate: 95,836 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.138 FIX27 shipped (2026-12-10)
+
+Error cells stay cell errors: Group By with an error in one group keeps the other groups' values (before every group was an error and loaded blank), Unpivot keeps error cells (a kept-column error makes the whole output row an error; name collisions raise Power BI's error), Fill Down/Up and Split Column keep errors per row, Table.ReplaceErrorValues orders the columns it names as Power BI does. Found with a differential fuzzer of table functions against Power BI (about 1,300 random pipelines). Commits 76c09179, d68c1b79, c9e6e0f5, 160d355f, 6414bf9d, 4c91c91c. Gate: 96,450 passed, 575 measures equal, 831,798 saved answers DIFF 0.
