@@ -1033,3 +1033,7 @@ Queries that read a file are no longer refused when cells hold errors: every err
 ## 13.136 FIX25 shipped (2026-12-10)
 
 `Json.Document` of a binary reads what Power BI reads: UTF-8, UTF-16 and UTF-32 byte-order marks (a JSON file saved with a BOM is no longer refused), invalid and truncated bytes, the measured encoding arguments, NUL, no-break space, unquoted keys, trailing text after a document, and the exact error messages and `Error.Detail` (Value, Position). 1,673 saved Power BI answers plus 3 fresh random batteries (292/300, 392/400, 398/400 equal; remaining misses are refusals or the test wrapper). Commits 792247ae, f7003a1e, f3f9cb77. Gate: 95,441 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.137 FIX26 shipped (2026-12-10)
+
+A record that lacks a column in `Table.FromRecords`, and a row of the wrong length in `Table.FromRows`, make the whole row an error as in Power BI (the model loads the row blank; sums and filters over it error; Replace Errors leaves it; Remove Errors drops it; AddColumn/TransformRows give the row error). `MissingField.Ignore` raises Power BI's error. Measured by loading tables into the unsaved Power BI model and by about 100 answer-check expressions plus 450 fresh random ones (429 equal, 21 differ only in a lazy direct-read case Power BI itself does not repeat once the table is loaded). Commits a621da0f, 58b26555, 9926b0a3, 77cab4ce, 39b184b9. Gate: 95,836 passed, 575 measures equal, 831,798 saved answers DIFF 0.
