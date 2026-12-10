@@ -3916,8 +3916,6 @@ def _unpivot_table(t: V.Table, unpivot: list, others: list, attr: str, value_nam
     rows = []
     for row in t.rows:
         B.will_items(len(rows) + len(unpivot))  # LIM1: before the rows are built
-        for k in others:
-            V.force(row[k])  # FIX27 (Power BI, measured): an error in a kept column is the query's error
         for j in unpivot:
             if _force_checked(row[j]) is not None:  # FIX27: an error cell of an unpivoted column is the Value cell's error
                 rows.append(tuple(row[k] for k in others) + (V.Text(t.columns[j][0]), row[j]))
