@@ -30,9 +30,9 @@ def _run(script, files=None):
 ANSWER_ROWS = [(row["id"], row["expr"], row["expected"]) for row in ANSWERS]
 
 
-# FIX26b: Table.Sort / Table.FillDown over a table with a whole-row error: Power BI returns a table whose cells are
-# errors; this engine errors the whole query (known engine gap). It must never return a table with wrong values.
-SKIP_KNOWN_GAP = {"s3_6", "s3_9", "s4_6", "s4_9"}
+# FIX26b: Table.Sort over a table with a whole-row error: Power BI returns a table whose cells are errors; this engine
+# errors the whole query (known engine gap). It must never return a table with wrong values.
+SKIP_KNOWN_GAP = {"s3_6", "s4_6"}  # FIX27: Table.FillDown rows s3_9 / s4_9 now equal Power BI
 
 # FIX26d: Power BI reads the new column of Table.AddColumn lazily when the table is read column by column, so a
 # constant new column over a bad row read that way is 1; loaded into the model, or after a materializing step, it is

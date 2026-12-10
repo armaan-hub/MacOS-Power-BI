@@ -93,10 +93,13 @@ def _mark_unmeasured(val: MValue) -> MValue:
     if isinstance(val, V.Table):
         import dataclasses
         return dataclasses.replace(val, keys_unmeasured=True)
+    # FIX27: the items are marked when they are read, never forced here (an error cell stays that cell's error)
     if isinstance(val, V.List):
-        return V.List(tuple(_mark_unmeasured(V.force(item)) for item in val.items), val.meta, val.literal, val.item_kind)
+        return V.List(tuple(V.Thunk(lambda item=item: _mark_unmeasured(V.force(item))) for item in val.items),
+                      val.meta, val.literal, val.item_kind)
     if isinstance(val, V.Record):
-        return V.Record(tuple((name, _mark_unmeasured(V.force(item))) for name, item in val.fields), val.meta)
+        return V.Record(tuple((name, V.Thunk(lambda item=item: _mark_unmeasured(V.force(item))))
+                              for name, item in val.fields), val.meta)
     return val
 
 
@@ -1663,6 +1666,9 @@ def _fill(table: MValue, columns: MValue, down: bool) -> MValue:
     for i in targets:
         last = None
         for r in order:
+            if _force_checked(rows[r][i]) is not None:  # FIX27: an error cell is a value, not null: it stays and fills
+                last = rows[r][i]
+                continue
             value = V.force(rows[r][i])
             if isinstance(value, V.Null):
                 if last is not None:
@@ -1755,6 +1761,8 @@ def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MV
         raise _unsupported("extraColumns argument")
 
     def parts_of(cell: MValue):
+        if _force_checked(cell) is not None:  # FIX27: an error cell is that row's error in every new column
+            return _ErrorCell(cell)
         cell = V.force(cell)
         if isinstance(cell, V.Null):
             return None
@@ -1803,6 +1811,8 @@ def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MV
     first = None
     if count is None:
         first = parts_of(t.rows[0][i]) if t.rows else None
+        if isinstance(first, _ErrorCell):
+            raise _unsupported("split whose first row is an error (the number of new columns is not measured)")
         count = len(first) if first is not None else 0
         if count > _SPLIT_MAX_COLUMNS:
             raise _unsupported("split into this many columns")
@@ -1814,7 +1824,7 @@ def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MV
     B.will_items(len(t.rows) * max(1, count))  # LIM1: rows x new columns, before the cells are built
     parts_per_row = [first if (r == 0 and first is not None) else parts_of(row[i]) for r, row in enumerate(t.rows)] \
         if count else [None] * len(t.rows)
-    if mode == _EXTRA_ERROR and any(parts is not None and len(parts) > count for parts in parts_per_row):
+    if mode == _EXTRA_ERROR and any(isinstance(parts, list) and len(parts) > count for parts in parts_per_row):
         raise _unsupported("extra values that are an error")
     columns = []
     for j, (cname, kind) in enumerate(t.columns):
@@ -1829,6 +1839,9 @@ def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MV
             if j != i:
                 cells.append(cell)
                 continue
+            if isinstance(parts, _ErrorCell):  # FIX27 (Power BI, measured): the error cell's error in every new column
+                cells.extend([cell] * count)
+                continue
             for k in range(count):
                 if mode == _EXTRA_LIST and k == count - 1:
                     cells.append(V.List(tuple(_part_cell(part) for part in (parts or [])[k:])))
@@ -1838,6 +1851,15 @@ def _split_column(table: MValue, column: MValue, splitter: MValue, names_arg: MV
                     cells.append(default)
         rows.append(tuple(cells))
     return V.Table(tuple(columns), tuple(rows))
+
+
+class _ErrorCell:
+    """FIX27: the source cell of a split row is an error: the row's new cells are that same error."""
+
+    __slots__ = ("cell",)
+
+    def __init__(self, cell):
+        self.cell = cell
 
 
 def _split_argument_invalid() -> MError:
@@ -1894,18 +1916,33 @@ def _expand_record_column(table: MValue, column: MValue, fields: MValue, new_nam
     B.will_items(len(t.rows) * max(1, len(field_names)))  # LIM1: rows x fields, before the cells are built
     rows = []
     for row in t.rows:
+        if _force_checked(row[i]) is not None:  # FIX27: an error cell is that row's error in every new column
+            rows.append(tuple(row[:i]) + (row[i],) * len(field_names) + tuple(row[i + 1:]))
+            continue
         cell = V.force(row[i])
         if isinstance(cell, V.Null):  # measured (r7_tbl_nullrow): a null record gives null in every new column
             rows.append(tuple(row[:i]) + (V.Null(),) * len(field_names) + tuple(row[i + 1:]))
             continue
-        if not isinstance(cell, V.Record):
-            raise V.convert_error(cell, V.TypeValue("record"))
+        if not isinstance(cell, V.Record):  # FIX27 (Power BI, measured): a per-cell error, not a query error
+            fail_err = V.convert_error(cell, V.TypeValue("record"))
+            values = tuple(_error_thunk(fail_err) for _ in field_names)
+            rows.append(tuple(row[:i]) + values + tuple(row[i + 1:]))
+            continue
         values = []
+        fields = dict(cell.fields)
         for field in field_names:
-            # measured (r7_ac_rec_missing): a field the record lacks is null
-            values.append(cell.get(field) if cell.has(field) else V.Null())
+            # measured (r7_ac_rec_missing): a field the record lacks is null; a field keeps its own cell (lazy)
+            values.append(fields[field] if field in fields else V.Null())
         rows.append(tuple(row[:i]) + tuple(values) + tuple(row[i + 1:]))
     return V.Table(tuple(columns), tuple(rows))
+
+
+def _error_thunk(err: MError) -> V.Thunk:
+    """FIX27: a cell whose value is this error; the error is raised only when the cell is read."""
+    def fail():
+        raise err
+
+    return V.Thunk(fail)
 
 
 def _list_of_text(value: MValue) -> list:
@@ -3879,7 +3916,12 @@ def _unpivot_table(t: V.Table, unpivot: list, others: list, attr: str, value_nam
     rows = []
     for row in t.rows:
         B.will_items(len(rows) + len(unpivot))  # LIM1: before the rows are built
+        for k in others:
+            V.force(row[k])  # FIX27 (Power BI, measured): an error in a kept column is the query's error
         for j in unpivot:
+            if _force_checked(row[j]) is not None:  # FIX27: an error cell of an unpivoted column is the Value cell's error
+                rows.append(tuple(row[k] for k in others) + (V.Text(t.columns[j][0]), row[j]))
+                continue
             cell = V.force(row[j])
             if isinstance(cell, V.Null):
                 continue

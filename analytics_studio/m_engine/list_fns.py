@@ -460,7 +460,13 @@ def _distinct(lst: MValue, criteria: MValue) -> MValue:
     index = _Index(criteria)
     kept = []
     for raw in _items(lst):
-        value = V.force(raw)
+        try:
+            value = V.force(raw)
+        except MError as err:  # FIX27 (Power BI, measured): an error item stays as itself (guess: errors are not merged)
+            if is_gap_message(err.message):
+                raise
+            kept.append(raw)
+            continue
         if index.find(value) < 0:
             index.add(value)
             kept.append(raw)
