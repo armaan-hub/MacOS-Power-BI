@@ -27,11 +27,13 @@ SKIP_ROWCOUNT_QUIRK = {
     "ep2_20", "ep2_23", "ep2_26", "ep2_28", "ep2_30",
     # FIX27c: ep4 ids (the same quirk with a kept-column error)
     "ep4_2", "ep4_37", "ep4_50", "ep4_69", "ep4_90", "ep4_111", "ep4_113", "ep4_133", "ep4_134",
+    # FIX27e: ep5 rows whose Power BI answer is UNREPRESENTABLE
+    "ep5_22", "ep5_29", "ep5_39", "ep5_69", "ep5_89", "ep5_95", "ep5_106", "ep5_116", "ep5_138",
 }
 # Both Power BI and the engine fail the query, with different messages (evaluation order of the record / column check).
-SKIP_BOTH_QUERY_ERROR = {"ep3_14", "ep3_22", "ep3_29", "ep3_47", "ep4_6", "ep4_93", "ep4_96"}
+SKIP_BOTH_QUERY_ERROR = {"ep3_14", "ep3_22", "ep3_29", "ep3_47", "ep4_6", "ep4_93", "ep4_96", "ep5_119"}
 # The engine refuses: unpivot of different temporal types with an untyped column (unmeasured rule).
-SKIP_REFUSED = {"ep3_54", "ep3_103", "ep3_111", "ep3_124", "ep4_147"}
+SKIP_REFUSED = {"ep3_54", "ep3_103", "ep3_111", "ep3_124", "ep4_147", "ep5_60", "ep5_67"}
 
 # Known engine gaps. ep1_8: Table.Sort by a column with an error (Power BI returns a table of error cells; the engine
 # fails the query). ep1_33: Table.Profile (fails the query). ep1_32 and ep1_50: a Power BI quirk on Table.MaxN (its

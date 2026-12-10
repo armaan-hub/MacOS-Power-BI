@@ -3901,9 +3901,13 @@ def _pivot(table: MValue, values: MValue, attribute: MValue, value_column: MValu
 
 
 def _unpivot_table(t: V.Table, unpivot: list, others: list, attr: str, value_name: str) -> V.Table:
-    other_names = [t.columns[j][0] for j in others]
-    if attr in other_names or value_name in other_names or attr == value_name:
-        raise _unsupported("unpivot name that is already a column")
+    # FIX27e (Power BI, measured): an attribute or value name that is a column of the input (kept or unpivoted), or
+    # equal to the other new name, is an error; the attribute name is reported first.
+    input_names = [name for name, _kind in t.columns]
+    if attr in input_names or attr == value_name:
+        raise _exists(attr)
+    if value_name in input_names:
+        raise _exists(value_name)
     kinds = {t.columns[j][1] for j in unpivot}
     if not kinds:
         raise _unsupported("unpivot of no columns")
