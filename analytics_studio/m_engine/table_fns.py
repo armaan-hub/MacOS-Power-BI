@@ -1686,7 +1686,7 @@ def _add_column(table: MValue, name: MValue, selector: MValue, kind: MValue) -> 
     new_kind = explicit if explicit is not None else _function_spec(selector)
     rows = []
     for row in t.rows:
-        if _whole_row_kind(row) == "rows":  # FIX26b/c: a short or long FromRows row: the call raises
+        if _whole_row_kind(row) is not None:  # FIX26d: a bad row of either kind gives the row error, whatever the call does
             cell = V.Thunk(lambda row=row: V.force(row[0]))
         else:
             cell = V.Thunk(lambda row=row: _apply(selector, _record(names, row)))

@@ -3,6 +3,7 @@ column count, make the whole ROW an error (Power BI, measured 2026-12-10). The 2
 tests/pq_row_errors_answers.json are Power BI's texts; the model rows are the measured model loads.
 """
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -33,11 +34,60 @@ ANSWER_ROWS = [(row["id"], row["expr"], row["expected"]) for row in ANSWERS]
 # errors; this engine errors the whole query (known engine gap). It must never return a table with wrong values.
 SKIP_KNOWN_GAP = {"s3_6", "s3_9", "s4_6", "s4_9"}
 
+# FIX26d: Power BI reads the new column of Table.AddColumn lazily when the table is read column by column, so a
+# constant new column over a bad row read that way is 1; loaded into the model, or after a materializing step, it is
+# the row error (spec_r26/r27/r28 and fresh3). Only the new column's cells differ: see _assert_only_new_column_differs.
+SKIP_LAZY_DIRECT_READ = {
+    "fresh_20", "fresh_22", "fresh_32", "fresh_34", "fresh_39", "s3_1", "s6_4",
+    "fresh3_2", "fresh3_12", "fresh3_21", "fresh3_43", "fresh3_50", "fresh3_76", "fresh3_92", "fresh3_118",
+    "fresh3_120", "fresh3_149",
+}
+
+
+def _split_items(text):
+    """The items of one M text list ("list:[...]" or "V:list:[...]"), split at the top level, quote-aware."""
+    body = text[text.index("[") + 1:text.rindex("]")]
+    items, depth, quoted, cur = [], 0, False, []
+    for ch in body:
+        if ch == '"':
+            quoted = not quoted
+        elif not quoted and ch == "[":
+            depth += 1
+        elif not quoted and ch == "]":
+            depth -= 1
+        elif not quoted and ch == "," and depth == 0:
+            items.append("".join(cur))
+            cur = []
+            continue
+        cur.append(ch)
+    if body:
+        items.append("".join(cur))
+    return items
+
+
+def _assert_only_new_column_differs(got, expected):
+    g, e = _split_items(got), _split_items(expected)
+    assert g[0] == e[0]  # the row count
+    names = _split_items(e[1])
+    assert _split_items(g[1]) == names
+    cols_e, cols_g = _split_items(e[2]), _split_items(g[2])
+    assert len(cols_e) == len(cols_g)
+    for name, ce, cg in zip(names, cols_e, cols_g):
+        if ce == cg:
+            continue
+        column = name[len('text:"'):-1]
+        assert re.fullmatch(r"z\d*", column), column  # only a new column named z may differ
+        for ve, vg in zip(_split_items(ce), _split_items(cg)):
+            if ve != vg:
+                assert ve == 'text:"v:1"' and vg.startswith('text:"E:'), (ve, vg)
+
 
 @pytest.mark.parametrize("row_id,expr,expected", ANSWER_ROWS, ids=[row[0] for row in ANSWER_ROWS])
 def test_power_bi_answer(row_id, expr, expected):
     got = evaluate_to_text(expr)
-    if row_id in SKIP_KNOWN_GAP:
+    if row_id in SKIP_LAZY_DIRECT_READ:
+        _assert_only_new_column_differs(got, expected)
+    elif row_id in SKIP_KNOWN_GAP:
         assert not got.startswith("V:list:"), got  # the query errors (TE: probe text or ERR); no table with values
     elif expected == "UNREPRESENTABLE":
         assert got == "UNREPRESENTABLE"
@@ -192,3 +242,33 @@ def test_buffer_keeps_the_whole_row_error_through_replace_error_values():
     got = evaluate_to_text('let T = Table.Buffer(Table.FromRecords({[a=1,b=1],[a=2]})), '
                            'R = Table.ReplaceErrorValues(T, {{"a", 0}}) in List.Sum(Table.Column(R, "a"))')
     assert got == "ERR:Expression.Error: The field 'b' of the record wasn't found."
+
+
+@pytest.mark.parametrize("script,expected_rows", [
+    ('let\n S = Table.AddColumn(Table.FromRecords({[k=1,a=1,b=2],[k=2,a=3],[k=3,a=5,b=6]}),"z",each 1)\nin\n S',
+     [[1, 1, 2, 1], [None, None, None, None], [3, 5, 6, 1]]),
+    ('let\n S = Table.Buffer(Table.AddColumn(Table.FromRecords({[k=1,a=1,b=2],[k=2,a=3],[k=3,a=5,b=6]}),"z",each 1))\nin\n S',
+     [[1, 1, 2, 1], [None, None, None, None], [3, 5, 6, 1]]),
+    ('let\n S = Table.AddColumn(Table.FromRows({{1,1,2},{2,3},{3,5,6}},{"k","a","b"}),"z",each 1)\nin\n S',
+     [[1, 1, 2, 1], [None, None, None, None], [3, 5, 6, 1]]),
+], ids=["records", "records_buffered", "rows"])
+def test_model_addcolumn_constant_over_a_bad_row_is_the_row_error(script, expected_rows):
+    # FIX26d (spec_r26, spec_r27, spec_r28, measured): the bad row loads entirely blank, z included
+    candidate = _run(script)
+    model = _model_candidate_with_format_errors_as_blank(candidate).rows
+    got = sorted(([row[h] for h in candidate.headers] for row in model), key=str)
+    assert got == sorted(expected_rows, key=str)
+
+
+def test_corpus_flat_json_addcolumn_source_is_blank_on_bad_rows():
+    # FIX26d app path: a constant column over the flat JSON; rows 2, 3 and 5 (0-based) are blank, Source included
+    data = FLAT_JSON.encode("utf-8")
+    script = ('let S = Json.Document(File.Contents("flat.json")), T = Table.AddColumn(Table.FromRecords(S), '
+              '"Source", each "file1") in T')
+    candidate = _run(script, files={"flat.json": data})
+    model = _model_candidate_with_format_errors_as_blank(candidate).rows
+    assert len(model) == 8
+    for index in (2, 3, 5):
+        assert all(model[index][h] is None for h in candidate.headers), index
+    for index in (0, 1, 4, 6, 7):
+        assert model[index]["Source"] == "file1", index
