@@ -3608,8 +3608,9 @@ def _force_checked(cell: MValue):
 
 def _replace_error_values(table: MValue, errorReplacement: MValue) -> MValue:
     t = _table(table)
+    pairs = _error_replacement_pairs(errorReplacement)
     replacement = {}
-    for name, value in _error_replacement_pairs(errorReplacement):
+    for name, value in pairs:
         replacement[_index(t, name)] = value
     rows = []
     for row in t.rows:
@@ -3620,6 +3621,17 @@ def _replace_error_values(table: MValue, errorReplacement: MValue) -> MValue:
                 continue
             cells[i] = value  # the column type is kept, as Power BI does
         rows.append(tuple(cells))
+    # FIX27d (Power BI, measured): the named columns take the slots they occupy, in replacement-list order; their cells
+    # and kinds move with them; unnamed columns keep their slots. A duplicate name keeps the table's order (as before).
+    named = [_index(t, name) for name, _value in pairs]
+    if len(set(named)) == len(named) and named:
+        slots = sorted(named)
+        source = list(range(len(t.columns)))
+        for slot, column in zip(slots, named):
+            source[slot] = column
+        if source != list(range(len(t.columns))):
+            rows = [tuple(row[j] for j in source) for row in rows]
+            return V.Table(tuple(t.columns[j] for j in source), tuple(rows))
     return V.Table(t.columns, tuple(rows))
 
 

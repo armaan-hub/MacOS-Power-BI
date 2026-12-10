@@ -2073,5 +2073,125 @@
   "id": "unp2_7",
   "expr": "let T = Table.ReplaceErrorValues(Table.Unpivot(Table.TransformColumnTypes(#table({\"k\",\"n\",\"t\"},{{\"1\",1,\"5\"},{\"x\",2,\"6\"},{\"3\",3,\"7\"},{\"1\",4,\"9\"}}),{{\"k\",type number}}),{\"n\",\"t\"},\"a\",\"v\"),{{\"k\",0}}), V = try T otherwise null, J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V = null and (try T)[HasError] then \"TE:\" & (try T)[Error][Message] else if V is table then {Table.ColumnNames(V), (try Table.RowCount(V) otherwise -1), List.Transform(Table.ColumnNames(V), (c) => List.Transform({0..7}, (i) => let r = try Table.Column(V, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else J(r[Value])))} else if (try Text.FromBinary(Json.FromValue(V)))[HasError] then \"NJ\" else \"V:\" & J(V) in out",
   "expected": "V:list:[list:[text:\"k\",text:\"a\",text:\"v\"],number:-1,list:[list:[text:\"1\",text:\"1\",text:\"E:We couldn't convert to Number.\",text:\"E:We couldn't convert to Number.\",text:\"3\",text:\"3\",text:\"1\",text:\"1\"],list:[text:\"\\\"n\\\"\",text:\"\\\"t\\\"\",text:\"E:We couldn't convert to Number.\",text:\"E:We couldn't convert to Number.\",text:\"\\\"n\\\"\",text:\"\\\"t\\\"\",text:\"\\\"n\\\"\",text:\"\\\"t\\\"\"],list:[text:\"1\",text:\"\\\"5\\\"\",text:\"E:We couldn't convert to Number.\",text:\"E:We couldn't convert to Number.\",text:\"3\",text:\"\\\"7\\\"\",text:\"4\",text:\"\\\"9\\\"\"]]]"
+ },
+ {
+  "id": "reo_0",
+  "expr": "Table.ColumnNames(Table.ReplaceErrorValues(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,7,8}}),{{\"b\",0},{\"a\",0}}))",
+  "expected": "V:list:[text:\"k\",text:\"b\",text:\"a\",text:\"c\"]"
+ },
+ {
+  "id": "reo_1",
+  "expr": "Table.ColumnNames(Table.ReplaceErrorValues(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,7,8}}),{{\"c\",0}}))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\"]"
+ },
+ {
+  "id": "reo_2",
+  "expr": "Table.ColumnNames(Table.ReplaceErrorValues(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,7,8}}),{{\"c\",0},{\"k\",0}}))",
+  "expected": "V:list:[text:\"c\",text:\"a\",text:\"b\",text:\"k\"]"
+ },
+ {
+  "id": "reo_3",
+  "expr": "Table.ColumnNames(Table.ReplaceErrorValues(Table.TransformColumnTypes(#table({\"k\",\"a\",\"b\",\"c\"},{{\"1\",2,3,4},{\"x\",6,7,8}}),{{\"k\",type number}}),{{\"c\",0},{\"k\",0}}))",
+  "expected": "V:list:[text:\"c\",text:\"a\",text:\"b\",text:\"k\"]"
+ },
+ {
+  "id": "reo_4",
+  "expr": "Table.ColumnNames(Table.ReplaceErrorValues(Table.TransformColumnTypes(#table({\"k\",\"a\",\"b\",\"c\"},{{\"1\",2,3,4},{\"x\",6,7,8}}),{{\"k\",type number}}),{{\"b\",0},{\"a\",0},{\"k\",0}}))",
+  "expected": "V:list:[text:\"b\",text:\"a\",text:\"k\",text:\"c\"]"
+ },
+ {
+  "id": "reo_5",
+  "expr": "Table.ColumnNames(Table.ReplaceErrorValues(Table.TransformColumnTypes(#table({\"k\",\"a\",\"b\",\"c\"},{{\"1\",2,3,4},{\"x\",6,7,8}}),{{\"k\",type number}}),{{\"c\",0}}))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\"]"
+ },
+ {
+  "id": "reo_6",
+  "expr": "Table.ToRows(Table.ReplaceErrorValues(Table.TransformColumnTypes(#table({\"k\",\"a\",\"b\",\"c\"},{{\"1\",2,3,4},{\"x\",6,7,8}}),{{\"k\",type number}}),{{\"c\",0},{\"k\",9}}))",
+  "expected": "V:list:[list:[number:4,number:2,number:3,number:1],list:[number:8,number:6,number:7,number:9]]"
+ },
+ {
+  "id": "reo_7",
+  "expr": "Table.ColumnNames(Table.ReplaceValue(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,7,8}}),1,9,Replacer.ReplaceValue,{\"c\",\"a\"}))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\"]"
+ },
+ {
+  "id": "reo_8",
+  "expr": "Table.ColumnNames(Table.TransformColumns(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,7,8}}),{{\"c\",each _},{\"a\",each _}}))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\"]"
+ },
+ {
+  "id": "reo_9",
+  "expr": "Table.ColumnNames(Table.TransformColumnTypes(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,7,8}}),{{\"c\",type number},{\"a\",type number}}))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\"]"
+ },
+ {
+  "id": "ord_0",
+  "expr": "Table.ColumnNames(Table.FillDown(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{\"c\",\"a\"}))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\"]"
+ },
+ {
+  "id": "ord_1",
+  "expr": "Table.ColumnNames(Table.FillUp(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{\"c\",\"a\"}))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\"]"
+ },
+ {
+  "id": "ord_2",
+  "expr": "Table.ColumnNames(Table.RemoveRowsWithErrors(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{\"c\",\"a\"}))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\"]"
+ },
+ {
+  "id": "ord_3",
+  "expr": "Table.ColumnNames(Table.SelectRowsWithErrors(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{\"c\",\"a\"}))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\"]"
+ },
+ {
+  "id": "ord_4",
+  "expr": "Table.ColumnNames(Table.Distinct(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{\"c\",\"a\"}))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\"]"
+ },
+ {
+  "id": "ord_5",
+  "expr": "Table.ColumnNames(Table.Unpivot(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{\"c\",\"a\"},\"x\",\"y\"))",
+  "expected": "V:list:[text:\"k\",text:\"b\",text:\"x\",text:\"y\"]"
+ },
+ {
+  "id": "ord_6",
+  "expr": "Table.ColumnNames(Table.UnpivotOtherColumns(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{\"c\",\"a\"},\"x\",\"y\"))",
+  "expected": "V:list:[text:\"a\",text:\"c\",text:\"x\",text:\"y\"]"
+ },
+ {
+  "id": "ord_7",
+  "expr": "Table.ColumnNames(Table.ReplaceValue(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),null,0,Replacer.ReplaceValue,{\"c\",\"a\"}))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\"]"
+ },
+ {
+  "id": "ord_8",
+  "expr": "Table.ColumnNames(Table.TransformColumns(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{{\"c\",each _},{\"a\",each _}}))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\"]"
+ },
+ {
+  "id": "ord_9",
+  "expr": "Table.ColumnNames(Table.ReplaceErrorValues(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{{\"c\",0},{\"a\",0}}))",
+  "expected": "V:list:[text:\"k\",text:\"c\",text:\"b\",text:\"a\"]"
+ },
+ {
+  "id": "ord_10",
+  "expr": "Table.ColumnNames(Table.Sort(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{{\"c\",Order.Ascending},{\"a\",Order.Ascending}}))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\"]"
+ },
+ {
+  "id": "ord_11",
+  "expr": "Table.ColumnNames(Table.Group(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{\"c\",\"a\"},{{\"n\",each Table.RowCount(_)}}))",
+  "expected": "V:list:[text:\"c\",text:\"a\",text:\"n\"]"
+ },
+ {
+  "id": "ord_12",
+  "expr": "Table.ColumnNames(Table.NestedJoin(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{\"c\",\"a\"},#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{\"c\",\"a\"},\"j\",JoinKind.Inner))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\",text:\"j\"]"
+ },
+ {
+  "id": "ord_13",
+  "expr": "Table.ColumnNames(Table.Join(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{\"c\",\"a\"},Table.RenameColumns(#table({\"k\",\"a\",\"b\",\"c\"},{{1,2,3,4},{5,6,null,8}}),{{\"k\",\"k2\"},{\"a\",\"a2\"},{\"b\",\"b2\"},{\"c\",\"c2\"}}),{\"c2\",\"a2\"},JoinKind.Inner))",
+  "expected": "V:list:[text:\"k\",text:\"a\",text:\"b\",text:\"c\",text:\"k2\",text:\"a2\",text:\"b2\",text:\"c2\"]"
  }
 ]

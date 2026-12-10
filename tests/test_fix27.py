@@ -32,10 +32,7 @@ SKIP_ROWCOUNT_QUIRK = {
 SKIP_BOTH_QUERY_ERROR = {"ep3_14", "ep3_22", "ep3_29", "ep3_47", "ep4_6", "ep4_93", "ep4_96"}
 # The engine refuses: unpivot of different temporal types with an untyped column (unmeasured rule).
 SKIP_REFUSED = {"ep3_54", "ep3_103", "ep3_111", "ep3_124", "ep4_147"}
-# FIX27c: unp2_1 (Table.ReplaceErrorValues over an Unpivot with a kept-column error): the values match Power BI but
-# Power BI lists the columns [k, v, a] (the replacement list's order); the engine keeps [k, a, v]. The column-order rule
-# of ReplaceErrorValues is unmeasured: not changed here.
-SKIP_COLUMN_ORDER_UNMEASURED = {"unp2_1"}
+
 # Known engine gaps. ep1_8: Table.Sort by a column with an error (Power BI returns a table of error cells; the engine
 # fails the query). ep1_33: Table.Profile (fails the query). ep1_32 and ep1_50: a Power BI quirk on Table.MaxN (its
 # RowCount is the input row count with errors in rows 3-4); the engine gives the 2 real rows, pinned here.
@@ -59,8 +56,6 @@ def test_power_bi_answer(row_id, expr, expected):
             got == "UNREPRESENTABLE", got
     elif row_id in SKIP_BOTH_QUERY_ERROR:
         assert got.startswith('V:text:"TE:') or got.startswith("ERR:"), got
-    elif row_id in SKIP_COLUMN_ORDER_UNMEASURED:
-        assert got.startswith("V:list:"), got
     elif row_id.startswith("unp2_"):  # the probe's row count is Power BI's error (-1): compared as a token
         assert _row_count_token(got) == _row_count_token(expected), got
     elif row_id in SKIP_KNOWN_GAP:
