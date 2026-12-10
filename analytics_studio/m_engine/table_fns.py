@@ -3918,13 +3918,33 @@ def _unpivot_table(t: V.Table, unpivot: list, others: list, attr: str, value_nam
         B.will_items(len(rows) + len(unpivot))  # LIM1: before the rows are built
         for j in unpivot:
             if _force_checked(row[j]) is not None:  # FIX27: an error cell of an unpivoted column is the Value cell's error
-                rows.append(tuple(row[k] for k in others) + (V.Text(t.columns[j][0]), row[j]))
-                continue
-            cell = V.force(row[j])
-            if isinstance(cell, V.Null):
-                continue
-            rows.append(tuple(row[k] for k in others) + (V.Text(t.columns[j][0]), cell))
+                value = row[j]
+            else:
+                value = V.force(row[j])
+                if isinstance(value, V.Null):
+                    continue
+            # FIX27c (Power BI, measured): a kept-column error makes every cell of the output rows of this input row an error
+            rows.append(tuple(_guarded_cell(row, others, row[k]) for k in others)
+                        + (_guarded_cell(row, others, V.Text(t.columns[j][0])), _guarded_cell(row, others, value)))
     return V.Table(columns, tuple(rows))
+
+
+def _guarded_cell(row: tuple, others: list, source) -> V.Thunk:
+    """FIX27c: an output cell of an Unpivot row. When read, the kept cells of its input row are looked at in column
+    order; the first error among them is this cell's error, flagged as a whole-row error (FIX26: row_kind "rows", or
+    the kept error's own row_kind). Otherwise the cell is its source. Only this row's kept cells are looked at."""
+    def cell():
+        for k in others:
+            err = _force_checked(row[k])
+            if err is not None:
+                if getattr(err, "row_kind", None):
+                    raise err
+                flagged = MError(err.reason, err.message, err.detail, err.fmt, err.params, err.code)
+                flagged.row_kind = "rows"
+                raise flagged
+        return V.force(source)
+
+    return V.Thunk(cell)
 
 
 def _unpivot(table: MValue, columns: MValue, attr: MValue, value_name: MValue) -> MValue:
