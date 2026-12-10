@@ -23,7 +23,7 @@ from .record_fns import RECORD_GLOBALS
 from .date_fns import DATE_TIME_GLOBALS
 from .live_source_names import gap_message
 from .refused_fns import REFUSED_GLOBALS
-from .table_fns import TABLE_GLOBALS
+from .table_fns import TABLE_GLOBALS, _unsupported
 from .value_fns import VALUE_GLOBALS
 from .values import MError, MValue, ParamSpec
 from .xml_tables import XML_TABLES_GLOBALS
@@ -349,8 +349,26 @@ def _table_from_records(records: MValue, columns: MValue = V.Null(), missing: MV
         return V.Thunk(lambda: (_ for _ in ()).throw(MError(
             "Expression.Error", f"The field '{name}' of the record wasn't found.")))
 
+    ignore = isinstance(missing, V.Number) and missing.value == 1.0  # MissingField.Ignore: no measured answer
+
+    def row_cells(row: V.Record):
+        """FIX26 (measured 2026-12-10): a record that lacks a column makes every cell of its row an error (the first
+        missing column in column order names the error; the Detail is the record). MissingField.UseNull keeps the cell
+        null; MissingField.Ignore is not measured."""
+        missing_names = [name for name in names if not row.has(name)]
+        if not missing_names or use_null:
+            return tuple(cell(row, name) for name in names)
+        if ignore:
+            raise _unsupported("Table.FromRecords with MissingField.Ignore")
+        first = missing_names[0]
+
+        def fail(first=first, row=row):
+            raise MError("Expression.Error", f"The field '{first}' of the record wasn't found.", detail=row)
+
+        return tuple(V.Thunk(fail) for _name in names)
+
     B.will_items(len(rows) * max(1, len(names)))  # LIM1: rows x columns, before the cells are built
-    table_rows = tuple(tuple(cell(row, name) for name in names) for row in rows)
+    table_rows = tuple(row_cells(row) for row in rows)
     return V.Table(tuple(declared) if declared is not None else tuple((name, "any") for name in names), table_rows)
 
 

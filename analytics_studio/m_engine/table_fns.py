@@ -4205,10 +4205,25 @@ def _from_rows(rows: MValue, columns: MValue) -> MValue:
         cols = [(name, "any") for name in names]
     names = [c[0] for c in cols]
     _no_repeat(names)
+    out_rows = []
     for r in raw_rows:
         if len(r.items) != len(cols):
-            raise _unsupported("row whose length differs from the column count")
-    return V.Table(tuple(cols), tuple(tuple(r.items) for r in raw_rows))
+            # FIX26 (measured 2026-12-10): a row whose length differs from the column count is a whole-row error
+            out_rows.append(tuple(_ragged_row_cell(len(cols), r) for _c in cols))
+        else:
+            out_rows.append(tuple(r.items))
+    return V.Table(tuple(cols), tuple(out_rows))
+
+
+def _ragged_row_cell(ncols: int, row: V.List):
+    """The lazy error of one cell of a row whose length differs from the column count (FIX26, measured): the message
+    counts the names and the values; the Detail is the row as a list."""
+    def fail(row=row):
+        raise MError("Expression.Error",
+                     f"{ncols} keys were specified, but {len(row.items)} values were provided.",
+                     detail=V.List(tuple(row.items)))
+
+    return V.Thunk(fail)
 
 
 def _list_column_kind(lst: V.List) -> str:
