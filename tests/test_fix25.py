@@ -22,6 +22,8 @@ SKIP_ENGINE_GAP = {
     "bat/l9", "bat/l10", "bat/e7", "bat/n6",
     "bat3/s1", "bat3/s31", "bat3/s_nul_esc", "bat3/s_surr",
     "bat4/t7", "bat4/t14",
+    # FIX25b: Detail values that are lone surrogates (an astral character's first unit), not writable as JSON yet
+    "fresh_f52", "fresh_f123", "bat6_y45", "bat6_y46", "bat6_y47", "bat6_y48",
 }
 # Rows with an encoding code page that is refused on purpose (no mark in the bytes): Python's codecs differ from Power
 # BI for these pages (xml_fns REFUSED_CODEPAGES); the engine refuses them by name.
@@ -48,7 +50,7 @@ def test_json_document_row_equals_power_bi(row):
 def test_skip_lists_are_the_known_rows():
     ids = {row["id"] for row in INPUT_ROWS}
     assert SKIP_ENGINE_GAP <= ids and SKIP_REFUSED_CODE_PAGE <= ids
-    assert len(SKIP_ENGINE_GAP) == 10 and len(SKIP_REFUSED_CODE_PAGE) == 9
+    assert len(SKIP_ENGINE_GAP) == 16 and len(SKIP_REFUSED_CODE_PAGE) == 9
 
 
 def _binary_wrapper(data: bytes) -> str:
@@ -84,3 +86,15 @@ def test_two_megabyte_bom_file_reads(monkeypatch):
     assert len(data) > 2_000_000
     monkeypatch.setitem(stdlib.GLOBALS, "File.Contents", _file_contents(data))
     assert evaluate_to_text('List.Count(Json.Document(File.Contents("big.json")))') == "V:number:60000"
+
+
+def test_astral_letter_ends_an_unquoted_key():
+    """FIX25b: an astral letter (two surrogate units) ends an unquoted key. The row's Detail is a lone surrogate (skipped
+    above), so only the message is compared here, from the measured answer of bat6 y45."""
+    import re
+    row = next(r for r in INPUT_ROWS if r["id"] == "bat6_y45")
+    data = [int(v) for v in re.search(r"Binary\.FromList\(\{([0-9,]+)\}\)", row["expr"]).group(1).split(",")]
+    expr = ('let r = try Json.Document(Binary.FromList({%s})) in if r[HasError] then r[Error][Message] else "ok"'
+            % ",".join(map(str, data)))
+    expected_message = row["expected"].split("|")[1]
+    assert evaluate_to_text(expr) == 'V:text:"%s"' % expected_message

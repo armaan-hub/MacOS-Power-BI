@@ -1980,6 +1980,14 @@ def _json_shown(char: str) -> str:
     return char
 
 
+def _json_key_char(char: str) -> bool:
+    """A character of an unquoted object key (FIX25b, measured): letters (Lu, Ll, Lt, Lm, Lo), decimal digits (Nd),
+    '_' and '$'. A UTF-16 unit that is not one of these ends the key (a surrogate is not)."""
+    import unicodedata
+
+    return char in "_$" or unicodedata.category(char) in ("Lu", "Ll", "Lt", "Lm", "Lo", "Nd")
+
+
 def _json_fail(message: str, char: str, position: int) -> MError:
     """A DataFormat.Error with Detail [Value = the character, Position = its index in UTF-16 units]."""
     detail = V.Record((("Value", V.Text(_json_shown(char))), ("Position", V.Number(float(position)))))
@@ -2012,6 +2020,14 @@ class _JsonReader:
         return self.peek() == ""
 
     def document(self) -> MValue:
+        self.skip()
+        lead = self.pos > 0  # FIX25b: whitespace before the first value changes the message of a bad first character
+        c = self.peek()
+        if c and c not in _JSON_START:
+            if c in "}]":
+                raise _json_fail(f"We found an extra closing brace '{c}' in the JSON input.", c, self.pos)
+            if lead:
+                raise _json_fail(_JSON_EXTRA, c, self.pos)
         value = self.value(top=True)
         self.skip()
         if self.pos < len(self.text):
@@ -2077,14 +2093,14 @@ class _JsonReader:
             return V.number_from_literal(text)
         for word, result in (("true", V.Logical(True)), ("false", V.Logical(False)), ("null", V.Null())):
             if c == word[0]:
+                if len(self.text) - self.pos < len(word):  # measured (FIX25b): fewer characters left than the word
+                    raise _JSON_END_ERROR()
                 if self.text.startswith(word, self.pos):
                     self.pos += len(word)
                     return result
                 k = 0  # the longest prefix of the word that the text holds
-                while k < len(word) and self.pos + k < len(self.text) and self.text[self.pos + k] == word[k]:
+                while k < len(word) and self.text[self.pos + k] == word[k]:
                     k += 1
-                if self.pos + k >= len(self.text):  # measured: the text ends inside the word (a NUL inside it is a mismatch)
-                    raise _JSON_END_ERROR()
                 detail = V.Record((("Value", V.Text(word[:k])), ("Position", V.Number(float(self.pos + k)))))
                 raise _json_error(_JSON_WORD, detail)
         raise _json_fail(_JSON_UNEXPECTED, c, self.pos)
@@ -2100,9 +2116,7 @@ class _JsonReader:
             return self.value()
         if c in "}]":
             raise _json_fail(_JSON_UNEXPECTED, c, self.pos)
-        if c == ":":
-            raise _unsupported("JSON value position that holds a colon")
-        raise _json_fail(_JSON_EXTRA, c, self.pos)
+        raise _json_fail(_JSON_EXTRA, c, self.pos)  # FIX25b: a colon where a value is due is an extra character too
 
     def string(self) -> str:
         """The units of a string (the quotes are read here). A raw control character or NUL is an ordinary character."""
@@ -2182,11 +2196,14 @@ class _JsonReader:
                 if error.message == _JSON_ESCAPE:
                     raise _json_error(_JSON_EXTRA)
                 raise
-        match = re.compile(r"[A-Za-z0-9_$]+").match(self.text, self.pos)
-        if match is None:
+        end = self.pos
+        while end < len(self.text) and _json_key_char(self.text[end]):
+            end += 1
+        if end == self.pos:
             raise _json_fail(_JSON_EXTRA, self.text[self.pos], self.pos)
-        self.pos = match.end()
-        return match.group(0)
+        name = self.text[self.pos:end]
+        self.pos = end
+        return name
 
     def obj(self, top: bool) -> MValue:
         self.pos += 1
@@ -2225,7 +2242,9 @@ class _JsonReader:
             if c == "}":
                 self.pos += 1
                 return V.Record(tuple(fields))
-            if self.at_end():
+            if self.pos >= len(self.text):  # measured (FIX25b): a ',' or '}' is due at the end of the text
+                raise _json_fail(_JSON_EXTRA, "\uffff", len(self.text))
+            if self.text[self.pos] == "\x00":
                 raise _JSON_END_ERROR()
             raise _json_fail(_JSON_EXTRA, self.text[self.pos], self.pos)
 
