@@ -79,7 +79,8 @@ def _assert_only_new_column_differs(got, expected):
         assert re.fullmatch(r"z\d*", column), column  # only a new column named z may differ
         for ve, vg in zip(_split_items(ce), _split_items(cg)):
             if ve != vg:
-                assert ve == 'text:"v:1"' and vg.startswith('text:"E:'), (ve, vg)
+                assert ve == 'text:"v:1"', (ve, vg)
+                assert re.match(r'text:"E:(The field \'|\d+ keys were specified)', vg), vg  # the row error message
 
 
 @pytest.mark.parametrize("row_id,expr,expected", ANSWER_ROWS, ids=[row[0] for row in ANSWER_ROWS])
@@ -272,3 +273,17 @@ def test_corpus_flat_json_addcolumn_source_is_blank_on_bad_rows():
         assert all(model[index][h] is None for h in candidate.headers), index
     for index in (0, 1, 4, 6, 7):
         assert model[index]["Source"] == "file1", index
+
+
+# FIX26e: an engine gap in an unrelated first column must not fail AddColumn / TransformRows / SelectColumns; the
+# values are the pre-FIX26 answers (commit 79f057df).
+FUZZY_GAP_FIRST_COLUMN = ('let T = Table.FromRecords({[k=1,a=2],[k=3,a=4]}), U = Table.TransformColumns(T,{{"k", '
+                          'each Table.FuzzyGroup(Table.FromRecords({[x=1]}),{"x"},{{"c",each 1,Int64.Type}})}}) in ')
+
+
+def test_new_columns_stay_lazy_over_an_engine_gap_in_the_first_column():
+    assert evaluate_to_text(FUZZY_GAP_FIRST_COLUMN + 'Table.RowCount(Table.AddColumn(U,"z",each 1))') == "V:number:2"
+    assert evaluate_to_text(FUZZY_GAP_FIRST_COLUMN +
+                            'Table.ColumnNames(Table.SelectColumns(Table.AddColumn(U,"z",each 1),{"a"}))') == \
+        'V:list:[text:"a"]'
+    assert evaluate_to_text(FUZZY_GAP_FIRST_COLUMN + 'List.Count(Table.TransformRows(U,each 1))') == "V:number:2"

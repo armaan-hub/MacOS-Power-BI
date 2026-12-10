@@ -620,19 +620,27 @@ def _whole_row_marker(row: tuple):
     return None
 
 
-def _whole_row_kind(row: tuple):
-    """FIX26c: "records" / "rows" when this row is a whole-row error, else None. Every cell of a bad row is an error:
-    a RowErrorThunk, or a wrapper (Changed Type, ReplaceValue, a field-access column) that re-raises the same flagged
-    MError. The first cell decides; a plain value costs nothing, a lazy cell is forced once (a value is cached)."""
-    if not row:
-        return None
-    cell = row[0]
-    if isinstance(cell, V.RowErrorThunk):
-        return cell.row_kind
-    if not isinstance(cell, V.Thunk):
-        return None
-    err = _force_checked(cell)
-    return getattr(err, "row_kind", None) if err is not None else None
+def _whole_row_checked(row: tuple) -> None:
+    """FIX26e: called when a new cell of this row is read, never at call time. Cell 0 is looked at: its whole-row error
+    (an MError with row_kind) is the new cell's error, Power BI measured. Any other error of cell 0 is ignored here, and
+    the caller runs as before. A plain first cell costs nothing."""
+    first = row[0] if row else None
+    if isinstance(first, V.Thunk):
+        try:
+            first.force()
+        except MError as err:
+            if getattr(err, "row_kind", None):
+                raise
+
+
+def _add_column_cell(row: tuple, selector, names: list):
+    _whole_row_checked(row)
+    return _apply(selector, V.Record(tuple(zip(names, row))))  # a row that passed the check has no whole-row error
+
+
+def _transform_row_cell(row: tuple, transform, names: list):
+    _whole_row_checked(row)
+    return _apply(transform, V.Record(tuple(zip(names, row))))
 
 
 class _WholeRowRecord(V.Record):
@@ -1685,11 +1693,8 @@ def _add_column(table: MValue, name: MValue, selector: MValue, kind: MValue) -> 
     explicit = _type_argument(kind)
     new_kind = explicit if explicit is not None else _function_spec(selector)
     rows = []
-    for row in t.rows:
-        if _whole_row_kind(row) is not None:  # FIX26d: a bad row of either kind gives the row error, whatever the call does
-            cell = V.Thunk(lambda row=row: V.force(row[0]))
-        else:
-            cell = V.Thunk(lambda row=row: _apply(selector, _record(names, row)))
+    for row in t.rows:  # FIX26d/e: a bad row of either kind gives the row error, decided when the cell is read
+        cell = V.Thunk(lambda row=row: _add_column_cell(row, selector, names))
         rows.append(tuple(row) + (cell,))
     return V.Table(t.columns + ((new, new_kind),), tuple(rows),
                    keys=t.keys, keys_unmeasured=t.keys_unmeasured)
@@ -2963,13 +2968,8 @@ def _transform_rows(table: MValue, transform: MValue) -> MValue:
     if not isinstance(transform, V.Function):
         raise V.convert_error(transform, V.TypeValue("function"))
     names = _names_of(t)
-    items = []
-    for row in t.rows:
-        if _whole_row_kind(row) is not None:  # FIX26b/c: a whole-row error row is an error element for both kinds
-            items.append(V.Thunk(lambda row=row: V.force(row[0])))
-        else:
-            items.append(V.Thunk(lambda row=row: _apply(transform, _record(names, row))))
-    return V.List(tuple(items))
+    # FIX26e: the element decides lazily whether its row is a whole-row error (both kinds)
+    return V.List(tuple(V.Thunk(lambda row=row: _transform_row_cell(row, transform, names)) for row in t.rows))
 
 
 def _single_row(table: MValue) -> MValue:
