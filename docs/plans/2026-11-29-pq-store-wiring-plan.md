@@ -1029,3 +1029,7 @@ Table.Group with Comparer.OrdinalIgnoreCase / Comparer.FromCulture("en-US") answ
 ## 13.135 FIX23 + FIX24 shipped (2026-12-09)
 
 Queries that read a file are no longer refused when cells hold errors: every error cell (Excel #N/A and friends, failed conversions, M errors) loads as blank in the model with the row kept, as measured by loading tables straight into Power BI's model; previews, steps and reference queries still see the errors (FIX23). Date, time, datetime and duration text with non-ASCII digits is an error as in Power BI, in all measured cultures (FIX24). Commits 5bf75d3b, 4f5b2773, 7d42073d, 176f0ce1. Gate: 93,790 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.136 FIX25 shipped (2026-12-10)
+
+`Json.Document` of a binary reads what Power BI reads: UTF-8, UTF-16 and UTF-32 byte-order marks (a JSON file saved with a BOM is no longer refused), invalid and truncated bytes, the measured encoding arguments, NUL, no-break space, unquoted keys, trailing text after a document, and the exact error messages and `Error.Detail` (Value, Position). 1,673 saved Power BI answers plus 3 fresh random batteries (292/300, 392/400, 398/400 equal; remaining misses are refusals or the test wrapper). Commits 792247ae, f7003a1e, f3f9cb77. Gate: 95,441 passed, 575 measures equal, 831,798 saved answers DIFF 0.
