@@ -155,3 +155,74 @@ def test_model_unpivot_other_columns_kept_error_blanks_the_whole_output_row():
     assert rows[2] == [None, None, None] and rows[3] == [None, None, None], rows
     assert rows[0] == [Decimal("1"), "n", Decimal("1")], rows[0]
     assert rows[7] == [Decimal("1"), "t", "9"], rows[7]  # the unpivoted t column is untyped text
+
+
+# FIX27f: a refused kept column (Table.Profile) is raised only when the consumer reads that column; the row check ignores it
+P_REFUSED_KEPT = ('Table.AddColumn(#table({"k","n","t"},{{"a",1,2},{"b",3,4}}),"x",each Table.RowCount(Table.Profile('
+                  'Table.TransformColumnTypes(#table({"a"},{{1},{null}}),{{"a",Int64.Type}}))))')
+
+
+def test_unpivot_refused_kept_column_is_raised_only_when_it_is_read():
+    t = "let T = Table.RemoveColumns(Table.Unpivot(" + P_REFUSED_KEPT + ',{"n","t"},"a","v"),{"x"}) in '
+    assert evaluate_to_text(t + "Table.RowCount(T)") == "V:number:4"
+    u = "let U = Table.Unpivot(" + P_REFUSED_KEPT + ',{"n","t"},"a","v") in '
+    assert evaluate_to_text(u + 'Table.Column(U,"v")') == "V:list:[number:1,number:2,number:3,number:4]"
+    s = "let U = Table.SelectColumns(Table.UnpivotOtherColumns(" + P_REFUSED_KEPT + ',{"k","x"},"a","v"),{"a","v"}) in '
+    assert evaluate_to_text(s + "Table.ColumnNames(U)") == 'V:list:[text:"a",text:"v"]'
+    assert evaluate_to_text(s + "Table.RowCount(U)") == "V:number:4"
+
+
+def test_fill_copies_an_ordinary_cell_error_and_replace_errors_replaces_the_filled_cell():
+    a = ('let T = Table.FillDown(Table.FromRecords({[k=1,t=2],[k=2],[k=3,t=null],[k=4,t=null]}),{"t"}), '
+         'A = Table.AddColumn(T,"z",each [k]) in ')
+    assert evaluate_to_text(a + 'Table.Column(A,"z"){2}') == "V:number:3"  # k of row 3 is a plain value
+    assert evaluate_to_text(a + 'Table.Column(A,"z"){3}') == "V:number:4"
+    msg = "V:text:\"The field 't' of the record wasn't found.\""
+    assert evaluate_to_text(a + '(try Table.Column(T,"t"){2})[Error][Message]') == msg  # an ordinary cell error copy
+    assert evaluate_to_text(a + '(try Table.Column(T,"t"){3})[Error][Message]') == msg
+    r = ('let R = Table.ReplaceErrorValues(Table.FillUp(Table.FromRecords({[k=1,t=null],[k=2],[k=3,t=5]}),{"t"}),'
+         '{{"t",0}}) in ')
+    assert evaluate_to_text(r + 'Table.Column(R,"t"){0}') == "V:number:0"  # the filled cell is replaced
+    assert evaluate_to_text(r + 'try Table.Column(R,"t"){2} otherwise -1') == "V:number:5"
+    assert evaluate_to_text(r + '(try Table.Column(R,"t"){1})[Error][Message]') == msg  # the whole-row error stays
+
+
+def _top_items(text):
+    """The items of one M text list ("V:list:[...]" or "list:[...]"), split at the top level, quote-aware."""
+    body = text[text.index("[") + 1:text.rindex("]")]
+    items, depth, quoted, cur = [], 0, False, []
+    for ch in body:
+        if ch == '"':
+            quoted = not quoted
+        elif not quoted and ch == "[":
+            depth += 1
+        elif not quoted and ch == "]":
+            depth -= 1
+        elif not quoted and ch == "," and depth == 0:
+            items.append("".join(cur))
+            cur = []
+            continue
+        cur.append(ch)
+    if body:
+        items.append("".join(cur))
+    return items
+
+
+def test_rowcount_quirk_tables_have_the_power_bi_non_error_cells():
+    # FIX27f: where the engine returns a table for a row-count quirk row, every cell that is not an error in Power BI's
+    # answer is equal to it (by column name and row position); the row count is the same
+    for row_id in sorted(SKIP_ROWCOUNT_QUIRK):
+        expr, expected = next((r[1], r[2]) for r in ANSWER_ROWS if r[0] == row_id)
+        got = evaluate_to_text(expr)
+        if not (got.startswith("V:list:") and expected.startswith("V:list:")):
+            continue  # Power BI's answer is UNREPRESENTABLE (no cells to compare)
+        g, e = _top_items(got), _top_items(expected)
+        assert _top_items(g[1]) == _top_items(e[1]), row_id  # the column names
+        cols_g, cols_e = _top_items(g[2]), _top_items(e[2])
+        assert len(cols_g) == len(cols_e), row_id
+        for col_g, col_e in zip(cols_g, cols_e):
+            cells_g, cells_e = _top_items(col_g), _top_items(col_e)
+            assert len(cells_g) == len(cells_e), row_id
+            for cg, ce in zip(cells_g, cells_e):
+                if not ce.startswith('text:"E:'):
+                    assert cg == ce, (row_id, cg, ce)

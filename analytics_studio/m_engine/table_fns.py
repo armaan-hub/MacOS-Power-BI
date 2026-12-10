@@ -1666,8 +1666,9 @@ def _fill(table: MValue, columns: MValue, down: bool) -> MValue:
     for i in targets:
         last = None
         for r in order:
-            if _force_checked(rows[r][i]) is not None:  # FIX27: an error cell is a value, not null: it stays and fills
-                last = rows[r][i]
+            err = _force_checked(rows[r][i])
+            if err is not None:  # FIX27: an error cell is a value, not null: it stays and fills the nulls after it
+                last = _ordinary_error_cell(err)  # FIX27f: a copy is an ordinary cell error, never a whole-row marker
                 continue
             value = V.force(rows[r][i])
             if isinstance(value, V.Null):
@@ -1677,6 +1678,14 @@ def _fill(table: MValue, columns: MValue, down: bool) -> MValue:
                 last = value
                 rows[r][i] = value
     return V.Table(t.columns, tuple(tuple(row) for row in rows), keys=t.keys, keys_unmeasured=t.keys_unmeasured)
+
+
+def _ordinary_error_cell(err: MError) -> V.Thunk:
+    """FIX27f: a plain cell whose error is the same error (message, reason, detail), without a whole-row marker."""
+    def fail():
+        raise MError(err.reason, err.message, detail=err.detail, fmt=err.fmt, params=err.params, code=err.code)
+
+    return V.Thunk(fail)
 
 
 def _fill_down(t: MValue, c: MValue) -> MValue:
@@ -3932,6 +3941,10 @@ def _unpivot_table(t: V.Table, unpivot: list, others: list, attr: str, value_nam
     rows = []
     for row in t.rows:
         B.will_items(len(rows) + len(unpivot))  # LIM1: before the rows are built
+        # FIX27f: one guard per input row, only when a kept cell is still lazy (a plain kept value cannot be an error)
+        guard = _RowKeptGuard(row, others) if any(isinstance(row[k], V.Thunk) for k in others) else None
+        # the kept cells of this input row: one object per cell, shared by every output row made from the row
+        kept = tuple(_guarded_cell(guard, row[k]) for k in others) if guard is not None else tuple(row[k] for k in others)
         for j in unpivot:
             if _force_checked(row[j]) is not None:  # FIX27: an error cell of an unpivoted column is the Value cell's error
                 value = row[j]
@@ -3940,27 +3953,78 @@ def _unpivot_table(t: V.Table, unpivot: list, others: list, attr: str, value_nam
                 if isinstance(value, V.Null):
                     continue
             # FIX27c (Power BI, measured): a kept-column error makes every cell of the output rows of this input row an error
-            rows.append(tuple(_guarded_cell(row, others, row[k]) for k in others)
-                        + (_guarded_cell(row, others, V.Text(t.columns[j][0])), _guarded_cell(row, others, value)))
+            if guard is None:
+                rows.append(kept + (V.Text(t.columns[j][0]), value))
+            else:
+                rows.append(kept + (_guarded_cell(guard, V.Text(t.columns[j][0])), _guarded_cell(guard, value)))
     return V.Table(columns, tuple(rows))
 
 
-def _guarded_cell(row: tuple, others: list, source) -> V.Thunk:
-    """FIX27c: an output cell of an Unpivot row. When read, the kept cells of its input row are looked at in column
-    order; the first error among them is this cell's error, flagged as a whole-row error (FIX26: row_kind "rows", or
-    the kept error's own row_kind). Otherwise the cell is its source. Only this row's kept cells are looked at."""
-    def cell():
-        for k in others:
-            err = _force_checked(row[k])
+class _RowKeptGuard:
+    """FIX27f: the kept cells of one Unpivot input row, looked at once, when an output cell of the row is first read."""
+
+    __slots__ = ("row", "others", "_done", "_error")
+
+    def __init__(self, row: tuple, others: list):
+        self.row = row
+        self.others = others
+        self._done = False
+        self._error = None
+
+    def error(self):
+        if not self._done:
+            self._error = _first_kept_error(self.row, self.others)
+            self._done = True
+        return self._error
+
+
+def _first_kept_error(row: tuple, others: list):
+    """The first error among the kept cells of an input row (column order), or None. An engine refusal is not a cell
+    error here: the consumer raises it only when it reads that kept column itself."""
+    for k in others:
+        cell = row[k]
+        if not isinstance(cell, V.Thunk):
+            continue
+        try:
+            cell.force()
+        except MError as err:
+            if is_gap_message(err.message):
+                continue
+            return err
+    return None
+
+
+class _GuardedCell(V.Thunk):
+    """FIX27c/f: an output cell of an Unpivot row, one object. Read: the row's kept-cell error (if any) is this cell's
+    error, flagged as a whole-row error (FIX26: row_kind "rows", or the kept error's own row_kind); otherwise the source."""
+
+    __slots__ = ("guard", "source")
+
+    def __init__(self, guard: _RowKeptGuard, source):
+        super().__init__(None)
+        self.guard = guard
+        self.source = source
+
+    def force(self):
+        if self._value is None:  # a kept cell is an input cell: it cannot depend on this output cell (no cycle)
+            guard = self.guard
+            if not guard._done:
+                guard.error()
+            err = guard._error
             if err is not None:
                 if getattr(err, "row_kind", None):
                     raise err
                 flagged = MError(err.reason, err.message, err.detail, err.fmt, err.params, err.code)
                 flagged.row_kind = "rows"
                 raise flagged
-        return V.force(source)
+            source = self.source
+            self._value = source.force() if isinstance(source, V.Thunk) else source
+            V.note_cache_write()
+        return self._value
 
-    return V.Thunk(cell)
+
+def _guarded_cell(guard: _RowKeptGuard, source) -> V.Thunk:
+    return _GuardedCell(guard, source)
 
 
 def _unpivot(table: MValue, columns: MValue, attr: MValue, value_name: MValue) -> MValue:

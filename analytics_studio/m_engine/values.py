@@ -64,6 +64,11 @@ def engine_gap_count() -> int:
 _CACHE_WRITES = threading.local()
 
 
+def note_cache_write() -> None:
+    """FIX27f: a thunk subclass that caches its own value counts the write, as Thunk.force does."""
+    _CACHE_WRITES.count = cache_write_count() + 1
+
+
 def cache_write_count() -> int:
     """FIX14b: how many thunks have cached a value on this thread (each Thunk.force that evaluates counts once)."""
     return getattr(_CACHE_WRITES, "count", 0)
