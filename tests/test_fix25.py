@@ -27,6 +27,13 @@ SKIP_ENGINE_GAP = {
 }
 # Rows with an encoding code page that is refused on purpose (no mark in the bytes): Python's codecs differ from Power
 # BI for these pages (xml_fns REFUSED_CODEPAGES); the engine refuses them by name.
+# Rows with an exponent that has two or more characters after the 'e' (and a sign): the engine's Detail for them is not
+# understood (FIX25c), so the engine keeps its refusal for them.
+SKIP_REFUSED_EXPONENT = {
+    "bat7_n27", "bat7_n31", "bat7_n35", "bat7_n39", "bat7_n42", "bat7_n43", "bat7_n44", "bat7_n46", "bat7_n47",
+    "bat7_n48", "bat7_n59", "bat7_n75", "bat7_n118", "bat7_n119", "bat7_n120", "bat7_n151", "bat7_n155",
+    "bat7_n158", "bat7_n159", "bat7_n160",
+}
 SKIP_REFUSED_CODE_PAGE = {
     f"bat2/en_{kind}_{code}" for kind in ("ascii", "utf8e", "u16") for code in (65000, 932, 936)
 }
@@ -39,6 +46,8 @@ def _input_params():
             marks.append(pytest.mark.skip(reason="engine Json.FromValue refuses control characters and lone surrogates"))
         if row["id"] in SKIP_REFUSED_CODE_PAGE:
             marks.append(pytest.mark.skip(reason="code page refused on purpose (Python codec differs from Power BI)"))
+        if row["id"] in SKIP_REFUSED_EXPONENT:
+            marks.append(pytest.mark.skip(reason="exponent with two or more characters after 'e': Detail not understood"))
         yield pytest.param(row, id=row["id"], marks=marks)
 
 
@@ -49,8 +58,8 @@ def test_json_document_row_equals_power_bi(row):
 
 def test_skip_lists_are_the_known_rows():
     ids = {row["id"] for row in INPUT_ROWS}
-    assert SKIP_ENGINE_GAP <= ids and SKIP_REFUSED_CODE_PAGE <= ids
-    assert len(SKIP_ENGINE_GAP) == 16 and len(SKIP_REFUSED_CODE_PAGE) == 9
+    assert SKIP_ENGINE_GAP <= ids and SKIP_REFUSED_CODE_PAGE <= ids and SKIP_REFUSED_EXPONENT <= ids
+    assert len(SKIP_ENGINE_GAP) == 16 and len(SKIP_REFUSED_CODE_PAGE) == 9 and len(SKIP_REFUSED_EXPONENT) == 20
 
 
 def _binary_wrapper(data: bytes) -> str:

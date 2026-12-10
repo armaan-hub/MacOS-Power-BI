@@ -2031,10 +2031,48 @@ class _JsonReader:
         value = self.value(top=True)
         self.skip()
         if self.pos < len(self.text):
-            if self.text[self.pos] == "\x00":  # measured: a NUL outside a string is the end of the buffer
-                raise _JSON_END_ERROR()
-            raise _json_fail(_JSON_EXTRA, self.text[self.pos], self.pos)
+            return self.trailing(value)
         return value
+
+    def trailing(self, value: MValue) -> MValue:
+        """The text after a complete top-level value (FIX25c, measured): a string, a word, a minus sign or any other
+        character each has its own rule; a word or a minus sign that the text ends with is no error."""
+        pos = self.pos
+        c = self.text[pos]
+        if c == "\x00":  # a NUL outside a string is the end of the buffer
+            raise _JSON_END_ERROR()
+        if c == '"':
+            i, escaped = pos + 1, False
+            while i < len(self.text):
+                ch = self.text[i]
+                if ch == "\\":
+                    escaped = True
+                    i += 2
+                    continue
+                if ch == '"':
+                    break
+                i += 1
+            if i >= len(self.text):
+                raise _JSON_END_ERROR()
+            if escaped:
+                raise _unsupported("trailing JSON string with an escape sequence")
+            raise _json_fail(_JSON_EXTRA, self.text[pos + 1], pos + 1)
+        if c in "tfn":
+            word = {"t": "true", "f": "false", "n": "null"}[c]
+            if len(self.text) - pos < len(word):  # fewer characters left than the word: no error
+                return value
+            k = 0
+            while k < len(word) and self.text[pos + k] == word[k]:
+                k += 1
+            raise _json_fail(_JSON_EXTRA, c, pos if k == len(word) else pos + k)  # a full match: the index of c
+        if c == "-":
+            if pos + 1 == len(self.text):  # a minus sign that the text ends with: no error
+                return value
+            nxt = self.text[pos + 1]
+            if "0" <= nxt <= "9":
+                raise _json_fail(_JSON_EXTRA, "-", pos)
+            raise _json_fail(_JSON_EXTRA, nxt, pos + 1)
+        raise _json_fail(_JSON_EXTRA, c, pos)
 
     def value(self, top: bool = False) -> MValue:
         import re
@@ -2052,18 +2090,23 @@ class _JsonReader:
         if c == "-" or c.isdigit() and c.isascii():
             match = re.compile(r"-?(0|[1-9][0-9]*)(\.[0-9]*)?([eE][+-]?[0-9]+)?").match(self.text, self.pos)
             if match is None:
-                if c == "-":  # measured: a minus sign without digits runs into the end of the text
-                    raise _JSON_END_ERROR()
+                if c == "-":  # FIX25c: a minus sign not followed by a digit: the end of the buffer, Detail = the next character
+                    nxt = self.pos + 1
+                    if nxt >= len(self.text) or self.text[nxt] == "\x00":
+                        raise _JSON_END_ERROR()
+                    detail = V.Record((("Value", V.Text(_json_shown(self.text[nxt]))), ("Position", V.Number(float(nxt)))))
+                    raise _json_error(_JSON_END, detail)
                 raise _json_fail(_JSON_UNEXPECTED, c, self.pos)
             self.pos = match.end()
-            if self.peek() in ("e", "E"):
+            if self.peek() in ("e", "E") and match.group(3) is None:  # no exponent was read: a dangling 'e' (FIX25c)
                 # measured: an exponent with no digits runs into the end of the text ("1e", "1.e"); other texts are not measured
                 rest = self.pos + 1
                 if rest < len(self.text) and self.text[rest] in "+-":
                     rest += 1
-                if rest >= len(self.text) or self.text[rest] == "\x00":
-                    raise _JSON_END_ERROR()
-                raise _unsupported("JSON exponent without digits")
+                left = len(self.text) - rest
+                if left <= 1 or (left == 2 and top):  # FIX25c (measured): REST of 0 or 1 character, or a top-level REST
+                    raise _JSON_END_ERROR()                                  # of 2 that ends the text: the end of the buffer
+                raise _unsupported("JSON exponent without digits")  # REST of 2 or more: its Detail is not understood
             number = match.group(0)
             text = number[:-1] if number.endswith(".") else number
             # What is accepted (measured in Power BI, 2026-12-08, answers j_out1/j_out2 and c4_015/c4_221):
