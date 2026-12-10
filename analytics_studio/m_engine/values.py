@@ -149,6 +149,18 @@ def force(item: Any) -> "MValue":
     return item.force() if isinstance(item, Thunk) else item
 
 
+class RowErrorThunk(Thunk):
+    """FIX26b: the lazy error of one cell of a whole-row error (Table.FromRecords with a missing field, Table.FromRows
+    with a row of the wrong length). row_kind is "records" or "rows". Table.ReplaceErrorValues leaves these cells, and
+    a field lookup or a function call on the row raises the row error (Power BI, measured 2026-12-10)."""
+
+    __slots__ = ("row_kind",)
+
+    def __init__(self, fn: Callable[[], Any], row_kind: str):
+        super().__init__(fn)
+        self.row_kind = row_kind
+
+
 class MValue:
     """Base class of every M value (no fields of its own)."""
 

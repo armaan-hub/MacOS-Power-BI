@@ -606,7 +606,35 @@ def _unique_or_refuse(names: list) -> None:
 
 
 def _record(names: list, row: tuple) -> V.Record:
-    return V.Record(tuple(zip(names, row)))
+    marker = _whole_row_marker(row)
+    if marker is None:
+        return V.Record(tuple(zip(names, row)))
+    return _WholeRowRecord(tuple(zip(names, row)), marker)
+
+
+def _whole_row_marker(row: tuple):
+    """FIX26b: the row's whole-row error cell (a V.RowErrorThunk), or None for a good row."""
+    for cell in row:
+        if isinstance(cell, V.RowErrorThunk):
+            return cell
+    return None
+
+
+class _WholeRowRecord(V.Record):
+    """FIX26b: the each-record of a whole-row error. Any field lookup raises the row error, whatever the name
+    (Power BI, measured): a field that is missing from the record and a field that is present both raise."""
+
+    def __init__(self, fields: tuple, marker):
+        super().__init__(fields)
+        object.__setattr__(self, "_marker", marker)
+
+    def has(self, name: str) -> bool:
+        V.force(self._marker)  # always raises the row error
+        return False
+
+    def get(self, name: str):
+        V.force(self._marker)
+        return None
 
 
 def _truth(value: MValue) -> bool:
@@ -1643,7 +1671,11 @@ def _add_column(table: MValue, name: MValue, selector: MValue, kind: MValue) -> 
     new_kind = explicit if explicit is not None else _function_spec(selector)
     rows = []
     for row in t.rows:
-        cell = V.Thunk(lambda row=row: _apply(selector, _record(names, row)))
+        marker = _whole_row_marker(row)
+        if marker is not None and marker.row_kind == "rows":  # FIX26b: a short or long FromRows row: the call raises
+            cell = marker
+        else:
+            cell = V.Thunk(lambda row=row: _apply(selector, _record(names, row)))
         rows.append(tuple(row) + (cell,))
     return V.Table(t.columns + ((new, new_kind),), tuple(rows),
                    keys=t.keys, keys_unmeasured=t.keys_unmeasured)
@@ -2917,7 +2949,11 @@ def _transform_rows(table: MValue, transform: MValue) -> MValue:
     if not isinstance(transform, V.Function):
         raise V.convert_error(transform, V.TypeValue("function"))
     names = _names_of(t)
-    return V.List(tuple(V.Thunk(lambda row=row: _apply(transform, _record(names, row))) for row in t.rows))
+    items = []
+    for row in t.rows:
+        marker = _whole_row_marker(row)  # FIX26b: a whole-row error row is an error element for both kinds
+        items.append(marker if marker is not None else V.Thunk(lambda row=row: _apply(transform, _record(names, row))))
+    return V.List(tuple(items))
 
 
 def _single_row(table: MValue) -> MValue:
@@ -3526,6 +3562,8 @@ def _replace_error_values(table: MValue, errorReplacement: MValue) -> MValue:
     for row in t.rows:
         cells = list(row)
         for i, value in replacement.items():
+            if isinstance(cells[i], V.RowErrorThunk):  # FIX26b: a whole-row error stays (Power BI, measured)
+                continue
             if _force_checked(cells[i]) is not None:
                 cells[i] = value  # the column type is kept, as Power BI does
         rows.append(tuple(cells))
@@ -4223,7 +4261,7 @@ def _ragged_row_cell(ncols: int, row: V.List):
                      f"{ncols} keys were specified, but {len(row.items)} values were provided.",
                      detail=V.List(tuple(row.items)))
 
-    return V.Thunk(fail)
+    return V.RowErrorThunk(fail, "rows")
 
 
 def _list_column_kind(lst: V.List) -> str:
