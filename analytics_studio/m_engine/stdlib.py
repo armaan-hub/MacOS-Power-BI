@@ -362,7 +362,9 @@ def _table_from_records(records: MValue, columns: MValue = V.Null(), missing: MV
         first = missing_names[0]
 
         def fail(first=first, row=row):
-            raise MError("Expression.Error", f"The field '{first}' of the record wasn't found.", detail=row)
+            err = MError("Expression.Error", f"The field '{first}' of the record wasn't found.", detail=row)
+            err.row_kind = "records"  # FIX26c: the flag travels with the error through every wrapper
+            raise err
 
         return tuple(V.RowErrorThunk(fail, "records") for _name in names)
 

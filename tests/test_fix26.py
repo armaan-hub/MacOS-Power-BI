@@ -46,20 +46,23 @@ def test_power_bi_answer(row_id, expr, expected):
 
 
 def test_missing_field_is_a_whole_row_error_with_the_record_as_detail():
-    out = evaluate_to_text('let R = Table.FromRecords({[k=1,a=1,b=2],[k=2]}) in '
-                           'List.Transform({0,1}, each try Table.Column(R,"a"){1} otherwise "E")')
-    assert out == 'V:list:[number:3,text:"E"]' or out.startswith("V:list:")
-    msg = evaluate_to_text('let R = Table.FromRecords({[k=1,a=1],[k=2]}) in try Table.Column(R,"k"){1} otherwise "E"')
-    assert msg == 'V:text:"E"'
+    base = 'let R = Table.FromRecords({[k=1,a=1,b=2],[k=2]}) in '
+    for col in ("k", "a", "b"):  # every cell of the bad row carries the row error (first missing column: a)
+        msg = evaluate_to_text(base + '(try Table.Column(R,"' + col + '"){1})[Error][Message]')
+        assert msg == "V:text:\"The field 'a' of the record wasn't found.\""
+    detail = evaluate_to_text(base + 'Record.ToList((try Table.Column(R,"k"){1})[Error][Detail])')
+    assert detail == "V:list:[number:2]"  # the Detail is the record [k=2]
 
 
 def test_first_missing_column_in_column_order_names_the_error():
-    out = evaluate_to_text('let R = Table.FromRecords({[k=1,a=1,b=2,c=3],[k=2],[k=3,a=4]}) in '
-                           'try Table.Column(R,"k"){1} otherwise "E"')
-    assert out == 'V:text:"E"'
-    detail = evaluate_to_text('let R = Table.FromRecords({[k=1,a=1,b=2,c=3],[k=2]}) in '
-                              'try Table.Column(R,"k"){1} otherwise "E"')
-    assert detail == 'V:text:"E"'
+    base = 'let R = Table.FromRecords({[k=1,a=1,b=2,c=3],[k=2],[k=3,a=4]}) in '
+    assert evaluate_to_text(base + '(try Table.Column(R,"k"){1})[Error][Message]') == \
+        "V:text:\"The field 'a' of the record wasn't found.\""  # a is first in column order, though [k=2] lacks a, b, c
+    assert evaluate_to_text(base + '(try Table.Column(R,"k"){2})[Error][Message]') == \
+        "V:text:\"The field 'b' of the record wasn't found.\""
+    order = evaluate_to_text('let R = Table.FromRecords({[k=1,a=1,b=2],[b=5,k=6]}) in '
+                             '(try Table.Column(R,"b"){1})[Error][Message]')
+    assert order == "V:text:\"The field 'a' of the record wasn't found.\""  # column order, not the record's own order
 
 
 def test_missing_use_null_keeps_the_cell_null():
@@ -81,11 +84,36 @@ def test_empty_records_and_extra_fields():
 
 
 def test_from_rows_short_and_long_rows_have_their_messages():
-    short = evaluate_to_text('try Table.Column(Table.FromRows({{2}},{"a","b","c"}),"a"){0} otherwise "E"')
-    assert short == 'V:text:"E"'
-    msg = evaluate_to_text('let R = Table.FromRows({{1,2,3},{2}},{"a","b","c"}) in '
-                           'try Table.Column(R,"a"){1} otherwise "E"')
-    assert msg == 'V:text:"E"'
+    short = 'let R = Table.FromRows({{1,2,3},{2}},{"a","b","c"}) in '
+    assert evaluate_to_text(short + '(try Table.Column(R,"a"){1})[Error][Message]') == \
+        'V:text:"3 keys were specified, but 1 values were provided."'
+    assert evaluate_to_text(short + 'Table.RowCount(R)') == "V:number:2"
+    assert evaluate_to_text(short + 'Table.ColumnNames(R)') == 'V:list:[text:"a",text:"b",text:"c"]'
+    long = 'let R = Table.FromRows({{1,2,3},{4,5,6,7}},{"a","b","c"}) in '
+    assert evaluate_to_text(long + '(try Table.Column(R,"c"){1})[Error][Message]') == \
+        'V:text:"3 keys were specified, but 4 values were provided."'
+    assert evaluate_to_text(long + '(try Table.Column(R,"c"){1})[Error][Detail]') == \
+        "V:list:[number:4,number:5,number:6,number:7]"
+
+
+@pytest.mark.parametrize("wrap", [
+    'Table.TransformColumnTypes(T, {{"id",type text},{"name",type text},{"qty",type text},{"price",type text}})',
+    'Table.ReplaceValue(T, null, 0, Replacer.ReplaceValue, {"id","name","qty","price"})',
+], ids=["changed_type", "replace_value"])
+def test_wrapper_then_replace_errors_blanks_the_bad_rows_in_the_model(wrap):
+    # FIX26c: a Changed Type or ReplaceValue step keeps the whole-row errors, so Replace Errors leaves them and the
+    # model copy blanks rows 2, 3 and 5 (0-based) of the flat JSON; the other five rows keep their values.
+    data = FLAT_JSON.encode("utf-8")
+    script = ('let S = Json.Document(File.Contents("flat.json")), T = Table.FromRecords(S), W = ' + wrap +
+              ', R = Table.ReplaceErrorValues(W, {{"id","X"},{"name","X"},{"qty","X"},{"price","X"}}) in R')
+    candidate = _run(script, files={"flat.json": data})
+    model = _model_candidate_with_format_errors_as_blank(candidate).rows
+    assert len(model) == 8
+    for index in (2, 3, 5):
+        assert all(model[index][h] is None for h in candidate.headers), index
+    for index in (0, 1, 4, 6, 7):
+        assert "X" not in [model[index][h] for h in candidate.headers], index
+    assert not any("X" in [row[h] for h in candidate.headers] for row in model)
 
 
 def test_from_rows_null_columns_take_the_first_row_length():

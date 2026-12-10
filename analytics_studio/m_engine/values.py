@@ -105,6 +105,8 @@ def last_engine_gap_message() -> Optional[str]:
 class MError(Exception):
     """An M error in flight. Fields mirror the M error record."""
 
+    row_kind: Optional[str] = None  # FIX26c: "records" / "rows" for a whole-row error; set by its producer, kept on re-raise
+
     def __init__(self, reason: str, message: Optional[str], detail: Any = None,
                  fmt: Optional[str] = None, params: Optional[tuple] = None, code: Optional[str] = None):
         super().__init__(message or "")

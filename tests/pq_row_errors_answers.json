@@ -1043,5 +1043,80 @@
   "id": "s5_6",
   "expr": "let T = Table.FromRecords({[k=1]},{\"k\",\"z\"},MissingField.Ignore), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
   "expected": "V:text:\"TE:The 'missingField' argument must be either MissingField.Error or MissingField.UseNull.\""
+ },
+ {
+  "id": "s6_0",
+  "expr": "let T = Table.ReplaceErrorValues(Table.TransformColumnTypes(Table.FromRecords({[k=1,a=1,b=2],[k=2,a=3],[k=3,a=5,b=6]}),{{\"k\",type text},{\"a\",type text},{\"b\",type text}}),{{\"k\",\"X\"},{\"a\",\"X\"},{\"b\",\"X\"}}), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
+  "expected": "V:list:[number:3,list:[text:\"k\",text:\"a\",text:\"b\"],list:[list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:3\"],list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:5\"],list:[text:\"v:2\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:6\"]]]"
+ },
+ {
+  "id": "s6_1",
+  "expr": "let T = Table.ReplaceErrorValues(Table.TransformColumnTypes(Table.FromRecords({[k=1,a=1,b=2],[k=2,a=3],[k=3,a=5,b=6]}),{{\"k\",Int64.Type},{\"a\",Int64.Type},{\"b\",Int64.Type}}),{{\"k\",\"X\"},{\"a\",\"X\"},{\"b\",\"X\"}}), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
+  "expected": "V:list:[number:3,list:[text:\"k\",text:\"a\",text:\"b\"],list:[list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:3\"],list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:5\"],list:[text:\"v:2\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:6\"]]]"
+ },
+ {
+  "id": "s6_2",
+  "expr": "let T = Table.ReplaceErrorValues(Table.TransformColumns(Table.FromRecords({[k=1,a=1,b=2],[k=2,a=3],[k=3,a=5,b=6]}),{{\"k\",each _},{\"a\",each _},{\"b\",each _}}),{{\"k\",\"X\"},{\"a\",\"X\"},{\"b\",\"X\"}}), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
+  "expected": "V:list:[number:3,list:[text:\"k\",text:\"a\",text:\"b\"],list:[list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:3\"],list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:5\"],list:[text:\"v:2\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:6\"]]]"
+ },
+ {
+  "id": "s6_3",
+  "expr": "let T = Table.ReplaceErrorValues(Table.ReplaceValue(Table.FromRecords({[k=1,a=1,b=2],[k=2,a=3],[k=3,a=5,b=6]}),null,0,Replacer.ReplaceValue,{\"k\",\"a\",\"b\"}),{{\"k\",\"X\"},{\"a\",\"X\"},{\"b\",\"X\"}}), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
+  "expected": "V:list:[number:3,list:[text:\"k\",text:\"a\",text:\"b\"],list:[list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:3\"],list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:5\"],list:[text:\"v:2\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:6\"]]]"
+ },
+ {
+  "id": "s6_4",
+  "expr": "let T = Table.AddColumn(Table.TransformColumnTypes(Table.FromRecords({[k=1,a=1,b=2],[k=2,a=3],[k=3,a=5,b=6]}),{{\"k\",type text},{\"a\",type text},{\"b\",type text}}),\"z\",each 1), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
+  "expected": "V:list:[number:3,list:[text:\"k\",text:\"a\",text:\"b\",text:\"z\"],list:[list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:3\"],list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:5\"],list:[text:\"v:2\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:6\"],list:[text:\"v:1\",text:\"v:1\",text:\"v:1\"]]]"
+ },
+ {
+  "id": "s6_5",
+  "expr": "let T = Table.ReplaceErrorValues(Table.AddColumn(Table.FromRecords({[k=1,a=1,b=2],[k=2,a=3],[k=3,a=5,b=6]}),\"z\",each [k]),{{\"z\",\"X\"}}), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
+  "expected": "V:list:[number:3,list:[text:\"k\",text:\"a\",text:\"b\",text:\"z\"],list:[list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:3\"],list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:5\"],list:[text:\"v:2\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:6\"],list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:3\"]]]"
+ },
+ {
+  "id": "s6_6",
+  "expr": "let T = Table.ReplaceErrorValues(Table.TransformColumnTypes(Table.FromRecords({[k=1,a=1,b=2],[k=2,a=3],[k=3,a=5,b=6]}),{{\"k\",type text}}),{{\"k\",\"X\"},{\"a\",\"X\"},{\"b\",\"X\"}}), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
+  "expected": "V:list:[number:3,list:[text:\"k\",text:\"a\",text:\"b\"],list:[list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:3\"],list:[text:\"v:1\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:5\"],list:[text:\"v:2\",text:\"E:The field 'b' of the record wasn't found.\",text:\"v:6\"]]]"
+ },
+ {
+  "id": "s6_7",
+  "expr": "let T = Table.ReplaceErrorValues(Table.TransformColumnTypes(Table.FromRows({{1,1,2},{2,3},{3,5,6}},{\"k\",\"a\",\"b\"}),{{\"k\",type text},{\"a\",type text},{\"b\",type text}}),{{\"k\",\"X\"},{\"a\",\"X\"},{\"b\",\"X\"}}), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
+  "expected": "V:list:[number:3,list:[text:\"k\",text:\"a\",text:\"b\"],list:[list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:3\"],list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:5\"],list:[text:\"v:2\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:6\"]]]"
+ },
+ {
+  "id": "s6_8",
+  "expr": "let T = Table.ReplaceErrorValues(Table.TransformColumnTypes(Table.FromRows({{1,1,2},{2,3},{3,5,6}},{\"k\",\"a\",\"b\"}),{{\"k\",Int64.Type},{\"a\",Int64.Type},{\"b\",Int64.Type}}),{{\"k\",\"X\"},{\"a\",\"X\"},{\"b\",\"X\"}}), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
+  "expected": "V:list:[number:3,list:[text:\"k\",text:\"a\",text:\"b\"],list:[list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:3\"],list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:5\"],list:[text:\"v:2\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:6\"]]]"
+ },
+ {
+  "id": "s6_9",
+  "expr": "let T = Table.ReplaceErrorValues(Table.TransformColumns(Table.FromRows({{1,1,2},{2,3},{3,5,6}},{\"k\",\"a\",\"b\"}),{{\"k\",each _},{\"a\",each _},{\"b\",each _}}),{{\"k\",\"X\"},{\"a\",\"X\"},{\"b\",\"X\"}}), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
+  "expected": "V:list:[number:3,list:[text:\"k\",text:\"a\",text:\"b\"],list:[list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:3\"],list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:5\"],list:[text:\"v:2\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:6\"]]]"
+ },
+ {
+  "id": "s6_10",
+  "expr": "let T = Table.ReplaceErrorValues(Table.ReplaceValue(Table.FromRows({{1,1,2},{2,3},{3,5,6}},{\"k\",\"a\",\"b\"}),null,0,Replacer.ReplaceValue,{\"k\",\"a\",\"b\"}),{{\"k\",\"X\"},{\"a\",\"X\"},{\"b\",\"X\"}}), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
+  "expected": "V:list:[number:3,list:[text:\"k\",text:\"a\",text:\"b\"],list:[list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:3\"],list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:5\"],list:[text:\"v:2\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:6\"]]]"
+ },
+ {
+  "id": "s6_11",
+  "expr": "let T = Table.AddColumn(Table.TransformColumnTypes(Table.FromRows({{1,1,2},{2,3},{3,5,6}},{\"k\",\"a\",\"b\"}),{{\"k\",type text},{\"a\",type text},{\"b\",type text}}),\"z\",each 1), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
+  "expected": "V:list:[number:3,list:[text:\"k\",text:\"a\",text:\"b\",text:\"z\"],list:[list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:3\"],list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:5\"],list:[text:\"v:2\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:6\"],list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:1\"]]]"
+ },
+ {
+  "id": "s6_12",
+  "expr": "let T = Table.ReplaceErrorValues(Table.AddColumn(Table.FromRows({{1,1,2},{2,3},{3,5,6}},{\"k\",\"a\",\"b\"}),\"z\",each [k]),{{\"z\",\"X\"}}), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
+  "expected": "V:list:[number:3,list:[text:\"k\",text:\"a\",text:\"b\",text:\"z\"],list:[list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:3\"],list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:5\"],list:[text:\"v:2\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:6\"],list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:3\"]]]"
+ },
+ {
+  "id": "s6_13",
+  "expr": "let T = Table.ReplaceErrorValues(Table.TransformColumnTypes(Table.FromRows({{1,1,2},{2,3},{3,5,6}},{\"k\",\"a\",\"b\"}),{{\"k\",type text}}),{{\"k\",\"X\"},{\"a\",\"X\"},{\"b\",\"X\"}}), R = try Table.RowCount(T) otherwise -1, C = try Table.ColumnNames(T) otherwise {}, cell = (c, i) => let r = try Table.Column(T, c){i} in if r[HasError] then \"E:\" & r[Error][Message] else \"v:\" & Text.From(r[Value]) in if R < 0 then \"TE:\" & (try Table.RowCount(T))[Error][Message] else {R, C, List.Transform(C, (c) => List.Transform({0..R-1}, (i) => cell(c, i)))}",
+  "expected": "V:list:[number:3,list:[text:\"k\",text:\"a\",text:\"b\"],list:[list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:3\"],list:[text:\"v:1\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:5\"],list:[text:\"v:2\",text:\"E:3 keys were specified, but 2 values were provided.\",text:\"v:6\"]]]"
+ },
+ {
+  "id": "s6_14",
+  "expr": "let L = Table.TransformRows(Table.TransformColumnTypes(Table.FromRows({{1,1,2},{2,3},{3,5,6}},{\"k\",\"a\",\"b\"}),{{\"k\",type text},{\"a\",type text},{\"b\",type text}}),each 1) in {List.Count(L), try L{0} otherwise \"E\", try L{1} otherwise \"E\"}",
+  "expected": "V:list:[number:3,number:1,text:\"E\"]"
  }
 ]
