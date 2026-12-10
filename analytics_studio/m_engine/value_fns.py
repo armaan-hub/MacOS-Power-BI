@@ -1744,7 +1744,7 @@ def _binary_from_list(value: MValue) -> MValue:
     built = binary_from_list(value)
     if built.bad:
         raise _unsupported("list of values that are not bytes")
-    return V.Binary(built.value, built.meta)  # not solid: the chunking of the source binary is not carried over
+    return V.Binary(built.value, built.meta, whole=True)  # not solid (the CSV answers); a whole binary for Json.Document (FIX25)
 
 
 def _binary_length(value: MValue) -> MValue:
@@ -1956,38 +1956,68 @@ def _binary_combine(binaries: MValue) -> MValue:
 # ---- Json, Lines, Uri --------------------------------------------------------
 
 _JSON_START = frozenset('[{"-0123456789tfn')
-
-
-def _json_error(message: str) -> MError:
-    return MError("DataFormat.Error", message, fmt=message)
-
-
+# FIX25 (Power BI answers): whitespace is tab, LF, CR, space and NO-BREAK SPACE; nothing else is skipped
+_JSON_WHITESPACE = " \t\r\n "
 _JSON_END = "We reached the end of the buffer."
+_JSON_UNEXPECTED = "We found an unexpected character in the JSON input."
+_JSON_EXTRA = "We found extra characters at the end of the JSON input."
+_JSON_ARRAY = "We found an invalid array in the JSON input."
+_JSON_KEY_VALUE = "We found an invalid character between object key and value in the JSON input."
+_JSON_WORD = "We found an invalid value in the JSON input. Only 'true', 'false', or 'null' are supported."
+_JSON_ESCAPE = "We found an invalid escape sequence in the JSON input."
 _JSON_ESCAPES = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
 
 
-class _JsonReader:
-    """A JSON reader that accepts what Power BI accepts (a trailing comma, an unquoted object key, a number such
-    as ``1.``) and gives its messages for the broken texts measured: the end of the text where a value is due, an
-    unexpected first character, extra characters after the value, a bad array, a bad escape, a repeated key. A
-    broken text that is not one of these is not measured."""
+def _json_error(message: str, detail: MValue = None) -> MError:
+    return MError("DataFormat.Error", message, detail=detail, fmt=message)
 
-    def __init__(self, text: str):
-        self.text = text
+
+def _json_shown(char: str) -> str:
+    """The Value of an error detail: a control character (code below 32, 127 to 159) as a backslash and its code."""
+    code = ord(char)
+    if code < 32 or 127 <= code <= 159:
+        return "\\" + str(code)
+    return char
+
+
+def _json_fail(message: str, char: str, position: int) -> MError:
+    """A DataFormat.Error with Detail [Value = the character, Position = its index in UTF-16 units]."""
+    detail = V.Record((("Value", V.Text(_json_shown(char))), ("Position", V.Number(float(position)))))
+    return _json_error(message, detail)
+
+
+class _JsonReader:
+    """A JSON reader over the UTF-16 units of the text (positions and Detail are in units, as Power BI counts them).
+    It accepts what Power BI accepts (a trailing comma, an unquoted object key, a number such as ``1.``) and gives its
+    messages with their Detail for the broken texts measured: the end of the buffer where a value is due (a NUL outside
+    a string is the end too), an unexpected first character, extra characters after the value, a bad array, a bad
+    escape, a bad word, a key without a colon, a repeated key. A broken text that is not one of these is not measured."""
+
+    def __init__(self, units: str):
+        self.text = units
         self.pos = 0
 
     def skip(self) -> None:
-        while self.pos < len(self.text) and self.text[self.pos] in " \t\r\n":
+        while self.pos < len(self.text) and self.text[self.pos] in _JSON_WHITESPACE:
             self.pos += 1
 
     def peek(self) -> str:
-        return self.text[self.pos] if self.pos < len(self.text) else ""
+        """The next character; "" at the end of the text and at a NUL (the end of the buffer outside a string)."""
+        if self.pos >= len(self.text):
+            return ""
+        c = self.text[self.pos]
+        return "" if c == "\x00" else c
+
+    def at_end(self) -> bool:
+        return self.peek() == ""
 
     def document(self) -> MValue:
         value = self.value(top=True)
         self.skip()
         if self.pos < len(self.text):
-            raise _json_error("We found extra characters at the end of the JSON input.")
+            if self.text[self.pos] == "\x00":  # measured: a NUL outside a string is the end of the buffer
+                raise _JSON_END_ERROR()
+            raise _json_fail(_JSON_EXTRA, self.text[self.pos], self.pos)
         return value
 
     def value(self, top: bool = False) -> MValue:
@@ -1996,21 +2026,27 @@ class _JsonReader:
         self.skip()
         c = self.peek()
         if not c:
-            raise _json_error(_JSON_END)
+            raise _JSON_END_ERROR()
         if c == "[":
             return self.array(top)
         if c == "{":
             return self.obj(top)
         if c == '"':
-            return V.Text(self.string())
+            return V.Text(_from_units(self.string()))
         if c == "-" or c.isdigit() and c.isascii():
             match = re.compile(r"-?(0|[1-9][0-9]*)(\.[0-9]*)?([eE][+-]?[0-9]+)?").match(self.text, self.pos)
             if match is None:
                 if c == "-":  # measured: a minus sign without digits runs into the end of the text
-                    raise _json_error(_JSON_END)
-                raise _unsupported("JSON number that is not measured")
+                    raise _JSON_END_ERROR()
+                raise _json_fail(_JSON_UNEXPECTED, c, self.pos)
             self.pos = match.end()
             if self.peek() in ("e", "E"):
+                # measured: an exponent with no digits runs into the end of the text ("1e", "1.e"); other texts are not measured
+                rest = self.pos + 1
+                if rest < len(self.text) and self.text[rest] in "+-":
+                    rest += 1
+                if rest >= len(self.text) or self.text[rest] == "\x00":
+                    raise _JSON_END_ERROR()
                 raise _unsupported("JSON exponent without digits")
             number = match.group(0)
             text = number[:-1] if number.endswith(".") else number
@@ -2044,11 +2080,14 @@ class _JsonReader:
                 if self.text.startswith(word, self.pos):
                     self.pos += len(word)
                     return result
-                if word.startswith(self.text[self.pos:]):
-                    raise _json_error(_JSON_END)
-                raise _json_error("We found an invalid value in the JSON input. "
-                                  "Only 'true', 'false', or 'null' are supported.")
-        raise _json_error("We found an unexpected character in the JSON input.")
+                k = 0  # the longest prefix of the word that the text holds
+                while k < len(word) and self.pos + k < len(self.text) and self.text[self.pos + k] == word[k]:
+                    k += 1
+                if self.pos + k >= len(self.text):  # measured: the text ends inside the word (a NUL inside it is a mismatch)
+                    raise _JSON_END_ERROR()
+                detail = V.Record((("Value", V.Text(word[:k])), ("Position", V.Number(float(self.pos + k)))))
+                raise _json_error(_JSON_WORD, detail)
+        raise _json_fail(_JSON_UNEXPECTED, c, self.pos)
 
     def element(self) -> MValue:
         """A value inside an array or object. Where no value can start the container ends and the rest of the
@@ -2056,36 +2095,38 @@ class _JsonReader:
         self.skip()
         c = self.peek()
         if not c:
-            raise _json_error(_JSON_END)
+            raise _JSON_END_ERROR()
         if c in '[{"-tfn' or (c.isdigit() and c.isascii()):
             return self.value()
         if c in "}]":
-            raise _json_error("We found an unexpected character in the JSON input.")
+            raise _json_fail(_JSON_UNEXPECTED, c, self.pos)
         if c == ":":
             raise _unsupported("JSON value position that holds a colon")
-        raise _json_error("We found extra characters at the end of the JSON input.")
+        raise _json_fail(_JSON_EXTRA, c, self.pos)
 
     def string(self) -> str:
+        """The units of a string (the quotes are read here). A raw control character or NUL is an ordinary character."""
         self.pos += 1
         out = []
         while True:
-            c = self.peek()
-            if not c:
-                raise _json_error(_JSON_END)
+            if self.pos >= len(self.text):
+                raise _JSON_END_ERROR()
+            c = self.text[self.pos]
             self.pos += 1
             if c == '"':
                 return "".join(out)
             if c == "\\":
-                e = self.peek()
-                if not e:
-                    raise _json_error(_JSON_END)
+                if self.pos >= len(self.text) or self.text[self.pos] == "\x00":
+                    raise _JSON_END_ERROR()
+                e = self.text[self.pos]
+                escape_at = self.pos
                 self.pos += 1
                 if e in _JSON_ESCAPES:
                     out.append(_JSON_ESCAPES[e])
                 elif e == "u":
                     code = self.text[self.pos:self.pos + 4]
                     if len(code) < 4:
-                        raise _json_error(_JSON_END)
+                        raise _JSON_END_ERROR()
                     if any(h not in "0123456789abcdefABCDEF" for h in code):
                         raise _unsupported("JSON \\u escape that is not measured")
                     self.pos += 4
@@ -2094,9 +2135,8 @@ class _JsonReader:
                         raise _unsupported("JSON surrogate escape")
                     out.append(chr(unit))
                 else:
-                    raise _json_error("We found an invalid escape sequence in the JSON input.")
-            elif c < " ":
-                raise _unsupported("control character inside a JSON string")
+                    detail = V.Record((("Value", V.Text("\\" + e)), ("Position", V.Number(float(escape_at)))))
+                    raise _json_error(_JSON_ESCAPE, detail)
             else:
                 out.append(c)
 
@@ -2104,8 +2144,8 @@ class _JsonReader:
         self.pos += 1
         items = []
         self.skip()
-        if not self.peek():
-            raise _json_error(_JSON_END)
+        if self.at_end():
+            raise _JSON_END_ERROR()
         if self.peek() == "]":
             self.pos += 1
             return V.List(())
@@ -2123,22 +2163,28 @@ class _JsonReader:
             if c == "]":
                 self.pos += 1
                 return V.List(tuple(items))
-            raise _json_error("We found an invalid array in the JSON input.")
+            if self.pos >= len(self.text):  # measured: the text ends where ',' or ']' is due (Value U+FFFF, Position = length)
+                raise _json_fail(_JSON_ARRAY, "￿", len(self.text))
+            if self.text[self.pos] == "\x00":
+                raise _JSON_END_ERROR()
+            raise _json_fail(_JSON_ARRAY, self.text[self.pos], self.pos)
 
     def key(self) -> str:
         import re
 
+        if self.at_end():
+            raise _JSON_END_ERROR()
         c = self.peek()
         if c == '"':
             try:
                 return self.string()
             except MError as error:
-                if error.message == "We found an invalid escape sequence in the JSON input.":
-                    raise _json_error("We found extra characters at the end of the JSON input.")
+                if error.message == _JSON_ESCAPE:
+                    raise _json_error(_JSON_EXTRA)
                 raise
         match = re.compile(r"[A-Za-z0-9_$]+").match(self.text, self.pos)
         if match is None:
-            raise _json_error("We found extra characters at the end of the JSON input.")
+            raise _json_fail(_JSON_EXTRA, self.text[self.pos], self.pos)
         self.pos = match.end()
         return match.group(0)
 
@@ -2146,8 +2192,8 @@ class _JsonReader:
         self.pos += 1
         fields: list = []
         self.skip()
-        if not self.peek():
-            raise _json_error(_JSON_END)
+        if self.at_end():
+            raise _JSON_END_ERROR()
         if self.peek() == "}":
             self.pos += 1
             return V.Record(())
@@ -2157,9 +2203,9 @@ class _JsonReader:
             self.skip()
             c = self.peek()
             if not c:
-                raise _json_error(_JSON_END)
+                raise _JSON_END_ERROR()
             if c != ":":
-                raise _json_error("We found an invalid character between object key and value in the JSON input.")
+                raise _json_fail(_JSON_KEY_VALUE, c, self.pos)
             self.pos += 1
             value = self.element()
             if any(existing == name for existing, _ in fields):
@@ -2170,8 +2216,8 @@ class _JsonReader:
             if c == ",":
                 self.pos += 1
                 self.skip()
-                if not self.peek():
-                    raise _json_error(_JSON_END)
+                if self.at_end():
+                    raise _JSON_END_ERROR()
                 if self.peek() == "}":
                     self.pos += 1
                     return V.Record(tuple(fields))
@@ -2179,40 +2225,35 @@ class _JsonReader:
             if c == "}":
                 self.pos += 1
                 return V.Record(tuple(fields))
-            raise _json_error("We found extra characters at the end of the JSON input.")
+            if self.at_end():
+                raise _JSON_END_ERROR()
+            raise _json_fail(_JSON_EXTRA, self.text[self.pos], self.pos)
+
+
+def _JSON_END_ERROR() -> MError:
+    return _json_error(_JSON_END)
 
 
 def _json_document(text: MValue, encoding: MValue) -> MValue:
-    """Json.Document of text (or binary, read as UTF-8; a UTF-16 LE byte order mark reads as UTF-16); null gives null.
-    The encoding argument: null or 65001 (UTF-8) only; other encodings are an explicit gap."""
+    """Json.Document of text or binary (FIX25: Power BI's byte-order marks, encodings and messages; see json_bytes).
+    A text reads as it is. A binary: the encoding argument is checked first, then the decoding (a mark wins).
+    Null gives null."""
+    from . import json_bytes
+
+    if isinstance(text, V.Binary):
+        binary = _binary_of(text)
+        data = binary.value
+        if not (binary.solid or binary.whole) and json_bytes.starts_with_mark(data):
+            raise _unsupported("Json.Document of a chunked binary that starts with a byte order mark")
+        source = json_bytes.decode_binary(data, encoding)
+        return _JsonReader(_units(source)).document()
     if not (isinstance(encoding, V.Null) or (isinstance(encoding, V.Number) and encoding.value == 65001.0)):
         raise _unsupported("Json.Document encoding argument")
     if isinstance(text, V.Null):
         return V.Null()
-    if isinstance(text, V.Binary):
-        data = _binary_of(text).value
-        if data.startswith(b"\xff\xfe"):  # FILE1 measured: UTF-16 LE text; its first character is read as JSON
-            try:
-                source = data[2:].decode("utf-16-le")
-            except UnicodeDecodeError:
-                raise _unsupported("binary that is not UTF-8")
-            stripped = source.lstrip(" \t\r\n")
-            if stripped and stripped[0] not in '[{"-tfn0123456789':
-                raise MError("DataFormat.Error", "We found an unexpected character in the JSON input.",
-                             detail=V.Record((("Value", V.Text(stripped[0])), ("Position", V.Number(float(len(source) - len(stripped)))))),
-                             fmt="We found an unexpected character in the JSON input.")
-            return _JsonReader(source).document()
-        try:
-            source = data.decode("utf-8")
-        except UnicodeDecodeError:
-            raise _unsupported("binary that is not UTF-8")
-        if source.startswith("\ufeff"):
-            raise _unsupported("binary with a byte order mark")
-    elif isinstance(text, V.Text):
-        source = text.value
-    else:
-        raise V.generic_error("The parameter is expected to be of type Text.Type or Binary.Type.")
-    return _JsonReader(source).document()
+    if isinstance(text, V.Text):
+        return _JsonReader(_units(text.value)).document()
+    raise V.generic_error("The parameter is expected to be of type Text.Type or Binary.Type.")
 
 
 def _json_text(value: MValue) -> str:

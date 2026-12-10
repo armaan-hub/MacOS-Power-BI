@@ -340,14 +340,13 @@ def test_engine_parquet_error_text_is_kept_on_the_engine_path() -> None:
     assert "Parquet.Document: class parquet::ParquetInvalidOrCorruptedFileException" in caught.value.message
 
 
-def test_utf8_bom_json_gets_a_friendly_refusal(tmp_path: Path) -> None:
+def test_utf8_bom_json_is_read(tmp_path: Path) -> None:  # FIX25: Power BI reads a UTF-8 BOM (measured 2026-12-10)
     path = str(tmp_path / "bom.json")
     data = b"\xef\xbb\xbf" + b'[{"a": 1}]'
     Path(path).write_bytes(data)
-    with pytest.raises(TransformationError) as caught:
-        evaluate_m_query(f'let S = Json.Document(File.Contents("{path}")), T = Table.FromRecords(S) in T', "src", "Q",
-                         files={path: data})
-    assert str(caught.value) == query_source.JSON_BOM_REFUSAL
+    candidate = evaluate_m_query(f'let S = Json.Document(File.Contents("{path}")), T = Table.FromRecords(S) in T', "src", "Q",
+                                 files={path: data})
+    assert [row["a"] for row in candidate.rows] == [1]
 
 
 def test_file_shape_text_lists_all_six_functions() -> None:

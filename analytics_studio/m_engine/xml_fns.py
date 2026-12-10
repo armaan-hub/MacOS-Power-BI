@@ -108,8 +108,10 @@ def _encoding_code_page(encoding: Optional[V.MValue]) -> Optional[int]:
     raise _unsupported("Xml.Tables encoding argument of this type")
 
 
-def decode_utf8_net(data: bytes) -> str:
-    """UTF-8 the way the .NET Framework decodes it (measured in the Power BI answers, brief X1b item 3)."""
+def decode_utf8_net(data: bytes, drop_incomplete_tail: bool = False) -> str:
+    """UTF-8 the way the .NET Framework decodes it (measured in the Power BI answers, brief X1b item 3).
+    drop_incomplete_tail (FIX25, Json.Document): an incomplete sequence at the very end of the input is dropped instead
+    of one U+FFFD (measured: a lead byte or a truncated run at the end of the text is not a character)."""
     def cont(b: int) -> bool:
         return 0x80 <= b <= 0xBF
 
@@ -126,7 +128,8 @@ def decode_utf8_net(data: bytes) -> str:
                 out.append(chr(((b & 0x1F) << 6) | (data[i + 1] & 0x3F)))
                 i += 2
             else:
-                out.append("�")
+                if not (drop_incomplete_tail and i + 1 == n):
+                    out.append("�")
                 i += 1
             continue
         if 0xE0 <= b <= 0xEF:
@@ -146,14 +149,15 @@ def decode_utf8_net(data: bytes) -> str:
                 k += 1
             if k == need:
                 out.append(data[i:j].decode("utf-8"))
-            else:  # a truncated run is one U+FFFD that consumes the valid prefix
+            elif not (drop_incomplete_tail and j == n):  # a truncated run is one U+FFFD that consumes the valid prefix
                 out.append("�")
             i = j
         elif i + 1 < n and cont(data[i + 1]):  # second byte out of range: lead and second byte are one U+FFFD
             out.append("�")
             i += 2
         else:
-            out.append("�")
+            if not (drop_incomplete_tail and i + 1 == n):
+                out.append("�")
             i += 1
     return "".join(out)
 

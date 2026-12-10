@@ -11,7 +11,6 @@ from analytics_studio.m_query_source import (
     EXCEL_SHAPE_REFUSAL,
     FILE_SHAPE_REFUSAL,
     FOLDER_SHAPE_REFUSAL,
-    JSON_BOM_REFUSAL,
     PARQUET_SHAPE_REFUSAL,
     FileChoiceNeeded,
     evaluate_m_query,
@@ -248,12 +247,12 @@ def test_binary_length_and_list_results_pass_the_file_route(script):
     assert "must return a table" in str(caught.value)
 
 
-# 6. (c9_271, c9_272) a UTF-8 BOM: the engine itself refuses the bytes, so the app keeps its refusal
-def test_json_with_bom_stays_refused():
-    script = f'let\n    Source = Json.Document(File.Contents("{UNC_BOM}")),\n    N = List.Count(Source)\nin\n    N'
-    with pytest.raises(TransformationError) as caught:
-        _run(script, {UNC_BOM: FLAT_BOM_JSON})
-    assert str(caught.value) == JSON_BOM_REFUSAL
+# 6. (c9_271, c9_272) a UTF-8 BOM: Power BI reads it (FIX25, measured 2026-12-10); the app reads the file
+def test_json_with_bom_is_read():
+    script = f'let\n    Source = Json.Document(File.Contents("{UNC_BOM}")),\n    T = Table.FromRecords(Source)\nin\n    T'
+    candidate = _run(script, {UNC_BOM: FLAT_BOM_JSON})
+    plain = _run(script.replace(UNC_BOM, UNC_LINES), {UNC_LINES: FLAT_JSON})  # the same records without the mark
+    assert candidate.headers == plain.headers and candidate.rows == plain.rows
 
 
 # Refusals that stay: concatenated path, non-literal name, delimiter ":", encoding 1251, shadowed or reassigned names

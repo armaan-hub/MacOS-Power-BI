@@ -92,14 +92,12 @@ PARQUET_SHAPE_REFUSAL = (
     "where the options are MaxDepth, LegacyColumnNameEncoding or Compression."
 )
 JSON_SHAPE_REFUSAL = 'Reading a JSON file is only supported as Json.Document(File.Contents("path")) or Json.Document(File.Contents("path"), 65001).'
-JSON_BOM_REFUSAL = "This JSON file starts with a byte order mark (BOM), which cannot be read yet. Save it as UTF-8 without a BOM."
 PARQUET_INVALID_REFUSAL = "This file is not a valid Parquet file."
 PARQUET_OPTION_NAMES = ("MaxDepth", "LegacyColumnNameEncoding", "Compression")  # APP2: the measured option names
 JSON_UTF8 = 65001
 QUERY_PARQUET_SUFFIXES = (".parquet",)
 QUERY_JSON_SUFFIXES = (".json",)
 _ZIP_MAGIC = b"PK\x03\x04"
-_UTF8_BOM = b"\xef\xbb\xbf"
 _FILE_NAMES = ("File.Contents", "Csv.Document", "Excel.Workbook", "Folder.Files", "Folder.Contents")
 _DELIMITERS = (",", ";", "\t", "|", "~", "=")  # FIX17: "~" and "=" measured (c9_199, c9_209)
 _ENCODINGS = (65001, 1252, 1200, 28591)  # FIX17: 28591 (Latin-1) measured (c9_131)
@@ -411,9 +409,7 @@ def _check_file_bytes(read: FileRead, data: bytes) -> None:
     if read.kind == KIND_PARQUET:
         _parquet_limits(data)  # APP2: the row and cell limits are checked on the footer, before any row is converted
         return
-    if read.kind == KIND_JSON:
-        if data.startswith(_UTF8_BOM):  # APP2: the engine cannot read a UTF-8 BOM yet (measured answers: none)
-            raise _refuse(JSON_BOM_REFUSAL)
+    if read.kind == KIND_JSON:  # FIX25: a JSON file is read whatever its byte-order mark (Json.Document decides)
         return
     is_zip = data.startswith(_ZIP_MAGIC)
     if read.kind == KIND_EXCEL:

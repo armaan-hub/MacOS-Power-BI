@@ -1,0 +1,102 @@
+[
+{
+"id": "arr0.json",
+"bytes_hex": "5b5d",
+"expected": "V:text:\"L:[]\""
+},
+{
+"id": "bom_arr0.json",
+"bytes_hex": "efbbbf5b5d",
+"expected": "V:text:\"L:[]\""
+},
+{
+"id": "bom_bom.json",
+"bytes_hex": "efbbbfefbbbf5b315d",
+"expected": "V:text:\"ERR:We found an unexpected character in the JSON input.\""
+},
+{
+"id": "bom_list.json",
+"bytes_hex": "efbbbf5b312c322c335d",
+"expected": "V:text:\"L:[1,2,3]\""
+},
+{
+"id": "bom_null.json",
+"bytes_hex": "efbbbf6e756c6c",
+"expected": "V:text:\"V:null\""
+},
+{
+"id": "bom_num.json",
+"bytes_hex": "efbbbf31322e35",
+"expected": "V:text:\"V:12.5\""
+},
+{
+"id": "bom_obj.json",
+"bytes_hex": "efbbbf7b2261223a317d",
+"expected": "V:text:\"R:{\\\"a\\\":1}\""
+},
+{
+"id": "bom_only.json",
+"bytes_hex": "efbbbf",
+"expected": "V:text:\"ERR:We reached the end of the buffer.\""
+},
+{
+"id": "bom_recs.json",
+"bytes_hex": "efbbbf5b7b2261223a312c2262223a2278227d2c7b2261223a322c2262223a2279227d5d",
+"expected": "V:text:\"L:[{\\\"a\\\":1,\\\"b\\\":\\\"x\\\"},{\\\"a\\\":2,\\\"b\\\":\\\"y\\\"}]\""
+},
+{
+"id": "bom_text.json",
+"bytes_hex": "efbbbf22c3a922",
+"expected": "V:text:\"V:\\\"\\\\u00e9\\\"\""
+},
+{
+"id": "bom_ws.json",
+"bytes_hex": "efbbbf20200a5b315d0a",
+"expected": "V:text:\"L:[1]\""
+},
+{
+"id": "empty.json",
+"bytes_hex": "",
+"expected": "V:text:\"ERR:We reached the end of the buffer.\""
+},
+{
+"id": "obj0.json",
+"bytes_hex": "7b7d",
+"expected": "V:text:\"R:{}\""
+},
+{
+"id": "recs_mixed.json",
+"bytes_hex": "5b7b2261223a312c2262223a2278227d2c7b2261223a2274222c2263223a6e756c6c7d5d",
+"expected": "V:text:\"L:[{\\\"a\\\":1,\\\"b\\\":\\\"x\\\"},{\\\"a\\\":\\\"t\\\",\\\"c\\\":null}]\""
+},
+{
+"id": "recs_numtext.json",
+"bytes_hex": "5b7b2261223a317d2c7b2261223a2274776f227d2c7b2261223a332e357d5d",
+"expected": "V:text:\"L:[{\\\"a\\\":1},{\\\"a\\\":\\\"two\\\"},{\\\"a\\\":3.5}]\""
+},
+{
+"id": "recs_only_empty.json",
+"bytes_hex": "5b7b7d2c7b7d5d",
+"expected": "V:text:\"L:[{},{}]\""
+},
+{
+"id": "u16be_bom.json",
+"bytes_hex": "feff005b0031002c0032005d",
+"expected": "V:text:\"L:[1,2]\""
+},
+{
+"id": "u16le_bom.json",
+"bytes_hex": "fffe5b0031002c0032005d00",
+"expected": "V:text:\"L:[1,2]\""
+},
+{
+"id": "u16le_nobom.json",
+"bytes_hex": "5b0031002c0032005d00",
+"expected": "V:text:\"ERR:We reached the end of the buffer.\""
+},
+{
+"id": "ws.json",
+"bytes_hex": "200a20",
+"expected": "V:text:\"ERR:We reached the end of the buffer.\""
+}
+]

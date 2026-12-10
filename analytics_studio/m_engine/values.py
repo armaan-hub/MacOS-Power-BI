@@ -221,6 +221,8 @@ class Binary(MValue):
     # solid: the bytes come from a trusted construction whose byte-order-mark behaviour in Csv.Document is
     # measured (#binary, Text.ToBinary, Binary.FromText, a Binary.Combine that keeps a whole first chunk).
     solid: bool = field(default=False, compare=False)
+    # FIX25: a binary built from a whole list of bytes (Binary.FromList): not a chunk, so Json.Document reads its marks
+    whole: bool = field(default=False, compare=False)
     # FILE1: Binary.Range past the end answers a length that is the data length minus the offset (Power BI quirk);
     # None for every other binary.
     reported_length: Optional[int] = field(default=None, compare=False)
