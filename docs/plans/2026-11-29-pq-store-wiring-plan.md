@@ -1041,3 +1041,7 @@ A record that lacks a column in `Table.FromRecords`, and a row of the wrong leng
 ## 13.138 FIX27 shipped (2026-12-10)
 
 Error cells stay cell errors: Group By with an error in one group keeps the other groups' values (before every group was an error and loaded blank), Unpivot keeps error cells (a kept-column error makes the whole output row an error; name collisions raise Power BI's error), Fill Down/Up and Split Column keep errors per row, Table.ReplaceErrorValues orders the columns it names as Power BI does. Found with a differential fuzzer of table functions against Power BI (about 1,300 random pipelines). Commits 76c09179, d68c1b79, c9e6e0f5, 160d355f, 6414bf9d, 4c91c91c. Gate: 96,450 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.139 Join, sort, pivot, combine, group fuzz: no engine bug (2026-12-10)
+
+503 random expressions (200 mixed, 150 NestedJoin Inner/LeftOuter/RightOuter/FullOuter, 153 NestedJoin re-read row by row) were run in Power BI and in the engine. The only differences were a Power BI quirk of the direct `Table.Column` read: on a NestedJoin result that is not LeftOuter, the left table's own columns come back in left-table order while the nested column comes back in join order, so the columns of one table disagree about the row order. Every row-wise read (`Table.ToRows`, `Table.ToRecords`, `T{i}`, expand, Buffer, loading into the model) gives the join order, and the engine matches it in 153 of 153 cases. The direct `Table.Column` quirk is not copied (low, rare). No code change, so no gate run.
