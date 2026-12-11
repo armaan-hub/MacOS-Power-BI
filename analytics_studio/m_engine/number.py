@@ -731,14 +731,13 @@ def _shift(left: bool) -> Callable[..., MValue]:
     name = "shift left" if left else "shift right"
 
     def invoke(value: MValue, count: MValue) -> MValue:
+        if isinstance(value, V.Number) and not isinstance(count, V.Null):  # FIX34b (measured): the first operand's 64-bit error comes before the count's
+            _strict_int(value.value)
         if not _binary_operands(name, value, count):
             return V.Null()
         a = _strict_int(_num(value))
         n = _strict_int(_num(count), "a 32 bit integer value", INT32_MIN, INT32_MAX)
-        if n >= 64 and (left or a >= 0):  # FIX34 (measured: BitwiseShiftRight(100, 100) is 0)
-            return V.Number(0.0)
-        if not 0 <= n <= 63:
-            raise _unpinned("shift count outside 0 to 63")
+        n &= 63  # FIX34b (measured): Power BI masks the count to its low 6 bits (ShiftLeft(1, 64) = 1, ShiftLeft(1, -1) = 63)
         return V.Number(float(_wrap64(a << n if left else a >> n)))
 
     return invoke

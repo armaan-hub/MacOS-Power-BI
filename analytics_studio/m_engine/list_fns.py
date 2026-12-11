@@ -398,6 +398,8 @@ def _temporal_average(values: list):
     if all(isinstance(v, V.DateTime) for v in values):
         base = values[0].ticks
         return V.make_datetime(base + _trunc_div(sum(v.ticks - base for v in values), len(values)))
+    if all(isinstance(v, V.Time) for v in values):  # FIX34b (measured: the average of 1:00 and 3:00 is 2:00)
+        return V.make_time(_trunc_div(sum(v.ticks for v in values), len(values)))
     return None
 
 
@@ -1192,9 +1194,18 @@ def _sort_list(lst: MValue, criteria: MValue) -> MValue:
     return V.List(tuple(_sort(_items(lst), criteria)))
 
 
+def _refuse_container_item(values: list) -> None:
+    """FIX34b (measured): Max, Min and Median with a list or record among the non-null items always raise the operator
+    error, naming the first container item and the first non-null item."""
+    present = [value for value in values if not isinstance(value, V.Null)]
+    containers = [value for value in present if V.kind_of(value) in _CONTAINER_KINDS]
+    if containers:
+        raise V.operator_error("<", containers[0], present[0])
+
+
 def _min_max(lst: MValue, default: MValue, smallest: bool) -> MValue:
     everything = _values(lst)
-    _refuse_mixed_containers(everything)
+    _refuse_container_item(everything)
     values = [value for value in everything if not isinstance(value, V.Null)]
     if not values:
         return default
@@ -1229,15 +1240,17 @@ def _refuse_mixed_containers(values: list) -> None:
 
 def _median(lst: MValue) -> MValue:
     everything = _values(lst)
-    _refuse_mixed_containers(everything)
+    _refuse_container_item(everything)
     values = [value for value in everything if not isinstance(value, V.Null)]
     if not values:
         return V.Null()
     ordered = sorted(values, key=cmp_to_key(compare))
     middle = len(ordered) // 2
     kinds = {V.kind_of(value) for value in values}
-    if not (kinds == {"number"} or (len(kinds) == 1 and kinds <= _TIME_KINDS)):  # FIX34 (measured): mixed kinds take
-        return ordered[(len(ordered) - 1) // 2]  # the lower middle item; one number kind or one time kind averages
+    # FIX34/FIX34b (measured): numbers, times, datetimes and durations average; dates, time zones and mixed lists take
+    # the lower middle item
+    if not (kinds == {"number"} or kinds in ({"time"}, {"datetime"}, {"duration"})):
+        return ordered[(len(ordered) - 1) // 2]
     if len(ordered) % 2:
         return ordered[middle]
     return _average([ordered[middle - 1], ordered[middle]])

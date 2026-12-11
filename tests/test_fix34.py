@@ -14,8 +14,9 @@ import pytest
 from analytics_studio.m_engine.evaluator import evaluate_to_text
 
 HERE = Path(__file__).resolve().parent
-ROWS = json.loads((HERE / "pq_kindorder_answers.json").read_text(encoding="utf-8")) + json.loads(
-    (HERE / "pq_misc_answers.json").read_text(encoding="utf-8"))
+ROWS = (json.loads((HERE / "pq_kindorder_answers.json").read_text(encoding="utf-8"))
+        + json.loads((HERE / "pq_misc_answers.json").read_text(encoding="utf-8"))
+        + json.loads((HERE / "pq_kindorder2_answers.json").read_text(encoding="utf-8")))
 
 CONTAINER_LITERAL = re.compile(r"\{1\}|\[a=1\]|\{\{")
 REFUSAL = re.compile(r"^ERR:Expression\.Error: The (duration text|List\.\w+ of this kind) is not supported")
@@ -23,9 +24,10 @@ REFUSAL = re.compile(r"^ERR:Expression\.Error: The (duration text|List\.\w+ of t
 # Measured Power BI answers the engine does not match yet (kept visible; strict so a fix must remove the entry).
 OPEN_NON_CONTAINER = {
     "ml1_60", "ml1_319", "ml1_422", "ml1_447", "ml1_466", "ml1_669", "ml1_283", "ml1_335",
+    "ml2_168", "ml2_260", "ml2_380", "ml2_486", "ml2_536",
 }
 # Container rows where the engine returns a value (container-only lists keep the old behaviour, see the brief).
-OPEN_CONTAINER_VALUE = {"ml1_649"}  # List.Min({{1}}): Power BI errors; the container-only list keeps the old value
+OPEN_CONTAINER_VALUE = set()
 
 
 def _is_error_answer(answer: str) -> bool:
@@ -49,26 +51,20 @@ def _container_rows():
     return [r for r in ROWS if _is_container_row(r)]
 
 
-@pytest.mark.parametrize("row", _non_container_rows(), ids=lambda r: r["id"])
-def test_non_container_rows_match_power_bi(row):
+@pytest.mark.parametrize("row", ROWS, ids=lambda r: r["id"])
+def test_measured_rows(row):
     got = evaluate_to_text(row["expr"])
-    if REFUSAL.search(got):
-        return  # allowed leftover (i): an explicit refusal for a duration text or an unmeasured average/deviation kind
-    if row["id"] in OPEN_NON_CONTAINER:
-        pytest.xfail("known difference: List.StandardDeviation operator message (see FIX34 report)")
-    assert got == row["pbi"], row["id"]
-
-
-@pytest.mark.parametrize("row", _container_rows(), ids=lambda r: r["id"])
-def test_container_rows_are_errors_or_refusals(row):
-    got = evaluate_to_text(row["expr"])
-    if row["id"] in OPEN_CONTAINER_VALUE:
-        pytest.xfail("container-only list keeps the old behaviour")
+    if row["id"] in OPEN_NON_CONTAINER or row["id"] in OPEN_CONTAINER_VALUE:
+        pytest.xfail("known difference, see the FIX34 and FIX34b reports")
     if row["pbi"] == 'V:text:"V:unjson"':
         return  # allowed leftover (iii): the Power BI JSON itself fails here
-    if got == row["pbi"]:
-        return  # container-only list where Power BI also answers a value (ml1_242, ml1_408, ml1_667)
-    assert _is_error_answer(got), (row["id"], got)
+    if REFUSAL.search(got):
+        return  # allowed leftover (i): an explicit refusal for a duration text or an unmeasured average/deviation kind
+    if _is_container_row(row):
+        # allowed leftover (ii): a list or record item is an error or refusal; Power BI's value may differ
+        assert got == row["pbi"] or _is_error_answer(got), (row["id"], got)
+        return
+    assert got == row["pbi"], row["id"]
 
 
 def test_ml1_365_is_the_only_unjson_exception():
