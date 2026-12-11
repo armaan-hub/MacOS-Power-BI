@@ -1069,3 +1069,7 @@ Text.SplitAny(text, "") splits at every whitespace character (the engine returne
 ## 13.145 FIX34 and FIX34b shipped (2026-12-11)
 
 Cross-kind ordering in List.Sort/Max/Min/MaxN/MinN/Median and Table.Sort of `any` columns (kind rank before value), lower-middle Median for any list with a non-number (the engine averaged: silent wrong), Max/Min/Median always error with a list or record item, shift counts masked with 63, Number.Bitwise* operand-type messages. 4,921 saved answers; two review rounds; a fresh matrix caught the first coder's wrong shift rule before shipping. Gate: 113,212 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.146 FIX35 and FIX35b shipped (2026-12-11)
+
+Exact 64-bit results for Number.BitwiseAnd/Or/Xor/Not and the shifts beyond 2^53 (the engine rounded them to doubles: silent wrong digits), the container error text of List.Max/List.Min follows the measured rule (first container + running best before it). 1,265 more saved answers (tests/pq_kindorder3_answers.json). Review round 1 FAIL (message rule from three rows), fixed; gate: 114,473 passed, 575 measures equal, 831,798 saved answers DIFF 0.
