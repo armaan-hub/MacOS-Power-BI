@@ -1065,3 +1065,7 @@ Text comparers: `Comparer.FromCulture("en-US"[, ignoreCase])` answered in Text.C
 ## 13.144 FIX32 and FIX33 shipped (2026-12-11)
 
 Text.SplitAny(text, "") splits at every whitespace character (the engine returned the text unsplit: silent wrong value); the eleven Text range/count functions convert numbers first, return null for a null text, check the offset before the count, and Text.Repeat/Pad* give Power BI's range messages; Json.FromValue escapes control characters; Text.PadStart/PadEnd with a huge width are refused instead of hanging. 3,629 saved answers (tests/pq_text2_answers.json, tests/pq_text3_answers.json). One Sonnet review PASS; every unmeasured reviewer guess was measured afterwards. Gate: 108,003 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.145 FIX34 and FIX34b shipped (2026-12-11)
+
+Cross-kind ordering in List.Sort/Max/Min/MaxN/MinN/Median and Table.Sort of `any` columns (kind rank before value), lower-middle Median for any list with a non-number (the engine averaged: silent wrong), Max/Min/Median always error with a list or record item, shift counts masked with 63, Number.Bitwise* operand-type messages. 4,921 saved answers; two review rounds; a fresh matrix caught the first coder's wrong shift rule before shipping. Gate: 113,212 passed, 575 measures equal, 831,798 saved answers DIFF 0.
