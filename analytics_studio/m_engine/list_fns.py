@@ -1425,6 +1425,10 @@ PERCENTILE_MODES = {
 }
 
 
+def _is_nan(value: MValue) -> bool:
+    return isinstance(value, V.Number) and value.value != value.value
+
+
 def _union(lists: MValue, criteria: MValue) -> MValue:
     """List.Union (FIX28, Power BI order, 11 measured cases): the first list is kept item by item. For each following
     list, an item is kept when its 0-based occurrence index among the equal items of THAT list is below the surplus
@@ -1448,10 +1452,12 @@ def _union(lists: MValue, criteria: MValue) -> MValue:
             q = result_index.find(value)
             have.append(result_index.entries[q][1][0] if q >= 0 else 0)
         seen = [0] * len(local.entries)
-        for raw, position in zip(raws, classes):
+        for raw, value, position in zip(raws, values, classes):
             occurrence = seen[position]
             seen[position] += 1
             total = local.entries[position][1][0]
+            if _is_nan(value):  # FIX28e-3: a NaN item is in no List.Union result (measured: {{NaN},{NaN}} gives 0)
+                continue
             if occurrence < total - have[position]:
                 out.append(raw)
         for position, (value, payload) in enumerate(local.entries):
