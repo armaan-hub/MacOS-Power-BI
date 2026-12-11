@@ -498,7 +498,7 @@ def _text_repeat(value: MValue, count: MValue) -> MValue:
     _required_number(count)
     if isinstance(value, V.Null):  # FIX31/32: a null text is null before the count's range is validated (measured)
         return V.Null()
-    if count.value != count.value:  # FIX32: NaN is out of the count's range (measured)
+    if count.value != count.value or count.value < -2147483648:  # FIX32/33: NaN, and below -2^31, are the count's range
         raise _range_error("count")
     n = _int(count)
     if n < 0:
@@ -521,6 +521,8 @@ def _pad(value: MValue, width: MValue, pad: MValue, left: bool) -> MValue:
         raise _range_error("count")
     fill = " " if isinstance(pad, V.Null) else _single(pad)
     units = _units(_text(value))
+    if target > MAX_REPEAT_UNITS:  # FIX33: a huge width is refused before the padding is built (the Text.Repeat limit)
+        raise _unpinned("Text.PadStart or Text.PadEnd result this large")
     B.will_chars(max(target, len(units)))  # LIM1: the padded length is known: refuse before building it
     missing = max(0, target - len(units))
     padding = fill * missing
