@@ -1054,3 +1054,6 @@ List functions: `List.Union` in Power BI's order and without NaN, built-in compa
 
 Date, time and number conversions: positional format strings of Date.ToText/Time.ToText have no component check (options-record form keeps it, Reason Parameter.Error, token rules measured), Time.FromText ignores a time-only record format, Time.From(datetime), Number.From(duration) = Duration.TotalDays, and Number.Round and its directed variants no longer keep trailing zeros (silent wrong text) or lose the fraction of 16-digit values. Found with a differential fuzz of scalar conversions plus matrices measured in Power BI; three review rounds. Gate: 98,507 passed, 575 measures equal, 831,798 saved answers DIFF 0.
 
+## 13.142 FIX30 shipped (2026-12-11)
+
+Record functions: MissingField.UseNull for RemoveFields, RenameFields and TransformFields, Power BI's field order in ReorderFields when a listed field is missing (silent wrong order before), repeated names in a selector, the argument-shape error messages, Record.FromList with an empty field list or a record type, AddField's delayed argument. Found with a differential fuzz of 300 record expressions plus three matrices measured in Power BI (1,240 saved answers in tests/pq_record_answers.json); two review rounds (round 1 caught a lazy-list regression). Gate: 100,058 passed, 575 measures equal, 831,798 saved answers DIFF 0.
