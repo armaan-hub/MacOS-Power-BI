@@ -1,6 +1,6 @@
 """FIX36: List.Average of durations and times is the first item plus the truncated mean of the differences.
 
-Rows are the measured Power BI answers in pq_avg_answers.json.
+Rows are the measured Power BI answers in pq_avg_answers.json and pq_avg2_answers.json.
 """
 
 import json
@@ -10,7 +10,9 @@ import pytest
 
 from analytics_studio.m_engine.evaluator import evaluate_to_text
 
-ROWS = json.loads((Path(__file__).resolve().parent / "pq_avg_answers.json").read_text(encoding="utf-8"))
+HERE = Path(__file__).resolve().parent
+ROWS = json.loads((HERE / "pq_avg_answers.json").read_text(encoding="utf-8")) + json.loads(
+    (HERE / "pq_avg2_answers.json").read_text(encoding="utf-8"))
 
 
 @pytest.mark.parametrize("row", ROWS, ids=lambda r: r["id"])

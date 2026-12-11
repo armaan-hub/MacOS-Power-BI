@@ -387,21 +387,31 @@ def _trunc_div(total: int, count: int) -> int:
     return abs(total) // count * (1 if total >= 0 else -1)
 
 
+def _double_mean(total: int, count: int) -> int:
+    """FIX36b (measured): Power BI divides in double, so the quotient is rounded to a double before it truncates."""
+    return int(float(total) / count)
+
+
 def _temporal_average(values: list):
     """FIX3a (Power BI answer check 2026-12-08, pivot cells): the mean of durations (truncated ticks), of dates (the
     mean of the day numbers, truncated to a day) and of datetimes (the first value plus the truncated mean of the
     differences from it). None for any other list, so the caller keeps its rule."""
     if all(isinstance(v, V.Duration) for v in values):  # FIX36 (measured): first item + truncated mean of the differences
         base = values[0].ticks
-        return V.make_duration(base + _trunc_div(sum(v.ticks - base for v in values), len(values)))
+        return V.make_duration(base + _double_mean(sum(v.ticks - base for v in values), len(values)))
     if all(isinstance(v, V.Date) for v in values):
         return V.make_date_from_ticks(sum(V.date_ticks(v.value) for v in values) // len(values))
     if all(isinstance(v, V.DateTime) for v in values):
         base = values[0].ticks
-        return V.make_datetime(base + _trunc_div(sum(v.ticks - base for v in values), len(values)))
+        return V.make_datetime(base + _double_mean(sum(v.ticks - base for v in values), len(values)))
     if all(isinstance(v, V.Time) for v in values):  # FIX34b/FIX36 (measured): first item + truncated mean of differences
         base = values[0].ticks
-        return V.make_time(base + _trunc_div(sum(v.ticks - base for v in values), len(values)))
+        return V.make_time(base + _double_mean(sum(v.ticks - base for v in values), len(values)))
+    if all(isinstance(v, V.DateTimeZone) for v in values):  # FIX36b (measured): the mean of the UTC instants, first offset
+        base = V.utc_ticks(values[0])
+        instant = base + _double_mean(sum(V.utc_ticks(v) - base for v in values), len(values))
+        offset = values[0].offset_minutes
+        return V.make_datetimezone(instant + offset * V.TICKS_PER_MINUTE, offset)
     return None
 
 
