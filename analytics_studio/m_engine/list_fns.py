@@ -1195,18 +1195,31 @@ def _sort_list(lst: MValue, criteria: MValue) -> MValue:
 
 
 def _refuse_container_item(values: list) -> None:
-    """FIX34b (measured): Max, Min and Median with a list or record among the non-null items always raise the operator
-    error, naming the first container item and the first other non-null item (FIX35)."""
+    """FIX34b (measured), used by Median: a list or record among the non-null items raises the operator error, naming
+    the first container item and the first non-null item."""
     present = [value for value in values if not isinstance(value, V.Null)]
     containers = [value for value in present if V.kind_of(value) in _CONTAINER_KINDS]
-    others = [value for value in present if V.kind_of(value) not in _CONTAINER_KINDS]
-    if containers:  # FIX35 (measured): the first non-container item is named; all-container lists name a container
-        raise V.operator_error("<", containers[0], others[0] if others else containers[0])
+    if containers:
+        raise V.operator_error("<", containers[0], present[0])
+
+
+def _refuse_container_for_extreme(values: list, smallest: bool) -> None:
+    """FIX35b (measured on 196 Max/Min error rows): a list or record among the non-null items raises the operator error
+    naming that first container item and the running best of the non-null items before it (ordered by the sort's kind
+    rank, then value). With no earlier non-null item the container's type is named twice."""
+    best = None
+    for value in values:
+        if isinstance(value, V.Null):
+            continue
+        if V.kind_of(value) in _CONTAINER_KINDS:
+            raise V.operator_error("<", value, best if best is not None else value)
+        if best is None or ((compare(value, best) < 0) if smallest else (compare(value, best) > 0)):
+            best = value
 
 
 def _min_max(lst: MValue, default: MValue, smallest: bool) -> MValue:
     everything = _values(lst)
-    _refuse_container_item(everything)
+    _refuse_container_for_extreme(everything, smallest)
     values = [value for value in everything if not isinstance(value, V.Null)]
     if not values:
         return default
