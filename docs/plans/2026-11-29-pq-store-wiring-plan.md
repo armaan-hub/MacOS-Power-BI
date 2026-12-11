@@ -1061,3 +1061,7 @@ Record functions: MissingField.UseNull for RemoveFields, RenameFields and Transf
 ## 13.143 FIX31 shipped (2026-12-11)
 
 Text comparers: `Comparer.FromCulture("en-US"[, ignoreCase])` answered in Text.Contains/StartsWith/EndsWith/PositionOf for pure ASCII text (measured: identical to Ordinal / OrdinalIgnoreCase over all 127 ASCII code points); non-ASCII and other cultures still refuse. Argument-order messages in Text.Range/Repeat/BetweenDelimiters, RenameFields collision-before-missing order, Text.Format lazy items and the wrapped item error. 3,480 saved answers; one review round PASS (3 low unmeasured items measured afterwards). Gate: 103,838 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.144 FIX32 and FIX33 shipped (2026-12-11)
+
+Text.SplitAny(text, "") splits at every whitespace character (the engine returned the text unsplit: silent wrong value); the eleven Text range/count functions convert numbers first, return null for a null text, check the offset before the count, and Text.Repeat/Pad* give Power BI's range messages; Json.FromValue escapes control characters; Text.PadStart/PadEnd with a huge width are refused instead of hanging. 3,629 saved answers (tests/pq_text2_answers.json, tests/pq_text3_answers.json). One Sonnet review PASS; every unmeasured reviewer guess was measured afterwards. Gate: 108,003 passed, 575 measures equal, 831,798 saved answers DIFF 0.
