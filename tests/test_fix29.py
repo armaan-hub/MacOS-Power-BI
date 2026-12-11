@@ -17,11 +17,13 @@ POSITIONAL_D2 = [row["id"] for row in ROWS if row["id"].startswith("d2_") and "F
 # d2 rows with the options record: FIX29b adds these (Parameter.Error reason)
 RECORD_D2 = [row["id"] for row in ROWS if row["id"].startswith("d2_") and "Format" in row["expr"]]
 
-# d1 rows the brief names for FIX29b..d: FIX29b adds the three Parameter.Error rows; FIX29c/d add the other two
+# d1 rows the brief names for FIX29b..d: FIX29b adds the three Parameter.Error rows, FIX29c adds d1_392, FIX29d d1_341
 NAMED_B = ["d1_172", "d1_231", "d1_356"]
-NAMED_LATER = ["d1_392", "d1_341"]
+NAMED_LATER = ["d1_341"]
 
-EQUAL_IDS = list(POSITIONAL_D2) + RECORD_D2 + NAMED_B
+NAMED_C = ["d1_392"]
+
+EQUAL_IDS = list(POSITIONAL_D2) + RECORD_D2 + NAMED_B + NAMED_C
 
 
 @pytest.mark.parametrize("row_id", EQUAL_IDS)

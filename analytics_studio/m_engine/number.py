@@ -993,8 +993,8 @@ def _as_typed(value: MValue, culture: str = _EN) -> Optional[V.Number]:
         return V.Number(days + rest / V.TICKS_PER_DAY)
     if isinstance(value, V.Time):
         return V.Number(value.ticks / V.TICKS_PER_DAY)
-    if isinstance(value, V.Duration):
-        return V.Number(value.ticks / V.TICKS_PER_DAY)
+    if isinstance(value, V.Duration):  # FIX29c: Duration.TotalDays's order (ticks * (1 / ticks per day)), measured
+        return V.Number(value.ticks * (1.0 / V.TICKS_PER_DAY))
     raise MError("DataFormat.Error", NOT_NUMBER_TEXT)
 
 
