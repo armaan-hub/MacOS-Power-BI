@@ -681,7 +681,9 @@ def _select(lst: MValue, predicate: MValue) -> MValue:
 
 
 def _transform(lst: MValue, transform: MValue) -> MValue:
-    return V.List(tuple(_apply(transform, raw) for raw in _items(lst)))
+    """FIX28d (measured): an item is evaluated when it is read; a failing item raises then, and the query does not fail
+    at the call (List.Count of a list with a bad item is its length)."""
+    return V.List(tuple(V.Thunk(lambda raw=raw: _apply(transform, raw)) for raw in _items(lst)))
 
 
 def _transform_many(lst: MValue, selector: MValue, combiner: MValue) -> MValue:

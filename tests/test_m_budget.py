@@ -239,8 +239,9 @@ def test_records_count_their_fields_as_items(monkeypatch):
     # 100 records of 5 fields. Without the fields: 100 + 100 items = 200 and the limit of 400 passes.
     # With them: 700 items, refused. The 10-record version passes with the same limit.
     monkeypatch.setattr(B, "ITEM_BASE", 400)
-    many = 'let L = List.Transform({1..100}, each [a=1,b=2,c=3,d=4,e=5]) in #table({"a"}, {{List.Count(L)}})'
-    few = 'let L = List.Transform({1..10}, each [a=1,b=2,c=3,d=4,e=5]) in #table({"a"}, {{List.Count(L)}})'
+    # FIX28d: the items are lazy, so the records are built (and charged) when each item is read
+    many = 'let L = List.Transform({1..100}, each [a=1,b=2,c=3,d=4,e=5]) in #table({"a"}, {{List.Sum(List.Transform(L, each [a]))}})'
+    few = 'let L = List.Transform({1..10}, each [a=1,b=2,c=3,d=4,e=5]) in #table({"a"}, {{List.Sum(List.Transform(L, each [a]))}})'
     with pytest.raises(TransformationError) as info:
         evaluate_m_query(many, "src", "Q")
     assert "(list size limit)" in str(info.value)
@@ -291,7 +292,7 @@ def test_per_row_work_over_the_base_passes_with_input_rows(monkeypatch):
     monkeypatch.setattr(B, "ITEM_BASE", 1_000)
     per_row = 'let Source = #"Sales", Out = Table.AddColumn(Source, "b", each List.Count({1..30})) in Out'
     with pytest.raises(TransformationError) as info:
-        evaluate_m_query('let x = List.Transform({1..50}, each List.Count({1..30})) in x', "src", "Q")
+        evaluate_m_query('let x = List.Sum(List.Transform({1..50}, each List.Count({1..30}))) in x', "src", "Q")  # FIX28d: read
     assert "(list size limit)" in str(info.value)
     result = run_m_script(sales_candidate(50), per_row, "Source", {"a": "text"})
     assert len(result.rows) == 50

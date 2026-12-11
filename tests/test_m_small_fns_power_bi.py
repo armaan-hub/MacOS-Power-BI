@@ -84,55 +84,28 @@ KNOWN_DIFFERENT = {
     "r104-a0587": "List items are built eagerly by this engine: an error item raises when the list is "
             "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
             "results are built the same way).",
-    "r104-a0590": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
     "r104-a0594": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
-    "r104-a0597": "List items are built eagerly by this engine: an error item raises when the list is "
             "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
             "results are built the same way).",
     "r104-a0601": "List items are built eagerly by this engine: an error item raises when the list is "
             "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
             "results are built the same way).",
-    "r104-a0604": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
     "r104-a0608": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
-    "r104-a0611": "List items are built eagerly by this engine: an error item raises when the list is "
             "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
             "results are built the same way).",
     "r104-a0615": "List items are built eagerly by this engine: an error item raises when the list is "
             "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
             "results are built the same way).",
-    "r104-a0618": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
     "r104-a0622": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
-    "r104-a0625": "List items are built eagerly by this engine: an error item raises when the list is "
             "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
             "results are built the same way).",
     "r104-a0629": "List items are built eagerly by this engine: an error item raises when the list is "
             "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
             "results are built the same way).",
-    "r104-a0632": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
     "r104-a0636": "List items are built eagerly by this engine: an error item raises when the list is "
             "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
             "results are built the same way).",
-    "r104-a0639": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
     "r104-a0643": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
-    "r104-a0646": "List items are built eagerly by this engine: an error item raises when the list is "
             "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
             "results are built the same way).",
     "r104-a0819": "Number.FromText error fields: this engine does not set Detail \"x\", Message.Format \"We "
@@ -194,9 +167,9 @@ def test_no_known_difference_outside_the_list():
         "r102-u132", "r102-u100", "r102-u108", "r102-u116", "r102-u124", "r102-u134", "r102-u139", "r102-u144",
         "r102-u146", "r102-u145", "r102-u147", "r102-u149",
         "r104-a0111", "r104-a0452", "r104-a0453", "r104-a0454", "r104-a0455", "r104-a0456", "r104-a0587",
-        "r104-a0590", "r104-a0594", "r104-a0597", "r104-a0601", "r104-a0604", "r104-a0608", "r104-a0611",
-        "r104-a0615", "r104-a0618", "r104-a0622", "r104-a0625", "r104-a0629", "r104-a0632", "r104-a0636",
-        "r104-a0639", "r104-a0643", "r104-a0646", "r104-a0819", "r104-a0820", "r104-a0822",
+        "r104-a0594", "r104-a0601", "r104-a0608",
+        "r104-a0615", "r104-a0622", "r104-a0629", "r104-a0636",
+        "r104-a0643", "r104-a0819", "r104-a0820", "r104-a0822",
     }
     assert all(reason.strip() for reason in KNOWN_DIFFERENT.values())
 

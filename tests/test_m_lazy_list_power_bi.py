@@ -36,9 +36,6 @@ KNOWN_DIFFERENT = {
     "N-n07": "Recursive list literal in a function: the engine overflows the evaluation stack; Power BI gives 2.",
     "N-n11": "List.Generate builds its items eagerly and the error callback raises; Power BI gives 3 (lazy items).",
     "N-n12": "List.Generate builds its items eagerly and the callback raises; Power BI gives 3 (lazy items).",
-    "N-n13": "List.Transform applies its callback eagerly and the error raises; Power BI gives 2 (lazy items).",
-    "N-n14": "List.Transform applies its callback eagerly and the error raises; Power BI gives 2 (lazy items).",
-    "N-n15": "List.Transform applies its callback eagerly and the error raises; Power BI gives 2 (lazy items).",
 }
 
 

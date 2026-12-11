@@ -25,3 +25,44 @@ def test_pq_list_answer(row_id, expr, pbi):
         assert got.startswith("ERR:") or got.startswith('V:text:"TE:'), got
         return
     assert got == pbi, got
+
+
+# FIX28d: List.Transform items are evaluated when they are read (Power BI, measured)
+BAD = 'List.Transform({"1","x"},each Number.From(_))'
+
+
+def test_transform_bad_item_is_not_read_by_count_or_first():
+    assert evaluate_to_text(f"List.Count({BAD})") == "V:number:2"
+    assert evaluate_to_text(f"List.First({BAD})") == "V:number:1"
+    assert evaluate_to_text(f"let L = try {BAD} otherwise {{}} in List.Count(L)") == "V:number:2"
+
+
+def test_transform_bad_item_raises_its_own_error_when_read():
+    message = 'V:text:"We couldn\'t convert to Number."'
+    assert evaluate_to_text(f"(try {BAD}{{1}})[Error][Message]") == message
+    assert evaluate_to_text(f"(try List.Last({BAD}))[Error][Message]") == message
+    assert evaluate_to_text(f"(try List.Max({BAD}))[Error][Message]") == message
+    assert evaluate_to_text(f"List.Sum({BAD})").startswith("ERR:DataFormat.Error: We couldn't convert")
+
+
+def test_transform_error_item_is_not_an_error_until_read():
+    assert evaluate_to_text('List.Count(List.Transform({1,2},each error "x"))') == "V:number:2"
+    assert evaluate_to_text('List.Sum(List.Transform({1,2},each error "x"))') == "ERR:Expression.Error: x"
+
+
+def test_transform_refusal_surfaces_when_read_and_is_not_an_error_item():
+    fuzzy = 'List.Transform({1,2},each Table.FuzzyGroup(Table.FromRecords({[x=1]}),{"x"},{{"c",each 1,Int64.Type}}))'
+    assert evaluate_to_text(f"List.Count({fuzzy})") == "V:number:2"
+    assert evaluate_to_text(f"List.Sum({fuzzy})").startswith("ERR:Expression.Error: The Table.FuzzyGroup")
+
+
+def test_transform_select_reads_every_item_and_raises_the_item_error():
+    assert evaluate_to_text(f"List.Count(List.Select({BAD},each _ > 0))").startswith("ERR:DataFormat.Error")
+
+
+def test_transform_deep_chain_and_long_list():
+    deep = "List.Transform({1,2},each _+1)"
+    for _ in range(49):
+        deep = f"List.Transform({deep},each _+1)"
+    assert evaluate_to_text(f"List.Sum({deep})") == "V:number:103"
+    assert evaluate_to_text("List.Count(List.Transform({1..100000},each _*2))") == "V:number:100000"

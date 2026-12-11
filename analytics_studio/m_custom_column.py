@@ -219,6 +219,13 @@ def m_to_cell(value: Any) -> Any:
             raise MStorageRefused("The datetime is outside the supported range.") from exc
         return _dt.datetime.combine(day, _time_of_ticks(rest))
     if isinstance(value, V.MValue):
+        if isinstance(value, V.List):  # FIX28d: items are lazy; an engine refusal inside one surfaces as that refusal
+            for item in value.items:
+                try:
+                    V.force(item)
+                except MError as err:
+                    if is_gap_message(err.message):
+                        raise MStorageRefused(err.message) from err
         raise MStorageRefused(f"A {V.kind_of(value)} value cannot be stored in a custom column.")
     raise MStorageRefused("This value cannot be stored in a custom column.")
 

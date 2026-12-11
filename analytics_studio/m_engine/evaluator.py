@@ -910,7 +910,9 @@ def _evaluate_to_text(source: str) -> str:
             return f"ERR:{err.reason}: {err.message or ''}"
         try:
             return "V:" + to_canonical(value)
-        except MError:
+        except MError as err:  # FIX28d: a refusal read while printing is still a refusal (not a Power BI answer)
+            if is_gap_message(err.message):
+                return f"ERR:{err.reason}: {err.message or ''}"
             return "UNREPRESENTABLE"
     except RecursionError:
         return "ERR:Expression.Error: Evaluation stack overflow."
