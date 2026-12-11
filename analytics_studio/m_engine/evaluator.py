@@ -894,7 +894,8 @@ def evaluate_to_text(source: str) -> str:
         sys.setrecursionlimit(previous_limit)
 
 
-_RECURSION_LIMIT = 12000  # about 1500 nested M calls; deeper recursion is reported as a stack overflow
+_RECURSION_LIMIT = 30000  # about 3000 nested M calls (FIX28e-5: a lazy List.Transform chain takes about 8 frames a level,
+# and the eager base passed 2000 levels); deeper recursion is reported as a stack overflow
 
 
 def _evaluate_to_text(source: str) -> str:

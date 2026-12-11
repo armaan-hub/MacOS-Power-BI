@@ -113,3 +113,8 @@ def test_failed_thunk_runs_once_and_every_read_raises_the_same_error():
     with pytest.raises(V.MError):
         thunk.force()
     assert len(calls) == 2
+
+
+def test_transform_chain_nested_through_accumulate_2000_levels():
+    expr = "List.Sum(List.Accumulate({1..2000}, {1,2}, (s, x) => List.Transform(s, each _ + 1)))"
+    assert evaluate_to_text(expr) == "V:number:4003"

@@ -72,10 +72,15 @@ def _deferred(err: MError) -> V.Thunk:
     return V.Thunk(lambda: _raise(err))
 
 
-def _apply(fn: MValue, *args) -> MValue:
-    from .evaluator import apply_function  # local import: the evaluator imports the stdlib
+_APPLY: list = []  # FIX28e-5: the evaluator's apply_function, looked up once (a local import per call cost CPU)
 
-    return apply_function(fn, list(args))
+
+def _apply(fn: MValue, *args) -> MValue:
+    if not _APPLY:
+        from .evaluator import apply_function  # local import: the evaluator imports the stdlib
+
+        _APPLY.append(apply_function)
+    return _APPLY[0](fn, list(args))
 
 
 def _list(value: MValue) -> V.List:
@@ -689,10 +694,41 @@ def _select(lst: MValue, predicate: MValue) -> MValue:
     return V.List(tuple(kept))
 
 
+class _TransformItem(V.Thunk):
+    """FIX28e-5: one lazy item of List.Transform, a slim Thunk: the function and the raw item are slots, not a lambda and
+    a closure per item (memory). Same caching and error rules as Thunk; an overridden _fn (see _force_record_state) is
+    still run."""
+
+    __slots__ = ("transform", "raw")
+
+    def __init__(self, transform: MValue, raw):
+        super().__init__(None)
+        self.transform = transform
+        self.raw = raw
+
+    def force(self) -> MValue:
+        if self._value is None:
+            if self._error is not None:
+                raise self._error
+            if self._busy:
+                raise MError("Expression.Error", "A cyclic reference was encountered during evaluation.")
+            self._busy = True
+            try:
+                fn = self._fn
+                self._value = fn() if fn is not None else _apply(self.transform, self.raw)
+                V.note_cache_write()
+            except MError as err:
+                self._error = err
+                raise
+            finally:
+                self._busy = False
+        return self._value
+
+
 def _transform(lst: MValue, transform: MValue) -> MValue:
     """FIX28d (measured): an item is evaluated when it is read; a failing item raises then, and the query does not fail
-    at the call (List.Count of a list with a bad item is its length)."""
-    return V.List(tuple(V.Thunk(lambda raw=raw: _apply(transform, raw)) for raw in _items(lst)))
+    at the call (List.Count of a list with a bad item is its length). FIX28e-5: a slim item per raw item."""
+    return V.List(tuple(_TransformItem(transform, raw) for raw in _items(lst)))
 
 
 def _transform_many(lst: MValue, selector: MValue, combiner: MValue) -> MValue:
