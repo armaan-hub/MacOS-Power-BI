@@ -93,3 +93,14 @@ def test_null_text_is_null_for_numeric_arguments(name, numeric_count):
             args = numbers
         expr = f"{name}(null, {', '.join(args)})"
         assert evaluate_to_text(expr) == "V:null", expr
+
+
+# FIX32b: every control character U+0001..U+0020 is \\u00xx in the Json text (Power BI measured, rows ws1_*)
+WS1_ROWS = [row["id"] for row in json.loads((Path(__file__).parent / "pq_text3_answers.json").read_text(encoding="utf-8"))
+            if row["id"].startswith("ws1_")]
+
+
+@pytest.mark.parametrize("row_id", WS1_ROWS)
+def test_control_character_row_equals_power_bi(row_id):
+    rows = {row["id"]: row for row in json.loads((Path(__file__).parent / "pq_text3_answers.json").read_text(encoding="utf-8"))}
+    assert evaluate_to_text(rows[row_id]["expr"]) == rows[row_id]["pbi"], row_id

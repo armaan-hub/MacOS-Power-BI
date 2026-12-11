@@ -20,8 +20,7 @@ def test_all_probes_equal_power_bi():
 # Refused shapes (no measured answer) -------------------------------------------------------------------------------
 
 def test_json_unmeasured_shapes_refuse():
-    for expr in ('Text.FromBinary(Json.FromValue("a#(0001)b"))',   # other control character
-                 'Text.FromBinary(Json.FromValue("a#(D83D)b"))',    # lone surrogate
+    for expr in ('Text.FromBinary(Json.FromValue("a#(D83D)b"))',    # lone surrogate
                  'Text.FromBinary(Json.FromValue("a#(D83D)#(DE00)"))',  # astral pair (p4_6, not run)
                  'Text.FromBinary(Json.FromValue(#duration(-1,0,0,0)))',
                  'Text.FromBinary(Json.FromValue(#duration(0,0,0,0.25)))',

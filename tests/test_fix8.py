@@ -115,4 +115,3 @@ def test_json_utf16_text_matches_saved_answer():
 
 def test_json_unmeasured_escapes_refuse():
     assert _run('Text.FromBinary(Json.FromValue("a\\b")) = """a\\\\b"""') == "V:true"  # backslash measured by FIX8b (p4_2)
-    assert GAP in _run('Json.FromValue("a#(0001)b")')  # other control characters stay refused
