@@ -148,9 +148,17 @@ def _has_sort_dropped(val) -> bool:
     """A table marked sort_dropped (FIX3a), or a list holding one."""
     if isinstance(val, V.Table):
         return val.sort_dropped
-    if isinstance(val, V.List):
-        return any(_has_sort_dropped(V.force(item)) for item in val.items)
+    if isinstance(val, V.List):  # FIX37: an item that raises is not a table here (the table step does not read it)
+        return any(_has_sort_dropped(_quiet_force(item)) for item in val.items)
     return False
+
+
+def _quiet_force(item):
+    """FIX37: the item's value, or None when reading it raises (a table step does not raise for a lazy item)."""
+    try:
+        return V.force(item)
+    except MError:
+        return None
 
 
 def _carry_sort_dropped(fn_name: str, args: tuple, result):
@@ -179,8 +187,8 @@ def _has_sort_tag(val) -> bool:
     """A tagged table, or a list holding one (already evaluated items only, like _carries_keys)."""
     if isinstance(val, V.Table):
         return val.sort_tag is not None
-    if isinstance(val, V.List):
-        return any(not isinstance(item, V.Thunk) and _has_sort_tag(item) for item in val.items)
+    if isinstance(val, V.List):  # FIX37: an item that raises is not a table here
+        return any(_has_sort_tag(_quiet_force(item)) for item in val.items)
     return False
 
 
@@ -779,13 +787,25 @@ def _table_literal(columns: MValue, rows: MValue) -> V.Table:
         seen.add(name)
     out = []
     for row in _items(rows):
-        cells = _items(row)
+        cells = list(row.items) if isinstance(row, V.List) else _items(row)  # FIX37 (measured): cells stay lazy
         if len(cells) != len(cols):
             raise _unsupported("table row whose length differs from the column count")
+        checked = []
         for (_name, kind), cell in zip(cols, cells):
-            _check_cell(cell, kind)
-        out.append(tuple(cells))
+            if isinstance(cell, V.Thunk):
+                checked.append(V.Thunk(lambda cell=cell, kind=kind: _checked_cell(cell, kind)))
+            else:
+                _check_cell(cell, kind)
+                checked.append(cell)
+        out.append(tuple(checked))
     return V.Table(tuple(cols), tuple(out))
+
+
+def _checked_cell(cell, kind: str) -> MValue:
+    """FIX37: a lazy #table cell, read and checked against its column type when it is read."""
+    value = V.force(cell)
+    _check_cell(value, kind)
+    return value
 
 
 _SCHEMA_COLUMNS = (
@@ -4452,12 +4472,7 @@ def _from_columns(lists: MValue, columns: MValue) -> MValue:
             # here; the other forms are not measured.
             raise _unsupported("column that is not a list for Table.FromColumns")
     kinds = [_list_column_kind(item) for item in column_items]
-    try:
-        cols = [_items(item) for item in column_items]
-    except MError:
-        # Measured in Power BI for a table type: a cell error is raised only when that cell is read. Refused here,
-        # never stored; the other forms are not measured.
-        raise _unsupported("cell error in a column for Table.FromColumns")
+    cols = [list(item.items) for item in column_items]  # FIX37 (measured): a cell error is raised only when read
     if not cols:
         # Empty lists keep the empty table only for null, number 0 or an empty table type with no columns.
         if isinstance(columns, V.Null) or (isinstance(columns, V.Number) and columns.value == 0):
@@ -4544,10 +4559,24 @@ def _surplus_cell() -> V.Thunk:
     return V.Thunk(fail)
 
 
+def _from_list_parts_lazy(item: MValue, splitter: MValue) -> list:
+    """FIX37 (measured): an item whose split fails is one error cell, raised only when that cell is read (Table.Keys and
+    Table.RowCount do not read it)."""
+    try:
+        return _from_list_parts(item, splitter)
+    except MError as err:
+        def fail(err=err) -> MValue:
+            raise err
+        return [V.Thunk(fail)]
+
+
 def _from_list(items: MValue, splitter: MValue, columns: MValue, default: MValue, extra: MValue) -> MValue:
     mode = _extra_values_mode(extra)  # 0 List, 1 Error, 2 Ignore
     values = _items(items)
-    split = [_from_list_parts(value, splitter) for value in values]
+    # FIX37: with the columns named, a failed split is a lazy error cell; with columns null the first item's cells
+    # set the width, so its failure is raised here (measured: b3_listdef)
+    split_item = _from_list_parts if isinstance(columns, V.Null) else _from_list_parts_lazy
+    split = [split_item(value, splitter) for value in values]
     if isinstance(columns, V.Number) and columns.value < 0:
         raise V.generic_error("The columns parameter must be null, specify the number of columns, specify a list of "
                               "column names, or specify a table type.")

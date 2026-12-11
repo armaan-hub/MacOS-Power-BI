@@ -48,7 +48,7 @@ def _marked(name: str, fn: V.Function) -> V.Function:
         result = inner(bound)
         if isinstance(result, V.List) and not result.literal and result.item_kind is None and _proven(name, bound):
             if name == "List.Zip":  # each zipped item is a list of the input items: literal too
-                items = tuple(V.List(tuple(V.force(x) for x in V.force(item).items), None, True) for item in result.items)
+                items = tuple(V.List(V.force(item).items, None, True) for item in result.items)  # FIX37: items stay lazy
                 return V.List(items, result.meta, True, None)
             return V.List(result.items, result.meta, True, None)
         return result

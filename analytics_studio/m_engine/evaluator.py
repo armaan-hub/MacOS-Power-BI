@@ -103,6 +103,9 @@ def _not_found_field(name: str, record: V.Record) -> MError:
                   fmt="The field '#{0}' of the record wasn't found.", params=(V.Text(name),), code="10071")
 
 
+_CONSTANT_NODES = (A.NumberLiteral, A.TextLiteral, A.LogicalLiteral, A.NullLiteral)  # FIX37: kept eager
+
+
 def _lazy_list(node: A.ListExpr, env) -> V.List:
     """A list literal whose items are thunks: an item that raises is raised only when it is read (see the
     Table.FromColumns argument in the Invocation branch). Nested list literals are lazy too."""
@@ -726,15 +729,11 @@ def evaluate(node: A.Node, env: Env) -> MValue:
         for item in node.items:
             if isinstance(item, A.ListRange):
                 items += _range_items(evaluate(item.start, env), evaluate(item.end, env))
+            elif isinstance(item, _CONSTANT_NODES):
+                items.append(evaluate(item, env))
             else:
-                try:
-                    items.append(evaluate(item, env))
-                except MError:
-                    # Power BI builds list literals lazily; this engine builds them eagerly. An item that raises
-                    # would be hidden by try ... otherwise, so refuse (engine gap) instead of storing a value.
-                    if engine_gap_count() == gaps_before:
-                        note_engine_gap()
-                    raise
+                # FIX37 (measured): Power BI builds list literals lazily; an item is raised only when it is read.
+                items.append(Thunk(lambda item=item: evaluate(item, env)))
         return V.List(tuple(items), None, True)
     if isinstance(node, A.UnaryOp):
         return _unary(node.op, evaluate(node.operand, env))

@@ -32,8 +32,6 @@ ANSWERS = os.path.join(os.path.dirname(__file__), "pq_small_fns_answers.json")
 
 # id -> reason. Four rows; each reason says what differs.
 KNOWN_DIFFERENT = {
-    "t064": "List literal items are built eagerly by this engine: List.Count({error \"e\", 2}) raises here as well; "
-            "the Trace call itself is lazy (general list-literal gap outside this slice).",
     "w054": "Number.FromText error fields: this engine does not set Detail \"x\", Message.Format "
             "\"We couldn't convert to Number.\" or ErrorCode \"10041\" (Number.FromText error path, outside this slice).",
     "w061": "Value.Metadata of an error record: Power BI shows the error context and expression stack; this engine "
@@ -41,16 +39,6 @@ KNOWN_DIFFERENT = {
     "v089": "Value.Metadata of an error record from Variable.Value: Power BI shows the expression stack; this engine "
             "keeps no error metadata.",
     # TASK 102 rows (r102-).
-    "r102-t240": "List literal items are built eagerly by this engine (same gap as t064).",
-    "r102-u229": "List literal items are built eagerly by this engine (same gap as t064).",
-    "r102-w007": "A list literal inside a Data field is built eagerly by this engine, so its error raises; Power BI "
-                 "forces the Data field values one level only (same list literal gap as t064).",
-    "r102-u189": "Table literal cells are built eagerly by this engine: an error cell raises when the table is built; "
-                 "Power BI keeps the cell lazy (general gap outside this slice).",
-    "r102-u190": "Table literal cells are built eagerly by this engine (same gap as u189).",
-    "r102-u191": "Table literal cells are built eagerly by this engine (same gap as u189).",
-    "r102-v161": "Table literal cells are built eagerly by this engine (same gap as u189).",
-    "r102-v162": "Table literal cells are built eagerly by this engine (same gap as u189).",
     "r102-u132": "Number.FromText error fields: this engine does not set Detail \"x\", Message.Format "
                  "\"We couldn't convert to Number.\" or ErrorCode \"10041\" (Number.FromText error path, outside this slice).",
     "r102-u100": "Value.Metadata of an error record from Function.InvokeWithErrorContext: Power BI shows "
@@ -68,46 +56,6 @@ KNOWN_DIFFERENT = {
                  "text; this engine keeps no error metadata.",
     "r102-u149": "Value.Metadata of an error record from nested Function.InvokeWithErrorContext: Power BI returns the "
                  "innermost context text; this engine keeps no error metadata.",
-    "r104-a0111": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
-    "r104-a0452": "Table literal cells are built eagerly by this engine: an error cell raises when the "
-            "table is built; Power BI keeps the cell lazy (general gap outside this slice, as u189).",
-    "r104-a0453": "Table literal cells are built eagerly by this engine: an error cell raises when the "
-            "table is built; Power BI keeps the cell lazy (general gap outside this slice, as u189).",
-    "r104-a0454": "Table literal cells are built eagerly by this engine: an error cell raises when the "
-            "table is built; Power BI keeps the cell lazy (general gap outside this slice, as u189).",
-    "r104-a0455": "Table literal cells are built eagerly by this engine: an error cell raises when the "
-            "table is built; Power BI keeps the cell lazy (general gap outside this slice, as u189).",
-    "r104-a0456": "Table literal cells are built eagerly by this engine: an error cell raises when the "
-            "table is built; Power BI keeps the cell lazy (general gap outside this slice, as u189).",
-    "r104-a0587": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
-    "r104-a0594": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
-    "r104-a0601": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
-    "r104-a0608": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
-    "r104-a0615": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
-    "r104-a0622": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
-    "r104-a0629": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
-    "r104-a0636": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
-    "r104-a0643": "List items are built eagerly by this engine: an error item raises when the list is "
-            "built; Power BI keeps the item lazy (same list literal gap as t064; List.Transform "
-            "results are built the same way).",
     "r104-a0819": "Number.FromText error fields: this engine does not set Detail \"x\", Message.Format \"We "
             "couldn't convert to Number.\" or ErrorCode \"10041\" (the Number.FromText error path, as "
             "w054 and u132).",
@@ -162,14 +110,24 @@ def _run_script(script: str):
 
 def test_no_known_difference_outside_the_list():
     assert set(KNOWN_DIFFERENT) == {
-        "t064", "w054", "w061", "v089",
-        "r102-t240", "r102-u229", "r102-w007", "r102-u189", "r102-u190", "r102-u191", "r102-v161", "r102-v162",
-        "r102-u132", "r102-u100", "r102-u108", "r102-u116", "r102-u124", "r102-u134", "r102-u139", "r102-u144",
-        "r102-u146", "r102-u145", "r102-u147", "r102-u149",
-        "r104-a0111", "r104-a0452", "r104-a0453", "r104-a0454", "r104-a0455", "r104-a0456", "r104-a0587",
-        "r104-a0594", "r104-a0601", "r104-a0608",
-        "r104-a0615", "r104-a0622", "r104-a0629", "r104-a0636",
-        "r104-a0643", "r104-a0819", "r104-a0820", "r104-a0822",
+        "r102-u100",
+        "r102-u108",
+        "r102-u116",
+        "r102-u124",
+        "r102-u132",
+        "r102-u134",
+        "r102-u139",
+        "r102-u144",
+        "r102-u145",
+        "r102-u146",
+        "r102-u147",
+        "r102-u149",
+        "r104-a0819",
+        "r104-a0820",
+        "r104-a0822",
+        "v089",
+        "w054",
+        "w061",
     }
     assert all(reason.strip() for reason in KNOWN_DIFFERENT.values())
 

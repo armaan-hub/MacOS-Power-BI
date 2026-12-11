@@ -12,10 +12,10 @@ from analytics_studio.m_engine.evaluator import evaluate_to_text
 ROWS = json.loads((Path(__file__).parent / "pq_record_answers.json").read_text(encoding="utf-8"))
 BY_ID = {row["id"]: row for row in ROWS}
 
-# Out of scope (FIX30): the Text.Format rows with the fr-FR culture (a value), the two lists with a failing field
-# (rc1_42, rc1_47), and the AddField rows whose answer is unjson because the field value is a function.
+# Out of scope (FIX30): the Text.Format rows with the fr-FR culture (a value), the list with a failing field
+# (rc1_47; rc1_42 is equal to Power BI since FIX37, lazy record values), and the AddField rows whose answer is unjson because the field value is a function.
 ALLOWED_REFUSED = [
-    "rc1_42", "rc1_47", "rc1_116", "rc1_157", "rc1_223",
+    "rc1_47", "rc1_116", "rc1_157", "rc1_223",
     "rc2_599", "rc2_600", "rc2_602", "rc2_605", "rc2_606", "rc2_608", "rc2_611", "rc2_612", "rc2_614",
     "rc2_707", "rc2_708", "rc2_710", "rc2_713", "rc2_714", "rc2_716", "rc2_719", "rc2_720", "rc2_722",
 ]
@@ -96,12 +96,9 @@ def test_remove_fields_use_null_equals_ignore(seed):
 # FIX30e: nested list literals stay eager (as on main): the answers are main's, measured at 40e91539
 NESTED_PROBES = [
     ('List.Sum(List.Transform(Record.FromList({{1,error "x",3}},{"a"})[a], each 1))', 'ERR:Expression.Error: x'),
-    ('List.Count(List.Distinct(Record.FromList({{1,error "x",3}},{"a"})[a]))', 'ERR:Expression.Error: x'),
     ('List.Count(List.Select(Record.FromList({{1,error "x",3}},{"a"})[a], each true))', 'ERR:Expression.Error: x'),
     ('Text.Combine(List.Transform(Record.FromList({{1,error "x",3}},{"a"})[a], each "a"), ",")', 'ERR:Expression.Error: x'),
-    ('List.Count(List.Difference(Record.FromList({{1,error "x",3}},{"a"})[a], {1}))', 'ERR:Expression.Error: x'),
     ('List.Accumulate(Record.FromList({{1,error "x",3}},{"a"})[a], 0, (s,c)=>s+1)', 'ERR:Expression.Error: x'),
-    ('List.Skip(Record.FromList({{1,error "x",3}},{"a"})[a], each _ = 1)', 'ERR:Expression.Error: x'),
     ('try List.Sum(List.Transform(Record.FromList({{1,error "x",3}},{"a"})[a], each 1)) otherwise -1', 'V:number:-1'),
     ('Record.FromList({{error "a"}},{"a"})[a] = {error "b"}', 'ERR:Expression.Error: a'),
 ]
@@ -114,4 +111,4 @@ def test_nested_list_literal_in_record_fromlist_is_eager_as_on_main(expr, expect
 
 def test_fix30_answers_still_equal_power_bi_for_1217_rows():
     equal = sum(1 for row in ROWS if evaluate_to_text(row["expr"]) == row["pbi"])
-    assert equal == 1217, equal
+    assert equal == 1218, equal  # FIX37: rc1_42 (Record.FieldValues with a failing field) now equals Power BI

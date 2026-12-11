@@ -26,7 +26,6 @@ ANSWERS = os.path.join(os.path.dirname(__file__), "pq_spatial_answers.json")
 
 KNOWN_DIFFERENT = {
     "g9-u036": "Json.FromValue of POINT EMPTY: Power BI writes null coordinates; the engine refuses non-finite JSON numbers",
-    "g9-u048": "List literal item: Power BI does not evaluate an unused item; the engine builds list literals eagerly",
     "g10-v002": "Type.FunctionReturn of Geography.FromWellKnownText: Power BI's declared return type is not the plain nullable record the engine declares",
     "g10-v021": "Type.FunctionReturn of Geometry.FromWellKnownText: same as g10-v002",
     "g10-v042": "Type.FunctionReturn of Geography.ToWellKnownText: Power BI's declared return type is not the plain nullable text the engine declares",

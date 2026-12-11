@@ -167,7 +167,8 @@ def _field_names(record: MValue) -> MValue:
 
 def _field_values(record: MValue, what: str = "Record.FieldValues") -> MValue:
     rec = _whole(record, what)
-    return V.List(_forced_values(rec))
+    # FIX37 (measured): the items stay lazy; a failing field is raised only when its item is read
+    return V.List(tuple(item for _, item in rec.fields))
 
 
 def _field_count(record: MValue) -> MValue:

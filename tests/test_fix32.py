@@ -16,11 +16,8 @@ from analytics_studio.m_engine.evaluator import evaluate_to_text
 ROWS = json.loads((Path(__file__).parent / "pq_text2_answers.json").read_text(encoding="utf-8"))
 BY_ID = {row["id"]: row for row in ROWS}
 
-# gm1_245..248: Power BI evaluates the list items of Text.Format lazily; the engine raises the item's error (left as is).
-ITEM_ERROR_LEFT = {
-    "gm1_245": 'V:text:"E1:Expression.Error|e"', "gm1_246": 'V:text:"E1:Expression.Error|e"',
-    "gm1_247": 'V:text:"E1:Expression.Error|e"', "gm1_248": 'V:text:"E1:Expression.Error|e"',
-}
+# gm1_245..248 (Text.Format of a lazy list literal) equal Power BI since FIX37; no item-error exceptions are left.
+ITEM_ERROR_LEFT = {}
 # tx2_136 (lone surrogates in the answer) and tx2_372 (non-ASCII text under a culture comparer): refusals.
 ALLOWED_REFUSED = ["tx2_136", "tx2_372"]
 

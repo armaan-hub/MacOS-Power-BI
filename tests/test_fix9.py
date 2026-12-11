@@ -27,11 +27,11 @@ def test_constant_generator_first_keeps_name():  # batch 27 (task 221), measured
 
 
 def test_reviewer_list_error_example_is_never_null():
-    # Power BI gives [a] here (1 and 2). The eager list literal still raises the item's error ("x"), which is an
-    # error, not a stored null; the refusal text is not used because it changes the script and custom-column wording.
+    # Power BI gives [a] here (1 and 2). FIX37: the list literal is lazy, so the error item is never read and the
+    # answer is the table of [a] (not a stored null).
     got = evaluate_to_text('Table.ReplaceErrorValues(Table.AddColumn(#table({"a"},{{1},{2}}),"c",'
                            'each {[a], error "x"}{0}),{{"c",null}})')
-    assert got.startswith("ERR:") and "null" not in got, got
+    assert got == 'V:table:cols=["a":"any","c":"any"];rows=[list:[number:1,number:1],list:[number:2,number:2]]', got
 
 
 # Item 2: titlecase letters under Comparer.OrdinalIgnoreCase refuse -----------------------------------------------

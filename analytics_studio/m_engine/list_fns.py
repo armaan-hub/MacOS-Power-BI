@@ -359,7 +359,7 @@ def _take_while(items: list, predicate: MValue) -> list:
     out: list = []
     for raw in items:
         try:
-            keep = _logical(_apply(predicate, raw))
+            keep = _logical(_apply(predicate, V.force(raw)))  # FIX37 (measured): the predicate reads each item
         except MError as err:
             out.append(_deferred(err))
             break
@@ -367,6 +367,21 @@ def _take_while(items: list, predicate: MValue) -> list:
             break
         out.append(raw)
     return out
+
+
+def _take_while_prefix(items: list, predicate: MValue) -> MValue:
+    """FIX37: the items up to the first rejected or unreadable one; an error stops the list there (a readable prefix),
+    so the items before it are answered and a read past them raises (List.FirstN with a condition)."""
+    out: list = []
+    for raw in items:
+        try:
+            keep = _logical(_apply(predicate, V.force(raw)))
+        except MError as err:
+            return _deferred_value(tuple(out), err)
+        if not keep:
+            break
+        out.append(raw)
+    return V.List(tuple(out))
 
 
 def _drop_while(items: list, predicate: MValue) -> list:
@@ -565,8 +580,8 @@ def _is_distinct(lst: MValue, criteria: MValue) -> MValue:
 
 
 def _contains(lst: MValue, value: MValue, criteria: MValue) -> MValue:
-    same, _ = _equal_fn(criteria)
-    return V.Logical(any(same(item, value) for item in _values(lst)))
+    same, _ = _equal_fn(criteria)  # FIX37: items are read left to right and the search stops at the first hit
+    return V.Logical(any(same(V.force(raw), value) for raw in _items(lst)))
 
 
 def _contains_all(lst: MValue, values: MValue, criteria: MValue) -> MValue:
@@ -575,8 +590,8 @@ def _contains_all(lst: MValue, values: MValue, criteria: MValue) -> MValue:
 
 
 def _contains_any(lst: MValue, values: MValue, criteria: MValue) -> MValue:
-    index = _index_of(_values(lst), criteria)
-    return V.Logical(any(index.find(value) >= 0 for value in _values(values)))
+    index = _index_of(_values(values), criteria)  # FIX37: the search stops at the first hit
+    return V.Logical(any(index.find(V.force(raw)) >= 0 for raw in _items(lst)))
 
 
 def _hits_result(hits: list, occurrence: MValue) -> MValue:
@@ -590,6 +605,11 @@ def _hits_result(hits: list, occurrence: MValue) -> MValue:
 
 def _position_of(lst: MValue, value: MValue, occurrence: MValue, criteria: MValue) -> MValue:
     same, _ = _equal_fn(criteria)
+    if _occurrence(occurrence) == _FIRST:  # FIX37: the first hit ends the search; later items are not read
+        for position, raw in enumerate(_items(lst)):
+            if same(V.force(raw), value):
+                return _hits_result([position], occurrence)
+        return _hits_result([], occurrence)
     hits = [i for i, item in enumerate(_values(lst)) if same(item, value)]
     return _hits_result(hits, occurrence)
 
@@ -668,6 +688,8 @@ def _difference(first: MValue, second: MValue, criteria: MValue) -> MValue:
     """Each item of the second list removes the first equal item of the first list."""
     same, _ = _equal_fn(criteria)
     items = _items(first)
+    for raw in items:  # FIX37 (measured): Difference reads every item of the first list
+        V.force(raw)
     for removal in _values(second):
         for position, raw in enumerate(items):
             if same(V.force(raw), removal):
@@ -707,23 +729,29 @@ def _replace_matching(lst: MValue, replacements: MValue, criteria: MValue) -> MV
 def _replace_with_replacer(lst: MValue, old: MValue, new: MValue, replacer: MValue) -> MValue:
     if not isinstance(replacer, V.Function):
         raise V.convert_error(replacer, V.TypeValue("function"))
-    out = []
-    for raw in _items(lst):
+
+    def replaced(raw):
         item = V.force(raw)
         try:
-            out.append(_apply(replacer, item, old, new))
+            return _apply(replacer, item, old, new)
         except MError:
-            out.append(item)  # measured: a replacer call that fails (wrong kind, wrong arity, error) keeps the item
-    return V.List(tuple(out))
+            return item  # measured: a replacer call that fails (wrong kind, wrong arity, error) keeps the item
+
+    # FIX37 (measured): the replaced items are lazy; Count and the like do not read them
+    return V.List(tuple(V.Thunk(lambda raw=raw: replaced(raw)) for raw in _items(lst)))
 
 
 # ---- predicates and transforms -----------------------------------------------------
 
 def _select(lst: MValue, predicate: MValue) -> MValue:
     # Power BI answer (Task 214b): a null condition drops the item; a non-logical, non-null condition still raises.
+    # FIX37 (measured): the predicate reads each item; the kept items before an unreadable one are a readable prefix.
     kept = []
     for raw in _items(lst):
-        verdict = _apply(predicate, raw)
+        try:
+            verdict = _apply(predicate, V.force(raw))
+        except MError as err:
+            return _deferred_value(tuple(kept), err)
         if isinstance(verdict, V.Null):
             continue
         if _logical(verdict):
@@ -752,7 +780,7 @@ class _TransformItem(V.Thunk):
             self._busy = True
             try:
                 fn = self._fn
-                self._value = fn() if fn is not None else _apply(self.transform, self.raw)
+                self._value = fn() if fn is not None else _apply(self.transform, V.force(self.raw))  # FIX37: read first
                 V.note_cache_write()
             except MError as err:
                 self._error = err
@@ -864,7 +892,7 @@ def _accumulate(lst: MValue, seed: MValue, accumulator: MValue) -> MValue:
     state = seed
     body, names = _fn_body(accumulator), _state_names(accumulator)
     for index, raw in enumerate(_items(lst)):
-        state = _apply(accumulator, state, raw)
+        state = _apply(accumulator, state, V.force(raw))  # FIX37 (measured): the accumulator reads each item
         if index >= _FORCE_RECORD_STATE_FROM:
             state = _force_record_state(state, body, names)
     return state
@@ -910,20 +938,12 @@ def _any_true(lst: MValue) -> MValue:
     return V.Logical(result)
 
 
-def _matches_all(lst: MValue, predicate: MValue) -> MValue:
-    result = True
-    for raw in _items(lst):
-        if not _logical(_apply(predicate, raw)):
-            result = False
-    return V.Logical(result)
+def _matches_all(lst: MValue, predicate: MValue) -> MValue:  # FIX37 (measured): stops at the first item that fails
+    return V.Logical(all(_logical(_apply(predicate, raw)) for raw in _items(lst)))
 
 
-def _matches_any(lst: MValue, predicate: MValue) -> MValue:
-    result = False
-    for raw in _items(lst):
-        if _logical(_apply(predicate, raw)):
-            result = True
-    return V.Logical(result)
+def _matches_any(lst: MValue, predicate: MValue) -> MValue:  # FIX37: stops at the first item that matches
+    return V.Logical(any(_logical(_apply(predicate, raw)) for raw in _items(lst)))
 
 
 # ---- combining and splitting ------------------------------------------------------
@@ -1027,7 +1047,7 @@ def _drop_front(lst: MValue, count_or_condition: MValue) -> MValue:
 
 def _first_n(lst: MValue, count_or_condition: MValue) -> MValue:
     if isinstance(count_or_condition, V.Function):
-        return V.List(tuple(_take_while(_items(lst), count_or_condition)))
+        return _take_while_prefix(_items(lst), count_or_condition)
     if not isinstance(count_or_condition, V.Number):
         raise MError("Expression.Error", COUNT_OR_CONDITION_EXPECTED)
     count = _whole(count_or_condition)
