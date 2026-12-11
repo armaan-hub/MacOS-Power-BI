@@ -90,3 +90,26 @@ def test_combine_zip_text_and_count_on_deferred_lists():
     assert evaluate_to_text(f"List.Count(List.Zip({{{bad},{{1}}}}))").startswith("ERR:Expression.Error: " + tail)
     assert evaluate_to_text(f"Text.Combine(List.Transform({bad},each Text.From(_)),\",\")").startswith("ERR:Expression.Error: " + tail)
     assert evaluate_to_text(f"List.Count({bad})").startswith("ERR:Expression.Error: " + tail)
+
+
+def test_failed_thunk_runs_once_and_every_read_raises_the_same_error():
+    from analytics_studio.m_engine import values as V
+
+    calls = []
+
+    def boom():
+        calls.append(1)
+        raise V.MError("Expression.Error", "boom")
+
+    thunk = V.Thunk(boom)
+    errors = []
+    for _ in range(3):
+        with pytest.raises(V.MError) as info:
+            thunk.force()
+        errors.append(info.value)
+    assert len(calls) == 1
+    assert errors[0] is errors[1] is errors[2]
+    thunk.unforce()
+    with pytest.raises(V.MError):
+        thunk.force()
+    assert len(calls) == 2

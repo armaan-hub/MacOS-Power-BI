@@ -126,27 +126,35 @@ class MError(Exception):
 
 
 class Thunk:
-    """A lazily evaluated value; evaluated at most once (a failed evaluation is not cached)."""
+    """A lazily evaluated value; evaluated at most once. A failed evaluation is cached too (FIX28e-4): every later read
+    raises the same MError object, and the function is not run again (unforce clears it)."""
 
-    __slots__ = ("_fn", "_value", "_busy")
+    __slots__ = ("_fn", "_value", "_busy", "_error")
 
     def __init__(self, fn: Callable[[], Any]):
         self._fn = fn
         self._value: Any = None
         self._busy = False
+        self._error: "MError | None" = None
 
     def unforce(self) -> None:
-        """FIX14: drop the cached value so the next force evaluates the expression again."""
+        """FIX14: drop the cached value (or error) so the next force evaluates the expression again."""
         self._value = None
+        self._error = None
 
     def force(self) -> "MValue":
         if self._value is None:
+            if self._error is not None:
+                raise self._error
             if self._busy:
                 raise MError("Expression.Error", "A cyclic reference was encountered during evaluation.")
             self._busy = True
             try:
                 self._value = self._fn()
                 _CACHE_WRITES.count = cache_write_count() + 1
+            except MError as err:
+                self._error = err
+                raise
             finally:
                 self._busy = False
         return self._value
