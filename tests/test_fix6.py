@@ -287,11 +287,11 @@ def test_fromlist_record_type_one_text_field_unchanged():
 
 
 def test_fromlist_other_record_types_refuse():
-    assert GAP in _run("Record.FromList({1}, type [n = number, s = text])")
-    assert GAP in _run("Record.FromList({1, 2}, type [n = number])")
-    # FIX6b S2: only a plain number field; these refuse
-    assert GAP in _run('Record.FromList({"1"}, type [n = Int64.Type])')
-    assert GAP in _run('Record.FromList({"1"}, type [n = Currency.Type])')
-    assert GAP in _run('Record.FromList({"1"}, type [n = Percentage.Type])')
-    assert GAP in _run('Record.FromList({"1"}, type [n = nullable number])')
-    assert GAP in _run('Record.FromList({"1"}, type [n = number, ...])')
+    # FIX30 (measured): a record type's count is compared first; these two are the count error, not a refusal
+    assert _run("Record.FromList({1}, type [n = number, s = text])") == (
+        "ERR:Expression.Error: 2 keys were specified, but 1 values were provided.")
+    assert _run("Record.FromList({1, 2}, type [n = number])") == (
+        "ERR:Expression.Error: 1 keys were specified, but 2 values were provided.")
+    # FIX30 (measured rule: a record type's values are not converted): the field keeps the text "1"
+    for shape in ("Int64.Type", "Currency.Type", "Percentage.Type", "nullable number", "number, ..."):
+        assert _run('Record.FromList({"1"}, type [n = %s])' % shape) == 'V:record:["n"=text:"1"]', shape

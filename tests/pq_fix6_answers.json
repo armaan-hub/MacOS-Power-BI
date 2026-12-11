@@ -161,6 +161,6 @@
   "case": "type_short",
   "expression": "Record.FromList({1}, type [n = number, s = text])",
   "power_bi_answer": "ERR:Expression.Error",
-  "engine_refuses": true
+  "engine_refuses": false
  }
 ]

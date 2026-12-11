@@ -749,9 +749,11 @@ def evaluate(node: A.Node, env: Env) -> MValue:
                        and node.target.name in _SHARED_ALLOWED_FIRST and fn is GLOBALS.get(node.target.name))
         # Table.FromColumns: the lists written as its first argument keep their items lazy (measured: an error item
         # is raised only when that cell is read), so the table function can see the count before any cell is read.
+        # FIX30: Record.FromList's values list is lazy too (an error item is raised when the value is read).
         lazy_lists = (bool(node.args) and isinstance(node.args[0], A.ListExpr)
-                      and isinstance(node.target, A.Identifier) and node.target.name == "Table.FromColumns"
-                      and fn is GLOBALS.get("Table.FromColumns"))
+                      and isinstance(node.target, A.Identifier)
+                      and node.target.name in ("Table.FromColumns", "Record.FromList")
+                      and fn is GLOBALS.get(node.target.name))
         items = [Thunk(lambda arg=arg, i=i: (_shared_or_value(arg, env) if quiet_first and i == 0
                                              else _lazy_list(arg, env) if lazy_lists and i == 0
                                              else evaluate(arg, env)))

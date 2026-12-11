@@ -73,28 +73,40 @@ def _exists(name: str) -> MError:
 
 
 def _names(selector: MValue) -> list:
-    """A FieldsSelector: one field name, or a list of field names."""
+    """A FieldsSelector: one field name, or a list of field names (FIX30: any other item is the FieldsSelector error)."""
     if isinstance(selector, V.Text):
         return [selector.value]
     if isinstance(selector, V.List):
-        return [_text(item) for item in _list(selector)]
+        names = []
+        for item in _list(selector):
+            if not isinstance(item, V.Text):
+                raise MError("Expression.Error", "We expected a FieldsSelector value.")
+            names.append(item.value)
+        return names
     raise MError("Expression.Error", "We expected a FieldsSelector value.")
 
 
-def _no_repeats(names: list, what: str) -> None:
-    if len(set(names)) != len(names):
-        raise _unsupported(f"{what} with a repeated field name")
+def _no_repeats(names: list, what: str = "") -> None:
+    """FIX30 (measured): a name given twice is "already exists", in every MissingField mode, before any missing check."""
+    seen = set()
+    for name in names:
+        if name in seen:
+            raise _exists(name)
+        seen.add(name)
 
 
 def _missing_option(value: MValue) -> int:
-    """A MissingField value; the default (an omitted argument arrives as null) is MissingField.Error."""
+    """A MissingField value; the default (an omitted argument arrives as null) is MissingField.Error. FIX30: the numbers
+    0, 1 and 2 (also 2.0, 1e0) are the three modes; any other number is Power BI's enumeration error."""
     if isinstance(value, V.Null):
         return MISSING_ERROR
-    if isinstance(value, V.Number) and value.value in (0.0, 1.0, 2.0):
-        return int(value.value)
-    if not isinstance(value, V.Number):  # measured (t8_tc_default_type): a non-number is Power BI's conversion error
-        raise V.convert_error(value, V.TypeValue("number"))
-    raise _unsupported("MissingField option")
+    if isinstance(value, V.Number):
+        if value.value in (0.0, 1.0, 2.0):
+            return int(value.value)
+        message = ("The value for a 'MissingField.Type' enumeration was not one of the allowed values: "
+                   "'MissingField.Error, MissingField.Ignore, MissingField.UseNull'.")
+        raise MError("Expression.Error", message, fmt=message)
+    raise V.convert_error(value, V.TypeValue("number"))
 
 
 def _raw(record: V.Record, name: str):
@@ -172,20 +184,26 @@ def _to_table(record: MValue) -> MValue:
 # ---- construction -----------------------------------------------------------
 
 def _add_field(record: MValue, name: MValue, value: MValue, delayed: MValue) -> MValue:
+    """FIX30: the delayed argument is checked first (a logical, or null for false), then with delayed true the value
+    must be a function; only then the name is checked against the record."""
     rec = _whole(record, "Record.AddField")
     key = _text(name)
+    if isinstance(delayed, V.Null):
+        is_delayed = False
+    elif isinstance(delayed, V.Logical):
+        is_delayed = delayed.value
+    else:
+        raise V.convert_error(delayed, V.TypeValue("logical"))
+    if is_delayed and not isinstance(value, V.Function):
+        raise V.convert_error(value, V.TypeValue("function"))
     if rec.has(key):
         raise _exists(key)
-    if isinstance(delayed, V.Null) or (isinstance(delayed, V.Logical) and not delayed.value):
+    if not is_delayed:
         item = value
-    elif isinstance(delayed, V.Logical):
-        if not isinstance(value, V.Function):
-            raise _unsupported("delayed field value that is not a function")
+    else:
         from .evaluator import apply_function  # local import: the evaluator imports this module
 
         item = V.Thunk(lambda: apply_function(value, []))
-    else:
-        raise _unsupported("AddField option that is not a logical value")
     return V.Record(rec.fields + ((key, item),))
 
 
@@ -220,23 +238,42 @@ def _from_list_typed(values: MValue, keys: MValue) -> MValue:
 
 
 def _from_list(values: MValue, keys: MValue, converter: MValue) -> MValue:
+    """FIX30 (measured): the field names are checked first (text, no repeats); then a list of names forces the values
+    (an error item is raised) and compares the count. A record type gives its declared field names; its count is
+    compared first and its values stay lazy and unconverted. An empty name list gives the empty record."""
     if not isinstance(converter, V.Null):
         raise _unsupported("FromList with a field converter")
-    if isinstance(keys, V.TypeValue) and keys.name == "record":
-        return _from_list_typed(values, keys)
-    value_items = _list(values)
+    if isinstance(keys, V.TypeValue):
+        if keys.name != "record":
+            raise MError("Expression.Error", "We cannot convert Type to Record type.")
+        names = [name for name, *_ in keys.fields] if keys.fields is not None else []
+        raw = _list_items(values)
+        _count_check(names, raw)
+        return V.Record(tuple(zip(names, raw)))  # the values are not converted and not forced
     names = [_text(key) for key in _list(keys)]
-    if len(names) != len(value_items):
+    _no_repeats(names)
+    if not names:
+        _forced_items(values)
+        return V.Record(())
+    value_items = _forced_items(values)  # measured: an error item is raised before the count is compared
+    _count_check(names, value_items)
+    return V.Record(tuple(zip(names, value_items)))
+
+
+def _list_items(values: MValue) -> tuple:
+    if isinstance(values, V.List):
+        return tuple(values.items)
+    raise V.convert_error(values, V.TypeValue("list"))
+
+
+def _forced_items(values: MValue) -> tuple:
+    return tuple(V.force(item) for item in _list_items(values))
+
+
+def _count_check(names: list, values: list) -> None:
+    if len(names) != len(values):
         raise MError("Expression.Error",
-                     f"{len(names)} keys were specified, but {len(value_items)} values were provided.")
-    seen = set()
-    fields = []
-    for name, item in zip(names, values.items):
-        if name in seen:
-            raise _exists(name)
-        seen.add(name)
-        fields.append((name, item))
-    return V.Record(tuple(fields))
+                     f"{len(names)} keys were specified, but {len(values)} values were provided.")
 
 
 def _from_table(table: MValue, default: MValue) -> MValue:
@@ -267,8 +304,8 @@ def _from_table(table: MValue, default: MValue) -> MValue:
 def _select_fields(record: MValue, selector: MValue, missing: MValue) -> MValue:
     rec = _record(record)
     names = _names(selector)
+    _no_repeats(names)
     mode = _missing_option(missing)
-    _no_repeats(names, "SelectFields")
     fields = []
     for name in names:
         if rec.has(name):
@@ -281,12 +318,11 @@ def _select_fields(record: MValue, selector: MValue, missing: MValue) -> MValue:
 
 
 def _remove_fields(record: MValue, selector: MValue, missing: MValue) -> MValue:
+    """UseNull is Ignore here (measured): a missing name is simply not removed, and nothing is added."""
     rec = _whole(record, "Record.RemoveFields")
     names = _names(selector)
+    _no_repeats(names)
     mode = _missing_option(missing)
-    _no_repeats(names, "RemoveFields")
-    if mode == MISSING_USE_NULL:
-        raise _unsupported("RemoveFields with MissingField.UseNull")
     for name in names:
         if not rec.has(name) and mode == MISSING_ERROR:
             raise _missing(name, rec)
@@ -295,100 +331,113 @@ def _remove_fields(record: MValue, selector: MValue, missing: MValue) -> MValue:
 
 
 def _reorder_fields(record: MValue, selector: MValue, missing: MValue) -> MValue:
-    """Listed fields take the positions the listed fields already hold, in the listed order; the other fields keep
-    their places. A listed field that is missing is ignored, an error, or (UseNull) appended with null."""
+    """FIX30 (measured, position-slot model): the record's fields, then the missing listed names appended in the listed
+    order, are the slots. The listed names take, in the listed order, the slots they occupy sorted by slot position;
+    every other slot keeps its field. Ignore drops the appended (missing) slots; UseNull keeps them as null fields;
+    Error raises the missing error (the first missing name in the listed order)."""
     rec = _whole(record, "Record.ReorderFields")
-    names = _names(selector)
+    names = [_text(item) for item in _list(selector)]
+    _no_repeats(names)
     mode = _missing_option(missing)
-    _no_repeats(names, "ReorderFields")
-    present = []
-    absent = []
-    for name in names:
-        if rec.has(name):
-            present.append(name)
-        elif mode == MISSING_ERROR:
-            raise _missing(name, rec)
-        elif mode == MISSING_USE_NULL:
-            absent.append(name)
-    if len(absent) > 1:
-        raise _unsupported("ReorderFields with several missing fields under MissingField.UseNull")
-    listed = set(present)
-    positions = [index for index, (name, _) in enumerate(rec.fields) if name in listed]
-    slots = list(rec.fields)
-    for index, name in zip(positions, present):
-        slots[index] = (name, _raw(rec, name))
-    fields = slots + [(name, V.Null()) for name in absent]
-    return V.Record(tuple(fields))
+    listed_missing = [name for name in names if not rec.has(name)]
+    if mode == MISSING_ERROR and listed_missing:
+        raise _missing(listed_missing[0], rec)
+    slots = [(name, _raw(rec, name), False) for name, _ in rec.fields]
+    slots += [(name, V.Null(), True) for name in listed_missing]
+    index_of = {name: index for index, (name, _, _) in enumerate(slots)}
+    occupied = sorted(index_of[name] for name in names)
+    placed = list(slots)
+    for position, name in zip(occupied, names):
+        index = index_of[name]
+        placed[position] = slots[index]
+    if mode == MISSING_IGNORE:
+        return V.Record(tuple((name, item) for name, item, phantom in placed if not phantom))
+    return V.Record(tuple((name, item) for name, item, _ in placed))
 
 
 def _rename_pairs(renames: MValue) -> list:
-    """Either one pair ``{old, new}`` or a list of pairs ``{{old, new}, ...}``."""
+    """A list of pairs {old, new} of text, or one pair {old, new} given flat. Any other shape is the RenameOperations
+    error (FIX30); a value that is not a list is the convert-to-List error."""
     items = _list(renames)
-    if len(items) == 2 and all(isinstance(item, V.Text) for item in items):
+    if items and all(isinstance(item, V.Text) for item in items):
+        if len(items) != 2:
+            raise MError("Expression.Error", "We expected a RenameOperations value.")
         return [(items[0].value, items[1].value)]
     pairs = []
     for item in items:
         if not (isinstance(item, V.List) and len(item.items) == 2):
-            raise _unsupported("RenameFields argument")
-        old, new = _list(item)
-        pairs.append((_text(old), _text(new)))
+            raise MError("Expression.Error", "We expected a RenameOperations value.")
+        old, new = (V.force(part) for part in item.items)
+        if not (isinstance(old, V.Text) and isinstance(new, V.Text)):
+            raise MError("Expression.Error", "We expected a RenameOperations value.")
+        pairs.append((old.value, new.value))
     return pairs
 
 
 def _rename_fields(record: MValue, renames: MValue, missing: MValue) -> MValue:
+    """FIX30 (measured): every pair is judged against the ORIGINAL record. A missing old name: Error raises, Ignore skips
+    the pair, UseNull appends a field with the new name and null (in pair order). A new name that collides with an
+    untouched field or with another new name (of a pair that takes part) is "already exists"."""
     rec = _whole(record, "Record.RenameFields")
     pairs = _rename_pairs(renames)
+    _no_repeats([old for old, _ in pairs])
     mode = _missing_option(missing)
+    present = [(old, new) for old, new in pairs if rec.has(old)]
+    absent = [(old, new) for old, new in pairs if not rec.has(old)]
+    if mode == MISSING_ERROR and absent:
+        raise _missing(absent[0][0], rec)
+    taking_part = list(present)
     if mode == MISSING_USE_NULL:
-        raise _unsupported("RenameFields with MissingField.UseNull")
-    olds = [old for old, _ in pairs]
-    news = [new for _, new in pairs]
-    _no_repeats(olds, "RenameFields")
-    _no_repeats(news, "RenameFields")
-    renamed = {}
-    for old, new in pairs:
-        if rec.has(old):
-            renamed[old] = new
-        elif mode == MISSING_ERROR:
-            raise _missing(old, rec)
-    for old, new in pairs:
-        if old in renamed and new in rec.names() and new not in renamed:
+        taking_part += absent
+    renamed_olds = {old for old, _ in present}
+    untouched = {name for name in rec.names() if name not in renamed_olds}
+    seen_news = set()
+    for _, new in taking_part:
+        if new in untouched or new in seen_news:
             raise _exists(new)
-    return V.Record(tuple((renamed.get(name, name), item) for name, item in rec.fields))
+        seen_news.add(new)
+    renamed = dict(present)
+    out = [(renamed.get(name, name), item) for name, item in rec.fields]
+    if mode == MISSING_USE_NULL:
+        out += [(new, V.Null()) for _, new in absent]
+    return V.Record(tuple(out))
 
 
 def _transform_pairs(transforms: MValue) -> list:
-    """Either one pair ``{name, function}`` or a list of pairs ``{{name, function}, ...}``."""
+    """A list of pairs {name, function}, or one pair {name, function} given flat (any function). Any other shape is the
+    TransformOperations error (FIX30); a value that is not a list is the convert-to-List error."""
     items = _list(transforms)
     if len(items) == 2 and isinstance(items[0], V.Text) and isinstance(items[1], V.Function):
         return [(items[0].value, items[1])]
     pairs = []
     for item in items:
         if not (isinstance(item, V.List) and len(item.items) == 2):
-            raise _unsupported("TransformFields argument")
-        name, fn = _list(item)
+            raise MError("Expression.Error", "Expected a TransformOperations value.")
+        name, fn = (V.force(part) for part in item.items)
         if not (isinstance(name, V.Text) and isinstance(fn, V.Function)):
-            raise _unsupported("TransformFields argument")
+            raise MError("Expression.Error", "Expected a TransformOperations value.")
         pairs.append((name.value, fn))
     return pairs
 
 
 def _transform_fields(record: MValue, transforms: MValue, missing: MValue) -> MValue:
-    """The transforms run lazily: a field whose transform fails shows only when it is read."""
+    """The transforms run lazily: a field whose transform fails shows only when it is read. FIX30: UseNull appends, for
+    each missing name in the order of the operations, a field whose value is the function applied to null."""
     from .evaluator import apply_function  # local import: the evaluator imports this module
 
     rec = _whole(record, "Record.TransformFields")
     pairs = _transform_pairs(transforms)
+    _no_repeats([name for name, _ in pairs])
     mode = _missing_option(missing)
-    if mode == MISSING_USE_NULL:
-        raise _unsupported("TransformFields with MissingField.UseNull")
-    _no_repeats([name for name, _ in pairs], "TransformFields")
     chosen = {}
+    absent = []
     for name, fn in pairs:
         if rec.has(name):
             chosen[name] = fn
         elif mode == MISSING_ERROR:
             raise _missing(name, rec)
+        elif mode == MISSING_USE_NULL:
+            absent.append((name, fn))
     fields = []
     for name, item in rec.fields:
         if name in chosen:
@@ -396,6 +445,8 @@ def _transform_fields(record: MValue, transforms: MValue, missing: MValue) -> MV
             fields.append((name, V.Thunk(lambda item=item, fn=fn: apply_function(fn, [item]))))
         else:
             fields.append((name, item))
+    for name, fn in absent:
+        fields.append((name, V.Thunk(lambda fn=fn: apply_function(fn, [V.Null()]))))
     return V.Record(tuple(fields))
 
 

@@ -684,6 +684,8 @@ def _format_fetch(arguments: MValue, key: str, is_index: bool) -> MValue:
                 raise _placeholder_error(NOT_ENOUGH_ELEMENTS)
             return V.force(arguments.items[position])
         if is_index:
+            if _INTEGER.fullmatch(key.strip()) and int(key.strip()) < 0:  # FIX30: a record's negative index is out of bounds
+                raise _placeholder_error("The index is outside the bounds of the record.")
             position = _format_index(key)
             if position >= len(arguments.fields):
                 raise _placeholder_error("The index is outside the bounds of the record.")
