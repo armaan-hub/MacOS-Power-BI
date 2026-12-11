@@ -1848,5 +1848,105 @@
   "id": "l5_19",
   "expr": "let V = try (List.Distinct({\"ß\",\"SS\",\"ss\"},Comparer.OrdinalIgnoreCase)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
   "pbi": "V:text:\"V:[\\\"\\\\u00df\\\",\\\"SS\\\"]\""
+ },
+ {
+  "id": "l7_0",
+  "expr": "let V = try ((List.RemoveRange({1,2,3},2,5)){0}), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1\""
+ },
+ {
+  "id": "l7_1",
+  "expr": "let V = try ((List.RemoveRange({1,2,3},2,5)){1}), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2\""
+ },
+ {
+  "id": "l7_2",
+  "expr": "let V = try ((List.RemoveRange({1,2,3},2,5)){2}), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|There weren't enough elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "l7_3",
+  "expr": "let V = try (List.First(List.RemoveRange({1,2,3},2,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1\""
+ },
+ {
+  "id": "l7_4",
+  "expr": "let V = try (List.Range(List.RemoveRange({1,2,3},2,5),0,1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1]\""
+ },
+ {
+  "id": "l7_5",
+  "expr": "let V = try (List.FirstN(List.RemoveRange({1,2,3},2,5),1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1]\""
+ },
+ {
+  "id": "l7_6",
+  "expr": "let V = try (List.FirstN(List.RemoveRange({1,2,3},2,5),2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1,2]\""
+ },
+ {
+  "id": "l7_7",
+  "expr": "let V = try (List.Count(List.RemoveRange({1,2,3},2,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|There weren't enough elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "l7_8",
+  "expr": "let V = try (List.Last(List.RemoveRange({1,2,3},2,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|There weren't enough elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "l7_9",
+  "expr": "let V = try (List.Skip(List.RemoveRange({1,2,3},2,5),1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:unjson\""
+ },
+ {
+  "id": "l7_10",
+  "expr": "let V = try (List.Transform(List.RemoveRange({1,2,3},2,5),each _+1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:unjson\""
+ },
+ {
+  "id": "l7_11",
+  "expr": "let V = try (List.First(List.RemoveRange({1,2,3},4,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1\""
+ },
+ {
+  "id": "l7_12",
+  "expr": "let V = try (List.Sum(List.RemoveRange({1,2,3},2,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|There weren't enough elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "l7_13",
+  "expr": "let V = try (List.Range(List.RemoveRange({1,2,3},2,5),1,1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[2]\""
+ },
+ {
+  "id": "l7_14",
+  "expr": "let V = try (List.Max(List.FirstN(List.RemoveRange({1,2,3},2,5),2))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2\""
+ },
+ {
+  "id": "l7_15",
+  "expr": "let V = try (Value.ReplaceType(List.RemoveRange({1,2,3},2,5),type list)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:unjson\""
+ },
+ {
+  "id": "l7_16",
+  "expr": "let V = try (List.Count(Value.ReplaceType(List.RemoveRange({1,2,3},2,5),type list))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|There weren't enough elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "l7_17",
+  "expr": "let V = try (List.Count(List.RemoveRange({1,2,3},2,5) & {1})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|There weren't enough elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "l7_18",
+  "expr": "let V = try (List.Count({1} & List.RemoveRange({1,2,3},2,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|There weren't enough elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "l7_19",
+  "expr": "let V = try (List.First(List.RemoveRange({1,2,3},2,5) & {1})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1\""
  }
 ]

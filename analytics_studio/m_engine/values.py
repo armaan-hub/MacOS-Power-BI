@@ -398,6 +398,12 @@ def type_display(value: MValue) -> str:
 
 def with_meta(value: MValue, meta: Optional[Record]) -> MValue:
     """Return the same value with new metadata."""
+    if isinstance(value, List) and type(value) is not List:  # FIX28f-1: a list subclass (a deferred list) keeps its
+        out = object.__new__(type(value))  # own state; its constructor takes other arguments
+        for f in _fields_of(value):
+            object.__setattr__(out, f, getattr(value, f))
+        object.__setattr__(out, "meta", meta)
+        return out
     kwargs = {"meta": meta}
     out = type(value)(**{f: getattr(value, f) for f in _fields_of(value)}, **kwargs)
     # Power BI answer check 2026-11-18: a table keeps its type identity when only its metadata changes

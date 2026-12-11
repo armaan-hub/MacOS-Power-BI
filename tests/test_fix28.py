@@ -118,3 +118,14 @@ def test_failed_thunk_runs_once_and_every_read_raises_the_same_error():
 def test_transform_chain_nested_through_accumulate_2000_levels():
     expr = "List.Sum(List.Accumulate({1..2000}, {1,2}, (s, x) => List.Transform(s, each _ + 1)))"
     assert evaluate_to_text(expr) == "V:number:4003"
+
+
+def test_metadata_rebuild_keeps_the_deferred_error_of_a_list():
+    lost = "There weren't enough elements"
+    for expr in [
+        "List.Count(Value.ReplaceType(List.RemoveRange({1,2,3},2,5), type list))",
+        "List.Count(Value.ReplaceMetadata(List.RemoveRange({1,2,3},2,5), [a=1]))",
+        "List.Count(Value.RemoveMetadata(List.RemoveRange({1,2,3},2,5)))",
+        "List.Count(Value.ReplaceType(List.InsertRange({1,2},5,{9}), type list))",
+    ]:
+        assert evaluate_to_text(expr).startswith("ERR:Expression.Error: " + lost), expr
