@@ -1057,3 +1057,7 @@ Date, time and number conversions: positional format strings of Date.ToText/Time
 ## 13.142 FIX30 shipped (2026-12-11)
 
 Record functions: MissingField.UseNull for RemoveFields, RenameFields and TransformFields, Power BI's field order in ReorderFields when a listed field is missing (silent wrong order before), repeated names in a selector, the argument-shape error messages, Record.FromList with an empty field list or a record type, AddField's delayed argument. Found with a differential fuzz of 300 record expressions plus three matrices measured in Power BI (1,240 saved answers in tests/pq_record_answers.json); two review rounds (round 1 caught a lazy-list regression). Gate: 100,058 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.143 FIX31 shipped (2026-12-11)
+
+Text comparers: `Comparer.FromCulture("en-US"[, ignoreCase])` answered in Text.Contains/StartsWith/EndsWith/PositionOf for pure ASCII text (measured: identical to Ordinal / OrdinalIgnoreCase over all 127 ASCII code points); non-ASCII and other cultures still refuse. Argument-order messages in Text.Range/Repeat/BetweenDelimiters, RenameFields collision-before-missing order, Text.Format lazy items and the wrapped item error. 3,480 saved answers; one review round PASS (3 low unmeasured items measured afterwards). Gate: 103,838 passed, 575 measures equal, 831,798 saved answers DIFF 0.
