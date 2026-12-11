@@ -256,22 +256,21 @@ def _tokens_present(fmt: str) -> list:
 
 
 def _check_components(fmt: str, kind: str) -> None:
-    s = set(_tokens_present(fmt))
-    has_time = bool(s & set("hHmsfFt"))
-    has_date = bool(s & set("dMyg"))
-    has_zone = "z" in s
-    if kind == "Date":
-        if has_time:
+    """The record-form component check (measured token matrix, FIX29e): the FIRST token of the format that does not
+    belong to the kind decides the message. Date: time tokens (h H m s f F t and ":") and the zone "z" are wrong;
+    Time: date tokens (d M y and "/") and "z" are wrong; DateTime: only "z". "g" belongs to neither kind; K is no zone."""
+    wrong = {"Date": "hHmsftF:z", "Time": "dMy/z", "DateTime": "z"}.get(kind)
+    if wrong is None:
+        return
+    for ch in _tokens_present(fmt):
+        if ch not in wrong:
+            continue
+        if ch == "z":
+            name = {"Date": "date", "Time": "time", "DateTime": "datetime"}[kind]
+            raise FormatError(f"We couldn't use the specified value as a {name} format because it includes a time zone component.")
+        if kind == "Date":
             raise FormatError("We couldn't use the specified value as a date format because it includes a time component.")
-        if has_zone:
-            raise FormatError("We couldn't use the specified value as a date format because it includes a time zone component.")
-    elif kind == "Time":
-        if has_date:
-            raise FormatError("We couldn't use the specified value as a time format because it includes a date component.")
-        if has_zone:
-            raise FormatError("We couldn't use the specified value as a time format because it includes a time zone component.")
-    elif kind == "DateTime" and has_zone:
-        raise FormatError("We couldn't use the specified value as a datetime format because it includes a time zone component.")
+        raise FormatError("We couldn't use the specified value as a time format because it includes a date component.")
 
 
 def _shift(v: dict, minutes: int) -> dict:
@@ -325,14 +324,14 @@ def positional_needs_datetime(fmt: str, kind: str) -> bool:
         return fmt in STD_LETTERS and fmt not in own
     s = set(_tokens_present(fmt))
     if kind == "Date":
-        return bool(s & set("hHmsfFt"))
-    return bool(s & set("dMyg"))
+        return bool(s & set("hHmsfFt:"))  # FIX29e: ":" is a time component, as in the record form
+    return bool(s & set("dMy/g"))  # "/" is a date component; "g" stays a Time-side trigger (measured before FIX29e)
 
 
 def positional_text(v: dict, fmt: str, cd: CultureData) -> str:
     """FIX29a: the text of a Date (midnight) or Time (on 0001-01-01) in a positional format, as the DateTime it is.
     A zone token is not measured (the guest machine's zone is not known): raised as Unsupported."""
-    if set(_tokens_present(fmt)) & set("zK"):
+    if set(_tokens_present(fmt)) & set("z"):  # FIX29e: a zone token refuses (the machine's zone is not known)
         raise Unsupported("time zone token in a positional Date or Time format")
     if v["kind"] == "Date":
         dv = dict(v, kind="DateTime", h=0, mi=0, s=0, ticks=0)

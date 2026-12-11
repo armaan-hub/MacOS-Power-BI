@@ -3078,5 +3078,2235 @@
   "id": "d2_215",
   "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"dd/MM/yyyy hh:mm:ss tt\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
   "pbi": "V:text:\"V:\\\"31\\\\/01\\\\/2026 11:59:59 PM\\\"\""
+ },
+ {
+  "id": "d3_0",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),[Format=\"sggTgg dd\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"3A.D.TA.D. 01\\\"\""
+ },
+ {
+  "id": "d3_1",
+  "expr": "let V = try (Time.ToText(#time(12,0,0),\"gg\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.\\\"\""
+ },
+ {
+  "id": "d3_2",
+  "expr": "let V = try (Time.ToText(#time(12,0,0),\"M\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"January 1\\\"\""
+ },
+ {
+  "id": "d3_3",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),[Format=\"MM-MM-h\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_4",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),\"hh-ff\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12-00\\\"\""
+ },
+ {
+  "id": "d3_5",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),\"tt, tff_\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"AM, A00_\\\"\""
+ },
+ {
+  "id": "d3_6",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"hddM\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_7",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),[Format=\"Hfff/\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_8",
+  "expr": "let V = try (Number.From(#duration(-2,3,4,5.5))+0), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:-1.8721585648148147\""
+ },
+ {
+  "id": "d3_9",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),\"ffMMMMMz\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00February+5\\\"\""
+ },
+ {
+  "id": "d3_10",
+  "expr": "let V = try (Duration.TotalHours(#duration(7,7,7,7))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:175.11861111111111\""
+ },
+ {
+  "id": "d3_11",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),\"D\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Monday, January 1, 0001\\\"\""
+ },
+ {
+  "id": "d3_12",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),[Format=\"ggKTss\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.T59\\\"\""
+ },
+ {
+  "id": "d3_13",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),\"y.MMM_g-z\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1.Jan_A.D.-+5\\\"\""
+ },
+ {
+  "id": "d3_14",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"d\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\\/31\\\\/2026\\\"\""
+ },
+ {
+  "id": "d3_15",
+  "expr": "let V = try (Number.From(#duration(100,23,59,59.9))+0), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:100.99999884259259\""
+ },
+ {
+  "id": "d3_16",
+  "expr": "let V = try (Time.ToText(#time(12,0,0),\"ddd.ddd-hh\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Mon.Mon-12\\\"\""
+ },
+ {
+  "id": "d3_17",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"H M, ytt\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"23 1, 26PM\\\"\""
+ },
+ {
+  "id": "d3_18",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),\"T\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12:00:00 AM\\\"\""
+ },
+ {
+  "id": "d3_19",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),\"yff\\\\a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2300\\\\\\\\a\\\"\""
+ },
+ {
+  "id": "d3_20",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),\"ddddMT\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Thursday12T\\\"\""
+ },
+ {
+  "id": "d3_21",
+  "expr": "let V = try (Time.From(null)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:null\""
+ },
+ {
+  "id": "d3_22",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),[Format=\"t\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_23",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),\"MMM\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Mar\\\"\""
+ },
+ {
+  "id": "d3_24",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"f-gg:MM \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0-A.D.:01 \\\"\""
+ },
+ {
+  "id": "d3_25",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"M\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_26",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),\"F\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Thursday, February 29, 2024 12:00:00 AM\\\"\""
+ },
+ {
+  "id": "d3_27",
+  "expr": "let V = try (Time.ToText(#time(12,0,0),\"d/MMM\\\\aHyy'x'\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\\/Jan\\\\\\\\a1201x\\\"\""
+ },
+ {
+  "id": "d3_28",
+  "expr": "let V = try (Time.From(#datetime(2025,3,1,8,5,3))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"08:05:03\\\"\""
+ },
+ {
+  "id": "d3_29",
+  "expr": "let V = try (Number.From(#duration(10,0,0,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:10\""
+ },
+ {
+  "id": "d3_30",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),\"dddd, \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Monday, \\\"\""
+ },
+ {
+  "id": "d3_31",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),[Format=\"m dd/\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0 29\\\\/\\\"\""
+ },
+ {
+  "id": "d3_32",
+  "expr": "let V = try (Time.From(#datetime(2026,12,31,12,30,45.5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12:30:45.5\\\"\""
+ },
+ {
+  "id": "d3_33",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),[Format=\"yyHyy mm\\\\a\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't parse your format string as it appears to be truncated.\""
+ },
+ {
+  "id": "d3_34",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),[Format=\"s\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2024-02-29T00:00:00\\\"\""
+ },
+ {
+  "id": "d3_35",
+  "expr": "let V = try (Time.From(#time(1,2,3))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"01:02:03\\\"\""
+ },
+ {
+  "id": "d3_36",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),\"fffT\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"000T\\\"\""
+ },
+ {
+  "id": "d3_37",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),\"HH\\\\a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00\\\\\\\\a\\\"\""
+ },
+ {
+  "id": "d3_38",
+  "expr": "let V = try (Time.From(0.5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12:00:00\\\"\""
+ },
+ {
+  "id": "d3_39",
+  "expr": "let V = try (Number.Round(Number.From(#duration(1,2,3,4)),5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1.08546\""
+ },
+ {
+  "id": "d3_40",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),\"ss\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00\\\"\""
+ },
+ {
+  "id": "d3_41",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),[Format=\"R\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_42",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"yyfff'x'g\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_43",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),\"gg s\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D. 0\\\"\""
+ },
+ {
+  "id": "d3_44",
+  "expr": "let V = try (Time.ToText(#time(12,0,0),[Format=\"s \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0 \\\"\""
+ },
+ {
+  "id": "d3_45",
+  "expr": "let V = try (Duration.TotalDays(#duration(100,23,59,59.9))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:100.99999884259259\""
+ },
+ {
+  "id": "d3_46",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),\"MMM\\\\ayyyy zzz/\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Feb\\\\\\\\a2024 +05:30\\\\/\\\"\""
+ },
+ {
+  "id": "d3_47",
+  "expr": "let V = try (Time.From(#datetime(2024,2,29,0,0,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00:00:00\\\"\""
+ },
+ {
+  "id": "d3_48",
+  "expr": "let V = try (Number.From(#duration(7,7,7,7))*86400), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:630427\""
+ },
+ {
+  "id": "d3_49",
+  "expr": "let V = try (Number.Round(Number.From(#duration(0,0,0,0.001)),5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "d3_50",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"ffff\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0000\\\"\""
+ },
+ {
+  "id": "d3_51",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),\"ss-zzz\\\\assTh\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"59-+05:30\\\\\\\\a59T11\\\"\""
+ },
+ {
+  "id": "d3_52",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),\"H, \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"9, \\\"\""
+ },
+ {
+  "id": "d3_53",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),[Format=\"fff-y\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_54",
+  "expr": "let V = try (Duration.TotalDays(#duration(365,1,1,1))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:365.04237268518517\""
+ },
+ {
+  "id": "d3_55",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),\"M\\\\aMMdddd_h\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12\\\\\\\\a12Thursday_12\\\"\""
+ },
+ {
+  "id": "d3_56",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),\"zTggfff\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"+5TA.D.500\\\"\""
+ },
+ {
+  "id": "d3_57",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),[Format=\"f\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_58",
+  "expr": "let V = try (Number.From(#duration(365,1,1,1))+0), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:365.04237268518517\""
+ },
+ {
+  "id": "d3_59",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),\"fff-\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"000-\\\"\""
+ },
+ {
+  "id": "d3_60",
+  "expr": "let V = try (Time.From(#datetime(2026,1,31,23,59,59))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"23:59:59\\\"\""
+ },
+ {
+  "id": "d3_61",
+  "expr": "let V = try (Duration.TotalDays(#duration(1,2,3,4))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1.0854629629629629\""
+ },
+ {
+  "id": "d3_62",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),[Format=\"gddd:zzz\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_63",
+  "expr": "let V = try (Time.From(#date(2026,1,1))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:DataFormat.Error|We couldn't convert to Time.\""
+ },
+ {
+  "id": "d3_64",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),\"ff\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00\\\"\""
+ },
+ {
+  "id": "d3_65",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),\"r\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Mon, 01 Jan 0001 13:05:09 GMT\\\"\""
+ },
+ {
+  "id": "d3_66",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),\"hhTssg/\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12T00A.D.\\\\/\\\"\""
+ },
+ {
+  "id": "d3_67",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),[Format=\"zzzHH.z, \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a time zone component.\""
+ },
+ {
+  "id": "d3_68",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),[Format=\"f\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_69",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),\"o\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2024-02-29T00:00:00.0000000\\\"\""
+ },
+ {
+  "id": "d3_70",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),\"dd mm\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"01 59\\\"\""
+ },
+ {
+  "id": "d3_71",
+  "expr": "let V = try (Duration.TotalHours(#duration(0,0,0,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "d3_72",
+  "expr": "let V = try (Number.Round(Number.From(#duration(7,7,7,7)),5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:7.29661\""
+ },
+ {
+  "id": "d3_73",
+  "expr": "let V = try (Duration.TotalHours(#duration(1,2,3,4))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:26.051111111111108\""
+ },
+ {
+  "id": "d3_74",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),\"yy:ss_y/d\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"25:03_25\\\\/1\\\"\""
+ },
+ {
+  "id": "d3_75",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),\"fff'x'HH\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"000x08\\\"\""
+ },
+ {
+  "id": "d3_76",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),\"Y\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"January 0001\\\"\""
+ },
+ {
+  "id": "d3_77",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),[Format=\"y\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_78",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),\"g\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2\\\\/29\\\\/2024 12:00 AM\\\"\""
+ },
+ {
+  "id": "d3_79",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),\"r\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Sat, 31 Jan 2026 00:00:00 GMT\\\"\""
+ },
+ {
+  "id": "d3_80",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),\"r\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Sat, 31 Jan 2026 23:59:59 GMT\\\"\""
+ },
+ {
+  "id": "d3_81",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),\"ff/ddd\\\\aM\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"50\\\\/Thu\\\\\\\\a12\\\"\""
+ },
+ {
+  "id": "d3_82",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),\"hh\\\\aHH/mT\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12\\\\\\\\a00\\\\/0T\\\"\""
+ },
+ {
+  "id": "d3_83",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),\"gggg\\\\a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.\\\\\\\\a\\\"\""
+ },
+ {
+  "id": "d3_84",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),[Format=\"ddd\\\\ay\\\\aMMM\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't parse your format string as it appears to be truncated.\""
+ },
+ {
+  "id": "d3_85",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),\"s, fdd'x'\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0, 031x\\\"\""
+ },
+ {
+  "id": "d3_86",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),[Format=\"ssMM:\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"4512:\\\"\""
+ },
+ {
+  "id": "d3_87",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),\"ff \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00 \\\"\""
+ },
+ {
+  "id": "d3_88",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),\"hhm_H_\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"085_8_\\\"\""
+ },
+ {
+  "id": "d3_89",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),\"MM.MM H.\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"10.10 0.\\\"\""
+ },
+ {
+  "id": "d3_90",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),\"MMMMMM'x'\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Januaryx\\\"\""
+ },
+ {
+  "id": "d3_91",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),[Format=\"dddd/\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Thursday\\\\/\\\"\""
+ },
+ {
+  "id": "d3_92",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),[Format=\"ddd:dd\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_93",
+  "expr": "let V = try (Time.ToText(#time(12,0,0),\"K \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\" \\\"\""
+ },
+ {
+  "id": "d3_94",
+  "expr": "let V = try (Number.Round(Number.From(#duration(0,0,0,0)),5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "d3_95",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),[Format=\"HK\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_96",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),\"sss'x'\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"45x\\\"\""
+ },
+ {
+  "id": "d3_97",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),[Format=\"M_yy\\\\aMM'x'tt\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't parse your format string as it appears to be truncated.\""
+ },
+ {
+  "id": "d3_98",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),\"T\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12:00:00 AM\\\"\""
+ },
+ {
+  "id": "d3_99",
+  "expr": "let V = try (Time.ToText(#time(0,0,0),[Format=\"S\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d3_100",
+  "expr": "let V = try (Number.From(#duration(0,0,0,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "d3_101",
+  "expr": "let V = try (Time.ToText(#time(0,0,0),[Format=\"mzssddd\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a time zone component.\""
+ },
+ {
+  "id": "d3_102",
+  "expr": "let V = try (Duration.TotalDays(#duration(-2,3,4,5.5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:-1.8721585648148147\""
+ },
+ {
+  "id": "d3_103",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),\"T\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12:00:00 AM\\\"\""
+ },
+ {
+  "id": "d3_104",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),\"u\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2025-03-01 08:05:03Z\\\"\""
+ },
+ {
+  "id": "d3_105",
+  "expr": "let V = try (Duration.TotalHours(#duration(365,1,1,1))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:8761.0169444444437\""
+ },
+ {
+  "id": "d3_106",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),\"gg\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.\\\"\""
+ },
+ {
+  "id": "d3_107",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),\"mm-\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"05-\\\"\""
+ },
+ {
+  "id": "d3_108",
+  "expr": "let V = try (Number.From(#duration(10,0,0,0))*86400), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:864000\""
+ },
+ {
+  "id": "d3_109",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),[Format=\"m\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"February 29\\\"\""
+ },
+ {
+  "id": "d3_110",
+  "expr": "let V = try (Duration.TotalDays(#duration(10,0,0,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:10\""
+ },
+ {
+  "id": "d3_111",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),[Format=\"MMMM\\\\aMMMssT\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't parse your format string as it appears to be truncated.\""
+ },
+ {
+  "id": "d3_112",
+  "expr": "let V = try (Number.From(#duration(-0.5,0,0,0))+0), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The number is out of range of a 32 bit integer value.\""
+ },
+ {
+  "id": "d3_113",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),\"ff, ddd\\\\ay, MMMM\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00, Thu\\\\\\\\a24, February\\\"\""
+ },
+ {
+  "id": "d3_114",
+  "expr": "let V = try (Number.From(#duration(0,0,0,0.001))+0), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1.1574074074074074E-08\""
+ },
+ {
+  "id": "d3_115",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),[Format=\"gg, yy_zddd\\\\a\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't parse your format string as it appears to be truncated.\""
+ },
+ {
+  "id": "d3_116",
+  "expr": "let V = try (Time.ToText(#time(12,0,0),[Format=\"h\\\\aMt:d, \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't parse your format string as it appears to be truncated.\""
+ },
+ {
+  "id": "d3_117",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),[Format=\"fftt\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_118",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),[Format=\"MMmm\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_119",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),[Format=\"u\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_120",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),\"Kssfff'x'\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00000x\\\"\""
+ },
+ {
+  "id": "d3_121",
+  "expr": "let V = try (Number.From(#duration(0,25,61,61))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1.0847337962962962\""
+ },
+ {
+  "id": "d3_122",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),\"MTHH'x'fff\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1T23x500\\\"\""
+ },
+ {
+  "id": "d3_123",
+  "expr": "let V = try (Time.ToText(#time(0,0,0),\"D\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Monday, January 1, 0001\\\"\""
+ },
+ {
+  "id": "d3_124",
+  "expr": "let V = try (Number.From(#duration(1,2,3,4))+0), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1.0854629629629629\""
+ },
+ {
+  "id": "d3_125",
+  "expr": "let V = try (Number.From(#duration(-0.5,0,0,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The number is out of range of a 32 bit integer value.\""
+ },
+ {
+  "id": "d3_126",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),\"gMMMTy \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.JanT1 \\\"\""
+ },
+ {
+  "id": "d3_127",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"MMggyy\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"02A.D.24\\\"\""
+ },
+ {
+  "id": "d3_128",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),\"z tt'x'ff_\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"+5 PMx50_\\\"\""
+ },
+ {
+  "id": "d3_129",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),[Format=\"K\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d3_130",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),[Format=\"MMT\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12T\\\"\""
+ },
+ {
+  "id": "d3_131",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),\"ssMMMM\\\\ayy/HH, \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"03March\\\\\\\\a25\\\\/08, \\\"\""
+ },
+ {
+  "id": "d3_132",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),\"ffgdddd\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00A.D.Saturday\\\"\""
+ },
+ {
+  "id": "d3_133",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),\"tt:\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"AM:\\\"\""
+ },
+ {
+  "id": "d3_134",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"F\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_135",
+  "expr": "let V = try (Time.ToText(#time(0,0,0),\"t, ssdddd.\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A, 00Monday.\\\"\""
+ },
+ {
+  "id": "d3_136",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"yyyyd.ss_MMMM \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_137",
+  "expr": "let V = try (Number.Round(Number.From(#duration(365,1,1,1)),5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:365.04237\""
+ },
+ {
+  "id": "d3_138",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"S\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d3_139",
+  "expr": "let V = try (Duration.TotalDays(#duration(0,0,0,0.001))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1.1574074074074074E-08\""
+ },
+ {
+  "id": "d3_140",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),[Format=\"mm\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_141",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),\"yyyy-K'x'y\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2026-x26\\\"\""
+ },
+ {
+  "id": "d3_142",
+  "expr": "let V = try (Number.From(#duration(0,0,0,0.001))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1.1574074074074074E-08\""
+ },
+ {
+  "id": "d3_143",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),[Format=\"m_\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"30_\\\"\""
+ },
+ {
+  "id": "d3_144",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),\"O\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2023-10-05T00:00:00.0000000\\\"\""
+ },
+ {
+  "id": "d3_145",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"M\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"February 29\\\"\""
+ },
+ {
+  "id": "d3_146",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),\"d_dd\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"29_29\\\"\""
+ },
+ {
+  "id": "d3_147",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),[Format=\"r\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_148",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),[Format=\"ss.mm \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_149",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),\"Mggdddddd, \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1A.D.Saturday, \\\"\""
+ },
+ {
+  "id": "d3_150",
+  "expr": "let V = try (Time.ToText(#time(0,0,0),\"K \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\" \\\"\""
+ },
+ {
+  "id": "d3_151",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),\"y\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"February 2024\\\"\""
+ },
+ {
+  "id": "d3_152",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),\"tKT\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"AT\\\"\""
+ },
+ {
+  "id": "d3_153",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),[Format=\"MMM'x'K_M\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Decx_12\\\"\""
+ },
+ {
+  "id": "d3_154",
+  "expr": "let V = try (Number.From(#duration(100,23,59,59.9))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:100.99999884259259\""
+ },
+ {
+  "id": "d3_155",
+  "expr": "let V = try (Time.ToText(#time(12,0,0),\"s:yyyyMM, mm, \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0:000101, 00, \\\"\""
+ },
+ {
+  "id": "d3_156",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),\"d\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\\/1\\\\/0001\\\"\""
+ },
+ {
+  "id": "d3_157",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),\"ffggMMMy \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00A.D.Feb24 \\\"\""
+ },
+ {
+  "id": "d3_158",
+  "expr": "let V = try (Time.ToText(#time(12,0,0),[Format=\"HHd/\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_159",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),[Format=\"G\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_160",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),\"ddd-HH, tM\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Sat-00, A1\\\"\""
+ },
+ {
+  "id": "d3_161",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"yyyydddd, \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2026Saturday, \\\"\""
+ },
+ {
+  "id": "d3_162",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),[Format=\"yy.ff, gg_HH \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_163",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),[Format=\"HHT\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12T\\\"\""
+ },
+ {
+  "id": "d3_164",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),[Format=\"u\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_165",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"t\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"11:59 PM\\\"\""
+ },
+ {
+  "id": "d3_166",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),\"ssz-\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"45+5-\\\"\""
+ },
+ {
+  "id": "d3_167",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),\"ff_gg/hh, t'x'\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"50_A.D.\\\\/11, Px\\\"\""
+ },
+ {
+  "id": "d3_168",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),[Format=\"s_\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"3_\\\"\""
+ },
+ {
+  "id": "d3_169",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),[Format=\"ss.\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_170",
+  "expr": "let V = try (Number.From(#duration(-2,3,4,5.5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:-1.8721585648148147\""
+ },
+ {
+  "id": "d3_171",
+  "expr": "let V = try (Time.ToText(#time(0,0,0),[Format=\"ggyyT\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_172",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),\"Y\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"January 0001\\\"\""
+ },
+ {
+  "id": "d3_173",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),\"hh\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12\\\"\""
+ },
+ {
+  "id": "d3_174",
+  "expr": "let V = try (Time.ToText(#time(12,0,0),[Format=\"gg\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.\\\"\""
+ },
+ {
+  "id": "d3_175",
+  "expr": "let V = try (Number.Round(Number.From(#duration(100,23,59,59.9)),5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:101\""
+ },
+ {
+  "id": "d3_176",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),[Format=\"m\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_177",
+  "expr": "let V = try (Time.ToText(#time(0,0,0),[Format=\"ddd\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_178",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"Hhh h'x'\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2311 11x\\\"\""
+ },
+ {
+  "id": "d3_179",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\\/1\\\\/0001 12:00:00 AM\\\"\""
+ },
+ {
+  "id": "d3_180",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),\"dK_\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1_\\\"\""
+ },
+ {
+  "id": "d3_181",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),[Format=\"M-HH\\\\ahh/\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't parse your format string as it appears to be truncated.\""
+ },
+ {
+  "id": "d3_182",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"h.h-d\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"11.11-31\\\"\""
+ },
+ {
+  "id": "d3_183",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"s\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_184",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"Mh g_\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"111 A.D._\\\"\""
+ },
+ {
+  "id": "d3_185",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),\"MT\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1T\\\"\""
+ },
+ {
+  "id": "d3_186",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),\"MMyyyyHH y-\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12202612 26-\\\"\""
+ },
+ {
+  "id": "d3_187",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),\"ffs\\\\a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"5059\\\\\\\\a\\\"\""
+ },
+ {
+  "id": "d3_188",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),\"sfff-\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"45500-\\\"\""
+ },
+ {
+  "id": "d3_189",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),[Format=\"ytyyyy-\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_190",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),\"gg HH.hhTs\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D. 00.12T0\\\"\""
+ },
+ {
+  "id": "d3_191",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),\"u\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0001-01-01 13:05:09Z\\\"\""
+ },
+ {
+  "id": "d3_192",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),\"mm\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"59\\\"\""
+ },
+ {
+  "id": "d3_193",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"D\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Saturday, January 31, 2026\\\"\""
+ },
+ {
+  "id": "d3_194",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),[Format=\"M'x'\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12x\\\"\""
+ },
+ {
+  "id": "d3_195",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),[Format=\"ffdddmm-mT\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"50Thu30-30T\\\"\""
+ },
+ {
+  "id": "d3_196",
+  "expr": "let V = try (Duration.TotalDays(#duration(0,0,0,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "d3_197",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),[Format=\"gT\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.T\\\"\""
+ },
+ {
+  "id": "d3_198",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),\"y MMMMs HH\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"23 October0 00\\\"\""
+ },
+ {
+  "id": "d3_199",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),[Format=\"gd.\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.31.\\\"\""
+ },
+ {
+  "id": "d3_200",
+  "expr": "let V = try (Time.ToText(#time(12,0,0),\"fff\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"000\\\"\""
+ },
+ {
+  "id": "d3_201",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),\"dd M, HHm\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"29 2, 000\\\"\""
+ },
+ {
+  "id": "d3_202",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),\"y\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"January 2026\\\"\""
+ },
+ {
+  "id": "d3_203",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),[Format=\"y/MM_\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_204",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),\"ddd-s\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Sat-0\\\"\""
+ },
+ {
+  "id": "d3_205",
+  "expr": "let V = try (Number.From(#duration(-2,3,4,5.5))*86400), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:-161754.5\""
+ },
+ {
+  "id": "d3_206",
+  "expr": "let V = try (Number.From(#duration(0,0,0,0))+0), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "d3_207",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),[Format=\"ttMMMg \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"AMFebA.D. \\\"\""
+ },
+ {
+  "id": "d3_208",
+  "expr": "let V = try (Duration.TotalHours(#duration(10,0,0,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:240\""
+ },
+ {
+  "id": "d3_209",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),\"sstyyy/\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"09P001\\\\/\\\"\""
+ },
+ {
+  "id": "d3_210",
+  "expr": "let V = try (Duration.TotalHours(#duration(0,0,0,0.001))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2.7777777777777776E-07\""
+ },
+ {
+  "id": "d3_211",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),\"mmdMM-d\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00510-5\\\"\""
+ },
+ {
+  "id": "d3_212",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),\"f\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Thursday, February 29, 2024 12:00 AM\\\"\""
+ },
+ {
+  "id": "d3_213",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"ddzzzdd gg\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time zone component.\""
+ },
+ {
+  "id": "d3_214",
+  "expr": "let V = try (Number.From(#duration(1,2,3,4))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1.0854629629629629\""
+ },
+ {
+  "id": "d3_215",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),\"h\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d3_216",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),\"ff_fT\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00_0T\\\"\""
+ },
+ {
+  "id": "d3_217",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),[Format=\"z:ffdd'x'ff\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a time zone component.\""
+ },
+ {
+  "id": "d3_218",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"dMMM:tgg\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_219",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),[Format=\"s\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_220",
+  "expr": "let V = try (Number.From(#duration(365,1,1,1))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:365.04237268518517\""
+ },
+ {
+  "id": "d3_221",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),\"R\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Sat, 31 Jan 2026 00:00:00 GMT\\\"\""
+ },
+ {
+  "id": "d3_222",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),\"y\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"December 2026\\\"\""
+ },
+ {
+  "id": "d3_223",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),\"ddd\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Fri\\\"\""
+ },
+ {
+  "id": "d3_224",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),[Format=\"dddd, ddd, \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Thursday, Thu, \\\"\""
+ },
+ {
+  "id": "d3_225",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),\"yyyyff\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"202500\\\"\""
+ },
+ {
+  "id": "d3_226",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),[Format=\"MMMM_ss/\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_227",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),\"dd, y\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"31, 99\\\"\""
+ },
+ {
+  "id": "d3_228",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),\"MMMMdddd.zzzz/\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"OctoberThursday.+05:30\\\\/\\\"\""
+ },
+ {
+  "id": "d3_229",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),\"hh.MMMs, HH'x'\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12.Feb0, 00x\\\"\""
+ },
+ {
+  "id": "d3_230",
+  "expr": "let V = try (Number.From(#duration(365,1,1,1))*86400), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:31539661\""
+ },
+ {
+  "id": "d3_231",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),\"K_M, dddd, \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"_10, Thursday, \\\"\""
+ },
+ {
+  "id": "d3_232",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),[Format=\"yyyyMhh\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2024212\\\"\""
+ },
+ {
+  "id": "d3_233",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),\"K, HH_\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\", 09_\\\"\""
+ },
+ {
+  "id": "d3_234",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),[Format=\"d, K-s\\\\a\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't parse your format string as it appears to be truncated.\""
+ },
+ {
+  "id": "d3_235",
+  "expr": "let V = try (Number.From(#duration(-0.5,0,0,0))*86400), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The number is out of range of a 32 bit integer value.\""
+ },
+ {
+  "id": "d3_236",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"t\\\\a\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't parse your format string as it appears to be truncated.\""
+ },
+ {
+  "id": "d3_237",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),\"ffft\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"000A\\\"\""
+ },
+ {
+  "id": "d3_238",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),\"HH\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00\\\"\""
+ },
+ {
+  "id": "d3_239",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),\"zzz.\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"+05:30.\\\"\""
+ },
+ {
+  "id": "d3_240",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"m\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_241",
+  "expr": "let V = try (Number.Round(Number.From(#duration(-2,3,4,5.5)),5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:-1.87216\""
+ },
+ {
+  "id": "d3_242",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),[Format=\"tt\\\\as\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't parse your format string as it appears to be truncated.\""
+ },
+ {
+  "id": "d3_243",
+  "expr": "let V = try (Time.ToText(#time(0,0,0),\"mm_fff-ff\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00_000-00\\\"\""
+ },
+ {
+  "id": "d3_244",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),[Format=\"hT\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_245",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),[Format=\"M/d_g\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\\/31_A.D.\\\"\""
+ },
+ {
+  "id": "d3_246",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"T\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"11:59:59 PM\\\"\""
+ },
+ {
+  "id": "d3_247",
+  "expr": "let V = try (Time.From(\"10:20:30\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"10:20:30\\\"\""
+ },
+ {
+  "id": "d3_248",
+  "expr": "let V = try (Date.ToText(#date(2026,1,31),\"D\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Saturday, January 31, 2026\\\"\""
+ },
+ {
+  "id": "d3_249",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),\"ddyy:\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0101:\\\"\""
+ },
+ {
+  "id": "d3_250",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),\"MMMs-\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Feb0-\\\"\""
+ },
+ {
+  "id": "d3_251",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),\"F\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Monday, January 1, 0001 11:59:59 PM\\\"\""
+ },
+ {
+  "id": "d3_252",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),\"yy\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"01\\\"\""
+ },
+ {
+  "id": "d3_253",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),\"F\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Thursday, December 31, 2026 12:30:45 PM\\\"\""
+ },
+ {
+  "id": "d3_254",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),[Format=\"ff'x'\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00x\\\"\""
+ },
+ {
+  "id": "d3_255",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),\"Y\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"December 9999\\\"\""
+ },
+ {
+  "id": "d3_256",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),\"s_s:\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"45_45:\\\"\""
+ },
+ {
+  "id": "d3_257",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),\"sT\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0T\\\"\""
+ },
+ {
+  "id": "d3_258",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),\"f_\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0_\\\"\""
+ },
+ {
+  "id": "d3_259",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),\"dddd/mmddd\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Saturday\\\\/05Sat\\\"\""
+ },
+ {
+  "id": "d3_260",
+  "expr": "let V = try (Time.ToText(#time(0,0,0),\"d\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\\/1\\\\/0001\\\"\""
+ },
+ {
+  "id": "d3_261",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),\"HHs/\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"139\\\\/\\\"\""
+ },
+ {
+  "id": "d3_262",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),[Format=\"MMMM, \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"February, \\\"\""
+ },
+ {
+  "id": "d3_263",
+  "expr": "let V = try (Number.From(#duration(0,0,0,0))*86400), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "d3_264",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),\"mmgg\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"07A.D.\\\"\""
+ },
+ {
+  "id": "d3_265",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),\"z/\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"+5\\\\/\\\"\""
+ },
+ {
+  "id": "d3_266",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),[Format=\"O\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2026-12-31T12:30:45.5000000\\\"\""
+ },
+ {
+  "id": "d3_267",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),\"hzzz:\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12+05:30:\\\"\""
+ },
+ {
+  "id": "d3_268",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),\"tHH.\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A08.\\\"\""
+ },
+ {
+  "id": "d3_269",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),[Format=\"HHTffgg\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12T50A.D.\\\"\""
+ },
+ {
+  "id": "d3_270",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),\"MM\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"02\\\"\""
+ },
+ {
+  "id": "d3_271",
+  "expr": "let V = try (Number.From(#duration(0,25,61,61))+0), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1.0847337962962962\""
+ },
+ {
+  "id": "d3_272",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),\"K.gg H'x'\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\".A.D. 0x\\\"\""
+ },
+ {
+  "id": "d3_273",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"g\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\\/31\\\\/2026 11:59 PM\\\"\""
+ },
+ {
+  "id": "d3_274",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),[Format=\"gg\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.\\\"\""
+ },
+ {
+  "id": "d3_275",
+  "expr": "let V = try (Time.ToText(#time(0,0,0),[Format=\"mm-gg\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00-A.D.\\\"\""
+ },
+ {
+  "id": "d3_276",
+  "expr": "let V = try (Date.ToText(#date(2023,10,5),\"ss.\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00.\\\"\""
+ },
+ {
+  "id": "d3_277",
+  "expr": "let V = try (Time.ToText(#time(12,0,0),\"O\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0001-01-01T12:00:00.0000000\\\"\""
+ },
+ {
+  "id": "d3_278",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),\"HH.\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"00.\\\"\""
+ },
+ {
+  "id": "d3_279",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),\"zddddd_\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"+5Monday_\\\"\""
+ },
+ {
+  "id": "d3_280",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),[Format=\"t\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d3_281",
+  "expr": "let V = try (Time.ToText(#time(0,0,0),\"KT\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"T\\\"\""
+ },
+ {
+  "id": "d3_282",
+  "expr": "let V = try (Duration.TotalDays(#duration(-0.5,0,0,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The number is out of range of a 32 bit integer value.\""
+ },
+ {
+  "id": "d3_283",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),[Format=\"ggg'x'\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.x\\\"\""
+ },
+ {
+  "id": "d3_284",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),\"y'x'\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"26x\\\"\""
+ },
+ {
+  "id": "d3_285",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),\"s\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0001-01-01T13:05:09\\\"\""
+ },
+ {
+  "id": "d3_286",
+  "expr": "let V = try (Time.ToText(#time(0,0,0),\"h/y'x'\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"12\\\\/1x\\\"\""
+ },
+ {
+  "id": "d3_287",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,1,31,23,59,59),[Format=\"HH_\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"23_\\\"\""
+ },
+ {
+  "id": "d3_288",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),[Format=\"z\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d3_289",
+  "expr": "let V = try (Time.ToText(#time(23,59,59.5),[Format=\"G\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_290",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),\"s\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"9999-12-31T00:00:00\\\"\""
+ },
+ {
+  "id": "d3_291",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),\"ffhh_MMMs'x'\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0008_Mar3x\\\"\""
+ },
+ {
+  "id": "d3_292",
+  "expr": "let V = try (Number.Round(Number.From(#duration(-0.5,0,0,0)),5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The number is out of range of a 32 bit integer value.\""
+ },
+ {
+  "id": "d3_293",
+  "expr": "let V = try (Time.ToText(#time(9,7,3),[Format=\"ddd, d.\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d3_294",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,0,0,0),\"MMMKm'x'dd\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Feb0x29\\\"\""
+ },
+ {
+  "id": "d3_295",
+  "expr": "let V = try (DateTime.ToText(#datetime(2026,12,31,12,30,45.5),\"ff'x'MMff_t/\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"50x1250_P\\\\/\\\"\""
+ },
+ {
+  "id": "d3_296",
+  "expr": "let V = try (DateTime.ToText(#datetime(2025,3,1,8,5,3),[Format=\"MMMTdddd:dd \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"MarTSaturday:01 \\\"\""
+ },
+ {
+  "id": "d3_297",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),\"H_yT\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0_1T\\\"\""
+ },
+ {
+  "id": "d3_298",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),\"r\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Fri, 31 Dec 9999 00:00:00 GMT\\\"\""
+ },
+ {
+  "id": "d3_299",
+  "expr": "let V = try (Date.ToText(#date(9999,12,31),\"my:ddd, \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"099:Fri, \\\"\""
+ },
+ {
+  "id": "d4_0",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"/\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_1",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"/\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_2",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"/\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_3",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\":\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_4",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\":\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_5",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\":\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_6",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"g\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d4_7",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"g\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d4_8",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"g\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2\\\\/29\\\\/2024 1:05 PM\\\"\""
+ },
+ {
+  "id": "d4_9",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"gg\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.\\\"\""
+ },
+ {
+  "id": "d4_10",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"gg\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.\\\"\""
+ },
+ {
+  "id": "d4_11",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"gg\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.\\\"\""
+ },
+ {
+  "id": "d4_12",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"ggg\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.\\\"\""
+ },
+ {
+  "id": "d4_13",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"ggg\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.\\\"\""
+ },
+ {
+  "id": "d4_14",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"ggg\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"A.D.\\\"\""
+ },
+ {
+  "id": "d4_15",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"K\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_16",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"K\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_17",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"K\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_18",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"z\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_19",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"z\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_20",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"z\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_21",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"zz\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_22",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"zz\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_23",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"zz\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a datetime format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_24",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"zzz\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_25",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"zzz\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_26",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"zzz\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a datetime format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_27",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"F\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d4_28",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"F\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d4_29",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"F\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Thursday, February 29, 2024 1:05:09 PM\\\"\""
+ },
+ {
+  "id": "d4_30",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"FF\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d4_31",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"FF\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "d4_32",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"FF\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "d4_33",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"f\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d4_34",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"f\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d4_35",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"f\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"Thursday, February 29, 2024 1:05 PM\\\"\""
+ },
+ {
+  "id": "d4_36",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"h\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_37",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"h\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_38",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"h\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_39",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"H\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_40",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"H\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_41",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"H\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_42",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"m\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"February 29\\\"\""
+ },
+ {
+  "id": "d4_43",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"m\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d4_44",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"m\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"February 29\\\"\""
+ },
+ {
+  "id": "d4_45",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"s\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d4_46",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"s\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d4_47",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"s\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2024-02-29T13:05:09\\\"\""
+ },
+ {
+  "id": "d4_48",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"t\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d4_49",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"t\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1:05 PM\\\"\""
+ },
+ {
+  "id": "d4_50",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"t\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1:05 PM\\\"\""
+ },
+ {
+  "id": "d4_51",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"tt\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d4_52",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"tt\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"PM\\\"\""
+ },
+ {
+  "id": "d4_53",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"tt\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"PM\\\"\""
+ },
+ {
+  "id": "d4_54",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"d\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2\\\\/29\\\\/2024\\\"\""
+ },
+ {
+  "id": "d4_55",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"d\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d4_56",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"d\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2\\\\/29\\\\/2024\\\"\""
+ },
+ {
+  "id": "d4_57",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"y\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"February 2024\\\"\""
+ },
+ {
+  "id": "d4_58",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"y\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d4_59",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"y\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"February 2024\\\"\""
+ },
+ {
+  "id": "d4_60",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"M\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"February 29\\\"\""
+ },
+ {
+  "id": "d4_61",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"M\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d4_62",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"M\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"February 29\\\"\""
+ },
+ {
+  "id": "d4_63",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"x\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_64",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"x\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_65",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"x\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_66",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"T\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d4_67",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"T\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1:05:09 PM\\\"\""
+ },
+ {
+  "id": "d4_68",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"T\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1:05:09 PM\\\"\""
+ },
+ {
+  "id": "d4_69",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"%d\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"29\\\"\""
+ },
+ {
+  "id": "d4_70",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"%d\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\"\""
+ },
+ {
+  "id": "d4_71",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"%d\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"29\\\"\""
+ },
+ {
+  "id": "d4_72",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"%H\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "d4_73",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"%H\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"13\\\"\""
+ },
+ {
+  "id": "d4_74",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"%H\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"13\\\"\""
+ },
+ {
+  "id": "d4_75",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"'x'\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"x\\\"\""
+ },
+ {
+  "id": "d4_76",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"'x'\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"x\\\"\""
+ },
+ {
+  "id": "d4_77",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"'x'\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"x\\\"\""
+ },
+ {
+  "id": "d4_78",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\".\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_79",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\".\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_80",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\".\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_81",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"-\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_82",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"-\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_83",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"-\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_84",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\" \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_85",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\" \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_86",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\" \",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_87",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\",\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_88",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\",\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_89",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\",\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_90",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"0\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_91",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"0\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_92",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"0\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_93",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"a\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_94",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"a\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_95",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"a\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_96",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"e\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_97",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"e\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_98",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"e\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_99",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"Z\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_100",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"Z\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output Time format specified isn't supported.\""
+ },
+ {
+  "id": "d4_101",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"Z\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The output DateTime format specified isn't supported.\""
+ },
+ {
+  "id": "d4_102",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"zK\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_103",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"zK\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_104",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"zK\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a datetime format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_105",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"mz\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d4_106",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"mz\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_107",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"mz\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a datetime format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_108",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"zd\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_109",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"zd\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_110",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"zd\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a datetime format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_111",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"dz\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_112",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"dz\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d4_113",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"dz\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a datetime format because it includes a time zone component.\""
+ },
+ {
+  "id": "d4_114",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"/d\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"\\\\/29\\\"\""
+ },
+ {
+  "id": "d4_115",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"/d\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d4_116",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"/d\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"\\\\/29\\\"\""
+ },
+ {
+  "id": "d4_117",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"d/\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"29\\\\/\\\"\""
+ },
+ {
+  "id": "d4_118",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"d/\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d4_119",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"d/\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"29\\\\/\\\"\""
+ },
+ {
+  "id": "d4_120",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"H:\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d4_121",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"H:\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"13:\\\"\""
+ },
+ {
+  "id": "d4_122",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"H:\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"13:\\\"\""
+ },
+ {
+  "id": "d4_123",
+  "expr": "let V = try (Date.ToText(#date(2024,2,29),[Format=\"tt:\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d4_124",
+  "expr": "let V = try (Time.ToText(#time(13,5,9),[Format=\"tt:\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"PM:\\\"\""
+ },
+ {
+  "id": "d4_125",
+  "expr": "let V = try (DateTime.ToText(#datetime(2024,2,29,13,5,9),[Format=\"tt:\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"PM:\\\"\""
+ },
+ {
+  "id": "d5_0",
+  "expr": "let V = try (Date.FromText(\"05/03/2026\",[Format=\"dd/mm/yyyy\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d5_1",
+  "expr": "let V = try (Date.FromText(\"10:00\",[Format=\"HH:mm\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d5_2",
+  "expr": "let V = try (Time.FromText(\"10:00\",[Format=\"yyyy\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d5_3",
+  "expr": "let V = try (Time.FromText(\"10:00\",[Format=\"HH:mm\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"10:00:00\\\"\""
+ },
+ {
+  "id": "d5_4",
+  "expr": "let V = try (Date.FromText(\"05/03/2026\",[Format=\"dd/MM/yyyy\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2026-03-05\\\"\""
+ },
+ {
+  "id": "d5_5",
+  "expr": "let V = try (Date.FromText(\"2026-03-05 10:00\",[Format=\"yyyy-MM-dd HH:mm\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d5_6",
+  "expr": "let V = try (Time.FromText(\"2026-03-05\",[Format=\"yyyy-MM-dd\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a time format because it includes a date component.\""
+ },
+ {
+  "id": "d5_7",
+  "expr": "let V = try (Date.FromText(\"2026-03-05\",[Format=\"yyyy-MM-ddzzz\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time zone component.\""
+ },
+ {
+  "id": "d5_8",
+  "expr": "let V = try (Time.FromText(\"10:00 AM\",[Format=\"hh:mm tt\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"10:00:00\\\"\""
+ },
+ {
+  "id": "d5_9",
+  "expr": "let V = try (Date.FromText(\"2026\",[Format=\"ss\",Culture=\"en-US\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Parameter.Error|We couldn't use the specified value as a date format because it includes a time component.\""
+ },
+ {
+  "id": "d5_10",
+  "expr": "let V = try (Decimal.From(#duration(8435,12,34,40.2463015))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:8435.52407692478\""
+ },
+ {
+  "id": "d5_11",
+  "expr": "let V = try (Number.From(#duration(8435,12,34,40.2463015))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:8435.5240769247848\""
+ },
+ {
+  "id": "d5_12",
+  "expr": "let V = try (Duration.TotalDays(#duration(8435,12,34,40.2463015))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:8435.5240769247848\""
+ },
+ {
+  "id": "d5_13",
+  "expr": "let V = try (Currency.From(#duration(8435,12,34,40.2463015))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:8435.5241\""
+ },
+ {
+  "id": "d5_14",
+  "expr": "let V = try (Int64.From(#duration(8435,12,34,40.2463015))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:8436\""
+ },
+ {
+  "id": "d5_15",
+  "expr": "let V = try (Single.From(#duration(1,2,3,4))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1.0854629278182983\""
+ },
+ {
+  "id": "d5_16",
+  "expr": "let V = try (Decimal.From(#duration(1,2,3,4))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1.08546296296296\""
+ },
+ {
+  "id": "d5_17",
+  "expr": "let V = try (Decimal.From(#duration(-2,3,4,5.5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:-1.87215856481481\""
+ },
+ {
+  "id": "d5_18",
+  "expr": "let V = try (Currency.From(#duration(1,2,3,4))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1.0855\""
+ },
+ {
+  "id": "d5_19",
+  "expr": "let V = try (Date.ToText(#date(1,1,1),\"\",\"de-DE\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"01.01.0001 00:00:00\\\"\""
  }
 ]

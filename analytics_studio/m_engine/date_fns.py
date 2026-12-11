@@ -547,8 +547,13 @@ def _text(w: _When, options: MValue, culture_arg: MValue, what: str) -> MValue:
     name = _format_culture(culture)
     value = _value_dict(w)
     try:
-        if isinstance(options, V.Text) and fmt is not None and date_format.positional_needs_datetime(fmt, value["kind"]):
-            # FIX29a: a positional format has no component check (Power BI, measured): formatted as a DateTime
+        positional = isinstance(options, V.Text) and fmt is not None and value["kind"] in ("Date", "Time", "DateTime")
+        if positional and "z" in date_format._tokens_present(fmt):
+            # FIX29e: a positional zone token refuses (Power BI prints the guest machine's zone, not an error)
+            raise date_format.Unsupported("time zone token in a positional format")
+        if positional and value["kind"] in ("Date", "Time") \
+                and (fmt == "" or date_format.positional_needs_datetime(fmt, value["kind"])):
+            # FIX29a/e: a positional format has no component check (Power BI, measured); "" is the DateTime default
             return V.Text(date_format.positional_text(value, fmt, date_format.culture_of(name)))
         return V.Text(date_format.to_text(value, fmt, date_format.culture_of(name)))
     except date_format.FormatError as error:  # Power BI's measured error text
@@ -744,6 +749,10 @@ def _parse_text_value(value: MValue, kind: str, options: MValue = V.Null()) -> M
             date_format._check_components(fmt, kind)
         except date_format.FormatError as error:
             raise MError("Parameter.Error", str(error), fmt=str(error)) from None
+    if kind == "Time" and _measured_name_culture(culture_value):
+        plain = _plain_time(text, fmt)  # FIX29e-7: the plain time tokens (en-US AM/PM); anything else refuses below
+        if plain is not None:
+            return plain
     if is_name_or_short_year_format(fmt) and not _measured_name_culture(culture_value):
         raise _unsupported(f"{kind} text '{text}'")  # the measured shapes are read for en-US (or no culture) only
     culture = _culture(culture_value)
@@ -753,6 +762,57 @@ def _parse_text_value(value: MValue, kind: str, options: MValue = V.Null()) -> M
         raise _parse_failure(kind)
     except _Refuse:
         raise _unsupported(f"{kind} text '{text}'") from None
+
+
+_PLAIN_TIME_TOKENS = {"H": r"(\d{1,2})", "HH": r"(\d{2})", "h": r"(\d{1,2})", "hh": r"(\d{2})",
+                      "m": r"(\d{1,2})", "mm": r"(\d{2})", "s": r"(\d{1,2})", "ss": r"(\d{2})", "tt": r"(AM|PM)"}
+
+
+def _plain_time(text: str, fmt: str) -> Optional[V.Time]:
+    """FIX29e-7: Time.FromText of the plain time tokens H HH h hh m mm s ss tt with ':' / ' ' separators (en-US AM and
+    PM, case-insensitive). None when the format has any other token or the text does not match the strict pattern:
+    the caller refuses then. Hours of 'h' or 'hh' need a designator."""
+    pattern, fields, i = [], [], 0
+    while i < len(fmt):
+        if fmt[i:i + 2] == "tt":
+            pattern.append(_PLAIN_TIME_TOKENS["tt"]); fields.append(("t", None)); i += 2
+            continue
+        if fmt[i] in "Hhms":
+            j = i
+            while j < len(fmt) and fmt[j] == fmt[i]:
+                j += 1
+            token = fmt[i:j]
+            if token not in _PLAIN_TIME_TOKENS:
+                return None
+            pattern.append(_PLAIN_TIME_TOKENS[token]); fields.append((fmt[i], token)); i = j
+            continue
+        if fmt[i] in ": ":
+            pattern.append(re.escape(fmt[i])); i += 1
+            continue
+        return None
+    match = re.fullmatch("".join(pattern), text, re.IGNORECASE)
+    if match is None:
+        return None
+    hour = minute = second = 0
+    hour12, pm = None, None
+    for (letter, _token), group in zip(fields, match.groups()):
+        if letter == "t":
+            pm = group.upper() == "PM"
+        elif letter == "H":
+            hour = int(group)
+        elif letter == "h":
+            hour12 = int(group)
+        elif letter == "m":
+            minute = int(group)
+        elif letter == "s":
+            second = int(group)
+    if hour12 is not None:
+        if pm is None or not 1 <= hour12 <= 12:
+            return None
+        hour = hour12 % 12 + (12 if pm else 0)
+    if hour > 23 or minute > 59 or second > 59:
+        return None
+    return V.Time((hour * 3600 + minute * 60 + second) * TPS)
 
 
 def _arabic_option(options: MValue) -> bool:
