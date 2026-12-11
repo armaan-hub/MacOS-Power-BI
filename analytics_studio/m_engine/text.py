@@ -166,12 +166,20 @@ def _check_comparer(comparer: MValue) -> None:
         raise V.convert_error(comparer, V.TypeValue("function"))
 
 
-def _comparer_folds(comparer: MValue) -> bool:
+def _comparer_folds(comparer: MValue, *texts: str) -> bool:
+    """Whether the comparer folds case. FIX31: Comparer.FromCulture("en-US"[, ignoreCase]) is Ordinal / OrdinalIgnoreCase
+    (measured) for texts of ASCII characters 1..127 only; any other character follows linguistic rules, which this
+    engine does not reproduce, so it refuses."""
     _check_comparer(comparer)
     if isinstance(comparer, V.Null) or comparer is COMPARER_ORDINAL:
         return False
     if comparer is COMPARER_ORDINAL_IGNORE_CASE:
         return True
+    from .value_fns import case_fold_mode, is_culture_comparer  # local import: value_fns imports this module
+    if is_culture_comparer(comparer):
+        if not all(all(1 <= ord(ch) <= 127 for ch in text) for text in texts):
+            raise _unpinned("culture comparison of text that is not plain ASCII")
+        return bool(case_fold_mode(comparer))
     raise V.generic_error(CULTURE_COMPARER)  # measured for every other function
 
 
@@ -389,7 +397,15 @@ def _text_middle(value: MValue, start: MValue, count: MValue = V.Null()) -> MVal
     return V.Text(_from_units(units[begin:end]))
 
 
+def _number_type(value: MValue) -> None:
+    """FIX31: the argument's type is checked before any range check (measured, tx1_26)."""
+    if not isinstance(value, (V.Number, V.Null)):
+        raise V.convert_error(value, V.TypeValue("number"))
+
+
 def _text_range(value: MValue, offset: MValue, count: MValue = V.Null()) -> MValue:
+    _number_type(offset)
+    _number_type(count)
     begin = _int(offset)
     length = None if isinstance(count, V.Null) else _int(count)
     if isinstance(value, V.Null):
@@ -456,9 +472,11 @@ def _text_remove_range(value: MValue, offset: MValue, count: MValue = V.Null()) 
 
 
 def _text_repeat(value: MValue, count: MValue) -> MValue:
-    n = _int(count)
-    if isinstance(value, V.Null):
+    if not isinstance(count, V.Number):  # the count's type is still checked (measured: a null count is a conversion error)
+        raise V.convert_error(count, V.TypeValue("number"))
+    if isinstance(value, V.Null):  # FIX31: a null text is null before the count's range is validated (measured, tx1_96)
         return V.Null()
+    n = _int(count)
     if n < 0:
         raise _range_error("count")
     units = _units(_text(value))
@@ -499,8 +517,9 @@ def _substring_test(value: MValue, sub: MValue, comparer: MValue, how: str) -> M
     _check_comparer(comparer)
     if isinstance(value, V.Null):
         return V.Null()
-    fold = _comparer_folds(comparer)
-    hay = _units(_text(value))
+    hay_text = _text(value)
+    fold = _comparer_folds(comparer, hay_text, _text(sub))
+    hay = _units(hay_text)
     if fold:
         hay, needle = _fold(hay), _fold(needle)
     if how == "contains":
@@ -527,7 +546,7 @@ def _text_position_of(value: MValue, sub: MValue, occurrence: MValue = V.Null(),
     hay = _units(_text(value))  # measured: a null text is an error here, unlike the other Text functions
     needle = _units(_text(sub))
     which = _occurrence(occurrence)
-    fold = _comparer_folds(comparer)
+    fold = _comparer_folds(comparer, _text(value), _text(sub))
     if fold:
         hay, needle = _fold(hay), _fold(needle)
     if not needle:
@@ -639,6 +658,8 @@ def _text_between_delimiters(value: MValue, opening: MValue, closing: MValue, in
     """Measured: the end delimiter is looked for after the start delimiter (counting forward) or, with
     RelativePosition.FromEnd, before it (counting back from it)."""
     text_value = value if isinstance(value, V.Null) else V.Text(_text(value))
+    _text(opening)  # FIX31: the delimiters' types are converted before their lengths are checked (measured, tx1_333)
+    _text(closing)
     start_delim = _delimiter_text(opening)
     end_delim = _delimiter_text(closing)
     first = _delimiter_index(index)

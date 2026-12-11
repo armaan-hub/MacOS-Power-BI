@@ -765,12 +765,16 @@ def evaluate(node: A.Node, env: Env) -> MValue:
                       and fn is GLOBALS.get("Table.FromColumns"))
         # FIX30: Record.FromList's values: only the top-level items are lazy (an error item is raised when read);
         # a nested list literal is built as on main (eagerly).
-        lazy_values = (bool(node.args) and isinstance(node.args[0], A.ListExpr)
-                       and isinstance(node.target, A.Identifier) and node.target.name == "Record.FromList"
-                       and fn is GLOBALS.get("Record.FromList"))
+        # FIX31: Text.Format's values list is lazy at the top level too (only the referenced items are evaluated).
+        lazy_index = (1 if isinstance(node.target, A.Identifier) and node.target.name == "Text.Format"
+                      and fn is GLOBALS.get("Text.Format") else
+                      0 if isinstance(node.target, A.Identifier) and node.target.name == "Record.FromList"
+                      and fn is GLOBALS.get("Record.FromList") else None)
+        lazy_values = lazy_index is not None and len(node.args) > lazy_index \
+            and isinstance(node.args[lazy_index], A.ListExpr)
         items = [Thunk(lambda arg=arg, i=i: (_shared_or_value(arg, env) if quiet_first and i == 0
                                              else _lazy_list(arg, env) if lazy_lists and i == 0
-                                             else _lazy_top_items(arg, env) if lazy_values and i == 0
+                                             else _lazy_top_items(arg, env) if lazy_values and i == lazy_index
                                              else evaluate(arg, env)))
                  for i, arg in enumerate(node.args)]
         return apply_function(fn, items)

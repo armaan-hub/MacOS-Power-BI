@@ -124,7 +124,9 @@ class TextFunctionSpecTests(unittest.TestCase):
                     'Text.Format("#{0}",{#table({"a"},{})})',
                     'Text.Format("#{0}",{#table({"a"},{})},"zz")',
                     'Text.Format("#{0}",{#date(2020,1,2)},"de-DE")',
-                    'Text.Format("#{0}",{#date(2020,1,2)},"fr-FR")'}
+                    'Text.Format("#{0}",{#date(2020,1,2)},"fr-FR")',
+                    # FIX31: a FromCulture("en-US") comparer on ASCII text is Ordinal (measured)
+                    'Text.Contains("abc","b",Comparer.FromCulture("en-US"))'}
         cases = _cases(TEXT_UNMODELLED)
         self.assertEqual(len(cases), 25)
         self.assertEqual({case["expression"] for case in cases} & modelled, modelled)

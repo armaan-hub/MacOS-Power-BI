@@ -384,8 +384,6 @@ def _rename_fields(record: MValue, renames: MValue, missing: MValue) -> MValue:
     mode = _missing_option(missing)
     present = [(old, new) for old, new in pairs if rec.has(old)]
     absent = [(old, new) for old, new in pairs if not rec.has(old)]
-    if mode == MISSING_ERROR and absent:
-        raise _missing(absent[0][0], rec)
     taking_part = list(present)
     if mode == MISSING_USE_NULL:
         taking_part += absent
@@ -396,6 +394,8 @@ def _rename_fields(record: MValue, renames: MValue, missing: MValue) -> MValue:
         if new in untouched or new in seen_news:
             raise _exists(new)
         seen_news.add(new)
+    if mode == MISSING_ERROR and absent:  # FIX31: the collisions of the present pairs are reported before a missing name
+        raise _missing(absent[0][0], rec)
     renamed = dict(present)
     out = [(renamed.get(name, name), item) for name, item in rec.fields]
     if mode == MISSING_USE_NULL:
