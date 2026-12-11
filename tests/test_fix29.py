@@ -28,8 +28,8 @@ FIX29E_EQUAL = [row["id"] for row in ROWS if row["id"][:2] in ("d4", "d5")]
 
 EQUAL_IDS = list(POSITIONAL_D2) + RECORD_D2 + NAMED_B + NAMED_C + NAMED_D + FIX29E_EQUAL
 
-# d3 and d6 rows that stay open (Number.Round, FIX29g)
-KNOWN_OPEN_D3 = {"d3_175", "d6_190"}
+# d3 and d6 rows that stay open (none after FIX29g)
+KNOWN_OPEN_D3 = set()  # FIX29g: Number.Round rows now equal
 D3 = [row["id"] for row in ROWS if row["id"][:2] in ("d3", "d6")]
 
 
@@ -113,3 +113,52 @@ def test_d3_row_equal_or_refused(row_id):
         assert got.startswith("ERR:") and "not supported by this engine yet" in got, (row_id, got[:120])
     else:
         assert got == row["pbi"], (row_id, got[:120])
+
+
+# ---- FIX29g: Number.Round and the directed roundings (pq_round_answers.json holds the Power BI answers) ----
+import decimal as _decimal  # noqa: E402
+import math  # noqa: E402
+import random  # noqa: E402
+import re  # noqa: E402
+
+ROUND_ROWS = json.loads((Path(__file__).parent / "pq_round_answers.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("row", ROUND_ROWS, ids=[row["id"] for row in ROUND_ROWS])
+def test_round_row_equals_power_bi(row):
+    assert evaluate_to_text(row["expr"]) == row["pbi"], row["id"]
+
+
+LARGE = [1e15 + 0.5, 2.0 ** 52 + 0.5, 4503599627370495.5, 9007199254740991.0, -1e15 - 0.5]
+
+
+@pytest.mark.parametrize("value", LARGE)
+@pytest.mark.parametrize("name, rule", [
+    ("RoundUp", _decimal.ROUND_CEILING),
+    ("RoundDown", _decimal.ROUND_FLOOR),
+    ("RoundTowardZero", _decimal.ROUND_DOWN),
+    ("RoundAwayFromZero", _decimal.ROUND_UP),
+])
+def test_directed_rounding_is_exact_for_large_doubles(value, name, rule):
+    """The integer part of the exact double (up to 2^53), rounded by the rule (the same as math.ceil / floor / trunc)."""
+    expected = int(_decimal.Decimal(value).to_integral_value(rounding=rule))
+    assert evaluate_to_text(f"Text.From(Decimal.From(Number.{name}({value!r})))") == f'V:text:"{expected}"'
+
+
+def test_round_of_large_double_follows_power_bi():
+    assert evaluate_to_text("Text.From(Number.Round(1e15+0.5,1))") == 'V:text:"1000000000000000"'
+
+
+def test_round_result_never_ends_in_zero_after_the_point():
+    rng = random.Random(29)
+    modes = ["ToEven", "AwayFromZero", "Up", "Down", "TowardZero"]
+    for _ in range(300):
+        magnitude = rng.choice([1, 10, 1000, 1e9, 1e14])
+        value = round(rng.uniform(-1, 1) * magnitude, rng.randint(0, 9))
+        digits = rng.randint(0, 6)
+        mode = rng.choice(modes)
+        discarded = _decimal.Decimal(repr(value)).scaleb(digits).remainder_near(1)
+        if abs(discarded) == _decimal.Decimal("0.5"):
+            continue  # a tie keeps the input's scale (measured: 2.675 Up is 2.680), so the property is for the others
+        text = evaluate_to_text(f"Text.From(Number.Round({value!r},{digits},RoundingMode.{mode}))")
+        assert not re.search(r"\.\d*0\"$", text) and "E" not in text, (value, digits, mode, text)

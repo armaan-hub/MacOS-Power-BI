@@ -1,0 +1,1342 @@
+[
+ {
+  "id": "r1_0",
+  "expr": "let V = try (Text.From(Number.Round(2.5000001,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r1_1",
+  "expr": "let V = try (Number.ToText(Number.Round(2.5000001,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r1_2",
+  "expr": "let V = try (Text.From(Number.Round(2.5000001,5))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5x\\\"\""
+ },
+ {
+  "id": "r1_3",
+  "expr": "let V = try (Number.Round(2.5000001,5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2.5\""
+ },
+ {
+  "id": "r1_4",
+  "expr": "let V = try (Text.From(Number.Round(2.5,3))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r1_5",
+  "expr": "let V = try (Number.ToText(Number.Round(2.5,3))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r1_6",
+  "expr": "let V = try (Text.From(Number.Round(2.5,3))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5x\\\"\""
+ },
+ {
+  "id": "r1_7",
+  "expr": "let V = try (Number.Round(2.5,3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2.5\""
+ },
+ {
+  "id": "r1_8",
+  "expr": "let V = try (Text.From(Number.Round(100,2))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"100\\\"\""
+ },
+ {
+  "id": "r1_9",
+  "expr": "let V = try (Number.ToText(Number.Round(100,2))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"100\\\"\""
+ },
+ {
+  "id": "r1_10",
+  "expr": "let V = try (Text.From(Number.Round(100,2))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"100x\\\"\""
+ },
+ {
+  "id": "r1_11",
+  "expr": "let V = try (Number.Round(100,2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:100\""
+ },
+ {
+  "id": "r1_12",
+  "expr": "let V = try (Text.From(Number.Round(101.000001,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"101\\\"\""
+ },
+ {
+  "id": "r1_13",
+  "expr": "let V = try (Number.ToText(Number.Round(101.000001,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"101\\\"\""
+ },
+ {
+  "id": "r1_14",
+  "expr": "let V = try (Text.From(Number.Round(101.000001,5))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"101x\\\"\""
+ },
+ {
+  "id": "r1_15",
+  "expr": "let V = try (Number.Round(101.000001,5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:101\""
+ },
+ {
+  "id": "r1_16",
+  "expr": "let V = try (Text.From(Number.Round(0.1+0.2,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.3\\\"\""
+ },
+ {
+  "id": "r1_17",
+  "expr": "let V = try (Number.ToText(Number.Round(0.1+0.2,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.3\\\"\""
+ },
+ {
+  "id": "r1_18",
+  "expr": "let V = try (Text.From(Number.Round(0.1+0.2,5))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.3x\\\"\""
+ },
+ {
+  "id": "r1_19",
+  "expr": "let V = try (Number.Round(0.1+0.2,5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0.3\""
+ },
+ {
+  "id": "r1_20",
+  "expr": "let V = try (Text.From(Number.RoundUp(2.0000001,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.00001\\\"\""
+ },
+ {
+  "id": "r1_21",
+  "expr": "let V = try (Number.ToText(Number.RoundUp(2.0000001,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.00001\\\"\""
+ },
+ {
+  "id": "r1_22",
+  "expr": "let V = try (Text.From(Number.RoundUp(2.0000001,5))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.00001x\\\"\""
+ },
+ {
+  "id": "r1_23",
+  "expr": "let V = try (Number.RoundUp(2.0000001,5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2.00001\""
+ },
+ {
+  "id": "r1_24",
+  "expr": "let V = try (Text.From(Number.RoundDown(2.9999999,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.99999\\\"\""
+ },
+ {
+  "id": "r1_25",
+  "expr": "let V = try (Number.ToText(Number.RoundDown(2.9999999,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.99999\\\"\""
+ },
+ {
+  "id": "r1_26",
+  "expr": "let V = try (Text.From(Number.RoundDown(2.9999999,5))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.99999x\\\"\""
+ },
+ {
+  "id": "r1_27",
+  "expr": "let V = try (Number.RoundDown(2.9999999,5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2.99999\""
+ },
+ {
+  "id": "r1_28",
+  "expr": "let V = try (Text.From(Number.Round(2.5000001,5,RoundingMode.Down))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r1_29",
+  "expr": "let V = try (Number.ToText(Number.Round(2.5000001,5,RoundingMode.Down))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r1_30",
+  "expr": "let V = try (Text.From(Number.Round(2.5000001,5,RoundingMode.Down))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5x\\\"\""
+ },
+ {
+  "id": "r1_31",
+  "expr": "let V = try (Number.Round(2.5000001,5,RoundingMode.Down)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2.5\""
+ },
+ {
+  "id": "r1_32",
+  "expr": "let V = try (Text.From(Number.Round(1234.5678,2))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1234.57\\\"\""
+ },
+ {
+  "id": "r1_33",
+  "expr": "let V = try (Number.ToText(Number.Round(1234.5678,2))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1234.57\\\"\""
+ },
+ {
+  "id": "r1_34",
+  "expr": "let V = try (Text.From(Number.Round(1234.5678,2))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1234.57x\\\"\""
+ },
+ {
+  "id": "r1_35",
+  "expr": "let V = try (Number.Round(1234.5678,2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1234.57\""
+ },
+ {
+  "id": "r1_36",
+  "expr": "let V = try (Text.From(Number.Round(1234.5,2))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1234.5\\\"\""
+ },
+ {
+  "id": "r1_37",
+  "expr": "let V = try (Number.ToText(Number.Round(1234.5,2))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1234.5\\\"\""
+ },
+ {
+  "id": "r1_38",
+  "expr": "let V = try (Text.From(Number.Round(1234.5,2))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1234.5x\\\"\""
+ },
+ {
+  "id": "r1_39",
+  "expr": "let V = try (Number.Round(1234.5,2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1234.5\""
+ },
+ {
+  "id": "r1_40",
+  "expr": "let V = try (Text.From(Decimal.From(2.5000001))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5000001\\\"\""
+ },
+ {
+  "id": "r1_41",
+  "expr": "let V = try (Number.ToText(Decimal.From(2.5000001))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5000001\\\"\""
+ },
+ {
+  "id": "r1_42",
+  "expr": "let V = try (Text.From(Decimal.From(2.5000001))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5000001x\\\"\""
+ },
+ {
+  "id": "r1_43",
+  "expr": "let V = try (Decimal.From(2.5000001)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2.5000001\""
+ },
+ {
+  "id": "r1_44",
+  "expr": "let V = try (Text.From(Currency.From(2.5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r1_45",
+  "expr": "let V = try (Number.ToText(Currency.From(2.5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r1_46",
+  "expr": "let V = try (Text.From(Currency.From(2.5))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5x\\\"\""
+ },
+ {
+  "id": "r1_47",
+  "expr": "let V = try (Currency.From(2.5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2.5\""
+ },
+ {
+  "id": "r1_48",
+  "expr": "let V = try (Text.From(Number.FromText(\"2.50\"))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r1_49",
+  "expr": "let V = try (Number.ToText(Number.FromText(\"2.50\"))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r1_50",
+  "expr": "let V = try (Text.From(Number.FromText(\"2.50\"))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5x\\\"\""
+ },
+ {
+  "id": "r1_51",
+  "expr": "let V = try (Number.FromText(\"2.50\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2.5\""
+ },
+ {
+  "id": "r1_52",
+  "expr": "let V = try (Text.From(Number.FromText(\"2.500000\"))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r1_53",
+  "expr": "let V = try (Number.ToText(Number.FromText(\"2.500000\"))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r1_54",
+  "expr": "let V = try (Text.From(Number.FromText(\"2.500000\"))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5x\\\"\""
+ },
+ {
+  "id": "r1_55",
+  "expr": "let V = try (Number.FromText(\"2.500000\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2.5\""
+ },
+ {
+  "id": "r1_56",
+  "expr": "let V = try (Text.From(Number.Round(-2.50001,4))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"-2.5\\\"\""
+ },
+ {
+  "id": "r1_57",
+  "expr": "let V = try (Number.ToText(Number.Round(-2.50001,4))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"-2.5\\\"\""
+ },
+ {
+  "id": "r1_58",
+  "expr": "let V = try (Text.From(Number.Round(-2.50001,4))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"-2.5x\\\"\""
+ },
+ {
+  "id": "r1_59",
+  "expr": "let V = try (Number.Round(-2.50001,4)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:-2.5\""
+ },
+ {
+  "id": "r1_60",
+  "expr": "let V = try (Text.From(Number.Round(1e-7,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r1_61",
+  "expr": "let V = try (Number.ToText(Number.Round(1e-7,5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r1_62",
+  "expr": "let V = try (Text.From(Number.Round(1e-7,5))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0x\\\"\""
+ },
+ {
+  "id": "r1_63",
+  "expr": "let V = try (Number.Round(1e-7,5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "r1_64",
+  "expr": "let V = try (Text.From(Number.Round(123456789.123456789,8))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123456789.12345679\\\"\""
+ },
+ {
+  "id": "r1_65",
+  "expr": "let V = try (Number.ToText(Number.Round(123456789.123456789,8))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123456789.12345679\\\"\""
+ },
+ {
+  "id": "r1_66",
+  "expr": "let V = try (Text.From(Number.Round(123456789.123456789,8))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123456789.12345679x\\\"\""
+ },
+ {
+  "id": "r1_67",
+  "expr": "let V = try (Number.Round(123456789.123456789,8)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:123456789.12345679\""
+ },
+ {
+  "id": "r2_0",
+  "expr": "let V = try (Text.From(Decimal.From(Number.Round(1e15+0.5,5,RoundingMode.Down)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1000000000000000\\\"\""
+ },
+ {
+  "id": "r2_1",
+  "expr": "let V = try (Number.ToText(Number.Round(0.045,5,RoundingMode.Up))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.045\\\"\""
+ },
+ {
+  "id": "r2_2",
+  "expr": "let V = try (Number.Round(-2.50001,-1,RoundingMode.ToEven)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "r2_3",
+  "expr": "let V = try (Text.From(Number.Round(0.5,3,RoundingMode.Up)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.5\\\"\""
+ },
+ {
+  "id": "r2_4",
+  "expr": "let V = try (Text.From(Number.Round(1e15+0.5,-2,RoundingMode.ToEven))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1000000000000000\\\"\""
+ },
+ {
+  "id": "r2_5",
+  "expr": "let V = try (Text.From(Number.Round(-0.00004,1,RoundingMode.AwayFromZero))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0x\\\"\""
+ },
+ {
+  "id": "r2_6",
+  "expr": "let V = try (Number.ToText(Number.Round(2.5000001,0,RoundingMode.TowardZero),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"3\\\"\""
+ },
+ {
+  "id": "r2_7",
+  "expr": "let V = try (Number.ToText(Number.RoundDown(0.1+0.2))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_8",
+  "expr": "let V = try (Text.From(Number.Round(2/3,0))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1x\\\"\""
+ },
+ {
+  "id": "r2_9",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(123456.7891,-2,RoundingMode.TowardZero)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123500\\\"\""
+ },
+ {
+  "id": "r2_10",
+  "expr": "let V = try (Number.ToText(Number.Round(123456.7891),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123457\\\"\""
+ },
+ {
+  "id": "r2_11",
+  "expr": "let V = try (Text.From(Number.Round(0.5,4,RoundingMode.AwayFromZero))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.5\\\"\""
+ },
+ {
+  "id": "r2_12",
+  "expr": "let V = try (Text.From(Currency.From(Number.RoundDown(99.9999)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"99\\\"\""
+ },
+ {
+  "id": "r2_13",
+  "expr": "let V = try (Number.Round(0.5,2,RoundingMode.TowardZero)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0.5\""
+ },
+ {
+  "id": "r2_14",
+  "expr": "let V = try (Number.ToText(Number.RoundDown(0.30000001),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_15",
+  "expr": "let V = try (Number.RoundDown(-0.00004)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:-1\""
+ },
+ {
+  "id": "r2_16",
+  "expr": "let V = try (Text.From(Number.Round(0.30000001,5,RoundingMode.Up))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.3\\\"\""
+ },
+ {
+  "id": "r2_17",
+  "expr": "let V = try (Number.ToText(Number.Round(2.5,4,RoundingMode.ToEven),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r2_18",
+  "expr": "let V = try (Number.Round(2/3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1\""
+ },
+ {
+  "id": "r2_19",
+  "expr": "let V = try (Number.ToText(Number.RoundUp(0.30000001),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\"\""
+ },
+ {
+  "id": "r2_20",
+  "expr": "let V = try (Number.ToText(Number.RoundDown(5.0000001),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"5\\\"\""
+ },
+ {
+  "id": "r2_21",
+  "expr": "let V = try (Text.From(Number.Round(0.000001,4,RoundingMode.ToEven)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_22",
+  "expr": "let V = try (Number.ToText(Number.RoundDown(1e15+0.5),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1000000000000000\\\"\""
+ },
+ {
+  "id": "r2_23",
+  "expr": "let V = try (Text.From(Number.Round(2.675,1,RoundingMode.Down))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.7x\\\"\""
+ },
+ {
+  "id": "r2_24",
+  "expr": "let V = try (Number.ToText(Number.Round(10/4,3),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r2_25",
+  "expr": "let V = try (Text.From(Number.Round(1e15+0.5)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1000000000000000\\\"\""
+ },
+ {
+  "id": "r2_26",
+  "expr": "let V = try (Text.From(Number.Round(2/3,3,RoundingMode.TowardZero)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.667\\\"\""
+ },
+ {
+  "id": "r2_27",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(0.30000001,5,RoundingMode.Up)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.3\\\"\""
+ },
+ {
+  "id": "r2_28",
+  "expr": "let V = try (Text.From(Number.Round(-0.00004,4,RoundingMode.Down)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_29",
+  "expr": "let V = try (Number.RoundDown(1234.5678)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1234\""
+ },
+ {
+  "id": "r2_30",
+  "expr": "let V = try (Text.From(Number.RoundUp(1/3))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\"\""
+ },
+ {
+  "id": "r2_31",
+  "expr": "let V = try (Text.From(Decimal.From(Number.Round(7.000049,3,RoundingMode.AwayFromZero)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"7\\\"\""
+ },
+ {
+  "id": "r2_32",
+  "expr": "let V = try (Text.From(Currency.From(Number.RoundUp(0.30000001)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\"\""
+ },
+ {
+  "id": "r2_33",
+  "expr": "let V = try (Number.RoundUp(-2.50001)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:-2\""
+ },
+ {
+  "id": "r2_34",
+  "expr": "let V = try (Number.ToText(Number.Round(-0.00004,-2))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_35",
+  "expr": "let V = try (Text.From(Number.Round(-0.00004,1,RoundingMode.Up))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0x\\\"\""
+ },
+ {
+  "id": "r2_36",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(100,1,RoundingMode.TowardZero)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"100\\\"\""
+ },
+ {
+  "id": "r2_37",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(-0.00004)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_38",
+  "expr": "let V = try (Number.ToText(Number.RoundUp(1e15+0.5),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1000000000000001\\\"\""
+ },
+ {
+  "id": "r2_39",
+  "expr": "let V = try (Number.ToText(Number.Round(10/4,5,RoundingMode.Down),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r2_40",
+  "expr": "let V = try (Text.From(Number.Round(2.675,3,RoundingMode.AwayFromZero)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.675\\\"\""
+ },
+ {
+  "id": "r2_41",
+  "expr": "let V = try (Number.Round(101.000001,1,RoundingMode.Down)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:101\""
+ },
+ {
+  "id": "r2_42",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(1e15+0.5,1,RoundingMode.ToEven)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The number is out of range of a currency value. Valid values are from -922337203685477.5808 to 922337203685477.5807. \""
+ },
+ {
+  "id": "r2_43",
+  "expr": "let V = try (Number.ToText(Number.Round(2.5,0,RoundingMode.TowardZero),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2\\\"\""
+ },
+ {
+  "id": "r2_44",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(7.000049,4,RoundingMode.ToEven)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"7\\\"\""
+ },
+ {
+  "id": "r2_45",
+  "expr": "let V = try (Text.From(Number.RoundUp(1e15+0.5))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1000000000000001x\\\"\""
+ },
+ {
+  "id": "r2_46",
+  "expr": "let V = try (Text.From(Number.Round(2.5,6,RoundingMode.TowardZero))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5x\\\"\""
+ },
+ {
+  "id": "r2_47",
+  "expr": "let V = try (Text.From(Decimal.From(Number.RoundDown(1e-7)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_48",
+  "expr": "let V = try (Number.Round(0.1+0.2,3,RoundingMode.Down)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0.3\""
+ },
+ {
+  "id": "r2_49",
+  "expr": "let V = try (Text.From(Decimal.From(Number.Round(0.000001,0)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_50",
+  "expr": "let V = try (Number.ToText(Number.Round(2.5,4,RoundingMode.Up),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r2_51",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(5.0000001)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"5\\\"\""
+ },
+ {
+  "id": "r2_52",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(1.005,4,RoundingMode.AwayFromZero)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1.005\\\"\""
+ },
+ {
+  "id": "r2_53",
+  "expr": "let V = try (Text.From(Number.Round(0.000001,3,RoundingMode.ToEven))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0x\\\"\""
+ },
+ {
+  "id": "r2_54",
+  "expr": "let V = try (Text.From(Number.Round(-0.00004,6,RoundingMode.TowardZero))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"-0.00004\\\"\""
+ },
+ {
+  "id": "r2_55",
+  "expr": "let V = try (Number.ToText(Number.Round(7.000049,1,RoundingMode.AwayFromZero),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"7\\\"\""
+ },
+ {
+  "id": "r2_56",
+  "expr": "let V = try (Text.From(Number.RoundDown(10/4)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2\\\"\""
+ },
+ {
+  "id": "r2_57",
+  "expr": "let V = try (Text.From(Number.RoundUp(1234.5001)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1235\\\"\""
+ },
+ {
+  "id": "r2_58",
+  "expr": "let V = try (Number.ToText(Number.Round(1/3),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_59",
+  "expr": "let V = try (Text.From(Decimal.From(Number.RoundDown(2.675)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2\\\"\""
+ },
+ {
+  "id": "r2_60",
+  "expr": "let V = try (Number.ToText(Number.Round(2.5000001,2,RoundingMode.Down))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r2_61",
+  "expr": "let V = try (Text.From(Number.Round(0.045,-2)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_62",
+  "expr": "let V = try (Number.Round(0.5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0.0\""
+ },
+ {
+  "id": "r2_63",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(1.005,0,RoundingMode.Up)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\"\""
+ },
+ {
+  "id": "r2_64",
+  "expr": "let V = try (Text.From(Decimal.From(Number.Round(123456.7891,-2,RoundingMode.TowardZero)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123500\\\"\""
+ },
+ {
+  "id": "r2_65",
+  "expr": "let V = try (Text.From(Number.Round(5.0000001,6)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"5\\\"\""
+ },
+ {
+  "id": "r2_66",
+  "expr": "let V = try (Text.From(Number.Round(2.5000001,5))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5x\\\"\""
+ },
+ {
+  "id": "r2_67",
+  "expr": "let V = try (Text.From(Decimal.From(Number.Round(1234.5001,1)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1234.5\\\"\""
+ },
+ {
+  "id": "r2_68",
+  "expr": "let V = try (Text.From(Currency.From(Number.RoundUp(0.1+0.2)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\"\""
+ },
+ {
+  "id": "r2_69",
+  "expr": "let V = try (Number.Round(1.005,2,RoundingMode.TowardZero)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1\""
+ },
+ {
+  "id": "r2_70",
+  "expr": "let V = try (Text.From(Number.Round(-2.50001,-2,RoundingMode.ToEven))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_71",
+  "expr": "let V = try (Text.From(Number.RoundDown(1e15+0.5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1000000000000000\\\"\""
+ },
+ {
+  "id": "r2_72",
+  "expr": "let V = try (Number.ToText(Number.RoundUp(1234.5001))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1235\\\"\""
+ },
+ {
+  "id": "r2_73",
+  "expr": "let V = try (Text.From(Decimal.From(Number.RoundUp(1e15+0.5)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1000000000000001\\\"\""
+ },
+ {
+  "id": "r2_74",
+  "expr": "let V = try (Number.ToText(Number.RoundDown(1e-7))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_75",
+  "expr": "let V = try (Text.From(Number.Round(0.000001,2,RoundingMode.Up)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_76",
+  "expr": "let V = try (Number.ToText(Number.Round(1e15+0.5,0,RoundingMode.Up),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1000000000000000\\\"\""
+ },
+ {
+  "id": "r2_77",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(1.005,1,RoundingMode.TowardZero)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\"\""
+ },
+ {
+  "id": "r2_78",
+  "expr": "let V = try (Text.From(Number.RoundUp(2.5))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"3x\\\"\""
+ },
+ {
+  "id": "r2_79",
+  "expr": "let V = try (Text.From(Number.Round(1234.5678))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1235x\\\"\""
+ },
+ {
+  "id": "r2_80",
+  "expr": "let V = try (Number.ToText(Number.Round(1e15+0.5,-2,RoundingMode.Down),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1000000000000000\\\"\""
+ },
+ {
+  "id": "r2_81",
+  "expr": "let V = try (Number.ToText(Number.Round(1234.5001,5,RoundingMode.TowardZero),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1234.5001\\\"\""
+ },
+ {
+  "id": "r2_82",
+  "expr": "let V = try (Text.From(Currency.From(Number.RoundUp(1/3)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\"\""
+ },
+ {
+  "id": "r2_83",
+  "expr": "let V = try (Number.ToText(Number.Round(123456.7891,4,RoundingMode.Down))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123456.7891\\\"\""
+ },
+ {
+  "id": "r2_84",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(123456.7891)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123457\\\"\""
+ },
+ {
+  "id": "r2_85",
+  "expr": "let V = try (Text.From(Decimal.From(Number.Round(2/3,3)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.667\\\"\""
+ },
+ {
+  "id": "r2_86",
+  "expr": "let V = try (Text.From(Number.RoundUp(10/4))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"3x\\\"\""
+ },
+ {
+  "id": "r2_87",
+  "expr": "let V = try (Text.From(Decimal.From(Number.Round(10/4,0,RoundingMode.AwayFromZero)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"3.0\\\"\""
+ },
+ {
+  "id": "r2_88",
+  "expr": "let V = try (Text.From(Number.Round(1.005,5,RoundingMode.TowardZero)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1.005\\\"\""
+ },
+ {
+  "id": "r2_89",
+  "expr": "let V = try (Text.From(Number.Round(2.675,4,RoundingMode.Down))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.675x\\\"\""
+ },
+ {
+  "id": "r2_90",
+  "expr": "let V = try (Number.ToText(Number.Round(7.000049,4,RoundingMode.Down),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"7\\\"\""
+ },
+ {
+  "id": "r2_91",
+  "expr": "let V = try (Number.ToText(Number.Round(1e-7,0,RoundingMode.AwayFromZero))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_92",
+  "expr": "let V = try (Text.From(Number.Round(1234.5678,0,RoundingMode.Down))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1235\\\"\""
+ },
+ {
+  "id": "r2_93",
+  "expr": "let V = try (Text.From(Number.Round(2/3,3,RoundingMode.TowardZero))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.667\\\"\""
+ },
+ {
+  "id": "r2_94",
+  "expr": "let V = try (Text.From(Number.Round(1234.5001,1))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1234.5\\\"\""
+ },
+ {
+  "id": "r2_95",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(2/3)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\"\""
+ },
+ {
+  "id": "r2_96",
+  "expr": "let V = try (Number.ToText(Number.Round(5.0000001,3,RoundingMode.AwayFromZero),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"5\\\"\""
+ },
+ {
+  "id": "r2_97",
+  "expr": "let V = try (Text.From(Number.Round(0.045,4))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.045\\\"\""
+ },
+ {
+  "id": "r2_98",
+  "expr": "let V = try (Text.From(Decimal.From(Number.Round(2.5000001,6,RoundingMode.Down)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r2_99",
+  "expr": "let V = try (Text.From(Decimal.From(Number.Round(123456.7891,-2)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123500\\\"\""
+ },
+ {
+  "id": "r2_100",
+  "expr": "let V = try (Text.From(Number.Round(2.675,3,RoundingMode.TowardZero))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.675\\\"\""
+ },
+ {
+  "id": "r2_101",
+  "expr": "let V = try (Text.From(Number.Round(5.0000001,5))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"5x\\\"\""
+ },
+ {
+  "id": "r2_102",
+  "expr": "let V = try (Number.ToText(Number.Round(0.30000001,-1,RoundingMode.Down),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_103",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(1/3,2,RoundingMode.Up)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.33\\\"\""
+ },
+ {
+  "id": "r2_104",
+  "expr": "let V = try (Number.ToText(Number.RoundDown(123456.7891))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123456\\\"\""
+ },
+ {
+  "id": "r2_105",
+  "expr": "let V = try (Text.From(Decimal.From(Number.RoundDown(1/3)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_106",
+  "expr": "let V = try (Text.From(Number.RoundDown(2.5000001)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2\\\"\""
+ },
+ {
+  "id": "r2_107",
+  "expr": "let V = try (Text.From(Number.Round(1234.5678,4,RoundingMode.ToEven)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1234.5678\\\"\""
+ },
+ {
+  "id": "r2_108",
+  "expr": "let V = try (Text.From(Number.Round(0.1+0.2,0,RoundingMode.TowardZero))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0x\\\"\""
+ },
+ {
+  "id": "r2_109",
+  "expr": "let V = try (Number.ToText(Number.Round(-0.00004,4,RoundingMode.Down),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_110",
+  "expr": "let V = try (Text.From(Number.Round(0.1+0.2,6,RoundingMode.Down)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.3\\\"\""
+ },
+ {
+  "id": "r2_111",
+  "expr": "let V = try (Number.ToText(Number.Round(2/3,1),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.7\\\"\""
+ },
+ {
+  "id": "r2_112",
+  "expr": "let V = try (Number.ToText(Number.Round(2.675,2,RoundingMode.Up))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.680\\\"\""
+ },
+ {
+  "id": "r2_113",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(1.005,6,RoundingMode.Up)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1.005\\\"\""
+ },
+ {
+  "id": "r2_114",
+  "expr": "let V = try (Number.ToText(Number.Round(0.000001,6,RoundingMode.ToEven),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.000001\\\"\""
+ },
+ {
+  "id": "r2_115",
+  "expr": "let V = try (Number.Round(0.000001,1,RoundingMode.ToEven)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "r2_116",
+  "expr": "let V = try (Number.ToText(Number.Round(0.045),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_117",
+  "expr": "let V = try (Number.Round(1.005,-1,RoundingMode.Up)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "r2_118",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(1.005,2,RoundingMode.Down)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\"\""
+ },
+ {
+  "id": "r2_119",
+  "expr": "let V = try (Text.From(Number.Round(0.045,4,RoundingMode.TowardZero))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.045\\\"\""
+ },
+ {
+  "id": "r2_120",
+  "expr": "let V = try (Number.Round(101.000001,3,RoundingMode.Up)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:101\""
+ },
+ {
+  "id": "r2_121",
+  "expr": "let V = try (Text.From(Number.RoundUp(0.000001))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1x\\\"\""
+ },
+ {
+  "id": "r2_122",
+  "expr": "let V = try (Text.From(Number.Round(0.1+0.2,5,RoundingMode.TowardZero))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.3x\\\"\""
+ },
+ {
+  "id": "r2_123",
+  "expr": "let V = try (Number.Round(99.9999)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:100\""
+ },
+ {
+  "id": "r2_124",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(1234.5001,0)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1235\\\"\""
+ },
+ {
+  "id": "r2_125",
+  "expr": "let V = try (Text.From(Number.RoundUp(1/3))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1x\\\"\""
+ },
+ {
+  "id": "r2_126",
+  "expr": "let V = try (Text.From(Number.Round(123456.7891,1,RoundingMode.Down)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123456.8\\\"\""
+ },
+ {
+  "id": "r2_127",
+  "expr": "let V = try (Number.ToText(Number.Round(101.000001,2,RoundingMode.AwayFromZero),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"101\\\"\""
+ },
+ {
+  "id": "r2_128",
+  "expr": "let V = try (Text.From(Number.Round(0.1+0.2)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_129",
+  "expr": "let V = try (Number.ToText(Number.Round(99.9999,2,RoundingMode.AwayFromZero),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"100\\\"\""
+ },
+ {
+  "id": "r2_130",
+  "expr": "let V = try (Text.From(Number.Round(-0.00004))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_131",
+  "expr": "let V = try (Text.From(Number.Round(1/3,4,RoundingMode.Up))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.3333x\\\"\""
+ },
+ {
+  "id": "r2_132",
+  "expr": "let V = try (Text.From(Number.Round(0.045))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_133",
+  "expr": "let V = try (Text.From(Number.Round(123456.7891,1,RoundingMode.ToEven))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123456.8\\\"\""
+ },
+ {
+  "id": "r2_134",
+  "expr": "let V = try (Number.Round(0.000001,-1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "r2_135",
+  "expr": "let V = try (Text.From(Currency.From(Number.RoundDown(10/4)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2\\\"\""
+ },
+ {
+  "id": "r2_136",
+  "expr": "let V = try (Text.From(Number.Round(1e15+0.5,1))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1000000000000000\\\"\""
+ },
+ {
+  "id": "r2_137",
+  "expr": "let V = try (Number.ToText(Number.RoundUp(1234.5678),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1235\\\"\""
+ },
+ {
+  "id": "r2_138",
+  "expr": "let V = try (Text.From(Number.Round(0.045,1))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0x\\\"\""
+ },
+ {
+  "id": "r2_139",
+  "expr": "let V = try (Text.From(Number.Round(-2.50001,3,RoundingMode.Down))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"-2.5x\\\"\""
+ },
+ {
+  "id": "r2_140",
+  "expr": "let V = try (Number.ToText(Number.Round(0.000001,2,RoundingMode.AwayFromZero),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_141",
+  "expr": "let V = try (Number.ToText(Number.Round(2.5000001,1,RoundingMode.Up),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r2_142",
+  "expr": "let V = try (Text.From(Number.RoundDown(1.005))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1x\\\"\""
+ },
+ {
+  "id": "r2_143",
+  "expr": "let V = try (Text.From(Decimal.From(Number.Round(2/3)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\"\""
+ },
+ {
+  "id": "r2_144",
+  "expr": "let V = try (Text.From(Decimal.From(Number.Round(1.005,6,RoundingMode.AwayFromZero)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1.005\\\"\""
+ },
+ {
+  "id": "r2_145",
+  "expr": "let V = try (Number.Round(5.0000001,4,RoundingMode.Down)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:5\""
+ },
+ {
+  "id": "r2_146",
+  "expr": "let V = try (Number.ToText(Number.Round(1e-7),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_147",
+  "expr": "let V = try (Number.RoundDown(10/4)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2\""
+ },
+ {
+  "id": "r2_148",
+  "expr": "let V = try (Text.From(Number.Round(0.1+0.2,3))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.3\\\"\""
+ },
+ {
+  "id": "r2_149",
+  "expr": "let V = try (Text.From(Number.Round(-0.00004,-2,RoundingMode.TowardZero))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0x\\\"\""
+ },
+ {
+  "id": "r2_150",
+  "expr": "let V = try (Text.From(Number.Round(7.000049,5,RoundingMode.AwayFromZero))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"7.00005x\\\"\""
+ },
+ {
+  "id": "r2_151",
+  "expr": "let V = try (Number.RoundUp(2.5000001)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:3\""
+ },
+ {
+  "id": "r2_152",
+  "expr": "let V = try (Text.From(Number.Round(101.000001,4,RoundingMode.AwayFromZero))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"101\\\"\""
+ },
+ {
+  "id": "r2_153",
+  "expr": "let V = try (Number.ToText(Number.Round(2.5,-1,RoundingMode.ToEven))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_154",
+  "expr": "let V = try (Number.ToText(Number.Round(0.1+0.2,3),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.3\\\"\""
+ },
+ {
+  "id": "r2_155",
+  "expr": "let V = try (Text.From(Decimal.From(Number.RoundUp(100)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"100\\\"\""
+ },
+ {
+  "id": "r2_156",
+  "expr": "let V = try (Number.Round(1234.5001,4,RoundingMode.Up)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1234.5001\""
+ },
+ {
+  "id": "r2_157",
+  "expr": "let V = try (Number.Round(1/3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "r2_158",
+  "expr": "let V = try (Number.Round(-2.50001,4,RoundingMode.Down)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:-2.5\""
+ },
+ {
+  "id": "r2_159",
+  "expr": "let V = try (Number.ToText(Number.Round(123456.7891,0),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123457\\\"\""
+ },
+ {
+  "id": "r2_160",
+  "expr": "let V = try (Number.Round(123456.7891,5,RoundingMode.AwayFromZero)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:123456.7891\""
+ },
+ {
+  "id": "r2_161",
+  "expr": "let V = try (Number.Round(1234.5678)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1235\""
+ },
+ {
+  "id": "r2_162",
+  "expr": "let V = try (Number.ToText(Number.Round(2.5,4,RoundingMode.Down))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r2_163",
+  "expr": "let V = try (Number.Round(1234.5001)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1235\""
+ },
+ {
+  "id": "r2_164",
+  "expr": "let V = try (Number.ToText(Number.Round(2.5),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2\\\"\""
+ },
+ {
+  "id": "r2_165",
+  "expr": "let V = try (Number.ToText(Number.RoundUp(0.000001))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\"\""
+ },
+ {
+  "id": "r2_166",
+  "expr": "let V = try (Text.From(Number.RoundDown(1e15+0.5))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1000000000000000x\\\"\""
+ },
+ {
+  "id": "r2_167",
+  "expr": "let V = try (Text.From(Decimal.From(Number.Round(0.5,6,RoundingMode.ToEven)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.5\\\"\""
+ },
+ {
+  "id": "r2_168",
+  "expr": "let V = try (Text.From(Number.Round(1e15+0.5,5,RoundingMode.AwayFromZero))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1000000000000000x\\\"\""
+ },
+ {
+  "id": "r2_169",
+  "expr": "let V = try (Text.From(Number.Round(0.000001,-1)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_170",
+  "expr": "let V = try (Text.From(Decimal.From(Number.RoundDown(1234.5678)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1234\\\"\""
+ },
+ {
+  "id": "r2_171",
+  "expr": "let V = try (Number.ToText(Number.Round(0.000001),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_172",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(2.675,6)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.675\\\"\""
+ },
+ {
+  "id": "r2_173",
+  "expr": "let V = try (Number.ToText(Number.Round(5.0000001,3,RoundingMode.Up),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"5\\\"\""
+ },
+ {
+  "id": "r2_174",
+  "expr": "let V = try (Text.From(Number.Round(1/3,3,RoundingMode.TowardZero)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0.333\\\"\""
+ },
+ {
+  "id": "r2_175",
+  "expr": "let V = try (Number.ToText(Number.RoundDown(99.9999))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"99\\\"\""
+ },
+ {
+  "id": "r2_176",
+  "expr": "let V = try (Text.From(Number.RoundDown(1.005)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\"\""
+ },
+ {
+  "id": "r2_177",
+  "expr": "let V = try (Number.ToText(Number.RoundUp(1e15+0.5))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1000000000000001\\\"\""
+ },
+ {
+  "id": "r2_178",
+  "expr": "let V = try (Text.From(Number.Round(2.5,3,RoundingMode.TowardZero))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r2_179",
+  "expr": "let V = try (Number.ToText(Number.RoundDown(99.9999),\"G\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"99\\\"\""
+ },
+ {
+  "id": "r2_180",
+  "expr": "let V = try (Number.ToText(Number.Round(99.9999,0),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"100\\\"\""
+ },
+ {
+  "id": "r2_181",
+  "expr": "let V = try (Text.From(Number.Round(2/3)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1\\\"\""
+ },
+ {
+  "id": "r2_182",
+  "expr": "let V = try (Text.From(Decimal.From(Number.Round(123456.7891,5,RoundingMode.Down)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123456.7891\\\"\""
+ },
+ {
+  "id": "r2_183",
+  "expr": "let V = try (Number.ToText(Number.Round(1234.5678,5,RoundingMode.Up),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1234.5678\\\"\""
+ },
+ {
+  "id": "r2_184",
+  "expr": "let V = try (Number.ToText(Number.RoundDown(2.675),\"0.######\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2\\\"\""
+ },
+ {
+  "id": "r2_185",
+  "expr": "let V = try (Number.RoundUp(99.9999)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:100\""
+ },
+ {
+  "id": "r2_186",
+  "expr": "let V = try (Text.From(Number.Round(1.005))&\"x\"), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"1x\\\"\""
+ },
+ {
+  "id": "r2_187",
+  "expr": "let V = try (Number.Round(-2.50001,-2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "r2_188",
+  "expr": "let V = try (Text.From(Number.RoundUp(5.0000001))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"6\\\"\""
+ },
+ {
+  "id": "r2_189",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(101.000001,1,RoundingMode.AwayFromZero)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"101\\\"\""
+ },
+ {
+  "id": "r2_190",
+  "expr": "let V = try (Number.Round(2.5,4,RoundingMode.Down)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2.5\""
+ },
+ {
+  "id": "r2_191",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(99.9999,5,RoundingMode.TowardZero)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"99.9999\\\"\""
+ },
+ {
+  "id": "r2_192",
+  "expr": "let V = try (Text.From(Currency.From(Number.Round(10/4,4,RoundingMode.TowardZero)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"2.5\\\"\""
+ },
+ {
+  "id": "r2_193",
+  "expr": "let V = try (Number.ToText(Number.Round(2.5,-1,RoundingMode.AwayFromZero))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_194",
+  "expr": "let V = try (Text.From(Decimal.From(Number.Round(0.000001,-1,RoundingMode.Down)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_195",
+  "expr": "let V = try (Text.From(Number.Round(0.5)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"0\\\"\""
+ },
+ {
+  "id": "r2_196",
+  "expr": "let V = try (Text.From(Currency.From(Number.RoundUp(101.000001)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"102\\\"\""
+ },
+ {
+  "id": "r2_197",
+  "expr": "let V = try (Text.From(Number.Round(123456.7891)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"123457\\\"\""
+ },
+ {
+  "id": "r2_198",
+  "expr": "let V = try (Text.From(Number.Round(7.000049,0,RoundingMode.Down)+0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:\\\"7\\\"\""
+ },
+ {
+  "id": "r2_199",
+  "expr": "let V = try (Number.RoundUp(1234.5678)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1235\""
+ }
+]

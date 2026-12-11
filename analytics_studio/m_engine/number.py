@@ -118,6 +118,27 @@ def _decimal_result(q: _decimal.Decimal) -> V.Number:
     return _result(float(q), format(q, "f"))
 
 
+def _decimal_wide(number: V.Number) -> _decimal.Decimal:
+    """FIX29g: the digits of a directed rounding and of Decimal.From: the literal text, else the double's shortest
+    round-trip digits when it is 16 digits or more (format(...,'.15g') turns 1000000000000001.0 into 1e+15)."""
+    if number.exact is not None or _is_special(number.value):
+        return _decimal_of(number)
+    if abs(number.value) >= 1e15:
+        with _decimal.localcontext(_CTX):
+            d = _decimal.Decimal(repr(number.value)).normalize(context=_CTX)  # repr adds ".0" to an integer
+            return d.quantize(_decimal.Decimal(1), context=_CTX) if d.as_tuple().exponent > 0 else d
+    return _decimal_of(number)
+
+
+def _rounded_result(q: _decimal.Decimal) -> V.Number:
+    """FIX29g: a rounding result is a number: no trailing zeros of the fraction, no exponent form (101.00000 is 101)."""
+    with _decimal.localcontext(_CTX):
+        q = q.normalize(context=_CTX)
+        if q.as_tuple().exponent > 0:
+            q = q.quantize(_decimal.Decimal(1), context=_CTX)
+    return _decimal_result(q)
+
+
 def _nearest(scaled: _decimal.Decimal, mode: str) -> tuple:
     """Nearest integer of ``scaled`` (a Decimal), ties by ``mode``; returns (integer, is_tie).
 
@@ -145,25 +166,28 @@ def _nearest(scaled: _decimal.Decimal, mode: str) -> tuple:
 
 
 def _round_nearest(number: V.Number, digits: int, mode: str) -> V.Number:
-    """Nearest rounding to ``digits`` places with the measured scale rule (module docstring)."""
+    """Nearest rounding to ``digits`` places with the measured scale rule (module docstring). A tie keeps the input's
+    scale (0.5 -> 0.0, 2.675 -> 2.680, measured), except a tie of TowardZero or Down, which is a plain number (2.5 -> 2,
+    1.005 -> 1, measured); any other result is a number with no trailing zeros (FIX29g)."""
     with _decimal.localcontext(_CTX):
-        d = _decimal_of(number)
+        d = _decimal_of(number)  # the 15 significant digits: 1e15+0.5 is a tie of 1e15 (measured)
         scale_in = _scale(d)
         scaled = d.scaleb(digits, context=_CTX)
         integer, tie = _nearest(scaled, mode)
         target = scale_in if tie else (min(digits, scale_in) if digits > 0 and integer != 0 else 0)
         q = integer.scaleb(-digits, context=_CTX).quantize(_decimal.Decimal(1).scaleb(-target), context=_CTX)
-        return _decimal_result(q)
+        keeps_scale = tie and mode not in ("TowardZero", "Down")
+        return _decimal_result(q) if keeps_scale else _rounded_result(q)
 
 
 def _round_directed(number: V.Number, digits: int, rounding: str) -> V.Number:
     with _decimal.localcontext(_CTX):
-        d = _decimal_of(number)
+        d = _decimal_wide(number)
         scale_in = _scale(d)
         integer = d.scaleb(digits, context=_CTX).to_integral_value(rounding=rounding, context=_CTX)
         target = min(digits, scale_in) if digits > 0 and integer != 0 else 0
         q = integer.scaleb(-digits, context=_CTX).quantize(_decimal.Decimal(1).scaleb(-target), context=_CTX)
-        return _decimal_result(q)
+        return _rounded_result(q)
 
 
 def _digits_arg(value: MValue) -> int:
@@ -1085,7 +1109,7 @@ def _decimal_from(value: MValue, culture: MValue = V.Null(), percent: bool = Fal
     if _is_special(source.value):
         raise _range("a decimal value")
     with _decimal.localcontext(_CTX):
-        d = _decimal_of(source)
+        d = _decimal_wide(source)  # FIX29g: a 16-digit double keeps its digits
         if abs(d) >= DECIMAL_LIMIT:
             raise _range("a decimal value")
         if _scale(d) > 28:
