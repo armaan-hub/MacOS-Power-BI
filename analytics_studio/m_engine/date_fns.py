@@ -552,6 +552,8 @@ def _text(w: _When, options: MValue, culture_arg: MValue, what: str) -> MValue:
             return V.Text(date_format.positional_text(value, fmt, date_format.culture_of(name)))
         return V.Text(date_format.to_text(value, fmt, date_format.culture_of(name)))
     except date_format.FormatError as error:  # Power BI's measured error text
+        if isinstance(options, V.Record) and "component" in str(error):  # FIX29b: Parameter.Error (measured)
+            raise MError("Parameter.Error", str(error), fmt=str(error)) from None
         raise V.generic_error(str(error)) from None
     except date_format.Unsupported as gap:
         raise _unsupported(f"{what} format ({gap})") from None
@@ -737,6 +739,11 @@ def _parse_text_value(value: MValue, kind: str, options: MValue = V.Null()) -> M
     fmt, culture_value = _record_format(options)
     if fmt is None:
         return _measured_text_value(text, kind, _culture_name(culture_value))
+    if isinstance(options, V.Record) and kind in ("Date", "Time"):  # FIX29b: the component check, Parameter.Error
+        try:
+            date_format._check_components(fmt, kind)
+        except date_format.FormatError as error:
+            raise MError("Parameter.Error", str(error), fmt=str(error)) from None
     if is_name_or_short_year_format(fmt) and not _measured_name_culture(culture_value):
         raise _unsupported(f"{kind} text '{text}'")  # the measured shapes are read for en-US (or no culture) only
     culture = _culture(culture_value)
