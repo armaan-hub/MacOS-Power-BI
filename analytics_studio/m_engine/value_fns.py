@@ -678,6 +678,11 @@ def case_fold_mode(comparer: MValue):
     return None
 
 
+def is_culture_comparer(comparer: MValue) -> bool:
+    """FIX28e-2: True for Comparer.FromCulture("en-US", ignoreCase) in either form."""
+    return any(comparer is fn for fn in _CULTURE_COMPARERS.values())
+
+
 _DECIMAL_LIMIT = 7.9228162514264337593543950335e28
 _DECIMAL_CONTEXT = _decimal.Context(prec=80, rounding=_decimal.ROUND_HALF_EVEN)
 

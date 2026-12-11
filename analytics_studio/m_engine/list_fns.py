@@ -19,6 +19,7 @@ operator error.
 from __future__ import annotations
 
 import math
+import re
 from functools import cmp_to_key
 from typing import Callable
 
@@ -189,10 +190,10 @@ def _equal_fn(criteria: MValue):
         return equals, True
     if not isinstance(criteria, V.Function):
         raise V.convert_error(criteria, V.TypeValue("function"))
-    from .value_fns import case_fold_mode  # local import: value_fns imports this module
+    from .value_fns import case_fold_mode, is_culture_comparer  # local import: value_fns imports this module
     fold = case_fold_mode(criteria)
     if fold is not None:  # FIX28b: a built-in comparer tests EQUALITY (kinds, null, case); it never orders
-        return _builtin_same(fold), False
+        return _builtin_same(fold, is_culture_comparer(criteria)), False
     if len(criteria.params) == 1:
         def same(a: MValue, b: MValue) -> bool:
             return equals(_apply(criteria, a), _apply(criteria, b))
@@ -220,15 +221,23 @@ def _has_text(value: MValue) -> bool:
     return False
 
 
-def _builtin_same(fold: bool):
+_PLAIN_TEXT = re.compile(r"[A-Za-z0-9]*")
+
+
+def _builtin_same(fold: bool, culture: bool = False):
     """FIX28b: equality of a built-in comparer. Null equals only null; different kinds are never equal; text is compared
-    with the comparer's case rule; numbers, dates and logicals by value. Lists and records under the case-folding
-    comparer with text inside are not measured: refused rather than guessed."""
+    with the comparer's case rule; numbers, dates and logicals by value. Lists and records under a culture comparer, or
+    under the case-folding comparer, with text inside are not measured: refused rather than guessed (FIX28e-2: the
+    culture comparer is refused for this too, in both forms). Under a culture comparer, two different texts with a
+    character other than an ASCII letter or digit are not measured either: refused (FIX28e-2)."""
     from .value_fns import _equal
 
     def same(a: MValue, b: MValue) -> bool:
-        if fold and any(isinstance(v, (V.List, V.Record)) and _has_text(v) for v in (a, b)):
-            raise _unsupported("text inside a list or record under a case-insensitive comparer")
+        if (fold or culture) and any(isinstance(v, (V.List, V.Record)) and _has_text(v) for v in (a, b)):
+            raise _unsupported("text inside a list or record under a culture or case-insensitive comparer")
+        if culture and isinstance(a, V.Text) and isinstance(b, V.Text) and a.value != b.value:
+            if not (_PLAIN_TEXT.fullmatch(a.value) and _PLAIN_TEXT.fullmatch(b.value)):
+                raise _unsupported("culture comparison of characters other than ASCII letters and digits")
         return _equal(a, b, fold)
 
     return same
