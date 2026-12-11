@@ -1196,11 +1196,12 @@ def _sort_list(lst: MValue, criteria: MValue) -> MValue:
 
 def _refuse_container_item(values: list) -> None:
     """FIX34b (measured): Max, Min and Median with a list or record among the non-null items always raise the operator
-    error, naming the first container item and the first non-null item."""
+    error, naming the first container item and the first other non-null item (FIX35)."""
     present = [value for value in values if not isinstance(value, V.Null)]
     containers = [value for value in present if V.kind_of(value) in _CONTAINER_KINDS]
-    if containers:
-        raise V.operator_error("<", containers[0], present[0])
+    others = [value for value in present if V.kind_of(value) not in _CONTAINER_KINDS]
+    if containers:  # FIX35 (measured): the first non-container item is named; all-container lists name a container
+        raise V.operator_error("<", containers[0], others[0] if others else containers[0])
 
 
 def _min_max(lst: MValue, default: MValue, smallest: bool) -> MValue:

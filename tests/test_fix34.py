@@ -1,4 +1,4 @@
-"""FIX34: order of mixed kinds for List.Sort/Max/Min/MaxN/MinN/Median and Table.Sort, and Number.Bitwise operand errors.
+"""FIX34/FIX35: order of mixed kinds for List.Sort/Max/Min/MaxN/MinN/Median and Table.Sort, and Number.Bitwise operand errors.
 
 Rows come from the measured Power BI answers in pq_kindorder_answers.json and pq_misc_answers.json. Known differences
 are listed by id; the rest must equal the Power BI text.
@@ -16,7 +16,8 @@ from analytics_studio.m_engine.evaluator import evaluate_to_text
 HERE = Path(__file__).resolve().parent
 ROWS = (json.loads((HERE / "pq_kindorder_answers.json").read_text(encoding="utf-8"))
         + json.loads((HERE / "pq_misc_answers.json").read_text(encoding="utf-8"))
-        + json.loads((HERE / "pq_kindorder2_answers.json").read_text(encoding="utf-8")))
+        + json.loads((HERE / "pq_kindorder2_answers.json").read_text(encoding="utf-8"))
+        + json.loads((HERE / "pq_kindorder3_answers.json").read_text(encoding="utf-8")))
 
 CONTAINER_LITERAL = re.compile(r"\{1\}|\[a=1\]|\{\{")
 REFUSAL = re.compile(r"^ERR:Expression\.Error: The (duration text|List\.\w+ of this kind) is not supported")
@@ -24,7 +25,7 @@ REFUSAL = re.compile(r"^ERR:Expression\.Error: The (duration text|List\.\w+ of t
 # Measured Power BI answers the engine does not match yet (kept visible; strict so a fix must remove the entry).
 OPEN_NON_CONTAINER = {
     "ml1_60", "ml1_319", "ml1_422", "ml1_447", "ml1_466", "ml1_669", "ml1_283", "ml1_335",
-    "ml2_168", "ml2_260", "ml2_380", "ml2_486", "ml2_536",
+    "ml2_168", "ml2_260", "ml2_380", "ml2_486", "ml2_536", "ml3_414", "ml3_267", "ml3_361", "ml3_521",
 }
 # Container rows where the engine returns a value (container-only lists keep the old behaviour, see the brief).
 OPEN_CONTAINER_VALUE = set()

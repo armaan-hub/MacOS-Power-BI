@@ -708,13 +708,28 @@ def _binary_operands(name: str, first: MValue, second: MValue) -> bool:
     raise V.operator_error(name, first, second)
 
 
+def _exact_int(value: MValue) -> int:
+    """The 64-bit integer of a Number operand: its exact literal digits when it keeps them (FIX35), else the double."""
+    x = _strict_int(_num(value))
+    if value.exact is not None and _decimal.Decimal(value.exact) == x:
+        return int(value.exact)
+    return x
+
+
+def _int_result(r: int) -> MValue:
+    """FIX35 (measured): a 64-bit integer result beyond 2^53 is exact in Power BI; keep its digits."""
+    if abs(r) > 2 ** 53:
+        return V.Number(float(r), exact=str(r))
+    return V.Number(float(r))
+
+
 def _bitwise(op: Callable[[int, int], int], name: str = "bitwise") -> Callable[..., MValue]:
     def invoke(first: MValue, second: MValue) -> MValue:
         if not _binary_operands(name, first, second):
             return V.Null()
-        a = _strict_int(_num(first))
-        b = _strict_int(_num(second))
-        return V.Number(float(_wrap64(op(a, b))))
+        a = _exact_int(first)
+        b = _exact_int(second)
+        return _int_result(_wrap64(op(a, b)))
 
     return invoke
 
@@ -724,7 +739,7 @@ def _bitwise_not(value: MValue) -> MValue:
         return V.Null()
     if not isinstance(value, V.Number):
         raise V.unary_error("bitwise not", value)
-    return V.Number(float(_wrap64(~_strict_int(_num(value)))))
+    return _int_result(_wrap64(~_exact_int(value)))
 
 
 def _shift(left: bool) -> Callable[..., MValue]:
@@ -735,10 +750,10 @@ def _shift(left: bool) -> Callable[..., MValue]:
             _strict_int(value.value)
         if not _binary_operands(name, value, count):
             return V.Null()
-        a = _strict_int(_num(value))
+        a = _exact_int(value)
         n = _strict_int(_num(count), "a 32 bit integer value", INT32_MIN, INT32_MAX)
         n &= 63  # FIX34b (measured): Power BI masks the count to its low 6 bits (ShiftLeft(1, 64) = 1, ShiftLeft(1, -1) = 63)
-        return V.Number(float(_wrap64(a << n if left else a >> n)))
+        return _int_result(_wrap64(a << n if left else a >> n))
 
     return invoke
 
