@@ -189,6 +189,10 @@ def _equal_fn(criteria: MValue):
         return equals, True
     if not isinstance(criteria, V.Function):
         raise V.convert_error(criteria, V.TypeValue("function"))
+    from .value_fns import case_fold_mode  # local import: value_fns imports this module
+    fold = case_fold_mode(criteria)
+    if fold is not None:  # FIX28b: a built-in comparer tests EQUALITY (kinds, null, case); it never orders
+        return _builtin_same(fold), False
     if len(criteria.params) == 1:
         def same(a: MValue, b: MValue) -> bool:
             return equals(_apply(criteria, a), _apply(criteria, b))
@@ -204,6 +208,30 @@ def _equal_fn(criteria: MValue):
         return result.value == 0.0
 
     return same, False
+
+
+def _has_text(value: MValue) -> bool:
+    if isinstance(value, V.Text):
+        return True
+    if isinstance(value, V.List):
+        return any(_has_text(V.force(item)) for item in value.items)
+    if isinstance(value, V.Record):
+        return any(_has_text(V.force(item)) for _name, item in value.fields)
+    return False
+
+
+def _builtin_same(fold: bool):
+    """FIX28b: equality of a built-in comparer. Null equals only null; different kinds are never equal; text is compared
+    with the comparer's case rule; numbers, dates and logicals by value. Lists and records under the case-folding
+    comparer with text inside are not measured: refused rather than guessed."""
+    from .value_fns import _equal
+
+    def same(a: MValue, b: MValue) -> bool:
+        if fold and any(isinstance(v, (V.List, V.Record)) and _has_text(v) for v in (a, b)):
+            raise _unsupported("text inside a list or record under a case-insensitive comparer")
+        return _equal(a, b, fold)
+
+    return same
 
 
 class _Index:
