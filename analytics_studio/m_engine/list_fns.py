@@ -416,7 +416,10 @@ def _replace_value(value: MValue, old: MValue, new: MValue) -> MValue:
 # ---- counting and access ----------------------------------------------------------
 
 def _count(lst: MValue) -> MValue:
-    return V.Number(float(len(_list(lst).items)))
+    items = _list(lst).items
+    if isinstance(items, _DeferredItems):  # FIX28c: counting reads every item, so a failing tail raises here
+        items.exhaust()
+    return V.Number(float(len(items)))
 
 
 def _non_null_count(lst: MValue) -> MValue:
@@ -1004,14 +1007,71 @@ def _range_position_error() -> MError:
     return _unsupported("list range function with an index outside the list")
 
 
+def _not_enough_elements() -> MError:
+    """FIX28c (measured): List.RemoveRange / InsertRange outside the list is this Expression.Error."""
+    message = "There weren't enough elements in the enumeration to complete the operation."
+    return MError("Expression.Error", message, fmt=message)
+
+
+class _DeferredItems:
+    """FIX28c (measured): the items of a list that fails after its first ``len(prefix)`` items. Reading an item inside
+    the prefix works; enumerating past it (List.Count, Json, a whole-list read) raises the error."""
+
+    __slots__ = ("prefix", "err")
+
+    def __init__(self, prefix: tuple, err: MError):
+        self.prefix = prefix
+        self.err = err
+
+    def __len__(self) -> int:
+        return len(self.prefix)
+
+    def __iter__(self):
+        yield from self.prefix
+        raise self.err
+
+    def exhaust(self) -> None:
+        for _ in self:
+            pass
+
+    def __getitem__(self, key):
+        if isinstance(key, slice):
+            if key.stop is not None and 0 <= key.stop <= len(self.prefix) and (key.start or 0) >= 0:
+                return self.prefix[key]
+            raise self.err
+        if 0 <= key < len(self.prefix):
+            return self.prefix[key]
+        raise self.err
+
+
+class _DeferredErrorList(V.List):
+    """FIX28c (measured): a list that is an error only when it is read. try does not catch it at the call; a read of
+    its items past the prefix raises the error."""
+
+    def __init__(self, items: _DeferredItems):
+        object.__setattr__(self, "items", items)
+        object.__setattr__(self, "meta", None)
+        object.__setattr__(self, "literal", False)
+        object.__setattr__(self, "item_kind", None)
+
+
+def _deferred_value(prefix: tuple, err: MError) -> MValue:
+    return _DeferredErrorList(_DeferredItems(tuple(prefix), err))
+
+
 def _remove_range(lst: MValue, index: MValue, count: MValue) -> MValue:
+    """FIX28c: index < 0 is the index message; count < 0 the count message (index first); a range past the end is
+    the 'not enough elements' Expression.Error (raised at the call, as Power BI raises it when the list is read)."""
     items = _items(lst)
     start = _whole(index)
     length = 1 if isinstance(count, V.Null) else _whole(count)
-    if start < 0 or length < 0:
-        raise _unsupported("List.RemoveRange with a negative argument")
+    if start < 0:
+        raise MError("Expression.Error", "The index cannot be negative.", fmt="The index cannot be negative.")
+    if length < 0:
+        raise MError("Expression.Error", "The 'count' argument is out of range.",
+                     fmt="The 'count' argument is out of range.")
     if start > len(items) or start + length > len(items):
-        return V.List((_deferred(_range_position_error()),))
+        return _deferred_value(tuple(items[:start]), _not_enough_elements())
     return V.List(tuple(items[:start] + items[start + length:]))
 
 
@@ -1019,9 +1079,9 @@ def _insert_range(lst: MValue, index: MValue, values: MValue) -> MValue:
     items = _items(lst)
     start = _whole(index)
     if start < 0:
-        raise _unsupported("List.InsertRange with a negative index")
+        raise MError("Expression.Error", "The index cannot be negative.", fmt="The index cannot be negative.")
     if start > len(items):
-        return V.List((_deferred(_range_position_error()),))
+        return _deferred_value(tuple(items), _not_enough_elements())
     return V.List(tuple(items[:start] + _items(values) + items[start:]))
 
 
