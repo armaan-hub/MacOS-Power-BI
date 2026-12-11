@@ -660,8 +660,8 @@ def _comparer_from_culture(culture: MValue, ignore_case: MValue) -> MValue:
         fold = False
     elif isinstance(ignore_case, V.Logical):
         fold = ignore_case.value
-    else:
-        raise _unsupported("ignoreCase argument")
+    else:  # FIX32 (measured): a non-logical ignoreCase is Power BI's conversion error
+        raise V.convert_error(ignore_case, V.TypeValue("logical"))
     return _culture_comparer(fold)
 
 
@@ -2385,8 +2385,8 @@ def _json_string(text: str) -> str:
             out.append("\\u0009")
         elif ch == "\r":
             out.append("\\u000d")
-        elif code < 0x20:
-            raise _unsupported("text that needs JSON escaping")
+        elif code < 0x20:  # FIX32 (measured): the other control characters are \u00xx (lower-case hex)
+            out.append("\\u%04x" % code)
         elif code < 0x80:
             out.append(ch)  # printable ASCII and DEL (measured raw)
         elif 0xD800 <= code <= 0xDFFF or code > 0xFFFF:

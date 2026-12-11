@@ -362,19 +362,33 @@ def _text_proper(value: MValue, culture: MValue = V.Null()) -> MValue:
     return V.Text(_from_units("".join(out)))
 
 
+def _required_number(value: MValue) -> None:
+    """FIX32 (measured): a required numeric argument is converted first, null included: a non-number is the convert error."""
+    if not isinstance(value, V.Number):
+        raise V.convert_error(value, V.TypeValue("number"))
+
+
+def _optional_number(value: MValue) -> None:
+    """An optional numeric argument: null is the default; anything else must be a number."""
+    if not isinstance(value, (V.Number, V.Null)):
+        raise V.convert_error(value, V.TypeValue("number"))
+
+
 def _text_start(value: MValue, count: MValue) -> MValue:
-    n = _int(count)
+    _required_number(count)  # FIX32: every numeric argument is converted first; a null text is then null
     if isinstance(value, V.Null):
         return V.Null()
+    n = _int(count)
     if n < 0:
         raise _range_error("count")
     return V.Text(_from_units(_units(_text(value))[:n]))
 
 
 def _text_end(value: MValue, count: MValue) -> MValue:
-    n = _int(count)
+    _required_number(count)
     if isinstance(value, V.Null):
         return V.Null()
+    n = _int(count)
     if n < 0:
         raise _range_error("count")
     units = _units(_text(value))
@@ -382,10 +396,12 @@ def _text_end(value: MValue, count: MValue) -> MValue:
 
 
 def _text_middle(value: MValue, start: MValue, count: MValue = V.Null()) -> MValue:
-    begin = _int(start)
-    length = None if isinstance(count, V.Null) else _int(count)
+    _required_number(start)
+    _optional_number(count)
     if isinstance(value, V.Null):
         return V.Null()
+    begin = _int(start)  # FIX32 (measured): both numbers are converted to 32 bits before either is range-checked
+    length = None if isinstance(count, V.Null) else _int(count)
     if begin < 0:
         raise _range_error("start")
     if length is not None and length < 0:
@@ -404,15 +420,15 @@ def _number_type(value: MValue) -> None:
 
 
 def _text_range(value: MValue, offset: MValue, count: MValue = V.Null()) -> MValue:
-    _number_type(offset)
-    _number_type(count)
-    begin = _int(offset)
-    length = None if isinstance(count, V.Null) else _int(count)
+    _required_number(offset)  # FIX32: the types first, then a null text, then the offset, then the count (measured)
+    _optional_number(count)
     if isinstance(value, V.Null):
         return V.Null()
+    begin = _int(offset)
     units = _units(_text(value))
     if begin < 0 or begin > len(units):
         raise _range_error("offset")
+    length = None if isinstance(count, V.Null) else _int(count)
     if length is None:
         length = len(units) - begin
     if length < 0:
@@ -423,9 +439,10 @@ def _text_range(value: MValue, offset: MValue, count: MValue = V.Null()) -> MVal
 
 
 def _text_at(value: MValue, index: MValue) -> MValue:
-    position = _int(index)
+    _required_number(index)
     if isinstance(value, V.Null):
         return V.Null()
+    position = _int(index)
     units = _units(_text(value))
     if not 0 <= position < len(units):
         raise V.generic_error(INDEX_OUTSIDE)
@@ -433,10 +450,11 @@ def _text_at(value: MValue, index: MValue) -> MValue:
 
 
 def _text_insert(value: MValue, offset: MValue, new: MValue) -> MValue:
-    position = _int(offset)
+    _required_number(offset)
     addition = _units(_text(new))
     if isinstance(value, V.Null):
         return V.Null()
+    position = _int(offset)
     units = _units(_text(value))
     if not 0 <= position <= len(units):
         raise _range_error("offset")
@@ -445,24 +463,29 @@ def _text_insert(value: MValue, offset: MValue, new: MValue) -> MValue:
 
 
 def _text_replace_range(value: MValue, offset: MValue, count: MValue, new: MValue) -> MValue:
-    position, length = _int(offset), _int(count)
+    _required_number(offset)
+    _required_number(count)
     addition = _units(_text(new))
     if isinstance(value, V.Null):
         return V.Null()
-    units = _units(_text(value))
+    position = _int(offset)  # FIX32 (measured): both numbers are converted before either is range-checked
+    length = _int(count)
     if position < 0:
         raise _range_error("offset")
     if length < 0:
         raise _range_error("count")
+    units = _units(_text(value))
     B.will_chars(len(units) + len(addition))  # LIM1: before the replace-range
     return V.Text(_from_units(units[:position] + addition + units[position + length:]))
 
 
 def _text_remove_range(value: MValue, offset: MValue, count: MValue = V.Null()) -> MValue:
-    position = _int(offset)
-    length = 1 if isinstance(count, V.Null) else _int(count)
+    _required_number(offset)
+    _optional_number(count)
     if isinstance(value, V.Null):
         return V.Null()
+    position = _int(offset)  # FIX32 (measured): both numbers are converted before the offset is range-checked
+    length = 1 if isinstance(count, V.Null) else _int(count)
     units = _units(_text(value))
     if not 0 <= position <= len(units):
         raise _range_error("offset")
@@ -472,10 +495,11 @@ def _text_remove_range(value: MValue, offset: MValue, count: MValue = V.Null()) 
 
 
 def _text_repeat(value: MValue, count: MValue) -> MValue:
-    if not isinstance(count, V.Number):  # the count's type is still checked (measured: a null count is a conversion error)
-        raise V.convert_error(count, V.TypeValue("number"))
-    if isinstance(value, V.Null):  # FIX31: a null text is null before the count's range is validated (measured, tx1_96)
+    _required_number(count)
+    if isinstance(value, V.Null):  # FIX31/32: a null text is null before the count's range is validated (measured)
         return V.Null()
+    if count.value != count.value:  # FIX32: NaN is out of the count's range (measured)
+        raise _range_error("count")
     n = _int(count)
     if n < 0:
         raise _range_error("count")
@@ -487,11 +511,12 @@ def _text_repeat(value: MValue, count: MValue) -> MValue:
 
 
 def _pad(value: MValue, width: MValue, pad: MValue, left: bool) -> MValue:
-    target = _int(width)
+    _required_number(width)
     if not isinstance(pad, V.Null):
         _text(pad)
     if isinstance(value, V.Null):
         return V.Null()
+    target = _int(width)
     if target < 0:
         raise _range_error("count")
     fill = " " if isinstance(pad, V.Null) else _single(pad)
@@ -578,11 +603,19 @@ def _text_split(value: MValue, delimiter: MValue) -> MValue:
 
 def _text_split_any(value: MValue, separators: MValue) -> MValue:
     units = _units(_text(value))
-    chars = frozenset(_units(_text(separators)))  # measured: the separators are one text, not a list
-    B.will_items(sum(1 for ch in units if ch in chars) + 1)  # LIM1: before the parts are built
+    separator_text = _text(separators)  # measured: the separators are one text, not a list
+    if separator_text == "":  # FIX32 (measured): an empty separators text splits at every whitespace character
+        def is_separator(ch: str) -> bool:
+            return _is_space(ch)
+    else:
+        chars = frozenset(_units(separator_text))
+
+        def is_separator(ch: str) -> bool:
+            return ch in chars
+    B.will_items(sum(1 for ch in units if is_separator(ch)) + 1)  # LIM1: before the parts are built
     pieces, current = [], []
     for ch in units:
-        if ch in chars:
+        if is_separator(ch):
             pieces.append(current)
             current = []
         else:
