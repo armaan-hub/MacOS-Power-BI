@@ -305,8 +305,12 @@ def equals(a: MValue, b: MValue) -> bool:
     if kind == "datetimezone":
         return V.utc_ticks(a) == V.utc_ticks(b)
     if kind == "list":
-        return len(a.items) == len(b.items) and all(
-            equals(force(x), force(y)) for x, y in zip(a.items, b.items))
+        # FIX37c (measured): items are compared in order over the shorter length, stopping at the first unequal pair;
+        # only then are the lengths compared (an error item after a difference is never read)
+        for x, y in zip(a.items, b.items):
+            if not equals(force(x), force(y)):
+                return False
+        return len(a.items) == len(b.items)
     if kind == "record":
         if sorted(a.names()) != sorted(b.names()):
             return False

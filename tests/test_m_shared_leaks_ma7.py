@@ -94,22 +94,6 @@ def test_keep_list_select_fields_typo_answers_empty_without_gap() -> None:
 
 # ---- literal table errors and try ... otherwise ----------------------------------------------------------------
 
-@pytest.mark.xfail(strict=False, reason="FIX37: list and table literal cells are lazy; the old eager refusal is not raised here (see pq_lazy_answers.json)")
-def test_direct_literal_error_keeps_its_own_error_text() -> None:
-    text = evaluate_to_text('#table({"x"},{{error "bad"}})')
-    assert text == "ERR:Expression.Error: bad"
-    assert "cannot convert" not in text
-
-
-@pytest.mark.xfail(strict=False, reason="FIX37: list and table literal cells are lazy; the old eager refusal is not raised here (see pq_lazy_answers.json)")
-def test_try_over_gap_literal_notes_the_gap_once_with_its_name() -> None:
-    before = V.engine_gap_count()
-    text = evaluate_to_text('try #table({"x"},{{Salesforce.Data(1)}}) otherwise 0')
-    assert "reads a live data source" in text  # FIX8b: try does not catch a refusal; the refusal is the outcome
-    assert V.engine_gap_count() - before == 1
-    assert V.last_engine_gap_message() == SALES_GAP
-
-
 def test_try_over_gap_literal_refusal_keeps_the_named_message() -> None:
     message = _refusal(_script('try #table({"x"},{{Salesforce.Data(1)}}) otherwise 0'))
     assert SALES_GAP in message

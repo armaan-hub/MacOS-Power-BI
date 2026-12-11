@@ -169,25 +169,6 @@ from analytics_studio.m_query_source import evaluate_m_query  # noqa: E402
 from analytics_studio.transformations import TransformationError  # noqa: E402
 
 
-@pytest.mark.xfail(strict=False, reason="FIX37: the list literal is lazy, so the try keeps the list and no gap is noted")
-def test_app_route_gap_in_other_thunk_refuses():
-    script = ('let Acc = List.Accumulate({1..40}, [A = 0, B = 0], (s, x) => '
-              '[A = try {x, error "item"} otherwise s[B], B = s[A] + x]), Out = Acc[B] '
-              'in #table({"V"}, {{Out}})')
-    with pytest.raises(TransformationError):
-        evaluate_m_query(script, "src", "Q")
-
-
-@pytest.mark.xfail(strict=False, reason="FIX37: list and table literal items are lazy, so no gap is noted here; the "
-                   "answer follows the lazy rule and the #table error-cell route is not measured in Power BI")
-def test_app_route_table_error_cell_gap_in_other_thunk_refuses():
-    script = ('let Acc = List.Accumulate({1..40}, [A = 0, B = 0], (s, x) => '
-              '[A = try Table.RowCount(#table({"A"}, {{error "e"}})) otherwise s[B], B = s[A] + x]), '
-              'Out = Acc[B] in #table({"V"}, {{Out}})')
-    with pytest.raises(TransformationError):
-        evaluate_m_query(script, "src", "Q")
-
-
 def test_app_route_reading_the_gap_field_refuses():
     script = ('let Acc = List.Accumulate({1..40}, [A = 0, B = 0], (s, x) => '
               '[A = try {x, error "item"} otherwise s[B], B = s[A] + x]), Out = Acc[A] '

@@ -56,17 +56,6 @@ def test_fromcols_probe_counts_and_no_dangerous_answer() -> None:
 
 # ---- own checks for the rules whose saved rows do not cover the shape (not measured in Power BI: refused) ----
 
-@pytest.mark.parametrize("expression", [
-    # a cell error with a names list or a number: the error is raised eagerly today, not measured
-    "Table.ColumnNames(Table.FromColumns({{1,error \"e\"},{\"x\",\"y\"}},{\"p\",\"q\"}))",
-])
-@pytest.mark.xfail(strict=False, reason="FIX37: Table.FromColumns cells are lazy; the eager refusal is not raised for this shape")
-def test_unmeasured_fromcols_shapes_are_refused_not_stored(expression: str) -> None:
-    text = evaluate_to_text(expression)
-    assert GAP_PHRASE in text or text.startswith("ERR:"), text
-    assert not text.startswith("V:"), f"stored a value for an unmeasured shape: {text}"
-
-
 def test_same_table_type_gives_same_row_type_and_literals_do_not() -> None:
     # Power BI answer check (round H): one type value gives one row type; two literals give two.
     assert evaluate_to_text("let t = type table [a=number] in Type.TableRow(t) = Type.TableRow(t)") == "V:true"

@@ -630,8 +630,11 @@ def _text_combine(values: MValue, separator: MValue = V.Null()) -> MValue:
     if not isinstance(values, V.List):
         raise V.convert_error(values, V.TypeValue("list"))
     glue = "" if isinstance(separator, V.Null) else _units(_text(separator))
-    items = [V.force(item) for item in values.items]
-    parts = [_units(_text(item)) for item in items if not isinstance(item, V.Null)]  # measured: nulls are skipped
+    parts = []  # measured: nulls are skipped; each item is converted before the next one is read (FIX37c)
+    for item in values.items:
+        value = V.force(item)
+        if not isinstance(value, V.Null):
+            parts.append(_units(_text(value)))
     B.will_chars(sum(len(part) for part in parts) + len(glue) * max(0, len(parts) - 1))  # LIM1: before the join
     return V.Text(_from_units(glue.join(parts)))
 

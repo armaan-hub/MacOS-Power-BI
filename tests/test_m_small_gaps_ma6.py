@@ -76,30 +76,6 @@ def _gap_moved_by(expression: str) -> tuple:
 
 # ---- item 1: error cells in a #table literal -------------------------------------------------------------------
 
-@pytest.mark.parametrize("name", sorted(LITERAL_ERROR_PROBES))
-@pytest.mark.xfail(strict=False, reason="FIX37: list and table literal items are lazy; the eager refusal this pin asserts is no longer raised (no saved answer)")
-def test_literal_error_probe_refused_in_script_step(name: str) -> None:
-    message = _refusal_message(_script(f"each {LITERAL_ERROR_PROBES[name]}"))
-    assert message, name
-
-
-@pytest.mark.parametrize("name", sorted(LITERAL_ERROR_PROBES))
-@pytest.mark.xfail(strict=False, reason="FIX37: list and table literal items are lazy; the eager refusal this pin asserts is no longer raised (no saved answer)")
-def test_literal_error_probe_refused_in_custom_column(name: str) -> None:
-    # compile_m_formula adds the "each" itself: pass the bare expression
-    compiled = compile_m_formula(LITERAL_ERROR_PROBES[name])
-    with pytest.raises(MFormulaRefused) as raised:
-        evaluate_m_formula(compiled, {})
-    assert str(raised.value) == GENERIC_FORMULA, name
-
-
-@pytest.mark.xfail(strict=False, reason="FIX37: list and table literal items are lazy; the eager refusal this pin asserts is no longer raised (no saved answer)")
-def test_literal_error_probe_is_a_gap_when_evaluated_directly() -> None:
-    text, moved = _gap_moved_by(LITERAL_ERROR_PROBES["q2a"])
-    assert text == "V:number:0"
-    assert moved
-
-
 def test_control_literal_without_error_cells_still_works() -> None:
     text, moved = _gap_moved_by('try Table.RowCount(#table({"x"},{{1},{2}})) otherwise 0')
     assert text == "V:number:2"
@@ -218,13 +194,6 @@ def test_refused_script_after_refused_script_names_the_new_function() -> None:
     assert message == "The function Web.Contents is not supported by this engine yet."
 
 
-@pytest.mark.xfail(strict=False, reason="FIX37: list and table literal items are lazy; the eager refusal this pin asserts is no longer raised (no saved answer)")
-def test_hidden_gap_without_recorded_name_keeps_generic_text_not_older_name() -> None:
-    assert "Salesforce.Data" in _refusal_message(_script('each try Salesforce.Data([Day]) otherwise 0'))
-    # a literal error cell is a gap with no text: the older name must not be reported
-    assert _refusal_message(_script(f"each {LITERAL_ERROR_PROBES['q2a']}")) == GENERIC_SCRIPT
-
-
 def test_innocent_script_after_refused_script_is_not_tainted() -> None:
     _refusal_message(_script('each try Salesforce.Data([Day]) otherwise 0'))
     assert [row["N"] for row in _run_script(_script("each 7")).rows] == [7, 7, 7]
@@ -236,10 +205,3 @@ def test_custom_column_refusal_names_the_function() -> None:
         evaluate_m_formula(compiled, {})
     assert str(raised.value) == "The function Cdm.MapToEntity is not supported by this engine yet."
 
-
-@pytest.mark.xfail(strict=False, reason="FIX37: list and table literal items are lazy; the eager refusal this pin asserts is no longer raised (no saved answer)")
-def test_custom_column_generic_text_kept_when_no_name_recorded() -> None:
-    compiled = compile_m_formula(LITERAL_ERROR_PROBES["q2a"])
-    with pytest.raises(MFormulaRefused) as raised:
-        evaluate_m_formula(compiled, {})
-    assert str(raised.value) == GENERIC_FORMULA

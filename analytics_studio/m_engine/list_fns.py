@@ -87,7 +87,10 @@ def _apply(fn: MValue, *args) -> MValue:
         from .evaluator import apply_function  # local import: the evaluator imports the stdlib
 
         _APPLY.append(apply_function)
-    return _APPLY[0](fn, [V.force(arg) for arg in args])
+    if len(args) == 1:  # FIX37c: the common case (one item) with no list built and no call to V.force
+        arg = args[0]
+        return _APPLY[0](fn, [arg.force() if isinstance(arg, V.Thunk) else arg])
+    return _APPLY[0](fn, [arg.force() if isinstance(arg, V.Thunk) else arg for arg in args])
 
 
 def _list(value: MValue) -> V.List:
@@ -103,6 +106,13 @@ def _items(value: MValue) -> list:
 
 def _values(value: MValue) -> list:
     return [V.force(item) for item in _list(value).items]
+
+
+def _values_in_order(value: MValue):
+    """FIX37c: the items, forced one at a time (a generator), so a check on an earlier item raises before a later
+    item's error is read."""
+    for item in _list(value).items:
+        yield V.force(item)
 
 
 def _whole(value: MValue) -> int:
@@ -555,12 +565,24 @@ def _numbers(start: MValue, count: MValue, increment: MValue) -> MValue:
 
 # ---- equality and membership ------------------------------------------------------
 
+def _deep_force(value: MValue) -> MValue:
+    """FIX37c (measured): hashing a list or record reads every nested item and field, so an error anywhere inside
+    the item is raised by Distinct and IsDistinct."""
+    if isinstance(value, V.List):
+        for item in value.items:
+            _deep_force(V.force(item))
+    elif isinstance(value, V.Record):
+        for name in value.names():
+            _deep_force(V.force(value.get(name)))
+    return value
+
+
 def _distinct(lst: MValue, criteria: MValue) -> MValue:
     index = _Index(criteria)
     kept = []
     for raw in _items(lst):
         try:
-            value = V.force(raw)  # FIX37b (measured): Distinct reads each item; a readable prefix before an error item
+            value = _deep_force(V.force(raw))  # FIX37b (measured): Distinct reads each item; a readable prefix before an error item
         except MError as err:
             if is_gap_message(err.message):
                 raise
@@ -575,7 +597,8 @@ def _distinct(lst: MValue, criteria: MValue) -> MValue:
 
 def _is_distinct(lst: MValue, criteria: MValue) -> MValue:
     index = _Index(criteria)
-    for value in _values(lst):
+    for raw in _items(lst):  # FIX37c: items are read in order and the first duplicate ends the scan
+        value = _deep_force(V.force(raw))
         if index.find(value) >= 0:
             return V.Logical(False)
         index.add(value)
@@ -928,7 +951,7 @@ def _generate(initial: MValue, condition: MValue, step: MValue, selector: MValue
 
 def _all_true(lst: MValue) -> MValue:
     result = True
-    for value in _values(lst):  # every item is read, so a non-logical item is always the error
+    for value in _values_in_order(lst):  # FIX37c (measured): each item is read and checked before the next is read
         if isinstance(value, V.Null):
             continue
         if not _logical(value):
@@ -938,7 +961,7 @@ def _all_true(lst: MValue) -> MValue:
 
 def _any_true(lst: MValue) -> MValue:
     result = False
-    for value in _values(lst):
+    for value in _values_in_order(lst):
         if isinstance(value, V.Null):
             continue
         if _logical(value):
@@ -1485,17 +1508,17 @@ def _percentile(lst: MValue, percentile: MValue, options: MValue) -> MValue:
 def _covariance(first: MValue, second: MValue) -> MValue:
     """Population covariance as Power BI adds it: running means (mean += (v - mean) / i) of the products and of
     each list, then mean(x*y) - mean(x) * mean(y). Nulls are dropped; the two lists are walked in step."""
-    xs = [item for item in _list(first).items if not isinstance(V.force(item), V.Null)]
-    ys = [item for item in _list(second).items if not isinstance(V.force(item), V.Null)]
-    if not xs and not ys:
-        return V.Null()
+    xs = _non_null_values(_list(first).items)  # FIX37c (measured): read in step, one item at a time
+    ys = _non_null_values(_list(second).items)
     count = 0
     mean_x = mean_y = mean_xy = 0.0
-    for position in range(max(len(xs), len(ys))):
-        if position >= len(xs) or position >= len(ys):
+    while True:
+        x = next(xs, _END)
+        y = next(ys, _END)
+        if x is _END and y is _END:
+            break
+        if x is _END or y is _END:
             raise MError("Expression.Error", NOT_ENOUGH_MESSAGE)
-        x = V.force(xs[position])
-        y = V.force(ys[position])
         for value in (x, y):
             if not isinstance(value, V.Number):
                 raise V.convert_error(value, V.TypeValue("number"))
@@ -1503,7 +1526,19 @@ def _covariance(first: MValue, second: MValue) -> MValue:
         mean_x += (x.value - mean_x) / count
         mean_y += (y.value - mean_y) / count
         mean_xy += (x.value * y.value - mean_xy) / count
+    if count == 0:
+        return V.Null()
     return V.Number(mean_xy - mean_x * mean_y)
+
+
+_END = object()
+
+
+def _non_null_values(items):
+    for raw in items:
+        value = V.force(raw)
+        if not isinstance(value, V.Null):
+            yield value
 
 
 # ---- sequences of dates, times, durations ------------------------------------------

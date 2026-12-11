@@ -39,7 +39,6 @@ KNOWN_DIFFERENT = {
     "L-z116": "FIX37: List.Sort reads its items; allowed (brief section 3).",
     "L-z131": "FIX37: List.Sort of error items; allowed (brief section 3).",
     "L-z081": "FIX37: List.ContainsAll reads every value of the second list; Power BI stops at the first hit.",
-    "N-n26": "FIX37b: Distinct of two lists, one holding an error: Power BI errors; the engine does not read the nested list's items.",
     "L-z225": "FIX37: Table.FromList reads each item for its splitter; Power BI counts without reading (allowed).",
     "L-z226": "FIX37: Table.FromList reads each item for its splitter; Power BI counts without reading (allowed).",
     "L-z228": "FIX37: a #table row that is an error value is a whole-row error in Power BI (not modelled).",

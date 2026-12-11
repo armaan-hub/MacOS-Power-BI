@@ -720,9 +720,11 @@ def _equal(x: MValue, y: MValue, fold: bool = False, decimal: bool = False) -> b
         return _to_decimal(x) == _to_decimal(y)
     if kind == "text" and fold:
         return _fold(_units(x.value)) == _fold(_units(y.value))
-    if kind == "list":
-        return len(x.items) == len(y.items) and all(
-            _equal(V.force(p), V.force(q), fold, decimal) for p, q in zip(x.items, y.items))
+    if kind == "list":  # FIX37c (measured): in order over the shorter length, then the lengths
+        for p, q in zip(x.items, y.items):
+            if not _equal(V.force(p), V.force(q), fold, decimal):
+                return False
+        return len(x.items) == len(y.items)
     if kind == "record":
         if sorted(x.names()) != sorted(y.names()):
             return False
