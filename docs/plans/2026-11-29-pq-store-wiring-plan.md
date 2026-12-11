@@ -1045,3 +1045,8 @@ Error cells stay cell errors: Group By with an error in one group keeps the othe
 ## 13.139 Join, sort, pivot, combine, group fuzz: no engine bug (2026-12-10)
 
 503 random expressions (200 mixed, 150 NestedJoin Inner/LeftOuter/RightOuter/FullOuter, 153 NestedJoin re-read row by row) were run in Power BI and in the engine. The only differences were a Power BI quirk of the direct `Table.Column` read: on a NestedJoin result that is not LeftOuter, the left table's own columns come back in left-table order while the nested column comes back in join order, so the columns of one table disagree about the row order. Every row-wise read (`Table.ToRows`, `Table.ToRecords`, `T{i}`, expand, Buffer, loading into the model) gives the join order, and the engine matches it in 153 of 153 cases. The direct `Table.Column` quirk is not copied (low, rare). No code change, so no gate run.
+
+## 13.140 FIX28 shipped (2026-12-11)
+
+List functions: `List.Union` in Power BI's order and without NaN, built-in comparers that test equality and never order (no more `operator <` errors on mixed kinds or null), range errors of `List.RemoveRange`/`InsertRange` with Power BI's messages (lazy, readable prefix), and lazy `List.Transform` items. Found with a differential fuzz of 300 list/text/record expressions; three review rounds; 390 saved Power BI answers in tests/pq_list_answers.json. Gate: 96,854 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
