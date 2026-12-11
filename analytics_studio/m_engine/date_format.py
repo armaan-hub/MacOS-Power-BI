@@ -314,6 +314,33 @@ def _default_format(kind: str) -> str:
     return {"Date": "d", "DateTime": "G", "DateTimeZone": "G", "Time": "t"}[kind]
 
 
+def positional_needs_datetime(fmt: str, kind: str) -> bool:
+    """FIX29a (measured): a format string passed as the second argument of Date.ToText or Time.ToText has no component
+    check; it is formatted as a DateTime. True when the format would fail the component check of its own kind (a
+    single letter outside the kind's letters, or a multi-letter format with the other component's tokens)."""
+    if kind not in ("Date", "Time"):
+        return False
+    if len(fmt) == 1:
+        own = "dDmMyY" if kind == "Date" else "tT"
+        return fmt in STD_LETTERS and fmt not in own
+    s = set(_tokens_present(fmt))
+    if kind == "Date":
+        return bool(s & set("hHmsfFt"))
+    return bool(s & set("dMyg"))
+
+
+def positional_text(v: dict, fmt: str, cd: CultureData) -> str:
+    """FIX29a: the text of a Date (midnight) or Time (on 0001-01-01) in a positional format, as the DateTime it is.
+    A zone token is not measured (the guest machine's zone is not known): raised as Unsupported."""
+    if set(_tokens_present(fmt)) & set("zK"):
+        raise Unsupported("time zone token in a positional Date or Time format")
+    if v["kind"] == "Date":
+        dv = dict(v, kind="DateTime", h=0, mi=0, s=0, ticks=0)
+    else:
+        dv = dict(v, kind="DateTime", y=1, mo=1, d=1)
+    return to_text(dv, fmt, cd)
+
+
 def to_text(v: dict, fmt, cd: CultureData) -> str:
     """Text of the value v (kind, y, mo, d, h, mi, s, ticks, off) in format ``fmt`` and culture ``cd``.
 

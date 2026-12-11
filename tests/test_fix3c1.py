@@ -137,6 +137,9 @@ def test_every_answer_equals_power_bi_or_is_an_explicit_gap():
     ('Time.ToText(#time(15,42,56.5))', "3:42 PM"),
     # the record form and the positional form agree
     ('Date.ToText(#date(2026,3,4), [Format="D", Culture="fr-FR"])', "mercredi 4 mars 2026"),
+    # positional formats have no component check: the value is formatted as a DateTime (FIX29a, measured)
+    ('Date.ToText(#date(2026,3,4), "HH:mm")', "00:00"),
+    ('Time.ToText(#time(15,42,56.5), "dddd")', "Monday"),
     # null input
     ('Date.ToText(null, "d", "fr-FR")', None),
 ])
@@ -146,10 +149,10 @@ def test_rule_family(expr, expected):
 
 
 @pytest.mark.parametrize("expr, message", [
-    # component checks
-    ('Date.ToText(#date(2026,3,4), "HH:mm")',
+    # component checks: the record form keeps them (FIX29a: a positional format has no component check)
+    ('Date.ToText(#date(2026,3,4), [Format="HH:mm", Culture="en-US"])',
      "We couldn't use the specified value as a date format because it includes a time component."),
-    ('Time.ToText(#time(15,42,56.5), "dddd")',
+    ('Time.ToText(#time(15,42,56.5), [Format="dddd", Culture="en-US"])',
      "We couldn't use the specified value as a time format because it includes a date component."),
     # unknown culture is not a culture at all: Power BI's DataFormat.Error text
     ('Date.ToText(#date(2026,3,4), "d", "xx-YY")', "The specified culture is not supported."),

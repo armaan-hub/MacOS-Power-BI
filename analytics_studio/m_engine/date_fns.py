@@ -545,8 +545,12 @@ def _text(w: _When, options: MValue, culture_arg: MValue, what: str) -> MValue:
     if isinstance(culture, V.Text) and culture.value.lower() == "en-ae" and fmt in EN_AE_FORMATS:
         culture = V.Text("en-US")  # FIX13 (corpus8 c8_052): en-AE names are the en-US names in these three formats
     name = _format_culture(culture)
+    value = _value_dict(w)
     try:
-        return V.Text(date_format.to_text(_value_dict(w), fmt, date_format.culture_of(name)))
+        if isinstance(options, V.Text) and fmt is not None and date_format.positional_needs_datetime(fmt, value["kind"]):
+            # FIX29a: a positional format has no component check (Power BI, measured): formatted as a DateTime
+            return V.Text(date_format.positional_text(value, fmt, date_format.culture_of(name)))
+        return V.Text(date_format.to_text(value, fmt, date_format.culture_of(name)))
     except date_format.FormatError as error:  # Power BI's measured error text
         raise V.generic_error(str(error)) from None
     except date_format.Unsupported as gap:
