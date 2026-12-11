@@ -444,9 +444,22 @@ def _is_empty(lst: MValue) -> MValue:
     return V.Logical(len(_list(lst).items) == 0)
 
 
+def _readable(value: MValue) -> tuple:
+    """FIX28f-2: (readable prefix, deferred error or None). A plain list has no error; a deferred list has its prefix
+    (the items before the failure) and the error that a read past the prefix raises."""
+    items = _list(value).items
+    if isinstance(items, _DeferredItems):
+        return tuple(items.prefix), items.err
+    return tuple(items), None
+
+
 def _first(lst: MValue, default: MValue) -> MValue:
-    items = _items(lst)
-    return V.force(items[0]) if items else default
+    prefix, err = _readable(lst)
+    if prefix:
+        return V.force(prefix[0])
+    if err is not None:
+        raise err
+    return default
 
 
 def _last(lst: MValue, default: MValue) -> MValue:
@@ -726,9 +739,10 @@ class _TransformItem(V.Thunk):
 
 
 def _transform(lst: MValue, transform: MValue) -> MValue:
-    """FIX28d (measured): an item is evaluated when it is read; a failing item raises then, and the query does not fail
-    at the call (List.Count of a list with a bad item is its length). FIX28e-5: a slim item per raw item."""
-    return V.List(tuple(_TransformItem(transform, raw) for raw in _items(lst)))
+    prefix, err = _readable(lst)  # FIX28f-2: the items of the readable prefix; the rest keeps the deferred error
+    if err is not None:
+        return _deferred_value(tuple(_TransformItem(transform, raw) for raw in prefix), err)
+    return V.List(tuple(_TransformItem(transform, raw) for raw in prefix))
 
 
 def _transform_many(lst: MValue, selector: MValue, combiner: MValue) -> MValue:
@@ -931,16 +945,21 @@ def _repeat(lst: MValue, count: MValue) -> MValue:
 
 
 def _range(lst: MValue, offset: MValue, count: MValue) -> MValue:
-    items = _items(lst)
+    items, err = _readable(lst)
     start = _whole(offset)
     if start < 0:
         raise MError("Expression.Error", COUNT_OR_CONDITION_MESSAGE)
     if isinstance(count, V.Null):
+        if err is not None:
+            return _deferred_value(items[start:], err)
         return V.List(tuple(items[start:]))
     length = _whole(count)
     if length < 0:
         raise MError("Expression.Error", COUNT_OR_CONDITION_MESSAGE)
-    return V.List(tuple(items[start:start + length]))
+    end = start + length
+    if err is not None and end > len(items):  # FIX28f-2: the read reaches past the prefix
+        return _deferred_value(items[start:end], err)
+    return V.List(tuple(items[start:end]))
 
 
 def _alternate(lst: MValue, count: MValue, skip: MValue, offset: MValue) -> MValue:
@@ -970,25 +989,29 @@ def _alternate(lst: MValue, count: MValue, skip: MValue, offset: MValue) -> MVal
 
 def _drop_front(lst: MValue, count_or_condition: MValue) -> MValue:
     """Skip and RemoveFirstN: a null count is one item."""
-    items = _items(lst)
     if isinstance(count_or_condition, V.Function):
-        return V.List(tuple(_drop_while(items, count_or_condition)))
+        return V.List(tuple(_drop_while(_items(lst), count_or_condition)))
     count = 1 if isinstance(count_or_condition, V.Null) else _whole(count_or_condition)
     if count < 0:
         raise MError("Expression.Error", COUNT_OR_CONDITION_MESSAGE)
+    items, err = _readable(lst)  # FIX28f-2: the rest keeps the deferred error
+    if err is not None:
+        return _deferred_value(items[count:], err)
     # FIX15: Skip(count) of a typed list keeps its item type (measured Number.Type); other functions are unchanged
     return V.List(tuple(items[count:]), None, False, _list(lst).item_kind)
 
 
 def _first_n(lst: MValue, count_or_condition: MValue) -> MValue:
-    items = _items(lst)
     if isinstance(count_or_condition, V.Function):
-        return V.List(tuple(_take_while(items, count_or_condition)))
+        return V.List(tuple(_take_while(_items(lst), count_or_condition)))
     if not isinstance(count_or_condition, V.Number):
         raise MError("Expression.Error", COUNT_OR_CONDITION_EXPECTED)
     count = _whole(count_or_condition)
     if count < 0:
         raise MError("Expression.Error", COUNT_MESSAGE)
+    items, err = _readable(lst)  # FIX28f-2: a count past the prefix reads past it: the error is raised on that read
+    if err is not None and count > len(items):
+        return _deferred_value(items[:count], err)
     return V.List(tuple(items[:count]))
 
 
