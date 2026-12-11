@@ -1,0 +1,197 @@
+[
+{
+"id": "avg_m2_0",
+"expr": "let V = try (List.Average({#duration(0,23,0,59.9999999),#duration(-1,3,59,-0.5)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:01:29:59.7500000\""
+},
+{
+"id": "avg_m2_1",
+"expr": "let V = try (List.Average({#duration(0,0,0,0.0000001),#duration(0,0,0,0.0000002)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.0000001\""
+},
+{
+"id": "avg_m2_2",
+"expr": "let V = try (List.Average({#duration(0,0,0,0.0000003),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.0000002\""
+},
+{
+"id": "avg_m2_3",
+"expr": "let V = try (List.Average({#duration(0,0,0,0.0000001),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.0000001\""
+},
+{
+"id": "avg_m2_4",
+"expr": "let V = try (List.Average({#duration(0,0,0,-0.0000001),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:-00:00:00.0000001\""
+},
+{
+"id": "avg_m2_5",
+"expr": "let V = try (List.Average({#duration(0,0,0,0.0000001),#duration(0,0,0,0.0000001),#duration(0,0,0,0.0000001)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.0000001\""
+},
+{
+"id": "avg_m2_6",
+"expr": "let V = try (List.Average({#duration(0,0,0,0.0000002),#duration(0,0,0,0),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.0000001\""
+},
+{
+"id": "avg_m2_7",
+"expr": "let V = try (List.Average({#duration(0,0,0,0.0000005),#duration(0,0,0,0),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.0000002\""
+},
+{
+"id": "avg_m2_8",
+"expr": "let V = try (List.Average({#duration(0,0,0,-0.0000002),#duration(0,0,0,0),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:-00:00:00.0000001\""
+},
+{
+"id": "avg_m2_9",
+"expr": "let V = try (List.Average({#duration(0,0,0,0.0000001),#duration(0,0,0,0.0000001),#duration(0,0,0,0.0000001),#duration(0,0,0,0.0000001)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.0000001\""
+},
+{
+"id": "avg_m3_0",
+"expr": "let V = try (List.Average({#duration(0,0,0,2),#duration(0,0,0,0),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.6666667\""
+},
+{
+"id": "avg_m3_1",
+"expr": "let V = try (List.Average({#duration(0,0,0,1),#duration(0,0,0,0),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.3333334\""
+},
+{
+"id": "avg_m3_2",
+"expr": "let V = try (List.Average({#duration(0,0,0,-2),#duration(0,0,0,0),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:-00:00:00.6666667\""
+},
+{
+"id": "avg_m3_3",
+"expr": "let V = try (List.Average({#duration(0,0,0,1),#duration(0,0,0,1),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.6666667\""
+},
+{
+"id": "avg_m3_4",
+"expr": "let V = try (List.Average({#duration(0,0,0,5),#duration(0,0,0,0),#duration(0,0,0,0),#duration(0,0,0,0),#duration(0,0,0,0),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.8333334\""
+},
+{
+"id": "avg_m3_5",
+"expr": "let V = try (List.Average({#duration(0,0,0,7),#duration(0,0,0,0),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:02.3333334\""
+},
+{
+"id": "avg_m3_6",
+"expr": "let V = try (List.Average({#duration(0,0,0,1),#duration(0,0,0,2),#duration(0,0,0,2)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:01.6666666\""
+},
+{
+"id": "avg_m3_7",
+"expr": "let V = try (List.Average({#duration(0,0,0,10),#duration(0,0,0,0),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:03.3333334\""
+},
+{
+"id": "avg_m3_8",
+"expr": "let V = try (List.Average({#duration(0,0,0,100),#duration(0,0,0,0),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:33.3333334\""
+},
+{
+"id": "avg_m3_9",
+"expr": "let V = try (List.Average({#duration(0,0,0,1),#duration(0,0,0,1),#duration(0,0,0,1),#duration(0,0,0,0),#duration(0,0,0,0),#duration(0,0,0,0),#duration(0,0,0,0)})), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.4285715\""
+},
+{
+"id": "avg_m5_0",
+"expr": "let V = try (Time.ToText(List.Average({#time(0,0,2),#time(0,0,0),#time(0,0,0)}),\"HH:mm:ss.fffffff\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.6666667\""
+},
+{
+"id": "avg_m5_1",
+"expr": "let V = try (Time.ToText(List.Average({#time(0,0,1),#time(0,0,0),#time(0,0,0)}),\"HH:mm:ss.fffffff\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.3333334\""
+},
+{
+"id": "avg_m5_2",
+"expr": "let V = try (Time.ToText(List.Average({#time(0,0,0),#time(0,0,0),#time(0,0,1)}),\"HH:mm:ss.fffffff\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.3333333\""
+},
+{
+"id": "avg_m5_3",
+"expr": "let V = try (Time.ToText(List.Average({#time(0,0,0),#time(0,0,1),#time(0,0,1)}),\"HH:mm:ss.fffffff\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.6666666\""
+},
+{
+"id": "avg_m5_4",
+"expr": "let V = try (Time.ToText(List.Average({#time(0,0,1e-07),#time(0,0,0),#time(0,0,0)}),\"HH:mm:ss.fffffff\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.0000001\""
+},
+{
+"id": "avg_m5_5",
+"expr": "let V = try (Time.ToText(List.Average({#time(0,0,2e-07),#time(0,0,0),#time(0,0,0)}),\"HH:mm:ss.fffffff\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.0000001\""
+},
+{
+"id": "avg_m5_6",
+"expr": "let V = try (Time.ToText(List.Average({#time(0,0,1e-07),#time(0,0,2e-07)}),\"HH:mm:ss.fffffff\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.0000001\""
+},
+{
+"id": "avg_m5_7",
+"expr": "let V = try (Time.ToText(List.Average({#time(0,0,3e-07),#time(0,0,0)}),\"HH:mm:ss.fffffff\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.0000002\""
+},
+{
+"id": "avg_m5_8",
+"expr": "let V = try (Date.ToText(List.Average({#date(2026,1,2),#date(2026,1,1)}),\"yyyy-MM-dd\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:2026-01-01\""
+},
+{
+"id": "avg_m5_9",
+"expr": "let V = try (Date.ToText(List.Average({#date(2026,1,1),#date(2026,1,2)}),\"yyyy-MM-dd\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:2026-01-01\""
+},
+{
+"id": "avg_m6_0",
+"expr": "let V = try (Date.ToText(List.Average({#date(2026,1,2),#date(2026,1,1),#date(2026,1,1)}),\"yyyy-MM-dd\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:2026-01-01\""
+},
+{
+"id": "avg_m6_1",
+"expr": "let V = try (Date.ToText(List.Average({#date(2026,1,3),#date(2026,1,1),#date(2026,1,1)}),\"yyyy-MM-dd\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:2026-01-01\""
+},
+{
+"id": "avg_m6_2",
+"expr": "let V = try (Date.ToText(List.Average({#date(2026,1,1),#date(2026,1,1),#date(2026,1,2)}),\"yyyy-MM-dd\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:2026-01-01\""
+},
+{
+"id": "avg_m6_3",
+"expr": "let V = try (Date.ToText(List.Average({#date(2026,1,5),#date(2026,1,1)}),\"yyyy-MM-dd\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:2026-01-03\""
+},
+{
+"id": "avg_m7_0",
+"expr": "let V = try (DateTime.ToText(List.Average({#datetime(2026,1,1,0,0,2),#datetime(2026,1,1,0,0,0),#datetime(2026,1,1,0,0,0)}),\"HH:mm:ss.fffffff\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.6666667\""
+},
+{
+"id": "avg_m7_1",
+"expr": "let V = try (DateTime.ToText(List.Average({#datetime(2026,1,1,0,0,1),#datetime(2026,1,1,0,0,0),#datetime(2026,1,1,0,0,0)}),\"HH:mm:ss.fffffff\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.3333334\""
+},
+{
+"id": "avg_m7_2",
+"expr": "let V = try (DateTime.ToText(List.Average({#datetime(2026,1,1,0,0,1),#datetime(2026,1,1,0,0,2),#datetime(2026,1,1,0,0,2)}),\"HH:mm:ss.fffffff\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:01.6666666\""
+},
+{
+"id": "avg_m7_3",
+"expr": "let V = try (DateTime.ToText(List.Average({#datetime(2026,1,1,0,0,0),#datetime(2026,1,1,0,0,0),#datetime(2026,1,1,0,0,1)}),\"HH:mm:ss.fffffff\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.3333333\""
+},
+{
+"id": "avg_m7_4",
+"expr": "let V = try (DateTime.ToText(List.Average({#datetime(2026,1,1,0,0,1e-07),#datetime(2026,1,1,0,0,0),#datetime(2026,1,1,0,0,0)}),\"HH:mm:ss.fffffff\")), out = if V[HasError] then \"E\" else \"V:\" & Text.From(V[Value]) in out",
+"pbi": "V:text:\"V:00:00:00.0000001\""
+}
+]

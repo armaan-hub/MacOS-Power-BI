@@ -391,15 +391,17 @@ def _temporal_average(values: list):
     """FIX3a (Power BI answer check 2026-12-08, pivot cells): the mean of durations (truncated ticks), of dates (the
     mean of the day numbers, truncated to a day) and of datetimes (the first value plus the truncated mean of the
     differences from it). None for any other list, so the caller keeps its rule."""
-    if all(isinstance(v, V.Duration) for v in values):
-        return V.make_duration(_trunc_div(sum(v.ticks for v in values), len(values)))
+    if all(isinstance(v, V.Duration) for v in values):  # FIX36 (measured): first item + truncated mean of the differences
+        base = values[0].ticks
+        return V.make_duration(base + _trunc_div(sum(v.ticks - base for v in values), len(values)))
     if all(isinstance(v, V.Date) for v in values):
         return V.make_date_from_ticks(sum(V.date_ticks(v.value) for v in values) // len(values))
     if all(isinstance(v, V.DateTime) for v in values):
         base = values[0].ticks
         return V.make_datetime(base + _trunc_div(sum(v.ticks - base for v in values), len(values)))
-    if all(isinstance(v, V.Time) for v in values):  # FIX34b (measured: the average of 1:00 and 3:00 is 2:00)
-        return V.make_time(_trunc_div(sum(v.ticks for v in values), len(values)))
+    if all(isinstance(v, V.Time) for v in values):  # FIX34b/FIX36 (measured): first item + truncated mean of differences
+        base = values[0].ticks
+        return V.make_time(base + _trunc_div(sum(v.ticks - base for v in values), len(values)))
     return None
 
 
