@@ -81,11 +81,13 @@ _APPLY: list = []  # FIX28e-5: the evaluator's apply_function, looked up once (a
 
 
 def _apply(fn: MValue, *args) -> MValue:
+    """Call a function with list items. FIX37b (measured): Power BI reads an item before the function is called, so a
+    function that ignores its argument still raises the item's error; the items are forced here, once, centrally."""
     if not _APPLY:
         from .evaluator import apply_function  # local import: the evaluator imports the stdlib
 
         _APPLY.append(apply_function)
-    return _APPLY[0](fn, list(args))
+    return _APPLY[0](fn, [V.force(arg) for arg in args])
 
 
 def _list(value: MValue) -> V.List:
@@ -384,13 +386,13 @@ def _take_while_prefix(items: list, predicate: MValue) -> MValue:
     return V.List(tuple(out))
 
 
-def _drop_while(items: list, predicate: MValue) -> list:
+def _drop_while(items: list, predicate: MValue):
     position = 0
     while position < len(items):
         try:
-            drop = _logical(_apply(predicate, items[position]))
+            drop = _logical(_apply(predicate, items[position]))  # the item is read first (FIX37b)
         except MError as err:
-            return [_deferred(err)]
+            return _deferred_value((), err)  # FIX37b (measured): the failing read ends the list, Count raises
         if not drop:
             break
         position += 1
@@ -558,12 +560,13 @@ def _distinct(lst: MValue, criteria: MValue) -> MValue:
     kept = []
     for raw in _items(lst):
         try:
-            value = V.force(raw)
-        except MError as err:  # FIX27 (Power BI, measured): an error item stays as itself (guess: errors are not merged)
+            value = V.force(raw)  # FIX37b (measured): Distinct reads each item; a readable prefix before an error item
+        except MError as err:
             if is_gap_message(err.message):
                 raise
-            kept.append(raw)
-            continue
+            # FIX37b-2 (measured): the list is returned and the error is raised only when that item is read
+            # (List.Distinct({error "y", ...}){0} = error y), so an empty readable prefix is kept too.
+            return _deferred_value(tuple(kept), err)
         if index.find(value) < 0:
             index.add(value)
             kept.append(raw)
@@ -616,6 +619,11 @@ def _position_of(lst: MValue, value: MValue, occurrence: MValue, criteria: MValu
 
 def _position_of_any(lst: MValue, values: MValue, occurrence: MValue, criteria: MValue) -> MValue:
     index = _index_of(_values(values), criteria)
+    if _occurrence(occurrence) == _FIRST:  # FIX37b (measured): the first hit ends the search, as PositionOf does
+        for position, raw in enumerate(_items(lst)):
+            if index.find(V.force(raw)) >= 0:
+                return _hits_result([position], occurrence)
+        return _hits_result([], occurrence)
     hits = [i for i, item in enumerate(_values(lst)) if index.find(item) >= 0]
     return _hits_result(hits, occurrence)
 
@@ -1034,7 +1042,10 @@ def _alternate(lst: MValue, count: MValue, skip: MValue, offset: MValue) -> MVal
 def _drop_front(lst: MValue, count_or_condition: MValue) -> MValue:
     """Skip and RemoveFirstN: a null count is one item."""
     if isinstance(count_or_condition, V.Function):
-        return V.List(tuple(_drop_while(_items(lst), count_or_condition)))
+        dropped = _drop_while(_items(lst), count_or_condition)
+        if isinstance(dropped, V.MValue):  # FIX37b: a failing read leaves a deferred list
+            return dropped
+        return V.List(tuple(dropped))
     count = 1 if isinstance(count_or_condition, V.Null) else _whole(count_or_condition)
     if count < 0:
         raise MError("Expression.Error", COUNT_OR_CONDITION_MESSAGE)
@@ -1250,17 +1261,21 @@ def _refuse_container_for_extreme(values: list, smallest: bool) -> None:
 
 
 def _min_max(lst: MValue, default: MValue, smallest: bool) -> MValue:
-    everything = _values(lst)
-    _refuse_container_for_extreme(everything, smallest)
-    values = [value for value in everything if not isinstance(value, V.Null)]
-    if not values:
-        return default
-    best = values[0]
-    for value in values[1:]:
-        order = compare(value, best)
-        if (order < 0) if smallest else (order > 0):
+    # FIX37b (measured): items are read in order, so a container before an error item raises the container's error
+    best = None
+    for raw in _items(lst):
+        value = V.force(raw)
+        if isinstance(value, V.Null):
+            continue
+        if V.kind_of(value) in _CONTAINER_KINDS:
+            raise V.operator_error("<", value, best if best is not None else value)
+        if best is None:
             best = value
-    return best
+        else:
+            order = compare(value, best)
+            if (order < 0) if smallest else (order > 0):
+                best = value
+    return default if best is None else best
 
 
 def _min_of(lst: MValue, default: MValue) -> MValue:

@@ -23,7 +23,6 @@ ALLOWED = {
     "lz_82": "Table.FromList message order (the splitter reads the item first)",
     "lz_83": "Table.FromList count: the null splitter reads each item (order not measured)",
     "cc_37": "Table.SplitColumn with an erroring splitter (lazy in Power BI, not modelled)",
-    "lg_172": "List.Distinct keeps an error item (FIX27 measured, pinned by test_fix27); Power BI's Count is the error",
 }
 
 

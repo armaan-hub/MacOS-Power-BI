@@ -94,6 +94,8 @@ def _mark_unmeasured(val: MValue) -> MValue:
         import dataclasses
         return dataclasses.replace(val, keys_unmeasured=True)
     # FIX27: the items are marked when they are read, never forced here (an error cell stays that cell's error)
+    if isinstance(val, V.List) and not isinstance(val.items, tuple):
+        return val  # FIX37b-2: a deferred list (error past its readable prefix) is not enumerated here
     if isinstance(val, V.List):
         return V.List(tuple(V.Thunk(lambda item=item: _mark_unmeasured(V.force(item))) for item in val.items),
                       val.meta, val.literal, val.item_kind)
@@ -3130,7 +3132,7 @@ def _replace_matching_rows(table: MValue, replacements: MValue, equation_criteri
     if isinstance(replacements, V.List):
         items = replacements.items
         # Measured error check for invalid replacement operations list (e.g. answers 24/25)
-        if any(not (isinstance(V.force(it), V.List) and len(it.items) == 2) for it in items):
+        if any(not (isinstance(V.force(it), V.List) and len(V.force(it).items) == 2) for it in items):
             raise MError("Expression.Error", "We expected a ListReplacementOperations value.",
                          fmt="We expected a ListReplacementOperations value.")
         # FIX7 item 4 (c4_182, c4_183, c4_184, c4_277) and FIX7b item 1 (probes P2.10, P3.1-P3.4, P5.10): each (old, new)
@@ -4559,11 +4561,11 @@ def _surplus_cell() -> V.Thunk:
     return V.Thunk(fail)
 
 
-def _from_list_parts_lazy(item: MValue, splitter: MValue) -> list:
-    """FIX37 (measured): an item whose split fails is one error cell, raised only when that cell is read (Table.Keys and
-    Table.RowCount do not read it)."""
+def _from_list_parts_lazy(item, splitter: MValue) -> list:
+    """FIX37 (measured): an item whose read or split fails is one error cell, raised only when that cell is read
+    (Table.Keys and Table.RowCount do not read it). FIX37b: the item itself is read here, not before."""
     try:
-        return _from_list_parts(item, splitter)
+        return _from_list_parts(V.force(item), splitter)
     except MError as err:
         def fail(err=err) -> MValue:
             raise err
@@ -4572,10 +4574,11 @@ def _from_list_parts_lazy(item: MValue, splitter: MValue) -> list:
 
 def _from_list(items: MValue, splitter: MValue, columns: MValue, default: MValue, extra: MValue) -> MValue:
     mode = _extra_values_mode(extra)  # 0 List, 1 Error, 2 Ignore
-    values = _items(items)
+    values = list(items.items) if isinstance(items, V.List) else _items(items)  # FIX37b: items read per cell
     # FIX37: with the columns named, a failed split is a lazy error cell; with columns null the first item's cells
     # set the width, so its failure is raised here (measured: b3_listdef)
-    split_item = _from_list_parts if isinstance(columns, V.Null) else _from_list_parts_lazy
+    split_item = (lambda item, sp: _from_list_parts(V.force(item), sp)) if isinstance(columns, V.Null) \
+        else _from_list_parts_lazy
     split = [split_item(value, splitter) for value in values]
     if isinstance(columns, V.Number) and columns.value < 0:
         raise V.generic_error("The columns parameter must be null, specify the number of columns, specify a list of "

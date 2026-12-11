@@ -600,6 +600,9 @@ def _item_access(node: A.ItemAccess, env: Env) -> MValue:
                      detail=V.Record((("Value", target), ("Index", index))),
                      fmt="The index cannot be negative.", code="10038")
     if k >= len(target.items):
+        failed = getattr(target.items, "err", None)  # FIX37b-2: a deferred list reads past its prefix into its error
+        if failed is not None:
+            raise failed
         if node.optional:
             return V.Null()
         raise MError("Expression.Error",

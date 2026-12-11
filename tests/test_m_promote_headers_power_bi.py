@@ -25,18 +25,9 @@ PROBES = json.loads((Path(__file__).parent / "pq_promote_headers_answers.json").
 
 # id -> reason. Strict expected failures, so each stays visible until the general gap is fixed (PromoteHeaders itself
 # matches Power BI on these rows). Not edited to fit: the saved answers stay as Power BI measured them.
-_ERROR_ROW_GAP = ("the #table literal with an error cell raises a general engine gap (no message) although the "
-                  "answer equals Power BI; the same gap appears without PromoteHeaders")
 KNOWN_GAPS = {
     "h0164": "the M parser rejects a numeric field selector t{0}[1] (SYNTAX error); Power BI answers 2. General parser "
              "gap, reproduced without PromoteHeaders.",
-    "h0172": _ERROR_ROW_GAP + "; the probe reads t{0}[x] from a row whose other cell is an error.",
-    "h0173": _ERROR_ROW_GAP,
-    "i0027": _ERROR_ROW_GAP,
-    "i0028": _ERROR_ROW_GAP,
-    "i0029": _ERROR_ROW_GAP,
-    "i0030": _ERROR_ROW_GAP,
-    "i0031": _ERROR_ROW_GAP,
 }
 
 

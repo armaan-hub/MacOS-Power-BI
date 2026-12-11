@@ -32,8 +32,6 @@ KNOWN_DIFFERENT: dict = {
     "t95x_b2_d02": ("eager-error", "lazy per row: a text cell in row 2 gives a value in Power BI; engine raises eagerly"),
     "t95x_b2_d03": ("eager-error", "lazy per row: record lookup of row 1 gives a value in Power BI; engine raises eagerly"),
     "t95x_b2_d10": ("eager-error", "lazy per row: a selection of row 1 gives a value in Power BI; engine raises eagerly"),
-    "t95x_b2_d16": ("eager-error", "lazy per row: a field of row 1 gives a value in Power BI; engine raises eagerly"),
-    "t95x_b2_d15": ("eager-error", "error value inside a cell table: Power BI RowCount gives 1; engine raises"),
     "t95x_s1_s31": ("outside-pivot", "Table.Pivot after an expansion: engine refuses (pivot over the value column)"),
 }
 
@@ -94,7 +92,7 @@ def test_known_different_counts_by_kind() -> None:
     by_kind: dict = {}
     for kind, _reason in KNOWN_DIFFERENT.values():
         by_kind[kind] = by_kind.get(kind, 0) + 1
-    assert by_kind == {"eager-error": 5, "outside-pivot": 1}
+    assert by_kind == {"eager-error": 3, "outside-pivot": 1}
     assert set(KNOWN_DIFFERENT) <= set(ROW_BY_ID)
 
 
