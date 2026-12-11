@@ -1317,29 +1317,42 @@ PERCENTILE_MODES = {
 
 
 def _union(lists: MValue, criteria: MValue) -> MValue:
-    """Multiset union: each value appears as often as its largest count in any one input list, in order of first
-    appearance across the inputs."""
-    same_index = _Index(criteria)  # global: value -> [first raw item, largest count]
+    """List.Union (FIX28, Power BI order, 11 measured cases): the first list is kept item by item. For each following
+    list, an item is kept when its 0-based occurrence index among the equal items of THAT list is below the surplus
+    (the count in that list minus the count the result already holds); so the kept items are the first occurrences in
+    that list, at their own positions. Each value's count in the result becomes the largest of its counts."""
+    result_index = _Index(criteria)  # value -> [count in the result so far]
+    out: list = []
     for group in _values(lists):
-        local = _Index(criteria)
-        for raw in _list(group).items:
-            value = V.force(raw)
+        raws = list(_list(group).items)
+        values = [V.force(raw) for raw in raws]
+        local = _Index(criteria)  # the equal-value classes of this list: payload [count in this list]
+        classes = []
+        for value in values:
             position = local.find(value)
             if position < 0:
-                local.add(value, [raw, 1])
-            else:
-                local.entries[position][1][1] += 1
-        for _, (raw, count) in local.entries:
-            value = V.force(raw)
-            position = same_index.find(value)
-            if position < 0:
-                same_index.add(value, [raw, count])
-            else:
-                payload = same_index.entries[position][1]
-                payload[1] = max(payload[1], count)
-    out: list = []
-    for _, (raw, count) in same_index.entries:
-        out.extend([raw] * count)
+                position = local.add(value, [0])
+            local.entries[position][1][0] += 1
+            classes.append(position)
+        have = []  # the count each class already has in the result
+        for value, _payload in local.entries:
+            q = result_index.find(value)
+            have.append(result_index.entries[q][1][0] if q >= 0 else 0)
+        seen = [0] * len(local.entries)
+        for raw, position in zip(raws, classes):
+            occurrence = seen[position]
+            seen[position] += 1
+            total = local.entries[position][1][0]
+            if occurrence < total - have[position]:
+                out.append(raw)
+        for position, (value, payload) in enumerate(local.entries):
+            total = payload[0]
+            if total > have[position]:
+                q = result_index.find(value)
+                if q >= 0:
+                    result_index.entries[q][1][0] = total
+                else:
+                    result_index.add(value, [total])
     return V.List(tuple(out))
 
 

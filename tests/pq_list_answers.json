@@ -1,0 +1,1752 @@
+[
+ {
+  "id": "l1_0",
+  "expr": "let V = try (List.Generate(()=>2.5,each _ < 8,each _ + 1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[2.5,3.5,4.5,5.5,6.5,7.5]\""
+ },
+ {
+  "id": "l1_1",
+  "expr": "let V = try (Text.Split(\"A b\",\"\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"A b\\\"]\""
+ },
+ {
+  "id": "l1_2",
+  "expr": "let V = try (Record.Combine({[c=10,b=\"a,b,c\",c=2.5],[]})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'c'.\""
+ },
+ {
+  "id": "l1_3",
+  "expr": "let V = try (Text.Middle(\"b\",0,4)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"b\\\"\""
+ },
+ {
+  "id": "l1_4",
+  "expr": "let V = try (Text.RemoveRange(\"1;2\",2,1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"1;\\\"\""
+ },
+ {
+  "id": "l1_5",
+  "expr": "let V = try (List.Max({1,-1,0,1},2.5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:1\""
+ },
+ {
+  "id": "l1_6",
+  "expr": "let V = try (List.RemoveRange({},0,3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:unjson\""
+ },
+ {
+  "id": "l1_7",
+  "expr": "let V = try (List.Combine({{-1,1.5},{\"a,b,c\",\"a--b\",\"A b\",\"Hello World\"},{10}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[-1,1.5,\\\"a,b,c\\\",\\\"a--b\\\",\\\"A b\\\",\\\"Hello World\\\",10]\""
+ },
+ {
+  "id": "l1_8",
+  "expr": "let V = try (List.Mode({10,1,3,2.5,-1})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:-1\""
+ },
+ {
+  "id": "l1_9",
+  "expr": "let V = try (Record.ReorderFields([],{\"c\",\"a\"},MissingField.Ignore)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:{}\""
+ },
+ {
+  "id": "l1_10",
+  "expr": "let V = try (Splitter.SplitTextByRepeatedLengths(3)(\"A b\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"A b\\\"]\""
+ },
+ {
+  "id": "l1_11",
+  "expr": "let V = try (List.SingleOrDefault({1,7,1,2,7,1},7)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:There were too many elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "l1_12",
+  "expr": "let V = try (Record.FieldNames([])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_13",
+  "expr": "let V = try (List.Repeat({null},1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[null]\""
+ },
+ {
+  "id": "l1_14",
+  "expr": "let V = try (Text.ToList(\"A b\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"A\\\",\\\" \\\",\\\"b\\\"]\""
+ },
+ {
+  "id": "l1_15",
+  "expr": "let V = try (List.Accumulate({-1},0,(s,c)=>s+c)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:-1\""
+ },
+ {
+  "id": "l1_16",
+  "expr": "let V = try (List.Mode({7,-1,null})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:null\""
+ },
+ {
+  "id": "l1_17",
+  "expr": "let V = try (List.Single({})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:There weren't enough elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "l1_18",
+  "expr": "let V = try (List.Last({2,3,7,-1,7,null},1.5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:null\""
+ },
+ {
+  "id": "l1_19",
+  "expr": "let V = try (Text.Replace(\"Hello World\",\"a\",\"X\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"Hello World\\\"\""
+ },
+ {
+  "id": "l1_20",
+  "expr": "let V = try (List.MaxN({0,2.5,-1},3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[2.5,0,-1]\""
+ },
+ {
+  "id": "l1_21",
+  "expr": "let V = try (Text.ToList(\"a,b,c\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",\\\",\\\",\\\"b\\\",\\\",\\\",\\\"c\\\"]\""
+ },
+ {
+  "id": "l1_22",
+  "expr": "let V = try (List.PositionOfAny({null},{1.5,null})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "l1_23",
+  "expr": "let V = try (Text.Contains(\"1;2\",\"B\",Comparer.OrdinalIgnoreCase)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:false\""
+ },
+ {
+  "id": "l1_24",
+  "expr": "let V = try (List.Split({7,null,7,3,0},3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[[7,null,7],[3,0]]\""
+ },
+ {
+  "id": "l1_25",
+  "expr": "let V = try (Text.End(\"Hello World\",1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"d\\\"\""
+ },
+ {
+  "id": "l1_26",
+  "expr": "let V = try (Text.Split(\"abc\",\"--\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"abc\\\"]\""
+ },
+ {
+  "id": "l1_27",
+  "expr": "let V = try (List.RemoveRange({0},4,2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:unjson\""
+ },
+ {
+  "id": "l1_28",
+  "expr": "let V = try (List.Count({\"a,b,c\",\"\",-1,\"a--b\",\"1;2\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:5\""
+ },
+ {
+  "id": "l1_29",
+  "expr": "let V = try (Text.PositionOf(\"a,b,c\",\"A\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:-1\""
+ },
+ {
+  "id": "l1_30",
+  "expr": "let V = try (Text.PadEnd(\"a\",4,\"0\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"a000\\\"\""
+ },
+ {
+  "id": "l1_31",
+  "expr": "let V = try (Record.Combine({[c=\"Hello World\",c=\"1;2\"],[a=2,a=\"b\",c=\"\"]})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'c'.\""
+ },
+ {
+  "id": "l1_32",
+  "expr": "let V = try (Text.BeforeDelimiter(\"a--b\",\"a\",-1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_33",
+  "expr": "let V = try (Splitter.SplitTextByEachDelimiter({\"-\",\",\"})(\"a--b\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",\\\"-b\\\"]\""
+ },
+ {
+  "id": "l1_34",
+  "expr": "let V = try (Record.ReorderFields([a=\"Hello World\"],{\"c\",\"a\"},MissingField.Ignore)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:{\\\"a\\\":\\\"Hello World\\\"}\""
+ },
+ {
+  "id": "l1_35",
+  "expr": "let V = try (Text.AfterDelimiter(\"a--b\",\"a\",1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_36",
+  "expr": "let V = try (List.Dates(#date(2026,1,31),2,#duration(30,0,0,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"2026-01-31\\\",\\\"2026-03-02\\\"]\""
+ },
+ {
+  "id": "l1_37",
+  "expr": "let V = try (List.Product({10,7,-1,3,2.5,-1})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:525\""
+ },
+ {
+  "id": "l1_38",
+  "expr": "let V = try (List.Range({},0,2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_39",
+  "expr": "let V = try (List.Reverse({\"a\",1.5})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[1.5,\\\"a\\\"]\""
+ },
+ {
+  "id": "l1_40",
+  "expr": "let V = try (List.PositionOfAny({null,2,-1,-1,-1,2.5},{2.5,3})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:5\""
+ },
+ {
+  "id": "l1_41",
+  "expr": "let V = try (Text.PositionOf(\"a,b,c\",\"a\",Occurrence.All)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[0]\""
+ },
+ {
+  "id": "l1_42",
+  "expr": "let V = try (Splitter.SplitTextByWhitespace()(\"\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"\\\"]\""
+ },
+ {
+  "id": "l1_43",
+  "expr": "let V = try (Text.Trim(\"abc\", \" \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"abc\\\"\""
+ },
+ {
+  "id": "l1_44",
+  "expr": "let V = try (Splitter.SplitTextByDelimiter(\"-\")(\"b\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"b\\\"]\""
+ },
+ {
+  "id": "l1_45",
+  "expr": "let V = try (List.FindText({},\"a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_46",
+  "expr": "let V = try (Text.Proper(\"a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"A\\\"\""
+ },
+ {
+  "id": "l1_47",
+  "expr": "let V = try (List.RemoveRange({1.5,1,-1},4,0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:unjson\""
+ },
+ {
+  "id": "l1_48",
+  "expr": "let V = try (List.Product({1.5,1})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:1.5\""
+ },
+ {
+  "id": "l1_49",
+  "expr": "let V = try (List.InsertRange({7,0,-1},2,{})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[7,0,-1]\""
+ },
+ {
+  "id": "l1_50",
+  "expr": "let V = try (List.Accumulate({7,1.5},0,(s,c)=>s+c)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:8.5\""
+ },
+ {
+  "id": "l1_51",
+  "expr": "let V = try (List.Dates(#date(2026,1,31),3,#duration(-1,0,0,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"2026-01-31\\\",\\\"2026-01-30\\\",\\\"2026-01-29\\\"]\""
+ },
+ {
+  "id": "l1_52",
+  "expr": "let V = try (Text.RemoveRange(\"b\",1,3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:The 'count' argument is out of range.\""
+ },
+ {
+  "id": "l1_53",
+  "expr": "let V = try (Text.StartsWith(null,\"a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:null\""
+ },
+ {
+  "id": "l1_54",
+  "expr": "let V = try (Text.StartsWith(null,\"\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:null\""
+ },
+ {
+  "id": "l1_55",
+  "expr": "let V = try (List.InsertRange({0,1,3,1.5,1,1.5},2,{})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[0,1,3,1.5,1,1.5]\""
+ },
+ {
+  "id": "l1_56",
+  "expr": "let V = try (List.Sort({2,1.5,3,1.5})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[1.5,1.5,2,3]\""
+ },
+ {
+  "id": "l1_57",
+  "expr": "let V = try (Text.Trim(\"a\",{\"a\",\"b\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_58",
+  "expr": "let V = try (Text.Remove(\"\",\" \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_59",
+  "expr": "let V = try (List.RemoveLastN({\"Hello World\",\"b\",\"a\",\"a--b\"},2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"Hello World\\\",\\\"b\\\"]\""
+ },
+ {
+  "id": "l1_60",
+  "expr": "let V = try (Combiner.CombineTextByDelimiter(\"-\")({\"a,b,c\",10,-1})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:We cannot convert the value 10 to type Text.\""
+ },
+ {
+  "id": "l1_61",
+  "expr": "let V = try (List.Transform({\"b\",2.5},each Text.From(_))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"b\\\",\\\"2.5\\\"]\""
+ },
+ {
+  "id": "l1_62",
+  "expr": "let V = try (List.FindText({null},\"a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_63",
+  "expr": "let V = try (List.FirstN({2,1},each _ > 1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[2]\""
+ },
+ {
+  "id": "l1_64",
+  "expr": "let V = try (Record.SelectFields([],{\"a\",\"b\"},MissingField.UseNull)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:{\\\"a\\\":null,\\\"b\\\":null}\""
+ },
+ {
+  "id": "l1_65",
+  "expr": "let V = try (Text.Reverse(\"x\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"x\\\"\""
+ },
+ {
+  "id": "l1_66",
+  "expr": "let V = try (List.MaxN({1.5,1,2},0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_67",
+  "expr": "let V = try (List.ContainsAll({1.5,7},{null,null,2})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:false\""
+ },
+ {
+  "id": "l1_68",
+  "expr": "let V = try (List.RemoveLastN({\"Hello World\"},4)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_69",
+  "expr": "let V = try (List.ContainsAll({7,2.5},{7,-1})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:false\""
+ },
+ {
+  "id": "l1_70",
+  "expr": "let V = try (List.Modes({})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_71",
+  "expr": "let V = try (List.LastN({null,2},2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[null,2]\""
+ },
+ {
+  "id": "l1_72",
+  "expr": "let V = try (Record.TransformFields([a=1.5],{{\"a\",each Text.From(_)}},MissingField.Ignore)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:{\\\"a\\\":\\\"1.5\\\"}\""
+ },
+ {
+  "id": "l1_73",
+  "expr": "let V = try (Combiner.CombineTextByDelimiter(\"-\")({10,\"a,b,c\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:We cannot convert the value 10 to type Text.\""
+ },
+ {
+  "id": "l1_74",
+  "expr": "let V = try (Splitter.SplitTextByRepeatedLengths(2)(\"Hello World\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"He\\\",\\\"ll\\\",\\\"o \\\",\\\"Wo\\\",\\\"rl\\\",\\\"d\\\"]\""
+ },
+ {
+  "id": "l1_75",
+  "expr": "let V = try (Record.RemoveFields([c=\"1;2\"],{\"a\"},MissingField.Ignore)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:{\\\"c\\\":\\\"1;2\\\"}\""
+ },
+ {
+  "id": "l1_76",
+  "expr": "let V = try (Text.Proper(\"a,b,c\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"A,B,C\\\"\""
+ },
+ {
+  "id": "l1_77",
+  "expr": "let V = try (Record.FromTable(Table.FromRows({{\"a\",1},{\"b\",2}},{\"Name\",\"Value\"}))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:{\\\"a\\\":1,\\\"b\\\":2}\""
+ },
+ {
+  "id": "l1_78",
+  "expr": "let V = try (List.Intersect({{},{-1,3,1.5,0,7,2}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_79",
+  "expr": "let V = try (Text.PositionOfAny(\"Hello World\",{\"a\",\"b\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:-1\""
+ },
+ {
+  "id": "l1_80",
+  "expr": "let V = try (List.Split({0,2,1.5,3,3},3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[[0,2,1.5],[3,3]]\""
+ },
+ {
+  "id": "l1_81",
+  "expr": "let V = try (Text.Trim(\"a\", \" \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"a\\\"\""
+ },
+ {
+  "id": "l1_82",
+  "expr": "let V = try (Text.Length(\"b\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:1\""
+ },
+ {
+  "id": "l1_83",
+  "expr": "let V = try (Splitter.SplitTextByAnyDelimiter({\",\",\"-\"})(\"\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"\\\"]\""
+ },
+ {
+  "id": "l1_84",
+  "expr": "let V = try (Text.Repeat(\"1;2\",1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"1;2\\\"\""
+ },
+ {
+  "id": "l1_85",
+  "expr": "let V = try (List.FindText({\"a--b\",\"b\",\"a,b,c\",null,\"1;2\"},\"a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"a--b\\\",\\\"a,b,c\\\"]\""
+ },
+ {
+  "id": "l1_86",
+  "expr": "let V = try (List.Transform({\"1\",\"2.5\",\" 3 \",\"x\",\"\",\"1e2\",\"1,5\",\"(2)\",\"5%\"},each Number.From(_))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:unjson\""
+ },
+ {
+  "id": "l1_87",
+  "expr": "let V = try (List.Zip({{},{\"Hello World\",\"a\",\"a\",\"1;2\"}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[[null,\\\"Hello World\\\"],[null,\\\"a\\\"],[null,\\\"a\\\"],[null,\\\"1;2\\\"]]\""
+ },
+ {
+  "id": "l1_88",
+  "expr": "let V = try (List.Zip({{7,10,0},{}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[[7,null],[10,null],[0,null]]\""
+ },
+ {
+  "id": "l1_89",
+  "expr": "let V = try (Text.BetweenDelimiters(\" x \",\"-\",\",\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_90",
+  "expr": "let V = try (Record.FieldValues([a=\"Hello World\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"Hello World\\\"]\""
+ },
+ {
+  "id": "l1_91",
+  "expr": "let V = try (Record.ToTable([c=null,c=\" x \"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'c'.\""
+ },
+ {
+  "id": "l1_92",
+  "expr": "let V = try (Text.Contains(\"\",\"a\",Comparer.OrdinalIgnoreCase)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:false\""
+ },
+ {
+  "id": "l1_93",
+  "expr": "let V = try (List.Combine({{10},{\"\",\"b\",\" x \",\"b\"},{0}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[10,\\\"\\\",\\\"b\\\",\\\" x \\\",\\\"b\\\",0]\""
+ },
+ {
+  "id": "l1_94",
+  "expr": "let V = try (Text.Remove(\"a,b,c\",\" \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"a,b,c\\\"\""
+ },
+ {
+  "id": "l1_95",
+  "expr": "let V = try (Text.PositionOf(null,\"a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:We cannot convert the value null to type Text.\""
+ },
+ {
+  "id": "l1_96",
+  "expr": "let V = try (Splitter.SplitTextByEachDelimiter({\"-\",\",\"})(\"a,b,c\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"a,b,c\\\"]\""
+ },
+ {
+  "id": "l1_97",
+  "expr": "let V = try (Splitter.SplitTextByPositions({0,2})(\"a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",\\\"\\\"]\""
+ },
+ {
+  "id": "l1_98",
+  "expr": "let V = try (List.Difference({null},{-1,1.5,0,null})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_99",
+  "expr": "let V = try (List.Skip({},each _ < 2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_100",
+  "expr": "let V = try (Text.Repeat(null,3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:null\""
+ },
+ {
+  "id": "l1_101",
+  "expr": "let V = try (List.ContainsAll({1,-1},{2})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:false\""
+ },
+ {
+  "id": "l1_102",
+  "expr": "let V = try (List.Range({3,3,null,3},0,3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[3,3,null]\""
+ },
+ {
+  "id": "l1_103",
+  "expr": "let V = try (List.InsertRange({-1,-1,1.5,null,10},4,{10,3,10,null,2,2.5})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[-1,-1,1.5,null,10,3,10,null,2,2.5,10]\""
+ },
+ {
+  "id": "l1_104",
+  "expr": "let V = try (Splitter.SplitTextByDelimiter(\"--\")(\"A b\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"A b\\\"]\""
+ },
+ {
+  "id": "l1_105",
+  "expr": "let V = try (List.IsDistinct({10,2.5,2})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:true\""
+ },
+ {
+  "id": "l1_106",
+  "expr": "let V = try (Text.Combine({3,\"Hello World\",null,2,0},\"\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:We cannot convert the value 3 to type Text.\""
+ },
+ {
+  "id": "l1_107",
+  "expr": "let V = try (Text.AfterDelimiter(\"\",\",\",1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_108",
+  "expr": "let V = try (Record.RemoveFields([b=\"b\"],{\"a\"},MissingField.Ignore)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:{\\\"b\\\":\\\"b\\\"}\""
+ },
+ {
+  "id": "l1_109",
+  "expr": "let V = try (Splitter.SplitTextByWhitespace()(\"Hello World\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"Hello\\\",\\\"World\\\"]\""
+ },
+ {
+  "id": "l1_110",
+  "expr": "let V = try (Text.Insert(\"Hello World\",0,\"X\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"XHello World\\\"\""
+ },
+ {
+  "id": "l1_111",
+  "expr": "let V = try (Text.Range(\"a\",1,3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:The 'count' argument is out of range.\""
+ },
+ {
+  "id": "l1_112",
+  "expr": "let V = try (Record.FieldValues([b=null,c=1,c=10])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'c'.\""
+ },
+ {
+  "id": "l1_113",
+  "expr": "let V = try (List.RemoveNulls({10,\"x\",2})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[10,\\\"x\\\",2]\""
+ },
+ {
+  "id": "l1_114",
+  "expr": "let V = try (Text.PadStart(\"x\",7,\" \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"      x\\\"\""
+ },
+ {
+  "id": "l1_115",
+  "expr": "let V = try (Text.ReplaceRange(\"a\",3,4,\"X\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"aX\\\"\""
+ },
+ {
+  "id": "l1_116",
+  "expr": "let V = try (List.Distinct({2,1.5,-1,2.5,2})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[2,1.5,-1,2.5]\""
+ },
+ {
+  "id": "l1_117",
+  "expr": "let V = try (List.Product({3,2})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:6\""
+ },
+ {
+  "id": "l1_118",
+  "expr": "let V = try (Splitter.SplitTextByRepeatedLengths(3)(\"x\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"x\\\"]\""
+ },
+ {
+  "id": "l1_119",
+  "expr": "let V = try (List.Percentile({null,-1},0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:-1\""
+ },
+ {
+  "id": "l1_120",
+  "expr": "let V = try (Text.AfterDelimiter(\"x\",\"-\",{0,RelativePosition.FromEnd})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"x\\\"\""
+ },
+ {
+  "id": "l1_121",
+  "expr": "let V = try (Record.SelectFields([a=0,c=\"a\",c=null],{\"a\",\"b\"},MissingField.UseNull)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'c'.\""
+ },
+ {
+  "id": "l1_122",
+  "expr": "let V = try (Splitter.SplitTextByWhitespace()(\"A b\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"A\\\",\\\"b\\\"]\""
+ },
+ {
+  "id": "l1_123",
+  "expr": "let V = try (Combiner.CombineTextByRanges({{0,1},{2,null}})({\"b\",\"x\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"b x\\\"\""
+ },
+ {
+  "id": "l1_124",
+  "expr": "let V = try (List.RemoveFirstN({},4)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_125",
+  "expr": "let V = try (List.Range({10,null},4,3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_126",
+  "expr": "let V = try (List.Dates(#date(2026,1,31),0,#duration(1,0,0,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_127",
+  "expr": "let V = try (List.Zip({{null,1,1,null,3},{\"b\",\"a\",\"b\",\"a--b\"}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[[null,\\\"b\\\"],[1,\\\"a\\\"],[1,\\\"b\\\"],[null,\\\"a--b\\\"],[3,null]]\""
+ },
+ {
+  "id": "l1_128",
+  "expr": "let V = try (Combiner.CombineTextByDelimiter(\",\")({})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_129",
+  "expr": "let V = try (Text.BetweenDelimiters(\"abc\",\"a\",\"b\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_130",
+  "expr": "let V = try (List.Last({10,0,2,-1,1.5},1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:1.5\""
+ },
+ {
+  "id": "l1_131",
+  "expr": "let V = try (Text.PadStart(\"x\",4,\"0\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"000x\\\"\""
+ },
+ {
+  "id": "l1_132",
+  "expr": "let V = try (Text.AfterDelimiter(\"a\",\"-\",{0,RelativePosition.FromEnd})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"a\\\"\""
+ },
+ {
+  "id": "l1_133",
+  "expr": "let V = try (Splitter.SplitTextByCharacterTransition({\"a\"..\"z\"},{\"A\"..\"Z\"})(\"A b\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"A b\\\"]\""
+ },
+ {
+  "id": "l1_134",
+  "expr": "let V = try (Text.Start(\"abc\",2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"ab\\\"\""
+ },
+ {
+  "id": "l1_135",
+  "expr": "let V = try (List.Dates(#date(2026,1,31),0,#duration(7,0,0,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_136",
+  "expr": "let V = try (List.MinN({1.5,null,null,1},0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_137",
+  "expr": "let V = try (Splitter.SplitTextByEachDelimiter({\"-\",\",\"})(\"x\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"x\\\"]\""
+ },
+ {
+  "id": "l1_138",
+  "expr": "let V = try (Record.RenameFields([a=3,a=\"Hello World\",b=10],{{\"a\",\"z\"}},MissingField.Ignore)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'a'.\""
+ },
+ {
+  "id": "l1_139",
+  "expr": "let V = try (List.Distinct({\" x \",\"Hello World\"},Comparer.OrdinalIgnoreCase)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\" x \\\",\\\"Hello World\\\"]\""
+ },
+ {
+  "id": "l1_140",
+  "expr": "let V = try (Text.Repeat(\"b\",3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"bbb\\\"\""
+ },
+ {
+  "id": "l1_141",
+  "expr": "let V = try (List.StandardDeviation({3,2})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:0.70710678118654757\""
+ },
+ {
+  "id": "l1_142",
+  "expr": "let V = try (List.Intersect({{2,7,1.5,0},{10,7,10,1.5}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[7,1.5]\""
+ },
+ {
+  "id": "l1_143",
+  "expr": "let V = try (List.Covariance({null,0,-1},{})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:There weren't enough elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "l1_144",
+  "expr": "let V = try (List.Accumulate({2},0,(s,c)=>s+c)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:2\""
+ },
+ {
+  "id": "l1_145",
+  "expr": "let V = try (Text.RemoveRange(\"\",3,2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:The 'offset' argument is out of range.\""
+ },
+ {
+  "id": "l1_146",
+  "expr": "let V = try (Record.ToTable([b=2.5,a=\"b\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[[\\\"b\\\",2.5],[\\\"a\\\",\\\"b\\\"]]\""
+ },
+ {
+  "id": "l1_147",
+  "expr": "let V = try (List.ContainsAny({-1},{3})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:false\""
+ },
+ {
+  "id": "l1_148",
+  "expr": "let V = try (Record.SelectFields([c=\"x\",c=7],{\"a\",\"b\"},MissingField.UseNull)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'c'.\""
+ },
+ {
+  "id": "l1_149",
+  "expr": "let V = try (Text.Repeat(\"a--b\",0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_150",
+  "expr": "let V = try (List.Distinct({null,\"a\",\"1;2\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[null,\\\"a\\\",\\\"1;2\\\"]\""
+ },
+ {
+  "id": "l1_151",
+  "expr": "let V = try (List.Skip({0,10,7},each _ < 2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[10,7]\""
+ },
+ {
+  "id": "l1_152",
+  "expr": "let V = try (List.Select({},each _ > 1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_153",
+  "expr": "let V = try (Record.ToTable([c=1.5])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[[\\\"c\\\",1.5]]\""
+ },
+ {
+  "id": "l1_154",
+  "expr": "let V = try (Text.PadEnd(\"b\",5,\"0\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"b0000\\\"\""
+ },
+ {
+  "id": "l1_155",
+  "expr": "let V = try (Combiner.CombineTextByRanges({{0,1},{2,null}})({\"1;2\",\"x\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"1 x\\\"\""
+ },
+ {
+  "id": "l1_156",
+  "expr": "let V = try (List.Sum({null,2.5})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:2.5\""
+ },
+ {
+  "id": "l1_157",
+  "expr": "let V = try (Text.Trim(\"b\",{\"a\",\"b\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_158",
+  "expr": "let V = try (Text.PositionOf(\"A b\",\"-\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:-1\""
+ },
+ {
+  "id": "l1_159",
+  "expr": "let V = try (List.PositionOf({1,3,null,7,7,10},3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:1\""
+ },
+ {
+  "id": "l1_160",
+  "expr": "let V = try (List.Generate(()=>0,each _ < 8,each _ + 1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[0,1,2,3,4,5,6,7]\""
+ },
+ {
+  "id": "l1_161",
+  "expr": "let V = try (Text.Clean(\"abc\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"abc\\\"\""
+ },
+ {
+  "id": "l1_162",
+  "expr": "let V = try (List.Modes({10,2,10})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[10]\""
+ },
+ {
+  "id": "l1_163",
+  "expr": "let V = try (List.Union({{2,0,0,10,2,3},{null,0,1.5,1.5,1.5,null}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[2,0,0,10,2,3,null,1.5,1.5,1.5,null]\""
+ },
+ {
+  "id": "l1_164",
+  "expr": "let V = try (Text.RemoveRange(\" x \",4,4)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:The 'offset' argument is out of range.\""
+ },
+ {
+  "id": "l1_165",
+  "expr": "let V = try (List.Intersect({{2,1.5,null,10},{null,3,10,1,2,3}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[2,null,10]\""
+ },
+ {
+  "id": "l1_166",
+  "expr": "let V = try (Text.PositionOfAny(\"1;2\",{\"a\",\"b\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:-1\""
+ },
+ {
+  "id": "l1_167",
+  "expr": "let V = try (Text.ToList(\"a--b\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",\\\"-\\\",\\\"-\\\",\\\"b\\\"]\""
+ },
+ {
+  "id": "l1_168",
+  "expr": "let V = try (Text.Start(\"A b\",1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"A\\\"\""
+ },
+ {
+  "id": "l1_169",
+  "expr": "let V = try (List.PositionOfAny({},{0,-1})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:-1\""
+ },
+ {
+  "id": "l1_170",
+  "expr": "let V = try (List.PositionOfAny({-1,7,10},{3,2.5})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:-1\""
+ },
+ {
+  "id": "l1_171",
+  "expr": "let V = try (List.Sort({},Order.Descending)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_172",
+  "expr": "let V = try (Text.PadStart(null,4,\" \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:null\""
+ },
+ {
+  "id": "l1_173",
+  "expr": "let V = try (Text.AfterDelimiter(\"b\",\",\",1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_174",
+  "expr": "let V = try (Record.RemoveFields([b=0],{\"a\"},MissingField.Ignore)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:{\\\"b\\\":0}\""
+ },
+ {
+  "id": "l1_175",
+  "expr": "let V = try (List.SingleOrDefault({10,1.5,-1,1,0,1.5},1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:There were too many elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "l1_176",
+  "expr": "let V = try (List.InsertRange({1.5,null,2.5},2,{7})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[1.5,null,7,2.5]\""
+ },
+ {
+  "id": "l1_177",
+  "expr": "let V = try (List.Reverse({-1,\"a\",\"a,b,c\",\"\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"\\\",\\\"a,b,c\\\",\\\"a\\\",-1]\""
+ },
+ {
+  "id": "l1_178",
+  "expr": "let V = try (Text.RemoveRange(\"A b\",1,1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"Ab\\\"\""
+ },
+ {
+  "id": "l1_179",
+  "expr": "let V = try (List.Modes({3,10,10,0,-1})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[10]\""
+ },
+ {
+  "id": "l1_180",
+  "expr": "let V = try (List.Difference({null,7,1.5,null,null},{-1,3,2.5})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[null,7,1.5,null,null]\""
+ },
+ {
+  "id": "l1_181",
+  "expr": "let V = try (List.Max({0,3,1,null,3,null},1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:3\""
+ },
+ {
+  "id": "l1_182",
+  "expr": "let V = try (Combiner.CombineTextByRanges({{0,1},{2,null}})({null,null,\" x \"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"  \\\"\""
+ },
+ {
+  "id": "l1_183",
+  "expr": "let V = try (Text.TrimStart(\"b\",{\"a\",\"b\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_184",
+  "expr": "let V = try (Splitter.SplitTextByEachDelimiter({\"-\",\",\"})(\" x \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\" x \\\"]\""
+ },
+ {
+  "id": "l1_185",
+  "expr": "let V = try (Record.FieldValues([a=\"x\",a=null,b=3])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'a'.\""
+ },
+ {
+  "id": "l1_186",
+  "expr": "let V = try (Text.Start(\"x\",0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_187",
+  "expr": "let V = try (List.Sum({null})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:null\""
+ },
+ {
+  "id": "l1_188",
+  "expr": "let V = try (List.FirstN({3,2.5,10,null,10,10},each _ > 1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:unjson\""
+ },
+ {
+  "id": "l1_189",
+  "expr": "let V = try (List.Median({1.5,10,1.5})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:1.5\""
+ },
+ {
+  "id": "l1_190",
+  "expr": "let V = try (Text.Replace(\" x \",\"a\",\"\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\" x \\\"\""
+ },
+ {
+  "id": "l1_191",
+  "expr": "let V = try (Splitter.SplitTextByRepeatedLengths(1)(\"\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_192",
+  "expr": "let V = try (Text.PositionOfAny(\"a,b,c\",{\"a\",\"b\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "l1_193",
+  "expr": "let V = try (List.Dates(#date(2026,1,31),2,#duration(-1,0,0,0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"2026-01-31\\\",\\\"2026-01-30\\\"]\""
+ },
+ {
+  "id": "l1_194",
+  "expr": "let V = try (List.PositionOfAny({7,0,null,10},{0,1})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:1\""
+ },
+ {
+  "id": "l1_195",
+  "expr": "let V = try (List.StandardDeviation({10})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "l1_196",
+  "expr": "let V = try (List.InsertRange({2.5,10,2,1.5,1},1,{2,3,3})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[2.5,2,3,3,10,2,1.5,1]\""
+ },
+ {
+  "id": "l1_197",
+  "expr": "let V = try (Record.Combine({[a=\" x \",b=\"A b\"],[c=\"a,b,c\",b=3,b=\" x \"]})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'b'.\""
+ },
+ {
+  "id": "l1_198",
+  "expr": "let V = try (List.Distinct({\"\",\"A b\",\"Hello World\",null},Comparer.OrdinalIgnoreCase)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"\\\",\\\"A b\\\",\\\"Hello World\\\",null]\""
+ },
+ {
+  "id": "l1_199",
+  "expr": "let V = try (Text.Trim(\"a--b\",{\"a\",\"b\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"--\\\"\""
+ },
+ {
+  "id": "l1_200",
+  "expr": "let V = try (Text.TrimStart(\"Hello World\",\"a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"Hello World\\\"\""
+ },
+ {
+  "id": "l1_201",
+  "expr": "let V = try (List.Transform({2,2,\"a--b\"},each Text.From(_))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"2\\\",\\\"2\\\",\\\"a--b\\\"]\""
+ },
+ {
+  "id": "l1_202",
+  "expr": "let V = try (List.PositionOfAny({3,0,1.5,1.5,2.5,7},{1,2.5})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:4\""
+ },
+ {
+  "id": "l1_203",
+  "expr": "let V = try (List.RemoveFirstN({3,1.5,2},4)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_204",
+  "expr": "let V = try (List.Mode({1.5})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:1.5\""
+ },
+ {
+  "id": "l1_205",
+  "expr": "let V = try (Text.PadStart(\"Hello World\",5,\" \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"Hello World\\\"\""
+ },
+ {
+  "id": "l1_206",
+  "expr": "let V = try (Text.Repeat(\" x \",3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\" x  x  x \\\"\""
+ },
+ {
+  "id": "l1_207",
+  "expr": "let V = try (Splitter.SplitTextByAnyDelimiter({\",\",\"-\"})(\"b\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"b\\\"]\""
+ },
+ {
+  "id": "l1_208",
+  "expr": "let V = try (List.Median({1,null,null})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:1\""
+ },
+ {
+  "id": "l1_209",
+  "expr": "let V = try (List.Distinct({null,\"\",\" x \"},Comparer.OrdinalIgnoreCase)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[null,\\\"\\\",\\\" x \\\"]\""
+ },
+ {
+  "id": "l1_210",
+  "expr": "let V = try (List.Median({7,0,null,1.5,1})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:1.25\""
+ },
+ {
+  "id": "l1_211",
+  "expr": "let V = try (Splitter.SplitTextByAnyDelimiter({\",\",\"-\"})(\"a--b\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",\\\"\\\",\\\"b\\\"]\""
+ },
+ {
+  "id": "l1_212",
+  "expr": "let V = try (List.RemoveLastN({\"\"},3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_213",
+  "expr": "let V = try (Record.RenameFields([c=2.5,b=0,c=-1],{{\"a\",\"z\"}},MissingField.Ignore)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'c'.\""
+ },
+ {
+  "id": "l1_214",
+  "expr": "let V = try (List.Distinct({\"a\",\"abc\",\"a--b\",\"x\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",\\\"abc\\\",\\\"a--b\\\",\\\"x\\\"]\""
+ },
+ {
+  "id": "l1_215",
+  "expr": "let V = try (List.Count({\"b\",\" x \",-1})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:3\""
+ },
+ {
+  "id": "l1_216",
+  "expr": "let V = try (List.Average({2,0,2,-1,2.5})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:1.1\""
+ },
+ {
+  "id": "l1_217",
+  "expr": "let V = try (Text.Middle(\" x \",3,0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_218",
+  "expr": "let V = try (List.Max({7},2.5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:7\""
+ },
+ {
+  "id": "l1_219",
+  "expr": "let V = try (List.RemoveFirstN({1.5,3,0,1.5,1.5,null},4)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[1.5,null]\""
+ },
+ {
+  "id": "l1_220",
+  "expr": "let V = try (Record.Combine({[],[b=2.5]})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:{\\\"b\\\":2.5}\""
+ },
+ {
+  "id": "l1_221",
+  "expr": "let V = try (Text.End(\"a,b,c\",2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\",c\\\"\""
+ },
+ {
+  "id": "l1_222",
+  "expr": "let V = try (Text.Contains(\"1;2\",\"a\",Comparer.OrdinalIgnoreCase)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:false\""
+ },
+ {
+  "id": "l1_223",
+  "expr": "let V = try (List.Union({{null,10,3},{}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[null,10,3]\""
+ },
+ {
+  "id": "l1_224",
+  "expr": "let V = try (List.Union({{-1,1.5,3,2,1.5,7},{7,7,-1,2,7}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[-1,1.5,3,2,1.5,7,7,7]\""
+ },
+ {
+  "id": "l1_225",
+  "expr": "let V = try (Text.End(\" x \",1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\" \\\"\""
+ },
+ {
+  "id": "l1_226",
+  "expr": "let V = try (Splitter.SplitTextByAnyDelimiter({\",\",\"-\"})(null)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_227",
+  "expr": "let V = try (Text.PositionOf(\"1;2\",\"a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:-1\""
+ },
+ {
+  "id": "l1_228",
+  "expr": "let V = try (Text.Contains(\"abc\",\"\",Comparer.OrdinalIgnoreCase)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:true\""
+ },
+ {
+  "id": "l1_229",
+  "expr": "let V = try (Text.ReplaceRange(\"a--b\",2,2,\"X\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"a-X\\\"\""
+ },
+ {
+  "id": "l1_230",
+  "expr": "let V = try (Text.End(\"\",3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_231",
+  "expr": "let V = try (List.Sum({3,2,0})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:5\""
+ },
+ {
+  "id": "l1_232",
+  "expr": "let V = try (Record.TransformFields([b=\"A b\"],{{\"a\",each Text.From(_)}},MissingField.Ignore)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:{\\\"b\\\":\\\"A b\\\"}\""
+ },
+ {
+  "id": "l1_233",
+  "expr": "let V = try (List.Skip({10,2.5,2,1.5,10,10},each _ < 2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[10,2.5,2,1.5,10,10]\""
+ },
+ {
+  "id": "l1_234",
+  "expr": "let V = try (List.Mode({})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:null\""
+ },
+ {
+  "id": "l1_235",
+  "expr": "let V = try (List.Sum({-1,0,1.5,-1,1,0})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:0.5\""
+ },
+ {
+  "id": "l1_236",
+  "expr": "let V = try (Splitter.SplitTextByAnyDelimiter({\",\",\"-\"})(\"a,b,c\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",\\\"b\\\",\\\"c\\\"]\""
+ },
+ {
+  "id": "l1_237",
+  "expr": "let V = try (List.Distinct({},Comparer.OrdinalIgnoreCase)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l1_238",
+  "expr": "let V = try (List.Single({1,2})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:There were too many elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "l1_239",
+  "expr": "let V = try (Text.End(\"a--b\",4)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"a--b\\\"\""
+ },
+ {
+  "id": "l1_240",
+  "expr": "let V = try (Combiner.CombineTextByDelimiter(\"-\")({\"abc\",3})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:We cannot convert the value 3 to type Text.\""
+ },
+ {
+  "id": "l1_241",
+  "expr": "let V = try (List.PositionOfAny({0,1.5,7,1,1.5},{0,0})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "l1_242",
+  "expr": "let V = try (List.Difference({-1},{1.5})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[-1]\""
+ },
+ {
+  "id": "l1_243",
+  "expr": "let V = try (Record.Combine({[b=\"A b\"],[a=\"a,b,c\",c=1.5]})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:{\\\"b\\\":\\\"A b\\\",\\\"a\\\":\\\"a,b,c\\\",\\\"c\\\":1.5}\""
+ },
+ {
+  "id": "l1_244",
+  "expr": "let V = try (Splitter.SplitTextByRepeatedLengths(3)(\"abc\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"abc\\\"]\""
+ },
+ {
+  "id": "l1_245",
+  "expr": "let V = try (Text.PadStart(\"b\",7,\"ab\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:The value isn't a single-character string.\""
+ },
+ {
+  "id": "l1_246",
+  "expr": "let V = try (Text.Split(\"b\",\"a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"b\\\"]\""
+ },
+ {
+  "id": "l1_247",
+  "expr": "let V = try (List.MaxN({2,2.5,2,1.5},3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[2.5,2,2]\""
+ },
+ {
+  "id": "l1_248",
+  "expr": "let V = try (Record.ToTable([c=1.5,a=1,a=\"Hello World\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'a'.\""
+ },
+ {
+  "id": "l1_249",
+  "expr": "let V = try (Text.ReplaceRange(\" x \",1,2,\"X\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\" X\\\"\""
+ },
+ {
+  "id": "l1_250",
+  "expr": "let V = try (List.FindText({\"abc\",\"a,b,c\",\"a,b,c\",\"Hello World\",\"x\"},\"a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"abc\\\",\\\"a,b,c\\\",\\\"a,b,c\\\"]\""
+ },
+ {
+  "id": "l1_251",
+  "expr": "let V = try (List.Reverse({7,1.5,\"A b\",\"a,b,c\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"a,b,c\\\",\\\"A b\\\",1.5,7]\""
+ },
+ {
+  "id": "l1_252",
+  "expr": "let V = try (Splitter.SplitTextByCharacterTransition({\"a\"..\"z\"},{\"A\"..\"Z\"})(\"\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"\\\"]\""
+ },
+ {
+  "id": "l1_253",
+  "expr": "let V = try (Text.TrimStart(\"1;2\",{\"a\",\"b\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"1;2\\\"\""
+ },
+ {
+  "id": "l1_254",
+  "expr": "let V = try (List.ReplaceValue({2.5,2.5,null,1},7,3,Replacer.ReplaceValue)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[2.5,2.5,null,1]\""
+ },
+ {
+  "id": "l1_255",
+  "expr": "let V = try (Text.BetweenDelimiters(\" x \",\",\",\",\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"\\\"\""
+ },
+ {
+  "id": "l1_256",
+  "expr": "let V = try (List.Union({{1,2,3},{10,10,1,null,1,2}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[1,2,3,10,10,1,null]\""
+ },
+ {
+  "id": "l1_257",
+  "expr": "let V = try (List.Count({3,1.5,\"abc\",2.5,\"\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:5\""
+ },
+ {
+  "id": "l1_258",
+  "expr": "let V = try (Record.SelectFields([b=2.5],{\"a\",\"b\"},MissingField.UseNull)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:{\\\"a\\\":null,\\\"b\\\":2.5}\""
+ },
+ {
+  "id": "l1_259",
+  "expr": "let V = try (Record.HasFields([b=\"b\",c=0],{\"a\",\"b\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:false\""
+ },
+ {
+  "id": "l1_260",
+  "expr": "let V = try (Text.Length(\"Hello World\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:11\""
+ },
+ {
+  "id": "l1_261",
+  "expr": "let V = try (List.Alternate({10},2,2,1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[10]\""
+ },
+ {
+  "id": "l1_262",
+  "expr": "let V = try (List.MaxN({0,1.5,null},2)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[1.5,0]\""
+ },
+ {
+  "id": "l1_263",
+  "expr": "let V = try (Text.PositionOfAny(\"a\",{\"a\",\"b\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "l1_264",
+  "expr": "let V = try (Record.RemoveFields([a=\"a,b,c\",c=7,c=1.5],{\"a\"},MissingField.Ignore)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'c'.\""
+ },
+ {
+  "id": "l1_265",
+  "expr": "let V = try (Text.ReplaceRange(\" x \",4,4,\"X\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\" x X\\\"\""
+ },
+ {
+  "id": "l1_266",
+  "expr": "let V = try (List.Select({0,7},each _ > 1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[7]\""
+ },
+ {
+  "id": "l1_267",
+  "expr": "let V = try (Text.PadEnd(\"abc\",5,\"-\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"abc--\\\"\""
+ },
+ {
+  "id": "l1_268",
+  "expr": "let V = try (List.LastN({10,null,3,2,2},3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[3,2,2]\""
+ },
+ {
+  "id": "l1_269",
+  "expr": "let V = try (Text.Trim(\"a--b\",\"x\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"a--b\\\"\""
+ },
+ {
+  "id": "l1_270",
+  "expr": "let V = try (List.Intersect({{2,2,10,3},{10,10,1.5}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[10]\""
+ },
+ {
+  "id": "l1_271",
+  "expr": "let V = try (Record.FieldValues([a=0,b=\"\",a=\"a--b\"])), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'a'.\""
+ },
+ {
+  "id": "l1_272",
+  "expr": "let V = try (Record.HasFields([c=\"Hello World\",a=\"Hello World\",a=null],{\"a\",\"b\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'a'.\""
+ },
+ {
+  "id": "l1_273",
+  "expr": "let V = try (List.Max({3},0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:3\""
+ },
+ {
+  "id": "l1_274",
+  "expr": "let V = try (List.Select({1,3,3,1.5},each _ > 1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[3,3,1.5]\""
+ },
+ {
+  "id": "l1_275",
+  "expr": "let V = try (Splitter.SplitTextByRepeatedLengths(2)(\"a\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\"]\""
+ },
+ {
+  "id": "l1_276",
+  "expr": "let V = try (List.RemoveNulls({3})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[3]\""
+ },
+ {
+  "id": "l1_277",
+  "expr": "let V = try (List.Last({10},1)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:10\""
+ },
+ {
+  "id": "l1_278",
+  "expr": "let V = try (List.Sort({3})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[3]\""
+ },
+ {
+  "id": "l1_279",
+  "expr": "let V = try (List.Reverse({\"A b\",\"1;2\",null})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[null,\\\"1;2\\\",\\\"A b\\\"]\""
+ },
+ {
+  "id": "l1_280",
+  "expr": "let V = try (List.Distinct({\" x \"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\" x \\\"]\""
+ },
+ {
+  "id": "l1_281",
+  "expr": "let V = try (List.Count({\" x \"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:1\""
+ },
+ {
+  "id": "l1_282",
+  "expr": "let V = try (Combiner.CombineTextByRanges({{0,1},{2,null}})({\"1;2\",\"Hello World\",\" x \",\"a\",\"a--b\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"1 Hello World\\\"\""
+ },
+ {
+  "id": "l1_283",
+  "expr": "let V = try (Splitter.SplitTextByDelimiter(\"-\")(\"1;2\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"1;2\\\"]\""
+ },
+ {
+  "id": "l1_284",
+  "expr": "let V = try (Text.PadEnd(\"a--b\",7,\" \")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"a--b   \\\"\""
+ },
+ {
+  "id": "l1_285",
+  "expr": "let V = try (Record.Combine({[a=1,b=\"b\",b=\"a\"],[b=2.5,c=\" x \",c=1.5]})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'b'.\""
+ },
+ {
+  "id": "l1_286",
+  "expr": "let V = try (Record.FromList({1,2},{\"a\",\"b\",\"c\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:3 keys were specified, but 2 values were provided.\""
+ },
+ {
+  "id": "l1_287",
+  "expr": "let V = try (Record.RemoveFields([a=\"A b\",a=1.5],{\"a\"},MissingField.Ignore)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"E:Duplicate field named 'a'.\""
+ },
+ {
+  "id": "l1_288",
+  "expr": "let V = try (List.Sort({\"a\",3,-1})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[-1,3,\\\"a\\\"]\""
+ },
+ {
+  "id": "l1_289",
+  "expr": "let V = try (List.ContainsAny({10,3,null,1.5,1},{})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:false\""
+ },
+ {
+  "id": "l1_290",
+  "expr": "let V = try (List.Accumulate({2.5,3,1.5},0,(s,c)=>s+c)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:7\""
+ },
+ {
+  "id": "l1_291",
+  "expr": "let V = try (List.Sort({\"1;2\",\"b\",\" x \",\"Hello World\"})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\" x \\\",\\\"1;2\\\",\\\"Hello World\\\",\\\"b\\\"]\""
+ },
+ {
+  "id": "l1_292",
+  "expr": "let V = try (Text.Replace(\"A b\",\"a\",\"\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"A b\\\"\""
+ },
+ {
+  "id": "l1_293",
+  "expr": "let V = try (Text.Replace(\"1;2\",\"b\",\"\")), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"1;2\\\"\""
+ },
+ {
+  "id": "l1_294",
+  "expr": "let V = try (Record.SelectFields([c=\"x\",b=10],{\"a\",\"b\"},MissingField.UseNull)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:{\\\"a\\\":null,\\\"b\\\":10}\""
+ },
+ {
+  "id": "l1_295",
+  "expr": "let V = try (List.ContainsAny({},{2})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:false\""
+ },
+ {
+  "id": "l1_296",
+  "expr": "let V = try (List.Mode({2,1})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:1\""
+ },
+ {
+  "id": "l1_297",
+  "expr": "let V = try (Text.Repeat(\"x\",3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:\\\"xxx\\\"\""
+ },
+ {
+  "id": "l1_298",
+  "expr": "let V = try (List.LastN({-1,2.5,-1,7},3)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[2.5,-1,7]\""
+ },
+ {
+  "id": "l1_299",
+  "expr": "let V = try (List.Transform({7,-1,null},each Text.From(_))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & (if V[Value] is table then J(Table.ToRows(V[Value])) else if V[Value] is function then \"fn\" else J(V[Value])) in out",
+  "pbi": "V:text:\"V:[\\\"7\\\",\\\"-1\\\",null]\""
+ },
+ {
+  "id": "l2_0",
+  "expr": "let V = try (List.Count(List.Transform({\"1\",\"x\"},each Number.From(_)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2\""
+ },
+ {
+  "id": "l2_1",
+  "expr": "let V = try (List.First(List.Transform({\"1\",\"x\"},each Number.From(_)))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:1\""
+ },
+ {
+  "id": "l2_2",
+  "expr": "let V = try (List.Count(List.RemoveRange({},0,3))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E:There weren't enough elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "l2_3",
+  "expr": "let V = try (List.Count(List.RemoveRange({1},4,2))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E:There weren't enough elements in the enumeration to complete the operation.\""
+ },
+ {
+  "id": "l2_4",
+  "expr": "let V = try (List.RemoveRange({1,2},1,5)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:unjson\""
+ },
+ {
+  "id": "l2_5",
+  "expr": "let V = try (List.RemoveRange({1,2},3,0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:unjson\""
+ },
+ {
+  "id": "l2_6",
+  "expr": "let V = try (List.RemoveRange({1,2},2,0)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1,2]\""
+ },
+ {
+  "id": "l2_7",
+  "expr": "let V = try (List.Union({{1,2,3},{10,10,1,null,1,2}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1,2,3,10,10,1,null]\""
+ },
+ {
+  "id": "l2_8",
+  "expr": "let V = try (List.Union({{1,2,3},{1,1,1,2,2}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1,2,3,1,1,2]\""
+ },
+ {
+  "id": "l2_9",
+  "expr": "let V = try (List.Union({{1,2},{1,1,2,2,3},{3,3,1}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1,2,1,2,3,3]\""
+ },
+ {
+  "id": "l2_10",
+  "expr": "let V = try (List.Union({{3,1},{1,5,1,5,1}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[3,1,1,5,1,5]\""
+ },
+ {
+  "id": "l2_11",
+  "expr": "let V = try (List.Union({{\"a\",\"A\"},{\"A\",\"a\",\"a\",\"b\"}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",\\\"A\\\",\\\"a\\\",\\\"b\\\"]\""
+ },
+ {
+  "id": "l2_12",
+  "expr": "let V = try (List.Union({{\"a\",\"A\"},{\"A\",\"a\",\"a\",\"b\"}},Comparer.OrdinalIgnoreCase)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",\\\"A\\\",\\\"A\\\",\\\"b\\\"]\""
+ },
+ {
+  "id": "l2_13",
+  "expr": "let V = try (List.Union({{1,1},{1}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1,1]\""
+ },
+ {
+  "id": "l2_14",
+  "expr": "let V = try (List.Union({{},{2,2,1,2}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[2,2,1,2]\""
+ },
+ {
+  "id": "l2_15",
+  "expr": "let V = try (List.Union({{1,2,2},{2,2,2,1,1}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1,2,2,2,1]\""
+ },
+ {
+  "id": "l2_16",
+  "expr": "let V = try (List.Union({{null},{null,null,1,null}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[null,null,null,1]\""
+ },
+ {
+  "id": "l2_17",
+  "expr": "let V = try (List.Union({{1,2,3,2},{2,3,3,4,2,2,4}})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1,2,3,2,2,3,4,4]\""
+ },
+ {
+  "id": "l2_18",
+  "expr": "let V = try (List.Distinct({\"a\",null,\"A\"},Comparer.OrdinalIgnoreCase)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",null]\""
+ },
+ {
+  "id": "l2_19",
+  "expr": "let V = try (List.Distinct({null,\"a\",1,\"A\"},Comparer.OrdinalIgnoreCase)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E:\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[null,\\\"a\\\",1]\""
+ },
+ {
+  "id": "l3_0",
+  "expr": "let V = try (List.RemoveRange({1,2,3},-1,1)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The index cannot be negative.\""
+ },
+ {
+  "id": "l3_1",
+  "expr": "let V = try (List.RemoveRange({1,2,3},1,-1)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The 'count' argument is out of range.\""
+ },
+ {
+  "id": "l3_2",
+  "expr": "let V = try (List.RemoveRange({1,2,3},3,1)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E2:Expression.Error|There weren't enough elements in the enumeration to complete the operation.|1\""
+ },
+ {
+  "id": "l3_3",
+  "expr": "let V = try (List.RemoveRange({1,2,3},2,2)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E2:Expression.Error|There weren't enough elements in the enumeration to complete the operation.|1\""
+ },
+ {
+  "id": "l3_4",
+  "expr": "let V = try (List.RemoveRange({1,2,3},0,3)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l3_5",
+  "expr": "let V = try (List.RemoveRange({1,2,3},4,0)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E2:Expression.Error|There weren't enough elements in the enumeration to complete the operation.|1\""
+ },
+ {
+  "id": "l3_6",
+  "expr": "let V = try (List.Range({1,2,3},4,0)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l3_7",
+  "expr": "let V = try (List.Range({1,2,3},2,2)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[3]\""
+ },
+ {
+  "id": "l3_8",
+  "expr": "let V = try (List.Range({1,2,3},3,0)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l3_9",
+  "expr": "let V = try (List.Range({1,2,3},0,4)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1,2,3]\""
+ },
+ {
+  "id": "l3_10",
+  "expr": "let V = try (List.InsertRange({1,2,3},4,{9})), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E2:Expression.Error|There weren't enough elements in the enumeration to complete the operation.|1\""
+ },
+ {
+  "id": "l3_11",
+  "expr": "let V = try (List.InsertRange({1,2,3},3,{9})), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1,2,3,9]\""
+ },
+ {
+  "id": "l3_12",
+  "expr": "let V = try (List.InsertRange({1,2,3},-1,{9})), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|The index cannot be negative.\""
+ },
+ {
+  "id": "l3_13",
+  "expr": "let V = try (List.RemoveRange({1,2,3},1,null)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1,3]\""
+ },
+ {
+  "id": "l3_14",
+  "expr": "let V = try (List.RemoveRange({1,2,3},1)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1,3]\""
+ },
+ {
+  "id": "l3_15",
+  "expr": "let V = try (List.RemoveRange({1,2,3},null,1)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E1:Expression.Error|We cannot convert the value null to type Number.\""
+ },
+ {
+  "id": "l3_16",
+  "expr": "let V = try (List.Distinct({1,\"1\",1.0,null,\"a\",\"A\",#date(2026,1,1)},Comparer.OrdinalIgnoreCase)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[1,\\\"1\\\",null,\\\"a\\\",\\\"2026-01-01\\\"]\""
+ },
+ {
+  "id": "l3_17",
+  "expr": "let V = try (List.Distinct({\"a\",null,\"A\",null},Comparer.OrdinalIgnoreCase)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",null]\""
+ },
+ {
+  "id": "l3_18",
+  "expr": "let V = try (List.Distinct({\"a\",1,\"A\",true,\"TRUE\"},Comparer.OrdinalIgnoreCase)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",1,true,\\\"TRUE\\\"]\""
+ },
+ {
+  "id": "l3_19",
+  "expr": "let V = try (List.Distinct({\"a\",null,\"A\"},Comparer.FromCulture(\"en-US\",true))), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",null]\""
+ },
+ {
+  "id": "l3_20",
+  "expr": "let V = try (List.Distinct({\"a\",null,\"A\"},Comparer.Ordinal)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",null,\\\"A\\\"]\""
+ },
+ {
+  "id": "l3_21",
+  "expr": "let V = try (List.Distinct({\"a\",null,\"A\"},Comparer.FromCulture(\"en-US\"))), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",null,\\\"A\\\"]\""
+ },
+ {
+  "id": "l3_22",
+  "expr": "let V = try (List.Distinct({[a=1],[a=1],null,[a=2]},Comparer.OrdinalIgnoreCase)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[{\\\"a\\\":1},null,{\\\"a\\\":2}]\""
+ },
+ {
+  "id": "l3_23",
+  "expr": "let V = try (List.Distinct({{1},{1},null},Comparer.OrdinalIgnoreCase)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[[1],null]\""
+ },
+ {
+  "id": "l3_24",
+  "expr": "let V = try (List.Union({{\"a\",null},{\"A\"}},Comparer.OrdinalIgnoreCase)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",null]\""
+ },
+ {
+  "id": "l3_25",
+  "expr": "let V = try (List.Intersect({{\"a\",null},{\"A\",null}},Comparer.OrdinalIgnoreCase)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",null]\""
+ },
+ {
+  "id": "l3_26",
+  "expr": "let V = try (List.Difference({\"a\",null,\"A\"},{\"a\"},Comparer.OrdinalIgnoreCase)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[null,\\\"A\\\"]\""
+ },
+ {
+  "id": "l3_27",
+  "expr": "let V = try (List.PositionOf({\"a\",null,\"A\"},\"A\",Occurrence.All,Comparer.OrdinalIgnoreCase)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[0,2]\""
+ },
+ {
+  "id": "l3_28",
+  "expr": "let V = try (List.Contains({\"a\",null},null,Comparer.OrdinalIgnoreCase)), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"E2:Expression.Error|We cannot convert the value true to type List.|\\\"x\\\"\""
+ },
+ {
+  "id": "l3_29",
+  "expr": "let V = try (List.RemoveItems({\"a\",null,\"A\"},{\"A\"})), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"a\\\",null]\""
+ }
+]
