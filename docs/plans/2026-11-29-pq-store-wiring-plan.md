@@ -1073,3 +1073,7 @@ Cross-kind ordering in List.Sort/Max/Min/MaxN/MinN/Median and Table.Sort of `any
 ## 13.146 FIX35 and FIX35b shipped (2026-12-11)
 
 Exact 64-bit results for Number.BitwiseAnd/Or/Xor/Not and the shifts beyond 2^53 (the engine rounded them to doubles: silent wrong digits), the container error text of List.Max/List.Min follows the measured rule (first container + running best before it). 1,265 more saved answers (tests/pq_kindorder3_answers.json). Review round 1 FAIL (message rule from three rows), fixed; gate: 114,473 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
+## 13.147 FIX36 and FIX36b shipped (2026-12-11)
+
+List.Average of durations and times now follows Power BI: first item plus the truncated mean of the differences, with the division done in double for datetimes, durations and times (the engine truncated the plain mean: silent wrong last digit). List.Average of datetimezones now returns a value (mean of the UTC instants shown in the first item's offset) instead of a refusal. 339 more saved answers (tests/pq_avg_answers.json, tests/pq_avg2_answers.json); a fresh 300-row battery with a new seed was equal. Review PASS; gate: 114,812 passed, 575 measures equal, 831,798 saved answers DIFF 0.
