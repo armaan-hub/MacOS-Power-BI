@@ -489,7 +489,8 @@ def concat(a: MValue, b: MValue) -> MValue:
         return V.Null()
     if isinstance(a, V.List) and isinstance(b, V.List):
         B.will_items(len(a.items) + len(b.items))
-        return V.List(a.items + b.items, None, *_joined_kind(a, b))
+        from .list_fns import joined_items  # local import: list_fns imports the evaluator
+        return V.List(joined_items(a.items, b.items), None, *_joined_kind(a, b))
     if isinstance(a, V.Table) and isinstance(b, V.Table):
         B.will_items(len(a.rows) + len(b.rows))
         return combine_tables([a, b])

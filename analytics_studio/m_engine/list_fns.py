@@ -1057,6 +1057,16 @@ class _DeferredErrorList(V.List):
         object.__setattr__(self, "item_kind", None)
 
 
+def joined_items(a, b):
+    """FIX28e: the items of ``a & b``. A deferred side keeps its readable prefix and its error: the joined list fails
+    when its enumeration reaches the failing tail (the first failing side wins)."""
+    if isinstance(a, _DeferredItems):
+        return _DeferredItems(a.prefix, a.err)
+    if isinstance(b, _DeferredItems):
+        return _DeferredItems(tuple(a) + b.prefix, b.err)
+    return a + b
+
+
 def _deferred_value(prefix: tuple, err: MError) -> MValue:
     return _DeferredErrorList(_DeferredItems(tuple(prefix), err))
 

@@ -66,3 +66,20 @@ def test_transform_deep_chain_and_long_list():
         deep = f"List.Transform({deep},each _+1)"
     assert evaluate_to_text(f"List.Sum({deep})") == "V:number:103"
     assert evaluate_to_text("List.Count(List.Transform({1..100000},each _*2))") == "V:number:100000"
+
+
+def test_concatenation_keeps_prefix_and_raises_the_tail_error_both_orders():
+    bad = "List.RemoveRange({1,2,3},4,0)"
+    assert evaluate_to_text(f"List.Count({bad} & {{1}})").startswith("ERR:Expression.Error: There weren't enough")
+    assert evaluate_to_text(f"List.Count({{1}} & {bad})").startswith("ERR:Expression.Error: There weren't enough")
+    assert evaluate_to_text(f"List.Count(List.RemoveRange({{1,2,3}},2,0) & {{1}})") == "V:number:4"
+    assert evaluate_to_text(f"List.Count(List.RemoveRange({{1,2,3}},1,1))") == "V:number:2"
+
+
+def test_combine_zip_text_and_count_on_deferred_lists():
+    bad = "List.RemoveRange({1,2,3},4,0)"
+    tail = "There weren't enough elements"
+    assert evaluate_to_text(f"List.Count(List.Combine({{{bad},{{1}}}}))").startswith("ERR:Expression.Error: " + tail)
+    assert evaluate_to_text(f"List.Count(List.Zip({{{bad},{{1}}}}))").startswith("ERR:Expression.Error: " + tail)
+    assert evaluate_to_text(f"Text.Combine(List.Transform({bad},each Text.From(_)),\",\")").startswith("ERR:Expression.Error: " + tail)
+    assert evaluate_to_text(f"List.Count({bad})").startswith("ERR:Expression.Error: " + tail)

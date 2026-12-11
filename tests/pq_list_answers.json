@@ -1748,5 +1748,105 @@
   "id": "l3_29",
   "expr": "let V = try (List.RemoveItems({\"a\",null,\"A\"},{\"A\"})), W = try List.Count(V[Value]), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else if W[HasError] then \"E2:\" & W[Error][Reason] & \"|\" & W[Error][Message] & \"|\" & J(try V[Value]{0} otherwise \"x\") else \"V:\" & J(V[Value]) in out",
   "pbi": "V:text:\"V:[\\\"a\\\",null]\""
+ },
+ {
+  "id": "l5_0",
+  "expr": "let V = try (List.Contains({(0/0)},(0/0),Comparer.Ordinal)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:false\""
+ },
+ {
+  "id": "l5_1",
+  "expr": "let V = try (List.Contains({(0/0)},(0/0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:false\""
+ },
+ {
+  "id": "l5_2",
+  "expr": "let V = try (List.Count(List.Distinct({(0/0),(0/0)},Comparer.Ordinal))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2\""
+ },
+ {
+  "id": "l5_3",
+  "expr": "let V = try (List.Count(List.Distinct({(0/0),(0/0)}))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2\""
+ },
+ {
+  "id": "l5_4",
+  "expr": "let V = try (List.Count(List.Intersect({{(0/0)},{(0/0)}},Comparer.Ordinal))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "l5_5",
+  "expr": "let V = try (List.Count(List.Union({{(0/0)},{(0/0)}},Comparer.Ordinal))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "l5_6",
+  "expr": "let V = try (List.PositionOf({(0/0)},(0/0),Occurrence.All,Comparer.Ordinal)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[]\""
+ },
+ {
+  "id": "l5_7",
+  "expr": "let V = try (List.PositionOf({(0/0)},(0/0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:-1\""
+ },
+ {
+  "id": "l5_8",
+  "expr": "let V = try (List.Count(List.Distinct({(0/0),(0/0)},Comparer.OrdinalIgnoreCase))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2\""
+ },
+ {
+  "id": "l5_9",
+  "expr": "let V = try (Comparer.Equals(Comparer.Ordinal,(0/0),(0/0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:false\""
+ },
+ {
+  "id": "l5_10",
+  "expr": "let V = try (List.Count(List.Union({{(0/0)},{(0/0)}}))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "l5_11",
+  "expr": "let V = try (List.Count(List.Intersect({{(0/0)},{(0/0)}}))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "l5_12",
+  "expr": "let V = try (List.Count(List.Difference({(0/0),1},{(0/0)}))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:2\""
+ },
+ {
+  "id": "l5_13",
+  "expr": "let V = try (List.IsDistinct({(0/0),(0/0)})), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:true\""
+ },
+ {
+  "id": "l5_14",
+  "expr": "let V = try (Comparer.Ordinal((0/0),(0/0))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:0\""
+ },
+ {
+  "id": "l5_15",
+  "expr": "let V = try (List.Distinct({\"ß\",\"SS\",\"ss\"},Comparer.FromCulture(\"en-US\",true))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"\\\\u00df\\\"]\""
+ },
+ {
+  "id": "l5_16",
+  "expr": "let V = try (List.Distinct({\"é\",\"É\",\"e\"},Comparer.FromCulture(\"en-US\",true))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"\\\\u00e9\\\",\\\"e\\\"]\""
+ },
+ {
+  "id": "l5_17",
+  "expr": "let V = try (List.Distinct({\"a b\",\"ab\"},Comparer.FromCulture(\"en-US\",true))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"a b\\\",\\\"ab\\\"]\""
+ },
+ {
+  "id": "l5_18",
+  "expr": "let V = try (List.Distinct({\"co-op\",\"coop\"},Comparer.FromCulture(\"en-US\",true))), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"co-op\\\",\\\"coop\\\"]\""
+ },
+ {
+  "id": "l5_19",
+  "expr": "let V = try (List.Distinct({\"ß\",\"SS\",\"ss\"},Comparer.OrdinalIgnoreCase)), J = (x) => try Text.FromBinary(Json.FromValue(x)) otherwise \"unjson\", out = if V[HasError] then \"E1:\" & V[Error][Reason] & \"|\" & V[Error][Message] else \"V:\" & J(V[Value]) in out",
+  "pbi": "V:text:\"V:[\\\"\\\\u00df\\\",\\\"SS\\\"]\""
  }
 ]
