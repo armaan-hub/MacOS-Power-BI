@@ -91,3 +91,27 @@ def test_remove_fields_use_null_equals_ignore(seed):
     ignore = evaluate_to_text(f"Record.FieldNames(Record.RemoveFields({record},{_list_literal(selector)},"
                               f"MissingField.Ignore))")
     assert use_null == ignore, (record, selector)
+
+
+# FIX30e: nested list literals stay eager (as on main): the answers are main's, measured at 40e91539
+NESTED_PROBES = [
+    ('List.Sum(List.Transform(Record.FromList({{1,error "x",3}},{"a"})[a], each 1))', 'ERR:Expression.Error: x'),
+    ('List.Count(List.Distinct(Record.FromList({{1,error "x",3}},{"a"})[a]))', 'ERR:Expression.Error: x'),
+    ('List.Count(List.Select(Record.FromList({{1,error "x",3}},{"a"})[a], each true))', 'ERR:Expression.Error: x'),
+    ('Text.Combine(List.Transform(Record.FromList({{1,error "x",3}},{"a"})[a], each "a"), ",")', 'ERR:Expression.Error: x'),
+    ('List.Count(List.Difference(Record.FromList({{1,error "x",3}},{"a"})[a], {1}))', 'ERR:Expression.Error: x'),
+    ('List.Accumulate(Record.FromList({{1,error "x",3}},{"a"})[a], 0, (s,c)=>s+1)', 'ERR:Expression.Error: x'),
+    ('List.Skip(Record.FromList({{1,error "x",3}},{"a"})[a], each _ = 1)', 'ERR:Expression.Error: x'),
+    ('try List.Sum(List.Transform(Record.FromList({{1,error "x",3}},{"a"})[a], each 1)) otherwise -1', 'V:number:-1'),
+    ('Record.FromList({{error "a"}},{"a"})[a] = {error "b"}', 'ERR:Expression.Error: a'),
+]
+
+
+@pytest.mark.parametrize("expr, expected", NESTED_PROBES)
+def test_nested_list_literal_in_record_fromlist_is_eager_as_on_main(expr, expected):
+    assert evaluate_to_text(expr) == expected
+
+
+def test_fix30_answers_still_equal_power_bi_for_1217_rows():
+    equal = sum(1 for row in ROWS if evaluate_to_text(row["expr"]) == row["pbi"])
+    assert equal == 1217, equal

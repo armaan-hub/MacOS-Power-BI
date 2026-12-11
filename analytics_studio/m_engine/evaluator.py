@@ -117,6 +117,17 @@ def _lazy_list(node: A.ListExpr, env) -> V.List:
     return V.List(tuple(items), None, True)
 
 
+def _lazy_top_items(node: A.ListExpr, env) -> V.List:
+    """FIX30: the top-level items of a list literal are thunks; a nested list literal is evaluated as on main."""
+    items: list = []
+    for item in node.items:
+        if isinstance(item, A.ListRange):
+            items += _range_items(evaluate(item.start, env), evaluate(item.end, env))
+        else:
+            items.append(Thunk(lambda item=item: evaluate(item, env)))
+    return V.List(tuple(items), None, True)
+
+
 def error_record(err: MError) -> V.Record:
     """The record that ``try`` puts in its Error field."""
     message = V.Text(err.message) if err.message is not None else V.Null()
@@ -749,13 +760,17 @@ def evaluate(node: A.Node, env: Env) -> MValue:
                        and node.target.name in _SHARED_ALLOWED_FIRST and fn is GLOBALS.get(node.target.name))
         # Table.FromColumns: the lists written as its first argument keep their items lazy (measured: an error item
         # is raised only when that cell is read), so the table function can see the count before any cell is read.
-        # FIX30: Record.FromList's values list is lazy too (an error item is raised when the value is read).
         lazy_lists = (bool(node.args) and isinstance(node.args[0], A.ListExpr)
-                      and isinstance(node.target, A.Identifier)
-                      and node.target.name in ("Table.FromColumns", "Record.FromList")
-                      and fn is GLOBALS.get(node.target.name))
+                      and isinstance(node.target, A.Identifier) and node.target.name == "Table.FromColumns"
+                      and fn is GLOBALS.get("Table.FromColumns"))
+        # FIX30: Record.FromList's values: only the top-level items are lazy (an error item is raised when read);
+        # a nested list literal is built as on main (eagerly).
+        lazy_values = (bool(node.args) and isinstance(node.args[0], A.ListExpr)
+                       and isinstance(node.target, A.Identifier) and node.target.name == "Record.FromList"
+                       and fn is GLOBALS.get("Record.FromList"))
         items = [Thunk(lambda arg=arg, i=i: (_shared_or_value(arg, env) if quiet_first and i == 0
                                              else _lazy_list(arg, env) if lazy_lists and i == 0
+                                             else _lazy_top_items(arg, env) if lazy_values and i == 0
                                              else evaluate(arg, env)))
                  for i, arg in enumerate(node.args)]
         return apply_function(fn, items)
