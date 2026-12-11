@@ -3,6 +3,7 @@ duration, Time.From of a DateTime. The rows of tests/pq_datetime_answers.json ar
 by evaluate_to_text. Rows in EQUAL_IDS must equal Power BI's text. Every other d1 row must be equal or give the same
 kind of refusal (an ERR: text or a measured E1: error), so no row that was refused becomes a wrong value."""
 import json
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -96,11 +97,23 @@ OTHER_D1 = [row["id"] for row in ROWS
             if row["id"].startswith("d1_") and row["id"] not in EQUAL_IDS]
 
 
+# The saved answer of a row that gives today's date (DateTime.From of a time-only text) carries the date it was measured
+# on; the engine gives the date of the run, so the measured date is replaced by today's local date in the expectation
+# (the saved JSON is never edited).
+MEASURED_DATE = "2026-12-11"
+
+
+def _expected_for(row):
+    if MEASURED_DATE in row["pbi"] and MEASURED_DATE not in row["expr"]:
+        return row["pbi"].replace(MEASURED_DATE, date.today().isoformat())
+    return row["pbi"]
+
+
 @pytest.mark.parametrize("row_id", OTHER_D1)
 def test_other_d1_row_keeps_its_exact_answer(row_id):
     row = BY_ID[row_id]
     got = evaluate_to_text(row["expr"])
-    expected = D1_PINNED.get(row_id, row["pbi"])
+    expected = D1_PINNED.get(row_id, _expected_for(row))
     assert got == expected, (row_id, got[:120])
 
 
