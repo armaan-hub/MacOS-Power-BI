@@ -1050,3 +1050,7 @@ Error cells stay cell errors: Group By with an error in one group keeps the othe
 
 List functions: `List.Union` in Power BI's order and without NaN, built-in comparers that test equality and never order (no more `operator <` errors on mixed kinds or null), range errors of `List.RemoveRange`/`InsertRange` with Power BI's messages (lazy, readable prefix), and lazy `List.Transform` items. Found with a differential fuzz of 300 list/text/record expressions; three review rounds; 390 saved Power BI answers in tests/pq_list_answers.json. Gate: 96,854 passed, 575 measures equal, 831,798 saved answers DIFF 0.
 
+## 13.141 FIX29 shipped (2026-12-11)
+
+Date, time and number conversions: positional format strings of Date.ToText/Time.ToText have no component check (options-record form keeps it, Reason Parameter.Error, token rules measured), Time.FromText ignores a time-only record format, Time.From(datetime), Number.From(duration) = Duration.TotalDays, and Number.Round and its directed variants no longer keep trailing zeros (silent wrong text) or lose the fraction of 16-digit values. Found with a differential fuzz of scalar conversions plus matrices measured in Power BI; three review rounds. Gate: 98,507 passed, 575 measures equal, 831,798 saved answers DIFF 0.
+
