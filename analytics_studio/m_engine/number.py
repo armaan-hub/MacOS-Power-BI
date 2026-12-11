@@ -691,9 +691,26 @@ def _wrap64(v: int) -> int:
     return ((v + 2 ** 63) % 2 ** 64) - 2 ** 63
 
 
-def _bitwise(op: Callable[[int, int], int]) -> Callable[..., MValue]:
+def _binary_operands(name: str, first: MValue, second: MValue) -> bool:
+    """FIX34 (measured): True when both are numbers; False when the result is null. Otherwise the error Power BI
+    gives: a number first with a non-number second is the convert error on the second; a null first with a non-number
+    second is the operator error with the types reversed; any other non-number first is the operator error."""
+    if isinstance(first, V.Number):
+        if isinstance(second, V.Null):
+            return False
+        if not isinstance(second, V.Number):
+            raise V.convert_error(second, V.TypeValue("number"))
+        return True
+    if isinstance(first, V.Null):
+        if isinstance(second, (V.Null, V.Number)):
+            return False
+        raise V.operator_error(name, second, first)
+    raise V.operator_error(name, first, second)
+
+
+def _bitwise(op: Callable[[int, int], int], name: str = "bitwise") -> Callable[..., MValue]:
     def invoke(first: MValue, second: MValue) -> MValue:
-        if isinstance(first, V.Null) or isinstance(second, V.Null):
+        if not _binary_operands(name, first, second):
             return V.Null()
         a = _strict_int(_num(first))
         b = _strict_int(_num(second))
@@ -705,15 +722,21 @@ def _bitwise(op: Callable[[int, int], int]) -> Callable[..., MValue]:
 def _bitwise_not(value: MValue) -> MValue:
     if isinstance(value, V.Null):
         return V.Null()
+    if not isinstance(value, V.Number):
+        raise V.unary_error("bitwise not", value)
     return V.Number(float(_wrap64(~_strict_int(_num(value)))))
 
 
 def _shift(left: bool) -> Callable[..., MValue]:
+    name = "shift left" if left else "shift right"
+
     def invoke(value: MValue, count: MValue) -> MValue:
-        if isinstance(value, V.Null) or isinstance(count, V.Null):
+        if not _binary_operands(name, value, count):
             return V.Null()
         a = _strict_int(_num(value))
         n = _strict_int(_num(count), "a 32 bit integer value", INT32_MIN, INT32_MAX)
+        if n >= 64 and (left or a >= 0):  # FIX34 (measured: BitwiseShiftRight(100, 100) is 0)
+            return V.Number(0.0)
         if not 0 <= n <= 63:
             raise _unpinned("shift count outside 0 to 63")
         return V.Number(float(_wrap64(a << n if left else a >> n)))
@@ -1586,9 +1609,9 @@ NUMBER_GLOBALS: dict = {
     "Number.Permutations": _native((("n", False), ("k", False)), _permutations),
     "Number.Random": _native((), _random),
     "Number.RandomBetween": _native((("low", False), ("high", False)), _random_between),
-    "Number.BitwiseAnd": _native((("first", False), ("second", False)), _bitwise(lambda a, b: a & b)),
-    "Number.BitwiseOr": _native((("first", False), ("second", False)), _bitwise(lambda a, b: a | b)),
-    "Number.BitwiseXor": _native((("first", False), ("second", False)), _bitwise(lambda a, b: a ^ b)),
+    "Number.BitwiseAnd": _native((("first", False), ("second", False)), _bitwise(lambda a, b: a & b, "bitwise and")),
+    "Number.BitwiseOr": _native((("first", False), ("second", False)), _bitwise(lambda a, b: a | b, "bitwise or")),
+    "Number.BitwiseXor": _native((("first", False), ("second", False)), _bitwise(lambda a, b: a ^ b, "bitwise exclusive or")),
     "Number.BitwiseNot": _native((("value", False),), _bitwise_not),
     "Number.BitwiseShiftLeft": _native((("value", False), ("count", False)), _shift(True)),
     "Number.BitwiseShiftRight": _native((("value", False), ("count", False)), _shift(False)),

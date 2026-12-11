@@ -42,8 +42,13 @@ TOO_MANY_MESSAGE = "There were too many elements in the enumeration to complete 
 PERCENTILE_MESSAGE = ("List.Percentile requires a list of dates, datetimes, datetimezones, durations, numbers "
                       "or times.")
 
-_ORDER_RANK = {"number": 1, "logical": 2, "text": 3}
-_ORDERED_KINDS = frozenset({"number", "text", "logical", "date", "time", "datetime", "datetimezone", "duration"})
+# FIX34 (measured): the kinds rank as null < time < date < datetime < datetimezone < duration < number < logical <
+# text < binary; values of different kinds compare by rank, values of one kind by their own order.
+_ORDER_RANK = {"time": 1, "date": 2, "datetime": 3, "datetimezone": 4, "duration": 5, "number": 6, "logical": 7,
+               "text": 8, "binary": 9}
+_CONTAINER_KINDS = frozenset({"list", "record"})  # FIX34: not modelled; see _refuse_mixed_containers
+_ORDERED_KINDS = frozenset({"number", "text", "logical", "date", "time", "datetime", "datetimezone", "duration",
+                            "binary"})
 _TIME_KINDS = frozenset({"date", "datetime", "datetimezone", "duration", "time"})
 
 
@@ -141,6 +146,8 @@ def _key(value: V.MValue):
     if kind == "logical":
         return int(value.value)
     if kind in ("number", "date"):
+        return value.value
+    if kind == "binary":
         return value.value
     if kind == "datetimezone":
         return V.utc_ticks(value)
@@ -324,6 +331,8 @@ def _sort(items: list, criteria: MValue) -> list:
             keys = [V.force(item) for item in items]
         else:
             keys = [V.force(_apply(key_fn, item)) for item in items]
+        # FIX34: Python's sort calls the comparison with the later item first; Power BI compares the earlier item first
+        _refuse_mixed_containers(keys)
         order.sort(key=cmp_to_key(lambda i, j, keys=keys: compare(keys[i], keys[j])), reverse=descending)
     return [items[i] for i in order]
 
@@ -331,6 +340,7 @@ def _sort(items: list, criteria: MValue) -> list:
 def _extremes(items: list, count_or_condition: MValue, descending: bool) -> MValue:
     """MaxN / MinN: the non-null items sorted, then a count or the items while a condition holds."""
     values = [(raw, V.force(raw)) for raw in items]
+    _refuse_mixed_containers([value for _, value in values])
     values = [pair for pair in values if not isinstance(pair[1], V.Null)]
     ordered = [raw for raw, _ in sorted(values, key=cmp_to_key(lambda p, q: compare(p[1], q[1])),
                                          reverse=descending)]
@@ -1183,7 +1193,9 @@ def _sort_list(lst: MValue, criteria: MValue) -> MValue:
 
 
 def _min_max(lst: MValue, default: MValue, smallest: bool) -> MValue:
-    values = [value for value in _values(lst) if not isinstance(value, V.Null)]
+    everything = _values(lst)
+    _refuse_mixed_containers(everything)
+    values = [value for value in everything if not isinstance(value, V.Null)]
     if not values:
         return default
     best = values[0]
@@ -1202,16 +1214,32 @@ def _max_of(lst: MValue, default: MValue) -> MValue:
     return _min_max(lst, default, False)
 
 
+def _refuse_mixed_containers(values: list) -> None:
+    """FIX34 safety rule: a list or record item beside any other item is never ordered. Power BI errors on most of
+    these rows; the engine raises the operator error rather than return a value. Container-only lists keep the old
+    behaviour."""
+    containers = [value for value in values if V.kind_of(value) in _CONTAINER_KINDS]
+    others = [value for value in values if V.kind_of(value) not in _CONTAINER_KINDS]
+    if containers and others:  # null counts as an other item: every such list errors, never a value
+        first = values[0]
+        second = next(value for value in values if (V.kind_of(value) in _CONTAINER_KINDS)
+                      != (V.kind_of(first) in _CONTAINER_KINDS))
+        raise V.operator_error("<", first, second)
+
+
 def _median(lst: MValue) -> MValue:
-    values = [value for value in _values(lst) if not isinstance(value, V.Null)]
+    everything = _values(lst)
+    _refuse_mixed_containers(everything)
+    values = [value for value in everything if not isinstance(value, V.Null)]
     if not values:
         return V.Null()
     ordered = sorted(values, key=cmp_to_key(compare))
     middle = len(ordered) // 2
+    kinds = {V.kind_of(value) for value in values}
+    if not (kinds == {"number"} or (len(kinds) == 1 and kinds <= _TIME_KINDS)):  # FIX34 (measured): mixed kinds take
+        return ordered[(len(ordered) - 1) // 2]  # the lower middle item; one number kind or one time kind averages
     if len(ordered) % 2:
         return ordered[middle]
-    if isinstance(ordered[0], (V.Text, V.Logical)):  # FIX3a (measured on pivot cells): the lower middle value
-        return ordered[middle - 1]
     return _average([ordered[middle - 1], ordered[middle]])
 
 
