@@ -937,6 +937,8 @@ def _time_from(value: MValue, culture: MValue = V.Null()) -> MValue:
         return _time_from_number(_oa_number(value))
     if isinstance(value, V.Text):
         return _time_from_text(value, _culture_only(culture))
+    if isinstance(value, V.DateTime):  # FIX29d: the time part of the DateTime (Power BI, measured: 00:00:00)
+        return _datetime_time(value)
     raise _unsupported(f"{V.type_display(value)} value as a Time")
 
 

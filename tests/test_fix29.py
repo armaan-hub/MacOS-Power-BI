@@ -17,13 +17,13 @@ POSITIONAL_D2 = [row["id"] for row in ROWS if row["id"].startswith("d2_") and "F
 # d2 rows with the options record: FIX29b adds these (Parameter.Error reason)
 RECORD_D2 = [row["id"] for row in ROWS if row["id"].startswith("d2_") and "Format" in row["expr"]]
 
-# d1 rows the brief names for FIX29b..d: FIX29b adds the three Parameter.Error rows, FIX29c adds d1_392, FIX29d d1_341
+# d1 rows the brief names: FIX29b (three Parameter.Error rows), FIX29c (d1_392), FIX29d (d1_341)
 NAMED_B = ["d1_172", "d1_231", "d1_356"]
-NAMED_LATER = ["d1_341"]
 
 NAMED_C = ["d1_392"]
+NAMED_D = ["d1_341"]
 
-EQUAL_IDS = list(POSITIONAL_D2) + RECORD_D2 + NAMED_B + NAMED_C
+EQUAL_IDS = list(POSITIONAL_D2) + RECORD_D2 + NAMED_B + NAMED_C + NAMED_D
 
 
 @pytest.mark.parametrize("row_id", EQUAL_IDS)
@@ -33,7 +33,7 @@ def test_named_row_equals_power_bi(row_id):
 
 
 OTHER_D1 = [row["id"] for row in ROWS
-            if row["id"].startswith("d1_") and row["id"] not in EQUAL_IDS and row["id"] not in NAMED_LATER]
+            if row["id"].startswith("d1_") and row["id"] not in EQUAL_IDS]
 
 
 @pytest.mark.parametrize("row_id", OTHER_D1)
