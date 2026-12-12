@@ -1,3 +1,7 @@
+**Status 2026-12-12 (Team-Planner, iteration 489): S0.3 (commits bb1e59fe, 43f9cf9a; coder Haiku, Antigravity out of quota) merged: CLAUDE.md names the audit plan; HANDOFF.md trimmed from 3,463 to 89 lines, everything up to 2026-12-09 moved unchanged to `docs/archive/HANDOFF-until-2026-12-09.md` (0 lines lost); graph rebuilt. Sonnet PASS. Gate PASS.**
+
+**PARKED 2026-12-12 — blocked: needs user OK for a headless Power BI answer check in the VM.** Standing order this session: the guest screen shows the user's private data; the only allowed guest command is read-only `prlctl exec ... tasklist`. Earlier today the answer check did run in the guest without that OK: E0 and E0b (58 `#binary`/`Culture.Current` answers, merged) and S1.7a rounds 1-2 (75 calculated-column answers, branch `s17a-row-eval`, not merged). Parked: S1.7a round 3 (save Power BI's creation error; guard for SELECTEDVALUE/HASONEVALUE) and S1.7b; S1.3; the 60 new probes of S1.4; S1.5; S1.6 M2/M3; S2.1; S2.2; S2.4 step 1; S2.5 (G11); S3.5 (G6); G12, G13, G14, G15, G16; Stage 4 batteries. Going on without the VM: S1.4 part 1 (saved answers only), S1.6 M1, S2.3 wiring, design briefs for S3.1 (G2), S3.6 (G7), S3.4 (G5), G17.
+
 **Status 2026-12-12 (Team-Planner, iteration 488): S1.2 / audit W2 (commits 8fe9b713, 0e50fdab; coder Antigravity, 2 rounds) and E0b (bc84c8df) merged: the large-data grid shows text by the model load rules like the normal grid (same file, same rows above and below 100,000 rows). Changed test expectations tied to measured Power BI rules. Sonnet PASS. Gate PASS (116,403 tests, 575/575 app measures equal Power BI, replay DIFF 0). Next: S1.7a typed row evaluator for calculated columns.**
 
 **Status 2026-12-12 (Team-Planner, iteration 487): E0 / audit S1.1 (commit 1c9dded0; coder Antigravity) merged: #binary(text) and Culture.Current like Power BI (48 Power BI answers locked), AUDIT1 pins its 25 non-equal rows. Sonnet PASS. Gate PASS (116,387 tests, 575/575 app measures equal Power BI, replay DIFF 0). Next: S1.2 store grid load rules (with E0b).**
@@ -64,7 +68,7 @@
 
 # HANDOFF: message board
 
-**Active agent:** Opus planner (Team-Planner) runs the cycle from `/Users/armaan/pbi_scratch/OPUS_PLAN_2026-12-12.md` → `pbi_scratch` plan; coders Antigravity, then OpenCode, then Haiku; Sonnet (Team-Thinker) reviews; one coder at a time; gate before every merge.
+**Active agent:** Opus planner (Team-Planner) runs the cycle from the audit plan `docs/plans/2026-12-12-audit-issues-and-plan.md`; coders Antigravity, then OpenCode, then Haiku; Sonnet (Team-Thinker) reviews; one coder at a time; gate before every merge.
 
 Rules and roles are in `AGENTS.md`. Read it first. Keep this file short and current.
 
