@@ -14,9 +14,10 @@ Rectangle {
     // Total cells come from controller.visualTableTotals; an empty object means no total row.
     property var totalsData: ({})
     readonly property var totalCells: totalsData.cells || []
-    // Card margins 24, title 17, total row 26, two gaps of 7, plus the "Showing" line 19 when rows are cut:
-    // 154 px leaves the scroll area its header (28) and one full row (26).
-    readonly property int totalMinHeight: 160
+    // Card margins 24 + titleRow.implicitHeight + gap 7 + scroll area (header 28 + one row 26)
+    // + gap 7 + total row 26 + optional gap 7 and "Showing" line height when visible.
+    readonly property int totalMinHeight: Math.ceil(24 + titleRow.implicitHeight + 7 + 54 + 7 + 26
+            + (showingText.visible ? 7 + showingText.implicitHeight : 0))
     readonly property bool showTotal: tableError.length === 0 && columns.length > 0 && rows.length > 0
             && totalCells.length === columns.length && root.height >= totalMinHeight
     property var activeFilters: []
@@ -58,6 +59,7 @@ Rectangle {
         spacing: 7
 
         RowLayout {
+            id: titleRow
             Layout.fillWidth: true
             Text {
                 Layout.fillWidth: true
@@ -245,6 +247,7 @@ Rectangle {
         }
 
         Text {
+            id: showingText
             Layout.fillWidth: true
             visible: root.columns.length === 0 || root.totalRows > root.rows.length
             text: root.columns.length === 0
