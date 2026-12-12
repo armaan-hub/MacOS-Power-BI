@@ -2142,6 +2142,7 @@ def test_spill_parent_rejects_symlink_and_falls_back_to_mkdtemp(tmp_path, monkey
 
     ps = ProjectStore.open(str(tmp_path / "sym.npa.data"))
     spill = ps._spill_dir
+    parent = None
     try:
         assert spill is not None and os.path.isdir(spill)
         parent = os.path.dirname(spill)
@@ -2155,6 +2156,7 @@ def test_spill_parent_rejects_symlink_and_falls_back_to_mkdtemp(tmp_path, monkey
     finally:
         ps.close()
     assert not os.path.exists(spill)
+    assert parent is not None and not os.path.exists(parent)
     assert list(target.iterdir()) == []
 
 
@@ -2169,6 +2171,7 @@ def test_spill_parent_rejects_other_owner_and_falls_back_to_mkdtemp(tmp_path, mo
 
     ps = ProjectStore.open(str(tmp_path / "foreign.npa.data"))
     spill = ps._spill_dir
+    parent = None
     try:
         assert spill is not None and os.path.isdir(spill)
         parent = os.path.dirname(spill)
@@ -2181,28 +2184,61 @@ def test_spill_parent_rejects_other_owner_and_falls_back_to_mkdtemp(tmp_path, mo
     finally:
         ps.close()
     assert not os.path.exists(spill)
+    assert parent is not None and not os.path.exists(parent)
 
 
 def test_cleanup_spill_accepts_new_parent_forms_and_refuses_unrelated(tmp_path):
     st = DuckStore(str(tmp_path / "cleanup_forms.npa.data"))
     ps = ProjectStore(st, unsaved=False, spill_dir=None)
     try:
-        accepted_parents = [
+        keep_parents = [
             tmp_path / "analytics-studio-spill",
             tmp_path / "analytics-studio-spill-1000",
-            tmp_path / os.path.basename(tempfile.mkdtemp(prefix="analytics-studio-spill-", dir=str(tmp_path))),
+            tmp_path / "analytics-studio-spill-12345678",
         ]
-        for parent in accepted_parents:
+        for parent in keep_parents:
             parent.mkdir(exist_ok=True)
             child = parent / "spill_uuid"
             child.mkdir()
             (child / "temp.tmp").write_text("x", encoding="utf-8")
             ps._cleanup_spill(str(child))
             assert not child.exists()
+            assert parent.exists()
+
+        mkdtemp_parents = [
+            tmp_path / "analytics-studio-spill-a1b2c3d4",
+            tmp_path / "analytics-studio-spill-a_b2c3d4",
+            tmp_path / os.path.basename(tempfile.mkdtemp(prefix="analytics-studio-spill-", dir=str(tmp_path))),
+        ]
+        for parent in mkdtemp_parents:
+            parent.mkdir(exist_ok=True)
+            child = parent / "spill_uuid"
+            child.mkdir()
+            (child / "temp.tmp").write_text("x", encoding="utf-8")
+            ps._cleanup_spill(str(child))
+            assert not child.exists()
+            assert not parent.exists()
+
+        # Non-empty mkdtemp-form parent is kept when another entry remains inside it
+        non_empty_mkdtemp = tmp_path / "analytics-studio-spill-z9y8x7w6"
+        non_empty_mkdtemp.mkdir()
+        child = non_empty_mkdtemp / "spill_uuid"
+        child.mkdir()
+        (child / "temp.tmp").write_text("x", encoding="utf-8")
+        sibling = non_empty_mkdtemp / "other_session"
+        sibling.mkdir()
+        ps._cleanup_spill(str(child))
+        assert not child.exists()
+        assert non_empty_mkdtemp.exists()
+        assert sibling.exists()
 
         refused_parents = [
             tmp_path / "unrelated_spill",
             tmp_path / "analytics-studio-spill-",
+            tmp_path / "analytics-studio-spill-abc",
+            tmp_path / "analytics-studio-spill-Abc12345",
+            tmp_path / "analytics-studio-spill-a1b2c3d4e",
+            tmp_path / "analytics-studio-spill-a1b2-c3d",
             tmp_path / "not-analytics-studio-spill",
         ]
         for parent in refused_parents:
@@ -2216,3 +2252,82 @@ def test_cleanup_spill_accepts_new_parent_forms_and_refuses_unrelated(tmp_path):
             assert marker.exists()
     finally:
         ps.close()
+
+
+def test_spill_parent_repairs_mode_0755_and_handles_restrictive_umask(tmp_path, monkeypatch):
+    if not hasattr(os, "getuid"):
+        pytest.skip("POSIX permissions and umask test requires os.getuid")
+
+    uid = os.getuid()
+
+    # 1. Existing own folder at mode 0o755 is repaired to 0o700 and reused
+    tmp_0755 = tmp_path / "tmp_0755"
+    tmp_0755.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_0755))
+    parent_0755 = tmp_0755 / f"analytics-studio-spill-{uid}"
+    parent_0755.mkdir()
+    os.chmod(parent_0755, 0o755)
+
+    ps1 = ProjectStore.open(str(tmp_path / "mode_0755.npa.data"))
+    try:
+        assert ps1._spill_dir is not None
+        assert os.path.dirname(ps1._spill_dir) == str(parent_0755)
+        assert stat.S_IMODE(os.lstat(parent_0755).st_mode) == 0o700
+        assert stat.S_IMODE(os.lstat(ps1._spill_dir).st_mode) == 0o700
+    finally:
+        ps1.close()
+    assert parent_0755.exists()
+
+    # 2. Existing own folder missing owner write/exec bits (0o500) is repaired to 0o700
+    tmp_0500 = tmp_path / "tmp_0500"
+    tmp_0500.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_0500))
+    parent_0500 = tmp_0500 / f"analytics-studio-spill-{uid}"
+    parent_0500.mkdir()
+    os.chmod(parent_0500, 0o500)
+    try:
+        ps2 = ProjectStore.open(str(tmp_path / "mode_0500.npa.data"))
+        try:
+            assert ps2._spill_dir is not None
+            assert os.path.dirname(ps2._spill_dir) == str(parent_0500)
+            assert stat.S_IMODE(os.lstat(parent_0500).st_mode) == 0o700
+            assert stat.S_IMODE(os.lstat(ps2._spill_dir).st_mode) == 0o700
+        finally:
+            ps2.close()
+    finally:
+        if parent_0500.exists():
+            os.chmod(parent_0500, 0o700)
+
+    # 3. Restrictive umask (0o077): new folder and existing 0o755 folder both end at 0o700
+    tmp_umask = tmp_path / "tmp_umask"
+    tmp_umask.mkdir()
+    tmp_umask_existing = tmp_path / "tmp_umask_existing"
+    tmp_umask_existing.mkdir()
+    parent_umask_existing = tmp_umask_existing / f"analytics-studio-spill-{uid}"
+    parent_umask_existing.mkdir()
+    os.chmod(parent_umask_existing, 0o755)
+
+    old_umask = os.umask(0o077)
+    try:
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_umask))
+        ps3 = ProjectStore.open(str(tmp_path / "umask_new.npa.data"))
+        try:
+            assert ps3._spill_dir is not None
+            parent_new = os.path.dirname(ps3._spill_dir)
+            assert os.path.basename(parent_new) == f"analytics-studio-spill-{uid}"
+            assert stat.S_IMODE(os.lstat(parent_new).st_mode) == 0o700
+            assert stat.S_IMODE(os.lstat(ps3._spill_dir).st_mode) == 0o700
+        finally:
+            ps3.close()
+
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_umask_existing))
+        ps4 = ProjectStore.open(str(tmp_path / "umask_existing.npa.data"))
+        try:
+            assert ps4._spill_dir is not None
+            assert os.path.dirname(ps4._spill_dir) == str(parent_umask_existing)
+            assert stat.S_IMODE(os.lstat(parent_umask_existing).st_mode) == 0o700
+            assert stat.S_IMODE(os.lstat(ps4._spill_dir).st_mode) == 0o700
+        finally:
+            ps4.close()
+    finally:
+        os.umask(old_umask)

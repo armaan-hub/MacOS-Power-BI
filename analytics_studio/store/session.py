@@ -51,7 +51,8 @@ _READ_ONLY_FOLDER_MESSAGE = (
 )
 _READ_ONLY_ERRNOS = (13, 30)  # EACCES, EROFS
 _SPILL_DIR_PREFIX = "analytics-studio-spill"
-_SPILL_PARENT_RE = re.compile(r"^analytics-studio-spill(?:-(?:\d+|[A-Za-z0-9_]+))?$")
+_SPILL_PARENT_RE = re.compile(r"^analytics-studio-spill(?:-(?:[0-9]+|[a-z0-9_]{8}))?$")
+_SPILL_MKDTEMP_PARENT_RE = re.compile(r"^analytics-studio-spill-(?=.*[a-z_])[a-z0-9_]{8}$")
 
 
 def _spill_parent_dir() -> str:
@@ -77,14 +78,33 @@ def _spill_parent_dir() -> str:
         return tempfile.mkdtemp(prefix=f"{_SPILL_DIR_PREFIX}-")
 
     if stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode) and (uid is None or st.st_uid == uid):
-        if uid is not None and (stat.S_IMODE(st.st_mode) & 0o077):
+        if uid is not None and stat.S_IMODE(st.st_mode) != 0o700:
             try:
-                os.chmod(parent, stat.S_IMODE(st.st_mode) & 0o700)
+                os.chmod(parent, 0o700)
             except OSError:
                 return tempfile.mkdtemp(prefix=f"{_SPILL_DIR_PREFIX}-")
         return parent
 
     return tempfile.mkdtemp(prefix=f"{_SPILL_DIR_PREFIX}-")
+
+
+def _cleanup_spill_dir(spill_dir: Optional[str]) -> None:
+    """Remove spill_dir when its parent matches an accepted analytics-studio-spill name, and prune empty mkdtemp parents."""
+    if not spill_dir:
+        return
+    parent_dir = os.path.dirname(os.path.abspath(spill_dir))
+    parent_name = os.path.basename(parent_dir)
+    if _SPILL_PARENT_RE.fullmatch(parent_name):
+        try:
+            shutil.rmtree(spill_dir, ignore_errors=True)
+        except Exception:
+            pass
+        if _SPILL_MKDTEMP_PARENT_RE.fullmatch(parent_name):
+            try:
+                if not os.path.islink(parent_dir):
+                    os.rmdir(parent_dir)
+            except OSError:
+                pass
 
 
 def _is_permission_error(exc: Optional[BaseException]) -> bool:
@@ -228,10 +248,7 @@ class ProjectStore:
                 temp_directory=spill_dir,
             )
         except Exception as exc:
-            try:
-                shutil.rmtree(spill_dir, ignore_errors=True)
-            except Exception:
-                pass
+            _cleanup_spill_dir(spill_dir)
             if isinstance(exc, StoreLockedError):
                 raise  # a lock conflict is never a read-only problem, whatever the path says
             # Read-only is detected from the OS error behind the failure, never from message text.
@@ -264,10 +281,7 @@ class ProjectStore:
                 temp_directory=spill_dir,
             )
         except Exception:
-            try:
-                shutil.rmtree(spill_dir, ignore_errors=True)
-            except Exception:
-                pass
+            _cleanup_spill_dir(spill_dir)
             try:
                 if os.path.isdir(run_folder) and not os.listdir(run_folder):
                     os.rmdir(run_folder)
@@ -921,14 +935,7 @@ class ProjectStore:
 
     def _cleanup_spill(self, spill_dir: Optional[str]) -> None:
         """Finding 9: Only remove spill dirs whose parent folder is an analytics-studio-spill directory."""
-        if not spill_dir:
-            return
-        parent_name = os.path.basename(os.path.dirname(os.path.abspath(spill_dir)))
-        if _SPILL_PARENT_RE.fullmatch(parent_name):
-            try:
-                shutil.rmtree(spill_dir, ignore_errors=True)
-            except Exception:
-                pass
+        _cleanup_spill_dir(spill_dir)
 
     def shutdown(self, timeout: float = 15.0) -> bool:
         """App quit: request cancel, wait up to timeout for job and read leases to end, close and remove spill dir.
