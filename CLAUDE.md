@@ -16,6 +16,9 @@ passes their reports back to Sonnet. The team runs as a cycle until the task end
 review, failures go back to Haiku, repeat until Sonnet's verdict is PASS and the gate passes (a second failure on the same item
 goes to Sonnet to fix). Full text: ~/.claude/CLAUDE.md.
 
+## Team-Strategist (set by the user 2026-12-12, all projects)
+Fable is the Team-Strategist: head of the whole team and main checker. It sets the strategy and order of work, finds what is missing against Power BI Desktop (REA + Power BI answer checks), and gives the final check after Team-Thinker's verdict and the gate. Opus (Team-Planner) plans and merges, Haiku (Team-Coder) writes all code, Sonnet (Team-Thinker) heads review and testing. When the user calls the "strategist", Fable does the work. Full text: ~/.claude/CLAUDE.md.
+
 ## Parity rule (standing, set by the user 2026-10-21)
 Every function or feature we build is compared with Power BI Desktop (Windows VM oracle, `tools/*_oracle_diff.py`, REA)
 when it is completed, and from then on it is re-tested on every change so it never has to be worked on again.

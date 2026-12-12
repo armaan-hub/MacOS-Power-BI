@@ -329,3 +329,57 @@ Not a bug: a query that names a file that does not exist on this Mac asks for th
 
 Power BI's own result for this workbook; the Power Query editor window (ribbon steps by mouse); matrix and table visual cell
 values; cross-highlight between visuals; drill; formatting pane; PDF export; sort and filter on mixed-value columns.
+
+## 11. Addendum: what Power BI Desktop ships that the app lacks (REA and shipped-file evidence, 2026-12-12, iteration 472)
+
+### 11.1 Evidence
+
+Source: the staged Power BI Desktop package 2.157.879.0 (managed DLLs and the `minerva` web bundle).
+
+| Check | Result |
+|---|---|
+| REA `inspect_managed_members` on `Microsoft.PowerBI.Client.Windows.dll` (31 MB) | Refused by REA: "Managed metadata exceeds the 67108864 byte representation budget". Evidence `ev_e8686faf…`. Same limit as recorded before for the large DLLs. |
+| Strings of `Microsoft.Mashup.Client.UI.dll` (the Power Query editor) | The editor can write 118 library function names into a query. The app's engine runs 104. The other 14 are all data sources: `Access.Database`, `AmazonRedshift.Database`, `CommonDataService.Database`, `DocumentDB.Contents`, `GoogleBigQuery.Database`, `Graph.Nodes`, `Html.Table`, `Odbc.InferOptions`, `Pdf.Tables`, `PowerBI.Datamarts`, `PowerPlatform.Dataflows`, `Snowflake.Databases`, `Synapse.Contents`, `Web.Page`. So every transformation the editor's buttons generate has an engine function; the open work on the editor side is the buttons and dialogs, not the functions. |
+| `minerva/scripts/desktop.min.js` (17 MB) | 50 visual names present. The app has 28 visual types. |
+| App source scan (`analytics_studio`, QML and Python) for each feature | Table 11.2. A feature counts as present only when code beyond a ribbon label exists. |
+
+Limits: this is a static list of what ships. It does not show how a feature behaves; behaviour still comes from Power BI answer checks.
+
+### 11.2 Feature gaps against Power BI Desktop
+
+| Id | Power BI feature | App today |
+|---|---|---|
+| P1 | Visuals: multi-row card, new card, new slicers (button, list, text), table and matrix with conditional formatting, Azure map, key influencers, decomposition tree, Q&A, smart narrative, Python and R visuals, paginated visual, page and bookmark navigators | Not built. Several have a ribbon label only. |
+| P2 | Conditional formatting (colour scales, data bars, icons, rules) | Not built |
+| P3 | Analytics pane (trend, constant, average, forecast lines) | Not built |
+| P4 | Bookmarks, selection pane, sync slicers, mobile layout, performance analyzer | Label only |
+| P5 | Drill through, report page tooltips, drill down / expand next level, show as table, see records, focus mode | Label only or absent |
+| P6 | Field parameters, what-if parameters, calculation groups (authoring), row-level security role authoring | Not built (DAX functions for them exist) |
+| P7 | DAX query view, TMDL view | Label only |
+| P8 | Open `.pbix` / `.pbit`; save `.pbip` | Not built. The app has its own `.npa` format. |
+| P9 | DirectQuery, composite models, incremental refresh, publish to the service | Not built |
+| P10 | Data sources: 321 connector functions unbound (section 4.2) | CSV, Excel, folder, SQLite, SQL Server, OData, web exist |
+| P11 | Calculated columns and calculated tables (G10, G11) | Partly built |
+
+### 11.3 Mac and Linux
+
+| Item | Finding |
+|---|---|
+| Platform-specific code | Two places only: `sql_server_credentials.py` line 91 (macOS keychain; other systems fall to `keyring`, unchecked on Linux) and `dax_model_fns.py` line 265. The rest is PySide6, DuckDB, pyarrow: all have Linux builds. |
+| Packaging | None. No script builds a Mac `.app`/`.dmg` or a Linux AppImage/deb. The app starts from source with Python. |
+| Linux run | Never run. No Linux test machine or CI job exists. |
+
+### 11.4 How to proceed (strategist's order)
+
+1. **Stage 0 and Stage 1 of section 6 first** (lock the audit battery, importer text rules), then **S1.7 calculated columns (G10)** and **S2.5 calculated tables (G11)**. Reason: they block everyday reports on small files.
+2. **Report features in order of everyday use:** P2 conditional formatting on table and matrix; P1 multi-row card and new slicers; P5 drill down and drill through; P4 bookmarks and sync slicers; P3 analytics lines. Each one: REA or shipped-file read for the option list, synthetic data, a Power BI answer check for values, then the gate.
+3. **Packaging track, small and parallel:** L1 a build script for a Mac `.app` (PyInstaller or Briefcase, to be chosen after a spike); L2 a Linux container job that runs the test suite offscreen (`QT_QPA_PLATFORM=offscreen`) and reports failures; L3 a Linux AppImage. L2 gives the first real Linux evidence.
+4. **G2 (a script reads another query), then G1 (large tables).**
+5. **Decide, do not build yet:** P8 (`.pbix` read) and P9. Both are very large; `.pbix` holds a compressed model that needs its own study with REA.
+
+### 11.5 Team roles from 2026-12-12
+
+- **Team-Strategist = Fable:** head of the team and main checker. Sets the order above, finds gaps, gives the final check after the gate.
+- **Team-Planner = Opus:** plans each task, writes the brief, merges.
+- **Coders, in this order:** Antigravity while it has tokens, then OpenCode, then Haiku. State on 2026-12-12: Antigravity answers; OpenCode fails with "This API key has expired" until the key is renewed.
+- **Team-Thinker = Sonnet:** heads review and testing with read-only Haiku testers.

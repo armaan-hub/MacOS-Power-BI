@@ -1089,3 +1089,7 @@ Full audit in `docs/plans/2026-12-12-audit-issues-and-plan.md`: gate re-run (pas
 ## 13.150 Real-workbook test in the app (2026-12-12, no code change)
 
 One user-supplied accounting workbook (private, not stored here) was run through the real app: import, measures, pasted queries, relationships, visuals, filter, save, reopen, refresh, export. Results and new gaps G10 to G17 are in section 10 of `docs/plans/2026-12-12-audit-issues-and-plan.md`. New tasks: S1.7 (calculated columns through the measure engine), S2.5 (DAX calculated tables), S3.7 to S3.9. Next section: 13.151.
+
+## 13.151 Power BI shipped-file comparison, roles, coder order (2026-12-12, no code change)
+
+Section 11 of `docs/plans/2026-12-12-audit-issues-and-plan.md` lists what Power BI Desktop ships that the app lacks (P1 to P11), the Mac and Linux packaging state, and the order of work. Fable is the Team-Strategist. Coders: Antigravity, then OpenCode, then Haiku. Next section: 13.152.
