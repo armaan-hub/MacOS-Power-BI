@@ -1209,3 +1209,7 @@ Commits 1d234155, 8992710e (coder Antigravity, 2 rounds). Design in pbi_scratch/
 ## 13.173 S3.1 T3+T2: the app lets a query script read other queries (2026-12-13, iteration 494)
 
 Commit e9ebba6a (coder Antigravity). `_source_reads`, `_query_tables_for`, `_refresh_rebuilt_script_cache`, cycle DFS in validate_project. Sonnet PASS with 6 should-fix (T23b). Gate PASS 116,461 tests, DIFF 0.
+
+## 13.174 S3.1 T23b: query reference follow-ups (2026-12-13, iteration 495)
+
+Commits 3511c0cd, f66a3413 (coder Antigravity, 2 rounds). Raw-only script reads, per-query cycle failure at open, KeyError restored, query_reads LRU cache, parameter names excluded from script edges. Sonnet PASS after one NOT PASS (legacy same-name regression). Gate PASS 116,467 tests, DIFF 0.
