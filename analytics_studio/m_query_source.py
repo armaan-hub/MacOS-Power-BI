@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import functools
 import math
 import os
 import stat
@@ -812,6 +813,21 @@ def _check_unmeasured_reads(node: A.LetExpr, reader_label: str) -> None:
         raise _refuse(f"A query that reads {reader_label} cannot use Value.Metadata yet.")
 
 
+@functools.lru_cache(maxsize=512)
+def _script_unbound_names(script: str) -> tuple[str, ...]:
+    """Cached unbound identifiers of a string script; returns () when unreadable."""
+    try:
+        return unbound_names(parse(script), ())
+    except Exception:  # noqa: BLE001 - an unreadable script is not a query reader here; its own refusal stands
+        return ()
+
+
+@functools.lru_cache(maxsize=512)
+def _cached_query_reads(script: str, names: frozenset[str]) -> tuple[str, ...]:
+    """Cached query reads for (script, frozenset(names))."""
+    return tuple(sorted(name for name in _script_unbound_names(script) if name in names))
+
+
 def query_reads(script_or_node: str | A.Node, names: Iterable[str]) -> tuple[str, ...]:
     """The free identifiers of ``script_or_node`` that are in ``names``, sorted, each once.
 
@@ -820,18 +836,13 @@ def query_reads(script_or_node: str | A.Node, names: Iterable[str]) -> tuple[str
     Quoted identifiers (such as ``#"Name With Spaces"``) match their unquoted name. Returns ``()`` when ``names`` is
     empty or when a string script cannot be parsed.
     """
-    name_set = set(names)
+    name_set = frozenset(names)
     if not name_set:
         return ()
     if isinstance(script_or_node, str):
-        try:
-            node: A.Node = parse(script_or_node)
-        except Exception:  # noqa: BLE001 - an unreadable script is not a query reader here; its own refusal stands
-            return ()
-    else:
-        node = script_or_node
+        return _cached_query_reads(script_or_node, name_set)
     try:
-        return tuple(sorted(name for name in unbound_names(node, ()) if name in name_set))
+        return tuple(sorted(name for name in unbound_names(script_or_node, ()) if name in name_set))
     except RecursionError:
         return ()
 

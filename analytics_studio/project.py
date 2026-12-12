@@ -1336,66 +1336,21 @@ def validate_project(value: Any) -> dict[str, Any]:
         definition["source_ids"] = auto_dependencies
         query_dependencies[str(source["id"])] = auto_dependencies
 
-    all_dependencies: dict[str, list[str]] = dict(query_dependencies)
-    m_query_sources = [source for source in sources if source.get("kind") == "m_query"]
-    if m_query_sources:
-        from analytics_studio.m_query_source import query_reads
-
-        for source in m_query_sources:
-            sid = str(source["id"])
-            own_name = str(source.get("query_name", source.get("name", "")))
-            other_name_to_id: dict[str, str] = {}
-            for item in sources:
-                other_id = str(item["id"])
-                if other_id == sid:
-                    continue
-                other_name = str(item.get("query_name", item.get("name", "")))
-                if other_name:
-                    other_name_to_id.setdefault(other_name, other_id)
-            try:
-                script = source.get("m_script", "")
-                if isinstance(script, str):
-                    if own_name and own_name in query_reads(script, (own_name,)):
-                        raise ProjectFileError(f"The query {own_name} cannot read itself.")
-                    all_dependencies[sid] = [
-                        other_name_to_id[name] for name in query_reads(script, other_name_to_id)
-                    ]
-                else:
-                    all_dependencies[sid] = []
-            except ProjectFileError:
-                raise
-            except Exception:  # noqa: BLE001 - a bad script never crashes project validation
-                all_dependencies[sid] = []
-
-    def _source_label(sid: str) -> str:
-        src = sources_by_id.get(sid, {})
-        return str(src.get("query_name", src.get("name", sid)))
-
     visiting: set[str] = set()
     visited: set[str] = set()
-    path: list[str] = []
 
     def visit_query(source_id: str) -> None:
         if source_id in visited:
             return
         if source_id in visiting:
-            cycle = path[path.index(source_id):]
-            name_a = _source_label(cycle[0])
-            if len(cycle) == 1:
-                raise ProjectFileError(f"The query {name_a} cannot read itself.")
-            name_b = _source_label(cycle[1])
-            raise ProjectFileError(
-                f"The query {name_a} reads {name_b}, which reads {name_a}. A query cannot depend on itself."
-            )
+            raise ProjectFileError("Query dependencies contain a cycle.")
         visiting.add(source_id)
-        path.append(source_id)
-        for dependency in all_dependencies.get(source_id, []):
+        for dependency in query_dependencies.get(source_id, []):
             visit_query(dependency)
-        path.pop()
         visiting.remove(source_id)
         visited.add(source_id)
 
-    for source_id in all_dependencies:
+    for source_id in query_dependencies:
         visit_query(source_id)
 
     active_source_id = value.get("active_source_id")

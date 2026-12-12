@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
@@ -16,9 +17,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QDialog
 
+from analytics_studio import m_query_source
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import ImportCandidate, parse_file
 from analytics_studio.local_table_dialogs import TransformDataDialog
+from analytics_studio.m_engine.parser import parse
 from analytics_studio.power_query_m import PowerQueryMEditorDialog
 from analytics_studio.project import ProjectFileError, new_project, validate_project
 
@@ -234,17 +237,19 @@ class QueryRefsAppTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("The query A reads B, which reads A. A query cannot depend on itself.", seen["done_status"])
 
-        # validate_project catches 2-cycle, 3-cycle, and mixed query+m_query cycle
+        # validate_project allows m_query cycles so only cyclic queries fail at open,
+        # while still refusing cycles among kind == "query" source_ids edges.
         proj = deepcopy(controller._project)
         by_name = {s["query_name"]: s for s in proj["data_sources"]}
         by_name["A"]["m_script"] = "let S = B in S"
-        with self.assertRaisesRegex(
-            ProjectFileError,
-            r"The query A reads B, which reads A\. A query cannot depend on itself\.",
-        ):
-            validate_project(proj)
+        self.assertEqual(len(validate_project(proj)["data_sources"]), 2)
 
-        # Longer loop (A -> B -> C -> A) names first two in the loop
+        proj_self = new_project("SelfScript")
+        proj_self["data_sources"] = [
+            {"id": "idSelf", "name": "Self", "query_name": "Self", "kind": "m_query", "m_script": "let S = Self in S", "transform_steps": []},
+        ]
+        self.assertEqual(len(validate_project(proj_self)["data_sources"]), 1)
+
         proj3 = new_project("Cycle3")
         proj3["data_sources"] = [
             {"id": "idA", "name": "A", "query_name": "A", "kind": "m_query", "m_script": "let S = B in S", "transform_steps": []},
@@ -255,23 +260,23 @@ class QueryRefsAppTests(unittest.TestCase):
             {"id": sid, "source_id": sid, "name": sid[-1], "column_types": {}}
             for sid in ("idA", "idB", "idC")
         ]
-        with self.assertRaisesRegex(
-            ProjectFileError,
-            r"The query A reads B, which reads A\. A query cannot depend on itself\.",
-        ):
-            validate_project(proj3)
+        self.assertEqual(len(validate_project(proj3)["data_sources"]), 3)
 
-        # Static edge inside uncalled function counts for cycle check too
+        # Static edge inside uncalled function counts for create/edit cycle check too
         proj_fn = new_project("StaticCycle")
         proj_fn["data_sources"] = [
             {"id": "idA", "name": "A", "query_name": "A", "kind": "m_query", "m_script": "let F = () => B, S = #table(type table [X = number], {{1}}) in S", "transform_steps": []},
             {"id": "idB", "name": "B", "query_name": "B", "kind": "m_query", "m_script": "let S = A in S", "transform_steps": []},
         ]
-        with self.assertRaisesRegex(
-            ProjectFileError,
-            r"The query A reads B, which reads A\. A query cannot depend on itself\.",
-        ):
-            validate_project(proj_fn)
+
+        # Cycle among kind "query" source_ids still raises in validate_project as in fix37
+        proj_query_cycle = new_project("QueryCycle")
+        proj_query_cycle["data_sources"] = [
+            {"id": "q1", "name": "Q1", "kind": "query", "query_definition": {"operation": "reference", "source_ids": ["q2"]}, "transform_steps": []},
+            {"id": "q2", "name": "Q2", "kind": "query", "query_definition": {"operation": "reference", "source_ids": ["q1"]}, "transform_steps": []},
+        ]
+        with self.assertRaisesRegex(ProjectFileError, r"Query dependencies contain a cycle\."):
+            validate_project(proj_query_cycle)
 
         # Bad unparseable script never crashes validate_project
         proj_bad = new_project("BadScript")
@@ -482,6 +487,271 @@ class QueryRefsAppTests(unittest.TestCase):
         cand, types = providers["B"]()
         self.assertEqual(cand.rows, [{"X": Decimal("42")}])
         self.assertEqual(types, {"X": "decimal_number"})
+
+    def test_hand_edited_self_read_and_cycle_fail_per_query_at_open(self) -> None:
+        controller = self.controller()
+        good_id = self.create_script(
+            controller, "Good", "let S = #table(type table [X = number], {{42}}) in S",
+        )
+        self_id = self.create_script(
+            controller, "Self", "let S = #table(type table [X = number], {{1}}) in S",
+        )
+        proj_self = deepcopy(controller._project)
+        next(s for s in proj_self["data_sources"] if s["id"] == self_id)["m_script"] = "let Out = Self in Out"
+        proj_self["active_source_id"] = self_id
+        self_path = self.root / "self_read.npa"
+        self_path.write_text(json.dumps(proj_self), encoding="utf-8")
+
+        reopened = self.controller("reopened_self.ini")
+        with patch("analytics_studio.controller.QMessageBox"):
+            self.assertTrue(reopened.open_project_path(self_path))
+        self.assertIn(self_id, reopened._source_load_errors)
+        self.assertIn("The query Self cannot read itself.", reopened._source_load_errors[self_id])
+        self.assertNotIn(self_id, reopened._loaded_candidates)
+        self.assertNotIn(good_id, reopened._source_load_errors)
+        self.assertEqual(reopened._loaded_candidates[good_id].rows, [{"X": Decimal("42")}])
+
+        # Hand-edited 2-cycle: both queries in the cycle fail with their cycle message; Good opens
+        ctrl2 = self.controller("cycle_base.ini")
+        g2_id = self.create_script(ctrl2, "Good", "let S = #table(type table [X = number], {{9}}) in S")
+        a_id = self.create_script(ctrl2, "A", "let S = #table(type table [X = number], {{1}}) in S")
+        b_id = self.create_script(ctrl2, "B", "let S = A in S")
+        proj_cycle = deepcopy(ctrl2._project)
+        next(s for s in proj_cycle["data_sources"] if s["id"] == a_id)["m_script"] = "let S = B in S"
+        cycle_path = self.root / "cycle.npa"
+        cycle_path.write_text(json.dumps(proj_cycle), encoding="utf-8")
+
+        reopened_cycle = self.controller("reopened_cycle.ini")
+        with patch("analytics_studio.controller.QMessageBox"):
+            self.assertTrue(reopened_cycle.open_project_path(cycle_path))
+        self.assertIn(a_id, reopened_cycle._source_load_errors)
+        self.assertIn(b_id, reopened_cycle._source_load_errors)
+        self.assertIn(
+            "The query A reads B, which reads A. A query cannot depend on itself.",
+            reopened_cycle._source_load_errors[a_id],
+        )
+        self.assertIn(
+            "The query B reads A, which reads B. A query cannot depend on itself.",
+            reopened_cycle._source_load_errors[b_id],
+        )
+        self.assertNotIn(a_id, reopened_cycle._loaded_candidates)
+        self.assertNotIn(b_id, reopened_cycle._loaded_candidates)
+        self.assertNotIn(g2_id, reopened_cycle._source_load_errors)
+        self.assertEqual(reopened_cycle._loaded_candidates[g2_id].rows, [{"X": Decimal("9")}])
+
+    def test_csv_source_as_b_and_diamond_refresh_evaluates_b_once(self) -> None:
+        csv_path = self.root / "B.csv"
+        csv_path.write_text("Id,Val\n1,10\n", encoding="utf-8")
+        controller = self.controller()
+        self.assertTrue(
+            controller._commit_import(csv_path, parse_file(csv_path)),
+            controller.statusMessage,
+        )
+        b_id = self.source_named(controller, "B.csv")["id"]
+        a_id = self.create_script(
+            controller, "A", 'let Out = Table.AddColumn(#"B.csv", "PlusOne", each [Val] + 1, type number) in Out',
+        )
+        c_id = self.create_script(
+            controller, "C", 'let Out = Table.AddColumn(#"B.csv", "TimesTwo", each [Val] * 2, type number) in Out',
+        )
+        self.assertEqual(controller._loaded_candidates[a_id].rows[0]["PlusOne"], Decimal("11"))
+        self.assertEqual(controller._loaded_candidates[c_id].rows[0]["TimesTwo"], Decimal("20"))
+
+        csv_path.write_text("Id,Val\n1,50\n", encoding="utf-8")
+        parse_calls = 0
+        orig_parse_file = parse_file
+
+        def counting_parse_file(*args, **kwargs):
+            nonlocal parse_calls
+            parse_calls += 1
+            return orig_parse_file(*args, **kwargs)
+
+        with patch("analytics_studio.controller.parse_file", side_effect=counting_parse_file):
+            controller.refresh_all_sources()
+
+        self.assertEqual(parse_calls, 1)
+        self.assertEqual(controller._loaded_candidates[b_id].rows[0]["Val"], "50")
+        self.assertEqual(controller._loaded_candidates[a_id].rows[0]["PlusOne"], Decimal("51"))
+        self.assertEqual(controller._loaded_candidates[c_id].rows[0]["TimesTwo"], Decimal("100"))
+
+        # Diamond over an m_query B with D reading both A and C: B evaluated once per refresh_all_sources
+        m_csv_path = self.root / "MData.csv"
+        m_csv_path.write_text("K\n3\n", encoding="utf-8")
+        ctrl_d = self.controller("diamond_m.ini")
+        mb_script = (
+            f'let S = Csv.Document(File.Contents("{m_csv_path}"), [Delimiter=",", Columns=1]), '
+            'P = Table.PromoteHeaders(S, [PromoteAllScalars=true]), '
+            'T = Table.TransformColumnTypes(P, {{"K", type number}}) in T'
+        )
+        mb_id = self.create_script(ctrl_d, "B", mb_script, files={str(m_csv_path): str(m_csv_path)})
+        ma_id = self.create_script(
+            ctrl_d, "A", 'let Out = Table.AddColumn(B, "Tag", each "A", type text) in Out',
+        )
+        mc_id = self.create_script(
+            ctrl_d, "C", 'let Out = Table.AddColumn(B, "Tag", each "C", type text) in Out',
+        )
+        md_id = self.create_script(
+            ctrl_d, "D", "let Out = Table.Combine({A, C}) in Out",
+        )
+        m_csv_path.write_text("K\n8\n", encoding="utf-8")
+        eval_names: list[str] = []
+        orig_eval = m_query_source.evaluate_m_query
+
+        def counting_eval(script, source_id, name, *args, **kwargs):
+            eval_names.append(name)
+            return orig_eval(script, source_id, name, *args, **kwargs)
+
+        with patch("analytics_studio.controller.evaluate_m_query", side_effect=counting_eval):
+            ctrl_d.refresh_all_sources()
+
+        self.assertEqual(eval_names.count("B"), 1)
+        self.assertEqual(ctrl_d._loaded_candidates[mb_id].rows, [{"K": Decimal("8")}])
+        self.assertEqual(
+            [dict(row) for row in ctrl_d._loaded_candidates[md_id].rows],
+            [{"K": Decimal("8"), "Tag": "A"}, {"K": Decimal("8"), "Tag": "C"}],
+        )
+
+    def test_script_reads_never_fall_back_to_loaded_candidates(self) -> None:
+        csv_path = self.root / "DiskB.csv"
+        csv_path.write_text("Val\n5\n", encoding="utf-8")
+        controller = self.controller()
+        self.assertTrue(
+            controller._commit_import(csv_path, parse_file(csv_path)),
+            controller.statusMessage,
+        )
+        b_id = self.source_named(controller, "DiskB.csv")["id"]
+        c_id = self.create_script(controller, "C", "let S = #table(type table [X = number], {{1}}) in S")
+        a_id = self.create_script(
+            controller,
+            "A",
+            'let Out = Table.AddColumn(#"DiskB.csv", "Added", each [Val] + Table.RowCount(C), type number) in Out',
+        )
+
+        # Put stale/model data in _loaded_candidates[b_id] and drop _query_candidates[b_id].
+        # Rebuilding A via _rebuild_query_dependents must re-read DiskB from disk (5), never _loaded_candidates (999).
+        controller._loaded_candidates[b_id] = ImportCandidate(
+            "csv", ["Val"], [{"Val": 999}], {"name": "DiskB.csv"}, [], source_id=b_id,
+            column_types={"Val": "whole_number"},
+        )
+        controller._query_candidates.pop(b_id, None)
+        new_c = ImportCandidate(
+            "m_query", ["X"], [{"X": Decimal("1")}, {"X": Decimal("2")}], {"name": "C"}, [], source_id=c_id,
+            column_types={"X": "decimal_number"},
+        )
+        dep_models, _dep_types, dep_queries = controller._rebuild_query_dependents(
+            controller._project, {c_id: new_c}, base_query_candidates={c_id: new_c},
+        )
+        self.assertEqual(dep_models[a_id].rows[0]["Added"], Decimal("7"))
+        self.assertEqual(dep_queries[a_id].rows[0]["Added"], Decimal("7"))
+
+        # If DiskB is missing from disk and has no _query_candidates entry, provider raises (uncatchable refusal)
+        csv_path.unlink()
+        next(s for s in controller._project["data_sources"] if s["id"] == a_id)["m_script"] = (
+            'let R = try #"DiskB.csv" otherwise #table(type table [Val = number], {{0}}), '
+            'Out = Table.AddColumn(R, "Added", each [Val] + Table.RowCount(C), type number) in Out'
+        )
+        with self.assertRaisesRegex(ValueError, "DiskB\\.csv could not be read"):
+            controller._rebuild_query_dependents(
+                controller._project, {c_id: new_c}, base_query_candidates={c_id: new_c},
+            )
+
+        # Non-script kind == "query" callers of _query_input_candidates still keep _loaded_candidates fallback
+        ref_id = "ref-keep"
+        controller._project["data_sources"].append({
+            "id": ref_id,
+            "name": "RefDiskB",
+            "kind": "query",
+            "load_enabled": True,
+            "include_in_report_refresh": True,
+            "query_definition": {"operation": "reference", "source_ids": [b_id]},
+            "transform_steps": [],
+        })
+        self.assertEqual(controller._query_input_candidates()[b_id].rows, [{"Val": 999}])
+
+    def test_source_dependency_order_unknown_id_query_raises_script_skipped(self) -> None:
+        sources_query_bad = [
+            {
+                "id": "q1",
+                "name": "Q1",
+                "kind": "query",
+                "query_definition": {"operation": "reference", "source_ids": ["missing-id"]},
+            }
+        ]
+        with self.assertRaises(KeyError):
+            StudioController._source_dependency_order(sources_query_bad)
+
+        sources_script_unknown = [
+            {
+                "id": "m1",
+                "name": "M1",
+                "query_name": "M1",
+                "kind": "m_query",
+                "m_script": "let Out = UnknownName in Out",
+            }
+        ]
+        ordered = StudioController._source_dependency_order(sources_script_unknown)
+        self.assertEqual([s["id"] for s in ordered], ["m1"])
+
+    def test_query_reads_cache_reduces_parse_count(self) -> None:
+        m_query_source._cached_query_reads.cache_clear()
+        m_query_source._script_unbound_names.cache_clear()
+        script = "let Out = Table.Combine({AlphaCacheTest, BetaCacheTest}) in Out"
+        parse_calls = 0
+
+        def counting_parse(text: str):
+            nonlocal parse_calls
+            parse_calls += 1
+            return parse(text)
+
+        with patch("analytics_studio.m_query_source.parse", side_effect=counting_parse):
+            first = m_query_source.query_reads(script, ["BetaCacheTest", "AlphaCacheTest"])
+            second = m_query_source.query_reads(script, {"AlphaCacheTest", "BetaCacheTest"})
+            third = m_query_source.query_reads(script, ("AlphaCacheTest",))
+
+        self.assertEqual(first, ("AlphaCacheTest", "BetaCacheTest"))
+        self.assertEqual(second, ("AlphaCacheTest", "BetaCacheTest"))
+        self.assertEqual(third, ("AlphaCacheTest",))
+        self.assertEqual(parse_calls, 1)
+
+    def test_legacy_same_name_parameter_and_query_current_behaviour(self) -> None:
+        # Legacy project where parameter P and query P share a name:
+        # _raw_candidate_for_source drops query P from query_tables so Q1 reads parameter P,
+        # while _source_reads still counts P as a query edge (giving a false cycle if P reads Q1).
+        controller = self.controller("legacy_collide.ini")
+        proj = new_project("Legacy")
+        proj["query_parameters"] = [
+            {"name": "P", "type": "whole_number", "current_value": "7"},
+        ]
+        proj["data_sources"] = [
+            {
+                "id": "idP",
+                "name": "P",
+                "query_name": "P",
+                "kind": "m_query",
+                "m_script": "let Out = Q1 in Out",
+                "transform_steps": [],
+            },
+            {
+                "id": "idQ1",
+                "name": "Q1",
+                "query_name": "Q1",
+                "kind": "m_query",
+                "m_script": "let S = #table(type table [V = number], {{P}}) in S",
+                "transform_steps": [],
+            },
+        ]
+        proj["model"]["tables"] = [
+            {"id": "idP", "source_id": "idP", "name": "P", "column_types": {}},
+            {"id": "idQ1", "source_id": "idQ1", "name": "Q1", "column_types": {}},
+        ]
+        q1 = proj["data_sources"][1]
+        cand = controller._raw_candidate_for_source(q1, project=proj)
+        self.assertEqual(cand.rows, [{"V": Decimal("7")}])
+        self.assertEqual(controller._source_reads(q1, proj["data_sources"]), ["idP"])
+        self.assertIn(
+            "The query Q1 reads P, which reads Q1. A query cannot depend on itself.",
+            controller._dependency_cycle_message(proj["data_sources"], preferred_ids=("idQ1",)) or "",
+        )
 
 
 if __name__ == "__main__":
