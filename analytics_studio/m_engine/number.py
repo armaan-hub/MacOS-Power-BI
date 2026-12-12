@@ -30,6 +30,7 @@ from .canonical import number_text, number_text_of
 from .number_culture_data import CULTURE_NFI
 from . import number_text_rules as _ntr
 from .values import MError, MValue
+from ..exact_log import log10_cr
 
 _CTX = _decimal.Context(prec=400, rounding=_decimal.ROUND_HALF_EVEN, Emax=10 ** 6, Emin=-10 ** 6)
 
@@ -301,7 +302,7 @@ def _log10(x: float) -> float:
         return -math.inf
     if x < 0:
         return math.nan
-    return math.log10(x) if not math.isinf(x) else math.inf
+    return log10_cr(x) if not math.isinf(x) else math.inf
 
 
 # Power BI's own sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, pow and log-with-a-base results differ from
@@ -329,7 +330,7 @@ def _guarded(x: float, kind: str) -> Optional[float]:
     Power BI's ln and log10 are not correctly rounded, but they only miss within a few thousandths of an ulp of a
     rounding midpoint (measured: ln(930.35007141079302) and log10(70.510000000000005)). The value is refused when the
     exact value (computed with 50 digits) is that close to a midpoint between two doubles."""
-    c = math.log(x) if kind == "ln" else math.log10(x)
+    c = math.log(x) if kind == "ln" else log10_cr(x)
     with _decimal.localcontext() as ctx:
         ctx.prec = 50
         exact = _decimal.Decimal(x).ln() if kind == "ln" else _decimal.Decimal(x).log10()

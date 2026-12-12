@@ -11,6 +11,7 @@ import math
 import random
 
 from analytics_studio import dax_typed
+from analytics_studio.exact_log import log10_cr
 
 _FAIL = "An argument of function '{}' has the wrong data type or the result is too large or too small."
 
@@ -243,7 +244,7 @@ def math_function(function: str, args: list[object]) -> object:
             raise error
         if base == 1:
             raise dax_typed._error("Division by zero has occurred when evaluating function 'LOG'.")
-        value = math.log(float(number)) / math.log(float(base)) if function == "LOG" and len(args) > 1 else math.log10(float(number))
+        value = math.log(float(number)) / math.log(float(base)) if function == "LOG" and len(args) > 1 else log10_cr(float(number))
         return _double(round(value, 12) if abs(value - round(value)) < 1e-12 else value, function)
     if function in _TRIG:
         return _trig(function, _to_float(args[0], function))

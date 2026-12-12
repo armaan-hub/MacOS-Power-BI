@@ -10,6 +10,7 @@ import math
 from decimal import ROUND_HALF_UP, Decimal
 
 from . import dax_math, dax_typed
+from .exact_log import log10_cr
 
 NOT_SUBNORMAL = object()  # no argument is subnormal here: the caller runs its normal path
 OPERATORS = frozenset({"/", "^"})  # + - * keep the existing double path: it already answers the measured sign-preserving rules (x+0, x+x, x*0, x*1E300)
@@ -109,7 +110,7 @@ def _sqrt(x: Decimal) -> Decimal:
 def _log(x: Decimal, base: Decimal | None) -> Decimal:
     """LN, LOG10 and LOG of a positive subnormal: the true logarithm (LOG and LOG10 snap a whole result as the engine does)."""
     if base is None:
-        return _double(math.log10(float(x)))
+        return _double(log10_cr(float(x)))
     value = math.log(float(x)) / math.log(float(base))
     return _double(round(value, 12) if abs(value - round(value)) < 1e-12 else value)
 
