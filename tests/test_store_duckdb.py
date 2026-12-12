@@ -244,6 +244,7 @@ def test_order_preserved_single_and_multiple_calls(tmp_path):
         assert reconstructed2 == rows_data
 
 
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores file permissions")
 def test_process_lock_symlink_del_and_readonly(tmp_path):
     db_path = str(tmp_path / "lk.npa.data")
 

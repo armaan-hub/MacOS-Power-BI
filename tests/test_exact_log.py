@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import decimal
 import math
 import random
 import sys
@@ -36,3 +37,11 @@ def test_log10_cr_special_values() -> None:
     assert log10_cr(math.inf) == math.inf
     assert math.isnan(log10_cr(-math.inf))
     assert math.isnan(log10_cr(math.nan))
+
+
+def test_log10_cr_matches_80_digit_decimal() -> None:
+    ctx80 = decimal.Context(prec=80)
+    inputs = _sample_inputs() + [5e-324, 1e-310, 2.2250738585072014e-308]
+    for x in inputs:
+        expected = float(ctx80.log10(decimal.Decimal(x)))
+        assert log10_cr(x) == expected

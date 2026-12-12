@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import collections
 import json
+import os
 from pathlib import Path
+import time
 import unittest
 
 from analytics_studio.m_engine.evaluator import evaluate_to_text
@@ -45,18 +47,30 @@ class Audit1Tests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        rows = json.loads(ANSWERS_PATH.read_text(encoding="utf-8"))
-        by_class: dict[str, list[tuple[str, str, str]]] = collections.defaultdict(list)
-        for row in rows:
-            key = str(row["key"])
-            powerbi = str(row["powerbi"])
-            try:
-                engine = evaluate_to_text(row["script"])
-            except Exception as exc:
-                engine = "EXC " + repr(exc)
-            cls_name = _classify(powerbi, engine)
-            by_class[cls_name].append((key, powerbi, engine))
-        cls.by_class = by_class
+        if not hasattr(time, "tzset"):
+            raise unittest.SkipTest("time.tzset is required to pin Asia/Kolkata")
+        old_tz = os.environ.get("TZ")
+        os.environ["TZ"] = "Asia/Kolkata"
+        time.tzset()
+        try:
+            rows = json.loads(ANSWERS_PATH.read_text(encoding="utf-8"))
+            by_class: dict[str, list[tuple[str, str, str]]] = collections.defaultdict(list)
+            for row in rows:
+                key = str(row["key"])
+                powerbi = str(row["powerbi"])
+                try:
+                    engine = evaluate_to_text(row["script"])
+                except Exception as exc:
+                    engine = "EXC " + repr(exc)
+                cls_name = _classify(powerbi, engine)
+                by_class[cls_name].append((key, powerbi, engine))
+            cls.by_class = by_class
+        finally:
+            if old_tz is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = old_tz
+            time.tzset()
 
     def test_no_silent_difference(self) -> None:
         unexpected: list[tuple[str, str, str, str]] = []

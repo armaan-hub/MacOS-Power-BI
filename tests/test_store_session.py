@@ -336,6 +336,7 @@ def test_finding5_shutdown_shutting_down_flag_and_job_refusal(tmp_path):
         ps.close()
 
 
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores file permissions")
 def test_finding6_open_readonly_duckstore_cause(tmp_path, monkeypatch):
     ro = tmp_path / "ro_dir"
     ro.mkdir()
@@ -365,8 +366,19 @@ def test_finding7_rebind_same_file_noop_delete_old_ignored(tmp_path):
         assert os.path.exists(p)
         assert ps.store.row_count("t") == 1
 
+        probe = tmp_path / "case_probe.tmp"
+        probe.touch()
+        case_sensitive = not (tmp_path / "CASE_PROBE.TMP").exists()
+
         p_upper = str(tmp_path / "REBIND_SAME.NPA.DATA")
-        ps.rebind(p_upper, delete_old=True)
+        if case_sensitive:
+            with pytest.raises(
+                StoreError,
+                match=r"The data file does not exist: REBIND_SAME\.NPA\.DATA\. Save a copy first\.",
+            ):
+                ps.rebind(p_upper, delete_old=True)
+        else:
+            ps.rebind(p_upper, delete_old=True)
         assert os.path.exists(p)
         assert ps.store.row_count("t") == 1
     finally:

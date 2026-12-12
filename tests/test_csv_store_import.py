@@ -631,6 +631,7 @@ def test_s5_error_messages_like_old(tmp_path):
             import_csv_to_store(store, "t3", p2, fi.normalize_options("csv", {}))
 
 
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores file permissions")
 def test_s6_unreadable_file_and_directory(tmp_path):
     db_path = tmp_path / "s6_store.duckdb"
     with DuckStore(str(db_path)) as store:

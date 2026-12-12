@@ -3,6 +3,8 @@ duration, Time.From of a DateTime. The rows of tests/pq_datetime_answers.json ar
 by evaluate_to_text. Rows in EQUAL_IDS must equal Power BI's text. Every other d1 row must be equal or give the same
 kind of refusal (an ERR: text or a measured E1: error), so no row that was refused becomes a wrong value."""
 import json
+import os
+import time
 from datetime import date
 from pathlib import Path
 
@@ -117,9 +119,28 @@ def test_other_d1_row_keeps_its_exact_answer(row_id):
     assert got == expected, (row_id, got[:120])
 
 
+@pytest.fixture
+def asia_kolkata_tz():
+    if not hasattr(time, "tzset"):
+        pytest.skip("time.tzset is required to pin Asia/Kolkata")
+    old_tz = os.environ.get("TZ")
+    os.environ["TZ"] = "Asia/Kolkata"
+    time.tzset()
+    try:
+        yield
+    finally:
+        if old_tz is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = old_tz
+        time.tzset()
+
+
 @pytest.mark.parametrize("row_id", [row_id for row_id in D3 if row_id not in KNOWN_OPEN_D3])
-def test_d3_row_equal_or_refused(row_id):
+def test_d3_row_equal_or_refused(row_id, request):
     """A d3 row (random format probe) equals Power BI, or the engine refuses it as not supported (never another value)."""
+    if row_id == "d6_142":
+        request.getfixturevalue("asia_kolkata_tz")
     row = BY_ID[row_id]
     got = evaluate_to_text(row["expr"])
     if row_id in ALLOWED_REFUSED:
