@@ -1,0 +1,3057 @@
+{
+  "version": 1,
+  "seed": 3104,
+  "cases": [
+    {
+      "id": "nested_join_001",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = Int64.Type, LDate = date], {}) in S"
+        },
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [RK1 = Int64.Type, RVal = text, RAmt = number], {{3, \"tag one\", 12.25}, {4, null, 15}, {3, null, 1}, {4, \"beta\", -3}, {4, \"alpha\", 7.5}, {3, \"delta\", 3}}) in S"
+        },
+        {
+          "name": "MergedNJ_1",
+          "script": "let\n    J = Table.NestedJoin(#\"Lookup Table\", {\"K1\"}, #\"Base Query\", {\"RK1\"}, \"Nested\", JoinKind.Inner),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\", \"RAmt\"}),\n    F = Table.SelectRows(E, each [Id] <> null or [RVal] <> null)\nin\n    F"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_002",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Catalog",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = number, LFlag = logical], {{4, 4.5, false}, {3, 4.5, true}, {10, 4.5, false}, {20, 3, false}, {3, 2, null}, {3, 3, false}, {0, 2, true}, {10, 3, true}}) in S"
+        },
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [RK1 = number, RVal = text, RAmt = number], {}) in S"
+        },
+        {
+          "name": "MergedNJ_2",
+          "script": "let\n    J = Table.NestedJoin(Catalog, {\"K1\"}, Orders, {\"RK1\"}, \"Nested\", JoinKind.LeftOuter),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\"})\nin\n    E"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_003",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = text, LDate = date], {{2, \"k1\", #date(2025, 11, 28)}, {7, \"k3\", #date(2025, 11, 28)}, {20, null, #date(2025, 2, 5)}, {null, \"k2\", #date(2024, 9, 10)}, {5, null, null}}) in S"
+        },
+        {
+          "name": "Sales",
+          "script": "let S = #table(type table [RK1 = text, RVal = text, RAmt = number], {{\"k1\", \"alpha\", null}, {\"k4\", \"west\", 7.5}, {\"k2\", \"tag one\", 4.5}, {\"k1\", \"south\", 0}}) in S"
+        },
+        {
+          "name": "MergedNJ_3",
+          "script": "let\n    J = Table.NestedJoin(#\"Sales Data\", {\"K1\"}, Sales, {\"RK1\"}, \"Nested\", JoinKind.RightOuter),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\", \"RAmt\"})\nin\n    E"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_004",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = date, K2 = text, LFlag = logical], {{-2, #date(2024, 6, 1), \"k2\", false}, {3, #date(2024, 3, 20), \"k2\", true}, {0, #date(2024, 9, 10), \"k1\", null}, {null, #date(2024, 9, 10), \"k1\", null}, {1, #date(2024, 9, 10), \"k1\", false}, {4, #date(2024, 1, 15), \"k2\", false}}) in S"
+        },
+        {
+          "name": "Catalog",
+          "script": "let S = #table(type table [RK1 = date, RVal = text, RAmt = number, RK2 = text], {{#date(2024, 1, 15), \"gamma\", 0, \"k1\"}, {#date(2024, 3, 20), \"north\", 15, \"k2\"}, {#date(2024, 1, 15), null, 1, \"k1\"}, {#date(2024, 9, 10), null, 0, \"k1\"}, {#date(2024, 9, 10), null, -3, \"k1\"}, {#date(2024, 9, 10), \"\", 2, \"k3\"}}) in S"
+        },
+        {
+          "name": "MergedNJ_4",
+          "script": "let\n    J = Table.NestedJoin(#\"Price List\", {\"K1\", \"K2\"}, Catalog, {\"RK1\", \"RK2\"}, \"Nested\", JoinKind.FullOuter),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\"})\nin\n    E"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_005",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = logical, LDate = date], {{10, false, #date(2024, 3, 20)}, {2, false, #date(2024, 9, 10)}, {0, false, #date(2024, 3, 20)}, {null, true, null}}) in S"
+        },
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [RK1 = logical, RVal = text, RAmt = number], {{false, \"north\", 12.25}, {false, \"south\", 7.5}, {true, null, 0}, {true, \"delta\", 10}, {false, \"beta\", 7.5}}) in S"
+        },
+        {
+          "name": "MergedNJ_5",
+          "script": "let\n    J = Table.NestedJoin(#\"Price List\", {\"K1\"}, #\"Lookup Table\", {\"RK1\"}, \"Nested\", JoinKind.LeftAnti),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\", \"RAmt\"})\nin\n    E"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_006",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Ledger",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = Int64.Type, LFlag = logical], {{-2, 2, false}, {10, 4, false}, {10, 3, true}, {10, 4, null}}) in S"
+        },
+        {
+          "name": "Users",
+          "script": "let S = #table(type table [RK1 = Int64.Type, RVal = text, RAmt = number], {{2, null, 12.25}, {4, \"west\", 3}, {1, \"south\", 4.5}, {2, \"gamma\", null}, {1, \"beta\", null}, {2, \"delta\", 2}}) in S"
+        },
+        {
+          "name": "MergedNJ_6",
+          "script": "let\n    J = Table.NestedJoin(Ledger, {\"K1\"}, Users, {\"RK1\"}, \"Nested\", JoinKind.RightAnti),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\"}),\n    F = Table.SelectRows(E, each [Id] <> null or [RVal] <> null)\nin\n    F"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_007",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = number, LDate = date], {{3, 3, #date(2024, 1, 15)}, {null, 3, #date(2025, 11, 28)}, {-2, 1, #date(2025, 2, 5)}, {20, 1, #date(2025, 2, 5)}, {2, null, #date(2025, 2, 5)}, {1, 4.5, #date(2025, 11, 28)}, {3, 4.5, #date(2024, 9, 10)}}) in S"
+        },
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [RK1 = number, RVal = text, RAmt = number], {{3, \"delta\", 1}, {2, \"\", 15}, {4.5, \"north\", 2}, {2, null, 1}}) in S"
+        },
+        {
+          "name": "MergedNJ_7",
+          "script": "let\n    J = Table.NestedJoin(#\"Sales Data\", {\"K1\"}, #\"My Orders\", {\"RK1\"}, \"Nested\", JoinKind.Inner),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\", \"RAmt\"})\nin\n    E"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_008",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = text, K2 = text, LFlag = logical], {{0, \"k3\", \"k2\", false}, {10, \"k4\", \"k2\", false}, {20, \"k1\", \"k3\", false}, {4, \"k3\", \"k2\", null}, {0, \"k3\", \"k1\", false}, {0, \"k2\", \"k3\", null}}) in S"
+        },
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [RK1 = text, RVal = text, RAmt = number, RK2 = text], {{\"k3\", \"beta\", 7.5, \"k2\"}, {\"k4\", \"\", 4.5, \"k1\"}, {\"k3\", null, 10, \"k1\"}}) in S"
+        },
+        {
+          "name": "MergedNJ_8",
+          "script": "let\n    J = Table.NestedJoin(#\"Price List\", {\"K1\", \"K2\"}, #\"Lookup Table\", {\"RK1\", \"RK2\"}, \"Nested\", JoinKind.LeftOuter),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\"})\nin\n    E"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_009",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = date, LDate = date], {{2, #date(2024, 9, 10), #date(2024, 9, 10)}, {null, #date(2024, 3, 20), null}, {null, #date(2024, 1, 15), #date(2024, 3, 20)}, {null, #date(2024, 6, 1), #date(2024, 9, 10)}, {2, null, #date(2025, 2, 5)}, {2, null, #date(2025, 11, 28)}, {-2, null, #date(2024, 9, 10)}, {10, #date(2024, 1, 15), #date(2025, 11, 28)}}) in S"
+        },
+        {
+          "name": "Users",
+          "script": "let S = #table(type table [RK1 = date, RVal = text, RAmt = number], {{null, \"north\", -3}, {#date(2024, 3, 20), \"\", 12.25}, {#date(2024, 1, 15), null, 2}, {#date(2024, 1, 15), \"west\", 7.5}, {#date(2024, 1, 15), \"south\", null}, {null, null, 0}}) in S"
+        },
+        {
+          "name": "MergedNJ_9",
+          "script": "let\n    J = Table.NestedJoin(#\"My Orders\", {\"K1\"}, Users, {\"RK1\"}, \"Nested\", JoinKind.RightOuter),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\", \"RAmt\"})\nin\n    E"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_010",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = logical, LFlag = logical], {{-2, false, false}, {2, false, false}, {1, false, true}, {10, false, true}, {2, true, true}}) in S"
+        },
+        {
+          "name": "Events",
+          "script": "let S = #table(type table [RK1 = logical, RVal = text, RAmt = number], {{false, \"delta\", 7.5}, {true, \"delta\", null}, {false, null, 1}, {false, \"north\", 7.5}, {false, \"east\", null}, {true, null, 0}, {false, \"south\", 0}}) in S"
+        },
+        {
+          "name": "MergedNJ_10",
+          "script": "let\n    J = Table.NestedJoin(#\"Extra Items\", {\"K1\"}, Events, {\"RK1\"}, \"Nested\", JoinKind.FullOuter),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\"})\nin\n    E"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_011",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = Int64.Type, LDate = date], {{10, 2, #date(2025, 2, 5)}, {10, 3, #date(2025, 11, 28)}, {20, 4, null}}) in S"
+        },
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [RK1 = Int64.Type, RVal = text, RAmt = number], {{3, \"north\", 4.5}, {1, \"\", 2}, {1, null, 3}, {3, null, 12.25}, {null, \"alpha\", null}, {3, null, null}}) in S"
+        },
+        {
+          "name": "MergedNJ_11",
+          "script": "let\n    J = Table.NestedJoin(#\"Lookup Table\", {\"K1\"}, #\"Price List\", {\"RK1\"}, \"Nested\", JoinKind.LeftAnti),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\", \"RAmt\"}),\n    F = Table.SelectRows(E, each [Id] <> null or [RVal] <> null)\nin\n    F"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_012",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = number, K2 = text, LFlag = logical], {{4, 1, \"k3\", null}}) in S"
+        },
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [RK1 = number, RVal = text, RAmt = number, RK2 = text], {{3, \"beta\", 12.25, \"k3\"}, {1, \"\", 7.5, \"k2\"}, {4.5, \"gamma\", null, \"k2\"}, {1, \"west\", 7.5, \"k1\"}, {4.5, \"alpha\", null, \"k2\"}}) in S"
+        },
+        {
+          "name": "MergedNJ_12",
+          "script": "let\n    J = Table.NestedJoin(#\"Price List\", {\"K1\", \"K2\"}, Orders, {\"RK1\", \"RK2\"}, \"Nested\", JoinKind.RightAnti),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\"})\nin\n    E"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_013",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = text, LDate = date], {{10, \"k4\", #date(2024, 3, 20)}, {null, \"k3\", #date(2025, 11, 28)}, {1, \"k4\", #date(2024, 9, 10)}, {null, \"k1\", #date(2025, 2, 5)}, {1, \"k1\", #date(2024, 1, 15)}}) in S"
+        },
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [RK1 = text, RVal = text, RAmt = number], {{\"k4\", \"east\", 3}, {\"k2\", \"beta\", 4.5}, {\"k2\", \"\", 12.25}, {\"k3\", \"south\", 12.25}, {\"k1\", null, 10}, {\"k2\", \"alpha\", 12.25}, {\"k3\", null, null}, {\"k3\", \"gamma\", 1}}) in S"
+        },
+        {
+          "name": "MergedNJ_13",
+          "script": "let\n    J = Table.NestedJoin(#\"Lookup Table\", {\"K1\"}, #\"Price List\", {\"RK1\"}, \"Nested\", JoinKind.Inner),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\", \"RAmt\"})\nin\n    E"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_014",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = date, LFlag = logical], {{4, #date(2024, 3, 20), true}, {4, #date(2024, 1, 15), null}, {0, #date(2024, 1, 15), null}, {20, #date(2024, 1, 15), true}}) in S"
+        },
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [RK1 = date, RVal = text, RAmt = number], {{#date(2024, 9, 10), null, 15}, {#date(2024, 3, 20), \"\", 3}, {#date(2024, 1, 15), \"\", 10}, {#date(2024, 9, 10), \"tag one\", 12.25}}) in S"
+        },
+        {
+          "name": "MergedNJ_14",
+          "script": "let\n    J = Table.NestedJoin(#\"My Orders\", {\"K1\"}, #\"Region Map\", {\"RK1\"}, \"Nested\", JoinKind.LeftOuter),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\"})\nin\n    E"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_015",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Items",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = logical, LDate = date], {{0, true, null}, {null, false, #date(2024, 3, 20)}, {0, false, #date(2024, 6, 1)}, {4, false, #date(2024, 3, 20)}, {20, true, #date(2024, 9, 10)}, {20, true, #date(2024, 1, 15)}, {null, true, #date(2024, 3, 20)}, {7, true, null}}) in S"
+        },
+        {
+          "name": "Events",
+          "script": "let S = #table(type table [RK1 = logical, RVal = text, RAmt = number], {{true, \"south\", 0}, {false, null, null}}) in S"
+        },
+        {
+          "name": "MergedNJ_15",
+          "script": "let\n    J = Table.NestedJoin(Items, {\"K1\"}, Events, {\"RK1\"}, \"Nested\", JoinKind.RightOuter),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\", \"RAmt\"})\nin\n    E"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_016",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = Int64.Type, K2 = text, LFlag = logical], {{2, 4, \"k1\", false}, {10, 2, \"k3\", null}}) in S"
+        },
+        {
+          "name": "Catalog",
+          "script": "let S = #table(type table [RK1 = Int64.Type, RVal = text, RAmt = number, RK2 = text], {{2, \"south\", 1, \"k1\"}, {2, \"gamma\", 15, \"k1\"}, {3, \"gamma\", 3, \"k2\"}, {1, \"south\", 15, \"k3\"}, {4, \"\", 10, \"k2\"}}) in S"
+        },
+        {
+          "name": "MergedNJ_16",
+          "script": "let\n    J = Table.NestedJoin(#\"Price List\", {\"K1\", \"K2\"}, Catalog, {\"RK1\", \"RK2\"}, \"Nested\", JoinKind.FullOuter),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\"}),\n    F = Table.SelectRows(E, each [Id] <> null or [RVal] <> null)\nin\n    F"
+        }
+      ]
+    },
+    {
+      "id": "nested_join_017",
+      "shape": "nested_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales",
+          "script": "let S = #table(type table [Id = Int64.Type, K1 = number, LDate = date], {{1, 1, null}, {null, 3, null}}) in S"
+        },
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [RK1 = number, RVal = text, RAmt = number], {{null, \"north\", 3}}) in S"
+        },
+        {
+          "name": "MergedNJ_17",
+          "script": "let\n    J = Table.NestedJoin(Sales, {\"K1\"}, #\"Lookup Table\", {\"RK1\"}, \"Nested\", JoinKind.LeftAnti),\n    E = Table.ExpandTableColumn(J, \"Nested\", {\"RVal\", \"RAmt\"})\nin\n    E"
+        }
+      ]
+    },
+    {
+      "id": "table_join_001",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [LId = Int64.Type, K = Int64.Type, LNote = text, LFlag = logical], {{-2, 2, \"north\", true}}) in S"
+        },
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [K = Int64.Type, RScore = number, RDate = date], {{3, -3, #date(2024, 1, 15)}, {1, 7.5, #date(2024, 1, 15)}, {1, 12.25, #date(2025, 11, 28)}, {3, null, null}, {1, 10, #date(2025, 11, 28)}, {3, 10, null}, {1, -3, #date(2024, 9, 10)}, {4, 2, #date(2024, 1, 15)}}) in S"
+        },
+        {
+          "name": "Joined_1",
+          "script": "let\n    J = Table.Join(#\"Base Query\", {\"K\"}, Orders, {\"K\"}, JoinKind.Inner)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_002",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [LId = Int64.Type, K = number, LNote = text], {{1, 2, null}, {5, 4.5, \"west\"}}) in S"
+        },
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [RK = number, RScore = number, RDate = date], {{3, 2, #date(2024, 3, 20)}, {1, 0, #date(2025, 2, 5)}, {3, 3, null}}) in S"
+        },
+        {
+          "name": "Joined_2",
+          "script": "let\n    J = Table.Join(#\"Region Map\", {\"K\"}, #\"Base Query\", {\"RK\"}, JoinKind.LeftOuter)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_003",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [LId = Int64.Type, K = text, LNote = text], {}) in S"
+        },
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [RK = text, RScore = number, RDate = date], {{\"k2\", 15, #date(2025, 11, 28)}, {\"k1\", 12.25, #date(2024, 6, 1)}, {\"k3\", null, #date(2024, 3, 20)}, {\"k2\", 4.5, #date(2024, 6, 1)}, {\"k1\", 3, #date(2025, 11, 28)}, {\"k1\", 0, null}, {\"k2\", 15, #date(2024, 9, 10)}, {\"k2\", 7.5, #date(2024, 1, 15)}}) in S"
+        },
+        {
+          "name": "Joined_3",
+          "script": "let\n    J = Table.Join(#\"My Orders\", {\"K\"}, Orders, {\"RK\"}, JoinKind.RightOuter)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_004",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [LId = Int64.Type, K = date, LNote = text, LFlag = logical], {{7, #date(2024, 1, 15), \"\", true}, {-2, null, \"beta\", false}, {null, #date(2024, 1, 15), \"beta\", null}}) in S"
+        },
+        {
+          "name": "Targets",
+          "script": "let S = #table(type table [RK = date, RScore = number, RDate = date], {}) in S"
+        },
+        {
+          "name": "Joined_4",
+          "script": "let\n    J = Table.Join(#\"Extra Items\", {\"K\"}, Targets, {\"RK\"}, JoinKind.FullOuter)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_005",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [LId = Int64.Type, K = logical, LNote = text], {{3, true, \"alpha\"}, {-2, false, null}, {null, true, \"tag one\"}}) in S"
+        },
+        {
+          "name": "Customers",
+          "script": "let S = #table(type table [RK = logical, RScore = number, RDate = date], {{false, 10, #date(2024, 6, 1)}, {false, 1, null}}) in S"
+        },
+        {
+          "name": "Joined_5",
+          "script": "let\n    J = Table.Join(#\"Price List\", {\"K\"}, Customers, {\"RK\"}, JoinKind.LeftAnti)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_006",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [LId = Int64.Type, K = Int64.Type, LNote = text], {{7, 3, \"west\"}, {null, 2, \"delta\"}}) in S"
+        },
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [RK = Int64.Type, RScore = number, RDate = date], {{1, 3, #date(2024, 6, 1)}, {1, null, #date(2024, 1, 15)}, {2, 2, null}, {3, -3, #date(2025, 11, 28)}, {4, 7.5, #date(2024, 6, 1)}, {4, null, #date(2025, 11, 28)}, {2, null, #date(2024, 9, 10)}}) in S"
+        },
+        {
+          "name": "Joined_6",
+          "script": "let\n    J = Table.Join(#\"Extra Items\", {\"K\"}, #\"Sales Data\", {\"RK\"}, JoinKind.RightAnti)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_007",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Target Rows",
+          "script": "let S = #table(type table [LId = Int64.Type, K = number, LNote = text, LFlag = logical], {{null, 4.5, \"gamma\", true}, {-2, 4.5, \"delta\", true}, {-2, 1, \"east\", true}, {null, 4.5, \"delta\", null}, {1, 1, \"delta\", true}, {0, 4.5, \"east\", false}, {7, 2, null, false}, {7, 1, \"\", true}}) in S"
+        },
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [RK = number, RScore = number, RDate = date], {{2, 15, #date(2024, 1, 15)}, {1, null, #date(2024, 6, 1)}, {2, 2, #date(2025, 2, 5)}, {4.5, 15, #date(2025, 11, 28)}, {4.5, -3, #date(2024, 6, 1)}, {1, -3, #date(2024, 9, 10)}, {1, 0, #date(2025, 11, 28)}}) in S"
+        },
+        {
+          "name": "Joined_7",
+          "script": "let\n    J = Table.Join(#\"Target Rows\", {\"K\"}, #\"Base Query\", {\"RK\"}, JoinKind.LeftSemi)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_008",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [LId = Int64.Type, K = text, LNote = text], {{null, \"k3\", \"east\"}, {4, \"k4\", \"beta\"}, {2, \"k3\", null}}) in S"
+        },
+        {
+          "name": "Targets",
+          "script": "let S = #table(type table [RK = text, RScore = number, RDate = date], {{null, 12.25, #date(2024, 1, 15)}, {\"k1\", null, #date(2024, 6, 1)}, {\"k2\", 15, #date(2024, 9, 10)}, {\"k3\", 3, #date(2025, 2, 5)}, {\"k4\", 2, null}, {\"k1\", 3, #date(2024, 3, 20)}, {\"k3\", 7.5, #date(2025, 11, 28)}, {\"k4\", 10, #date(2025, 11, 28)}}) in S"
+        },
+        {
+          "name": "Joined_8",
+          "script": "let\n    J = Table.Join(#\"Sales Data\", {\"K\"}, Targets, {\"RK\"}, JoinKind.RightSemi)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_009",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [LId = Int64.Type, K = date, LNote = text], {{3, #date(2024, 3, 20), \"beta\"}, {7, #date(2024, 6, 1), \"gamma\"}, {-2, #date(2024, 3, 20), \"south\"}, {0, #date(2024, 9, 10), \"east\"}, {20, #date(2024, 3, 20), null}, {20, #date(2024, 6, 1), \"west\"}, {-2, #date(2024, 9, 10), \"south\"}}) in S"
+        },
+        {
+          "name": "Customers",
+          "script": "let S = #table(type table [K = date, RScore = number, RDate = date], {{#date(2024, 9, 10), null, null}, {#date(2024, 3, 20), 7.5, null}, {#date(2024, 9, 10), 15, #date(2024, 6, 1)}, {#date(2024, 6, 1), 2, #date(2024, 3, 20)}, {#date(2024, 9, 10), 12.25, #date(2025, 2, 5)}, {#date(2024, 9, 10), 10, null}, {#date(2024, 3, 20), null, #date(2024, 6, 1)}, {#date(2024, 1, 15), -3, #date(2024, 1, 15)}}) in S"
+        },
+        {
+          "name": "Joined_9",
+          "script": "let\n    J = Table.Join(#\"My Orders\", {\"K\"}, Customers, {\"K\"}, JoinKind.Inner)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_010",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [LId = Int64.Type, K = logical, LNote = text, LFlag = logical], {{null, true, null, true}, {1, false, null, true}, {0, true, \"delta\", false}, {20, true, \"beta\", null}, {-2, false, \"delta\", false}, {1, false, \"north\", false}, {null, true, \"west\", true}}) in S"
+        },
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [RK = logical, RScore = number, RDate = date], {{false, 1, #date(2024, 1, 15)}, {false, 2, #date(2025, 11, 28)}}) in S"
+        },
+        {
+          "name": "Joined_10",
+          "script": "let\n    J = Table.Join(#\"Sales Data\", {\"K\"}, #\"Lookup Table\", {\"RK\"}, JoinKind.LeftOuter)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_011",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [LId = Int64.Type, K = Int64.Type, LNote = text], {{4, 2, null}}) in S"
+        },
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [RK = Int64.Type, RScore = number, RDate = date], {{4, null, null}, {1, 10, #date(2024, 3, 20)}, {4, -3, #date(2024, 3, 20)}, {1, 4.5, #date(2024, 6, 1)}, {4, null, #date(2024, 1, 15)}, {1, 12.25, #date(2025, 11, 28)}, {2, -3, null}}) in S"
+        },
+        {
+          "name": "Joined_11",
+          "script": "let\n    J = Table.Join(#\"Sales Data\", {\"K\"}, Orders, {\"RK\"}, JoinKind.RightOuter)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_012",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Ledger",
+          "script": "let S = #table(type table [LId = Int64.Type, K = number, LNote = text], {{-2, 1, \"beta\"}}) in S"
+        },
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [RK = number, RScore = number, RDate = date], {{3, 7.5, #date(2024, 3, 20)}, {3, 1, #date(2025, 2, 5)}, {3, 3, #date(2024, 1, 15)}, {4.5, 3, #date(2024, 6, 1)}}) in S"
+        },
+        {
+          "name": "Joined_12",
+          "script": "let\n    J = Table.Join(Ledger, {\"K\"}, #\"Price List\", {\"RK\"}, JoinKind.FullOuter)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_013",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Users",
+          "script": "let S = #table(type table [LId = Int64.Type, K = text, LNote = text, LFlag = logical], {{2, \"k3\", \"beta\", true}, {null, \"k4\", \"delta\", null}, {4, \"k2\", null, true}, {null, \"k4\", \"alpha\", false}, {10, \"k3\", null, false}, {1, \"k3\", \"beta\", null}, {2, \"k1\", \"beta\", true}, {4, \"k4\", \"east\", true}}) in S"
+        },
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [RK = text, RScore = number, RDate = date], {{\"k4\", 7.5, #date(2024, 3, 20)}}) in S"
+        },
+        {
+          "name": "Joined_13",
+          "script": "let\n    J = Table.Join(Users, {\"K\"}, #\"Sales Data\", {\"RK\"}, JoinKind.LeftAnti)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_014",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [LId = Int64.Type, K = date, LNote = text], {{null, #date(2024, 9, 10), \"beta\"}, {null, #date(2024, 1, 15), \"west\"}, {null, #date(2024, 1, 15), \"east\"}, {1, #date(2024, 1, 15), null}}) in S"
+        },
+        {
+          "name": "Users",
+          "script": "let S = #table(type table [RK = date, RScore = number, RDate = date], {{null, 1, #date(2024, 1, 15)}, {null, null, #date(2024, 6, 1)}, {#date(2024, 3, 20), 4.5, #date(2024, 3, 20)}}) in S"
+        },
+        {
+          "name": "Joined_14",
+          "script": "let\n    J = Table.Join(#\"My Orders\", {\"K\"}, Users, {\"RK\"}, JoinKind.RightAnti)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_015",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [LId = Int64.Type, K = logical, LNote = text], {{0, true, \"east\"}, {1, false, \"south\"}, {20, false, \"south\"}, {0, false, null}, {null, false, \"east\"}, {10, true, \"north\"}, {null, true, \"east\"}}) in S"
+        },
+        {
+          "name": "Customers",
+          "script": "let S = #table(type table [RK = logical, RScore = number, RDate = date], {{false, 0, #date(2024, 6, 1)}, {true, 1, #date(2024, 1, 15)}, {true, 1, #date(2024, 1, 15)}, {false, 15, #date(2025, 2, 5)}}) in S"
+        },
+        {
+          "name": "Joined_15",
+          "script": "let\n    J = Table.Join(#\"Price List\", {\"K\"}, Customers, {\"RK\"}, JoinKind.LeftSemi)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_016",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [LId = Int64.Type, K = Int64.Type, LNote = text, LFlag = logical], {{0, 2, \"beta\", false}}) in S"
+        },
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [RK = Int64.Type, RScore = number, RDate = date], {{null, 0, null}, {1, 7.5, #date(2024, 1, 15)}, {4, 4.5, null}, {4, 4.5, null}, {1, 15, #date(2024, 1, 15)}, {2, 15, #date(2024, 1, 15)}, {2, -3, null}, {2, 12.25, #date(2024, 9, 10)}}) in S"
+        },
+        {
+          "name": "Joined_16",
+          "script": "let\n    J = Table.Join(#\"Base Query\", {\"K\"}, #\"Extra Items\", {\"RK\"}, JoinKind.RightSemi)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_join_017",
+      "shape": "table_join",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [LId = Int64.Type, K = number, LNote = text], {{null, 4.5, \"tag one\"}, {null, 3, null}, {0, 3, \"beta\"}}) in S"
+        },
+        {
+          "name": "Customers",
+          "script": "let S = #table(type table [K = number, RScore = number, RDate = date], {{2, 15, #date(2024, 6, 1)}, {4.5, 4.5, null}, {2, 15, #date(2024, 9, 10)}, {1, null, #date(2024, 3, 20)}, {1, 3, #date(2024, 1, 15)}, {4.5, 10, null}, {1, 15, #date(2024, 1, 15)}, {4.5, 12.25, #date(2024, 6, 1)}}) in S"
+        },
+        {
+          "name": "Joined_17",
+          "script": "let\n    J = Table.Join(Orders, {\"K\"}, Customers, {\"K\"}, JoinKind.Inner)\nin\n    J"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_001",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {}) in S"
+        },
+        {
+          "name": "Regions",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{3, 15, \"tag one\", null, false}, {4, 1, \"beta\", #date(2025, 11, 28), false}}) in S"
+        },
+        {
+          "name": "Combined_1",
+          "script": "let Out = Table.Combine({#\"Price List\", Regions}) in Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_002",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Customers",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{3, 15, null, #date(2024, 6, 1), true}, {3, 10, \"beta\", #date(2025, 11, 28), true}, {4, -3, \"gamma\", null, false}, {7, 4.5, \"east\", #date(2024, 3, 20), true}, {20, 10, \"delta\", #date(2025, 2, 5), true}, {-2, null, \"delta\", #date(2025, 11, 28), false}, {4, null, \"alpha\", #date(2025, 11, 28), true}, {5, 3, \"beta\", #date(2025, 11, 28), true}}) in S"
+        },
+        {
+          "name": "Targets",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{4, 2, \"beta\", null, false}, {7, 10, \"west\", #date(2024, 6, 1), false}, {2, 12.25, null, #date(2025, 2, 5), true}, {2, -3, \"delta\", null, true}, {20, null, \"\", #date(2024, 6, 1), true}, {null, null, \"west\", #date(2024, 3, 20), false}}) in S"
+        },
+        {
+          "name": "Combined_2",
+          "script": "let\n    All = Table.Combine({Customers, Targets}),\n    Out = Table.AddColumn(All, \"HasTag\", each [Tag] <> null, type logical)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_003",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{4, 3, \"beta\", null, true}}) in S"
+        },
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [K = number, Amt = number, Tag = text, Day = date, Ok = logical], {{10, 2, \"gamma\", #date(2024, 3, 20), true}, {2, 2, \"tag one\", #date(2025, 11, 28), null}}) in S"
+        },
+        {
+          "name": "Combined_3",
+          "script": "let Out = Table.Combine({#\"Region Map\", #\"Price List\"}) in Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_004",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{0, 7.5, null, #date(2024, 9, 10), true}, {4, null, \"tag one\", #date(2025, 11, 28), true}}) in S"
+        },
+        {
+          "name": "Events",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{null, 15, \"east\", #date(2024, 9, 10), false}, {7, 4.5, \"north\", #date(2024, 3, 20), false}, {20, -3, \"east\", #date(2024, 6, 1), true}, {null, null, \"gamma\", #date(2024, 3, 20), true}, {4, 1, null, #date(2025, 2, 5), false}, {null, 12.25, \"gamma\", null, null}, {4, 0, \"east\", #date(2024, 1, 15), false}}) in S"
+        },
+        {
+          "name": "Combined_4",
+          "script": "let Out = Table.Combine({#\"Base Query\", Events}) in Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_005",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{0, null, \"tag one\", #date(2025, 2, 5), true}, {3, 2, \"\", null, true}}) in S"
+        },
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical, Extra = text], {{20, 15, \"tag one\", null, null, \"south\"}, {20, 1, \"east\", #date(2025, 11, 28), false, \"\"}, {7, null, \"delta\", null, false, \"delta\"}, {-2, 1, \"north\", #date(2025, 2, 5), false, \"beta\"}, {5, -3, \"west\", #date(2024, 1, 15), null, \"delta\"}}) in S"
+        },
+        {
+          "name": "Combined_5",
+          "script": "let\n    All = Table.Combine({#\"Base Query\", #\"Region Map\"}),\n    Out = Table.AddColumn(All, \"HasTag\", each [Tag] <> null, type logical)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_006",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {}) in S"
+        },
+        {
+          "name": "Catalog",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{-2, 15, \"gamma\", #date(2024, 3, 20), null}, {-2, 10, \"tag one\", #date(2025, 11, 28), false}, {3, 1, \"east\", #date(2024, 6, 1), false}, {5, 4.5, \"east\", #date(2025, 2, 5), true}}) in S"
+        },
+        {
+          "name": "Combined_6",
+          "script": "let Out = Table.Combine({#\"Sales Data\", Catalog}) in Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_007",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Target Rows",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{1, 2, \"beta\", #date(2024, 3, 20), true}, {null, 15, \"west\", #date(2025, 11, 28), true}, {20, null, \"\", #date(2025, 11, 28), false}, {-2, 10, \"west\", #date(2025, 11, 28), false}, {3, null, \"gamma\", null, false}}) in S"
+        },
+        {
+          "name": "Regions",
+          "script": "let S = #table(type table [K = number, Amt = number, Tag = text, Day = date, Ok = logical], {{4.5, -3, \"east\", #date(2025, 11, 28), false}}) in S"
+        },
+        {
+          "name": "Catalog",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{2, 15, \"alpha\", null, false}}) in S"
+        },
+        {
+          "name": "Combined_7",
+          "script": "let Out = Table.Combine({#\"Target Rows\", Regions, Catalog}) in Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_008",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{10, 4.5, null, null, false}}) in S"
+        },
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{4, 4.5, \"tag one\", #date(2025, 11, 28), true}, {3, null, \"west\", #date(2024, 9, 10), false}, {7, 10, \"tag one\", null, true}, {null, null, \"beta\", #date(2024, 1, 15), true}, {7, -3, null, #date(2024, 9, 10), null}, {2, 7.5, \"alpha\", #date(2024, 1, 15), null}, {null, 7.5, \"beta\", #date(2025, 2, 5), null}, {-2, 1, \"tag one\", null, true}}) in S"
+        },
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{20, null, \"tag one\", #date(2025, 2, 5), true}, {5, 7.5, \"gamma\", null, true}, {10, 15, \"tag one\", #date(2025, 2, 5), false}, {-2, 1, \"tag one\", #date(2024, 6, 1), true}}) in S"
+        },
+        {
+          "name": "Combined_8",
+          "script": "let\n    All = Table.Combine({#\"Lookup Table\", #\"My Orders\", #\"Price List\"}),\n    Out = Table.AddColumn(All, \"HasTag\", each [Tag] <> null, type logical)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_009",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{4, -3, \"east\", #date(2024, 3, 20), true}, {2, null, \"tag one\", #date(2024, 3, 20), false}, {10, 12.25, \"south\", #date(2024, 3, 20), false}, {10, 1, null, #date(2024, 6, 1), false}, {2, 12.25, \"alpha\", #date(2024, 6, 1), false}, {10, 2, null, #date(2024, 9, 10), true}, {null, 12.25, \"tag one\", #date(2024, 9, 10), false}}) in S"
+        },
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{0, null, \"west\", #date(2024, 6, 1), false}, {0, 7.5, \"\", #date(2024, 3, 20), true}, {4, 15, \"delta\", #date(2025, 11, 28), false}, {0, null, \"beta\", #date(2025, 11, 28), true}, {1, 10, \"beta\", #date(2024, 9, 10), true}, {4, 1, \"tag one\", #date(2024, 6, 1), false}, {7, null, \"south\", #date(2024, 1, 15), true}, {-2, 3, \"\", #date(2024, 1, 15), false}}) in S"
+        },
+        {
+          "name": "Users",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{3, 2, \"north\", #date(2025, 11, 28), true}, {-2, null, \"east\", #date(2024, 6, 1), false}}) in S"
+        },
+        {
+          "name": "Combined_9",
+          "script": "let Out = Table.Combine({#\"My Orders\", Orders, Users}) in Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_010",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{null, null, \"beta\", #date(2024, 3, 20), null}, {0, 0, \"delta\", #date(2024, 1, 15), null}, {null, null, \"north\", #date(2024, 6, 1), null}, {null, null, \"gamma\", #date(2024, 9, 10), true}, {0, -3, \"alpha\", #date(2024, 3, 20), false}}) in S"
+        },
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{0, 1, \"east\", #date(2025, 11, 28), false}}) in S"
+        },
+        {
+          "name": "Items",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{3, null, \"tag one\", #date(2024, 3, 20), false}, {4, 15, \"delta\", #date(2025, 2, 5), null}}) in S"
+        },
+        {
+          "name": "Combined_10",
+          "script": "let Out = Table.Combine({#\"Extra Items\", #\"Region Map\", Items}) in Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_011",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {}) in S"
+        },
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [K = number, Amt = number, Tag = text, Day = date, Ok = logical, Extra = text], {{12.25, 12.25, \"tag one\", null, true, null}, {-3, 0, \"beta\", #date(2024, 6, 1), false, \"\"}, {7.5, 12.25, \"tag one\", #date(2025, 11, 28), null, null}}) in S"
+        },
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{null, 1, \"delta\", null, true}, {null, 2, \"east\", #date(2025, 2, 5), true}, {3, 4.5, \"east\", #date(2024, 3, 20), true}}) in S"
+        },
+        {
+          "name": "Combined_11",
+          "script": "let\n    All = Table.Combine({#\"Extra Items\", #\"Base Query\", #\"Price List\"}),\n    Out = Table.AddColumn(All, \"HasTag\", each [Tag] <> null, type logical)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_012",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{7, null, \"delta\", #date(2025, 11, 28), true}, {3, null, \"alpha\", #date(2025, 2, 5), true}, {1, 4.5, \"delta\", #date(2024, 6, 1), false}, {0, 2, null, #date(2025, 2, 5), false}, {0, null, \"alpha\", #date(2024, 9, 10), false}}) in S"
+        },
+        {
+          "name": "Catalog",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{20, 4.5, \"tag one\", #date(2024, 6, 1), null}, {null, 10, \"\", #date(2024, 1, 15), false}, {20, 3, \"tag one\", #date(2024, 6, 1), false}, {7, null, \"gamma\", #date(2024, 3, 20), null}}) in S"
+        },
+        {
+          "name": "Sales",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{7, 7.5, \"gamma\", #date(2025, 2, 5), true}, {1, null, \"tag one\", #date(2024, 1, 15), null}, {3, 3, \"\", #date(2024, 9, 10), true}, {0, 7.5, \"delta\", null, true}}) in S"
+        },
+        {
+          "name": "Combined_12",
+          "script": "let Out = Table.Combine({#\"Extra Items\", Catalog, Sales}) in Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_013",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{2, 3, \"delta\", #date(2024, 9, 10), null}, {0, 1, null, #date(2025, 2, 5), null}, {0, null, \"gamma\", #date(2025, 2, 5), false}, {null, 7.5, \"delta\", null, false}, {-2, 2, \"west\", #date(2024, 3, 20), false}}) in S"
+        },
+        {
+          "name": "Ledger",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{20, 3, \"alpha\", null, true}, {4, 3, \"alpha\", null, null}, {0, 0, \"\", #date(2024, 3, 20), true}, {null, null, \"gamma\", #date(2024, 1, 15), false}, {null, 1, \"delta\", #date(2024, 6, 1), true}, {5, 15, \"west\", #date(2024, 9, 10), true}, {0, null, \"beta\", #date(2024, 3, 20), false}, {2, 4.5, \"east\", null, null}}) in S"
+        },
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{4, 2, \"south\", #date(2025, 11, 28), true}, {2, null, \"alpha\", #date(2024, 6, 1), null}, {null, 2, \"west\", #date(2025, 2, 5), true}, {null, null, \"west\", #date(2024, 3, 20), null}, {-2, 1, \"west\", #date(2024, 6, 1), null}, {10, 2, \"tag one\", #date(2024, 1, 15), false}, {4, null, \"\", null, false}, {null, null, \"\", #date(2025, 11, 28), false}}) in S"
+        },
+        {
+          "name": "Combined_13",
+          "script": "let Out = Table.Combine({#\"My Orders\", Ledger, #\"Lookup Table\", #\"My Orders\"}) in Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_014",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Targets",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{3, 3, null, #date(2024, 6, 1), false}, {0, 12.25, \"alpha\", #date(2024, 3, 20), null}, {null, 3, \"west\", #date(2024, 6, 1), false}, {7, 0, \"delta\", #date(2024, 3, 20), true}, {5, 7.5, null, #date(2024, 9, 10), true}, {-2, 12.25, \"beta\", #date(2024, 9, 10), true}, {5, 2, null, #date(2025, 11, 28), null}}) in S"
+        },
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{20, 10, \"south\", #date(2024, 6, 1), false}, {20, 1, \"beta\", #date(2025, 2, 5), true}}) in S"
+        },
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{20, null, \"west\", #date(2024, 3, 20), true}, {7, 10, null, #date(2024, 6, 1), null}, {null, 2, \"west\", #date(2025, 2, 5), false}, {20, 4.5, \"south\", #date(2024, 1, 15), true}, {0, 2, \"alpha\", #date(2024, 6, 1), true}, {4, 10, null, null, false}, {7, 3, \"north\", #date(2025, 11, 28), true}, {7, 3, null, #date(2024, 9, 10), false}}) in S"
+        },
+        {
+          "name": "Combined_14",
+          "script": "let\n    All = Table.Combine({Targets, #\"Extra Items\", #\"My Orders\", Table.SelectRows(Targets, each [K] <> null)}),\n    Out = Table.AddColumn(All, \"HasTag\", each [Tag] <> null, type logical)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_015",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Catalog",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{null, 10, null, #date(2024, 9, 10), true}}) in S"
+        },
+        {
+          "name": "Customers",
+          "script": "let S = #table(type table [K = number, Amt = number, Tag = text, Day = date, Ok = logical], {{15, 4.5, \"west\", null, null}, {3, 1, null, #date(2024, 9, 10), null}, {3, 15, \"west\", #date(2024, 9, 10), true}, {0, 12.25, null, #date(2024, 1, 15), true}, {null, 7.5, \"west\", #date(2024, 3, 20), true}}) in S"
+        },
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{3, null, \"\", #date(2024, 1, 15), null}, {null, 0, \"west\", #date(2025, 2, 5), false}, {1, null, \"tag one\", #date(2024, 1, 15), false}, {4, 7.5, \"tag one\", null, true}, {3, 1, \"\", #date(2024, 9, 10), null}, {5, null, \"west\", #date(2025, 2, 5), false}}) in S"
+        },
+        {
+          "name": "Combined_15",
+          "script": "let Out = Table.Combine({Catalog, Customers, #\"Region Map\", Catalog}) in Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_016",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {}) in S"
+        },
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{-2, 12.25, \"beta\", #date(2024, 1, 15), true}, {3, 1, null, #date(2025, 2, 5), false}, {20, 7.5, \"delta\", #date(2024, 3, 20), false}, {5, 10, \"east\", #date(2024, 1, 15), true}, {5, 1, null, #date(2024, 9, 10), true}}) in S"
+        },
+        {
+          "name": "Target Rows",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{3, 0, \"\", #date(2025, 11, 28), true}, {-2, 0, \"tag one\", #date(2025, 2, 5), true}, {20, 10, \"east\", null, true}}) in S"
+        },
+        {
+          "name": "Combined_16",
+          "script": "let Out = Table.Combine({#\"Base Query\", #\"Price List\", #\"Target Rows\", Table.SelectRows(#\"Base Query\", each [K] <> null)}) in Out"
+        }
+      ]
+    },
+    {
+      "id": "table_combine_017",
+      "shape": "table_combine",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Regions",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{-2, 12.25, \"south\", #date(2025, 2, 5), true}, {5, null, \"west\", #date(2025, 11, 28), false}, {null, 10, null, null, false}, {3, 7.5, null, #date(2024, 1, 15), false}, {10, 15, \"gamma\", #date(2024, 9, 10), null}}) in S"
+        },
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical, Extra = text], {{10, 4.5, \"south\", #date(2025, 2, 5), true, null}, {-2, null, \"south\", null, false, \"tag one\"}, {10, 15, \"\", #date(2024, 6, 1), true, \"north\"}, {null, null, null, #date(2025, 11, 28), true, \"tag one\"}, {-2, 12.25, \"beta\", #date(2025, 2, 5), true, \"delta\"}, {3, 4.5, \"north\", null, null, \"tag one\"}}) in S"
+        },
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [K = Int64.Type, Amt = number, Tag = text, Day = date, Ok = logical], {{-2, null, null, #date(2024, 9, 10), false}, {1, 2, \"\", #date(2024, 9, 10), null}, {2, 7.5, \"tag one\", #date(2025, 2, 5), null}, {0, 0, \"east\", #date(2024, 6, 1), false}, {20, 2, \"\", #date(2024, 9, 10), true}, {null, null, \"\", #date(2024, 9, 10), false}, {null, null, \"alpha\", #date(2025, 11, 28), true}}) in S"
+        },
+        {
+          "name": "Combined_17",
+          "script": "let\n    All = Table.Combine({Regions, #\"Region Map\", #\"Lookup Table\", Regions}),\n    Out = Table.AddColumn(All, \"HasTag\", each [Tag] <> null, type logical)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_001",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = Int64.Type, Qty = number], {}) in S"
+        },
+        {
+          "name": "Targets",
+          "script": "let S = #table(type table [K = Int64.Type, Label = text, Active = logical], {{1, \"delta\", false}, {2, \"south\", null}}) in S"
+        },
+        {
+          "name": "EachLookup_1",
+          "script": "let\n    Out = Table.AddColumn(#\"Region Map\", \"RefLabel\", each Table.SelectRows(Targets, (r) => r[K] = [K]){0}[Label], type text)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_002",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = number, Qty = number], {{20, 5, 2}, {0, 1, 0}}) in S"
+        },
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [K = number, Label = text, Active = logical], {{1, \"beta\", false}, {2, \"east\", true}}) in S"
+        },
+        {
+          "name": "EachLookup_2",
+          "script": "let\n    Out = Table.AddColumn(#\"Region Map\", \"RefLabel\", each Table.SelectRows(Orders, (r) => r[K] = [K]){0}[Label], type text)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_003",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = text, Qty = number], {{5, \"k1\", null}, {null, \"k2\", 1}, {-2, \"k3\", -3}, {-2, \"k5\", 2}, {4, \"k4\", 2}, {5, \"k3\", 15}, {0, \"k3\", 12.25}}) in S"
+        },
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [K = text, Label = text, Active = logical], {{\"k1\", \"west\", false}, {\"k2\", \"tag one\", false}, {\"k3\", \"beta\", null}, {\"k4\", \"east\", true}, {\"k5\", \"beta\", true}}) in S"
+        },
+        {
+          "name": "EachLookup_3",
+          "script": "let\n    Out = Table.AddColumn(#\"Lookup Table\", \"RefLabel\", each Table.SelectRows(#\"Base Query\", (r) => r[K] = [K]){0}[Label], type text)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_004",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = date, Qty = number], {{5, #date(2024, 9, 10), null}, {4, #date(2024, 6, 1), -3}, {0, #date(2024, 3, 20), 12.25}, {10, #date(2024, 9, 10), 3}, {null, #date(2024, 1, 15), null}}) in S"
+        },
+        {
+          "name": "Targets",
+          "script": "let S = #table(type table [K = date, Label = text, Active = logical], {{#date(2024, 1, 15), \"beta\", false}, {#date(2024, 3, 20), \"\", false}, {#date(2024, 6, 1), \"west\", true}, {#date(2024, 9, 10), \"east\", true}, {#date(2025, 2, 5), \"delta\", null}}) in S"
+        },
+        {
+          "name": "EachLookup_4",
+          "script": "let\n    Out = Table.AddColumn(#\"Price List\", \"RefLabel\", each Table.SelectRows(Targets, (r) => r[K] = [K]){0}[Label], type text)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_005",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = Int64.Type, Qty = number], {{null, 2, 1}, {null, 4, null}, {null, 2, 2}, {2, 2, 7.5}, {10, 5, 0}, {20, 3, 0}}) in S"
+        },
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [K = Int64.Type, Label = text, Active = logical], {{1, \"north\", false}, {2, \"delta\", false}, {3, \"alpha\", true}}) in S"
+        },
+        {
+          "name": "EachLookup_5",
+          "script": "let\n    Out = Table.AddColumn(#\"Lookup Table\", \"RefLabel\", each try Table.SelectRows(#\"Base Query\", (r) => r[K] = [K]){0}[Label] otherwise \"missing\", type text)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_006",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = number, Qty = number], {{20, 5, 4.5}, {0, 1, 4.5}, {4, 1, 2}, {10, 2, 1}, {null, 4.5, 12.25}}) in S"
+        },
+        {
+          "name": "Ledger",
+          "script": "let S = #table(type table [K = number, Label = text, Active = logical], {{1, \"tag one\", false}, {2, \"south\", true}, {3, \"south\", true}}) in S"
+        },
+        {
+          "name": "EachLookup_6",
+          "script": "let\n    Out = Table.AddColumn(#\"Lookup Table\", \"RefLabel\", each try Table.SelectRows(Ledger, (r) => r[K] = [K]){0}[Label] otherwise \"missing\", type text)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_007",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = text, Qty = number], {{7, \"k2\", 1}, {0, \"k1\", null}, {7, \"k1\", -3}, {20, \"k2\", null}, {20, \"k1\", 12.25}}) in S"
+        },
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [K = text, Label = text, Active = logical], {{\"k1\", \"north\", null}, {\"k2\", \"east\", true}}) in S"
+        },
+        {
+          "name": "EachLookup_7",
+          "script": "let\n    Out = Table.AddColumn(#\"Region Map\", \"RefLabel\", each Table.SelectRows(#\"Base Query\", (r) => r[K] = [K]){0}[Label], type text)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_008",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = date, Qty = number], {{-2, #date(2024, 3, 20), 10}, {5, #date(2024, 3, 20), 3}}) in S"
+        },
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [K = date, Label = text, Active = logical], {{#date(2024, 1, 15), \"tag one\", false}, {#date(2024, 3, 20), \"west\", null}}) in S"
+        },
+        {
+          "name": "EachLookup_8",
+          "script": "let\n    Out = Table.AddColumn(#\"Region Map\", \"RefLabel\", each Table.SelectRows(#\"Sales Data\", (r) => r[K] = [K]){0}[Label], type text)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_009",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = Int64.Type, Qty = number], {{null, 1, -3}, {7, 1, 4.5}, {4, 1, null}, {0, 1, 3}, {1, 1, null}, {2, 1, 12.25}}) in S"
+        },
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [K = Int64.Type, Label = text, Active = logical], {{1, \"gamma\", true}, {2, \"north\", null}, {3, \"south\", false}}) in S"
+        },
+        {
+          "name": "EachLookup_9",
+          "script": "let\n    Out = Table.AddColumn(#\"Extra Items\", \"RefLabel\", each Table.SelectRows(#\"Price List\", (r) => r[K] = [K]){0}[Label], type text)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_010",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Regions",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = number, Day = date], {{2, 3, #date(2025, 11, 28)}, {2, 3, #date(2024, 1, 15)}, {20, 1, null}}) in S"
+        },
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [K = number, Note = text], {{1, \"beta\"}, {3, \"gamma\"}, {3, \"south\"}, {2, \"tag one\"}, {1, \"tag one\"}}) in S"
+        },
+        {
+          "name": "EachLookup_10",
+          "script": "let\n    Out = Table.SelectRows(Regions, each List.Contains(#\"Region Map\"[K], [K]))\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_011",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = text, Day = date], {{1, \"k3\", #date(2024, 1, 15)}, {20, null, null}, {0, \"k2\", #date(2025, 11, 28)}, {20, \"k3\", #date(2025, 11, 28)}, {5, \"k2\", #date(2024, 3, 20)}}) in S"
+        },
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [K = text, Note = text], {{\"k2\", null}, {\"k3\", \"beta\"}, {\"k1\", \"south\"}}) in S"
+        },
+        {
+          "name": "EachLookup_11",
+          "script": "let\n    Out = Table.AddColumn(#\"Base Query\", \"InRef\", each List.Contains(#\"My Orders\"[K], [K]), type logical)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_012",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = date, Day = date], {{null, #date(2024, 3, 20), #date(2024, 9, 10)}, {3, #date(2025, 2, 5), null}, {-2, #date(2025, 2, 5), #date(2025, 2, 5)}, {3, #date(2024, 3, 20), null}, {7, #date(2024, 9, 10), #date(2024, 3, 20)}}) in S"
+        },
+        {
+          "name": "Customers",
+          "script": "let S = #table(type table [K = date, Note = text], {{#date(2024, 6, 1), \"gamma\"}, {#date(2024, 3, 20), \"tag one\"}}) in S"
+        },
+        {
+          "name": "EachLookup_12",
+          "script": "let\n    Out = Table.SelectRows(Sales, each List.Contains(Customers[K], [K]))\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_013",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Targets",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = Int64.Type, Day = date], {{7, 2, #date(2024, 6, 1)}, {7, 3, #date(2024, 1, 15)}, {null, 3, #date(2024, 6, 1)}, {null, 5, #date(2024, 1, 15)}, {null, 4, null}}) in S"
+        },
+        {
+          "name": "Target Rows",
+          "script": "let S = #table(type table [K = Int64.Type, Note = text], {{3, null}, {2, \"delta\"}, {3, null}, {2, \"west\"}, {2, \"delta\"}}) in S"
+        },
+        {
+          "name": "EachLookup_13",
+          "script": "let\n    Out = Table.AddColumn(Targets, \"InRef\", each List.Contains(#\"Target Rows\"[K], [K]), type logical)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_014",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = number, Day = date], {{20, 5, #date(2024, 9, 10)}, {-2, 3, null}}) in S"
+        },
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [K = number, Note = text], {{1, \"east\"}, {2, \"alpha\"}, {3, \"south\"}, {3, \"north\"}, {3, \"east\"}}) in S"
+        },
+        {
+          "name": "EachLookup_14",
+          "script": "let\n    Out = Table.SelectRows(#\"Sales Data\", each List.Contains(#\"Extra Items\"[K], [K]))\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_015",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Items",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = text, Day = date], {{-2, null, #date(2024, 1, 15)}, {3, \"k4\", null}, {2, \"k1\", null}}) in S"
+        },
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [K = text, Note = text], {{\"k2\", \"gamma\"}, {\"k2\", \"tag one\"}, {\"k3\", null}, {\"k3\", \"tag one\"}, {\"k3\", \"\"}}) in S"
+        },
+        {
+          "name": "EachLookup_15",
+          "script": "let\n    Out = Table.AddColumn(Items, \"InRef\", each List.Contains(#\"Lookup Table\"[K], [K]), type logical)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_016",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = date, Day = date], {{1, #date(2024, 3, 20), #date(2025, 11, 28)}, {null, #date(2024, 3, 20), null}, {3, #date(2024, 6, 1), #date(2024, 6, 1)}, {3, #date(2025, 2, 5), #date(2024, 6, 1)}, {20, #date(2024, 1, 15), #date(2024, 9, 10)}, {5, #date(2024, 9, 10), null}}) in S"
+        },
+        {
+          "name": "Customers",
+          "script": "let S = #table(type table [K = date, Note = text], {{#date(2024, 6, 1), \"south\"}, {#date(2024, 1, 15), null}, {#date(2024, 1, 15), null}, {#date(2024, 1, 15), \"west\"}}) in S"
+        },
+        {
+          "name": "EachLookup_16",
+          "script": "let\n    Out = Table.SelectRows(#\"Extra Items\", each List.Contains(Customers[K], [K]))\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "each_lookup_017",
+      "shape": "each_lookup",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [RowId = Int64.Type, K = Int64.Type, Day = date], {{4, 3, #date(2024, 3, 20)}, {20, 5, #date(2025, 2, 5)}, {null, 4, #date(2024, 3, 20)}, {null, 2, #date(2024, 3, 20)}}) in S"
+        },
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [K = Int64.Type, Note = text], {{1, \"beta\"}, {2, \"beta\"}}) in S"
+        },
+        {
+          "name": "EachLookup_17",
+          "script": "let\n    Out = Table.AddColumn(#\"My Orders\", \"InRef\", each List.Contains(#\"Lookup Table\"[K], [K]), type logical)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_001",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {}) in S"
+        },
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"North\", \"tag one\"}, {2, \"South\", null}, {3, \"South\", null}, {1, \"East\", \"north\"}, {2, \"East\", null}}) in S"
+        },
+        {
+          "name": "GroupedMerge_1",
+          "script": "let\n    R2 = Table.RenameColumns(#\"Sales Data\", {\"CustId\", \"RCustId\"}),\n    J = Table.Join(#\"Price List\", {\"CustId\"}, R2, {\"RCustId\"}, JoinKind.Inner),\n    G = Table.Group(J, {\"Region\"}, {{\"TotalAmt\", each List.Sum([Amt]), type number}, {\"RowCnt\", each Table.RowCount(_), Int64.Type}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_002",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{null, 1, true, null}, {4, 1, false, null}, {1, null, false, #date(2024, 6, 1)}, {2, null, false, #date(2024, 6, 1)}}) in S"
+        },
+        {
+          "name": "Sales",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"South\", \"delta\"}, {2, \"South\", null}, {3, \"North\", \"gamma\"}}) in S"
+        },
+        {
+          "name": "GroupedMerge_2",
+          "script": "let\n    J = Table.NestedJoin(#\"Region Map\", {\"CustId\"}, Sales, {\"CustId\"}, \"C\", JoinKind.LeftOuter),\n    E = Table.ExpandTableColumn(J, \"C\", {\"Region\", \"Tier\"}),\n    G = Table.Group(E, {\"Region\", \"Flag\"}, {{\"RowCnt\", each Table.RowCount(_), Int64.Type}, {\"MaxAmt\", each List.Max([Amt]), type number}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_003",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{4, null, true, null}, {4, -3, true, #date(2024, 1, 15)}, {1, 10, true, #date(2024, 6, 1)}, {2, 2, null, #date(2024, 1, 15)}}) in S"
+        },
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"East\", \"tag one\"}, {2, \"North\", \"beta\"}}) in S"
+        },
+        {
+          "name": "GroupedMerge_3",
+          "script": "let\n    J = Table.NestedJoin(Orders, {\"CustId\"}, #\"Sales Data\", {\"CustId\"}, \"C\", JoinKind.RightOuter),\n    E = Table.ExpandTableColumn(J, \"C\", {\"Region\", \"Tier\"}),\n    G = Table.Group(E, {\"Region\"}, {{\"MaxAmt\", each List.Max([Amt]), type number}, {\"MinAmt\", each List.Min([Amt]), type number}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_004",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{1, 10, false, null}, {2, 1, false, #date(2024, 9, 10)}, {1, -3, false, #date(2024, 6, 1)}, {2, null, null, #date(2025, 11, 28)}, {2, 15, null, null}, {2, 1, false, null}}) in S"
+        },
+        {
+          "name": "Events",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"North\", \"west\"}, {2, \"East\", null}, {3, \"South\", \"west\"}}) in S"
+        },
+        {
+          "name": "GroupedMerge_4",
+          "script": "let\n    R2 = Table.RenameColumns(Events, {\"CustId\", \"RCustId\"}),\n    J = Table.Join(#\"Region Map\", {\"CustId\"}, R2, {\"RCustId\"}, JoinKind.FullOuter),\n    G = Table.Group(J, {\"Region\", \"Flag\"}, {{\"MinAmt\", each List.Min([Amt]), type number}, {\"AvgAmt\", each List.Average([Amt]), type number}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_005",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Customers",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{1, null, false, null}, {4, null, true, #date(2025, 2, 5)}, {2, 7.5, false, #date(2025, 11, 28)}, {3, 7.5, null, #date(2025, 2, 5)}, {2, 3, null, #date(2025, 11, 28)}}) in S"
+        },
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"East\", \"\"}, {2, \"South\", \"\"}, {3, \"East\", \"west\"}}) in S"
+        },
+        {
+          "name": "GroupedMerge_5",
+          "script": "let\n    J = Table.NestedJoin(Customers, {\"CustId\"}, #\"Sales Data\", {\"CustId\"}, \"C\", JoinKind.Inner),\n    E = Table.ExpandTableColumn(J, \"C\", {\"Region\", \"Tier\"}),\n    G = Table.Group(E, {\"Region\"}, {{\"AvgAmt\", each List.Average([Amt]), type number}, {\"TotalAmt\", each List.Sum([Amt]), type number}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_006",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{4, 10, null, #date(2024, 6, 1)}, {4, null, false, #date(2025, 11, 28)}}) in S"
+        },
+        {
+          "name": "Target Rows",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"North\", \"\"}, {2, \"South\", \"beta\"}, {3, \"South\", \"alpha\"}}) in S"
+        },
+        {
+          "name": "GroupedMerge_6",
+          "script": "let\n    J = Table.NestedJoin(#\"Sales Data\", {\"CustId\"}, #\"Target Rows\", {\"CustId\"}, \"C\", JoinKind.LeftOuter),\n    E = Table.ExpandTableColumn(J, \"C\", {\"Region\", \"Tier\"}),\n    G = Table.Group(E, {\"Region\", \"Flag\"}, {{\"TotalAmt\", each List.Sum([Amt]), type number}, {\"RowCnt\", each Table.RowCount(_), Int64.Type}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_007",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{3, 1, true, #date(2024, 9, 10)}, {3, 4.5, true, #date(2025, 2, 5)}, {3, 1, false, #date(2025, 2, 5)}, {1, 2, false, #date(2024, 3, 20)}, {1, 2, false, #date(2024, 1, 15)}}) in S"
+        },
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"South\", \"south\"}, {2, \"East\", \"north\"}, {3, \"East\", null}, {1, \"East\", \"\"}, {2, \"East\", \"beta\"}}) in S"
+        },
+        {
+          "name": "GroupedMerge_7",
+          "script": "let\n    R2 = Table.RenameColumns(#\"Sales Data\", {\"CustId\", \"RCustId\"}),\n    J = Table.Join(#\"Base Query\", {\"CustId\"}, R2, {\"RCustId\"}, JoinKind.RightOuter),\n    G = Table.Group(J, {\"Region\"}, {{\"RowCnt\", each Table.RowCount(_), Int64.Type}, {\"MaxAmt\", each List.Max([Amt]), type number}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_008",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{1, 10, true, #date(2024, 9, 10)}, {1, 4.5, true, #date(2024, 9, 10)}, {2, null, true, null}}) in S"
+        },
+        {
+          "name": "Catalog",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"East\", \"south\"}, {2, \"East\", \"east\"}, {3, \"South\", \"gamma\"}}) in S"
+        },
+        {
+          "name": "GroupedMerge_8",
+          "script": "let\n    J = Table.NestedJoin(#\"Base Query\", {\"CustId\"}, Catalog, {\"CustId\"}, \"C\", JoinKind.FullOuter),\n    E = Table.ExpandTableColumn(J, \"C\", {\"Region\", \"Tier\"}),\n    G = Table.Group(E, {\"Region\", \"Flag\"}, {{\"MaxAmt\", each List.Max([Amt]), type number}, {\"MinAmt\", each List.Min([Amt]), type number}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_009",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Customers",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{1, 0, true, #date(2025, 11, 28)}, {1, 4.5, true, #date(2024, 3, 20)}, {3, null, false, null}, {3, 7.5, true, #date(2024, 1, 15)}, {1, -3, null, null}, {1, 1, null, #date(2024, 9, 10)}}) in S"
+        },
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"East\", \"tag one\"}, {2, \"East\", null}, {3, \"South\", \"delta\"}, {1, \"North\", \"gamma\"}, {2, \"North\", \"delta\"}}) in S"
+        },
+        {
+          "name": "GroupedMerge_9",
+          "script": "let\n    J = Table.NestedJoin(Customers, {\"CustId\"}, Orders, {\"CustId\"}, \"C\", JoinKind.Inner),\n    E = Table.ExpandTableColumn(J, \"C\", {\"Region\", \"Tier\"}),\n    G = Table.Group(E, {\"Region\"}, {{\"MinAmt\", each List.Min([Amt]), type number}, {\"AvgAmt\", each List.Average([Amt]), type number}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_010",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{3, 7.5, false, #date(2025, 2, 5)}, {2, 1, true, null}}) in S"
+        },
+        {
+          "name": "Catalog",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"South\", \"tag one\"}, {2, \"North\", \"south\"}, {3, \"North\", \"alpha\"}}) in S"
+        },
+        {
+          "name": "GroupedMerge_10",
+          "script": "let\n    R2 = Table.RenameColumns(Catalog, {\"CustId\", \"RCustId\"}),\n    J = Table.Join(#\"Price List\", {\"CustId\"}, R2, {\"RCustId\"}, JoinKind.LeftOuter),\n    G = Table.Group(J, {\"Region\", \"Flag\"}, {{\"AvgAmt\", each List.Average([Amt]), type number}, {\"TotalAmt\", each List.Sum([Amt]), type number}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_011",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{1, 10, true, #date(2025, 11, 28)}, {1, -3, null, #date(2025, 11, 28)}, {3, 15, true, #date(2025, 2, 5)}, {1, null, true, #date(2024, 1, 15)}, {4, null, true, #date(2024, 1, 15)}}) in S"
+        },
+        {
+          "name": "Customers",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"North\", \"east\"}, {2, \"North\", null}}) in S"
+        },
+        {
+          "name": "GroupedMerge_11",
+          "script": "let\n    J = Table.NestedJoin(#\"Sales Data\", {\"CustId\"}, Customers, {\"CustId\"}, \"C\", JoinKind.RightOuter),\n    E = Table.ExpandTableColumn(J, \"C\", {\"Region\", \"Tier\"}),\n    G = Table.Group(E, {\"Region\"}, {{\"TotalAmt\", each List.Sum([Amt]), type number}, {\"RowCnt\", each Table.RowCount(_), Int64.Type}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_012",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Items",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{4, 3, true, #date(2024, 9, 10)}, {1, 7.5, false, #date(2024, 6, 1)}, {3, null, true, null}, {2, 1, true, #date(2024, 3, 20)}, {4, null, true, null}, {1, 1, true, #date(2025, 11, 28)}, {3, 4.5, true, #date(2025, 2, 5)}}) in S"
+        },
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"East\", \"east\"}, {2, \"South\", \"alpha\"}, {3, \"South\", \"delta\"}, {1, \"East\", null}}) in S"
+        },
+        {
+          "name": "GroupedMerge_12",
+          "script": "let\n    J = Table.NestedJoin(Items, {\"CustId\"}, #\"Extra Items\", {\"CustId\"}, \"C\", JoinKind.FullOuter),\n    E = Table.ExpandTableColumn(J, \"C\", {\"Region\", \"Tier\"}),\n    G = Table.Group(E, {\"Region\", \"Flag\"}, {{\"RowCnt\", each Table.RowCount(_), Int64.Type}, {\"MaxAmt\", each List.Max([Amt]), type number}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_013",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{2, 4.5, null, #date(2024, 6, 1)}, {2, -3, false, #date(2025, 11, 28)}}) in S"
+        },
+        {
+          "name": "Regions",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"South\", null}, {2, \"East\", \"east\"}}) in S"
+        },
+        {
+          "name": "GroupedMerge_13",
+          "script": "let\n    R2 = Table.RenameColumns(Regions, {\"CustId\", \"RCustId\"}),\n    J = Table.Join(#\"Region Map\", {\"CustId\"}, R2, {\"RCustId\"}, JoinKind.Inner),\n    G = Table.Group(J, {\"Region\"}, {{\"MaxAmt\", each List.Max([Amt]), type number}, {\"MinAmt\", each List.Min([Amt]), type number}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_014",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{1, 3, true, #date(2024, 3, 20)}, {3, null, false, #date(2024, 9, 10)}, {null, 7.5, false, #date(2024, 3, 20)}, {4, 10, true, #date(2025, 11, 28)}, {2, 4.5, false, #date(2025, 11, 28)}, {3, 15, null, #date(2024, 1, 15)}, {4, 15, false, #date(2024, 9, 10)}, {4, 3, false, #date(2025, 11, 28)}}) in S"
+        },
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"South\", \"west\"}, {2, \"East\", \"east\"}, {3, \"North\", \"west\"}, {1, \"East\", null}, {2, \"North\", null}}) in S"
+        },
+        {
+          "name": "GroupedMerge_14",
+          "script": "let\n    J = Table.NestedJoin(#\"Lookup Table\", {\"CustId\"}, #\"My Orders\", {\"CustId\"}, \"C\", JoinKind.LeftOuter),\n    E = Table.ExpandTableColumn(J, \"C\", {\"Region\", \"Tier\"}),\n    G = Table.Group(E, {\"Region\", \"Flag\"}, {{\"MinAmt\", each List.Min([Amt]), type number}, {\"AvgAmt\", each List.Average([Amt]), type number}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_015",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{4, 3, null, #date(2024, 3, 20)}, {4, -3, false, null}, {4, null, false, #date(2024, 1, 15)}, {1, 10, false, #date(2025, 2, 5)}}) in S"
+        },
+        {
+          "name": "Users",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"East\", \"south\"}, {2, \"North\", \"south\"}, {3, \"East\", \"delta\"}, {1, \"North\", \"alpha\"}, {2, \"South\", null}}) in S"
+        },
+        {
+          "name": "GroupedMerge_15",
+          "script": "let\n    J = Table.NestedJoin(#\"Sales Data\", {\"CustId\"}, Users, {\"CustId\"}, \"C\", JoinKind.RightOuter),\n    E = Table.ExpandTableColumn(J, \"C\", {\"Region\", \"Tier\"}),\n    G = Table.Group(E, {\"Region\"}, {{\"AvgAmt\", each List.Average([Amt]), type number}, {\"TotalAmt\", each List.Sum([Amt]), type number}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_016",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{2, 7.5, true, #date(2025, 2, 5)}, {1, null, false, null}, {2, 1, false, #date(2024, 9, 10)}, {3, 0, false, #date(2025, 11, 28)}, {4, null, false, #date(2024, 6, 1)}}) in S"
+        },
+        {
+          "name": "Targets",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"South\", \"west\"}, {2, \"East\", \"beta\"}}) in S"
+        },
+        {
+          "name": "GroupedMerge_16",
+          "script": "let\n    R2 = Table.RenameColumns(Targets, {\"CustId\", \"RCustId\"}),\n    J = Table.Join(#\"My Orders\", {\"CustId\"}, R2, {\"RCustId\"}, JoinKind.FullOuter),\n    G = Table.Group(J, {\"Region\", \"Flag\"}, {{\"TotalAmt\", each List.Sum([Amt]), type number}, {\"RowCnt\", each Table.RowCount(_), Int64.Type}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "group_over_merge_017",
+      "shape": "group_over_merge",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [CustId = Int64.Type, Amt = number, Flag = logical, OrderDate = date], {{3, 10, false, #date(2024, 9, 10)}, {3, -3, false, #date(2025, 11, 28)}, {3, 7.5, null, #date(2024, 9, 10)}, {1, 10, true, #date(2024, 3, 20)}, {1, 1, true, null}, {4, null, null, #date(2024, 3, 20)}}) in S"
+        },
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [CustId = Int64.Type, Region = text, Tier = text], {{1, \"East\", null}, {2, \"North\", null}, {3, \"North\", \"beta\"}}) in S"
+        },
+        {
+          "name": "GroupedMerge_17",
+          "script": "let\n    J = Table.NestedJoin(#\"Region Map\", {\"CustId\"}, Orders, {\"CustId\"}, \"C\", JoinKind.Inner),\n    E = Table.ExpandTableColumn(J, \"C\", {\"Region\", \"Tier\"}),\n    G = Table.Group(E, {\"Region\"}, {{\"RowCnt\", each Table.RowCount(_), Int64.Type}, {\"MaxAmt\", each List.Max([Amt]), type number}})\nin\n    G"
+        }
+      ]
+    },
+    {
+      "id": "chain_001",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {}) in S"
+        },
+        {
+          "name": "Sales",
+          "script": "let Step1 = Table.AddColumn(#\"Price List\", \"Doubled\", each if [Val] = null then 0 else [Val] * 2, type number) in Step1"
+        },
+        {
+          "name": "Events",
+          "script": "let Step1 = Table.SelectRows(Sales, each [Doubled] >= 4) in Step1"
+        }
+      ]
+    },
+    {
+      "id": "chain_002",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{10, 12.25, \"\", #date(2025, 2, 5), false}, {20, 4.5, \"south\", #date(2024, 1, 15), false}, {3, 0, null, #date(2024, 9, 10), false}, {-2, 0, \"alpha\", null, null}, {-2, -3, null, #date(2024, 3, 20), false}}) in S"
+        },
+        {
+          "name": "Lookup Table",
+          "script": "let Filtered = Table.SelectRows(#\"Sales Data\", each [Ok] = true or [Ok] = null) in Filtered"
+        },
+        {
+          "name": "Events",
+          "script": "let\n    Grouped = Table.Group(#\"Lookup Table\", {\"Grp\"}, {{\"SumVal\", each List.Sum([Val]), type number}, {\"Rows\", each Table.RowCount(_), Int64.Type}})\nin\n    Grouped"
+        }
+      ]
+    },
+    {
+      "id": "chain_003",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{2, 3, \"west\", #date(2024, 9, 10), null}, {null, 12.25, null, #date(2025, 11, 28), true}, {null, 7.5, null, #date(2024, 3, 20), false}}) in S"
+        },
+        {
+          "name": "Items",
+          "script": "let Tagged = Table.AddColumn(#\"Base Query\", \"Tag\", each if [Val] = null then \"nil\" else \"num\", type text) in Tagged"
+        },
+        {
+          "name": "Sales",
+          "script": "let\n    Out = Table.AddColumn(Items, \"BaseCount\", each Table.RowCount(#\"Base Query\"), Int64.Type)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "chain_004",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{2, 1, \"\", #date(2025, 11, 28), true}, {5, 12.25, null, #date(2024, 1, 15), true}, {20, 2, \"north\", null, false}, {20, 15, \"alpha\", #date(2024, 6, 1), null}, {5, 2, \"\", #date(2025, 11, 28), false}, {-2, 7.5, \"east\", #date(2025, 11, 28), false}, {20, 4.5, \"beta\", #date(2024, 6, 1), false}}) in S"
+        },
+        {
+          "name": "Events",
+          "script": "let Step1 = Table.AddColumn(#\"Base Query\", \"Doubled\", each if [Val] = null then 0 else [Val] * 2, type number) in Step1"
+        },
+        {
+          "name": "Customers",
+          "script": "let Step1 = Table.SelectRows(Events, each [Doubled] >= 4) in Step1"
+        }
+      ]
+    },
+    {
+      "id": "chain_005",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{1, -3, \"beta\", #date(2024, 3, 20), true}, {null, 15, null, null, false}}) in S"
+        },
+        {
+          "name": "Items",
+          "script": "let Filtered = Table.SelectRows(#\"My Orders\", each [Ok] = true or [Ok] = null) in Filtered"
+        },
+        {
+          "name": "Sales Data",
+          "script": "let\n    Grouped = Table.Group(Items, {\"Grp\"}, {{\"SumVal\", each List.Sum([Val]), type number}, {\"Rows\", each Table.RowCount(_), Int64.Type}})\nin\n    Grouped"
+        }
+      ]
+    },
+    {
+      "id": "chain_006",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{1, null, \"alpha\", #date(2024, 3, 20), false}, {-2, 4.5, \"east\", null, null}, {10, null, \"east\", null, true}, {20, 2, \"north\", #date(2024, 1, 15), null}, {3, 10, null, null, true}, {null, 10, \"tag one\", #date(2025, 2, 5), false}, {0, null, \"alpha\", null, false}}) in S"
+        },
+        {
+          "name": "Price List",
+          "script": "let Tagged = Table.AddColumn(#\"Lookup Table\", \"Tag\", each if [Val] = null then \"nil\" else \"num\", type text) in Tagged"
+        },
+        {
+          "name": "Items",
+          "script": "let\n    Out = Table.AddColumn(#\"Price List\", \"BaseCount\", each Table.RowCount(#\"Lookup Table\"), Int64.Type)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "chain_007",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{1, 12.25, null, #date(2024, 1, 15), true}, {0, 7.5, null, #date(2024, 9, 10), true}, {-2, 4.5, \"north\", null, false}, {1, 4.5, \"tag one\", #date(2025, 11, 28), false}, {7, 12.25, \"beta\", #date(2025, 2, 5), null}, {10, null, \"tag one\", #date(2024, 3, 20), false}}) in S"
+        },
+        {
+          "name": "Events",
+          "script": "let Step1 = Table.AddColumn(#\"Lookup Table\", \"Doubled\", each if [Val] = null then 0 else [Val] * 2, type number) in Step1"
+        },
+        {
+          "name": "Price List",
+          "script": "let Step1 = Table.SelectRows(Events, each [Doubled] >= 4) in Step1"
+        }
+      ]
+    },
+    {
+      "id": "chain_008",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{20, null, null, #date(2024, 9, 10), true}, {null, 0, null, #date(2024, 1, 15), false}, {7, null, \"alpha\", #date(2024, 1, 15), false}, {null, 0, \"west\", #date(2024, 1, 15), null}, {2, null, \"delta\", #date(2024, 6, 1), false}, {3, 1, \"delta\", #date(2024, 9, 10), false}}) in S"
+        },
+        {
+          "name": "Orders",
+          "script": "let Filtered = Table.SelectRows(#\"Sales Data\", each [Ok] = true or [Ok] = null) in Filtered"
+        },
+        {
+          "name": "Target Rows",
+          "script": "let\n    Grouped = Table.Group(Orders, {\"Grp\"}, {{\"SumVal\", each List.Sum([Val]), type number}, {\"Rows\", each Table.RowCount(_), Int64.Type}})\nin\n    Grouped"
+        }
+      ]
+    },
+    {
+      "id": "chain_009",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{0, 10, \"tag one\", #date(2024, 6, 1), true}, {null, 3, \"\", #date(2025, 11, 28), null}}) in S"
+        },
+        {
+          "name": "Sales Data",
+          "script": "let Tagged = Table.AddColumn(#\"My Orders\", \"Tag\", each if [Val] = null then \"nil\" else \"num\", type text) in Tagged"
+        },
+        {
+          "name": "Extra Items",
+          "script": "let\n    Out = Table.AddColumn(#\"Sales Data\", \"BaseCount\", each Table.RowCount(#\"My Orders\"), Int64.Type)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "chain_010",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{4, 7.5, \"\", #date(2024, 3, 20), true}, {1, 0, \"south\", #date(2024, 3, 20), false}}) in S"
+        },
+        {
+          "name": "Extra Items",
+          "script": "let Step1 = Table.AddColumn(#\"Price List\", \"Doubled\", each if [Val] = null then 0 else [Val] * 2, type number) in Step1"
+        },
+        {
+          "name": "Targets",
+          "script": "let Step1 = Table.SelectRows(#\"Extra Items\", each [Doubled] >= 4) in Step1"
+        }
+      ]
+    },
+    {
+      "id": "chain_011",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{7, 0, \"east\", #date(2025, 11, 28), true}, {3, 3, \"gamma\", #date(2025, 11, 28), true}, {7, -3, null, null, true}}) in S"
+        },
+        {
+          "name": "Base Query",
+          "script": "let Filtered = Table.SelectRows(#\"Price List\", each [Ok] = true or [Ok] = null) in Filtered"
+        },
+        {
+          "name": "Target Rows",
+          "script": "let\n    Grouped = Table.Group(#\"Base Query\", {\"Grp\"}, {{\"SumVal\", each List.Sum([Val]), type number}, {\"Rows\", each Table.RowCount(_), Int64.Type}})\nin\n    Grouped"
+        }
+      ]
+    },
+    {
+      "id": "chain_012",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Target Rows",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{2, 12.25, \"west\", #date(2024, 6, 1), true}, {0, 15, \"delta\", null, true}}) in S"
+        },
+        {
+          "name": "Lookup Table",
+          "script": "let Tagged = Table.AddColumn(#\"Target Rows\", \"Tag\", each if [Val] = null then \"nil\" else \"num\", type text) in Tagged"
+        },
+        {
+          "name": "Sales",
+          "script": "let\n    Out = Table.AddColumn(#\"Lookup Table\", \"BaseCount\", each Table.RowCount(#\"Target Rows\"), Int64.Type)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "chain_013",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{2, 1, \"alpha\", #date(2025, 11, 28), true}, {-2, 3, \"beta\", #date(2024, 6, 1), false}, {null, null, \"beta\", #date(2025, 2, 5), null}, {3, -3, null, #date(2024, 3, 20), true}, {20, 3, \"north\", #date(2025, 11, 28), null}, {3, 12.25, null, null, false}, {20, -3, \"west\", #date(2025, 11, 28), true}, {20, null, \"gamma\", #date(2024, 3, 20), null}}) in S"
+        },
+        {
+          "name": "Base Query",
+          "script": "let Step1 = Table.AddColumn(#\"Sales Data\", \"Doubled\", each if [Val] = null then 0 else [Val] * 2, type number) in Step1"
+        },
+        {
+          "name": "Price List",
+          "script": "let Step1 = Table.SelectRows(#\"Base Query\", each [Doubled] >= 4) in Step1"
+        },
+        {
+          "name": "Catalog",
+          "script": "let Final = Table.AddColumn(#\"Price List\", \"IsFourStep\", each true, type logical) in Final"
+        }
+      ]
+    },
+    {
+      "id": "chain_014",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{0, 12.25, \"east\", null, false}, {null, 10, null, null, false}, {7, 7.5, null, null, false}, {2, 2, \"delta\", #date(2024, 6, 1), false}, {null, null, \"west\", #date(2025, 2, 5), null}}) in S"
+        },
+        {
+          "name": "Region Map",
+          "script": "let Filtered = Table.SelectRows(#\"Price List\", each [Ok] = true or [Ok] = null) in Filtered"
+        },
+        {
+          "name": "Regions",
+          "script": "let\n    Grouped = Table.Group(#\"Region Map\", {\"Grp\"}, {{\"SumVal\", each List.Sum([Val]), type number}, {\"Rows\", each Table.RowCount(_), Int64.Type}})\nin\n    Grouped"
+        },
+        {
+          "name": "Customers",
+          "script": "let Final = Table.AddColumn(Regions, \"IsFourStep\", each true, type logical) in Final"
+        }
+      ]
+    },
+    {
+      "id": "chain_015",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{0, 1, \"delta\", #date(2025, 11, 28), null}, {null, null, \"beta\", #date(2024, 1, 15), false}}) in S"
+        },
+        {
+          "name": "Items",
+          "script": "let Tagged = Table.AddColumn(#\"Extra Items\", \"Tag\", each if [Val] = null then \"nil\" else \"num\", type text) in Tagged"
+        },
+        {
+          "name": "Target Rows",
+          "script": "let\n    Out = Table.AddColumn(Items, \"BaseCount\", each Table.RowCount(#\"Extra Items\"), Int64.Type)\nin\n    Out"
+        },
+        {
+          "name": "Customers",
+          "script": "let Final = Table.AddColumn(#\"Target Rows\", \"IsFourStep\", each true, type logical) in Final"
+        }
+      ]
+    },
+    {
+      "id": "chain_016",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{1, 15, \"\", null, null}, {5, 2, null, #date(2024, 3, 20), null}}) in S"
+        },
+        {
+          "name": "My Orders",
+          "script": "let Step1 = Table.AddColumn(#\"Price List\", \"Doubled\", each if [Val] = null then 0 else [Val] * 2, type number) in Step1"
+        },
+        {
+          "name": "Events",
+          "script": "let Step1 = Table.SelectRows(#\"My Orders\", each [Doubled] >= 4) in Step1"
+        },
+        {
+          "name": "Regions",
+          "script": "let Final = Table.AddColumn(Events, \"IsFourStep\", each true, type logical) in Final"
+        }
+      ]
+    },
+    {
+      "id": "chain_017",
+      "shape": "chain",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Target Rows",
+          "script": "let S = #table(type table [Id = Int64.Type, Val = number, Grp = text, Day = date, Ok = logical], {{20, 12.25, \"alpha\", #date(2025, 2, 5), false}, {0, 10, \"tag one\", #date(2025, 2, 5), true}}) in S"
+        },
+        {
+          "name": "Items",
+          "script": "let Filtered = Table.SelectRows(#\"Target Rows\", each [Ok] = true or [Ok] = null) in Filtered"
+        },
+        {
+          "name": "Extra Items",
+          "script": "let\n    Grouped = Table.Group(Items, {\"Grp\"}, {{\"SumVal\", each List.Sum([Val]), type number}, {\"Rows\", each Table.RowCount(_), Int64.Type}})\nin\n    Grouped"
+        },
+        {
+          "name": "Events",
+          "script": "let Final = Table.AddColumn(#\"Extra Items\", \"IsFourStep\", each true, type logical) in Final"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_001",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Target Rows",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {}) in S"
+        },
+        {
+          "name": "ReadTwice_1",
+          "script": "let Out = Table.Combine({#\"Target Rows\", #\"Target Rows\"}) in Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_002",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{4, 1, null, \"east\", #date(2025, 11, 28), null}, {1, 1, 0, \"east\", #date(2024, 3, 20), false}, {1, 1, null, null, #date(2024, 3, 20), false}, {1, 1, -3, null, #date(2025, 11, 28), true}, {2, 5, null, \"gamma\", #date(2024, 6, 1), null}, {2, 5, 0, \"south\", #date(2025, 2, 5), false}, {2, 1, 7.5, \"delta\", #date(2024, 9, 10), false}, {1, 1, -3, \"north\", #date(2024, 3, 20), null}}) in S"
+        },
+        {
+          "name": "ReadTwice_2",
+          "script": "let\n    J = Table.NestedJoin(#\"Lookup Table\", {\"ParentId\"}, #\"Lookup Table\", {\"Id\"}, \"Parent\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J, \"Parent\", {\"Name\"}, {\"ParentName\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_003",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{4, 2, 0, \"tag one\", #date(2024, 3, 20), false}, {3, 1, 7.5, \"gamma\", #date(2024, 9, 10), null}, {2, 2, 4.5, \"\", #date(2024, 3, 20), true}, {null, 1, -3, \"north\", null, null}, {null, 5, -3, \"alpha\", null, false}, {2, 2, 7.5, \"delta\", null, true}, {2, 2, 15, \"tag one\", null, true}}) in S"
+        },
+        {
+          "name": "Items",
+          "script": "let S = #table(type table [Id = Int64.Type, Extra = text], {{null, null}, {0, \"delta\"}, {5, \"east\"}, {7, \"delta\"}, {7, null}}) in S"
+        },
+        {
+          "name": "ReadTwice_3",
+          "script": "let\n    LeftHalf = Table.SelectRows(#\"Price List\", each [Ok] = true),\n    RightHalf = Table.SelectRows(#\"Price List\", each [Ok] = false),\n    Both = Table.Combine({LeftHalf, RightHalf}),\n    J = Table.NestedJoin(Both, {\"Id\"}, Items, {\"Id\"}, \"B\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J, \"B\", {\"Extra\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_004",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{4, 2, 2, \"delta\", #date(2024, 6, 1), null}, {4, 2, 15, \"west\", #date(2024, 6, 1), null}, {4, 2, 3, \"alpha\", #date(2024, 6, 1), false}, {2, 2, 7.5, \"alpha\", #date(2024, 9, 10), null}, {2, 2, 1, \"alpha\", #date(2024, 6, 1), true}, {2, 1, null, \"east\", #date(2024, 1, 15), true}, {4, 2, -3, \"west\", null, false}}) in S"
+        },
+        {
+          "name": "ReadTwice_4",
+          "script": "let\n    Out = Table.AddColumn(#\"My Orders\", \"HasChild\", each List.Contains(#\"My Orders\"[ParentId], [Id]), type logical)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_005",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Ledger",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{3, null, 15, \"north\", #date(2025, 11, 28), false}, {2, 5, -3, \"east\", #date(2024, 3, 20), false}, {null, null, 3, \"tag one\", #date(2024, 1, 15), true}, {2, null, 3, \"east\", #date(2025, 11, 28), true}, {1, 1, 10, \"\", #date(2024, 6, 1), false}}) in S"
+        },
+        {
+          "name": "ReadTwice_5",
+          "script": "let\n    Cnt = Table.RowCount(Ledger),\n    Out = Table.AddColumn(Ledger, \"TotalRows\", each Cnt, Int64.Type)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_006",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{4, 5, 3, \"north\", #date(2024, 1, 15), true}, {4, 5, 12.25, null, #date(2025, 11, 28), false}, {3, 2, null, null, #date(2024, 3, 20), true}, {4, 5, 4.5, null, null, false}, {4, 1, -3, \"\", null, false}, {4, 2, 3, null, #date(2024, 6, 1), true}, {4, 1, 12.25, \"alpha\", null, true}, {2, 1, 10, \"west\", #date(2024, 3, 20), null}}) in S"
+        },
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [Id = Int64.Type, Extra = text], {{5, \"west\"}}) in S"
+        },
+        {
+          "name": "ReadTwice_6",
+          "script": "let\n    LeftHalf = Table.SelectRows(#\"Price List\", each [Ok] = true),\n    RightHalf = Table.SelectRows(#\"Price List\", each [Ok] = false),\n    Both = Table.Combine({LeftHalf, RightHalf}),\n    J = Table.NestedJoin(Both, {\"Id\"}, #\"Base Query\", {\"Id\"}, \"B\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J, \"B\", {\"Extra\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_007",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{null, 2, 15, \"delta\", null, true}, {2, 1, -3, \"beta\", #date(2024, 3, 20), false}, {4, 2, -3, \"alpha\", #date(2024, 6, 1), true}, {1, 2, -3, null, #date(2024, 3, 20), false}, {2, 1, 4.5, \"south\", #date(2024, 3, 20), null}, {3, 2, 12.25, \"\", #date(2024, 6, 1), false}}) in S"
+        },
+        {
+          "name": "ReadTwice_7",
+          "script": "let\n    J = Table.NestedJoin(#\"Sales Data\", {\"ParentId\"}, #\"Sales Data\", {\"Id\"}, \"Parent\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J, \"Parent\", {\"Name\"}, {\"ParentName\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_008",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{1, 2, 7.5, \"tag one\", null, null}, {4, 2, null, \"\", null, false}, {2, 1, 12.25, \"\", #date(2025, 11, 28), false}, {4, 2, 0, \"gamma\", #date(2024, 1, 15), true}, {2, 2, 15, \"north\", #date(2024, 6, 1), true}, {2, 2, 15, \"\", #date(2025, 2, 5), true}}) in S"
+        },
+        {
+          "name": "ReadTwice_8",
+          "script": "let\n    RightRenamed = Table.RenameColumns(#\"Region Map\", {{\"Id\", \"RId\"}, {\"Name\", \"RName\"}}),\n    RightSlim = Table.SelectColumns(RightRenamed, {\"RId\", \"RName\"}),\n    Out = Table.Join(#\"Region Map\", {\"ParentId\"}, RightSlim, {\"RId\"}, JoinKind.Inner)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_009",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{null, null, null, \"beta\", null, false}, {3, 1, 4.5, \"east\", #date(2025, 2, 5), true}, {1, 2, -3, \"south\", #date(2024, 6, 1), false}, {null, 2, 3, \"alpha\", null, false}}) in S"
+        },
+        {
+          "name": "Catalog",
+          "script": "let S = #table(type table [Id = Int64.Type, Extra = text], {{5, \"delta\"}, {5, \"beta\"}, {4, \"gamma\"}}) in S"
+        },
+        {
+          "name": "ReadTwice_9",
+          "script": "let\n    LeftHalf = Table.SelectRows(#\"Base Query\", each [Ok] = true),\n    RightHalf = Table.SelectRows(#\"Base Query\", each [Ok] = false),\n    Both = Table.Combine({LeftHalf, RightHalf}),\n    J = Table.NestedJoin(Both, {\"Id\"}, Catalog, {\"Id\"}, \"B\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J, \"B\", {\"Extra\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_010",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{4, 5, null, \"tag one\", #date(2025, 11, 28), false}, {3, 2, 3, \"north\", null, false}, {4, 5, 3, \"gamma\", #date(2025, 2, 5), false}, {3, 5, 1, \"south\", #date(2024, 3, 20), true}, {1, 5, -3, \"delta\", #date(2024, 1, 15), null}}) in S"
+        },
+        {
+          "name": "ReadTwice_10",
+          "script": "let\n    Cnt = Table.RowCount(#\"My Orders\"),\n    Out = Table.AddColumn(#\"My Orders\", \"TotalRows\", each Cnt, Int64.Type)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_011",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{4, 5, null, \"\", null, true}, {4, 1, -3, null, null, false}, {4, 5, 4.5, \"gamma\", #date(2025, 11, 28), null}}) in S"
+        },
+        {
+          "name": "ReadTwice_11",
+          "script": "let Out = Table.Combine({#\"Price List\", #\"Price List\"}) in Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_012",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{2, 2, 7.5, null, #date(2024, 9, 10), null}, {2, 5, 10, \"west\", null, true}, {4, 1, 3, \"tag one\", #date(2025, 11, 28), false}, {1, 1, 3, null, #date(2024, 1, 15), false}}) in S"
+        },
+        {
+          "name": "Customers",
+          "script": "let S = #table(type table [Id = Int64.Type, Extra = text], {{4, \"alpha\"}, {null, \"south\"}, {-2, \"south\"}}) in S"
+        },
+        {
+          "name": "ReadTwice_12",
+          "script": "let\n    LeftHalf = Table.SelectRows(#\"Price List\", each [Ok] = true),\n    RightHalf = Table.SelectRows(#\"Price List\", each [Ok] = false),\n    Both = Table.Combine({LeftHalf, RightHalf}),\n    J = Table.NestedJoin(Both, {\"Id\"}, Customers, {\"Id\"}, \"B\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J, \"B\", {\"Extra\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_013",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{4, null, 7.5, \"south\", #date(2024, 9, 10), false}, {3, 1, null, \"alpha\", null, false}, {2, 1, null, \"north\", #date(2024, 3, 20), null}, {null, 2, 12.25, \"delta\", #date(2024, 1, 15), true}, {4, 2, 10, null, #date(2024, 1, 15), true}, {2, 5, null, \"gamma\", #date(2025, 11, 28), false}, {null, 5, 7.5, null, #date(2024, 1, 15), false}}) in S"
+        },
+        {
+          "name": "ReadTwice_13",
+          "script": "let\n    RightRenamed = Table.RenameColumns(#\"Sales Data\", {{\"Id\", \"RId\"}, {\"Name\", \"RName\"}}),\n    RightSlim = Table.SelectColumns(RightRenamed, {\"RId\", \"RName\"}),\n    Out = Table.Join(#\"Sales Data\", {\"ParentId\"}, RightSlim, {\"RId\"}, JoinKind.Inner)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_014",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{3, 5, 3, \"\", #date(2024, 3, 20), false}, {1, 5, 7.5, \"east\", #date(2025, 2, 5), true}, {1, 5, 2, \"south\", #date(2024, 3, 20), null}, {2, 5, 1, \"alpha\", #date(2024, 9, 10), false}, {2, 2, 3, \"\", #date(2025, 2, 5), false}, {2, 2, null, \"north\", #date(2025, 11, 28), false}}) in S"
+        },
+        {
+          "name": "ReadTwice_14",
+          "script": "let\n    Out = Table.AddColumn(#\"Price List\", \"HasChild\", each List.Contains(#\"Price List\"[ParentId], [Id]), type logical)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_015",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{2, 2, null, \"east\", #date(2024, 3, 20), true}, {4, 2, null, \"tag one\", #date(2024, 1, 15), true}, {3, 5, 12.25, \"delta\", null, false}, {1, 1, 2, \"delta\", #date(2024, 1, 15), false}, {1, 1, 12.25, \"beta\", #date(2024, 6, 1), true}, {null, 5, 4.5, \"west\", null, false}, {2, 5, 4.5, \"west\", null, null}}) in S"
+        },
+        {
+          "name": "Ledger",
+          "script": "let S = #table(type table [Id = Int64.Type, Extra = text], {{1, \"alpha\"}, {3, \"north\"}, {20, \"delta\"}}) in S"
+        },
+        {
+          "name": "ReadTwice_15",
+          "script": "let\n    LeftHalf = Table.SelectRows(#\"Lookup Table\", each [Ok] = true),\n    RightHalf = Table.SelectRows(#\"Lookup Table\", each [Ok] = false),\n    Both = Table.Combine({LeftHalf, RightHalf}),\n    J = Table.NestedJoin(Both, {\"Id\"}, Ledger, {\"Id\"}, \"B\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J, \"B\", {\"Extra\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_016",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{2, 2, -3, \"delta\", #date(2025, 11, 28), true}, {2, 2, 7.5, \"tag one\", #date(2024, 9, 10), true}, {1, 2, 1, \"east\", #date(2025, 2, 5), false}, {4, 1, null, \"tag one\", #date(2024, 3, 20), false}, {3, 5, 4.5, \"gamma\", #date(2024, 9, 10), true}, {1, 1, -3, \"tag one\", #date(2024, 3, 20), null}, {3, 2, 2, \"west\", #date(2024, 9, 10), true}}) in S"
+        },
+        {
+          "name": "ReadTwice_16",
+          "script": "let Out = Table.Combine({#\"Sales Data\", #\"Sales Data\"}) in Out"
+        }
+      ]
+    },
+    {
+      "id": "read_twice_017",
+      "shape": "read_twice",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Target Rows",
+          "script": "let S = #table(type table [Id = Int64.Type, ParentId = Int64.Type, Score = number, Name = text, Day = date, Ok = logical], {{4, 5, 3, \"beta\", #date(2024, 3, 20), false}, {2, null, 15, \"\", #date(2024, 6, 1), true}, {3, 1, 15, \"west\", #date(2025, 11, 28), false}, {4, 1, 7.5, \"\", #date(2024, 3, 20), false}, {2, 2, 10, \"west\", #date(2024, 9, 10), true}, {2, 5, 1, \"alpha\", #date(2025, 2, 5), true}, {null, null, -3, null, #date(2024, 6, 1), true}, {2, 1, null, \"south\", #date(2024, 6, 1), false}}) in S"
+        },
+        {
+          "name": "ReadTwice_17",
+          "script": "let\n    J = Table.NestedJoin(#\"Target Rows\", {\"ParentId\"}, #\"Target Rows\", {\"Id\"}, \"Parent\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J, \"Parent\", {\"Name\"}, {\"ParentName\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_001",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {}) in S"
+        },
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"west\", 7.5, false}, {2, null, 10, false}}) in S"
+        },
+        {
+          "name": "FnReader_1",
+          "script": "let\n    Lookup = (key as number) => try Table.SelectRows(#\"Sales Data\", each [K] = key){0}[Tag] otherwise \"none\",\n    Out = Table.AddColumn(#\"Region Map\", \"Tag\", each Lookup([K]), type text)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_002",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{7, 3, 3, #date(2024, 3, 20)}, {2, 4, 4.5, #date(2024, 6, 1)}, {0, 4, 0, null}}) in S"
+        },
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"delta\", 2, false}, {2, null, 3, false}}) in S"
+        },
+        {
+          "name": "FnReader_2",
+          "script": "let\n    CountMatches = (key as number) => Table.RowCount(Table.SelectRows(#\"Region Map\", each [K] = key)),\n    Out = Table.AddColumn(#\"Extra Items\", \"Matches\", each CountMatches([K]), Int64.Type)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_003",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{null, 1, 12.25, #date(2024, 6, 1)}, {-2, 2, 4.5, #date(2024, 6, 1)}, {7, 4, 10, null}, {0, 1, 1, #date(2024, 1, 15)}, {3, 4, 4.5, #date(2024, 9, 10)}, {-2, 2, 1, #date(2024, 6, 1)}, {4, 4, 4.5, #date(2024, 9, 10)}, {7, 3, 10, #date(2025, 11, 28)}}) in S"
+        },
+        {
+          "name": "Customers",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"east\", 0, null}, {2, \"delta\", 4.5, null}, {3, \"south\", 10, null}, {1, \"gamma\", 7.5, true}}) in S"
+        },
+        {
+          "name": "FnReader_3",
+          "script": "let\n    JoinWith = (leftTbl as table, kind as number) => Table.ExpandTableColumn(Table.NestedJoin(leftTbl, {\"K\"}, Customers, {\"K\"}, \"R\", kind), \"R\", {\"Tag\"}),\n    Out = JoinWith(#\"Sales Data\", JoinKind.LeftOuter)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_004",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{5, 4, 12.25, #date(2025, 11, 28)}, {10, 2, 12.25, null}}) in S"
+        },
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, null, null, false}, {2, \"delta\", 3, true}}) in S"
+        },
+        {
+          "name": "FnReader_4",
+          "script": "let\n    ActiveB = () => Table.SelectColumns(Table.SelectRows(#\"Extra Items\", each [Ok] = true), {\"K\", \"Score\"}),\n    SubA = Table.SelectColumns(#\"Price List\", {\"K\", \"Val\"}),\n    Renamed = Table.RenameColumns(ActiveB(), {\"Score\", \"Val\"}),\n    Out = Table.Combine({SubA, Renamed})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_005",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{10, 3, null, #date(2024, 3, 20)}, {10, 3, null, #date(2025, 11, 28)}, {null, 2, 0, #date(2025, 2, 5)}, {null, 1, 0, #date(2024, 9, 10)}, {7, 1, 3, #date(2024, 9, 10)}}) in S"
+        },
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"beta\", 15, false}, {2, \"\", null, false}, {3, \"\", 7.5, false}}) in S"
+        },
+        {
+          "name": "FnReader_5",
+          "script": "let\n    Unused = (x as number) => Table.RowCount(#\"Extra Items\") + x,\n    FilterMin = (tbl as table, minV as number) => Table.SelectRows(tbl, each [Val] <> null and [Val] >= minV),\n    Out = FilterMin(#\"Lookup Table\", 2)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_006",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{7, 3, 2, #date(2024, 1, 15)}, {-2, 3, 10, null}, {1, 2, -3, #date(2024, 6, 1)}, {5, 2, 7.5, null}, {null, 4, 10, #date(2024, 1, 15)}, {3, 1, 15, #date(2025, 11, 28)}, {10, 1, 1, #date(2024, 3, 20)}, {10, 4, 2, #date(2025, 11, 28)}}) in S"
+        },
+        {
+          "name": "Targets",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"south\", 10, false}, {2, \"west\", null, false}, {3, \"south\", 1, null}, {1, null, 15, true}, {2, null, -3, false}, {3, \"tag one\", 15, false}}) in S"
+        },
+        {
+          "name": "FnReader_6",
+          "script": "let\n    Lookup = (key as number) => try Table.SelectRows(Targets, each [K] = key){0}[Tag] otherwise \"none\",\n    Out = Table.AddColumn(#\"Lookup Table\", \"Tag\", each Lookup([K]), type text)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_007",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{4, 1, 15, #date(2024, 1, 15)}, {-2, 1, 15, #date(2024, 1, 15)}, {5, 1, 3, #date(2024, 9, 10)}, {-2, 2, null, #date(2025, 11, 28)}, {4, 4, 2, #date(2024, 3, 20)}, {20, 1, 3, #date(2024, 1, 15)}, {4, 2, null, #date(2024, 9, 10)}}) in S"
+        },
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"delta\", -3, true}, {2, \"gamma\", 10, true}, {3, \"north\", 7.5, false}, {1, \"\", 15, false}}) in S"
+        },
+        {
+          "name": "FnReader_7",
+          "script": "let\n    CountMatches = (key as number) => Table.RowCount(Table.SelectRows(Orders, each [K] = key)),\n    Out = Table.AddColumn(#\"Extra Items\", \"Matches\", each CountMatches([K]), Int64.Type)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_008",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{10, 1, 2, #date(2024, 1, 15)}, {null, 2, null, #date(2024, 1, 15)}, {3, 2, null, #date(2025, 2, 5)}, {0, 4, 7.5, null}, {10, 3, null, #date(2024, 6, 1)}}) in S"
+        },
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"tag one\", 2, false}, {2, \"\", 10, null}, {3, \"gamma\", 1, false}}) in S"
+        },
+        {
+          "name": "FnReader_8",
+          "script": "let\n    JoinWith = (leftTbl as table, kind as number) => Table.ExpandTableColumn(Table.NestedJoin(leftTbl, {\"K\"}, Orders, {\"K\"}, \"R\", kind), \"R\", {\"Tag\"}),\n    Out = JoinWith(#\"Price List\", JoinKind.LeftOuter)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_009",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{10, 3, 10, #date(2025, 11, 28)}, {null, 4, 0, null}, {null, 4, 10, #date(2025, 2, 5)}}) in S"
+        },
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"north\", 3, null}, {2, \"tag one\", 7.5, false}}) in S"
+        },
+        {
+          "name": "FnReader_9",
+          "script": "let\n    ActiveB = () => Table.SelectColumns(Table.SelectRows(#\"Sales Data\", each [Ok] = true), {\"K\", \"Score\"}),\n    SubA = Table.SelectColumns(#\"Lookup Table\", {\"K\", \"Val\"}),\n    Renamed = Table.RenameColumns(ActiveB(), {\"Score\", \"Val\"}),\n    Out = Table.Combine({SubA, Renamed})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_010",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{-2, 3, -3, null}, {1, 1, 12.25, null}}) in S"
+        },
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"alpha\", 2, false}, {2, \"north\", 0, null}, {3, \"tag one\", 4.5, false}, {1, \"south\", 4.5, false}, {2, \"beta\", 7.5, true}}) in S"
+        },
+        {
+          "name": "FnReader_10",
+          "script": "let\n    Unused = (x as number) => Table.RowCount(#\"Sales Data\") + x,\n    FilterMin = (tbl as table, minV as number) => Table.SelectRows(tbl, each [Val] <> null and [Val] >= minV),\n    Out = FilterMin(#\"Lookup Table\", 2)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_011",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{1, 3, 1, #date(2025, 11, 28)}, {null, 4, 3, #date(2025, 2, 5)}}) in S"
+        },
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"north\", 10, true}, {2, null, -3, false}, {3, \"north\", 15, false}}) in S"
+        },
+        {
+          "name": "FnReader_11",
+          "script": "let\n    Lookup = (key as number) => try Table.SelectRows(#\"Base Query\", each [K] = key){0}[Tag] otherwise \"none\",\n    Out = Table.AddColumn(#\"Sales Data\", \"Tag\", each Lookup([K]), type text)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_012",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{-2, 4, -3, #date(2024, 3, 20)}, {5, 3, 12.25, #date(2024, 9, 10)}, {10, 2, null, #date(2024, 9, 10)}, {20, 2, 15, #date(2025, 2, 5)}, {5, 1, 3, #date(2024, 6, 1)}, {null, 1, null, #date(2025, 2, 5)}, {1, 3, 3, #date(2025, 11, 28)}}) in S"
+        },
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"tag one\", null, null}, {2, \"west\", 4.5, null}}) in S"
+        },
+        {
+          "name": "FnReader_12",
+          "script": "let\n    CountMatches = (key as number) => Table.RowCount(Table.SelectRows(#\"Price List\", each [K] = key)),\n    Out = Table.AddColumn(#\"Extra Items\", \"Matches\", each CountMatches([K]), Int64.Type)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_013",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Target Rows",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{-2, 2, null, #date(2024, 3, 20)}, {null, 3, null, #date(2025, 2, 5)}, {4, 2, null, null}, {1, 1, 1, #date(2025, 11, 28)}, {2, 4, -3, #date(2024, 9, 10)}, {5, 2, 2, #date(2025, 2, 5)}}) in S"
+        },
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, null, 2, true}, {2, \"alpha\", 10, true}, {3, \"tag one\", 2, null}, {1, \"gamma\", 7.5, true}, {2, \"tag one\", null, true}, {3, \"south\", 10, true}}) in S"
+        },
+        {
+          "name": "FnReader_13",
+          "script": "let\n    JoinWith = (leftTbl as table, kind as number) => Table.ExpandTableColumn(Table.NestedJoin(leftTbl, {\"K\"}, #\"Region Map\", {\"K\"}, \"R\", kind), \"R\", {\"Tag\"}),\n    Out = JoinWith(#\"Target Rows\", JoinKind.LeftOuter)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_014",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Events",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{7, 2, 0, #date(2024, 1, 15)}, {-2, 4, 3, #date(2024, 6, 1)}, {4, 2, 3, #date(2025, 11, 28)}, {2, 3, null, #date(2025, 11, 28)}, {10, 3, 3, #date(2024, 9, 10)}}) in S"
+        },
+        {
+          "name": "Targets",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"gamma\", 12.25, null}, {2, \"east\", 12.25, true}, {3, \"south\", null, null}, {1, \"west\", 12.25, false}, {2, \"west\", 10, null}, {3, \"north\", null, null}}) in S"
+        },
+        {
+          "name": "FnReader_14",
+          "script": "let\n    ActiveB = () => Table.SelectColumns(Table.SelectRows(Targets, each [Ok] = true), {\"K\", \"Score\"}),\n    SubA = Table.SelectColumns(Events, {\"K\", \"Val\"}),\n    Renamed = Table.RenameColumns(ActiveB(), {\"Score\", \"Val\"}),\n    Out = Table.Combine({SubA, Renamed})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_015",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Target Rows",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{null, 3, 3, #date(2024, 9, 10)}, {10, 2, 1, #date(2025, 11, 28)}, {4, 2, null, #date(2025, 2, 5)}, {4, 3, -3, #date(2025, 11, 28)}, {2, 2, 7.5, null}}) in S"
+        },
+        {
+          "name": "Items",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"south\", null, false}, {2, \"alpha\", 1, true}, {3, \"gamma\", 10, true}, {1, \"east\", 15, false}, {2, \"delta\", null, true}, {3, null, null, null}}) in S"
+        },
+        {
+          "name": "FnReader_15",
+          "script": "let\n    Unused = (x as number) => Table.RowCount(Items) + x,\n    FilterMin = (tbl as table, minV as number) => Table.SelectRows(tbl, each [Val] <> null and [Val] >= minV),\n    Out = FilterMin(#\"Target Rows\", 2)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_016",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{7, 2, 0, #date(2025, 2, 5)}, {null, 3, 15, #date(2024, 3, 20)}, {7, 2, null, null}, {null, 2, 1, #date(2024, 6, 1)}, {0, 3, -3, #date(2024, 3, 20)}, {null, 2, 0, #date(2024, 1, 15)}, {10, 1, null, #date(2024, 1, 15)}}) in S"
+        },
+        {
+          "name": "Items",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"north\", 1, true}, {2, \"gamma\", null, true}, {3, \"alpha\", 4.5, null}, {1, \"gamma\", null, null}}) in S"
+        },
+        {
+          "name": "FnReader_16",
+          "script": "let\n    Lookup = (key as number) => try Table.SelectRows(Items, each [K] = key){0}[Tag] otherwise \"none\",\n    Out = Table.AddColumn(#\"Price List\", \"Tag\", each Lookup([K]), type text)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "let_bound_fn_017",
+      "shape": "let_bound_fn",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, K = Int64.Type, Val = number, Day = date], {{null, 2, 10, #date(2024, 9, 10)}, {2, 1, 3, #date(2025, 11, 28)}, {3, 2, 3, #date(2025, 2, 5)}}) in S"
+        },
+        {
+          "name": "Users",
+          "script": "let S = #table(type table [K = Int64.Type, Tag = text, Score = number, Ok = logical], {{1, \"\", 2, true}, {2, \"delta\", null, false}, {3, null, null, false}, {1, \"delta\", 12.25, null}, {2, \"north\", 7.5, null}}) in S"
+        },
+        {
+          "name": "FnReader_17",
+          "script": "let\n    CountMatches = (key as number) => Table.RowCount(Table.SelectRows(Users, each [K] = key)),\n    Out = Table.AddColumn(#\"Price List\", \"Matches\", each CountMatches([K]), Int64.Type)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_001",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {}) in S"
+        },
+        {
+          "name": "WithLiteral_1",
+          "script": "let\n    LocalRows = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{0, \"west\", 7.5, #date(2024, 9, 10), null}, {-2, \"delta\", 0, #date(2024, 9, 10), true}}),\n    Out = Table.Combine({#\"Region Map\", LocalRows})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_002",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{4, \"A\", 4.5, #date(2024, 6, 1), true}, {20, \"C\", 10, #date(2024, 3, 20), false}, {null, \"A\", 7.5, #date(2024, 1, 15), false}, {10, \"A\", null, #date(2024, 6, 1), false}, {20, \"C\", 3, null, false}, {null, null, 12.25, #date(2024, 3, 20), false}}) in S"
+        },
+        {
+          "name": "Items",
+          "script": "let S = #table(type table [Id = Int64.Type, Extra = number], {{5, 2}}) in S"
+        },
+        {
+          "name": "WithLiteral_2",
+          "script": "let\n    LocalMap = #table(type table [Code = text, Mult = number], {{\"A\", 10}, {\"B\", 20}}),\n    J1 = Table.NestedJoin(#\"Base Query\", {\"Id\"}, Items, {\"Id\"}, \"B\", JoinKind.LeftOuter),\n    E1 = Table.ExpandTableColumn(J1, \"B\", {\"Extra\"}),\n    J2 = Table.NestedJoin(E1, {\"Code\"}, LocalMap, {\"Code\"}, \"M\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J2, \"M\", {\"Mult\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_003",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{3, \"A\", -3, #date(2024, 9, 10), null}, {20, \"A\", 4.5, #date(2024, 3, 20), true}, {2, \"B\", null, #date(2024, 1, 15), false}, {0, \"B\", -3, #date(2024, 6, 1), null}, {null, \"B\", 2, null, false}, {null, \"B\", 12.25, null, true}, {null, null, 10, #date(2025, 11, 28), true}, {null, null, 10, #date(2025, 11, 28), false}}) in S"
+        },
+        {
+          "name": "WithLiteral_3",
+          "script": "let\n    AllowedCodes = {\"A\", \"C\"},\n    Cutoff = #date(2024, 6, 1),\n    Bonus = 100,\n    F = Table.SelectRows(Sales, each List.Contains(AllowedCodes, [Code]) and ([Day] = null or [Day] >= Cutoff)),\n    Out = Table.AddColumn(F, \"Adjusted\", each if [Val] = null then Bonus else [Val] + Bonus, type number)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_004",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{-2, \"C\", 1, #date(2024, 1, 15), true}}) in S"
+        },
+        {
+          "name": "Catalog",
+          "script": "let S = #table(type table [Id = Int64.Type, Extra = number], {{null, 12.25}, {null, 1}, {3, 0}, {7, 7.5}}) in S"
+        },
+        {
+          "name": "WithLiteral_4",
+          "script": "let\n    LocalMap = #table(type table [Code = text, Mult = number], {{\"A\", 10}, {\"B\", 20}}),\n    J1 = Table.NestedJoin(#\"Lookup Table\", {\"Id\"}, Catalog, {\"Id\"}, \"B\", JoinKind.LeftOuter),\n    E1 = Table.ExpandTableColumn(J1, \"B\", {\"Extra\"}),\n    J2 = Table.NestedJoin(E1, {\"Code\"}, LocalMap, {\"Code\"}, \"M\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J2, \"M\", {\"Mult\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_005",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Base Query",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{-2, \"C\", 2, null, null}, {2, \"C\", 0, #date(2025, 11, 28), false}, {null, \"C\", 1, #date(2024, 9, 10), null}, {null, \"C\", 3, null, false}, {null, \"C\", 10, #date(2025, 11, 28), true}, {1, null, 12.25, #date(2025, 11, 28), true}, {5, \"B\", 2, #date(2024, 6, 1), false}, {null, \"B\", null, #date(2024, 3, 20), true}}) in S"
+        },
+        {
+          "name": "WithLiteral_5",
+          "script": "let\n    LocalRows = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{10, null, null, #date(2025, 2, 5), true}, {7, \"delta\", 3, #date(2024, 1, 15), false}}),\n    Out = Table.Combine({#\"Base Query\", LocalRows})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_006",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{3, \"A\", 0, #date(2024, 3, 20), false}, {0, \"B\", 4.5, #date(2024, 1, 15), false}, {null, \"C\", 3, #date(2024, 1, 15), null}, {null, \"A\", 3, #date(2024, 6, 1), null}, {null, \"B\", 10, #date(2025, 11, 28), false}}) in S"
+        },
+        {
+          "name": "Customers",
+          "script": "let S = #table(type table [Id = Int64.Type, Extra = number], {{0, 7.5}, {0, 15}, {2, 12.25}, {0, null}}) in S"
+        },
+        {
+          "name": "WithLiteral_6",
+          "script": "let\n    LocalMap = #table(type table [Code = text, Mult = number], {{\"A\", 10}, {\"B\", 20}}),\n    J1 = Table.NestedJoin(#\"Region Map\", {\"Id\"}, Customers, {\"Id\"}, \"B\", JoinKind.LeftOuter),\n    E1 = Table.ExpandTableColumn(J1, \"B\", {\"Extra\"}),\n    J2 = Table.NestedJoin(E1, {\"Code\"}, LocalMap, {\"Code\"}, \"M\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J2, \"M\", {\"Mult\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_007",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{0, \"A\", 12.25, #date(2025, 11, 28), null}, {4, null, 12.25, #date(2025, 11, 28), false}, {2, \"C\", 12.25, #date(2025, 2, 5), true}, {1, \"C\", 15, #date(2024, 1, 15), true}}) in S"
+        },
+        {
+          "name": "WithLiteral_7",
+          "script": "let\n    AllowedCodes = {\"A\", \"C\"},\n    Cutoff = #date(2024, 6, 1),\n    Bonus = 100,\n    F = Table.SelectRows(#\"Lookup Table\", each List.Contains(AllowedCodes, [Code]) and ([Day] = null or [Day] >= Cutoff)),\n    Out = Table.AddColumn(F, \"Adjusted\", each if [Val] = null then Bonus else [Val] + Bonus, type number)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_008",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{20, \"A\", null, #date(2025, 11, 28), true}, {0, null, 15, #date(2024, 6, 1), false}, {0, \"B\", 10, #date(2024, 3, 20), true}}) in S"
+        },
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [Id = Int64.Type, Extra = number], {{-2, 12.25}, {20, 10}, {null, 2}, {4, 1}}) in S"
+        },
+        {
+          "name": "WithLiteral_8",
+          "script": "let\n    LocalMap = #table(type table [Code = text, Mult = number], {{\"A\", 10}, {\"B\", 20}}),\n    J1 = Table.NestedJoin(#\"Price List\", {\"Id\"}, #\"Sales Data\", {\"Id\"}, \"B\", JoinKind.LeftOuter),\n    E1 = Table.ExpandTableColumn(J1, \"B\", {\"Extra\"}),\n    J2 = Table.NestedJoin(E1, {\"Code\"}, LocalMap, {\"Code\"}, \"M\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J2, \"M\", {\"Mult\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_009",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{-2, \"A\", 2, #date(2024, 1, 15), false}, {1, \"B\", null, #date(2025, 11, 28), null}, {null, \"C\", 10, #date(2024, 1, 15), true}, {5, \"A\", -3, #date(2024, 3, 20), null}, {null, \"C\", 7.5, #date(2024, 9, 10), true}, {20, \"B\", null, null, true}}) in S"
+        },
+        {
+          "name": "WithLiteral_9",
+          "script": "let\n    LocalRows = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{-2, null, 3, #date(2025, 11, 28), true}, {0, \"south\", null, #date(2024, 9, 10), false}}),\n    Out = Table.Combine({#\"Extra Items\", LocalRows})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_010",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "My Orders",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{2, \"B\", 4.5, #date(2024, 9, 10), false}, {null, \"B\", 3, #date(2025, 11, 28), null}, {20, \"C\", null, null, true}, {7, \"A\", 12.25, #date(2024, 1, 15), null}}) in S"
+        },
+        {
+          "name": "Items",
+          "script": "let S = #table(type table [Id = Int64.Type, Extra = number], {{10, 3}, {7, null}}) in S"
+        },
+        {
+          "name": "WithLiteral_10",
+          "script": "let\n    LocalMap = #table(type table [Code = text, Mult = number], {{\"A\", 10}, {\"B\", 20}}),\n    J1 = Table.NestedJoin(#\"My Orders\", {\"Id\"}, Items, {\"Id\"}, \"B\", JoinKind.LeftOuter),\n    E1 = Table.ExpandTableColumn(J1, \"B\", {\"Extra\"}),\n    J2 = Table.NestedJoin(E1, {\"Code\"}, LocalMap, {\"Code\"}, \"M\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J2, \"M\", {\"Mult\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_011",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Price List",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{null, \"B\", 12.25, #date(2024, 6, 1), true}, {5, \"B\", 15, #date(2025, 11, 28), null}, {4, \"A\", 15, #date(2025, 11, 28), true}, {-2, \"B\", 4.5, #date(2025, 2, 5), null}, {0, null, 12.25, #date(2025, 11, 28), null}, {10, null, 1, null, false}}) in S"
+        },
+        {
+          "name": "WithLiteral_11",
+          "script": "let\n    AllowedCodes = {\"A\", \"C\"},\n    Cutoff = #date(2024, 6, 1),\n    Bonus = 100,\n    F = Table.SelectRows(#\"Price List\", each List.Contains(AllowedCodes, [Code]) and ([Day] = null or [Day] >= Cutoff)),\n    Out = Table.AddColumn(F, \"Adjusted\", each if [Val] = null then Bonus else [Val] + Bonus, type number)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_012",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{2, \"B\", 2, #date(2025, 2, 5), true}}) in S"
+        },
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [Id = Int64.Type, Extra = number], {{null, null}, {0, 7.5}, {1, 2}, {10, null}, {2, -3}}) in S"
+        },
+        {
+          "name": "WithLiteral_12",
+          "script": "let\n    LocalMap = #table(type table [Code = text, Mult = number], {{\"A\", 10}, {\"B\", 20}}),\n    J1 = Table.NestedJoin(Orders, {\"Id\"}, #\"Region Map\", {\"Id\"}, \"B\", JoinKind.LeftOuter),\n    E1 = Table.ExpandTableColumn(J1, \"B\", {\"Extra\"}),\n    J2 = Table.NestedJoin(E1, {\"Code\"}, LocalMap, {\"Code\"}, \"M\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J2, \"M\", {\"Mult\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_013",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Target Rows",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{null, \"B\", 15, #date(2024, 6, 1), false}, {3, \"B\", null, #date(2024, 6, 1), true}, {10, null, 10, null, false}, {3, \"C\", -3, null, true}}) in S"
+        },
+        {
+          "name": "WithLiteral_13",
+          "script": "let\n    LocalRows = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{7, \"delta\", 1, #date(2025, 2, 5), false}, {null, \"delta\", 4.5, #date(2024, 1, 15), null}}),\n    Out = Table.Combine({#\"Target Rows\", LocalRows})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_014",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Extra Items",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{7, \"C\", 15, #date(2025, 11, 28), true}, {2, \"A\", 0, #date(2024, 6, 1), true}}) in S"
+        },
+        {
+          "name": "Catalog",
+          "script": "let S = #table(type table [Id = Int64.Type, Extra = number], {{10, 0}}) in S"
+        },
+        {
+          "name": "WithLiteral_14",
+          "script": "let\n    LocalMap = #table(type table [Code = text, Mult = number], {{\"A\", 10}, {\"B\", 20}}),\n    J1 = Table.NestedJoin(#\"Extra Items\", {\"Id\"}, Catalog, {\"Id\"}, \"B\", JoinKind.LeftOuter),\n    E1 = Table.ExpandTableColumn(J1, \"B\", {\"Extra\"}),\n    J2 = Table.NestedJoin(E1, {\"Code\"}, LocalMap, {\"Code\"}, \"M\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J2, \"M\", {\"Mult\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_015",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{3, \"A\", 3, null, true}, {0, \"A\", 2, #date(2025, 11, 28), true}, {20, \"C\", 4.5, #date(2024, 9, 10), true}, {7, \"C\", null, #date(2024, 9, 10), true}, {4, \"A\", 2, #date(2025, 2, 5), true}}) in S"
+        },
+        {
+          "name": "WithLiteral_15",
+          "script": "let\n    AllowedCodes = {\"A\", \"C\"},\n    Cutoff = #date(2024, 6, 1),\n    Bonus = 100,\n    F = Table.SelectRows(#\"Lookup Table\", each List.Contains(AllowedCodes, [Code]) and ([Day] = null or [Day] >= Cutoff)),\n    Out = Table.AddColumn(F, \"Adjusted\", each if [Val] = null then Bonus else [Val] + Bonus, type number)\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_016",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Sales Data",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{7, \"C\", 0, #date(2024, 3, 20), false}, {1, \"A\", 0, #date(2024, 3, 20), false}, {null, null, 2, #date(2024, 1, 15), false}, {null, \"A\", 2, null, null}, {2, \"C\", 12.25, #date(2024, 3, 20), null}, {null, null, null, #date(2024, 3, 20), true}}) in S"
+        },
+        {
+          "name": "Region Map",
+          "script": "let S = #table(type table [Id = Int64.Type, Extra = number], {{10, 12.25}, {null, 0}, {3, null}, {7, 7.5}}) in S"
+        },
+        {
+          "name": "WithLiteral_16",
+          "script": "let\n    LocalMap = #table(type table [Code = text, Mult = number], {{\"A\", 10}, {\"B\", 20}}),\n    J1 = Table.NestedJoin(#\"Sales Data\", {\"Id\"}, #\"Region Map\", {\"Id\"}, \"B\", JoinKind.LeftOuter),\n    E1 = Table.ExpandTableColumn(J1, \"B\", {\"Extra\"}),\n    J2 = Table.NestedJoin(E1, {\"Code\"}, LocalMap, {\"Code\"}, \"M\", JoinKind.LeftOuter),\n    Out = Table.ExpandTableColumn(J2, \"M\", {\"Mult\"})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "reader_with_literal_017",
+      "shape": "reader_with_literal",
+      "kind": "positive",
+      "queries": [
+        {
+          "name": "Lookup Table",
+          "script": "let S = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{null, \"B\", 2, #date(2024, 6, 1), true}, {10, \"C\", 0, #date(2025, 2, 5), false}, {7, \"C\", null, null, null}, {1, \"B\", 3, null, false}}) in S"
+        },
+        {
+          "name": "WithLiteral_17",
+          "script": "let\n    LocalRows = #table(type table [Id = Int64.Type, Code = text, Val = number, Day = date, Ok = logical], {{10, \"\", 15, #date(2024, 3, 20), false}, {10, \"east\", 12.25, #date(2024, 9, 10), true}}),\n    Out = Table.Combine({#\"Lookup Table\", LocalRows})\nin\n    Out"
+        }
+      ]
+    },
+    {
+      "id": "refuse_unknown_001",
+      "shape": "refuse_unknown",
+      "kind": "refusal",
+      "queries": [
+        {
+          "name": "RefuseUnknown_001",
+          "script": "let Out = MissingQuery in Out"
+        }
+      ],
+      "expected_refusal": "cannot read other queries or parameters yet"
+    },
+    {
+      "id": "refuse_unknown_002",
+      "shape": "refuse_unknown",
+      "kind": "refusal",
+      "queries": [
+        {
+          "name": "Base A",
+          "script": "let S = #table(type table [K = number], {{1}}) in S"
+        },
+        {
+          "name": "RefuseUnknown_002",
+          "script": "let Out = Table.Combine({#\"Base A\", #\"Unknown Table\"}) in Out"
+        }
+      ],
+      "expected_refusal": "cannot read other queries or parameters yet"
+    },
+    {
+      "id": "refuse_unknown_003",
+      "shape": "refuse_unknown",
+      "kind": "refusal",
+      "queries": [
+        {
+          "name": "Orders",
+          "script": "let S = #table(type table [K = number], {{1}}) in S"
+        },
+        {
+          "name": "RefuseUnknown_003",
+          "script": "let Fn = (k as number) => Table.SelectRows(NoSuchRef, each [K] = k), Out = Table.AddColumn(Orders, \"C\", each Table.RowCount(Fn([K])), Int64.Type) in Out"
+        }
+      ],
+      "expected_refusal": "cannot read other queries or parameters yet"
+    },
+    {
+      "id": "refuse_self_001",
+      "shape": "refuse_self",
+      "kind": "refusal",
+      "queries": [
+        {
+          "name": "SelfQ",
+          "script": "let Out = SelfQ in Out"
+        }
+      ],
+      "expected_refusal": "cannot read itself"
+    },
+    {
+      "id": "refuse_self_002",
+      "shape": "refuse_self",
+      "kind": "refusal",
+      "queries": [
+        {
+          "name": "BaseQ",
+          "script": "let S = #table(type table [X = number], {{1}}) in S"
+        },
+        {
+          "name": "My Self Query",
+          "script": "let Out = Table.Combine({BaseQ, #\"My Self Query\"}) in Out"
+        }
+      ],
+      "expected_refusal": "cannot read itself"
+    },
+    {
+      "id": "refuse_cycle_001",
+      "shape": "refuse_cycle",
+      "kind": "refusal",
+      "queries": [
+        {
+          "name": "A",
+          "script": "let S = #table(type table [X = number], {{1}}) in S"
+        },
+        {
+          "name": "B",
+          "script": "let Out = A in Out"
+        }
+      ],
+      "edit": {
+        "name": "A",
+        "script": "let Out = B in Out"
+      },
+      "expected_refusal": "cannot depend on itself"
+    },
+    {
+      "id": "refuse_cycle_002",
+      "shape": "refuse_cycle",
+      "kind": "refusal",
+      "queries": [
+        {
+          "name": "First Query",
+          "script": "let S = #table(type table [Id = Int64.Type], {{1}, {2}}) in S"
+        },
+        {
+          "name": "Second Query",
+          "script": "let Out = Table.SelectRows(#\"First Query\", each [Id] > 0) in Out"
+        }
+      ],
+      "edit": {
+        "name": "First Query",
+        "script": "let Out = Table.Combine({#\"Second Query\", #\"Second Query\"}) in Out"
+      },
+      "expected_refusal": "cannot depend on itself"
+    },
+    {
+      "id": "refuse_cycle_003",
+      "shape": "refuse_cycle",
+      "kind": "refusal",
+      "queries": [
+        {
+          "name": "Alpha",
+          "script": "let S = #table(type table [K = text], {{\"a\"}}) in S"
+        },
+        {
+          "name": "Beta",
+          "script": "let Out = Table.AddColumn(Alpha, \"Y\", each 1, Int64.Type) in Out"
+        }
+      ],
+      "edit": {
+        "name": "Alpha",
+        "script": "let Fn = () => Beta, S = #table(type table [K = text], {{\"x\"}}) in S"
+      },
+      "expected_refusal": "cannot depend on itself"
+    },
+    {
+      "id": "refuse_duration_001",
+      "shape": "refuse_duration",
+      "kind": "refusal",
+      "queries": [
+        {
+          "name": "DurSource",
+          "script": "let S = #table(type table [Id = Int64.Type, Span = duration], {{1, #duration(1, 2, 0, 0)}}) in S"
+        },
+        {
+          "name": "ReadDur1",
+          "script": "let Out = DurSource in Out"
+        }
+      ],
+      "expected_refusal": "duration column of the query"
+    },
+    {
+      "id": "refuse_duration_002",
+      "shape": "refuse_duration",
+      "kind": "refusal",
+      "queries": [
+        {
+          "name": "My Dur Table",
+          "script": "let S = #table(type table [Id = Int64.Type, Elapsed = duration], {{1, #duration(0, 5, 30, 0)}, {2, null}}) in S"
+        },
+        {
+          "name": "ReadDur2",
+          "script": "let Out = Table.SelectRows(#\"My Dur Table\", each [Id] = 1) in Out"
+        }
+      ],
+      "expected_refusal": "duration column of the query"
+    }
+  ]
+}
