@@ -18,6 +18,7 @@ import dataclasses
 import math
 import os
 import stat
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -38,7 +39,7 @@ from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
 from analytics_studio.m_engine.lexer import MSyntaxError
 from analytics_studio.m_engine.parser import parse
-from analytics_studio.m_script_step import DurationDays, _gap_text, _with_position, stored_table
+from analytics_studio.m_script_step import DurationDays, _gap_text, _with_position, input_rows, stored_table
 from analytics_studio.power_query_values import PowerQueryCellError
 from analytics_studio.project import MAX_M_SCRIPT_LENGTH
 from analytics_studio.transformations import TransformationError
@@ -652,19 +653,25 @@ def _parse_let(script: str) -> A.LetExpr:
 
 
 def _evaluate_table(
-    node: A.LetExpr, script: str, files: dict[str, bytes] | None = None, parameters: dict[str, V.MValue] | None = None,
+    node: A.LetExpr, script: str, files: dict[str, bytes] | None = None,
+    parameters: dict[str, V.MValue] | None = None, queries: dict[str, V.Thunk] | None = None,
 ) -> V.Table:
     """The engine's table for the script. Any engine gap, error or non-table result refuses the query. ``files``
     (script path to bytes) binds File.Contents; without it the script runs with the root environment only.
-    ``parameters`` (name to engine value) sit between the root environment and the script's own let bindings."""
+    ``queries`` (name to lazy V.Thunk) and ``parameters`` (name to engine value) sit between the root environment
+    and the script's own let bindings."""
     gaps_before = V.engine_gap_count()
     scope = root_env()
+    if queries:
+        scope = Env(dict(queries), scope)
     if parameters:
         scope = Env(dict(parameters), scope)
     if files is not None:
         scope = Env({"File.Contents": _file_function(files)}, scope)
     try:
         value = evaluate(node, scope)
+    except TransformationError:
+        raise
     except V.MError as err:
         message = err.message or ""
         if "Parquet.Document: class parquet::ParquetInvalidOrCorruptedFileException" in message or "Parquet file size is" in message:
@@ -786,6 +793,56 @@ def parameter_engine_value(record: dict) -> V.MValue:
     return V.number_from_literal(text)
 
 
+def _check_unmeasured_reads(node: A.LetExpr, reader_label: str) -> None:
+    """Refuse #shared and Value.Metadata when a script reads a parameter or another query (both unmeasured)."""
+    try:
+        items = list(_walk(node))
+    except RecursionError as exc:
+        raise _refuse(READ_TOO_DEEP) from exc
+    if any(isinstance(item, A.Identifier) and item.name == "#shared" for item in items):
+        raise _refuse(f"A query that reads {reader_label} cannot use #shared yet.")
+    if any(isinstance(item, A.Identifier) and item.name == "Value.Metadata" for item in items):
+        raise _refuse(f"A query that reads {reader_label} cannot use Value.Metadata yet.")
+
+
+def query_reads(script_or_node: str | A.Node, names: Iterable[str]) -> tuple[str, ...]:
+    """The free identifiers of ``script_or_node`` that are in ``names``, sorted, each once.
+
+    Static: any free occurrence in the script counts, including inside a function or branch that is never called.
+    A ``let`` binding, lambda parameter or record field with the same name shadows the query and is not a read.
+    Quoted identifiers (such as ``#"Name With Spaces"``) match their unquoted name. Returns ``()`` when ``names`` is
+    empty or when a string script cannot be parsed.
+    """
+    name_set = set(names)
+    if not name_set:
+        return ()
+    if isinstance(script_or_node, str):
+        try:
+            node: A.Node = parse(script_or_node)
+        except Exception:  # noqa: BLE001 - an unreadable script is not a query reader here; its own refusal stands
+            return ()
+    else:
+        node = script_or_node
+    try:
+        return tuple(sorted(name for name in unbound_names(node, ()) if name in name_set))
+    except RecursionError:
+        return ()
+
+
+def _query_thunk(name: str, provider: Callable[[], tuple[Any, dict[str, str]]]) -> V.Thunk:
+    """Lazy, memoized table value for query ``name``; any provider or conversion failure is an uncatchable refusal."""
+    def load() -> V.MValue:
+        try:
+            candidate, column_types = provider()
+            headers, kinds, rows = input_rows(candidate, column_types)
+            return V.Table(tuple(zip(headers, kinds)), tuple(rows))
+        except Exception as exc:  # noqa: BLE001 - a failed or unreadable query is a refusal, never an M error
+            reason = str(exc) or type(exc).__name__
+            raise _refuse(f"The query {name} could not be read: {reason}") from exc
+
+    return V.Thunk(load)
+
+
 def _unbound_parameter_names(node: A.LetExpr, parameter_names: set[str]) -> tuple[str, ...]:
     """The parameter names the script reads: a name that nothing in the script binds (REF1a). A let binding, lambda
     argument or record field with the same name is not a read. Sorted, each once."""
@@ -797,15 +854,11 @@ def _parameter_reads(node: A.LetExpr, parameter_names: set[str]) -> tuple[str, .
     #shared, and may not use Value.Metadata at all (both unmeasured); each refusal is raised here."""
     try:
         reads = _unbound_parameter_names(node, parameter_names)
-        if not reads:
-            return ()
-        items = list(_walk(node))
     except RecursionError as exc:
         raise _refuse(READ_TOO_DEEP) from exc
-    if any(isinstance(item, A.Identifier) and item.name == "#shared" for item in items):
-        raise _refuse("A query that reads a parameter cannot use #shared yet.")
-    if any(isinstance(item, A.Identifier) and item.name == "Value.Metadata" for item in items):
-        raise _refuse("A query that reads a parameter cannot use Value.Metadata yet.")
+    if not reads:
+        return ()
+    _check_unmeasured_reads(node, "a parameter")
     return reads
 
 
@@ -882,13 +935,16 @@ def parameter_change_refusal(
 def evaluate_m_query(
     script: str, source_id: str, name: str, files: dict[str, bytes] | None = None,
     parameters: list[dict] | None = None, query_names: tuple[str, ...] | None = None,
+    query_tables: dict[str, Callable[[], tuple[Any, dict[str, str]]]] | None = None,
 ) -> ImportCandidate:
     """The table a query script returns, as a candidate of kind ``m_query``. Raises TransformationError when refused.
     ``files`` maps each script path the script reads to the bytes the user chose; an unmapped path raises FileChoiceNeeded
     before anything is evaluated. ``parameters`` are the validated project parameter records; a parameter the script
     reads is bound, converted and checked before the run. ``query_names`` are the other queries' names; an authoring
     caller (create, preview, Advanced Editor, Done) passes them and a script may not read a parameter that shares a name
-    with a query, nor with this query's own ``name``. None (project open, refresh) means no same-name check (REF1a)."""
+    with a query, nor with this query's own ``name``. None (project open, refresh) means no same-name check (REF1a).
+    ``query_tables`` maps query names to lazy zero-arg providers returning ``(raw_candidate, column_types)``; only
+    queries the script reads are bound (as memoized thunks) and evaluated."""
     from analytics_studio.transformations import _check_candidate_limits
 
     if not isinstance(script, str) or len(script) > MAX_M_SCRIPT_LENGTH or "\0" in script:
@@ -897,16 +953,28 @@ def evaluate_m_query(
         )
     records = list(parameters or [])
     parameter_names = {record["name"] for record in records}
-    node = _checked_let(script, tuple(sorted(parameter_names)))
+    provided_queries = dict(query_tables or {})
+    node = _checked_let(script, tuple(sorted(parameter_names | set(provided_queries))))
     read_names = set(_parameter_reads(node, parameter_names))
-    if query_names is not None:
-        for query_name in (name, *query_names):
-            if query_name in read_names:
-                raise _refuse(
-                    f"The parameter {query_name} has the same name as a query. Rename the parameter or the query."
-                )
+    checked_query_names: tuple[str, ...] = (name, *query_names) if query_names is not None else ()
+    if provided_queries:
+        checked_query_names = (*checked_query_names, *provided_queries)
+    for query_name in checked_query_names:
+        if query_name in read_names:
+            raise _refuse(
+                f"The parameter {query_name} has the same name as a query. Rename the parameter or the query."
+            )
+    read_query_names = query_reads(node, provided_queries)
+    if read_query_names:
+        _check_unmeasured_reads(node, "another query")
     bound = {record["name"]: parameter_engine_value(record) for record in records if record["name"] in read_names}
+    query_thunks = {
+        query_name: _query_thunk(query_name, provided_queries[query_name])
+        for query_name in read_query_names
+    }
     reads = scan_file_reads(node)  # every path is checked before evaluation, so try ... otherwise cannot hide it
+    if read_query_names and reads:
+        raise _refuse("A query that reads another query cannot also read a file yet.")
     mapping = {} if files is None else files
     unmapped: list[str] = []
     for read in reads:
@@ -921,7 +989,7 @@ def evaluate_m_query(
         with C.begin_evaluation(), B.limit():  # LIM1: a query has no input rows; its evaluation and its stored rows share one budget
             folder_pairs = [(read.script_path, _folder_text(mapping[read.script_path])) for read in reads if read.kind == KIND_FOLDER]
             with F.use_provider(_ChosenFoldersProvider(folder_pairs)) if folder_pairs else contextlib.nullcontext():
-                table = _evaluate_table(node, script, mapping if reads else None, bound)
+                table = _evaluate_table(node, script, mapping if reads else None, bound, query_thunks)
             # Rows are read only up to the limit: one row past the row or cell limit is enough for _check_candidate_limits
             # to refuse the table, so a huge table is never read to the end.
             column_count = max(1, len(table.columns))
