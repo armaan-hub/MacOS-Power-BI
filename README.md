@@ -21,6 +21,7 @@ Open an existing `.npa` project from **File → Open Project**, or pass its path
 ## Install
 
 Prebuilt macOS Apple Silicon (`.app` inside `.dmg`) installer builds are documented in [packaging/README.md](packaging/README.md).
+Linux (`tar.gz` onedir bundle, desktop entry, and icon) installer builds are also documented in [packaging/README.md](packaging/README.md).
 
 ## Target platforms
 

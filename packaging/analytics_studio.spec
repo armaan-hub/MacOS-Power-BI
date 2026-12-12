@@ -1,10 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller spec for Analytics Studio (macOS onedir .app bundle)."""
+"""PyInstaller spec for Analytics Studio (macOS .app bundle and Linux onedir)."""
 
 import sys
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
+
+IS_MACOS = sys.platform == "darwin"
+EXE_NAME = "Analytics Studio" if IS_MACOS else "analytics-studio"
 
 ROOT = Path(SPECPATH).resolve().parent
 if str(ROOT) not in sys.path:
@@ -84,7 +87,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="Analytics Studio",
+    name=EXE_NAME,
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -101,20 +104,21 @@ coll = COLLECT(
     name="Analytics Studio",
 )
 
-app = BUNDLE(
-    coll,
-    name="Analytics Studio.app",
-    bundle_identifier="io.github.analyticsstudio.app",
-    info_plist={
-        "CFBundleShortVersionString": "0.1.0",
-        "NSHighResolutionCapable": True,
-        "LSMinimumSystemVersion": "12.0",
-        "CFBundleDocumentTypes": [
-            {
-                "CFBundleTypeName": "Analytics Studio Project",
-                "CFBundleTypeExtensions": ["npa"],
-                "CFBundleTypeRole": "Editor",
-            }
-        ],
-    },
-)
+if IS_MACOS:
+    app = BUNDLE(
+        coll,
+        name="Analytics Studio.app",
+        bundle_identifier="io.github.analyticsstudio.app",
+        info_plist={
+            "CFBundleShortVersionString": "0.1.0",
+            "NSHighResolutionCapable": True,
+            "LSMinimumSystemVersion": "12.0",
+            "CFBundleDocumentTypes": [
+                {
+                    "CFBundleTypeName": "Analytics Studio Project",
+                    "CFBundleTypeExtensions": ["npa"],
+                    "CFBundleTypeRole": "Editor",
+                }
+            ],
+        },
+    )
