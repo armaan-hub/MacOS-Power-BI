@@ -84,7 +84,7 @@ def _leave_without_qt_teardown() -> None:
 
 
 def _hook_qt_font_setup() -> None:
-    if sys.platform == "darwin":
+    if not sys.platform.startswith("linux"):
         return
     import functools
 
@@ -93,6 +93,7 @@ def _hook_qt_font_setup() -> None:
 
     from analytics_studio.fonts import install_bundled_fonts, prepare_fontconfig
 
+    # FONTCONFIG_FILE is set for the whole Linux test session and inherited by child processes.
     prepare_fontconfig()
     for cls in (QGuiApplication, QApplication):
         orig_init = cls.__init__

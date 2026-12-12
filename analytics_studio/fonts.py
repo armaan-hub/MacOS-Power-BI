@@ -1,4 +1,4 @@
-"""Load bundled Liberation Sans on non-macOS platforms so chart label metrics match macOS."""
+"""Load bundled Liberation Sans on Linux so chart label metrics match macOS."""
 
 from __future__ import annotations
 
@@ -22,13 +22,13 @@ def prepare_fontconfig() -> None:
 
 
 def install_bundled_fonts() -> None:
-    """Register bundled Liberation Sans and map sans-serif / Arial to it off macOS.
+    """Register bundled Liberation Sans and map sans-serif / Arial to it on Linux.
 
-    Requires an active QGuiApplication (or QApplication). On macOS this is a no-op
-    so macOS font resolution and label measurements remain unchanged.
+    Requires an active QGuiApplication (or QApplication). On non-Linux platforms
+    this is a no-op so native font resolution and label measurements remain unchanged.
     """
     global _installed_for_app_id
-    if sys.platform == "darwin":
+    if not sys.platform.startswith("linux"):
         return
 
     from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication
