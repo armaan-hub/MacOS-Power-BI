@@ -13,16 +13,16 @@ from analytics_studio.m_engine.evaluator import evaluate_to_text
 
 ANSWERS_PATH = Path(__file__).parent / "pq_audit1_answers.json"
 
-EXPECTED_EQ_COUNT = 454
+EXPECTED_EQ_COUNT = 455
 EXPECTED_REF_KEYS = sorted([
     "83", "118", "215", "219", "253", "254", "255", "256", "257", "262", "263",
-    "264", "328", "399", "423", "437", "438", "451", "453", "469", "471", "472", "474",
+    "264", "399", "423", "437", "438", "451", "453", "469", "471", "472", "474",
 ])
 EXPECTED_ENGERR_KEYS: list[str] = []
 EXPECTED_BOTHERR_KEYS = ["393", "406"]
 
-# Exact engine text of every row that is not EQ (23 REF + 2 BOTHERR = 25 rows; key 466 became EQ and key 451
-# moved from ENGERR to REF on Json.FromValue of binary, same as 453). Any change in a refused row fails loudly.
+# Exact engine text of every row that is not EQ (22 REF + 2 BOTHERR = 24 rows; key 466 and key 328 became EQ and
+# key 451 moved from ENGERR to REF on Json.FromValue of binary, same as 453). Any change in a refused row fails loudly.
 PINNED_ENGINE_TEXT: dict[str, str] = {
     "83": "ERR:Expression.Error: The profile of a typed column with nulls or no values is not supported by this engine yet.",
     "118": "ERR:Expression.Error: The duration text is not supported by this engine yet.",
@@ -36,7 +36,6 @@ PINNED_ENGINE_TEXT: dict[str, str] = {
     "262": "ERR:Expression.Error: The JSON number that is not finite is not supported by this engine yet.",
     "263": "ERR:Expression.Error: The JSON number that is not finite is not supported by this engine yet.",
     "264": "ERR:Expression.Error: The JSON number that is not finite is not supported by this engine yet.",
-    "328": "ERR:Expression.Error: The culture 'es-ES' is not supported by this engine yet.",
     "393": "ERR:SYNTAX: Expected ')', found '=>'",
     "399": "ERR:Expression.Error: The JSON number that is not finite is not supported by this engine yet.",
     "406": "ERR:SYNTAX: Expected a primitive type, found 'Int64.Type'",

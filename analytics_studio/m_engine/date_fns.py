@@ -426,24 +426,28 @@ def _add_month_count(value: MValue, count: MValue, factor: int) -> MValue:
     return _add_months(w, _whole_count(number) * factor)
 
 
-# (function, culture) pairs measured beyond the four cultures of this module (Power BI answers c3_270): MonthName es-ES.
-# DayOfWeekName es-ES and every other pair outside the four cultures keep the gap.
-MEASURED_NAME_PAIRS = {("MonthName", "es-es")}
-
-
+# Date.MonthName and Date.DayOfWeekName use the measured culture data in date_format.CULTURES (audit plan S2.3).
 def _name_culture(culture: MValue, function: str = "MonthName") -> _Culture:
-    """The culture of Date.MonthName / Date.DayOfWeekName: the four cultures of this module; beyond them only the
-    measured (function, culture) pairs of MEASURED_NAME_PAIRS, read from date_format. Anything else is the gap."""
+    """The culture of Date.MonthName / Date.DayOfWeekName: the four cultures of this module first (when they have the
+    requested name list), else the measured culture data in date_format.CULTURES. Anything else is the gap."""
     if isinstance(culture, V.Null) or not isinstance(culture, V.Text):
         return _culture(culture)
     key = culture.value.lower() or "en-us"
     if key in _CULTURES:
-        return _CULTURES[key]
+        base = _CULTURES[key]
+        if (base.days if function == "DayOfWeekName" else base.months) is not None:
+            return base
     data = date_format.CULTURES.get(key)
-    if data is None or data.months is None or data.days is None or (function, key) not in MEASURED_NAME_PAIRS:
+    if data is None:
         return _culture(culture)  # raises the culture gap (or the DataFormat.Error for a name that is no culture)
-    return _Culture(data.name, tuple(data.months), tuple(data.abbr_months) if data.abbr_months else None,
-                    tuple(data.days), tuple(data.abbr_days) if data.abbr_days else None, data.date_sep)
+    return _Culture(
+        data.name,
+        tuple(data.months) if data.months else None,
+        tuple(data.abbr_months) if data.abbr_months else None,
+        tuple(data.days) if data.days else None,
+        tuple(data.abbr_days) if data.abbr_days else None,
+        data.date_sep,
+    )
 
 
 def _month_name(value: MValue, culture: MValue = V.Null()) -> MValue:

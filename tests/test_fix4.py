@@ -157,9 +157,9 @@ def test_date_format_case_and_spacing_as_measured_in_e2():
 
 def test_month_and_day_names_only_for_measured_pairs():
     assert _run("Date.MonthName(#date(2026,4,7), \"es-ES\")") == 'V:text:"abril"'  # c3_270
-    assert _gap('Date.DayOfWeekName(#date(2026,4,7), "es-ES")')
-    assert _gap('Date.MonthName(#date(2026,4,7), "it-IT")')
-    assert _gap('Date.DayOfWeekName(#date(2026,4,7), "it-IT")')
+    assert _run('Date.DayOfWeekName(#date(2026,4,7), "es-ES")') == 'V:text:"martes"'  # S2.3 R9
+    assert _run('Date.MonthName(#date(2026,4,7), "it-IT")') == 'V:text:"aprile"'  # S2.3 R9
+    assert _run('Date.DayOfWeekName(#date(2026,4,7), "it-IT")') == 'V:text:"martedì"'  # S2.3 R9
     assert _run('Date.MonthName(#date(2026,4,7), "en-US")') == 'V:text:"April"'
     assert _run('Date.DayOfWeekName(#date(2026,4,7), "de-DE")') == 'V:text:"Dienstag"'
 
