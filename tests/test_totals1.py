@@ -218,6 +218,26 @@ class _Window:
         for _ in range(3):
             self.app.processEvents()
 
+    def settle(self, root: QQuickItem, max_rounds: int = 50) -> None:
+        # A size change reaches the layouts through a polish pass that a fixed number of processEvents calls
+        # does not always run offscreen. Pump and polish every item under `root` until the geometry stops moving.
+        def snapshot() -> list[tuple[float, float, float, float, bool]]:
+            return [
+                (item.x(), item.y(), item.width(), item.height(), bool(item.isVisible()))
+                for item in _items(root)
+            ]
+
+        previous = None
+        for _ in range(max_rounds):
+            self.pump()
+            for item in _items(root):
+                item.ensurePolished()
+            current = snapshot()
+            if current == previous:
+                return
+            previous = current
+        raise AssertionError(f"layout did not settle in {max_rounds} rounds")
+
     def item(self, object_name: str) -> QQuickItem:
         return next(item for item in _items(self.window.contentItem()) if item.objectName() == object_name)
 
@@ -272,11 +292,11 @@ def test_total_row_hidden_when_visual_too_small(qml_scene: tuple[StudioControlle
     assert total.property("visible") is True
     holder.setProperty("height", 140)  # the 330x140 card: header and one row would not fit
     holder.setProperty("width", 330)
-    window.pump()
+    window.settle(holder)
     assert total.property("visible") is False
     holder.setProperty("height", 260)
     holder.setProperty("width", 420)
-    window.pump()
+    window.settle(holder)
     assert total.property("visible") is True
 
 
@@ -288,7 +308,7 @@ def test_total_scroll_area_keeps_header_and_one_row(qml_scene: tuple[StudioContr
     shown_at_least_once = False
     for height in range(120, 301, 10):
         holder.setProperty("height", height)
-        window.pump()
+        window.settle(holder)
         if total.property("visible") is True:
             shown_at_least_once = True
             # Header (28) plus one full row (26) must fit in the scroll area.
