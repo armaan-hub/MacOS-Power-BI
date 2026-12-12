@@ -1213,3 +1213,7 @@ Commit e9ebba6a (coder Antigravity). `_source_reads`, `_query_tables_for`, `_ref
 ## 13.174 S3.1 T23b: query reference follow-ups (2026-12-13, iteration 495)
 
 Commits 3511c0cd, f66a3413 (coder Antigravity, 2 rounds). Raw-only script reads, per-query cycle failure at open, KeyError restored, query_reads LRU cache, parameter names excluded from script edges. Sonnet PASS after one NOT PASS (legacy same-name regression). Gate PASS 116,467 tests, DIFF 0.
+
+## 13.175 S3.1 T4: query reference corpus (2026-12-13, iteration 496)
+
+Commit 6c0ac136 (coder Antigravity). 163 cases (seed 3104), app path vs inlined engine: 163/163 equal. Power BI comparison of the same corpus is parked for the VM. Sonnet PASS; gate PASS 116,631 tests, DIFF 0.
