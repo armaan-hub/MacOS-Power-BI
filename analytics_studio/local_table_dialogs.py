@@ -3068,6 +3068,35 @@ class _PreviewColumnMenu:
         handler()
 
 
+def _query_state_reads(
+    query: dict[str, Any],
+    query_states: Mapping[str, dict[str, Any]],
+    deleted_query_ids: set[str] | frozenset[str] = frozenset(),
+) -> list[str]:
+    """Source ids read by ``query`` in the current editor session (saved query edges or m_query reads)."""
+    if _is_m_query_source(query):
+        script = query.get("m_script")
+        if not isinstance(script, str) or not script.strip():
+            return []
+        own_id = str(query.get("id", ""))
+        name_to_id: dict[str, str] = {}
+        for other_id, other in query_states.items():
+            if other_id == own_id or other_id in deleted_query_ids:
+                continue
+            other_name = str(other.get("name", "")).strip()
+            if other_name:
+                name_to_id.setdefault(other_name, other_id)
+        if not name_to_id:
+            return []
+        from analytics_studio.m_query_source import query_reads
+
+        return [name_to_id[name] for name in query_reads(script, name_to_id)]
+    definition = query.get("query_definition")
+    if not isinstance(definition, dict):
+        return []
+    return [str(item) for item in (definition.get("source_ids") or [])]
+
+
 def _is_m_query_source(query: dict[str, Any]) -> bool:
     """True when the query's table is an M script source (kind m_query): the script is the source, not a step."""
     record = query.get("source_record")
@@ -7384,20 +7413,30 @@ class TransformDataDialog(QDialog):
         self._update_refresh_preview_button()
         self._update_preview_stale_note()
 
+    def _dialog_source_reads(self, query: dict[str, Any]) -> list[str]:
+        """Source ids read by ``query`` in the current editor session (saved query edges or m_query reads)."""
+        return _query_state_reads(query, self._query_states, self._deleted_query_ids)
+
     def _changed_parent_name(self) -> str | None:
-        """Nearest ancestor whose preview changed in this session, for a saved reference, append or merge that is
-        included in report refresh. The walk stops at excluded queries. Read only."""
+        """Nearest ancestor whose preview changed in this session, for a saved reference, append, merge or m_query
+        that is included in report refresh. The walk stops at excluded queries. Read only."""
         query = self._query_states.get(self._active_query_id, {})
         definition = query.get("query_definition", {})
+        is_script_query = _is_m_query_source(query)
         if (
             query.get("is_unavailable")
-            or not query.get("is_saved_query")
             or query.get("is_new_query")
-            or definition.get("operation") not in {"reference", "append", "merge"}
-            or not self.query_refresh_included_checkbox.isChecked()
+            or (
+                not is_script_query
+                and (
+                    not query.get("is_saved_query")
+                    or definition.get("operation") not in {"reference", "append", "merge"}
+                    or not self.query_refresh_included_checkbox.isChecked()
+                )
+            )
         ):
             return None
-        pending = [str(item) for item in definition.get("source_ids", [])]
+        pending = list(self._dialog_source_reads(query))
         seen = {self._active_query_id}
         while pending:
             parent_id = pending.pop(0)
@@ -7412,9 +7451,7 @@ class TransformDataDialog(QDialog):
             snapshot = self._session_open_previews.get(parent_id)
             if snapshot is not None and _preview_differs(parent, snapshot):
                 return str(parent.get("name", parent_id))
-            pending.extend(
-                str(item) for item in parent.get("query_definition", {}).get("source_ids", [])
-            )
+            pending.extend(self._dialog_source_reads(parent))
         return None
 
     def _update_preview_stale_note(self, *_args: Any) -> None:
@@ -8942,18 +8979,34 @@ class TransformDataDialog(QDialog):
         if len(self._query_order) <= 1:
             self._show_error("At least one query must remain open in the editor.")
             return
-        dependent_ids = set(self._query_dependents.get(query_id, []))
+        dependent_ids = {
+            dep_id
+            for dep_id in self._query_dependents.get(query_id, [])
+            if dep_id not in self._query_states
+        }
         dependent_ids.update(
             other_id
             for other_id, other in self._query_states.items()
             if other_id != query_id
-            and query_id in other.get("query_definition", {}).get("source_ids", [])
+            and query_id in self._dialog_source_reads(other)
         )
         blocking_dependents = sorted(
             dependent_id for dependent_id in dependent_ids
             if dependent_id not in self._deleted_query_ids
         )
         if blocking_dependents:
+            script_reader = next(
+                (
+                    dep_id for dep_id in blocking_dependents
+                    if _is_m_query_source(self._query_states.get(dep_id, {}))
+                ),
+                None,
+            )
+            if script_reader is not None:
+                reader_name = str(self._query_states[script_reader].get("name", script_reader))
+                target_name = str(query.get("name", query_id))
+                self._show_error(f"The query {reader_name} reads {target_name}. Change {reader_name} first.")
+                return
             names = [
                 str(self._query_states.get(item, {}).get("name", item))
                 for item in blocking_dependents
@@ -9600,7 +9653,10 @@ class TransformDataDialog(QDialog):
             while True:
                 downstream = {
                     query_id for query_id, query in self._query_states.items()
-                    if any(str(item) in affected for item in query.get("query_definition", {}).get("source_ids", []))
+                    if any(
+                        str(item) in affected
+                        for item in _query_state_reads(query, self._query_states, self._deleted_query_ids)
+                    )
                 } - affected
                 if not downstream:
                     break
@@ -13972,15 +14028,43 @@ class TransformDataDialog(QDialog):
                 kind="m_query", headers=[], rows=[], options={"name": query_name}, notices=[],
                 source_id=query_id, column_types={},
             )
+            def _session_table_provider(other_state: dict[str, Any], other_name: str):
+                def provide():
+                    other_record = other_state.get("source_record")
+                    if isinstance(other_record, dict) and other_record.get("store"):
+                        raise ValueError(
+                            f"{other_name} is a large-data table. Import the file again to reload it."
+                        )
+                    if other_state.get("is_unavailable"):
+                        raise ValueError(other_state.get("preview_error") or f"{other_name} is unavailable.")
+                    if other_state.get("preview_error"):
+                        raise ValueError(other_state["preview_error"])
+                    cand = other_state.get("preview_candidate")
+                    if not isinstance(cand, ImportCandidate):
+                        raise ValueError(f"{other_name} is unavailable.")
+                    if type(cand).__name__ == "StoreCandidate":
+                        raise ValueError(
+                            f"{other_name} is a large-data table. Import the file again to reload it."
+                        )
+                    return cand, dict(other_state.get("column_types", {}))
+
+                return provide
+
+            other_states = [
+                (other_id, other_state, str(other_state.get("name", other_id)))
+                for other_id, other_state in self._query_states.items()
+                if other_id != query_id and other_id not in self._deleted_query_ids
+            ]
             dialog = PowerQueryMEditorDialog(
                 shell, [], query_name, self,
                 initial_script=stored_script, whole_query=True, query_files=loaded,
                 done_check=done_check, note=note,
                 script_parameters=self._query_parameters,
-                script_query_names=tuple(
-                    str(state.get("name", other_id)) for other_id, state in self._query_states.items()
-                    if other_id != query_id and other_id not in self._deleted_query_ids
-                ),
+                script_query_names=tuple(other_name for _oid, _ostate, other_name in other_states),
+                script_query_tables={
+                    other_name: _session_table_provider(other_state, other_name)
+                    for _oid, other_state, other_name in other_states
+                },
             )
         except (PowerQueryMScriptError, TransformationError) as exc:
             self._show_error(str(exc))
@@ -14025,12 +14109,12 @@ class TransformDataDialog(QDialog):
             for other_id, other in self._query_states.items():
                 if other_id in dependents or other_id == query_id:
                     continue
-                parents = {str(item) for item in other.get("query_definition", {}).get("source_ids", [])}
+                parents = {str(item) for item in self._dialog_source_reads(other)}
                 if parents & ({query_id} | dependents):
                     dependents.add(other_id)
                     changed = True
         for dependent_id in dependents:
-            parents = self._query_states[dependent_id].get("query_definition", {}).get("source_ids", [])
+            parents = self._dialog_source_reads(self._query_states[dependent_id])
             for parent_id in parents:
                 parent = self._query_states.get(str(parent_id))
                 if str(parent_id) != query_id and parent is not None and _query_has_pending_edit(parent):

@@ -4780,6 +4780,7 @@ class PowerQueryMEditorDialog(QDialog):
         note: str | None = None,
         script_parameters: list[dict[str, Any]] | None = None,
         script_query_names: tuple[str, ...] = (),
+        script_query_tables: dict[str, Callable[[], tuple[Any, dict[str, str]]]] | None = None,
         script_source_name: str | None = None,
         reference_preview: Callable[[str], tuple[Any, str | None]] | None = None,
         reference_applies: Callable[[str], bool] | None = None,
@@ -4790,6 +4791,7 @@ class PowerQueryMEditorDialog(QDialog):
         # names, which every preview and Done of a script binds and checks.
         self._script_parameters = list(script_parameters or [])
         self._script_query_names = tuple(script_query_names)
+        self._script_query_tables = dict(script_query_tables) if script_query_tables is not None else None
         # REF2: the parent query's current name (a query that starts from another query), and the controller's check
         # of a script that starts from one (Blank Query preview; Done creates the same query)
         self._script_source_name = script_source_name
@@ -5203,6 +5205,7 @@ class PowerQueryMEditorDialog(QDialog):
             candidate = evaluate_m_query(
                 script, self._source_candidate.source_id or "blank-query", self._query_name, files=files,
                 parameters=self._script_parameters, query_names=self._script_query_names,
+                query_tables=self._script_query_tables,
             )
         except FileChoiceNeeded as exc:  # Done stays disabled until the file is chosen; no chooser opens by itself
             self._clear_result()
