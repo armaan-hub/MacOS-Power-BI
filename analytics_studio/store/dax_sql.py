@@ -1333,8 +1333,12 @@ def _arith_parse(
     )
     if not (decision.allowed and decision.shape == "ARITH"):
         return None
+    forbidden_names = {
+        *(str(t).casefold() for t in tables),
+        *(str(c).casefold() for cols in tables.values() for c in cols),
+    }
     try:
-        parsed = dax_arith.parse_arith(parse_expression(expression), measures)
+        parsed = dax_arith.parse_arith(parse_expression(expression), measures, forbidden_names=forbidden_names)
     except MeasureError as exc:
         return Refusal(str(exc))
     if not parsed.ok or not parsed.leaves:

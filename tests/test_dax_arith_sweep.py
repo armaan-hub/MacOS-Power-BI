@@ -367,3 +367,70 @@ def test_a_zero_min_divisor_is_refused_not_counted_as_same_and_a_non_zero_one_is
     assert dax_arith.REASON_ARITH_SIGNED_ZERO_DIVISOR in zero["sweep_results"][0]["reason"]
     plain = run_sweep(rows=300, seed=1, arithmetic=True, row_filter=lambda r: r["id"] == "arith_min_max: COUNTROWS(t) / MIN(t[sw])")
     assert [r["status"] for r in plain["sweep_results"]] == ["same"]  # the over-blocking text rule refused this row
+
+
+# ---------------------------------------------------------------------------------------------------
+# S3.2 T1a: IF and VAR/RETURN combiner families + seeded random slicers
+# ---------------------------------------------------------------------------------------------------
+def test_if_var_catalog_and_seeded_slicer_contexts() -> None:
+    plain = build_sweep_catalog()
+    with_if_var = build_sweep_catalog(if_var=True)
+    added = [r for r in with_if_var if r["shape"] in tool.IF_VAR_FAMILIES]
+    assert len(with_if_var) - len(plain) == len(added)
+    assert {r["shape"] for r in added} == set(tool.IF_VAR_FAMILIES)
+    assert len({r["id"] for r in with_if_var}) == len(with_if_var)
+    assert all("seed" not in r["id"] for r in added)
+
+    contexts = tool.seeded_slicer_contexts()
+    assert () in contexts
+    assert ('t[scat] = "ZZZ"',) in contexts  # empties table
+    assert ("t[sw] = 99",) in contexts  # empty-group slicer
+    assert ('t[scat] = ""',) in contexts and ('t[sb] = ""',) in contexts  # blank-only-group slicers
+    assert any(len(c) >= 2 for c in contexts) and all(len(c) <= 3 for c in contexts)
+    assert contexts == tool.seeded_slicer_contexts()  # deterministic
+
+
+@pytest.mark.parametrize("size,seed", [(300, 1), (300, 7), (40, 42)])
+def test_if_var_sweep_matches_engine_identically(size: int, seed: int) -> None:
+    wanted = lambda r: r["shape"] in tool.IF_VAR_FAMILIES  # noqa: E731
+    data = run_sweep(rows=size, seed=seed, arithmetic=False, if_var=True, row_filter=wanted)
+    results = data["sweep_results"]
+    assert results
+    failures = [(r["id"], r["status"], r["error"]) for r in results if r["status"] in tool.SWEEP_FAILURE_STATUSES]
+    assert not failures, failures
+    refused_rows = [r for r in results if r["shape"] == "if_var_refused"]
+    assert len(refused_rows) == len(BASELINE["if_var_refused"])
+    assert all(r["status"] == "refused-whitelist" and r["reason"] for r in refused_rows)
+    assert {r["id"] for r in refused_rows} == set(BASELINE["if_var_refused"])
+    answered_rows = [r for r in results if r["shape"] != "if_var_refused"]
+    assert all(r["status"] == "same" for r in answered_rows), [
+        (r["id"], r["status"], r["reason"]) for r in answered_rows if r["status"] != "same"
+    ][:5]
+
+
+def test_if_var_sweep_catches_wrong_branch_type_unification_and_blank_comparison(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Mutant 1: unifying IF(c, int, double) as int instead of double causes int64 wrap difference
+    orig_unify = dax_arith._unify_if_kind
+    monkeypatch.setattr(dax_arith, "_unify_if_kind", lambda t, e: "int" if t == "int" and e == "double" else orig_unify(t, e))
+    data = run_sweep(
+        rows=300, seed=1, if_var=True,
+        row_filter=lambda r: r["id"] == "if_3arg: IF(SUM(t[sw]) > 0, 2, 1.5) * 4611686018427387904",
+    )
+    assert data["sweep_counts"]["differs"] == 1
+    monkeypatch.undo()
+
+    # Mutant 2: treating BLANK() as unequal to 0 breaks if_blank
+    real_eval_cond = dax_arith._eval_cond
+
+    def bad_blank_cmp(cond: Any, leaf_values: Any) -> bool:
+        if cond[0] == "cmp":
+            l_val = dax_arith.evaluate(cond[2], leaf_values).value
+            r_val = dax_arith.evaluate(cond[3], leaf_values).value
+            if l_val is None or r_val is None:
+                return False
+        return real_eval_cond(cond, leaf_values)
+
+    monkeypatch.setattr(dax_arith, "_eval_cond", bad_blank_cmp)
+    blank_data = run_sweep(rows=300, seed=1, if_var=True, row_filter=lambda r: r["shape"] == "if_blank")
+    assert blank_data["sweep_counts"]["differs"] > 0
+

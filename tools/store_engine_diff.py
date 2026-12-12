@@ -1771,8 +1771,253 @@ ARITH_REFUSED_SHAPES = [
     "SUM(t[sw]) ^ 2", "SUM(t[sw]) & 1", "+SUM(t[sw])", "ROUND(SUM(t[sd]), 2) + 1", "SUM(t[sw]) + SUMX(t, t[sw])",
     "MAX(t[sdt]) - MIN(t[sdt])", "MIN(t[sdt]) + 1", "SUM(t[sw]) + 9223372036854775808", "SUM(t[sw]) + 1e400",
     "DIVIDE(SUM(t[sw]), 0, SUM(t[sd]))", "DIVIDE(SUM(t[sw]), 0, BLANK())", "1 + 2", "-(1)",
-    "IF(SUM(t[sw]) > 1, 1, 2) + 1", "SUM(t[sw]) + SUM(t[swb])", "SUM(t[sw]) + COUNTROWS(u)",
+    "SUM(t[sw]) + SUM(t[swb])", "SUM(t[sw]) + COUNTROWS(u)",
 ]
+
+IF_VAR_FAMILIES = (
+    "if_2arg", "if_3arg", "if_nested", "if_blank", "if_divide",
+    "var_single", "var_multi", "var_if", "if_var_context", "if_var_group", "if_var_refused",
+)
+
+_SLICER_PREDICATE_POOL: list[tuple[str, str]] = [
+    ("sw", "t[sw] > 5"),
+    ("sw", "t[sw] < 15"),
+    ("sw", "t[sw] = 0"),
+    ("sw", "t[sw] <> 0"),
+    ("sw", "t[sw] >= 1"),
+    ("sd", "t[sd] >= 0"),
+    ("sd", "t[sd] < 12.345"),
+    ("sd", "t[sd] <> 0"),
+    ("sdt", "t[sdt] >= DATE(2026,1,1)"),
+    ("sdt", "t[sdt] < DATE(2026,6,2)"),
+    ("scat", 't[scat] = "A"'),
+    ("scat", 't[scat] IN {"A", "B"}'),
+    ("st", 't[st] = "A"'),
+]
+
+
+def seeded_slicer_contexts(
+    seeds: Sequence[int] = (1, 7, 42),
+    per_seed: int = 3,
+) -> list[tuple[str, ...]]:
+    """Deterministic seeded random slicer contexts (0-3 predicates) plus edge contexts (empty table, empty/blank group)."""
+    out: list[tuple[str, ...]] = [
+        (),
+        ('t[scat] = "ZZZ"',),   # empties the table completely
+        ("t[sw] = 99",),        # leaves a single row so most groups are empty
+        ('t[scat] = ""',),      # blank-only slice on scat
+        ('t[sb] = ""',),        # blank-only slice on ASCII column sb
+    ]
+    seen: set[tuple[str, ...]] = set(out)
+    for seed in seeds:
+        rnd = random.Random(seed)
+        for _ in range(per_seed):
+            n_preds = rnd.randint(0, 3)
+            if n_preds == 0:
+                ctx: tuple[str, ...] = ()
+            else:
+                picked_cols: set[str] = set()
+                preds: list[str] = []
+                has_in = False
+                has_num = False
+                for _attempt in range(16):
+                    col, pred = rnd.choice(_SLICER_PREDICATE_POOL)
+                    if col in picked_cols:
+                        continue
+                    pred_is_in = " IN " in pred
+                    pred_is_num = col in ("sw", "sd")
+                    if (pred_is_in and has_num) or (pred_is_num and has_in):
+                        continue  # avoid B1 (text IN mixed with numeric predicate)
+                    picked_cols.add(col)
+                    preds.append(pred)
+                    has_in = has_in or pred_is_in
+                    has_num = has_num or pred_is_num
+                    if len(preds) == n_preds:
+                        break
+                ctx = tuple(preds)
+            if ctx not in seen:
+                seen.add(ctx)
+                out.append(ctx)
+    return out
+
+
+IF_VAR_MEASURES = {
+    "PlainM": "SUM(t[sw])",
+    "PlainD": "SUM(t[sd])",
+    "VarM": "VAR t1 = SUM(t[sd]) RETURN t1 * 2",
+    "IfM": "IF(SUM(t[sw]) > 0, 1, 2)",
+}
+
+_IF_2ARG_SHAPES = [
+    "IF(SUM(t[sw]) > 0, SUM(t[sw]))",
+    "IF(SUM(t[sw]) < 0, SUM(t[sw]))",
+    "IF(SUM(t[sw]) = 0, 10)",
+    "IF(COUNTROWS(t) > 0, SUM(t[sd]))",
+    "IF(SUM(t[sw]), COUNTROWS(t))",
+    'IF(CALCULATE(SUM(t[sw]), t[scat] = "ZZZ"), 100)',
+    "IF(SUM(t[sw]) > 0, 2) * 4611686018427387904",
+    "IF(SUM(t[sw]) > 0, 2.0) * 4611686018427387904",
+]
+
+_IF_3ARG_SHAPES = [
+    "IF(SUM(t[sw]) > 0, 1, 2)",
+    "IF(SUM(t[sw]) > 0, 1, 1.5)",
+    "IF(SUM(t[sw]) > 0, 2, 1.5) * 4611686018427387904",
+    "IF(SUM(t[sw]) > 0, 2, 3) * 4611686018427387904",
+    "IF(SUM(t[sw]) > 1, 1, 2) + 1",
+    "IF(SUM(t[sw]) = 0, 0, 1 / SUM(t[sw]))",
+    "IF(SUM(t[sw]) <> 0, 1 / SUM(t[sw]), 0)",
+    "IF(COUNTROWS(t) > 10, SUM(t[sd]), AVERAGE(t[sd]))",
+    "1 / IF(SUM(t[sw]) > 0, -0.0, 1)",
+    "1 / IF(SUM(t[sw]) > 0, -0 * SUM(t[sw]), 1.5)",
+    "IF(DIVIDE(1, 3) = (1 / 3), SUM(t[sw]), 0)",
+    "IF(DIVIDE(1, 3) > (1 / 3), SUM(t[sw]), 1)",
+]
+
+_IF_NESTED_SHAPES = [
+    "IF(SUM(t[sw]) > 100, 3, IF(SUM(t[sw]) > 0, 2, 1))",
+    "IF(COUNTROWS(t) > 10, IF(SUM(t[sw]) > 0, SUM(t[sd]), -SUM(t[sd])), 0)",
+    "IF(SUM(t[sw]) > 0, IF(SUM(t[sd]) > 0, 1, 1.5), 2)",
+    "IF(SUM(t[sw]) = 0, 0, IF(COUNTROWS(t) = 0, 0, SUM(t[sd]) / COUNTROWS(t)))",
+]
+
+_IF_BLANK_SHAPES = [
+    'IF(CALCULATE(SUM(t[sw]), t[scat] = "ZZZ") = 0, SUM(t[sw]), 0)',
+    'IF(CALCULATE(SUM(t[sw]), t[scat] = "ZZZ") = BLANK(), COUNTROWS(t), 0)',
+    'IF(CALCULATE(SUM(t[sw]), t[scat] = "ZZZ") > -1, SUM(t[sw]), 0)',
+    'IF(CALCULATE(SUM(t[sw]), t[scat] = "ZZZ") < 1, SUM(t[sw]), 0)',
+    'IF(CALCULATE(SUM(t[sw]), t[scat] = "ZZZ") <> 0, 1, SUM(t[sw]))',
+    "IF(BLANK() = 0, SUM(t[sw]), 0)",
+    "IF(SUM(t[sw]) > 0, BLANK(), 1.5) + 0.1",
+    "IF(SUM(t[sw]) > 0, BLANK(), 2) * 4611686018427387904",
+    "IF(SUM(t[sw]) > 0, BLANK(), BLANK()) + COUNTROWS(t)",
+    'IF(CALCULATE(SUM(t[sd]), t[scat] = "ZZZ"), 1, 2)',
+]
+
+_IF_DIVIDE_SHAPES = [
+    "IF(SUM(t[sw]) = 0, 0, DIVIDE(SUM(t[sd]), SUM(t[sw])))",
+    "DIVIDE(IF(SUM(t[sw]) > 0, SUM(t[sd]), 0), COUNTROWS(t))",
+    "IF(DIVIDE(SUM(t[sd]), SUM(t[sw])) > 1, SUM(t[sw]), COUNTROWS(t))",
+    "IF(SUM(t[sw]) > 0, DIVIDE(SUM(t[sd]), SUM(t[sw]), -1), DIVIDE(SUM(t[sd]), COUNTROWS(t), 0))",
+    "DIVIDE(SUM(t[sd]), IF(SUM(t[sw]) > 0, SUM(t[sw]), 0), 99)",
+]
+
+_VAR_SINGLE_SHAPES = [
+    "VAR x = SUM(t[sw]) RETURN x + 1",
+    "VAR x = SUM(t[sw]) RETURN x * 4611686018427387904",
+    "VAR x = SUM(t[sd]) RETURN DIVIDE(x, COUNTROWS(t))",
+    "VAR unused = 10 RETURN SUM(t[sw])",
+    "VAR unused = SUM(t[sd]) RETURN COUNTROWS(t)",
+    'VAR x = CALCULATE(SUM(t[sw]), t[scat] = "A") RETURN x * 2',
+    'VAR x = CALCULATE(SUM(t[sw]), t[scat] = "ZZZ") RETURN (x + 2) * 4611686018427387904',
+]
+
+_VAR_MULTI_SHAPES = [
+    "VAR a = SUM(t[sw]) VAR b = COUNTROWS(t) RETURN DIVIDE(a, b)",
+    "VAR a = SUM(t[sw]) VAR b = a * 2 VAR c = b + COUNTROWS(t) RETURN c - a",
+    "VAR a = SUM(t[sd]) VAR b = AVERAGE(t[sd]) VAR unused = a + 1 RETURN a - b",
+    "VAR a = 1 RETURN VAR b = a + SUM(t[sw]) RETURN b * 2",
+    "VAR x = [PlainM] RETURN x * 4611686018427387904",
+    "[VarM] + 1",
+]
+
+_VAR_IF_SHAPES = [
+    "VAR a = SUM(t[sw]) VAR b = COUNTROWS(t) RETURN IF(b > 0, DIVIDE(a, b), 0)",
+    "VAR a = SUM(t[sw]) RETURN IF(a = 0, 0, 1 / a)",
+    "VAR cond = SUM(t[sw]) > 0 RETURN IF(cond, SUM(t[sd]), -SUM(t[sd]))",
+    "VAR a = IF(SUM(t[sw]) > 0, 2, 1.5) RETURN a * 4611686018427387904",
+    "VAR a = IF(SUM(t[sw]) > 0, 2, 3) RETURN a * 4611686018427387904",
+    "IF(SUM(t[sw]) > 0, VAR a = SUM(t[sd]) RETURN a * 2, 0)",
+    "VAR x = [IfM] RETURN x * 4611686018427387904",
+]
+
+_IF_VAR_REFUSED_SHAPES = [
+    'IF(SUM(t[sw]) > 0, "yes", "no")',
+    'IF(SUM(t[sw]) > 0, 1, "no")',
+    'VAR x = "yes" RETURN IF(SUM(t[sw]) > 0, x, 1)',
+    "IF(SUM(t[sw]) > 0, MAX(t[scat]), 1)",
+    "IF(SUM(t[sw]) > 0, TRUE(), FALSE())",
+    "IF(SUM(t[sw]) > 0, 1, TRUE())",
+    "VAR c = SUM(t[sw]) > 0 RETURN c",
+    "IF(SUM(t[sw]) > 0, MIN(t[sdt]), 1)",
+    "VAR x = 5 RETURN CALCULATE(SUM(t[sw]), t[sw] > x)",
+    'VAR x = SUM(t[sw]) RETURN CALCULATE(x, t[scat] = "A")',
+    'VAR x = 5 RETURN CALCULATE(SUM(t[sw]) + x, t[scat] = "A")',
+    "VAR sw = 1 RETURN SUM(t[sw]) + sw",
+    "VAR PlainM = 1 RETURN SUM(t[sw]) + PlainM",
+    "VAR x = 1 RETURN VAR x = 2 RETURN SUM(t[sw]) + x",
+    "CALCULATE(SUM(t[sw]), ALL(t))",
+    "CALCULATE(SUM(t[sw]), ALL(t[scat]))",
+    "CALCULATE(SUM(t[sw]), REMOVEFILTERS(t))",
+    "CALCULATE(SUM(t[sw]), REMOVEFILTERS(t[scat]))",
+    "IF(CALCULATE(SUM(t[sw]), ALL(t)) > 0, 1, 2)",
+    (
+        "IF(SUM(t[sw]) > 0, "
+        "CALCULATE(SUM(t[sw]), t[sw] > 1) + CALCULATE(SUM(t[sw]), t[sw] > 2) + "
+        "CALCULATE(SUM(t[sw]), t[sw] > 3) + CALCULATE(SUM(t[sw]), t[sw] > 4), "
+        "CALCULATE(SUM(t[sw]), t[sw] > 5) + CALCULATE(SUM(t[sw]), t[sw] > 6) + "
+        "CALCULATE(SUM(t[sw]), t[sw] > 7) + CALCULATE(SUM(t[sw]), t[sw] > 8))"
+    ),
+]
+
+
+def _if_var_rows() -> list[dict[str, Any]]:
+    """IF and VAR/RETURN combiner families (scalar, seeded random contexts, grouped, and refusals)."""
+    rows: list[dict[str, Any]] = []
+    for expr in _IF_2ARG_SHAPES:
+        rows.append(_sweep_row("if_2arg", expr))
+    for expr in _IF_3ARG_SHAPES:
+        rows.append(_sweep_row("if_3arg", expr))
+    for expr in _IF_NESTED_SHAPES:
+        rows.append(_sweep_row("if_nested", expr))
+    for expr in _IF_BLANK_SHAPES:
+        rows.append(_sweep_row("if_blank", expr))
+    for expr in _IF_DIVIDE_SHAPES:
+        rows.append(_sweep_row("if_divide", expr))
+    for expr in _VAR_SINGLE_SHAPES:
+        rows.append(_sweep_row("var_single", expr))
+    for expr in _VAR_MULTI_SHAPES:
+        ms = IF_VAR_MEASURES if ("[PlainM]" in expr or "[VarM]" in expr) else None
+        rows.append(_sweep_row("var_multi", expr, measures=ms))
+    for expr in _VAR_IF_SHAPES:
+        ms = IF_VAR_MEASURES if "[IfM]" in expr else None
+        rows.append(_sweep_row("var_if", expr, measures=ms))
+
+    contexts = seeded_slicer_contexts()
+    ctx_exprs = [
+        "IF(SUM(t[sw]) > 0, SUM(t[sd]))",
+        "IF(SUM(t[sw]) = 0, 0, 1 / SUM(t[sw]))",
+        'IF(CALCULATE(SUM(t[sw]), t[sb] = "ZZZ") = 0, SUM(t[sw]), 0)',
+        "IF(SUM(t[sw]) > 0, DIVIDE(SUM(t[sd]), SUM(t[sw]), -1), 0)",
+        "VAR a = SUM(t[sw]) VAR b = COUNTROWS(t) RETURN IF(b > 0, DIVIDE(a, b), 0)",
+        "VAR cond = SUM(t[sw]) > 0 RETURN IF(cond, SUM(t[sd]), -SUM(t[sd]))",
+    ]
+    for expr in ctx_exprs:
+        for ctx in contexts:
+            if 't[sb] = "ZZZ"' in expr and any("t[sb]" in p for p in ctx):
+                continue
+            rows.append(_sweep_row("if_var_context", expr, ctx))
+
+    group_exprs = [
+        "IF(SUM(t[sw]) > 0, SUM(t[sd]))",
+        "IF(SUM(t[sw]) = 0, 0, 1 / SUM(t[sw]))",
+        "IF(SUM(t[sw]) > 0, 1, 1.5)",
+        "IF(SUM(t[sw]) > 10, IF(SUM(t[sd]) > 0, SUM(t[sd]), 0), -1)",
+        "VAR a = SUM(t[sw]) VAR b = COUNTROWS(t) RETURN IF(b > 0, DIVIDE(a, b), 0)",
+    ]
+    for expr in group_exprs:
+        for g_col in ("scat", "sg", "sb", "sdt", "sf"):
+            for ctx in contexts:
+                if any(f"t[{g_col}]" in p for p in ctx):
+                    continue
+                if g_col == "st" and any("t[st]" in p for p in ctx):
+                    continue
+                rows.append(_sweep_row("if_var_group", expr, ctx, g_col))
+
+    for expr in _IF_VAR_REFUSED_SHAPES:
+        ms = IF_VAR_MEASURES if "PlainM" in expr else None
+        rows.append(_sweep_row("if_var_refused", expr, measures=ms))
+    return rows
 
 
 def _arith_rows() -> list[dict[str, Any]]:
@@ -1856,10 +2101,13 @@ def _arith_rows() -> list[dict[str, Any]]:
     return rows
 
 
-def build_sweep_catalog(headers: list[str] | None = None, arithmetic: bool = False) -> list[dict[str, Any]]:
+def build_sweep_catalog(
+    headers: list[str] | None = None, arithmetic: bool = False, *, if_var: bool = False
+) -> list[dict[str, Any]]:
     """Deterministic literal-sweep rows (ids are built from the content, never from a seed or a counter).
 
-    `arithmetic=True` adds the arithmetic families (Stage C4b, shapes `arith_*`); the command line sweep always does.
+    `arithmetic=True` adds the arithmetic families (Stage C4b, shapes `arith_*`); `if_var=True` adds the
+    IF and VAR/RETURN families (S3.2 T1a). The command line `--sweep` always enables both.
     """
     rows: list[dict[str, Any]] = []
 
@@ -1949,6 +2197,8 @@ def build_sweep_catalog(headers: list[str] | None = None, arithmetic: bool = Fal
     rows.append(_sweep_row("group", "SUM(t[sw])", ('t[scat] = "A"',), "scat"))  # same-column slicer: refused
     if arithmetic:
         rows.extend(_arith_rows())
+    if if_var:
+        rows.extend(_if_var_rows())
     seen: set[str] = set()
     for row in rows:
         if row["id"] in seen:
@@ -2018,6 +2268,8 @@ def run_sweep(
     overrides: dict[str, Any] | None = None,
     row_filter: Any = None,
     arithmetic: bool = False,
+    *,
+    if_var: bool = False,
 ) -> dict[str, Any]:
     """Literal sweep: every row of build_sweep_catalog against the engine, through plan_measure / plan_group_by.
 
@@ -2085,7 +2337,7 @@ def run_sweep(
 
             max_digits = {col: m.digits for (_, col), m in plan_meta.items()}
             results: list[dict[str, Any]] = []
-            for item in build_sweep_catalog(SWEEP_HEADERS, arithmetic=arithmetic):
+            for item in build_sweep_catalog(SWEEP_HEADERS, arithmetic=arithmetic, if_var=if_var):
                 if row_filter is not None and not row_filter(item):
                     continue
                 ctx = tuple(item["filter_context"])
@@ -2180,13 +2432,18 @@ def run_sweep(
             store.close()
             counts = {status: sum(1 for r in results if r["status"] == status) for status in SWEEP_STATUSES}
             families: dict[str, dict[str, int]] = {}
+            if_var_families: dict[str, dict[str, int]] = {}
             for r in results:
                 if r["shape"].startswith("arith_"):
                     bucket = families.setdefault(r["shape"], {status: 0 for status in SWEEP_STATUSES})
                     bucket[r["status"]] += 1
+                elif r["shape"] in IF_VAR_FAMILIES:
+                    bucket = if_var_families.setdefault(r["shape"], {status: 0 for status in SWEEP_STATUSES})
+                    bucket[r["status"]] += 1
             return {
                 "rows": rows, "seed": seed, "wall_sec": time.time() - t0, "results": [], "sweep_results": results,
                 "sweep_counts": counts, "sweep_only": True, "arith_families": families,
+                "if_var_families": if_var_families,
             }
         finally:
             if store is not None:
@@ -2848,7 +3105,9 @@ def evaluate_sweep_policy(
         r["id"] for r in sweep_results
         if r["status"] == "refused-guard" and dax_arith.REASON_ARITH_SIGNED_ZERO_DIVISOR in str(r.get("reason") or "")
     }
-    actual = {r["id"] for r in sweep_results if r["status"].startswith("refused")} - zero_guard
+    if_var_rows = [r for r in sweep_results if r.get("shape") in IF_VAR_FAMILIES]
+    base_rows = [r for r in sweep_results if r.get("shape") not in IF_VAR_FAMILIES]
+    actual = {r["id"] for r in base_rows if r["status"].startswith("refused")} - zero_guard
     other = [r["id"] for r in sweep_results if r["status"] != "same" and not r["status"].startswith("refused")]
     if other:
         return 1, [f"FAILURE: rows neither same nor refused at {rows} rows ({len(other)} rows): {other[:5]}"]
@@ -2856,11 +3115,17 @@ def evaluate_sweep_policy(
         outside = sorted(actual - set(by_rows.get("300", baseline.get("sweep_refused", []))))
         if outside:
             return 1, [f"FAILURE: refused rows outside the 300-row baseline set at {rows} rows ({len(outside)} rows): {outside[:5]}"]
-        return 0, []
-    expected = set(by_rows.get(str(rows), baseline.get("sweep_refused", [])))
-    if actual != expected:
-        changed = sorted(actual.symmetric_difference(expected))
-        return 1, [f"FAILURE: sweep refused set changed vs baseline ({len(changed)} rows): {changed[:5]}"]
+    else:
+        expected = set(by_rows.get(str(rows), baseline.get("sweep_refused", [])))
+        if actual != expected:
+            changed = sorted(actual.symmetric_difference(expected))
+            return 1, [f"FAILURE: sweep refused set changed vs baseline ({len(changed)} rows): {changed[:5]}"]
+    if if_var_rows and "if_var_refused" in baseline:
+        actual_if_var = {r["id"] for r in if_var_rows if r["status"].startswith("refused")}
+        expected_if_var = set(baseline["if_var_refused"])
+        if actual_if_var != expected_if_var:
+            changed = sorted(actual_if_var.symmetric_difference(expected_if_var))
+            return 1, [f"FAILURE: if_var refused set changed vs baseline ({len(changed)} rows): {changed[:5]}"]
     return 0, []
 
 
@@ -2945,7 +3210,7 @@ def main() -> None:
 
     try:
         if args.sweep:
-            data = run_sweep(rows=args.rows or 300, seed=args.seed, arithmetic=True)
+            data = run_sweep(rows=args.rows or 300, seed=args.seed, arithmetic=True, if_var=True)
         else:
             data = run_comparison(rows=args.rows or 2000, seed=args.seed, perf_rows=args.perf_rows, use_plan=args.plan)
     except Exception as exc:

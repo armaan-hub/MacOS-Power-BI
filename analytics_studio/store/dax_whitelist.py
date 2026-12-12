@@ -165,6 +165,11 @@ REASON_ARITH_WHOLE_BEYOND_64 = dax_arith.REASON_ARITH_WHOLE_BEYOND_64
 REASON_ARITH_DIVIDE_NON_FINITE = dax_arith.REASON_ARITH_DIVIDE_NON_FINITE
 REASON_ARITH_SIGNED_ZERO_DIVISOR = dax_arith.REASON_ARITH_SIGNED_ZERO_DIVISOR
 REASON_ARITH_DIVIDE_SUBNORMAL = dax_arith.REASON_ARITH_DIVIDE_SUBNORMAL
+REASON_IF_ARITY = dax_arith.REASON_IF_ARITY
+REASON_IF_CONDITION = dax_arith.REASON_IF_CONDITION
+REASON_IF_NON_NUMERIC_BRANCH = dax_arith.REASON_IF_NON_NUMERIC_BRANCH
+REASON_VAR_IN_CALCULATE = dax_arith.REASON_VAR_IN_CALCULATE
+REASON_VAR_SHADOW = dax_arith.REASON_VAR_SHADOW
 
 
 def _in_item_folds_differently(text: str) -> bool:
@@ -1152,12 +1157,17 @@ def _classify_arith(
     A leaf that is a date total is refused. The combiner itself (dax_arith) is the engine's own rules, proved by the
     rules tool; nothing here is translated to SQL.
     """
-    parsed = parse_arith(ast, measures, visited=visited, chain=depth)
+    forbidden_names = {
+        *tables_norm.keys(),
+        *(col for cols in tables_norm.values() for col in cols),
+    }
+    parsed = parse_arith(ast, measures, visited=visited, chain=depth, forbidden_names=forbidden_names)
     if not parsed.ok:
         return WhitelistDecision(False, None, None, parsed.reasons)
     reasons: list[str] = []
     found_tables: dict[str, str] = {}
-    for leaf in parsed.leaves:
+
+    def _check_leaf(leaf: dax_arith.ArithLeaf, *, check_date: bool) -> None:
         if isinstance(leaf.node, tuple) and leaf.node and leaf.node[0] in {"call", "reference"}:
             sub = classify_measure(
                 leaf.text, home_table=home_table, tables=tables, measures=measures,
@@ -1167,18 +1177,23 @@ def _classify_arith(
             sub = _classify_base_aggregate(leaf.node, tables_norm, tables_orig, home_table_norm, measures_norm)
         if not sub.allowed:
             reasons.extend(sub.reasons or (REASON_ARITH_LEAF,))
-            continue
+            return
         if sub.shape == "ARITH":
             reasons.append(REASON_ARITH_LEAF)
-            continue
-        if _leaf_total_kind(leaf.node, tables_norm, tables_orig, home_table_norm, measures_norm) == "date":
+            return
+        if check_date and _leaf_total_kind(leaf.node, tables_norm, tables_orig, home_table_norm, measures_norm) == "date":
             reasons.append(REASON_ARITH_DATE)
-            continue
+            return
         if sub.table:
             found_tables.setdefault(sub.table.casefold(), sub.table)
+
+    for leaf in parsed.leaves:
+        _check_leaf(leaf, check_date=True)
+    for leaf in parsed.unused_leaves:
+        _check_leaf(leaf, check_date=False)
     if not reasons and len(found_tables) > 1:
         reasons.append(f"measure references multiple tables: {', '.join(sorted(found_tables.values()))}")
-    if not reasons and not found_tables:
+    if not reasons and (not found_tables or not parsed.leaves):
         reasons.append(REASON_NO_TABLES)
     reasons = list(dict.fromkeys(reasons))
     if reasons:

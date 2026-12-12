@@ -21,6 +21,7 @@ import pytest
 from analytics_studio.store import DuckStore
 from analytics_studio.store.dax_whitelist import (
     REASON_ARITHMETIC,
+    REASON_ARITH_CAP_LEAVES,
     REASON_ARITH_DATE,
     REASON_ARITH_DIVIDE_ALT,
     REASON_ARITH_IN_CALCULATE,
@@ -28,11 +29,16 @@ from analytics_studio.store.dax_whitelist import (
     REASON_BLANK_COMPARISON,
     REASON_BOOLEAN_LITERAL,
     REASON_DISTINCTCOUNTNOBLANK,
+    REASON_IF_CONDITION,
+    REASON_IF_NON_NUMERIC_BRANCH,
     REASON_LET,
     REASON_LOGICAL_AND,
     REASON_MAX_DEPTH_EXCEEDED,
     REASON_NESTED_CALCULATE,
+    REASON_NO_TABLES,
     REASON_TWO_COLUMNS,
+    REASON_VAR_IN_CALCULATE,
+    REASON_VAR_SHADOW,
     WhitelistDecision,
     classify_measure,
 )
@@ -143,7 +149,11 @@ NEGATIVE_CASES = [
     ("SUM(t[w]) + SUM(t[cat])", "t", "SUM not supported on text column"),
     ("SUM(t[w]) + COUNTROWS(s)", "t", "multiple tables"),
     ("1 + 2", "t", "measure references no tables"),
-    ("IF(SUM(t[w]) > 1, 1, 2) + 1", "t", "function IF is not on the store whitelist"),
+    ("IF(SUM(t[w]) > 1, \"a\", \"b\")", "t", REASON_IF_NON_NUMERIC_BRANCH),
+    ("IF(SUM(t[w]) > 1, 1, TRUE())", "t", REASON_IF_NON_NUMERIC_BRANCH),
+    ("IF(SUM(t[w]) > 1, MIN(t[dt]), 1)", "t", REASON_ARITH_DATE),
+    ("IF.EAGER(SUM(t[w]) > 1, 1, 2)", "t", "function IF.EAGER is not on the store whitelist"),
+    ("IF(TRUE(), 1, 2)", "t", REASON_NO_TABLES),
     ('CALCULATE(SUM(t[w]) + 1, t[cat] = "A")', "t", REASON_ARITHMETIC),
     ("CALCULATE([ArithM], t[cat] = \"A\") + 1", "t", REASON_ARITH_IN_CALCULATE),
     ("[ArithM] + [CycleA]", "t", "cycle detected in measure reference"),
@@ -156,8 +166,14 @@ NEGATIVE_CASES = [
     ("CALCULATE(SUM(t[w]), ALL(t))", "t", "function ALL is not on the store whitelist"),
     # 7. ALLEXCEPT modifier
     ("CALCULATE(SUM(t[w]), ALLEXCEPT(t, t[cat]))", "t", "function ALLEXCEPT is not on the store whitelist"),
-    # 8. VAR / RETURN ('let')
-    ("VAR x = 1 RETURN SUM(t[w])", "t", REASON_LET),
+    # 8. VAR / RETURN ('let') inside CALCULATE or invalid forms stay refused
+    ("CALCULATE(VAR x = 1 RETURN SUM(t[w]), t[w] > 0)", "t", REASON_LET),
+    ("VAR x = 5 RETURN CALCULATE(SUM(t[w]), t[w] > x)", "t", REASON_VAR_IN_CALCULATE),
+    ('VAR x = SUM(t[w]) RETURN CALCULATE(x, t[cat] = "A")', "t", REASON_VAR_IN_CALCULATE),
+    ("VAR w = 1 RETURN SUM(t[w]) + w", "t", REASON_VAR_SHADOW),
+    ("VAR ArithM = 1 RETURN SUM(t[w]) + ArithM", "t", REASON_VAR_SHADOW),
+    ("VAR x = 1 RETURN VAR x = 2 RETURN SUM(t[w]) + x", "t", REASON_VAR_SHADOW),
+    ("VAR x = SUM(t[nope]) RETURN SUM(t[w])", "t", "unknown column 'nope'"),
     # 9. (C4b) DIVIDE over totals is allowed now (POSITIVE_CASES); a computed alternate is a parse error
     ("DIVIDE(SUM(t[w]), 2, SUM(t[d]) + 1)", "t", "DIVIDE alternate result must be a constant numeric value or BLANK()"),
     # 10. Logical && in predicate
@@ -224,8 +240,16 @@ NEGATIVE_CASES = [
     ("CALCULATE(SUM(t[w]), t[cat] = 123)", "t", "literal type number does not fit text column"),
     # 41. Literal type mismatch: number against date column
     ("CALCULATE(SUM(t[w]), t[dt] = 2026)", "t", "literal type number does not fit date column"),
-    # 42. IF conditional function
-    ("IF(SUM(t[w]) > 0, 1, 0)", "t", "function IF is not on the store whitelist"),
+    # 42. IF with > 8 leaves across branches hits leaf cap
+    (
+        "IF(SUM(t[w]) > 0, "
+        "CALCULATE(SUM(t[w]), t[w] > 1) + CALCULATE(SUM(t[w]), t[w] > 2) + "
+        "CALCULATE(SUM(t[w]), t[w] > 3) + CALCULATE(SUM(t[w]), t[w] > 4), "
+        "CALCULATE(SUM(t[w]), t[w] > 5) + CALCULATE(SUM(t[w]), t[w] > 6) + "
+        "CALCULATE(SUM(t[w]), t[w] > 7) + CALCULATE(SUM(t[w]), t[w] > 8))",
+        "t",
+        REASON_ARITH_CAP_LEAVES,
+    ),
     # 43. SWITCH conditional function
     ("SWITCH(t[cat], \"A\", 1, 0)", "t", "function SWITCH is not on the store whitelist"),
     # 44. NOT over a text column (moved from positive table; NOT is whole-number = only)
@@ -343,6 +367,13 @@ POSITIVE_CASES = [
     ('DIVIDE(CALCULATE(SUM(t[d]), t[cat] = "A"), SUM(t[d]))', "t", "ARITH", "t"),
     ("[BaseSum] / COUNTROWS(t)", "t", "ARITH", "t"),
     ("CALCULATE([BaseSum], t[cat] = \"A\") - [BaseSum]", "t", "ARITH", "t"),
+    # 36-41. (S3.2 T1a) IF and VAR/RETURN combiners over totals
+    ("IF(SUM(t[w]) > 0, 1, 0)", "t", "ARITH", "t"),
+    ("IF(SUM(t[w]) > 1, 1, 2) + 1", "t", "ARITH", "t"),
+    ("IF(SUM(t[w]) > 0, SUM(t[d]))", "t", "ARITH", "t"),
+    ("VAR x = 1 RETURN SUM(t[w])", "t", "ARITH", "t"),
+    ("VAR x = SUM(t[w]) VAR y = COUNTROWS(t) RETURN IF(y > 0, DIVIDE(x, y), 0)", "t", "ARITH", "t"),
+    ("VAR a = 1 RETURN VAR b = a + SUM(t[w]) RETURN b * 2", "t", "ARITH", "t"),
 ]
 
 
@@ -534,9 +565,9 @@ def test_mutant_7_default_allow_unknown_nodes(monkeypatch):
     """Mutant 7: make default ALLOW for unknown node kinds."""
     from analytics_studio.store import dax_whitelist
     tables = {"t": {"w": "whole_number"}}
-    dax = "VAR x = 1 RETURN SUM(t[w])"
+    dax = "CALCULATE(VAR x = 1 RETURN SUM(t[w]), t[w] > 0)"
 
-    # Baseline check: let is refused
+    # Baseline check: let inside CALCULATE is refused
     assert not classify_measure(dax, home_table="t", tables=tables).allowed
 
     orig_classify_base = dax_whitelist._classify_base_aggregate
@@ -929,7 +960,10 @@ C1A2_ROWS: list[tuple[str, str | None]] = [
     ("DIVIDE(SUM(t[w]), 2)", None),  # (C4b) DIVIDE over totals is allowed now
     ("CALCULATE(SUM(t[w]), ALL(t))", "function ALL"),
     ("CALCULATE(SUM(t[w]), KEEPFILTERS(t[cat] = \"A\"))", "is not on the store whitelist"),
-    ("VAR x = 1 RETURN SUM(t[w])", REASON_LET),
+    ("VAR x = 1 RETURN SUM(t[w])", None),  # (S3.2 T1a) VAR/RETURN is allowed now
+    ("VAR x = SUM(t[w]) RETURN CALCULATE(x, t[w] > 0)", REASON_VAR_IN_CALCULATE),
+    ("VAR w = 1 RETURN SUM(t[w]) + w", REASON_VAR_SHADOW),
+    ("IF(SUM(t[w]) > 0, \"a\", \"b\")", REASON_IF_NON_NUMERIC_BRANCH),
     ("", None),
 ]
 
@@ -1161,7 +1195,8 @@ SWEEP_REFUSED = [
     "DISTINCTCOUNT(t)", "DISTINCTCOUNTNOBLANK(t[cat])", "DISTINCTCOUNT(t[w])",
     "SUM(t[cat])", "SUM(t[id])", "SUM(t[dt])", "SUM(t[flag])", "AVERAGE(t[cat])", "MIN(t[cat])",
     "MAX(t[flag])", "COUNT(t[cat])", "COUNT(t[flag])", "SUM(t[ts])", "SUM(t[fx])",
-    "TOTALYTD(SUM(t[w]), t[dt])", "SELECTEDVALUE(t[cat])", "IF(SUM(t[w]) > 1, 1, 0)",
+    "TOTALYTD(SUM(t[w]), t[dt])", "SELECTEDVALUE(t[cat])", 'IF(SUM(t[w]) > 1, "a", "b")',
+    "VAR x = 5 RETURN CALCULATE(SUM(t[w]), t[w] > x)",
     "CALCULATE(SUM(t[w]), FILTER(t, t[w] > 1))", "CALCULATE(SUM(t[w]), ALLEXCEPT(t, t[cat]))",
 ]
 
@@ -1189,6 +1224,7 @@ SWEEP_ALLOWED = [
     # (C4b) arithmetic over totals
     ("SUM(t[w]) + 1", "ARITH"), ("1 + SUM(t[w])", "ARITH"), ("-SUM(t[w])", "ARITH"), ("[Arith]", "ARITH"),
     ("sum(t[w]) /* c */ * 2", "ARITH"), ("DIVIDE(sum(t[w]), 0, -1)", "ARITH"),
+    ("IF(SUM(t[w]) > 1, 1, 0)", "ARITH"), ("VAR x = 1 RETURN SUM(t[w]) + x", "ARITH"),
 ]
 
 

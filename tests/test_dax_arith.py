@@ -669,3 +669,71 @@ def test_the_depth_sentence_names_both_limits() -> None:
     assert "more than 8 terms in a row" in sentence and "nested more than 8 levels deep" in sentence
     flat = parse_arith(parse_expression("+".join(["1"] * 9) + " + COUNT(t[sd])"), None)
     assert flat.reasons == (dax_arith.REASON_ARITH_CAP_DEPTH,)
+
+
+# ---------------------------------------------------------------------------------------------------
+# S3.2 T1a: IF and VAR/RETURN combiners
+# ---------------------------------------------------------------------------------------------------
+def test_if_two_and_three_args_blank_and_lazy() -> None:
+    assert run("IF(SUM(t[w]) > 0, 10, 20)", [i(5)]) == Num("int", D(10))
+    assert run("IF(SUM(t[w]) > 0, 10, 20)", [i(0)]) == Num("int", D(20))
+    assert run("IF(SUM(t[w]) > 0, 10)", [i(5)]) == Num("int", D(10))
+    assert run("IF(SUM(t[w]) > 0, 10)", [i(0)]) == Num("int", None)
+    # blank condition = false
+    assert run("IF(SUM(t[w]), 10, 20)", [INT_BLANK]) == Num("int", D(20))
+    assert run("IF(SUM(t[w]), 10, 20)", [i(0)]) == Num("int", D(20))
+    assert run("IF(SUM(t[w]), 10, 20)", [i(3)]) == Num("int", D(10))
+    # blank comparison rules
+    assert run("IF(SUM(t[w]) = 0, 1, 2)", [INT_BLANK]) == Num("int", D(1))
+    assert run("IF(SUM(t[w]) = BLANK(), 1, 2)", [INT_BLANK]) == Num("int", D(1))
+    assert run("IF(SUM(t[w]) > -1, 1, 2)", [INT_BLANK]) == Num("int", D(1))
+    assert run("IF(SUM(t[w]) < 1, 1, 2)", [INT_BLANK]) == Num("int", D(1))
+    assert run("IF(SUM(t[w]) <> 0, 1, 2)", [INT_BLANK]) == Num("int", D(2))
+    # lazy evaluation: untaken branch never runs DIVIDE(Inf, 2) or zero min/max divisor
+    assert run("IF(SUM(t[w]) = 0, 0, DIVIDE(SUM(t[w]) / 0, 2))", [i(0)]) == Num("double", D(0))
+    assert run("IF(SUM(t[w]) > 0, 0, 1 / MIN(t[w]))", [i(5), i(0)]) == Num("double", D(0))
+    assert run("1 / IF(SUM(t[w]) > 0, 0, MIN(t[w]))", [i(5), i(0)]) == Num("double", D("Infinity"))
+
+
+def test_if_branch_type_unification_and_double_comparison() -> None:
+    # IF(c, 2, 1.5) unifies to double so downstream * does NOT wrap int64
+    assert run("IF(SUM(t[w]) > 0, 2, 1.5) * 4611686018427387904", [i(1)]) == Num("double", D(2**63))
+    # IF(c, 2, 3) stays int64 and wraps
+    assert run("IF(SUM(t[w]) > 0, 2, 3) * 4611686018427387904", [i(1)]) == Num("int", D(-(2**63)))
+    # 2-arg IF keeps the branch type
+    assert run("IF(SUM(t[w]) > 0, 2) * 4611686018427387904", [i(1)]) == Num("int", D(-(2**63)))
+    # BLANK() branch ignored during unification
+    assert run("IF(SUM(t[w]) > 0, BLANK(), 2) * 4611686018427387904", [i(1)]) == Num("int", None)
+    assert run("IF(SUM(t[w]) > 0, 1.5, BLANK()) + 1", [i(1)]) == Num("double", D("2.5"))
+    # comparison involving double converts both sides to float (DIVIDE(1, 3) == 1/3)
+    assert run("IF(DIVIDE(1, 3) = (1 / 3), SUM(t[w]), 0)", [i(7)]) == Num("int", D(7))
+    assert run("IF(DIVIDE(1, 3) > (1 / 3), SUM(t[w]), 0)", [i(7)]) == Num("int", D(0))
+
+
+def test_if_leaf_cap_and_non_numeric_branch_refusals() -> None:
+    branches_9 = "IF(SUM(t[c0]) > 0, SUM(t[c1])+SUM(t[c2])+SUM(t[c3])+SUM(t[c4]), SUM(t[c5])+SUM(t[c6])+SUM(t[c7])+SUM(t[c8]))"
+    assert parse_arith(parse_expression(branches_9), None).reasons == (dax_arith.REASON_ARITH_CAP_LEAVES,)
+    for expr in ('IF(SUM(t[w]) > 0, "a", "b")', 'IF(SUM(t[w]) > 0, 1, "b")', "IF(SUM(t[w]) > 0, TRUE(), FALSE())"):
+        assert parse_arith(parse_expression(expr), None).reasons == (dax_arith.REASON_IF_NON_NUMERIC_BRANCH,)
+
+
+def test_var_return_inlining_shadowing_unused_and_calculate() -> None:
+    assert run("VAR x = SUM(t[w]) RETURN x + 1", [i(4)]) == Num("int", D(5))
+    assert run("VAR x = SUM(t[w]) VAR y = x * 2 RETURN y + 1", [i(4)]) == Num("int", D(9))
+    assert run("VAR unused = SUM(t[d]) RETURN SUM(t[w])", [i(4)]) == Num("int", D(4))
+    assert run("VAR cond = SUM(t[w]) > 0 RETURN IF(cond, SUM(t[w]) * 2, 0)", [i(4)]) == Num("int", D(8))
+    assert run("VAR x = 1 RETURN VAR y = x + SUM(t[w]) RETURN y", [i(4)]) == Num("int", D(5))
+    # shadowing measure, column, or outer var
+    assert parse_arith(parse_expression("VAR m = 1 RETURN SUM(t[w]) + m"), {"M": "SUM(t[w])"}).reasons == (
+        dax_arith.REASON_VAR_SHADOW,
+    )
+    assert parse_arith(parse_expression("VAR w = 1 RETURN SUM(t[w]) + w"), None, forbidden_names={"t", "w"}).reasons == (
+        dax_arith.REASON_VAR_SHADOW,
+    )
+    assert parse_arith(parse_expression("VAR x = 1 RETURN VAR x = 2 RETURN SUM(t[w]) + x"), None).reasons == (
+        dax_arith.REASON_VAR_SHADOW,
+    )
+    # VAR inside CALCULATE filter or value
+    for expr in ("VAR x = 1 RETURN CALCULATE(SUM(t[w]), t[w] > x)", 'VAR x = SUM(t[w]) RETURN CALCULATE(x, t[cat] = "A")'):
+        assert parse_arith(parse_expression(expr), None).reasons == (dax_arith.REASON_VAR_IN_CALCULATE,)
+
