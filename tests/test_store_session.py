@@ -5,6 +5,8 @@ import errno
 import fcntl
 import os
 import shutil
+import stat
+import tempfile
 import threading
 import time
 import pytest
@@ -2088,3 +2090,129 @@ def test_shutdown_requests_the_cancel_and_waits_for_a_held_job(tmp_path):
     assert not shutdown_thread.is_alive() and not job_thread.is_alive(), "shutdown or the job did not end"
     assert saw_cancel == [True]
     assert results == [(True, True)], results
+
+
+def test_spill_parent_per_user_name_and_private_mode(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    ps_open = ProjectStore.open(str(tmp_path / "uid_open.npa.data"))
+    try:
+        spill_open = ps_open._spill_dir
+        assert spill_open is not None and os.path.isdir(spill_open)
+        parent = os.path.dirname(spill_open)
+        if hasattr(os, "getuid"):
+            assert os.path.basename(parent) == f"analytics-studio-spill-{os.getuid()}"
+            assert stat.S_IMODE(os.lstat(parent).st_mode) == 0o700
+        else:
+            assert os.path.basename(parent) == "analytics-studio-spill"
+    finally:
+        ps_open.close()
+
+    ps_unsaved = ProjectStore.open_unsaved(str(tmp_path / "app_unsaved"))
+    try:
+        spill_unsaved = ps_unsaved._spill_dir
+        assert spill_unsaved is not None and os.path.isdir(spill_unsaved)
+        parent = os.path.dirname(spill_unsaved)
+        if hasattr(os, "getuid"):
+            assert os.path.basename(parent) == f"analytics-studio-spill-{os.getuid()}"
+            assert stat.S_IMODE(os.lstat(parent).st_mode) == 0o700
+        else:
+            assert os.path.basename(parent) == "analytics-studio-spill"
+    finally:
+        ps_unsaved.close()
+
+    no_uid_tmp = tmp_path / "win_tmp"
+    no_uid_tmp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(no_uid_tmp))
+    monkeypatch.delattr(os, "getuid", raising=False)
+    win_parent = session_module._spill_parent_dir()
+    assert win_parent == os.path.join(str(no_uid_tmp), "analytics-studio-spill")
+    assert os.path.isdir(win_parent)
+
+
+def test_spill_parent_rejects_symlink_and_falls_back_to_mkdtemp(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    uid = os.getuid() if hasattr(os, "getuid") else None
+    expected_name = f"analytics-studio-spill-{uid}" if uid is not None else "analytics-studio-spill"
+
+    target = tmp_path / "symlink_target"
+    target.mkdir()
+    symlink_parent = tmp_path / expected_name
+    os.symlink(target, symlink_parent)
+
+    ps = ProjectStore.open(str(tmp_path / "sym.npa.data"))
+    spill = ps._spill_dir
+    try:
+        assert spill is not None and os.path.isdir(spill)
+        parent = os.path.dirname(spill)
+        assert parent != str(symlink_parent)
+        assert os.path.realpath(parent) != os.path.realpath(target)
+        assert os.path.basename(parent).startswith("analytics-studio-spill-")
+        assert not os.path.islink(parent) and os.path.isdir(parent)
+        if uid is not None:
+            assert stat.S_IMODE(os.lstat(parent).st_mode) == 0o700
+        assert list(target.iterdir()) == []
+    finally:
+        ps.close()
+    assert not os.path.exists(spill)
+    assert list(target.iterdir()) == []
+
+
+def test_spill_parent_rejects_other_owner_and_falls_back_to_mkdtemp(tmp_path, monkeypatch):
+    if not hasattr(os, "getuid") or os.getuid() != 0:
+        pytest.skip("requires root to create a spill parent owned by another user")
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    foreign_parent = tmp_path / f"analytics-studio-spill-{os.getuid()}"
+    foreign_parent.mkdir(mode=0o700)
+    os.chown(foreign_parent, 65534, 65534)
+
+    ps = ProjectStore.open(str(tmp_path / "foreign.npa.data"))
+    spill = ps._spill_dir
+    try:
+        assert spill is not None and os.path.isdir(spill)
+        parent = os.path.dirname(spill)
+        assert parent != str(foreign_parent)
+        assert os.path.basename(parent).startswith("analytics-studio-spill-")
+        st = os.lstat(parent)
+        assert st.st_uid == os.getuid()
+        assert stat.S_IMODE(st.st_mode) == 0o700
+        assert list(foreign_parent.iterdir()) == []
+    finally:
+        ps.close()
+    assert not os.path.exists(spill)
+
+
+def test_cleanup_spill_accepts_new_parent_forms_and_refuses_unrelated(tmp_path):
+    st = DuckStore(str(tmp_path / "cleanup_forms.npa.data"))
+    ps = ProjectStore(st, unsaved=False, spill_dir=None)
+    try:
+        accepted_parents = [
+            tmp_path / "analytics-studio-spill",
+            tmp_path / "analytics-studio-spill-1000",
+            tmp_path / os.path.basename(tempfile.mkdtemp(prefix="analytics-studio-spill-", dir=str(tmp_path))),
+        ]
+        for parent in accepted_parents:
+            parent.mkdir(exist_ok=True)
+            child = parent / "spill_uuid"
+            child.mkdir()
+            (child / "temp.tmp").write_text("x", encoding="utf-8")
+            ps._cleanup_spill(str(child))
+            assert not child.exists()
+
+        refused_parents = [
+            tmp_path / "unrelated_spill",
+            tmp_path / "analytics-studio-spill-",
+            tmp_path / "not-analytics-studio-spill",
+        ]
+        for parent in refused_parents:
+            parent.mkdir(exist_ok=True)
+            child = parent / "keep_uuid"
+            child.mkdir()
+            marker = child / "keep.txt"
+            marker.write_text("precious", encoding="utf-8")
+            ps._cleanup_spill(str(child))
+            assert child.exists()
+            assert marker.exists()
+    finally:
+        ps.close()

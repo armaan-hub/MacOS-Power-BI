@@ -9,7 +9,9 @@ from __future__ import annotations
 import fcntl
 import logging
 import os
+import re
 import shutil
+import stat
 import tempfile
 import threading
 import time
@@ -48,6 +50,41 @@ _READ_ONLY_FOLDER_MESSAGE = (
     "Use Save As in a writable folder."
 )
 _READ_ONLY_ERRNOS = (13, 30)  # EACCES, EROFS
+_SPILL_DIR_PREFIX = "analytics-studio-spill"
+_SPILL_PARENT_RE = re.compile(r"^analytics-studio-spill(?:-(?:\d+|[A-Za-z0-9_]+))?$")
+
+
+def _spill_parent_dir() -> str:
+    """Return a private spill parent folder owned by the current user."""
+    getuid = getattr(os, "getuid", None)
+    uid = getuid() if getuid is not None else None
+    folder_name = f"{_SPILL_DIR_PREFIX}-{uid}" if uid is not None else _SPILL_DIR_PREFIX
+    parent = os.path.join(tempfile.gettempdir(), folder_name)
+
+    try:
+        os.makedirs(parent, mode=0o700, exist_ok=False)
+        if uid is not None:
+            st = os.lstat(parent)
+            if stat.S_IMODE(st.st_mode) != 0o700:
+                os.chmod(parent, 0o700)
+        return parent
+    except FileExistsError:
+        pass
+
+    try:
+        st = os.lstat(parent)
+    except OSError:
+        return tempfile.mkdtemp(prefix=f"{_SPILL_DIR_PREFIX}-")
+
+    if stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode) and (uid is None or st.st_uid == uid):
+        if uid is not None and (stat.S_IMODE(st.st_mode) & 0o077):
+            try:
+                os.chmod(parent, stat.S_IMODE(st.st_mode) & 0o700)
+            except OSError:
+                return tempfile.mkdtemp(prefix=f"{_SPILL_DIR_PREFIX}-")
+        return parent
+
+    return tempfile.mkdtemp(prefix=f"{_SPILL_DIR_PREFIX}-")
 
 
 def _is_permission_error(exc: Optional[BaseException]) -> bool:
@@ -177,9 +214,9 @@ class ProjectStore:
                 raise StoreError(_READ_ONLY_FOLDER_MESSAGE)
 
         spill_id = uuid.uuid4().hex
-        spill_dir = os.path.join(tempfile.gettempdir(), "analytics-studio-spill", spill_id)
         try:
-            os.makedirs(spill_dir, exist_ok=True)
+            spill_dir = os.path.join(_spill_parent_dir(), spill_id)
+            os.makedirs(spill_dir, mode=0o700, exist_ok=True)
         except (OSError, PermissionError) as exc:
             raise StoreError(_READ_ONLY_FOLDER_MESSAGE) from exc
 
@@ -217,8 +254,8 @@ class ProjectStore:
         run_folder = os.path.join(app_data_dir, "store-tmp", run_id)
         data_path = os.path.join(run_folder, "unsaved.npa.data")
         spill_id = uuid.uuid4().hex
-        spill_dir = os.path.join(tempfile.gettempdir(), "analytics-studio-spill", spill_id)
-        os.makedirs(spill_dir, exist_ok=True)
+        spill_dir = os.path.join(_spill_parent_dir(), spill_id)
+        os.makedirs(spill_dir, mode=0o700, exist_ok=True)
         try:
             store = DuckStore(
                 data_path,
@@ -883,11 +920,11 @@ class ProjectStore:
         self._cancel_event.set()
 
     def _cleanup_spill(self, spill_dir: Optional[str]) -> None:
-        """Finding 9: Only remove spill dirs whose parent folder name is 'analytics-studio-spill'."""
-        if spill_dir is None:
+        """Finding 9: Only remove spill dirs whose parent folder is an analytics-studio-spill directory."""
+        if not spill_dir:
             return
         parent_name = os.path.basename(os.path.dirname(os.path.abspath(spill_dir)))
-        if parent_name == "analytics-studio-spill":
+        if _SPILL_PARENT_RE.fullmatch(parent_name):
             try:
                 shutil.rmtree(spill_dir, ignore_errors=True)
             except Exception:
