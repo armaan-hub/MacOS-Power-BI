@@ -1279,6 +1279,13 @@ def _sort_list(lst: MValue, criteria: MValue) -> MValue:
     # of Sort({1, error, 3}) is 3); the items are sorted once, when the first one is read
     raws = _items(lst)
     sorted_once: list = []
+    try:
+        sorted_once.append(_sort(raws, criteria))  # sorted now when it can be; the items read later are the same
+    except MError:
+        # FIX34 refusal (a list or record beside another item) stays eager, as before round 1: it raises at the sort,
+        # so V[HasError] and any try around the sort see it. Any other failure (an error item) waits for the first read.
+        if _mixed_containers(raws):
+            raise
 
     def item_at(position: int) -> MValue:
         if not sorted_once:
@@ -1286,6 +1293,16 @@ def _sort_list(lst: MValue, criteria: MValue) -> MValue:
         return V.force(sorted_once[0][position])
 
     return V.List(tuple(V.Thunk(lambda p=position: item_at(p)) for position in range(len(raws))))
+
+
+def _mixed_containers(raws: list) -> bool:
+    """True when every item can be read and a list or record sits beside an item of another kind."""
+    try:
+        kinds = [V.kind_of(V.force(raw)) for raw in raws]
+    except MError:
+        return False
+    containers = [kind in _CONTAINER_KINDS for kind in kinds]
+    return any(containers) and not all(containers)
 
 
 def _refuse_container_item(values: list) -> None:
