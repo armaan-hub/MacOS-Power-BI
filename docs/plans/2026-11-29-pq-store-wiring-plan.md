@@ -1085,3 +1085,7 @@ List literals are lazy like Power BI: an item that raises is raised only when it
 ## 13.149 Audit of all issues and fix plan (2026-12-12, no code change)
 
 Full audit in `docs/plans/2026-12-12-audit-issues-and-plan.md`: gate re-run (pass), ledger recount (35,528 pending DAX refusals, 70 known wrong DAX values), a fresh 479-expression Power Query battery against Power BI (453 equal, 0 silent wrong, 22 refused, 2 engine errors), 45 everyday pasted queries through the app path (39 ran), real-app probes on synthetic 5,000-row and 150,000-row files. The work order changes from fuzz leftovers to: environment fixes, the one silent-wrong item with a known cause (store importer text rules), frequent refusals, then the product gaps (reading a second query in a script, large tables, math functions, live sources in pasted queries). Five decisions wait for the user (section 7 of the audit).
+
+## 13.150 Real-workbook test in the app (2026-12-12, no code change)
+
+One user-supplied accounting workbook (private, not stored here) was run through the real app: import, measures, pasted queries, relationships, visuals, filter, save, reopen, refresh, export. Results and new gaps G10 to G17 are in section 10 of `docs/plans/2026-12-12-audit-issues-and-plan.md`. New tasks: S1.7 (calculated columns through the measure engine), S2.5 (DAX calculated tables), S3.7 to S3.9. Next section: 13.151.

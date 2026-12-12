@@ -279,3 +279,53 @@ cause groups), G3 wording (natural log and log10 already answer under a fitted g
 tightened, S1.2 moved to the front of Stage 1, stop rule added, D1 recorded as an open disagreement. Still unchecked
 after review: whether `store/dax_route.py` answers any function that `dax_whitelist.py` does not list; the exact
 sources of the 63 expected failures; Power BI's answer for X8.
+
+## 10. Addendum: real-workbook test in the app (2026-12-12, iteration 471)
+
+The user supplied one real accounting workbook for this test (9 sheets, 13 to 142 rows each, one Excel Table, formula cells,
+title rows above some headers, text cells inside number columns). The workbook, its name and its figures are private and are
+not stored in this repository. All runs used the real app offscreen on commit `bfc50bed`. Truth for values was computed from
+the cached cell values with openpyxl. Power BI Desktop was **not** run on this workbook, so "Power BI does X" below is marked
+(unchecked) where it rests on documented behaviour only.
+
+### 10.1 What worked
+
+| Area | Result |
+|---|---|
+| Import through the Navigator, all 9 sheets selected | Loaded in 0.85 s, no warnings. Formula cells import their cached values. |
+| DAX measures on the bank table (40 formulas: SUM, SUMX, CALCULATE, ALL, DIVIDE, VAR, MEDIAN, TOTALYTD, TOTALMTD, TOPN, RANKX, CONCATENATEX, FORMAT, SWITCH, DATEDIFF, measure references, other tables) | 35 of 35 with a computed truth are equal. 1 refused (`DATEADD` on a non-contiguous date column; Power BI also refuses this, unchecked). 4 had no truth computed. |
+| Pasted Power BI-style query scripts on the workbook (`Excel.Workbook(File.Contents(...))`, sheet and table navigation, skip rows, promote headers, changed type, group, filter, sort, added columns, split, merge, append, pivot, unpivot, fill down, replace, transpose, index) | 22 of 24 ran. Group-by totals equal the truth. |
+| Relationship many-to-one to a distinct-category query | Saved. A relationship to a sheet with duplicate and blank keys was refused with a clear message. |
+| Visuals: 28 types added, category + measure in the wells | 24 returned data with no error. |
+| Page filter, save, reopen, refresh all, export CSV | All worked; measure values equal after reopen and after refresh. |
+| Column type changes and column profile in Data view | Worked. |
+
+### 10.2 New gaps found (not in sections 4.1 to 4.6)
+
+| Id | Gap | Evidence | Size |
+|---|---|---|---|
+| G10 | **Calculated columns accept very few functions.** 10 of 34 everyday formulas were accepted. Accepted: arithmetic, comparison, `IF` with numbers, `SWITCH` with numbers, `ROUND`, `ABS`, `INT`, `MOD`, `ISBLANK`. Refused: any text result (`IF(...,"In","Out")`, `&`, `LEFT`, `UPPER`, `FORMAT`), `LEN`, `CONTAINSSTRING`, `VALUE`, all date functions (`YEAR`, `MONTH`, `DAY`, `WEEKDAY`, `EOMONTH`, `DATE`, `DATEDIFF`, date compared with `TODAY()`), `DIVIDE`, `VAR`, `RELATED`, `LOOKUPVALUE`, `CALCULATE`, `SUMX`, `RANKX`, `EARLIER` patterns. | `analytics_studio/measures.py` line 8765 and 586 | large; the measure engine already evaluates these functions, so the work is to route calculated columns through it |
+| G11 | **No DAX calculated table.** "New table" only makes a distinct list of one column, plus the calendar dialog. `SUMMARIZE`, `CALENDAR`, `ADDCOLUMNS`, `UNION`, `FILTER` as a table definition cannot be entered. | `calculated_table_dialog` in `controller.py`, `CalculatedTableDialog` | large |
+| G12 | **Navigator does not list Excel Tables.** The workbook has one Excel Table; the Navigator shows only the 9 sheets. Power BI lists tables and sheets (unchecked on this file). A pasted script with `Kind="Table"` does read the table, so only the Navigator is missing it. | `import_preview_dialog.py` tree build | small |
+| G13 | **Scatter chart X and Y wells and the map Size well refuse measures.** Message: "Add DAX measures to a visual value well. Category, map, and scatter wells use columns." Power BI accepts measures there (unchecked). | `add_field_to_well` | medium |
+| G14 | **A query that returns the workbook navigation table is refused** (`let Source = Excel.Workbook(...) in Source`): "A table column cannot be stored in this query." Power BI shows this step in the editor; it is only a preview step there, so this matters for the step-by-step editor, not for loading. | `create_query_from_script` | small |
+| G15 | **Columns with mixed values are typed text while the cells keep numbers and dates.** On sheets with title rows, a "text" column holds Decimal, int, date and str values. Power BI types such a column as any (unchecked). Sorting, filtering and `SUM` on these columns are untested. | import summary of 4 sheets | medium; decide the rule from a Power BI answer check on synthetic data first |
+| G16 | **Blank header cells are named "Column 1" (with a space); Power BI names them "Column1"** (unchecked on this file; `Table.PromoteHeaders` rule). A pasted script that refers to `Column1` works on the script path but the names differ between the two import paths. | `file_import.py` lines 1657, 2682, 2704 | small |
+| G17 | **Filled map and shape map need a local boundary file** before they show anything; no built-in country shapes. | visual error text | medium, low priority |
+
+Not a bug: a query that names a file that does not exist on this Mac asks for the file ("Choose that file on this Mac").
+
+### 10.3 Plan changes
+
+- New Stage 1 task **S1.7 (G10)**, placed directly after S1.2: calculated columns evaluate through the measure engine row by
+  row (row context), with text, date and number results. Acceptance: the 34 formulas of this test on synthetic data, each
+  compared with Power BI, 0 differ; the refused count is asserted.
+- New Stage 2 task **S2.5 (G11)**: DAX calculated table from any table expression the engine already returns.
+- New Stage 3 tasks **S3.7 (G12)**, **S3.8 (G13)**, **S3.9 (G16, G15 after the Power BI rule is measured)**.
+- G10 changes the answer to decision D3: for everyday small files, calculated columns block more users than reading other
+  queries or large tables. Recommended order: S1.2, S1.7 (G10), then G2, then G11, then G1.
+
+### 10.4 Still unchecked after this test
+
+Power BI's own result for this workbook; the Power Query editor window (ribbon steps by mouse); matrix and table visual cell
+values; cross-highlight between visuals; drill; formatting pane; PDF export; sort and filter on mixed-value columns.
