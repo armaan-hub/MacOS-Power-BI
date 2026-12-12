@@ -1,3 +1,5 @@
+**Status 2026-12-12 (Team-Planner, iteration 484): LX-C2 (commit c0e16fad; coder Antigravity, round 2) merged: the column format toggles get the same focus fix as the measure ones. Sonnet PASS. Gate PASS (116,331 tests, 575/575 app measures equal Power BI, replay DIFF 0). Next: LX-D deep XML, LX-B chart font, then T5.**
+
 **Status 2026-12-12 (Team-Planner, iteration 483): LX-C (83305a76, Antigravity) and TL2 (f0554a87, Sonnet fixer) merged. LX-C: the % and , format buttons no longer take focus on click, so typed-but-uncommitted decimals are dropped on Linux as on the Mac. TL2: the table total-row test failed again on fix37 (layout pass lag offscreen, not an app bug); the test now waits for the layout. Sonnet PASS on both. Gate PASS (116,329 tests, 575/575 app measures equal Power BI, replay DIFF 0). Next: LX-C2, LX-D, LX-B, then T5.**
 
 **Status 2026-12-12 (Team-Planner, iteration 482): LX-G2 (commit b9c51d2f; coder Antigravity) merged: spill folder review fixes (exact names, empty fallback parent removed, chmod 0700). Sonnet PASS. Gate PASS (116,329 tests, 575/575 app measures equal Power BI, replay DIFF 0). Next: LX-C format toggles, LX-D, LX-B, then T5.**

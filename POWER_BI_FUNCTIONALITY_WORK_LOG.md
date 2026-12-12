@@ -3478,3 +3478,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-12 Linux temporary files: each user now gets a private temporary folder for large tables; before, on a Linux computer with several users, one user's folder could block the others. Gate PASS.
 - 2026-12-12 Temporary folder hardening: the app's private temporary folder now accepts only its exact names, cleans up after itself and always keeps owner-only access. Gate PASS.
 - 2026-12-12 Format buttons on Linux: clicking % or the thousands separator no longer applies decimals that were typed but not confirmed (Linux behaved differently from the Mac). A table test that sometimes failed now waits for the screen layout to finish. Gate PASS.
+- 2026-12-12 Column format buttons: the same Linux fix for the % and thousands-separator buttons of a column. Gate PASS.
