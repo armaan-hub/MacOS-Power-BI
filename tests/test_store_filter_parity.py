@@ -20,8 +20,14 @@ import pytest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from analytics_studio import file_import
-from analytics_studio.controller import CsvTableModel, StudioController
+from analytics_studio.controller import (
+    CsvTableModel,
+    StudioController,
+    _model_candidate_with_format_errors_as_blank,
+)
+from analytics_studio.file_import import ImportCandidate
 from analytics_studio.store.candidate import StoreCandidate
+from analytics_studio.store.duck_store import DuckStore
 from analytics_studio.store.table_model import StoreTableModel
 from tests.test_controller_store_import_large import _FakeLargeDialog, _wait_for_large_job
 
@@ -231,17 +237,287 @@ def test_filter_timing_on_the_small_file(models: Any) -> None:
     l_model.clearColumnFilter("id")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "the ordinary importer applies the VertiPaq load rules (trailing spaces dropped, ASCII-case "
-        "variants kept under the first-seen spelling; controller._model_candidate_with_format_errors_as_blank), "
-        "the store importer keeps the cells as read: 250 of the 500 text cells of the first page differ (measured 2026-11-25). "
-        "The grid filters then see different data; this is an import difference, not a filter difference."
-    ),
-)
 def test_text_cells_follow_the_model_load_rules_on_both_paths(load_rule_models: Any) -> None:
     o_model, l_model = load_rule_models
     o_cells = [o_model.data(o_model.index(r, 1)) for r in range(o_model.rowCount())]
     l_cells = [l_model.data(l_model.index(r, 1)) for r in range(l_model.rowCount())]
     assert o_cells == l_cells
+
+
+def _col_cells(model: Any, column: str) -> list[str]:
+    col_idx = model._headers.index(column)
+    return [model.data(model.index(r, col_idx)) for r in range(model.rowCount())]
+
+
+def _write_rows_csv(path: Path, headers: list[str], rows: list[list[str]]) -> None:
+    with open(path, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(headers)
+        writer.writerows(rows)
+
+
+def test_trailing_spaces_tabs_and_nul_dropped_on_both_paths(qapp: QApplication, tmp_path: Path) -> None:
+    csv_path = tmp_path / "trailing.csv"
+    raw_texts = [
+        "alpha ", "alpha\t", "alpha\x00", "ALPHA \t\x00",
+        "beta\t", "BETA ", "  lead\x00\t ", "  lead",
+        "   ", "\t", "\x00", "",
+    ]
+    rows = [[str(i), txt] for i, txt in enumerate(raw_texts, start=1)]
+    _write_rows_csv(csv_path, ["id", "txt"], rows)
+    gen = _import_both(tmp_path, csv_path)
+    o_model, l_model = next(gen)
+    try:
+        assert _col_cells(o_model, "txt") == _col_cells(l_model, "txt") == [
+            "alpha", "alpha", "alpha", "alpha",
+            "beta", "beta", "  lead", "  lead",
+            "", "", "", "",
+        ]
+        # Stored DuckDB cells must stay raw for Power Query previews and M steps.
+        stored_raw = [
+            r[0]
+            for r in l_model._store.execute(
+                f'SELECT "txt" FROM "{l_model._table_name}" ORDER BY "__rn"'
+            )
+        ]
+        assert stored_raw == raw_texts
+
+        assert o_model.columnFilterValues("txt", "") == l_model.columnFilterValues("txt", "")
+        for op, val in (
+            ("equals", "alpha"),
+            ("equals", "alpha "),
+            ("equals", ""),
+            ("ends_with", "a"),
+            ("ends_with", " "),
+            ("is_blank", ""),
+            ("is_not_blank", ""),
+        ):
+            o_model.setColumnFilter("txt", op, val)
+            l_model.setColumnFilter("txt", op, val)
+            assert _visible_ids(o_model) == _visible_ids(l_model), (op, val)
+            assert _col_cells(o_model, "txt") == _col_cells(l_model, "txt"), (op, val)
+    finally:
+        gen.close()
+
+
+def test_non_ascii_case_not_folded_on_both_paths(qapp: QApplication, tmp_path: Path) -> None:
+    csv_path = tmp_path / "non_ascii.csv"
+    raw_texts = [
+        "É", "é", "É ", "é\t",
+        "Café", "CAFÉ", "CAFé", "café",
+        "Straße", "STRASSE",
+        "İstanbul", "istanbul",
+    ]
+    rows = [[str(i), txt] for i, txt in enumerate(raw_texts, start=1)]
+    _write_rows_csv(csv_path, ["id", "txt"], rows)
+    gen = _import_both(tmp_path, csv_path)
+    o_model, l_model = next(gen)
+    try:
+        cells = _col_cells(l_model, "txt")
+        assert _col_cells(o_model, "txt") == cells == [
+            "É", "é", "É", "é",
+            "Café", "CAFÉ", "Café", "Café",
+            "Straße", "STRASSE",
+            "İstanbul", "istanbul",
+        ]
+        assert o_model.columnFilterValues("txt", "") == l_model.columnFilterValues("txt", "")
+
+        e_acute_key = [
+            v["key"] for v in o_model.columnFilterValues("txt", "")["values"] if v["label"] == "É"
+        ]
+        o_model.setColumnValueFilter("txt", False, e_acute_key)
+        l_model.setColumnValueFilter("txt", False, e_acute_key)
+        assert _visible_ids(o_model) == _visible_ids(l_model) == ["1", "3"]
+        assert _col_cells(o_model, "txt") == _col_cells(l_model, "txt") == ["É", "É"]
+
+        o_model.clearColumnFilter("txt")
+        l_model.clearColumnFilter("txt")
+        for _ in range(2):
+            o_model.sortByColumn(1)
+            l_model.sortByColumn(1)
+            assert _visible_ids(o_model) == _visible_ids(l_model)
+            assert _col_cells(o_model, "txt") == _col_cells(l_model, "txt")
+    finally:
+        gen.close()
+
+
+def test_first_seen_spelling_wins_after_sort_and_filter(qapp: QApplication, tmp_path: Path) -> None:
+    csv_path = tmp_path / "first_seen.csv"
+    rows = [
+        ["1", "ALPHA", "g1"],
+        ["2", "alpha", "g2"],
+        ["3", "Beta ", "g1"],
+        ["4", "beta", "g2"],
+        ["5", "zed", "g2"],
+        ["6", "ZED", "g1"],
+    ]
+    _write_rows_csv(csv_path, ["id", "txt", "grp"], rows)
+    gen = _import_both(tmp_path, csv_path)
+    o_model, l_model = next(gen)
+    try:
+        # Sort asc then desc: first-seen spellings ("ALPHA", "Beta", "zed") still win.
+        for _ in range(2):
+            o_model.sortByColumn(1)
+            l_model.sortByColumn(1)
+            assert _visible_ids(o_model) == _visible_ids(l_model)
+            assert _col_cells(o_model, "txt") == _col_cells(l_model, "txt")
+
+        # Filter out the first-seen rows via grp='g2': surviving rows keep whole-table first spellings.
+        o_model.setColumnFilter("grp", "equals", "g2")
+        l_model.setColumnFilter("grp", "equals", "g2")
+        assert _visible_ids(o_model) == _visible_ids(l_model)
+        assert _col_cells(o_model, "txt") == _col_cells(l_model, "txt")
+        assert set(_col_cells(l_model, "txt")) == {"ALPHA", "Beta", "zed"}
+        assert o_model.columnFilterValues("txt", "") == l_model.columnFilterValues("txt", "")
+
+        # Value filter on "ALPHA" matches both "ALPHA" and "alpha".
+        o_model.clearColumnFilter("grp")
+        l_model.clearColumnFilter("grp")
+        alpha_key = [
+            v["key"] for v in o_model.columnFilterValues("txt", "")["values"] if v["label"] == "ALPHA"
+        ]
+        o_model.setColumnValueFilter("txt", False, alpha_key)
+        l_model.setColumnValueFilter("txt", False, alpha_key)
+        assert _visible_ids(o_model) == _visible_ids(l_model)
+        assert _col_cells(o_model, "txt") == _col_cells(l_model, "txt") == ["ALPHA", "ALPHA"]
+    finally:
+        gen.close()
+
+    # Verify ordering uses __rn even when physical insertion order differs from __rn.
+    with DuckStore(str(tmp_path / "rn_order.duckdb")) as store:
+        store.create_table("t_rn", [("txt", "text")])
+        store.append_rows("t_rn", [("first_lower",), ("FIRST_LOWER",)])
+        # Reverse __rn relative to physical insertion order so physical rowid and __rn disagree.
+        store.create_table_as_select(
+            "t_rn_rev",
+            'SELECT "txt", (1 - "__rn") AS "__rn" FROM "t_rn" ORDER BY rowid ASC',
+            expected_headers=["txt"],
+        )
+        sm = StoreTableModel(store)
+        assert sm.replace_data("t_rn_rev", ["txt"], {"txt": "text"}, "rn")
+        assert [sm.data(sm.index(r, 0)) for r in range(2)] == ["FIRST_LOWER", "FIRST_LOWER"]
+
+
+def test_blank_and_null_text_cells_on_store_grid(qapp: QApplication, tmp_path: Path) -> None:
+    headers = ["id", "txt"]
+    ctypes = {"id": "whole_number", "txt": "text"}
+    raw_rows = [
+        ("1", None),
+        ("2", "   "),
+        ("3", ""),
+        ("4", "\t\x00"),
+        ("5", "a"),
+        ("6", "A"),
+        ("7", None),
+    ]
+    candidate = ImportCandidate(
+        kind="csv",
+        headers=headers,
+        rows=[{"id": i, "txt": t} for i, t in raw_rows],
+        options={"name": "blank_null"},
+        notices=[],
+    )
+    model_cand = _model_candidate_with_format_errors_as_blank(candidate)
+    cm = CsvTableModel()
+    cm.replace_data(headers, model_cand.rows, "bn", ctypes)
+
+    with DuckStore(str(tmp_path / "blank_null.duckdb")) as store:
+        store.create_table("bn", [("id", "text"), ("txt", "text")])
+        store.append_rows("bn", raw_rows)
+        sm = StoreTableModel(store)
+        assert sm.replace_data("bn", headers, ctypes, "bn")
+
+        assert _col_cells(cm, "txt") == _col_cells(sm, "txt") == [
+            "(null)", "", "", "", "a", "a", "(null)",
+        ]
+        assert cm.columnFilterValues("txt", "") == sm.columnFilterValues("txt", "")
+
+        for op, val in (
+            ("is_null", ""),
+            ("is_not_null", ""),
+            ("is_blank", ""),
+            ("is_not_blank", ""),
+            ("equals", ""),
+            ("equals", "(null)"),
+            ("equals", "A"),
+        ):
+            cm.setColumnFilter("txt", op, val)
+            sm.setColumnFilter("txt", op, val)
+            assert _visible_ids(cm) == _visible_ids(sm), (op, val)
+            assert _col_cells(cm, "txt") == _col_cells(sm, "txt"), (op, val)
+        cm.clearColumnFilter("txt")
+        sm.clearColumnFilter("txt")
+
+        # Value filter separates (Null) from (Empty text).
+        cfv = cm.columnFilterValues("txt", "")["values"]
+        empty_key = [v["key"] for v in cfv if v["label"] == "(Empty text)"]
+        null_key = [v["key"] for v in cfv if v["label"] == "(Null)"]
+        cm.setColumnValueFilter("txt", False, empty_key)
+        sm.setColumnValueFilter("txt", False, empty_key)
+        assert _visible_ids(cm) == _visible_ids(sm) == ["2", "3", "4"]
+        cm.setColumnValueFilter("txt", False, null_key)
+        sm.setColumnValueFilter("txt", False, null_key)
+        assert _visible_ids(cm) == _visible_ids(sm) == ["1", "7"]
+        cm.clearColumnFilter("txt")
+        sm.clearColumnFilter("txt")
+
+        for _ in range(2):
+            cm.sortByColumn(1)
+            sm.sortByColumn(1)
+            assert _visible_ids(cm) == _visible_ids(sm)
+
+
+def test_100k_plus_distinct_text_values_timing_and_correctness(
+    qapp: QApplication, tmp_path: Path
+) -> None:
+    distinct_count = 105_000
+    rows = [(i, f"Val_{i:06d}" if i % 2 else f"val_{i:06d} ") for i in range(distinct_count)]
+    # Add case/whitespace duplicates so normalization collapses them to first-seen spellings.
+    rows += [(distinct_count + i, f"VAL_{i:06d}\t" if i % 2 else f"VAL_{i:06d}") for i in range(5_000)]
+
+    with DuckStore(str(tmp_path / "100k_distinct.duckdb")) as store:
+        store.create_table("t100k", [("id", "whole"), ("txt", "text")])
+        store.append_rows("t100k", rows)
+
+        # Raw baseline timing (equivalent SQL without text-load normalization).
+        raw_t0 = time.monotonic()
+        store.read_page("t100k", 0, 500, columns=["id", "txt"])
+        store.create_view_ids(
+            "__stm_bench_sort",
+            'SELECT "__rn" FROM "t100k" ORDER BY "txt" COLLATE NOCASE ASC, "__rn" ASC',
+        )
+        store.drop_view("__stm_bench_sort")
+        store.create_view_ids(
+            "__stm_bench_flt",
+            'SELECT "__rn" FROM "t100k" WHERE "txt" LIKE ? ESCAPE ? COLLATE NOCASE',
+            ["%0500%", "\\"],
+        )
+        store.drop_view("__stm_bench_flt")
+        store.execute(
+            'SELECT "txt" AS v, min("__rn") AS m, count(*) OVER () AS c '
+            'FROM "t100k" GROUP BY "txt" ORDER BY m LIMIT 2000'
+        )
+        baseline_seconds = time.monotonic() - raw_t0
+
+        sm = StoreTableModel(store)
+        t0 = time.monotonic()
+        assert sm.replace_data("t100k", ["id", "txt"], {"id": "whole_number", "txt": "text"}, "k")
+        sm.sortByColumn(1)
+        sm.setColumnFilter("txt", "contains", "0500")
+        sm.clearColumnFilter("txt")
+        cfv = sm.columnFilterValues("txt", "")
+        cfv_search = sm.columnFilterValues("txt", "val_00500")
+        model_seconds = time.monotonic() - t0
+
+        print(
+            f"[measured] 105k_distinct baseline_seconds={baseline_seconds:.3f} "
+            f"model_seconds={model_seconds:.3f}"
+        )
+        assert cfv["totalCount"] == distinct_count
+        assert cfv_search["matchCount"] == 10
+        assert model_seconds < 5.0
+
+        # Duplicate row (distinct_count + 0 -> "VAL_000000") must display first-seen "val_000000".
+        sm.setColumnFilter("txt", "equals", "val_000000")
+        assert sm._filtered_rows == 2
+        assert _col_cells(sm, "txt") == ["val_000000", "val_000000"]

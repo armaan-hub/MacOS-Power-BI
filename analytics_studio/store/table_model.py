@@ -78,6 +78,13 @@ from analytics_studio.controller import (
 from analytics_studio.file_import import ImportCancelledError
 from analytics_studio.store.base import StoreError
 from analytics_studio.store.duck_store import DuckStore, _quote_identifier
+from analytics_studio.store.text_rules import (
+    first_spelling_sql,
+    fold_sql,
+    fold_text,
+    trim_sql,
+    trim_text,
+)
 
 # Map DuckStore logical column types to application column types
 _STORE_TO_APP_TYPE = {
@@ -192,8 +199,11 @@ class StoreTableModel(QAbstractTableModel):
         # old entries unreachable, so a stale answer can never be used.
         self._canonical_cache: dict[tuple[str, int, str], bool] = {}
         self._non_ascii_cache: dict[tuple[str, int, str], bool] = {}
+        self._trailing_ws_cache: dict[tuple[str, int, str], bool] = {}
         # (table, token, column, other-filters signature) -> cached facts about the domain.
         self._cfv_cache: dict[tuple[str, int, str, str], dict[str, Any]] = {}
+        # (table, token, column) -> folded-text -> first-seen trimmed spelling lookup.
+        self._spelling_cache: dict[tuple[str, int, str], dict[str, str]] = {}
 
     def __del__(self) -> None:
         try:
@@ -423,6 +433,82 @@ class StoreTableModel(QAbstractTableModel):
         self._non_ascii_cache[cache_key] = has_non_ascii
         return has_non_ascii
 
+    def _check_has_trailing_ws(self, column: str) -> bool:
+        """True if any non-empty cell in a text-store column has trailing U+0000..U+0020."""
+        if not self._table_name or not self._store.has_table(self._table_name):
+            return False
+        cache_key = self._cache_key(column)
+        if cache_key in self._trailing_ws_cache:
+            return self._trailing_ws_cache[cache_key]
+
+        quoted_col = _quote_identifier(column)
+        quoted_tbl = _quote_identifier(self._table_name)
+        sql = (
+            f"SELECT bool_or({quoted_col} IS NOT NULL AND {quoted_col} != '' "
+            f"AND length({quoted_col}) != length({trim_sql(quoted_col)})) "
+            f"FROM {quoted_tbl}"
+        )
+        try:
+            res = self._store.execute(sql)
+            has_ws = bool(res[0][0]) if res and res[0][0] is not None else False
+        except StoreError as exc:
+            if _is_infra_error(exc):
+                raise
+            has_ws = True
+        self._trailing_ws_cache[cache_key] = has_ws
+        return has_ws
+
+    def _norm_text_sql(self, column: str, col_ref: str | None = None) -> str:
+        """SQL expression for a non-NULL text cell with trailing U+0000..U+0020 dropped."""
+        ref = _quote_identifier(column) if col_ref is None else col_ref
+        return trim_sql(ref) if self._check_has_trailing_ws(column) else ref
+
+    def _spelling_lookup(self, column: str) -> dict[str, str] | None:
+        """Cached folded -> first-seen spelling map for a text-store column, ordered by __rn."""
+        if (
+            self._store_columns.get(column, "text") != "text"
+            or not self._table_name
+            or not self._store.has_table(self._table_name)
+        ):
+            return None
+        if (
+            self._shape(column) in {"whole_number", "decimal_number", "date"}
+            and self._check_canonical(column)
+        ):
+            return None
+        cache_key = (
+            self._table_name,
+            self._store.table_version(self._table_name),
+            column,
+        )
+        if cache_key in self._spelling_cache:
+            return self._spelling_cache[cache_key]
+        sql = first_spelling_sql(
+            _quote_identifier(self._table_name),
+            _quote_identifier(column),
+            rowid='"__rn"',
+        )
+        rows = self._store.execute(sql)
+        lookup = {folded: spelling for folded, spelling in rows}
+        if len(self._spelling_cache) >= _CFV_CACHE_MAX:
+            self._spelling_cache.clear()
+        self._spelling_cache[cache_key] = lookup
+        return lookup
+
+    @staticmethod
+    def _apply_spelling(value: Any, lookup: dict[str, str] | None) -> Any:
+        """Apply a column's model-load spelling lookup to a non-NULL string cell."""
+        if lookup is None or not isinstance(value, str):
+            return value
+        return lookup.get(fold_text(value), trim_text(value))
+
+    @staticmethod
+    def _resolve_folded(value: Any, lookup: dict[str, str] | None) -> Any:
+        """Map a folded value back to its first-seen spelling (NULL stays None)."""
+        if value is None or lookup is None:
+            return value
+        return lookup.get(value, value)
+
     # ------------------------------------------------------------------
     # Filter keys
     # ------------------------------------------------------------------
@@ -465,6 +551,9 @@ class StoreTableModel(QAbstractTableModel):
         quoted_tbl = _quote_identifier(self._table_name)
 
         if self._store_columns.get(column, "text") == "text":
+            if cancel_event is not None and cancel_event.is_set():
+                raise ImportCancelledError("Operation canceled.")
+            lookup = self._spelling_lookup(column)
             raws: list[str] = []
             want_null = want_empty = False
             for key in requested:
@@ -477,17 +566,24 @@ class StoreTableModel(QAbstractTableModel):
                     want_empty = True
                 else:
                     raws.append(str(dec[1]))
-            for start in range(0, len(raws), 1_000):
-                if cancel_event is not None and cancel_event.is_set():
-                    raise ImportCancelledError("Operation canceled.")
-                part = raws[start:start + 1_000]
-                marks = ", ".join("?" for _ in part)
-                rows = self._store.execute(
-                    f"SELECT DISTINCT {quoted_col} FROM {quoted_tbl} WHERE {quoted_col} IN ({marks})",
-                    part,
-                )
-                for (val,) in rows:
-                    present.add(self._encode_filter_value(val, column))
+            if lookup is not None:
+                for raw in raws:
+                    if lookup.get(fold_text(raw)) == raw:
+                        present.add(self._encode_filter_value(raw, column))
+                empty_cond = f"{quoted_col} IS NOT NULL AND {self._norm_text_sql(column)} = ''"
+            else:
+                for start in range(0, len(raws), 1_000):
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise ImportCancelledError("Operation canceled.")
+                    part = raws[start:start + 1_000]
+                    marks = ", ".join("?" for _ in part)
+                    rows = self._store.execute(
+                        f"SELECT DISTINCT {quoted_col} FROM {quoted_tbl} WHERE {quoted_col} IN ({marks})",
+                        part,
+                    )
+                    for (val,) in rows:
+                        present.add(self._encode_filter_value(val, column))
+                empty_cond = f"{quoted_col} = ''"
             if want_null:
                 res = self._store.execute(
                     f"SELECT count(*) FROM (SELECT 1 FROM {quoted_tbl} WHERE {quoted_col} IS NULL LIMIT 1)"
@@ -496,7 +592,7 @@ class StoreTableModel(QAbstractTableModel):
                     present.add(self._encode_filter_value(None, column))
             if want_empty:
                 res = self._store.execute(
-                    f"SELECT count(*) FROM (SELECT 1 FROM {quoted_tbl} WHERE {quoted_col} = '' LIMIT 1)"
+                    f"SELECT count(*) FROM (SELECT 1 FROM {quoted_tbl} WHERE {empty_cond} LIMIT 1)"
                 )
                 if res and res[0][0]:
                     present.add(self._encode_filter_value("", column))
@@ -725,7 +821,7 @@ class StoreTableModel(QAbstractTableModel):
         has_null = False
 
         if store_type == "text":
-            # Keys on a text store are the raw cell strings, whatever the label says.
+            lookup = self._spelling_lookup(column)
             raws: list[str] = []
             has_empty = False
             for key in keys:
@@ -738,11 +834,23 @@ class StoreTableModel(QAbstractTableModel):
                     has_empty = True
                 else:
                     raws.append(str(dec[1]))
-            if raws:
-                conds.append(f"{quoted_col} IN ({', '.join('?' for _ in raws)})")
-                params.extend(raws)
-            if has_empty:
-                conds.append(f"{quoted_col} = ''")
+            if lookup is not None:
+                folded_vals = [
+                    fold_text(raw) for raw in raws if lookup.get(fold_text(raw)) == raw
+                ]
+                if folded_vals:
+                    conds.append(
+                        f"({quoted_col} IS NOT NULL AND {fold_sql(quoted_col)} IN ({', '.join('?' for _ in folded_vals)}))"
+                    )
+                    params.extend(folded_vals)
+                if has_empty:
+                    conds.append(f"({quoted_col} IS NOT NULL AND {self._norm_text_sql(column)} = '')")
+            else:
+                if raws:
+                    conds.append(f"{quoted_col} IN ({', '.join('?' for _ in raws)})")
+                    params.extend(raws)
+                if has_empty:
+                    conds.append(f"{quoted_col} = ''")
         else:
             items: list[Any] = []
             for key in keys:
@@ -827,7 +935,8 @@ class StoreTableModel(QAbstractTableModel):
         if store_type == "text":
             if self._check_non_ascii(column):
                 return None, []
-            cell_expr = f"(CASE WHEN {quoted_col} IS NULL THEN '(null)' ELSE {quoted_col} END)"
+            norm_expr = self._norm_text_sql(column)
+            cell_expr = f"(CASE WHEN {quoted_col} IS NULL THEN '(null)' ELSE {norm_expr} END)"
         elif store_type == "datetime":
             if eff == "date":
                 cell_expr = (
@@ -877,11 +986,11 @@ class StoreTableModel(QAbstractTableModel):
             return f"{quoted_col} IS NOT NULL", []
         if operator == "is_blank":
             if text_store:
-                return f"({quoted_col} IS NULL OR {quoted_col} = '')", []
+                return f"({quoted_col} IS NULL OR {self._norm_text_sql(column)} = '')", []
             return f"{quoted_col} IS NULL", []
         if operator == "is_not_blank":
             if text_store:
-                return f"({quoted_col} IS NOT NULL AND {quoted_col} != '')", []
+                return f"({quoted_col} IS NOT NULL AND {self._norm_text_sql(column)} != '')", []
             return f"{quoted_col} IS NOT NULL", []
         if operator == "values":
             return self._values_clause(column, rule, eff, store_type)
@@ -895,15 +1004,16 @@ class StoreTableModel(QAbstractTableModel):
         if text_store and eff == "text":
             if not expected.isascii() or self._check_non_ascii(column):
                 return None, []
+            norm_expr = self._norm_text_sql(column)
             if operator in {"equals", "not_equals"}:
                 cmp_sql = "=" if operator == "equals" else "!="
                 return (
-                    f"((CASE WHEN {quoted_col} IS NULL THEN '(null)' ELSE {quoted_col} END) "
+                    f"((CASE WHEN {quoted_col} IS NULL THEN '(null)' ELSE {norm_expr} END) "
                     f"{cmp_sql} ? COLLATE NOCASE)",
                     [expected],
                 )
             return (
-                f"({quoted_col} IS NOT NULL AND {quoted_col} {_ORDER_SYMBOLS[operator]} ? COLLATE NOCASE)",
+                f"({quoted_col} IS NOT NULL AND {norm_expr} {_ORDER_SYMBOLS[operator]} ? COLLATE NOCASE)",
                 [expected],
             )
 
@@ -964,7 +1074,8 @@ class StoreTableModel(QAbstractTableModel):
             if eff == "text":
                 if self._check_non_ascii(col):
                     return None
-                return f'{quoted_col} COLLATE NOCASE {direction} {null_clause}, "__rn" ASC'
+                sort_expr = f"(CASE WHEN {quoted_col} IS NULL THEN NULL ELSE {self._norm_text_sql(col)} END)"
+                return f'{sort_expr} COLLATE NOCASE {direction} {null_clause}, "__rn" ASC'
 
             # Text store with a typed label: SQL only when every cell is canonical.
             if not self._check_canonical(col):
@@ -1077,6 +1188,10 @@ class StoreTableModel(QAbstractTableModel):
         quoted_tbl = _quote_identifier(self._table_name)
         select_cols = [_quote_identifier(c) for c in needed_cols] + ['"__rn"']
         has_sort = bool(self._sort_column and self._sort_column in self._headers)
+        col_lookups = [
+            self._spelling_lookup(c) if self._store_columns.get(c, "text") == "text" else None
+            for c in needed_cols
+        ]
 
         matching_rows: list[tuple[Any, int]] = []
         chunk_size = _PY_CHUNK
@@ -1095,7 +1210,10 @@ class StoreTableModel(QAbstractTableModel):
 
             for r in chunk:
                 rn = r[-1]
-                row_dict = {needed_cols[i]: r[i] for i in range(len(needed_cols))}
+                row_dict = {
+                    needed_cols[i]: self._apply_spelling(r[i], col_lookups[i])
+                    for i in range(len(needed_cols))
+                }
                 matches = True
                 for col, rule in self._column_filters.items():
                     if not self._matches_column_filter(row_dict.get(col), col, rule):
@@ -1157,7 +1275,18 @@ class StoreTableModel(QAbstractTableModel):
                 self._table_name, start, limit, columns=self._headers
             )
 
-        return [dict(zip(self._headers, row_tuple)) for row_tuple in tuples]
+        lookups = {
+            col: self._spelling_lookup(col)
+            for col in self._headers
+            if self._store_columns.get(col, "text") == "text"
+        }
+        return [
+            {
+                col: self._apply_spelling(val, lookups.get(col))
+                for col, val in zip(self._headers, row_tuple)
+            }
+            for row_tuple in tuples
+        ]
 
     def _materialize_state(self, cancel_event: threading.Event | None = None) -> None:
         """Rebuild the row-id table for the current attributes and switch to it.
@@ -1491,15 +1620,21 @@ class StoreTableModel(QAbstractTableModel):
     # Distinct values for the filter pop-up
     # ------------------------------------------------------------------
 
-    def _distinct_expr(self, column: str) -> str:
-        """SQL expression whose distinct values correspond one to one to the old filter keys."""
+    def _distinct_expr(self, column: str, table_alias: str = "") -> str:
+        """SQL expression whose distinct values correspond one to one to the model filter keys."""
         quoted_col = _quote_identifier(column)
+        col_ref = f"{table_alias}.{quoted_col}" if table_alias else quoted_col
         if (
             self._column_types.get(column) == "date"
             and self._store_columns.get(column) == "datetime"
         ):
-            return f"CAST({quoted_col} AS DATE)"
-        return quoted_col
+            return f"CAST({col_ref} AS DATE)"
+        if (
+            self._store_columns.get(column, "text") == "text"
+            and self._spelling_lookup(column) is not None
+        ):
+            return f"(CASE WHEN {col_ref} IS NULL THEN NULL ELSE {fold_sql(col_ref)} END)"
+        return col_ref
 
     def _filters_signature(self, other_filters: dict[str, dict[str, Any]]) -> str:
         return json.dumps(
@@ -1656,11 +1791,18 @@ class StoreTableModel(QAbstractTableModel):
 
         if info["small"]:
             if "labels" not in info:
+                lookup = (
+                    self._spelling_lookup(column)
+                    if self._store_columns.get(column, "text") == "text"
+                    else None
+                )
                 dist_rows = self._store.execute(
                     f'SELECT {dexpr} FROM {quoted_tbl} {where_sql} GROUP BY {dexpr} ORDER BY min("__rn")',
                     where_params,
                 )
-                info["labels"] = self._labels_for((r[0] for r in dist_rows), column)
+                info["labels"] = self._labels_for(
+                    (self._resolve_folded(r[0], lookup) for r in dist_rows), column
+                )
                 self._cfv_cache_put(key, info)
             return self._small_result(info["labels"], query, len(info["labels"]))
 
@@ -1695,6 +1837,7 @@ class StoreTableModel(QAbstractTableModel):
         quoted_col = _quote_identifier(column)
         dexpr = self._distinct_expr(column)
         store_type = self._store_columns.get(column, "text")
+        lookup = self._spelling_lookup(column) if store_type == "text" else None
 
         predicate = ""
         pred_params: list[Any] = []
@@ -1704,9 +1847,10 @@ class StoreTableModel(QAbstractTableModel):
                 store_type == "text" and query.isascii() and not self._check_non_ascii(column)
             )
             if sql_search:
+                norm_expr = self._norm_text_sql(column) if lookup is not None else quoted_col
                 label_expr = (
                     f"(CASE WHEN {quoted_col} IS NULL THEN '(Null)' "
-                    f"WHEN {quoted_col} = '' THEN '(Empty text)' ELSE {quoted_col} END)"
+                    f"WHEN {norm_expr} = '' THEN '(Empty text)' ELSE {norm_expr} END)"
                 )
                 predicate = f"lower({label_expr}) LIKE ? ESCAPE ?"
                 pred_params = [f"%{_escape_like(query)}%", "\\"]
@@ -1720,7 +1864,7 @@ class StoreTableModel(QAbstractTableModel):
                 list(where_params) + pred_params,
             )
             match_count = int(rows[0][2]) if rows else 0
-            raw_values = [r[0] for r in rows]
+            raw_values = [self._resolve_folded(r[0], lookup) for r in rows]
             if not query:
                 info["total"] = match_count
             total = self._cfv_total_distinct(
@@ -1754,6 +1898,11 @@ class StoreTableModel(QAbstractTableModel):
         """Exact search over all distinct values in chunks; returns (first matches, count, total)."""
         quoted_tbl = _quote_identifier(self._table_name)
         dexpr = self._distinct_expr(column)
+        lookup = (
+            self._spelling_lookup(column)
+            if self._store_columns.get(column, "text") == "text"
+            else None
+        )
         where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
         view = self._next_view_name()
         self._store.create_view_ids(
@@ -1766,7 +1915,7 @@ class StoreTableModel(QAbstractTableModel):
             quoted_view = _quote_identifier(view)
             cnt = self._store.execute(f"SELECT count(*) FROM {quoted_view}")
             total = int(cnt[0][0]) if cnt else 0
-            tdexpr = dexpr.replace(_quote_identifier(column), f"t.{_quote_identifier(column)}")
+            tdexpr = self._distinct_expr(column, table_alias="t")
             ev = self._effective_cancel_event()
             first: list[Any] = []
             matches = 0
@@ -1783,6 +1932,7 @@ class StoreTableModel(QAbstractTableModel):
                 if not chunk:
                     break
                 for (raw_value,) in chunk:
+                    raw_value = self._resolve_folded(raw_value, lookup)
                     k = self._encode_filter_value(raw_value, column)
                     label = self._filter_value_label(raw_value, k, column)
                     if query in label.casefold():
@@ -1801,6 +1951,11 @@ class StoreTableModel(QAbstractTableModel):
         distinct: dict[str, str] = {}
         offset = 0
         cols_needed = list(other_filters.keys()) + ([column] if column not in other_filters else [])
+        lookups = {
+            c: self._spelling_lookup(c)
+            for c in cols_needed
+            if self._store_columns.get(c, "text") == "text"
+        }
         while True:
             chunk = self._store.read_page(
                 self._table_name, offset, _CFV_PY_CHUNK, columns=cols_needed
@@ -1808,7 +1963,10 @@ class StoreTableModel(QAbstractTableModel):
             if not chunk:
                 break
             for row_vals in chunk:
-                row_dict = dict(zip(cols_needed, row_vals))
+                row_dict = {
+                    c: self._apply_spelling(v, lookups.get(c))
+                    for c, v in zip(cols_needed, row_vals)
+                }
                 matches = True
                 for c, rule in other_filters.items():
                     if not self._matches_column_filter(row_dict.get(c), c, rule):
