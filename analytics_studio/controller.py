@@ -414,7 +414,11 @@ def _query_deletion_blockers(
         source_id = str(source.get("id", ""))
         if source_id in deleted_source_ids:
             continue
-        dependencies = set(StudioController._source_reads(source, sources))
+        dependencies = set(
+            StudioController._source_reads(
+                source, sources, parameters=project.get("query_parameters", []),
+            )
+        )
         missing = dependencies & deleted_source_ids
         if missing:
             reader_name = str(source.get("query_name", source.get("name", source_id)))
@@ -673,6 +677,7 @@ def _column_format_drops_of_commit(
     sources: list[dict[str, Any]],
     step_changes: dict[str, tuple[list[Any], list[Any]]],
     replaced: frozenset[str] | set[str] = frozenset(),
+    parameters: Iterable[dict[str, Any]] | None = None,
 ) -> dict[str, tuple[bool, frozenset[str]]]:
     """COLFMT1: the column format drops of one commit, by source id.
 
@@ -682,7 +687,7 @@ def _column_format_drops_of_commit(
     """
     readers: dict[str, list[dict[str, Any]]] = {}
     for source in sources:
-        for parent_id in StudioController._source_reads(source, sources):
+        for parent_id in StudioController._source_reads(source, sources, parameters=parameters):
             readers.setdefault(str(parent_id), []).append(source)
     drops: dict[str, tuple[bool, frozenset[str]]] = {}
     columns_changed = set(replaced)
@@ -4154,7 +4159,12 @@ class StudioController(QObject):
             (item for item in sources if item.get("id") == self._active_source_id),
             None,
         )
-        return bool(source and self._source_reads(source, sources))
+        return bool(
+            source
+            and self._source_reads(
+                source, sources, parameters=self._project.get("query_parameters", []),
+            )
+        )
 
     @Property(bool, notify=stateChanged)
     def canRefreshAllSources(self) -> bool:  # noqa: N802
@@ -7513,7 +7523,9 @@ class StudioController(QObject):
                 str(item.get("query_name", item.get("name", "query")))
                 for item in data_sources
                 if item.get("kind") == "m_query"
-                and source_id in self._source_reads(item, data_sources)
+                and source_id in self._source_reads(
+                    item, data_sources, parameters=self._project.get("query_parameters", []),
+                )
             ),
             None,
         )
@@ -9169,7 +9181,8 @@ class StudioController(QObject):
                 else:
                     old_store_to_close = self._project_store
 
-        for source in self._source_dependency_order(sources):
+        open_parameters = candidate.get("query_parameters", [])
+        for source in self._source_dependency_order(sources, parameters=open_parameters):
             source_id = str(source["id"])
             kind = str(source.get("kind", ""))
             source_path = (
@@ -9270,7 +9283,7 @@ class StudioController(QObject):
                     raw = self._raw_candidate_for_source(source)
                     raw = self._raw_candidate_for_source(source)
                 elif kind == "query":
-                    cycle_msg = self._source_cycle_error(sources, source_id)
+                    cycle_msg = self._source_cycle_error(sources, source_id, parameters=open_parameters)
                     if cycle_msg:
                         raise ValueError(cycle_msg)
                     phantom_names[source_id] = self._calculated_phantom_names(
@@ -9293,7 +9306,7 @@ class StudioController(QObject):
                 elif kind == "web":
                     raw = self._web_candidate_for_source(source)
                 elif kind == "m_query":
-                    cycle_msg = self._source_cycle_error(sources, source_id)
+                    cycle_msg = self._source_cycle_error(sources, source_id, parameters=open_parameters)
                     if cycle_msg:
                         raise ValueError(cycle_msg)
                     raw = self._raw_candidate_for_source(
@@ -10620,7 +10633,14 @@ class StudioController(QObject):
         model["tables"] = tables
         # COLFMT1: a large table carries no column format, and neither does a query that read this source before.
         self._prune_column_formats(
-            next_project, {}, _column_format_drops_of_commit(next_project["data_sources"], {}, {source_id}),
+            next_project,
+            {},
+            _column_format_drops_of_commit(
+                next_project["data_sources"],
+                {},
+                {source_id},
+                parameters=next_project.get("query_parameters", []),
+            ),
         )
 
         try:
@@ -13236,6 +13256,7 @@ class StudioController(QObject):
         cycle_msg = self._dependency_cycle_message(
             [*self._project.get("data_sources", []), prospective_source],
             preferred_ids=(source_id,),
+            parameters=self._project.get("query_parameters", []),
         )
         if cycle_msg:
             self._set_status(f"Could not create query: {cycle_msg}")
@@ -13929,7 +13950,8 @@ class StudioController(QObject):
             active_raw_candidate: ImportCandidate | None = None
             active_steps: list[dict[str, Any]] = []
             for query_source in self._source_dependency_order(
-                self._project.get("data_sources", [])
+                self._project.get("data_sources", []),
+                parameters=self._project.get("query_parameters", []),
             ):
                 query_id = str(query_source.get("id", ""))
                 if not query_id:
@@ -14121,7 +14143,11 @@ class StudioController(QObject):
                         str(candidate.get("id", ""))
                         for candidate in self._project.get("data_sources", [])
                         if str(source_id) in set(
-                            self._source_reads(candidate, self._project.get("data_sources", []))
+                            self._source_reads(
+                                candidate,
+                                self._project.get("data_sources", []),
+                                parameters=self._project.get("query_parameters", []),
+                            )
                         )
                     ]
                     for source_id in (
@@ -14811,13 +14837,20 @@ class StudioController(QObject):
             return project, dependents
         # Any other table downstream of a skipped table is skipped too: not loaded, or excluded with no cache. A
         # loaded table with a load error is evaluated; its failure is tolerated. A recomputed table is never skipped.
-        for source in self._source_dependency_order(project.get("data_sources", [])):
+        for source in self._source_dependency_order(
+            project.get("data_sources", []),
+            parameters=project.get("query_parameters", []),
+        ):
             if source.get("kind") not in {"query", "m_query"}:
                 continue
             source_id_here = str(source["id"])
             if source_id_here in seed_models:
                 continue
-            inputs = self._source_reads(source, project.get("data_sources", []))
+            inputs = self._source_reads(
+                source,
+                project.get("data_sources", []),
+                parameters=project.get("query_parameters", []),
+            )
             if any(item in skip for item in inputs):
                 skip.add(source_id_here)
             elif source_id_here not in self._loaded_candidates:
@@ -16917,7 +16950,9 @@ class StudioController(QObject):
                 )
         try:
             cycle_msg = self._source_cycle_error(
-                next_project.get("data_sources", []), source_id,
+                next_project.get("data_sources", []),
+                source_id,
+                parameters=next_project.get("query_parameters", []),
             )
             if cycle_msg:
                 return cycle_msg
@@ -17021,7 +17056,9 @@ class StudioController(QObject):
             visiting.add(other_id)
             try:
                 if other.get("kind") == "query":
-                    dep_ids = self._source_reads(other, sources)
+                    dep_ids = self._source_reads(
+                        other, sources, parameters=project.get("query_parameters", []),
+                    )
                     for dep_id in dep_ids:
                         resolve(dep_id)
                     dep_candidates = {**raw_cache, **{k: cand for k, (cand, _) in memo.items()}}
@@ -17124,11 +17161,7 @@ class StudioController(QObject):
             candidate = self._web_candidate_for_source(source)
         elif source.get("kind") == "m_query":
             scope = self._project if project is None else project
-            param_names = {
-                str(record.get("name", ""))
-                for record in scope.get("query_parameters", [])
-                if isinstance(record, dict) and record.get("name")
-            }
+            param_names = self._parameter_name_set(scope.get("query_parameters", []))
             query_tables = self._query_tables_for(
                 scope,
                 source_id,
@@ -17315,13 +17348,14 @@ class StudioController(QObject):
         if target is None:
             raise QueryError("The selected source is no longer available.")
 
+        session_parameter_records = self._session_parameter_records(session_parameter_values)
         session_functions = getattr(
             session_parameter_values,
             "query_functions",
             self._project.get("query_functions", []),
         )
         parameters = parameter_values(
-            self._session_parameter_records(session_parameter_values), session_functions
+            session_parameter_records, session_functions
         )
         if session_parameter_values is not None:
             # Keep unsaved typed parameter values while retaining the staged
@@ -17349,7 +17383,9 @@ class StudioController(QObject):
                     source_types = source_types_of_candidate(candidate)
             return candidate, source_types, {}
 
-        cycle_msg = self._dependency_cycle_message(sources, preferred_ids=(str(target_id),))
+        cycle_msg = self._dependency_cycle_message(
+            sources, preferred_ids=(str(target_id),), parameters=session_parameter_records,
+        )
         if cycle_msg:
             raise QueryError(cycle_msg)
 
@@ -17363,7 +17399,9 @@ class StudioController(QObject):
                 raise QueryError(f"Query source {source_id!r} is not currently available.")
             dependency_ids.add(source_id)
             if self._source_refresh_included(source):
-                for dependency_id in self._source_reads(source, sources):
+                for dependency_id in self._source_reads(
+                    source, sources, parameters=session_parameter_records,
+                ):
                     include_dependencies(str(dependency_id))
 
         is_root_target = target.get("kind") != "query"
@@ -17376,12 +17414,16 @@ class StudioController(QObject):
                     source_id = str(source.get("id", ""))
                     if source_id in dependency_ids:
                         continue
-                    parents = set(self._source_reads(source, sources))
+                    parents = set(
+                        self._source_reads(source, sources, parameters=session_parameter_records)
+                    )
                     if parents & dependency_ids:
                         dependency_ids.add(source_id)
                         added = True
         else:
-            for dependency_id in self._source_reads(target, sources):
+            for dependency_id in self._source_reads(
+                target, sources, parameters=session_parameter_records,
+            ):
                 include_dependencies(str(dependency_id))
 
         refreshed_outputs: dict[str, ImportCandidate] = (
@@ -17408,7 +17450,9 @@ class StudioController(QObject):
             others = {
                 str(parent_id)
                 for dependent_id in dependency_ids
-                for parent_id in self._source_reads(sources_by_id[dependent_id], sources)
+                for parent_id in self._source_reads(
+                    sources_by_id[dependent_id], sources, parameters=session_parameter_records,
+                )
                 if str(parent_id) not in dependency_ids
             }
             saved = {str(item.get("id", "")): item for item in self._project.get("data_sources", [])}
@@ -17428,7 +17472,7 @@ class StudioController(QObject):
                 refreshed_models[parent_id] = self._model_candidate_of_query(parent_id, item_out, project=self._project, column_types=item_map)
                 refreshed_query_candidates[parent_id] = item_out
                 refreshed_types[parent_id] = item_map
-        for source in self._source_dependency_order(sources):
+        for source in self._source_dependency_order(sources, parameters=session_parameter_records):
             source_id = str(source.get("id", ""))
             if source_id not in dependency_ids:
                 continue
@@ -18065,7 +18109,41 @@ class StudioController(QObject):
         )
 
     @staticmethod
-    def _source_reads(source: dict[str, Any], sources: Iterable[dict[str, Any]]) -> list[str]:
+    def _parameter_name_set(parameters: Iterable[dict[str, Any]] | None) -> set[str]:
+        """Names of validated or stored project query parameters."""
+        if not parameters:
+            return set()
+        return {
+            str(record.get("name", ""))
+            for record in parameters
+            if isinstance(record, dict) and record.get("name")
+        }
+
+    @staticmethod
+    def _m_query_self_read_error(
+        source: dict[str, Any],
+        own_name: str,
+        param_names: set[str],
+    ) -> str | None:
+        """Return self-read cycle refusal when an m_query reads its own query name (unless a parameter shadows it)."""
+        if source.get("kind") != "m_query":
+            return None
+        script = source.get("m_script", "")
+        if (
+            isinstance(script, str)
+            and own_name
+            and own_name not in param_names
+            and own_name in query_reads(script, (own_name,))
+        ):
+            return f"The query {own_name} cannot read itself."
+        return None
+
+    @staticmethod
+    def _source_reads(
+        source: dict[str, Any],
+        sources: Iterable[dict[str, Any]],
+        parameters: Iterable[dict[str, Any]] | None = None,
+    ) -> list[str]:
         """Source ids that ``source`` reads: ``query_definition.source_ids`` for query, or derived reads for m_query."""
         if not isinstance(source, dict):
             return []
@@ -18080,6 +18158,7 @@ class StudioController(QObject):
             if not isinstance(script, str) or not script.strip():
                 return []
             own_id = str(source.get("id", ""))
+            param_names = StudioController._parameter_name_set(parameters)
             name_to_id: dict[str, str] = {}
             for item in sources:
                 if not isinstance(item, dict):
@@ -18088,7 +18167,7 @@ class StudioController(QObject):
                 if not other_id or other_id == own_id:
                     continue
                 other_name = str(item.get("query_name", item.get("name", "")))
-                if other_name:
+                if other_name and other_name not in param_names:
                     name_to_id.setdefault(other_name, other_id)
             if not name_to_id:
                 return []
@@ -18100,11 +18179,13 @@ class StudioController(QObject):
         sources: list[dict[str, Any]],
         *,
         preferred_ids: Iterable[str] = (),
+        parameters: Iterable[dict[str, Any]] | None = None,
     ) -> str | None:
         """Return the cycle refusal message if ``sources`` has a dependency cycle (query + m_query), else None."""
         sources_by_id = {
             str(item.get("id", "")): item for item in sources if isinstance(item, dict) and item.get("id")
         }
+        param_names = StudioController._parameter_name_set(parameters)
 
         def label(sid: str) -> str:
             src = sources_by_id.get(sid, {})
@@ -18128,14 +18209,12 @@ class StudioController(QObject):
                     "A query cannot depend on itself."
                 )
             src = sources_by_id[sid]
-            if src.get("kind") == "m_query":
-                own_name = label(sid)
-                script = src.get("m_script", "")
-                if isinstance(script, str) and own_name and own_name in query_reads(script, (own_name,)):
-                    return f"The query {own_name} cannot read itself."
+            self_msg = StudioController._m_query_self_read_error(src, label(sid), param_names)
+            if self_msg:
+                return self_msg
             visiting.add(sid)
             path.append(sid)
-            for dep in StudioController._source_reads(src, sources):
+            for dep in StudioController._source_reads(src, sources, parameters=parameters):
                 msg = visit(dep)
                 if msg:
                     return msg
@@ -18156,6 +18235,7 @@ class StudioController(QObject):
     def _source_cycle_error(
         sources: list[dict[str, Any]],
         target_id: str,
+        parameters: Iterable[dict[str, Any]] | None = None,
     ) -> str | None:
         """Return the cycle message for ``target_id`` if it lies on a dependency cycle, else None."""
         sources_by_id = {
@@ -18164,16 +18244,15 @@ class StudioController(QObject):
         src = sources_by_id.get(target_id)
         if src is None:
             return None
+        param_names = StudioController._parameter_name_set(parameters)
 
         def label(sid: str) -> str:
             item = sources_by_id.get(sid, {})
             return str(item.get("query_name", item.get("name", sid)))
 
-        if src.get("kind") == "m_query":
-            own_name = label(target_id)
-            script = src.get("m_script", "")
-            if isinstance(script, str) and own_name and own_name in query_reads(script, (own_name,)):
-                return f"The query {own_name} cannot read itself."
+        self_msg = StudioController._m_query_self_read_error(src, label(target_id), param_names)
+        if self_msg:
+            return self_msg
 
         visited: set[str] = set()
 
@@ -18183,12 +18262,14 @@ class StudioController(QObject):
             if sid in visited or sid not in sources_by_id:
                 return False
             visited.add(sid)
-            for dep in StudioController._source_reads(sources_by_id[sid], sources):
+            for dep in StudioController._source_reads(
+                sources_by_id[sid], sources, parameters=parameters,
+            ):
                 if reaches_target(dep):
                     return True
             return False
 
-        for dep in StudioController._source_reads(src, sources):
+        for dep in StudioController._source_reads(src, sources, parameters=parameters):
             if reaches_target(dep):
                 name_a = label(target_id)
                 name_b = label(dep)
@@ -18201,6 +18282,7 @@ class StudioController(QObject):
     @staticmethod
     def _source_dependency_order(
         sources: list[dict[str, Any]],
+        parameters: Iterable[dict[str, Any]] | None = None,
     ) -> list[dict[str, Any]]:
         """Return sources before the queries and m_query scripts that depend on them."""
         sources_by_id = {str(source["id"]): source for source in sources}
@@ -18213,7 +18295,9 @@ class StudioController(QObject):
                 return
             source = sources_by_id[source_id]
             visiting.add(source_id)
-            dependencies = StudioController._source_reads(source, sources)
+            dependencies = StudioController._source_reads(
+                source, sources, parameters=parameters,
+            )
             if source.get("kind") == "m_query":
                 dependencies = [dep for dep in dependencies if dep in sources_by_id]
             for dependency in dependencies:
@@ -18277,12 +18361,13 @@ class StudioController(QObject):
         changed_ids = set(base_candidates) | set(query_updates)
         type_maps: dict[str, dict[str, str]] = {}
         sources = project.get("data_sources", [])
-        for source in self._source_dependency_order(sources):
+        project_params = project.get("query_parameters", [])
+        for source in self._source_dependency_order(sources, parameters=project_params):
             kind = source.get("kind")
             if kind not in {"query", "m_query"}:
                 continue
             source_id = str(source["id"])
-            dependencies = self._source_reads(source, sources)
+            dependencies = self._source_reads(source, sources, parameters=project_params)
             if source_id in changed_ids or not any(item in changed_ids for item in dependencies):
                 continue
             if source_id in skipped or any(item in skipped for item in dependencies):
@@ -18413,13 +18498,14 @@ class StudioController(QObject):
         raw_out: dict[str, ImportCandidate] = {}
         column_types_out: dict[str, dict[str, str]] = {}
         sources = project.get("data_sources", [])
-        for source in self._source_dependency_order(sources):
+        project_params = project.get("query_parameters", [])
+        for source in self._source_dependency_order(sources, parameters=project_params):
             kind = source.get("kind")
             if kind not in {"query", "m_query"}:
                 continue
             source_id = str(source["id"])
             name = str(source.get("name", source_id))
-            dependencies = self._source_reads(source, sources)
+            dependencies = self._source_reads(source, sources, parameters=project_params)
             if source_id not in targets and not (
                 self._source_refresh_included(source)
                 and any(item in rebuild for item in dependencies)
@@ -18709,7 +18795,9 @@ class StudioController(QObject):
                 next_project,
                 {sid: list(candidate.headers) for sid, candidate in {source_id: calculated_candidate, **dependent_candidates}.items()},
                 _column_format_drops_of_commit(
-                    next_project["data_sources"], {source_id: (previous_steps, validated_steps)}
+                    next_project["data_sources"],
+                    {source_id: (previous_steps, validated_steps)},
+                    parameters=next_project.get("query_parameters", []),
                 ),
             )
             next_project = validate_project(next_project)
@@ -19192,7 +19280,13 @@ class StudioController(QObject):
             for reader in surviving_sources:
                 if reader.get("kind") != "m_query":
                     continue
-                reads = set(self._source_reads(reader, session_project.get("data_sources", [])))
+                reads = set(
+                    self._source_reads(
+                        reader,
+                        session_project.get("data_sources", []),
+                        parameters=session_project.get("query_parameters", []),
+                    )
+                )
                 blocked_ids = sorted(reads & deleted_query_ids)
                 if blocked_ids:
                     reader_name = str(reader.get("query_name", reader.get("name", reader.get("id", ""))))
@@ -19233,7 +19327,10 @@ class StudioController(QObject):
                 and str(table.get("source_id", "")) not in deleted_query_ids
             ]
             if session_project.get("active_source_id") in deleted_query_ids:
-                surviving = self._source_dependency_order(session_project["data_sources"])
+                surviving = self._source_dependency_order(
+                    session_project["data_sources"],
+                    parameters=session_project.get("query_parameters", []),
+                )
                 next_active = next((
                     str(item.get("id", ""))
                     for item in surviving
@@ -19277,7 +19374,9 @@ class StudioController(QObject):
                 if any(
                     str(parent_id) in source_settings_affected_ids
                     for parent_id in self._source_reads(
-                        source, session_project.get("data_sources", [])
+                        source,
+                        session_project.get("data_sources", []),
+                        parameters=session_project.get("query_parameters", []),
                     )
                 )
             }
@@ -19340,7 +19439,10 @@ class StudioController(QObject):
             if not added_ids:
                 break
             parameter_affected_query_ids.update(added_ids)
-        for source in self._source_dependency_order(session_project.get("data_sources", [])):
+        for source in self._source_dependency_order(
+            session_project.get("data_sources", []),
+            parameters=session_project.get("query_parameters", []),
+        ):
             source_id = str(source.get("id", ""))
             if source_id not in query_results:
                 continue
@@ -19794,9 +19896,11 @@ class StudioController(QObject):
             ) == "reference"
         )
 
+        session_params = session_project.get("query_parameters", [])
+        session_param_names = self._parameter_name_set(session_params)
         dependencies = {
             str(source.get("id", "")): self._source_reads(
-                source, session_project.get("data_sources", [])
+                source, session_project.get("data_sources", []), parameters=session_params,
             )
             for source in session_project.get("data_sources", [])
         }
@@ -19875,10 +19979,13 @@ class StudioController(QObject):
                         reader_id = str(reader.get("id", ""))
                         if reader_id == source_id:
                             continue
-                        reader_reads = set(self._source_reads(reader, session_sources))
+                        reader_reads = set(
+                            self._source_reads(reader, session_sources, parameters=session_params)
+                        )
                         script_text = str(reader.get("m_script", ""))
                         reads_old_name = bool(
                             old_query_name
+                            and old_query_name not in session_param_names
                             and old_query_name in query_reads(script_text, (old_query_name,))
                         )
                         if source_id in reader_reads or reads_old_name:
@@ -20084,7 +20191,8 @@ class StudioController(QObject):
 
             eligible_sources = [
                 item for item in self._source_dependency_order(
-                    next_project.get("data_sources", [])
+                    next_project.get("data_sources", []),
+                    parameters=next_project.get("query_parameters", []),
                 )
                 if self._source_load_enabled(item)
                 and (
@@ -20174,7 +20282,9 @@ class StudioController(QObject):
 
             for source_id in sorted(script_change_ids | new_source_ids | metadata_change_ids):
                 cycle_msg = self._source_cycle_error(
-                    next_project.get("data_sources", []), source_id,
+                    next_project.get("data_sources", []),
+                    source_id,
+                    parameters=next_project.get("query_parameters", []),
                 )
                 if cycle_msg:
                     raise QueryError(cycle_msg)
@@ -20208,6 +20318,7 @@ class StudioController(QObject):
                         for source_id, (current_source, _result, changed_steps) in changes.items()
                     },
                     script_change_ids,
+                    parameters=next_project.get("query_parameters", []),
                 ),
             )
             next_project = validate_project(next_project)
@@ -20527,13 +20638,15 @@ class StudioController(QObject):
             return
         affected_ids: set[str] = set()
 
+        refresh_params = self._project.get("query_parameters", [])
+
         def include_dependencies(source_id: str) -> None:
             if source_id in affected_ids:
                 return
             source = sources_by_id[source_id]
             affected_ids.add(source_id)
             if self._source_refresh_included(source):
-                for dependency in self._source_reads(source, sources):
+                for dependency in self._source_reads(source, sources, parameters=refresh_params):
                     include_dependencies(dependency)
 
         refreshing_source_id: str | None = None
@@ -20548,13 +20661,16 @@ class StudioController(QObject):
                         continue
                     if any(
                         dependency in affected_ids
-                        for dependency in self._source_reads(source, sources)
+                        for dependency in self._source_reads(
+                            source, sources, parameters=refresh_params,
+                        )
                     ):
                         include_dependencies(str(source["id"]))
                         changed = True
 
             ordered = [
-                source for source in self._source_dependency_order(sources)
+                source
+                for source in self._source_dependency_order(sources, parameters=refresh_params)
                 if str(source["id"]) in affected_ids
             ]
             refreshed: dict[str, ImportCandidate] = {}
@@ -20568,7 +20684,9 @@ class StudioController(QObject):
                 refreshing_source_id = source_id
                 kind = source.get("kind")
                 if kind == "query":
-                    cycle_msg = self._source_cycle_error(sources, source_id)
+                    cycle_msg = self._source_cycle_error(
+                        sources, source_id, parameters=refresh_params,
+                    )
                     if cycle_msg:
                         raise QueryError(cycle_msg)
                     if not self._source_refresh_included(source):
@@ -20596,7 +20714,9 @@ class StudioController(QObject):
                 elif kind == "inline":
                     raw = self._raw_candidate_for_source(source)
                 elif kind == "m_query":
-                    cycle_msg = self._source_cycle_error(sources, source_id)
+                    cycle_msg = self._source_cycle_error(
+                        sources, source_id, parameters=refresh_params,
+                    )
                     if cycle_msg:
                         raise QueryError(cycle_msg)
                     raw = self._raw_candidate_for_source(

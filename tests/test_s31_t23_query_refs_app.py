@@ -713,10 +713,9 @@ class QueryRefsAppTests(unittest.TestCase):
         self.assertEqual(third, ("AlphaCacheTest",))
         self.assertEqual(parse_calls, 1)
 
-    def test_legacy_same_name_parameter_and_query_current_behaviour(self) -> None:
+    def test_legacy_same_name_parameter_and_query_opens_without_cycle(self) -> None:
         # Legacy project where parameter P and query P share a name:
-        # _raw_candidate_for_source drops query P from query_tables so Q1 reads parameter P,
-        # while _source_reads still counts P as a query edge (giving a false cycle if P reads Q1).
+        # parameter layer wins in evaluation, so _source_reads must not emit a query edge for P.
         controller = self.controller("legacy_collide.ini")
         proj = new_project("Legacy")
         proj["query_parameters"] = [
@@ -744,14 +743,50 @@ class QueryRefsAppTests(unittest.TestCase):
             {"id": "idP", "source_id": "idP", "name": "P", "column_types": {}},
             {"id": "idQ1", "source_id": "idQ1", "name": "Q1", "column_types": {}},
         ]
+        proj["active_source_id"] = "idQ1"
         q1 = proj["data_sources"][1]
         cand = controller._raw_candidate_for_source(q1, project=proj)
         self.assertEqual(cand.rows, [{"V": Decimal("7")}])
-        self.assertEqual(controller._source_reads(q1, proj["data_sources"]), ["idP"])
-        self.assertIn(
-            "The query Q1 reads P, which reads Q1. A query cannot depend on itself.",
-            controller._dependency_cycle_message(proj["data_sources"], preferred_ids=("idQ1",)) or "",
+        self.assertEqual(
+            controller._source_reads(
+                q1, proj["data_sources"], parameters=proj["query_parameters"],
+            ),
+            [],
         )
+        self.assertIsNone(
+            controller._dependency_cycle_message(
+                proj["data_sources"],
+                preferred_ids=("idQ1",),
+                parameters=proj["query_parameters"],
+            )
+        )
+
+        # Save and reopen via the app open path: both queries load without a false cycle error.
+        legacy_path = self.root / "legacy_collide.npa"
+        legacy_path.write_text(json.dumps(proj), encoding="utf-8")
+        reopened = self.controller("legacy_reopened.ini")
+        with patch("analytics_studio.controller.QMessageBox"):
+            self.assertTrue(reopened.open_project_path(legacy_path), reopened.statusMessage)
+        self.assertEqual(reopened._source_load_errors, {})
+        self.assertEqual(reopened._loaded_candidates["idQ1"].rows, [{"V": Decimal("7")}])
+        self.assertEqual(reopened._loaded_candidates["idP"].rows, [{"V": Decimal("7")}])
+
+        # Also when query P itself reads parameter P: no false self-read cycle error.
+        self_param_proj = deepcopy(proj)
+        self_param_proj["data_sources"][0]["m_script"] = (
+            "let S = #table(type table [V = number], {{P}}) in S"
+        )
+        self_param_path = self.root / "legacy_self_param.npa"
+        self_param_path.write_text(json.dumps(self_param_proj), encoding="utf-8")
+        reopened_self = self.controller("legacy_self_reopened.ini")
+        with patch("analytics_studio.controller.QMessageBox"):
+            self.assertTrue(
+                reopened_self.open_project_path(self_param_path),
+                reopened_self.statusMessage,
+            )
+        self.assertEqual(reopened_self._source_load_errors, {})
+        self.assertEqual(reopened_self._loaded_candidates["idP"].rows, [{"V": Decimal("7")}])
+        self.assertEqual(reopened_self._loaded_candidates["idQ1"].rows, [{"V": Decimal("7")}])
 
 
 if __name__ == "__main__":
