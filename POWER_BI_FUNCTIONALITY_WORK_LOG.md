@@ -3491,3 +3491,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-13 A query written as a script can now read other queries by name, for example to merge or append two queries. Editing a query updates the queries that read it; loops and deleting a query that another one reads are refused.
 - 2026-12-13 Query references made safer: a query that reads another always uses that query's own output; a loop in a saved file now stops only the queries in the loop, the rest of the project opens.
 - 2026-12-13 Query references checked on 163 test scripts (merges, appends, lookups, chains) through the app: all give the same tables as the engine. The comparison with Power BI itself waits for the virtual machine.
+- 2026-12-13 Large tables (over 100,000 rows) now answer measures that use IF and VAR/RETURN; 9 of 14 everyday measures work there now (was 7).

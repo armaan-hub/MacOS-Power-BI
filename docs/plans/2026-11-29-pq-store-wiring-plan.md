@@ -1217,3 +1217,7 @@ Commits 3511c0cd, f66a3413 (coder Antigravity, 2 rounds). Raw-only script reads,
 ## 13.175 S3.1 T4: query reference corpus (2026-12-13, iteration 496)
 
 Commit 6c0ac136 (coder Antigravity). 163 cases (seed 3104), app path vs inlined engine: 163/163 equal. Power BI comparison of the same corpus is parked for the VM. Sonnet PASS; gate PASS 116,631 tests, DIFF 0.
+
+## 13.176 S3.2 T1a: IF and VAR/RETURN on store tables (2026-12-13, iteration 497)
+
+Commit 5f23380e (coder Antigravity). Design briefs/S32_design.md + S32_attack.log. Sweep 332 rows (312 same, 20 refused, 0 differ). g1_probe 9/14. Should-fix carried: engine-rule comment in `_eval_cond`, sweep family for bare BLANK() arithmetic, more seeded contexts. Gate PASS 116,662 tests, DIFF 0.
