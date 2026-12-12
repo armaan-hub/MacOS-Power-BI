@@ -163,6 +163,7 @@ def _binary(items: MValue) -> MValue:
     return V.Binary(bytes(data), bad=bad, solid=True)
 
 
+# Placeholder "en-US" (Power BI's answer on the reference machine) until the app has a culture setting.
 CURRENT_CULTURE = "en-US"
 _EN_US = ("", "en-us", "en", "en-gb", "en-au", "en-ca", "en-ie", "en-in", "en-nz", "en-za")  # same upper-casing
 

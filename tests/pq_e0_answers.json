@@ -238,5 +238,55 @@
     "key": "47",
     "script": "Text.Upper(\"i\", Culture.Current)",
     "powerbi": "V:text:\"I\""
+  },
+  {
+    "key": "48",
+    "script": "#binary(\"AQ=#(tab)=\")",
+    "powerbi": "V:binary:AQ=="
+  },
+  {
+    "key": "49",
+    "script": "#binary(\"AB==\")",
+    "powerbi": "V:binary:AA=="
+  },
+  {
+    "key": "50",
+    "script": "#binary(\"ABC=\")",
+    "powerbi": "V:binary:ABA="
+  },
+  {
+    "key": "51",
+    "script": "#binary(\"AQ==\" & Character.FromNumber(160))",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "52",
+    "script": "#binary(\"=AAA\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "53",
+    "script": "#binary(\"AAA=AAAA\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "54",
+    "script": "#binary(\"====\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "55",
+    "script": "#binary(\"\u00c0\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "56",
+    "script": "#binary(\"AQ==\" & Character.FromNumber(0))",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "57",
+    "script": "#binary(\"AQ==\" & Character.FromNumber(11))",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
   }
 ]

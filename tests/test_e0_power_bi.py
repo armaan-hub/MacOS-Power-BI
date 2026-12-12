@@ -1,4 +1,4 @@
-"""E0: #binary text forms and Culture.Current locked against Power BI Desktop (48 answers, zero refusals)."""
+"""E0: #binary text forms and Culture.Current locked against Power BI Desktop (58 answers, zero refusals)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ ROWS = json.loads(ANSWERS_PATH.read_text(encoding="utf-8"))
 
 
 def test_e0_answer_count() -> None:
-    assert len(ROWS) == 48
+    assert len(ROWS) == 58
 
 
 @pytest.mark.parametrize("row", ROWS, ids=[str(row["key"]) for row in ROWS])
