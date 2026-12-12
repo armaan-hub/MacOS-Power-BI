@@ -3480,3 +3480,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-12 Format buttons on Linux: clicking % or the thousands separator no longer applies decimals that were typed but not confirmed (Linux behaved differently from the Mac). A table test that sometimes failed now waits for the screen layout to finish. Gate PASS.
 - 2026-12-12 Column format buttons: the same Linux fix for the % and thousands-separator buttons of a column. Gate PASS.
 - 2026-12-12 Deeply nested XML (hundreds to thousands of levels) now opens on Mac and Linux; before it stopped at about 500 levels. Gate PASS.
+- 2026-12-12 Chart labels on Linux: the app now brings its own open-licence font for Linux, so percentage labels on charts fit and look the same as on the Mac. Gate PASS.
