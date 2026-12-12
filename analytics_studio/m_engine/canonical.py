@@ -143,11 +143,43 @@ def to_canonical(value: V.MValue) -> str:
     while stack:
         item = stack.pop()
         tag = item[0]
-        if tag == "str":
-            out.append(item[1])
+        if tag == "list_next":
+            _, it, first = item
+            try:
+                nxt = next(it)
+            except StopIteration:
+                out.append("]")
+                continue
+            if not first:
+                out.append(",")
+            stack.append(("list_next", it, False))
+            stack.append(("force", nxt))
             continue
-        if tag == "quoted":
-            out.append(_quoted(item[1]) + "=")
+        if tag == "rec_next":
+            _, it, first = item
+            try:
+                name, raw = next(it)
+            except StopIteration:
+                out.append("]")
+                continue
+            if not first:
+                out.append(",")
+            out.append(_quoted(name) + "=")
+            stack.append(("rec_next", it, False))
+            stack.append(("force", raw))
+            continue
+        if tag == "row_next":
+            _, it, first = item
+            try:
+                row = next(it)
+            except StopIteration:
+                out.append("]")
+                continue
+            if not first:
+                out.append(",")
+            out.append("list:[")
+            stack.append(("row_next", it, False))
+            stack.append(("list_next", iter(row), True))
             continue
         v = V.force(item[1]) if tag == "force" else item[1]
         if isinstance(v, V.Null):
@@ -178,37 +210,14 @@ def to_canonical(value: V.MValue) -> str:
             out.append("duration:" + duration_text(v.ticks))
         elif isinstance(v, V.List):
             out.append("list:[")
-            stack.append(("str", "]"))
-            items = v.items
-            for i in range(len(items) - 1, -1, -1):
-                if i < len(items) - 1:
-                    stack.append(("str", ","))
-                stack.append(("force", items[i]))
+            stack.append(("list_next", iter(v.items), True))
         elif isinstance(v, V.Record):
             out.append("record:[")
-            stack.append(("str", "]"))
-            fields = v.fields
-            for i in range(len(fields) - 1, -1, -1):
-                if i < len(fields) - 1:
-                    stack.append(("str", ","))
-                name, raw = fields[i]
-                stack.append(("force", raw))
-                stack.append(("quoted", name))
+            stack.append(("rec_next", iter(v.fields), True))
         elif isinstance(v, V.Table):
             cols = ",".join(_quoted(name) + ":" + _quoted(kind.split("~")[0]) for name, kind in v.columns)  # "kind~TypeName~nullable"
             out.append(f"table:cols=[{cols}];rows=[")
-            stack.append(("str", "]"))
-            rows = v.rows
-            for r_idx in range(len(rows) - 1, -1, -1):
-                if r_idx < len(rows) - 1:
-                    stack.append(("str", ","))
-                row = rows[r_idx]
-                stack.append(("str", "]"))
-                for c_idx in range(len(row) - 1, -1, -1):
-                    if c_idx < len(row) - 1:
-                        stack.append(("str", ","))
-                    stack.append(("force", row[c_idx]))
-                stack.append(("str", "list:["))
+            stack.append(("row_next", iter(v.rows), True))
         elif isinstance(v, V.Binary):
             if v.bad:
                 raise MError("DataFormat.Error", "We couldn't convert to Binary.")
