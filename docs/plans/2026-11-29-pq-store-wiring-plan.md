@@ -1106,7 +1106,7 @@ Commit abada0e6: `packaging/analytics_studio.spec`, `packaging/launcher.py`, `pa
 
 Containers: colima arm64, 6 CPU, 16 GB (6 GB ran out of memory at 70 %). Source from `git archive HEAD` (tracked files only).
 Smoke: `QT_QPA_PLATFORM=offscreen python -m analytics_studio.main --smoke-test` prints SMOKE ENGINE and SMOKE OK once
-`libglib2.0-0` (plus X11/xcb/font libs) is installed. Logs: `/Users/armaan/pbi_scratch/linux_run/*.log.gz`.
+`libglib2.0-0` (plus X11/xcb/font libs) is installed. Logs: `pbi_scratch/linux_run/*.log.gz` (outside the repo).
 
 Narrowing of the full pytest run (python:3.12-slim, newest libraries: 176 failed, 2 errors, 115,618 passed):
 - gate-tested versions (duckdb 1.5.5, pyarrow 24.0.0, Babel 2.18.0) + openpyxl: 19 fixed;
@@ -1129,3 +1129,7 @@ Linux error list (Python 3.14, exact gate versions):
 - LX-F: Parquet nanosecond timestamps read only when pandas is installed (pyarrow returns pandas Timestamps); the gate
   machine has pandas, the app bundles do not, so shipped behaviour differs from the tested one.
 Next section: 13.155.
+
+## 13.155 V1 library versions pinned, Mac DMG rebuilt (2026-12-12, iteration 476)
+
+Commit 50b5d594: `requirements.txt` pins the gate-tested versions (PySide6 6.11.2, Babel 2.18.0, pyarrow 24.0.0, xlrd 2.0.2, pyodbc 5.3.0, keyring 25.7.0, duckdb 1.5.5); new `requirements-dev.txt` (openpyxl, numpy, pytest, pytest-xdist); README says Python 3.14; `build_mac.sh` refuses other Pythons and keeps smoke output on failure; pyarrow test files left out of the bundle. DMG rebuilt (266 MB): app from the read-only mounted DMG prints SMOKE OK on PySide6 6.11.2, exit 0. Coder Antigravity (OpenCode key expired). Sonnet PASS (should-fix: spec test filter matches any name with `tests`; no Python check when run from source). Gate PASS. pandas dependency stays open as LX-F. Next section: 13.156.
