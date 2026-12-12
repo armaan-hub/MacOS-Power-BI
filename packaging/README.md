@@ -67,6 +67,8 @@ Inside `$PKG_OUT`:
 
 ### Runtime packages
 
+Prebuilt `tar.gz` and `.AppImage` artifacts built on Ubuntu 24.04 require glibc 2.39 or newer (Debian 13 / Ubuntu 24.04 or later).
+
 End-user Debian/Ubuntu systems (no Python or compiler required) need only the Qt/X11/GL runtime libraries:
 
 ```sh
@@ -78,4 +80,4 @@ sudo apt-get install -y \
 
 ### AppImage status
 
-`packaging/build_linux.sh` downloads `appimagetool-<arch>.AppImage` from the `AppImage/appimagetool` continuous release and runs it with `--appimage-extract-and-run` (so FUSE is not required in containers or CI). It has been verified on `aarch64` (`debian:trixie-slim`). If downloading or running `appimagetool` fails (for example, in an offline environment), the script keeps `analytics-studio-0.1.0-linux-<arch>.tar.gz`, prints a warning, and exits cleanly.
+`packaging/build_linux.sh` downloads `appimagetool-<arch>.AppImage` from pinned release `1.9.1` of `AppImage/appimagetool`, verifies its SHA256 checksum before marking it executable, and runs it with `--appimage-extract-and-run` (so FUSE is not required in containers or CI). Note that `appimagetool` still fetches its AppImage runtime at build time (accepted risk). During L3 verification on `aarch64`, the AppImage was built in `python:3.14-slim` and run with `--appimage-extract-and-run --smoke-test` in a clean `debian:trixie-slim` container (exit code 0); `x86_64` has not been run locally. If downloading, checksum verification, or running `appimagetool` fails (for example, in an offline environment), the script keeps `analytics-studio-0.1.0-linux-<arch>.tar.gz`, prints a warning, and exits cleanly.

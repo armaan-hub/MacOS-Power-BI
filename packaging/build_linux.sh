@@ -96,6 +96,10 @@ cat > "${STAGING_DIR}/INSTALL.txt" <<'EOF'
 Analytics Studio 0.1.0 (Linux)
 ==============================
 
+System requirement:
+  Prebuilt tar.gz and AppImage artifacts built on Ubuntu 24.04 require
+  glibc 2.39 or newer (Debian 13 / Ubuntu 24.04 or later).
+
 Unpack:
   tar -xzf analytics-studio-0.1.0-linux-<arch>.tar.gz
 
@@ -115,7 +119,7 @@ Optional desktop integration (current user):
   cp analytics-studio.desktop ~/.local/share/applications/analytics-studio.desktop
 EOF
 
-tar -C "${STAGING_DIR}" -czf "${TAR_PATH}" \
+tar --owner=0 --group=0 --numeric-owner -C "${STAGING_DIR}" -czf "${TAR_PATH}" \
     analytics-studio \
     analytics-studio.desktop \
     analytics-studio.png \
@@ -123,9 +127,46 @@ tar -C "${STAGING_DIR}" -czf "${TAR_PATH}" \
 
 echo "Built tar.gz: ${TAR_PATH}"
 
+verify_sha256() {
+    local file_path="$1"
+    local expected="$2"
+    local actual
+    actual="$("${PKG_VENV}/bin/python" - "${file_path}" <<'PY'
+import hashlib
+import sys
+
+h = hashlib.sha256()
+with open(sys.argv[1], "rb") as f:
+    while chunk := f.read(65536):
+        h.update(chunk)
+print(h.hexdigest())
+PY
+)" || return 1
+    if [[ "${actual}" != "${expected}" ]]; then
+        echo "Skipping AppImage: appimagetool SHA256 mismatch (expected ${expected}, got ${actual})." >&2
+        return 1
+    fi
+}
+
 build_appimage() {
-    local tool_url="https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${ARCH}.AppImage"
-    local tool_bin="${WORK_DIR}/appimagetool-${ARCH}.AppImage"
+    local appimagetool_version="1.9.1"
+    local expected_sha256=""
+    case "${ARCH}" in
+        x86_64)
+            expected_sha256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
+            ;;
+        aarch64)
+            expected_sha256="f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158"
+            ;;
+        *)
+            echo "Skipping AppImage: no pinned appimagetool SHA256 for architecture ${ARCH}." >&2
+            return 1
+            ;;
+    esac
+
+    local tool_url="https://github.com/AppImage/appimagetool/releases/download/${appimagetool_version}/appimagetool-${ARCH}.AppImage"
+    local tool_bin="${WORK_DIR}/appimagetool-${appimagetool_version}-${ARCH}.AppImage"
+    local tool_part="${tool_bin}.part"
 
     rm -rf "${APPDIR}"
     mkdir -p \
@@ -148,8 +189,9 @@ EOF
     chmod +x "${APPDIR}/AppRun"
 
     if [[ ! -x "${tool_bin}" ]]; then
-        echo "Downloading appimagetool from ${tool_url}..."
-        "${PKG_VENV}/bin/python" - "${tool_url}" "${tool_bin}" <<'PY'
+        rm -f "${tool_part}"
+        echo "Downloading appimagetool ${appimagetool_version} from ${tool_url}..."
+        if ! "${PKG_VENV}/bin/python" - "${tool_url}" "${tool_part}" <<'PY'
 import sys
 import urllib.request
 
@@ -158,9 +200,26 @@ req = urllib.request.Request(url, headers={"User-Agent": "analytics-studio-build
 with urllib.request.urlopen(req, timeout=120) as resp, open(dst, "wb") as out:
     out.write(resp.read())
 PY
+        then
+            rm -f "${tool_part}"
+            echo "Skipping AppImage: failed to download appimagetool from ${tool_url}." >&2
+            return 1
+        fi
+
+        if ! verify_sha256 "${tool_part}" "${expected_sha256}"; then
+            rm -f "${tool_part}"
+            return 1
+        fi
+
+        mv "${tool_part}" "${tool_bin}"
         chmod +x "${tool_bin}"
+    elif ! verify_sha256 "${tool_bin}" "${expected_sha256}"; then
+        rm -f "${tool_bin}"
+        return 1
     fi
 
+    # Note: appimagetool still fetches its AppImage runtime at build time
+    # (accepted risk, noted in packaging/README.md).
     ARCH="${ARCH}" "${tool_bin}" --appimage-extract-and-run "${APPDIR}" "${APPIMAGE_PATH}"
 }
 
