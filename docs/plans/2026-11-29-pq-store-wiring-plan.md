@@ -1205,3 +1205,7 @@ Commit 12e552b2 (coder Antigravity). `_name_culture` serves every culture in `da
 ## 13.172 S3.1 T1: query scripts read other queries, engine part (2026-12-13, iteration 493)
 
 Commits 1d234155, 8992710e (coder Antigravity, 2 rounds). Design in pbi_scratch/briefs/S31_design.md + S31_attack.log (Sonnet ACCEPT WITH CHANGES). `query_reads`, `_query_thunk`, `query_tables` on `evaluate_m_query`. Order of the rest: T3 edges/stale/cycles/refresh order, T2 controller wiring, T4 corpus. Gate PASS 116,453 tests, DIFF 0.
+
+## 13.173 S3.1 T3+T2: the app lets a query script read other queries (2026-12-13, iteration 494)
+
+Commit e9ebba6a (coder Antigravity). `_source_reads`, `_query_tables_for`, `_refresh_rebuilt_script_cache`, cycle DFS in validate_project. Sonnet PASS with 6 should-fix (T23b). Gate PASS 116,461 tests, DIFF 0.
