@@ -8,6 +8,16 @@ PKG_VENV="${PKG_VENV:-./.pkgvenv}"
 PKG_OUT="${PKG_OUT:-./dist-pkg}"
 PYTHON_BIN="${PYTHON_BIN:-python3}"
 
+if ! command -v "${PYTHON_BIN}" >/dev/null 2>&1; then
+    echo "Error: PYTHON_BIN (${PYTHON_BIN}) not found; Python 3.14 is required." >&2
+    exit 1
+fi
+PY_VERSION="$("${PYTHON_BIN}" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+if [[ "${PY_VERSION}" != "3.14" ]]; then
+    echo "Error: PYTHON_BIN (${PYTHON_BIN}) must be Python 3.14, got ${PY_VERSION}." >&2
+    exit 1
+fi
+
 if [[ "${PKG_VENV}" != /* ]]; then
     PKG_VENV="${REPO_ROOT}/${PKG_VENV#./}"
 fi
@@ -40,7 +50,7 @@ mkdir -p "${PKG_OUT}" "${WORK_DIR}"
 codesign --force --deep -s - "${APP_PATH}"
 codesign --verify --deep "${APP_PATH}"
 
-SMOKE_OUTPUT="$(QT_QPA_PLATFORM=offscreen "${APP_PATH}/Contents/MacOS/Analytics Studio" --smoke-test)"
+SMOKE_OUTPUT="$(QT_QPA_PLATFORM=offscreen "${APP_PATH}/Contents/MacOS/Analytics Studio" --smoke-test 2>&1)" || { printf '%s\n' "${SMOKE_OUTPUT}"; exit 1; }
 printf '%s\n' "${SMOKE_OUTPUT}"
 
 if ! grep -q "SMOKE ENGINE " <<<"${SMOKE_OUTPUT}"; then

@@ -4,7 +4,7 @@ Native desktop analytics authoring application. The frontend uses PySide6 with Q
 
 ## Run from source
 
-Use Python 3.10 or newer with an Apple Silicon build on macOS:
+Use Python 3.14 with an Apple Silicon build on macOS:
 
 ```sh
 python3 -m venv .venv
@@ -12,6 +12,9 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m analytics_studio.main
 ```
+
+The app requires Python 3.14 (Python 3.12 prints years below 1000 without leading zeros and rejects `24:00` times).
+Tests require `pip install -r requirements-dev.txt`.
 
 Open an existing `.npa` project from **File → Open Project**, or pass its path as the first argument.
 

@@ -13,7 +13,9 @@ bash packaging/build_mac.sh
 By default:
 - `PKG_VENV` defaults to `./.pkgvenv` (created if missing, with `requirements.txt` and `pyinstaller` installed).
 - `PKG_OUT` defaults to `./dist-pkg`.
-- `PYTHON_BIN` defaults to `python3`.
+- `PYTHON_BIN` defaults to `python3` (must be Python 3.14).
+
+The build uses the exact versions from `requirements.txt` and was built on Python 3.14.
 
 To place the build venv and output outside the repository:
 

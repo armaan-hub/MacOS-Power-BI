@@ -23,8 +23,25 @@ hiddenimports = [
     "babel.numbers",
 ]
 
+def _is_test_entry(value):
+    return "tests" in value or "_cpp_tests" in value
+
+
 for pkg in ("duckdb", "pyarrow", "keyring", "xlrd", "pyodbc"):
     pkg_datas, pkg_binaries, pkg_hiddenimports = collect_all(pkg)
+    if pkg == "pyarrow":
+        pkg_datas = [
+            item for item in pkg_datas
+            if not _is_test_entry(item[0].rsplit("pyarrow", 1)[-1]) and not _is_test_entry(item[1])
+        ]
+        pkg_binaries = [
+            item for item in pkg_binaries
+            if not _is_test_entry(item[0].rsplit("pyarrow", 1)[-1]) and not _is_test_entry(item[1])
+        ]
+        pkg_hiddenimports = [
+            name for name in pkg_hiddenimports
+            if not _is_test_entry(name)
+        ]
     datas.extend(pkg_datas)
     binaries.extend(pkg_binaries)
     hiddenimports.extend(pkg_hiddenimports)
@@ -42,11 +59,23 @@ a = Analysis(
         "tests",
         "analytics_studio.m_engine.tests",
         "pyarrow.tests",
+        "pyarrow._pyarrow_cpp_tests",
         "tkinter",
         "_tkinter",
     ],
     noarchive=False,
 )
+
+# PyInstaller's built-in hook-pyarrow also calls collect_data_files('pyarrow')
+# without excluding pyarrow/tests or _pyarrow_cpp_tests; strip them from Analysis outputs.
+a.datas[:] = [
+    entry for entry in a.datas
+    if not (entry[0].startswith("pyarrow/") and _is_test_entry(entry[0]))
+]
+a.binaries[:] = [
+    entry for entry in a.binaries
+    if not (entry[0].startswith("pyarrow/") and _is_test_entry(entry[0]))
+]
 
 pyz = PYZ(a.pure)
 
