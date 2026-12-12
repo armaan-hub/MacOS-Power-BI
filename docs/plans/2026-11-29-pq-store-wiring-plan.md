@@ -1101,3 +1101,31 @@ AUDIT1 (38637a04, 283cc4eb) locks 479 Power Query answers in `tests/pq_audit1_an
 ## 13.153 L1 Mac installer (2026-12-12, iteration 474)
 
 Commit abada0e6: `packaging/analytics_studio.spec`, `packaging/launcher.py`, `packaging/build_mac.sh`, `packaging/README.md`, `--smoke-test` in `analytics_studio/main.py`, `tests/test_smoke_flag.py`. Frozen app from the mounted DMG: SMOKE OK, exit 0. Coder Antigravity. Sonnet PASS. Gate PASS. Follow-up L1b: exclude pyarrow tests from the bundle, keep smoke error text in `build_mac.sh`, handle `QFileOpenEvent` for `.npa`, app icon. Next section: 13.154.
+
+## 13.154 T3 Linux test run and the Linux error list (2026-12-12, iteration 475, no code change)
+
+Containers: colima arm64, 6 CPU, 16 GB (6 GB ran out of memory at 70 %). Source from `git archive HEAD` (tracked files only).
+Smoke: `QT_QPA_PLATFORM=offscreen python -m analytics_studio.main --smoke-test` prints SMOKE ENGINE and SMOKE OK once
+`libglib2.0-0` (plus X11/xcb/font libs) is installed. Logs: `/Users/armaan/pbi_scratch/linux_run/*.log.gz`.
+
+Narrowing of the full pytest run (python:3.12-slim, newest libraries: 176 failed, 2 errors, 115,618 passed):
+- gate-tested versions (duckdb 1.5.5, pyarrow 24.0.0, Babel 2.18.0) + openpyxl: 19 fixed;
+- numpy (needed only by tests that register duckdb Python functions): about 75 more fixed;
+- python:3.14-slim with every package at the gate machine's version (PySide6 6.11.2, pandas 3.0.2): 29 left.
+Not Linux causes: Python 3.12 pads years below 1000 without zeros in `strftime('%Y')` and refuses `24:00` in
+`fromisoformat` (3.14 does both like the Mac), so the app needs Python 3.14; 4 tests fail only as root
+(unreadable file, read-only store x2, 300k visual); `fix29` d6_142 and `audit1` key 318 depend on the machine time zone
+(pass with TZ=Asia/Kolkata; the tests should pin the zone); `perf_check` and `m_budget` time limits on a slower machine.
+
+Linux error list (Python 3.14, exact gate versions):
+- LX-A: last-digit differences from Power BI in LOG10, LOG2 (22 rows of `test_math1`, DAX `big13` LOG10, M `Number.Log10`
+  probes) and BETA.INV (`test_iteration246`, `test_iteration253` t178_36): the C math library differs (glibc vs macOS).
+- LX-B: 100 % column/bar percent labels: 6 tests in `test_share1_percent_labels.py` (labels not drawn or fewer decimals):
+  text width measured with another font (no Arial; Qt warns about the missing family).
+- LX-C: `test_fmt1_measure_format.py` 2 tests: pending decimals kept (`#,0.00000%` instead of `#,0.00%`); cause unknown.
+- LX-D: `RecursionError` at nesting depth 500 (`test_xml_document_power_bi.py::test_own_depth_500`).
+- LX-E: `test_store_session.py` finding7: `The data file does not exist: REBIND_SAME.NPA.DATA`: file-name case on a
+  case-sensitive file system.
+- LX-F: Parquet nanosecond timestamps read only when pandas is installed (pyarrow returns pandas Timestamps); the gate
+  machine has pandas, the app bundles do not, so shipped behaviour differs from the tested one.
+Next section: 13.155.
