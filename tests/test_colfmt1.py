@@ -17,7 +17,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings, Qt, QUrl
+from PySide6.QtCore import QMetaObject, QObject, QPointF, QSettings, Qt, QUrl
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtTest import QTest
@@ -367,6 +367,60 @@ def test_the_ribbon_lets_a_column_that_still_carries_a_format_be_set_back_to_gen
     assert box.property("currentIndex") == 2
     assert controller.setColumnFormat(table_id, "Amount", "")
     assert "column_formats" not in _table(controller)
+
+
+def _type_decimals(ribbon: SimpleNamespace, text: str) -> QObject:
+    """Click into the column Decimals box like a user and replace its text without confirming it."""
+    spin = _child(ribbon.window, "columnDecimalBox")
+    editor = spin.property("contentItem")
+    centre = editor.mapToScene(QPointF(editor.width() / 2, editor.height() / 2)).toPoint()
+    QTest.mouseClick(ribbon.window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, centre)
+    _pump(ribbon.app)
+    QTest.keyClick(ribbon.window, Qt.Key.Key_A, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyClick(ribbon.window, Qt.Key.Key_Backspace)
+    for character in text:
+        QTest.keyClick(ribbon.window, character)
+    _pump(ribbon.app)
+    assert editor.property("text") == text
+    return spin
+
+
+def _leave_decimals(ribbon: SimpleNamespace) -> None:
+    _child(ribbon.window, "columnToolsFormat").forceActiveFocus()
+    _pump(ribbon.app)
+
+
+def _click(ribbon: SimpleNamespace, name: str) -> None:
+    button = _child(ribbon.window, name)
+    QMetaObject.invokeMethod(button, "click")
+    _pump(ribbon.app)
+
+
+def _shown_decimals(spin: QObject) -> str:
+    return spin.property("contentItem").property("text")
+
+
+@pytest.mark.parametrize("button, after_click, after_leave", [
+    ("columnFormatPercentButton", "#,0.00%", "#,0.00000%"),
+    ("columnFormatSeparatorButton", "0.00", "0.00000"),
+])
+def test_pending_decimals_do_not_commit_before_a_toggle_is_clicked(
+    ribbon: SimpleNamespace, button: str, after_click: str, after_leave: str
+) -> None:
+    controller = ribbon.controller
+    _select_header(ribbon, 1)  # Amount
+    table_id = _table(controller)["id"]
+    assert controller.setColumnFormat(table_id, "Amount", "#,0.00")
+    _pump(ribbon.app)
+    toggle = _child(ribbon.window, button)
+    assert toggle.property("focusPolicy") == Qt.FocusPolicy.TabFocus
+    spin = _type_decimals(ribbon, "5")
+    _click(ribbon, button)  # no click focus, as on macOS
+    assert _table(controller).get("column_formats", {}).get("Amount") == after_click
+    assert _shown_decimals(spin) == "5"
+    _leave_decimals(ribbon)
+    assert _table(controller).get("column_formats", {}).get("Amount") == after_leave
+    assert _shown_decimals(spin) == "5"
 
 
 # ----------------------------------------------------------------- drop rules, end to end

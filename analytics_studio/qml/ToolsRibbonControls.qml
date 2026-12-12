@@ -586,6 +586,8 @@ Item {
             Layout.preferredWidth: 28
             Layout.preferredHeight: 22
             checkable: true
+            // No click focus on Linux/Windows either: clicking must not commit columnDecimalBox before onClicked.
+            focusPolicy: Qt.TabFocus
             enabled: columnFormatting.formatOn && columnFormatting.hasFormat
             checked: columnFormatting.percentOn
             padding: 0
@@ -605,6 +607,7 @@ Item {
             Layout.preferredWidth: 28
             Layout.preferredHeight: 22
             checkable: true
+            focusPolicy: Qt.TabFocus
             enabled: columnFormatting.formatOn && columnFormatting.hasFormat
             checked: columnFormatting.separatorOn
             padding: 0
