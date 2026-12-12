@@ -422,6 +422,66 @@ def _int96_columns(data: bytes) -> set:
     return out
 
 
+def _is_ns_temporal(pa, t) -> bool:
+    return (
+        (pa.types.is_timestamp(t) or pa.types.is_time(t) or pa.types.is_duration(t))
+        and t.unit == "ns"
+    )
+
+
+def _floor_ns_to_us(pa, pc, array):
+    """Floor nanosecond integer storage to microseconds (matches pandas floor division on negative epochs)."""
+    int_arr = array.cast(pa.int64())
+    quotient = pc.divide(int_arr, 1000)
+    remainder = pc.subtract(int_arr, pc.multiply(quotient, 1000))
+    return pc.if_else(pc.less(remainder, 0), pc.subtract(quotient, 1), quotient)
+
+
+def arrow_to_pylist(pa, array) -> list:
+    """Convert an Arrow array to Python objects without invoking pandas for nanosecond temporal types."""
+    t = array.type
+    if not _any_type(pa, t, lambda leaf: _is_ns_temporal(pa, leaf)):
+        return array.to_pylist()
+    if pa.types.is_dictionary(t):
+        return arrow_to_pylist(pa, array.dictionary_decode())
+    if pa.types.is_timestamp(t) and t.unit == "ns":
+        import pyarrow.compute as pc
+
+        return _floor_ns_to_us(pa, pc, array).cast(pa.timestamp("us", tz=t.tz)).to_pylist()
+    if pa.types.is_time(t) and t.unit == "ns":
+        import pyarrow.compute as pc
+
+        return _floor_ns_to_us(pa, pc, array).cast(pa.time64("us")).to_pylist()
+    if pa.types.is_duration(t) and t.unit == "ns":
+        import pyarrow.compute as pc
+
+        return _floor_ns_to_us(pa, pc, array).cast(pa.duration("us")).to_pylist()
+    if pa.types.is_list(t) or pa.types.is_large_list(t):
+        offsets = array.offsets.to_pylist()
+        values = arrow_to_pylist(pa, array.values)
+        nulls = array.is_null().to_pylist()
+        return [None if is_null else values[offsets[i]:offsets[i + 1]] for i, is_null in enumerate(nulls)]
+    if pa.types.is_struct(t):
+        nulls = array.is_null()
+        fields = []
+        for i in range(t.num_fields):
+            child = array.field(i)
+            if array.null_count and _is_ns_temporal(pa, child.type):
+                import pyarrow.compute as pc
+
+                child = pc.if_else(nulls, pa.scalar(None, type=child.type), child)
+            fields.append(arrow_to_pylist(pa, child))
+        names = [t[i].name for i in range(t.num_fields)]
+        return [None if is_null else {name: col[i] for name, col in zip(names, fields)} for i, is_null in enumerate(nulls.to_pylist())]
+    if pa.types.is_map(t):
+        offsets = array.offsets.to_pylist()
+        keys = arrow_to_pylist(pa, array.keys)
+        items = arrow_to_pylist(pa, array.items)
+        nulls = array.is_null().to_pylist()
+        return [None if is_null else [(keys[j], items[j]) for j in range(offsets[i], offsets[i + 1])] for i, is_null in enumerate(nulls)]
+    return array.to_pylist()
+
+
 def _parquet_document(binary: V.MValue, options: V.MValue | None = None) -> V.MValue:
     if not isinstance(binary, V.Binary):
         raise V.convert_error(binary, V.TypeValue("binary"))
@@ -443,7 +503,7 @@ def _parquet_document(binary: V.MValue, options: V.MValue | None = None) -> V.MV
         array = full.column(index)
         array = array.combine_chunks() if full.num_rows else pa.array([], field.type)
         if pa.types.is_nested(field.type):
-            raw = array.to_pylist()
+            raw = arrow_to_pylist(pa, array)
         else:
             raw = _raw_values(pa, array)
         cells.append([_value(pa, field.type, x) for x in raw])

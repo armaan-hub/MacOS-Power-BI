@@ -768,13 +768,14 @@ def _parquet_batch_columns(
 ) -> tuple[list[list[Any]], int]:
     """Convert one record batch to per-column Python values; returns the running text byte count."""
     import pyarrow as pa
+    from analytics_studio.m_engine.parquet_document import arrow_to_pylist
 
     values_by_column: list[list[Any]] = []
     for column_index in range(len(schema)):
         array = batch.column(column_index)
         if pa.types.is_dictionary(array.type):
             array = array.dictionary_decode()
-        rendered = array.to_pylist()
+        rendered = arrow_to_pylist(pa, array)
 
         if pa.types.is_floating(field_types[column_index]):
             for value in rendered:

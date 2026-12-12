@@ -18,6 +18,8 @@ from pathlib import Path
 
 import pytest
 
+pytest.importorskip("pandas")
+
 from analytics_studio.m_engine import files as F
 from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import evaluate_to_text
