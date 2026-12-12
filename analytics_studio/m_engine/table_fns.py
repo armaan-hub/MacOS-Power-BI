@@ -1756,7 +1756,7 @@ def _duplicate_column(table: MValue, source: MValue, name: MValue, kind: MValue)
     new = _text(name)
     explicit = _type_argument(kind)
     if new in _names_of(t):
-        raise _unsupported("duplicate onto an existing column name")
+        raise _exists(new)
     rows = tuple(tuple(row) + (row[i],) for row in t.rows)
     return V.Table(t.columns + ((new, explicit if explicit is not None else t.columns[i][1]),), rows,
                    keys=t.keys, keys_unmeasured=t.keys_unmeasured)
@@ -3708,7 +3708,7 @@ def _group(table: MValue, keys: MValue, aggregates: MValue, kind: MValue, compar
     _no_repeat(key_names)
     key_indexes = [_index(t, name) for name in key_names]
     aggs = _aggregates(aggregates)
-    _unique_or_refuse(key_names + [name for name, _fn, _kind in aggs])
+    _no_repeat_exists(key_names + [name for name, _fn, _kind in aggs])
 
     # Validate keys for hashability / equality key support
     for row in t.rows:
