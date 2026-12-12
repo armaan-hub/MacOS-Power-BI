@@ -1201,3 +1201,7 @@ Commit 5edfc82c (coder Antigravity). `_group` uses `_no_repeat_exists`; `_duplic
 ## 13.171 S2.3 R9: culture month and day names (2026-12-13, iteration 492)
 
 Commit 12e552b2 (coder Antigravity). `_name_culture` serves every culture in `date_format.CULTURES`; `MEASURED_NAME_PAIRS` removed. Evidence: month lists equal saved `ToText "MMMM"` answers (`pq_fix3c1_answers.json` d2_*); direct MonthName/DayOfWeekName answers only en-US, de-DE, fr-FR, es-ES. The other 13 cultures are inferred until the VM can check them. Sonnet PASS; gate PASS 116,436 tests, DIFF 0. R8 parked (needs probes).
+
+## 13.172 S3.1 T1: query scripts read other queries, engine part (2026-12-13, iteration 493)
+
+Commits 1d234155, 8992710e (coder Antigravity, 2 rounds). Design in pbi_scratch/briefs/S31_design.md + S31_attack.log (Sonnet ACCEPT WITH CHANGES). `query_reads`, `_query_thunk`, `query_tables` on `evaluate_m_query`. Order of the rest: T3 edges/stale/cycles/refresh order, T2 controller wiring, T4 corpus. Gate PASS 116,453 tests, DIFF 0.
