@@ -17,7 +17,11 @@ EXPECTED_REF_KEYS = sorted([
     "264", "328", "399", "423", "437", "438", "453", "469", "471", "472", "474",
 ])
 EXPECTED_ENGERR_KEYS = ["451", "466"]
-EXPECTED_BOTHERR_KEYS: list[str] = []
+EXPECTED_BOTHERR_KEYS = ["393", "406"]
+
+
+def _is_error(text: str) -> bool:
+    return "E1:" in text or text.startswith("ERR")
 
 
 def _classify(powerbi: str, engine: str) -> str:
@@ -27,11 +31,11 @@ def _classify(powerbi: str, engine: str) -> str:
         return "REF"
     if engine.startswith("EXC"):
         return "EXC"
-    if "E1:" in powerbi and "E1:" in engine:
+    if _is_error(powerbi) and _is_error(engine):
         return "BOTHERR"
-    if "E1:" in powerbi or powerbi.startswith("ERR"):
+    if _is_error(powerbi):
         return "PBI-ERR"
-    if "E1:" in engine or engine.startswith("ERR"):
+    if _is_error(engine):
         return "ENGERR"
     return "DIFF"
 
