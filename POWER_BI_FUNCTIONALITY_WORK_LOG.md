@@ -3473,3 +3473,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-12 Library versions fixed: the app now installs exactly the library versions that every test runs on, and the Mac installer was rebuilt with them (before, a fresh install could pick newer, untested versions). Gate PASS.
 - 2026-12-12 Linux installer: the app can now be built for Linux as a download that unpacks and runs (tar.gz) and as a single-file AppImage, with a menu entry and an app icon; it ran on a clean Linux system with no Python. An automatic build for Mac and Linux was added for version tags. Gate PASS.
 - 2026-12-12 Linux number fix: LOG10 (and the base-2 logarithm built on it) now gives the same last digit on Linux as on the Mac and in Power BI. Gate PASS.
+- 2026-12-12 Tests made machine-independent: the test suite now gives the same result on any computer (any time zone, any user, Mac or Linux file names). Gate PASS.
