@@ -403,9 +403,26 @@ def test_if_var_sweep_matches_engine_identically(size: int, seed: int) -> None:
     assert all(r["status"] == "refused-whitelist" and r["reason"] for r in refused_rows)
     assert {r["id"] for r in refused_rows} == set(BASELINE["if_var_refused"])
     answered_rows = [r for r in results if r["shape"] != "if_var_refused"]
-    assert all(r["status"] == "same" for r in answered_rows), [
-        (r["id"], r["status"], r["reason"]) for r in answered_rows if r["status"] != "same"
+    # a text IN with a text group key refuses at execute time when a key holds special letters (data dependent, not pinned)
+    assert all(r["status"] == "same" or (r["status"] == "refused-guard" and r["reason"]) for r in answered_rows), [
+        (r["id"], r["status"], r["reason"]) for r in answered_rows if r["status"] not in ("same", "refused-guard")
     ][:5]
+
+
+@pytest.mark.parametrize("seed", [1, 7])
+def test_all_clear_sweep_matches_engine_identically(seed: int) -> None:
+    """S3.2 T1b: ALL / REMOVEFILTERS families, the engine reference under a REAL outer filter context."""
+    wanted = lambda r: r["shape"] in tool.ALL_FAMILIES  # noqa: E731
+    data = run_sweep(rows=300, seed=seed, arithmetic=False, all_clear=True, row_filter=wanted)
+    results = data["sweep_results"]
+    assert len(results) > 300
+    failures = [(r["id"], r["status"], r["error"]) for r in results if r["status"] in tool.SWEEP_FAILURE_STATUSES]
+    assert not failures, failures
+    refused = [r for r in results if r["status"].startswith("refused")]
+    assert all(r["reason"] for r in refused)
+    static = {r["id"] for r in results if r["status"] in tool._STATIC_REFUSAL_STATUSES}
+    assert static == set(BASELINE["all_refused"])
+    assert not any(r["status"] == "differs" for r in results)
 
 
 def test_if_var_sweep_catches_wrong_branch_type_unification_and_blank_comparison(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -299,7 +299,12 @@ def _static_kind(tree: ArithTree, leaf_values: Sequence[Num]) -> str:
 
 
 def _eval_cond(cond: ArithTree, leaf_values: Sequence[Num]) -> bool:
-    """Evaluate an IF condition using the engine's comparison, double-coercion, and blank rules."""
+    """Evaluate an IF condition using the engine's comparison, double-coercion, and blank rules.
+
+    Engine rule copied here: a blank side counts as 0 (blank = 0 is true), NaN makes only <> true, and a double on
+    either side compares as double. The engine is analytics_studio/dax_typed.py `compare` (line 518 at this commit);
+    the sweep families if_var_* and blank_arith pin the result against the in-memory engine.
+    """
     kind = cond[0]
     if kind == "bool":
         return bool(cond[1])

@@ -28,6 +28,8 @@ from analytics_studio.store.dax_whitelist import (
     REASON_ARITH_LITERAL,
     REASON_BLANK_COMPARISON,
     REASON_BOOLEAN_LITERAL,
+    REASON_CLEAR_FORM,
+    REASON_CLEAR_VIA_REFERENCE,
     REASON_DISTINCTCOUNTNOBLANK,
     REASON_IF_CONDITION,
     REASON_IF_NON_NUMERIC_BRANCH,
@@ -163,7 +165,7 @@ NEGATIVE_CASES = [
     # 5. FILTER iterator
     ("CALCULATE(COUNTROWS(t), FILTER(t, t[w] > 0))", "t", "function FILTER is not on the store whitelist"),
     # 6. ALL table modifier
-    ("CALCULATE(SUM(t[w]), ALL(t))", "t", "function ALL is not on the store whitelist"),
+    ("CALCULATE(SUM(t[w]), ALL(t[w], t[cat]))", "t", REASON_CLEAR_FORM),  # ALL(t[col]) and ALL(t) are admitted (S3.2 T1b)
     # 7. ALLEXCEPT modifier
     ("CALCULATE(SUM(t[w]), ALLEXCEPT(t, t[cat]))", "t", "function ALLEXCEPT is not on the store whitelist"),
     # 8. VAR / RETURN ('let') inside CALCULATE or invalid forms stay refused
@@ -958,7 +960,7 @@ C1A2_ROWS: list[tuple[str, str | None]] = [
     ("SUM(t[w]) // trailing comment", None),
     ("SUMX(t, t[w])", "function SUMX"),
     ("DIVIDE(SUM(t[w]), 2)", None),  # (C4b) DIVIDE over totals is allowed now
-    ("CALCULATE(SUM(t[w]), ALL(t))", "function ALL"),
+    ("CALCULATE(SUM(t[w]), ALL(t[w], t[cat]))", "ALL and REMOVEFILTERS are on the store whitelist only"),
     ("CALCULATE(SUM(t[w]), KEEPFILTERS(t[cat] = \"A\"))", "is not on the store whitelist"),
     ("VAR x = 1 RETURN SUM(t[w])", None),  # (S3.2 T1a) VAR/RETURN is allowed now
     ("VAR x = SUM(t[w]) RETURN CALCULATE(x, t[w] > 0)", REASON_VAR_IN_CALCULATE),
@@ -1557,3 +1559,54 @@ def test_mutant_only_the_first_filtered_link_counts(monkeypatch):
 
     monkeypatch.setattr(dax_whitelist, "_alias_chain_columns", first_link_only)
     assert _alias(expression, measures).allowed
+
+
+# ---------------------------------------------------------------------------------------------------
+# ALL / REMOVEFILTERS inside CALCULATE (S3.2 T1b): the admitted forms are allowed, every other form is refused
+# ---------------------------------------------------------------------------------------------------
+_CLEAR_TABLES = {"t": {"w": "whole_number", "cat": "text", "sd": "decimal_number"}}
+
+
+@pytest.mark.parametrize(
+    "dax",
+    [
+        "CALCULATE(SUM(t[w]), ALL(t[w]))",
+        "CALCULATE(SUM(t[w]), ALL(t))",
+        "CALCULATE(SUM(t[w]), REMOVEFILTERS(t[cat]))",
+        "CALCULATE(SUM(t[w]), REMOVEFILTERS(t))",
+        "CALCULATE(SUM(t[w]), REMOVEFILTERS())",
+        "CALCULATE(SUM(t[w]), t[w] > 5, ALL(t[w]))",
+        "CALCULATE(SUM(t[w]), ALL(t[w]), t[w] > 5)",
+        "CALCULATE(SUM(t[w]), t[cat] = \"A\", REMOVEFILTERS(t))",
+        "DIVIDE(SUM(t[w]), CALCULATE(SUM(t[w]), ALL(t)))",
+    ],
+)
+def test_clear_forms_are_admitted(dax):
+    decision = classify_measure(dax, home_table="t", tables=_CLEAR_TABLES, measures={})
+    assert decision.allowed, decision.reasons
+
+
+@pytest.mark.parametrize(
+    "dax, reason",
+    [
+        ("CALCULATE(SUM(t[w]), KEEPFILTERS(ALL(t)))", "KEEPFILTERS"),
+        ("CALCULATE(SUM(t[w]), ALL())", REASON_CLEAR_FORM),
+        ("CALCULATE(SUM(t[w]), ALL(t[w], t[cat]))", REASON_CLEAR_FORM),
+        ("CALCULATE(SUM(t[w]), ALL(u))", REASON_CLEAR_FORM),
+        ("CALCULATE(SUM(t[w]), ALL(t[nope]))", REASON_CLEAR_FORM),
+        ("COUNTROWS(ALL(t))", "COUNTROWS argument must be a table"),
+        ("ALL(t)", "ALL is supported only as a CALCULATE filter modifier"),
+    ],
+)
+def test_clear_forms_outside_the_admitted_set_are_refused(dax, reason):
+    decision = classify_measure(dax, home_table="t", tables=_CLEAR_TABLES, measures={})
+    assert not decision.allowed
+    assert any(reason in text for text in decision.reasons), decision.reasons
+
+
+def test_clear_inside_a_referenced_measure_with_outer_filters_is_refused():
+    measures = {"AllM": "CALCULATE(SUM(t[w]), ALL(t))", "AliasAll": "[AllM]"}
+    decision = classify_measure('CALCULATE([AliasAll], t[cat] = "A")', home_table="t", tables=_CLEAR_TABLES, measures=measures)
+    assert not decision.allowed and REASON_CLEAR_VIA_REFERENCE in decision.reasons
+    bare = classify_measure("[AliasAll]", home_table="t", tables=_CLEAR_TABLES, measures=measures)
+    assert bare.allowed

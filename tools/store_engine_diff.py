@@ -24,7 +24,7 @@ import pyarrow.parquet as pq
 from analytics_studio import dax_dates
 from analytics_studio.controller import StudioController, _format_report_number
 from analytics_studio.file_import import parse_file
-from analytics_studio.measures import evaluate_measures, normalize_measure
+from analytics_studio.measures import MeasureError, evaluate_measures, normalize_measure, parse_expression
 from analytics_studio.store import DuckStore, dax_arith, import_csv_to_store, import_parquet_to_store
 from analytics_studio.store.base import StoreError
 from analytics_studio.store.dax_sql import (
@@ -1561,6 +1561,147 @@ def with_filter_context(dax: str, predicates: tuple[str, ...]) -> str:
     return f"CALCULATE({text}, " + ", ".join(predicates) + ")"
 
 
+def _collect_predicate_columns(node: Any, headers_by_fold: dict[str, str], found: list[str]) -> None:
+    """Collect distinct actual column headers referenced by a parsed predicate node."""
+    if not isinstance(node, tuple) or not node:
+        return
+    if len(node) == 3 and node[0] == "reference" and isinstance(node[2], str):
+        actual = headers_by_fold.get(node[2].casefold())
+        if actual is not None and actual not in found:
+            found.append(actual)
+        return
+    for part in node[1:]:
+        if isinstance(part, tuple):
+            _collect_predicate_columns(part, headers_by_fold, found)
+
+
+class _OuterFilterContextBuilder:
+    """Evaluates measures under a REAL outer filter context via `evaluate_measures` (same mechanism as
+    `controller._report_filter_context`, setting `filter_column_rows`, `filter_column_blank_allowed`,
+    `filter_context_complete=True`, `filter_rows`, and `filter_table_ids`).
+
+    Unlike `with_filter_context`, outer slicers sit outside the measure's own CALCULATE so `ALL` /
+    `REMOVEFILTERS` inside the measure clears them while keeping the measure's own filter arguments.
+    """
+
+    def __init__(
+        self,
+        rows: list[dict[str, Any]],
+        headers: list[str],
+        table_name: str,
+        table_context: list[dict[str, Any]],
+        active_table_id: str,
+    ) -> None:
+        self.rows = rows
+        self.headers = list(headers)
+        self.table_name = table_name
+        self.table_context = table_context
+        self.active_table_id = active_table_id
+        self._headers_by_fold = {str(h).casefold(): str(h) for h in headers}
+        self._pred_cache: dict[str, tuple[tuple[str, ...], frozenset[int]]] = {}
+        self._rid_col = "__outer_rid__"
+        self._ext_headers = [*self.headers, self._rid_col]
+        self._ext_rows = [{**row, self._rid_col: str(idx)} for idx, row in enumerate(rows)]
+        base_ctx = next((dict(c) for c in table_context if c.get("id") == active_table_id), dict(table_context[0]))
+        base_ctx["headers"] = self._ext_headers
+        base_ctx["rows"] = self._ext_rows
+        base_ctx["column_types"] = {**dict(base_ctx.get("column_types", {})), self._rid_col: "whole_number"}
+        self._ext_context = [base_ctx]
+
+    def _resolve_predicate(self, pred: str) -> tuple[tuple[str, ...], frozenset[int]]:
+        cached = self._pred_cache.get(pred)
+        if cached is not None:
+            return cached
+        if not pred.strip():
+            raise MeasureError("Filter predicate must not be empty.")
+        ast = parse_expression(pred)
+        cols: list[str] = []
+        _collect_predicate_columns(ast, self._headers_by_fold, cols)
+        probe_dax = f"TOCSV(CALCULATETABLE(VALUES({self.table_name}[{self._rid_col}]), {pred}), {len(self.rows) + 10})"
+        probe_measure = normalize_measure("__OuterProbe", probe_dax, home_table_id=self.active_table_id)
+        tocsv = evaluate_measures(
+            [probe_measure],
+            self._ext_rows,
+            self._ext_headers,
+            self.table_name,
+            measure_names=["__OuterProbe"],
+            table_context=self._ext_context,
+            relationships=[],
+            filter_table_ids=[],
+            active_table_id=self.active_table_id,
+        )["__OuterProbe"]
+        lines = (tocsv or "").splitlines()[1:]
+        matched = frozenset(int(line.strip()) for line in lines if line.strip())
+        result = (tuple(cols), matched)
+        self._pred_cache[pred] = result
+        return result
+
+    def evaluate(
+        self,
+        dax: str,
+        predicates: tuple[str, ...],
+        extra: dict[str, str] | None = None,
+    ) -> Any:
+        measure = normalize_measure("M", dax, home_table_id=self.active_table_id)
+        named = [normalize_measure(name, body, home_table_id=self.active_table_id) for name, body in (extra or {}).items()]
+        if not predicates:
+            return evaluate_measures(
+                [*named, measure],
+                self.rows,
+                self.headers,
+                self.table_name,
+                measure_names=["M"],
+                table_context=self.table_context,
+                relationships=[],
+                filter_table_ids=[],
+                active_table_id=self.active_table_id,
+            )["M"]
+        col_rows: dict[str, frozenset[int]] = {}
+        all_kept = set(range(len(self.rows)))
+        for pred in predicates:
+            cols, matched = self._resolve_predicate(pred)
+            all_kept &= matched
+            for col in cols:
+                col_rows[col] = (col_rows[col] & matched) if col in col_rows else matched
+        filtered_rows = [self.rows[i] for i in sorted(all_kept)]
+        outer_contexts = []
+        for ctx_item in self.table_context:
+            copied = dict(ctx_item)
+            if copied.get("id") == self.active_table_id:
+                copied["filter_column_rows"] = col_rows
+                copied["filter_column_blank_allowed"] = {c: False for c in col_rows}
+                copied["filter_context_complete"] = True
+                copied["filter_rows"] = filtered_rows
+            outer_contexts.append(copied)
+        return evaluate_measures(
+            [*named, measure],
+            filtered_rows,
+            self.headers,
+            self.table_name,
+            measure_names=["M"],
+            table_context=outer_contexts,
+            relationships=[],
+            filter_table_ids=[self.active_table_id],
+            active_table_id=self.active_table_id,
+        )["M"]
+
+
+def evaluate_with_outer_filter_context(
+    dax: str,
+    predicates: tuple[str, ...],
+    rows: list[dict[str, Any]],
+    headers: list[str],
+    table_name: str,
+    table_context: list[dict[str, Any]],
+    active_table_id: str,
+    extra: dict[str, str] | None = None,
+) -> Any:
+    """Evaluate `dax` in `evaluate_measures` under a REAL outer filter context built from `predicates`."""
+    return _OuterFilterContextBuilder(rows, headers, table_name, table_context, active_table_id).evaluate(
+        dax, predicates, extra
+    )
+
+
 def _is_one_call(text: str, name: str) -> bool:
     """Is the whole text ONE call `name(...)`: the bracket opened after the name closes at the very last character?
 
@@ -1776,7 +1917,12 @@ ARITH_REFUSED_SHAPES = [
 
 IF_VAR_FAMILIES = (
     "if_2arg", "if_3arg", "if_nested", "if_blank", "if_divide",
-    "var_single", "var_multi", "var_if", "if_var_context", "if_var_group", "if_var_refused",
+    "var_single", "var_multi", "var_if", "blank_arith", "if_var_context", "if_var_group", "if_var_refused",
+)
+
+ALL_FAMILIES = (
+    "all_col", "all_table", "all_removefilters", "all_own_filter",
+    "all_combiner", "all_context", "all_group_refused", "all_refused",
 )
 
 _SLICER_PREDICATE_POOL: list[tuple[str, str]] = [
@@ -1797,10 +1943,10 @@ _SLICER_PREDICATE_POOL: list[tuple[str, str]] = [
 
 
 def seeded_slicer_contexts(
-    seeds: Sequence[int] = (1, 7, 42),
-    per_seed: int = 3,
+    seeds: Sequence[int] = (1, 7, 13, 29, 42, 99),
+    per_seed: int = 6,
 ) -> list[tuple[str, ...]]:
-    """Deterministic seeded random slicer contexts (0-3 predicates) plus edge contexts (empty table, empty/blank group)."""
+    """Deterministic seeded random slicer contexts (0-3 predicates, >= 30 draws) plus edge contexts."""
     out: list[tuple[str, ...]] = [
         (),
         ('t[scat] = "ZZZ"',),   # empties the table completely
@@ -1931,6 +2077,26 @@ _VAR_IF_SHAPES = [
     "VAR x = [IfM] RETURN x * 4611686018427387904",
 ]
 
+_BLANK_ARITH_SHAPES = [
+    "SUM(t[sw]) + BLANK()",
+    "BLANK() + SUM(t[sw])",
+    "SUM(t[sw]) - BLANK()",
+    "BLANK() - SUM(t[sw])",
+    "SUM(t[sd]) - BLANK()",
+    "BLANK() - SUM(t[sd])",
+    "SUM(t[sw]) * BLANK()",
+    "BLANK() * SUM(t[sw])",
+    "SUM(t[sw]) / BLANK()",
+    "BLANK() / SUM(t[sw])",
+    "DIVIDE(SUM(t[sw]), BLANK())",
+    "DIVIDE(SUM(t[sw]), BLANK(), -1)",
+    "DIVIDE(BLANK(), SUM(t[sw]))",
+    "DIVIDE(BLANK(), SUM(t[sw]), 5)",
+    "(SUM(t[sw]) + BLANK()) * 4611686018427387904",
+    "(BLANK() + SUM(t[sd])) * 1",
+    "IF(SUM(t[sw]) > 0, BLANK(), 1) + SUM(t[sw])",
+]
+
 _IF_VAR_REFUSED_SHAPES = [
     'IF(SUM(t[sw]) > 0, "yes", "no")',
     'IF(SUM(t[sw]) > 0, 1, "no")',
@@ -1946,11 +2112,7 @@ _IF_VAR_REFUSED_SHAPES = [
     "VAR sw = 1 RETURN SUM(t[sw]) + sw",
     "VAR PlainM = 1 RETURN SUM(t[sw]) + PlainM",
     "VAR x = 1 RETURN VAR x = 2 RETURN SUM(t[sw]) + x",
-    "CALCULATE(SUM(t[sw]), ALL(t))",
-    "CALCULATE(SUM(t[sw]), ALL(t[scat]))",
-    "CALCULATE(SUM(t[sw]), REMOVEFILTERS(t))",
-    "CALCULATE(SUM(t[sw]), REMOVEFILTERS(t[scat]))",
-    "IF(CALCULATE(SUM(t[sw]), ALL(t)) > 0, 1, 2)",
+    "BLANK() + 1",
     (
         "IF(SUM(t[sw]) > 0, "
         "CALCULATE(SUM(t[sw]), t[sw] > 1) + CALCULATE(SUM(t[sw]), t[sw] > 2) + "
@@ -1982,6 +2144,12 @@ def _if_var_rows() -> list[dict[str, Any]]:
     for expr in _VAR_IF_SHAPES:
         ms = IF_VAR_MEASURES if "[IfM]" in expr else None
         rows.append(_sweep_row("var_if", expr, measures=ms))
+    for expr in _BLANK_ARITH_SHAPES:
+        rows.append(_sweep_row("blank_arith", expr))
+    for ctx in ((), ("t[sw] > 5",), ('t[sd] >= 0',)):  # slicers on other columns than the group (same-column is refused)
+        rows.append(_sweep_row("blank_arith", "BLANK() + SUM(t[sw])", ctx, "scat"))
+        if ctx:
+            rows.append(_sweep_row("blank_arith", "SUM(t[sd]) - BLANK()", ctx))
 
     contexts = seeded_slicer_contexts()
     ctx_exprs = [
@@ -2101,13 +2269,218 @@ def _arith_rows() -> list[dict[str, Any]]:
     return rows
 
 
+def _all_rows() -> list[dict[str, Any]]:
+    """ALL and REMOVEFILTERS families (S3.2 T1b): evaluated under real outer filter contexts."""
+    rows: list[dict[str, Any]] = []
+    seeded = seeded_slicer_contexts()
+    fixed_ctxs: list[tuple[str, ...]] = [
+        (),
+        ("t[sw] > 5",),
+        ('t[scat] = "A"',),
+        ("t[sw] > 5", 't[scat] = "A"'),
+        ("t[sw] > 5", "t[sd] >= 0", "t[sdt] >= DATE(2026,1,1)"),
+        ('t[scat] = "ZZZ"',),
+    ]
+
+    def add(
+        family: str,
+        dax: str,
+        ctx: tuple[str, ...] = (),
+        group: str | None = None,
+        measures: dict[str, str] | None = None,
+    ) -> None:
+        row = _sweep_row(family, dax, ctx, group, measures)
+        row["outer_context"] = True
+        rows.append(row)
+
+    all_col_exprs = [
+        ("CALCULATE(SUM(t[sw]), ALL(t[sw]))", None),
+        ("CALCULATE(SUM(t[sw]), ALL(t[scat]))", None),
+        ("CALCULATE(SUM(t[sd]), ALL(t[sd]))", None),
+        ("CALCULATE(COUNTROWS(t), ALL(t[scat]))", None),
+        ("CALCULATE(AVERAGE(t[sd]), ALL(t[sw]))", None),
+        ("CALCULATE(MIN(t[sdt]), ALL(t[sdt]))", None),
+        ("CALCULATE(MAX(t[sdt]), ALL(t[scat]))", None),
+        ("CALCULATE(COUNT(t[sw]), ALL(t[sw]))", None),
+        ("CALCULATE(COUNTA(t[st]), ALL(t[st]))", None),
+        ("CALCULATE(COUNTBLANK(t[sf]), ALL(t[scat]))", None),
+        ("CALCULATE(DISTINCTCOUNT(t[st]), ALL(t[st]))", None),
+        ("CALCULATE(SUM(t[sw]), REMOVEFILTERS(t[sw]))", None),
+        ("CALCULATE(SUM(t[sw]), REMOVEFILTERS(t[scat]))", None),
+        ("CALCULATE(COUNTROWS(t), REMOVEFILTERS(t[sdt]))", None),
+        ("CALCULATE([PlainM], ALL(t[sw]))", IF_VAR_MEASURES),
+    ]
+    for expr, ms in all_col_exprs:
+        add("all_col", expr, (), measures=ms)
+        add("all_col", expr, ("t[sw] > 5", 't[scat] = "A"'), measures=ms)
+    for expr in ("CALCULATE(SUM(t[sw]), ALL(t[sw]))", "CALCULATE(SUM(t[sw]), REMOVEFILTERS(t[sw]))"):
+        for ctx in fixed_ctxs:
+            if ctx not in ((), ("t[sw] > 5", 't[scat] = "A"')):
+                add("all_col", expr, ctx)
+
+    all_table_exprs = [
+        ("CALCULATE(SUM(t[sw]), ALL(t))", None),
+        ("CALCULATE(SUM(t[sd]), ALL(t))", None),
+        ("CALCULATE(COUNTROWS(t), ALL(t))", None),
+        ("CALCULATE(AVERAGE(t[sd]), ALL(t))", None),
+        ("CALCULATE(MIN(t[sdt]), ALL(t))", None),
+        ("CALCULATE(DISTINCTCOUNT(t[st]), ALL(t))", None),
+        ("CALCULATE([PlainM], ALL(t))", IF_VAR_MEASURES),
+        ("CALCULATE(SUM(t[sw]), REMOVEFILTERS(t))", None),
+        ("CALCULATE(COUNTROWS(t), REMOVEFILTERS(t))", None),
+        ("CALCULATE([PlainM], REMOVEFILTERS(t))", IF_VAR_MEASURES),
+    ]
+    for expr, ms in all_table_exprs:
+        for ctx in ((), ("t[sw] > 5",), ("t[sw] > 5", 't[scat] = "A"'), ('t[scat] = "ZZZ"',)):
+            add("all_table", expr, ctx, measures=ms)
+
+    rf_exprs = [
+        ("CALCULATE(SUM(t[sw]), REMOVEFILTERS())", None),
+        ("CALCULATE(SUM(t[sd]), REMOVEFILTERS())", None),
+        ("CALCULATE(COUNTROWS(t), REMOVEFILTERS())", None),
+        ("CALCULATE(AVERAGE(t[sd]), REMOVEFILTERS())", None),
+        ("CALCULATE([PlainM], REMOVEFILTERS())", IF_VAR_MEASURES),
+        ("CALCULATE(SUM(t[sw]), ALL(t[sw]), REMOVEFILTERS(t[scat]))", None),
+        ("CALCULATE(COUNTROWS(t), REMOVEFILTERS(t[sw]), ALL(t[sd]))", None),
+    ]
+    for expr, ms in rf_exprs:
+        for ctx in ((), ("t[sw] > 5",), ("t[sw] > 5", 't[scat] = "A"'), ('t[scat] = "ZZZ"',)):
+            add("all_removefilters", expr, ctx, measures=ms)
+
+    own_ctxs: list[tuple[str, ...]] = [
+        (),
+        ("t[sw] < 15",),
+        ('t[scat] = "B"',),
+        ("t[sw] < 15", 't[scat] = "B"'),
+        ('t[scat] = "ZZZ"',),
+    ]
+    for expr in (
+        "CALCULATE(SUM(t[sw]), t[sw] > 5, ALL(t[sw]))",
+        "CALCULATE(SUM(t[sw]), ALL(t[sw]), t[sw] > 5)",
+        "CALCULATE(SUM(t[sw]), t[sw] > 5, REMOVEFILTERS(t[sw]))",
+        "CALCULATE(SUM(t[sw]), t[sw] > 5, t[sw] < 15, ALL(t[sw]))",
+        "CALCULATE(SUM(t[sw]), t[sw] = 0 || t[sw] = 1, ALL(t[sw]))",
+        "CALCULATE(SUM(t[sw]), t[sw] > 5, ALL(t))",
+        "CALCULATE(SUM(t[sw]), ALL(t), t[sw] > 5)",
+        "CALCULATE(SUM(t[sw]), t[sw] > 5, REMOVEFILTERS(t))",
+        "CALCULATE(SUM(t[sw]), t[sw] > 5, REMOVEFILTERS())",
+    ):
+        for ctx in own_ctxs:
+            add("all_own_filter", expr, ctx)
+    for expr, ctx in (
+        ('CALCULATE(SUM(t[sw]), t[sw] > 5, t[scat] = "A", ALL(t[sw]))', ()),
+        ('CALCULATE(SUM(t[sw]), t[sw] > 5, t[scat] = "A", ALL(t[sw]))', ("t[sw] < 15",)),
+        ('CALCULATE(SUM(t[sw]), t[sw] > 5, t[scat] = "A", ALL(t[sw]))', ("t[sw] < 15", "t[sd] >= 0")),
+        ('CALCULATE(SUM(t[sw]), t[sw] > 5, t[scat] = "A", ALL(t))', ('t[scat] = "B"', "t[sw] < 15")),
+        ('CALCULATE(SUM(t[sw]), t[scat] IN {"A", "B"}, ALL(t[scat]))', ('t[scat] = "ZZZ"',)),
+        ('CALCULATE(SUM(t[sw]), t[scat] IN {"A", "B"}, ALL(t[scat]))', ('t[scat] = "B"', 't[st] = "A"')),
+        ("CALCULATE(COUNTROWS(t), t[sdt] >= DATE(2026,1,1), REMOVEFILTERS(t[sdt]))", ("t[sdt] < DATE(2026,6,2)",)),
+        ("CALCULATE(COUNTROWS(t), t[sdt] >= DATE(2026,1,1), REMOVEFILTERS(t[sdt]))", ("t[sdt] < DATE(2026,6,2)", "t[sw] > 5")),
+    ):
+        add("all_own_filter", expr, ctx)
+
+    all_measures = {**IF_VAR_MEASURES, "AllSw": "CALCULATE(SUM(t[sw]), ALL(t[sw]))"}
+    combiner_exprs = [
+        ("DIVIDE(SUM(t[sw]), CALCULATE(SUM(t[sw]), ALL(t[sw])))", None),
+        ("DIVIDE(SUM(t[sw]), CALCULATE(SUM(t[sw]), ALL(t)))", None),
+        ("DIVIDE(SUM(t[sd]), CALCULATE(SUM(t[sd]), REMOVEFILTERS()))", None),
+        ("SUM(t[sw]) - CALCULATE(SUM(t[sw]), ALL(t[scat]))", None),
+        ("VAR num = SUM(t[sw]) VAR den = CALCULATE(SUM(t[sw]), ALL(t[sw])) RETURN DIVIDE(num, den, 0)", None),
+        ("VAR all_amt = CALCULATE(SUM(t[sd]), REMOVEFILTERS(t)) RETURN IF(all_amt > 0, DIVIDE(SUM(t[sd]), all_amt), 0)", None),
+        ("IF(CALCULATE(SUM(t[sw]), ALL(t)) > 0, SUM(t[sw]), -1)", None),
+        ("IF(SUM(t[sw]) > 0, CALCULATE(SUM(t[sw]), ALL(t[sw])), 0)", None),
+        ("IF(CALCULATE(SUM(t[sw]), ALL(t)) > 0, 2, 1.5) * 4611686018427387904", None),
+        ("CALCULATE(SUM(t[sw]), ALL(t[sw])) * 4611686018427387904", None),
+        ("DIVIDE(SUM(t[sw]), CALCULATE(SUM(t[sw]), t[sw] > 5, ALL(t[sw])), -1)", None),
+        ("[AllSw] + SUM(t[sw])", all_measures),
+    ]
+    for expr, ms in combiner_exprs:
+        for ctx in ((), ("t[sw] > 5",), ('t[scat] = "A"',), ("t[sw] > 5", 't[scat] = "A"'), ('t[scat] = "ZZZ"',)):
+            add("all_combiner", expr, ctx, measures=ms)
+
+    ctx_exprs = [
+        "CALCULATE(SUM(t[sw]), ALL(t[sw]))",
+        "CALCULATE(SUM(t[sw]), ALL(t))",
+        "CALCULATE(SUM(t[sw]), REMOVEFILTERS(t[scat]))",
+        "CALCULATE(SUM(t[sw]), REMOVEFILTERS())",
+        "CALCULATE(SUM(t[sw]), t[sw] > 5, ALL(t[sw]))",
+        "DIVIDE(SUM(t[sw]), CALCULATE(SUM(t[sw]), ALL(t)))",
+    ]
+    for expr in ctx_exprs:
+        for ctx in seeded:
+            # avoid B1 (text IN slicer + numeric own filter t[sw] > 5) in the answered context family
+            if "t[sw] > 5" in expr and any(" IN " in p for p in ctx):
+                continue
+            add("all_context", expr, ctx)
+
+    # Grouped visuals: ANY ALL/REMOVEFILTERS when a group-by is present must be refused (must 5)
+    group_refused_exprs = [
+        "CALCULATE(SUM(t[sw]), ALL(t[scat]))",
+        "CALCULATE(SUM(t[sw]), ALL(t[sw]))",
+        "CALCULATE(SUM(t[sw]), ALL(t))",
+        "CALCULATE(SUM(t[sw]), REMOVEFILTERS(t[scat]))",
+        "CALCULATE(SUM(t[sw]), REMOVEFILTERS(t))",
+        "CALCULATE(SUM(t[sw]), REMOVEFILTERS())",
+        "DIVIDE(SUM(t[sw]), CALCULATE(SUM(t[sw]), ALL(t)))",
+        "IF(SUM(t[sw]) > 0, CALCULATE(SUM(t[sw]), ALL(t[sw])), 0)",
+        "VAR u = CALCULATE(SUM(t[sw]), ALL(t)) RETURN SUM(t[sw])",
+    ]
+    for expr in group_refused_exprs:
+        for g_col in ("scat", "sb"):
+            for ctx in ((), ("t[sw] > 5",)):
+                add("all_group_refused", expr, ctx, g_col)
+
+    # Refusal rows: KEEPFILTERS, ALL as table arg, standalone, invalid arity, wrong table, non-cleared same-col slicer, etc.
+    ref_measures = {
+        "ArithM": "SUM(t[sw]) + 1",
+        "FiltM": "CALCULATE(SUM(t[sw]), t[sw] > 5)",
+        "AllM": "CALCULATE(SUM(t[sw]), ALL(t))",
+        "AliasAll": "[AllM]",
+    }
+    refused_specs: list[tuple[str, tuple[str, ...], dict[str, str] | None]] = [
+        ("CALCULATE(SUM(t[sw]), KEEPFILTERS(ALL(t)))", (), None),
+        ("CALCULATE(SUM(t[sw]), KEEPFILTERS(ALL(t[scat])))", (), None),
+        ("CALCULATE(SUM(t[sw]), KEEPFILTERS(REMOVEFILTERS(t)))", (), None),
+        ("CALCULATE(SUM(t[sw]), KEEPFILTERS(REMOVEFILTERS(t[scat])))", (), None),
+        ("COUNTROWS(ALL(t))", (), None),
+        ("COUNTROWS(ALL(t[scat]))", (), None),
+        ("CALCULATE(COUNTROWS(ALL(t)))", (), None),
+        ("CALCULATE(SUM(t[sw]), FILTER(ALL(t), t[sw] > 0))", (), None),
+        ("SUMX(ALL(t), t[sw])", (), None),
+        ("SUM(ALL(t[sw]))", (), None),
+        ("ALL(t)", (), None),
+        ("REMOVEFILTERS(t)", (), None),
+        ("CALCULATE(SUM(t[sw]), ALL())", (), None),
+        ("CALCULATE(SUM(t[sw]), ALL(t[sw], t[scat]))", (), None),
+        ("CALCULATE(SUM(t[sw]), REMOVEFILTERS(t[sw], t[scat]))", (), None),
+        ("CALCULATE(SUM(t[sw]), ALL(u))", (), None),
+        ("CALCULATE(SUM(t[sw]), ALL(t[nope]))", (), None),
+        ("VAR x = SUM(t[sw]) RETURN CALCULATE(x, ALL(t))", (), None),
+        ("VAR x = 5 RETURN CALCULATE(SUM(t[sw]), t[sw] > x, ALL(t))", (), None),
+        ("CALCULATE([ArithM], ALL(t))", (), ref_measures),
+        ("CALCULATE([FiltM], ALL(t[sw]))", (), ref_measures),
+        ('CALCULATE([AliasAll], t[scat] = "A")', (), ref_measures),
+        ("CALCULATE(SUM(t[sw]), t[sw] > 5, t[sd] >= 0, ALL(t[sw]))", ("t[sd] < 12.345",), None),
+        ("CALCULATE(SUM(t[sw]), t[sw] > 5)", ("t[sw] < 15",), None),
+        ('CALCULATE(SUM(t[sw]), t[sw] > 5, ALL(t[sw]))', ('t[scat] IN {"A", "B"}',), None),
+    ]
+    for expr, ctx, ms in refused_specs:
+        add("all_refused", expr, ctx, measures=ms)
+    return rows
+
+
 def build_sweep_catalog(
-    headers: list[str] | None = None, arithmetic: bool = False, *, if_var: bool = False
+    headers: list[str] | None = None,
+    arithmetic: bool = False,
+    *,
+    if_var: bool = False,
+    all_clear: bool = False,
 ) -> list[dict[str, Any]]:
     """Deterministic literal-sweep rows (ids are built from the content, never from a seed or a counter).
 
     `arithmetic=True` adds the arithmetic families (Stage C4b, shapes `arith_*`); `if_var=True` adds the
-    IF and VAR/RETURN families (S3.2 T1a). The command line `--sweep` always enables both.
+    IF and VAR/RETURN families (S3.2 T1a); `all_clear=True` adds ALL/REMOVEFILTERS families (S3.2 T1b).
+    The command line `--sweep` enables all three.
     """
     rows: list[dict[str, Any]] = []
 
@@ -2199,6 +2572,8 @@ def build_sweep_catalog(
         rows.extend(_arith_rows())
     if if_var:
         rows.extend(_if_var_rows())
+    if all_clear:
+        rows.extend(_all_rows())
     seen: set[str] = set()
     for row in rows:
         if row["id"] in seen:
@@ -2270,6 +2645,7 @@ def run_sweep(
     arithmetic: bool = False,
     *,
     if_var: bool = False,
+    all_clear: bool = False,
 ) -> dict[str, Any]:
     """Literal sweep: every row of build_sweep_catalog against the engine, through plan_measure / plan_group_by.
 
@@ -2310,18 +2686,27 @@ def run_sweep(
                     relationships=[], filter_table_ids=[], active_table_id=aid,
                 )["M"]
 
+            outer_ctx_builder = _OuterFilterContextBuilder(cand_rows, cand_headers, tname, ctx_model, aid)
+
             def engine_groups(
                 dax: str, g_col: str, g_type: str, ctx: tuple[str, ...], own: tuple[str, ...] = (),
-                extra: dict[str, str] | None = None,
+                extra: dict[str, str] | None = None, outer_context: bool = False,
             ) -> list[tuple[str, Any]]:
-                keys_dax = f"VALUES(t[{g_col}])"
-                if ctx:
-                    keys_dax = f"CALCULATETABLE({keys_dax}, " + ", ".join(ctx) + ")"
-                keys_text = engine(f"TOCSV({keys_dax}, 100000)") or ""
+                if outer_context and ctx:
+                    keys_text = outer_ctx_builder.evaluate(f"TOCSV(VALUES(t[{g_col}]), 100000)", ctx) or ""
+                else:
+                    keys_dax = f"VALUES(t[{g_col}])"
+                    if ctx:
+                        keys_dax = f"CALCULATETABLE({keys_dax}, " + ", ".join(ctx) + ")"
+                    keys_text = engine(f"TOCSV({keys_dax}, 100000)") or ""
                 head_text, line_sep, rest_text = keys_text.partition("\n")
                 row_count: Any = None
                 if head_text and line_sep and rest_text == "":  # empty table or blank-only key list: COUNTROWS decides
-                    counted = engine(with_filter_context("COUNTROWS(t)", ctx))
+                    counted = (
+                        outer_ctx_builder.evaluate("COUNTROWS(t)", ctx)
+                        if (outer_context and ctx)
+                        else engine(with_filter_context("COUNTROWS(t)", ctx))
+                    )
                     row_count = 0 if counted is None else counted
                 keys = _parse_engine_keys(keys_text, row_count)
                 pairs: list[tuple[str, Any]] = []
@@ -2329,20 +2714,26 @@ def run_sweep(
                     key_filter = _engine_key_filter(g_col, g_type, key)
                     if own:
                         # the engine shows a blank value for a group with no row under the own filter; the app drops it
-                        if not engine(with_filter_context("COUNTROWS(t)", (*own, key_filter, *ctx))):
+                        count_dax = with_filter_context("COUNTROWS(t)", (*own, key_filter) if outer_context else (*own, key_filter, *ctx))
+                        has_rows = outer_ctx_builder.evaluate(count_dax, ctx) if outer_context else engine(count_dax)
+                        if not has_rows:
                             continue
-                    flat = with_filter_context(dax, (key_filter, *ctx))
-                    pairs.append((key, engine(flat, extra)))
+                    if outer_context and ctx:
+                        pairs.append((key, outer_ctx_builder.evaluate(with_filter_context(dax, (key_filter,)), ctx, extra)))
+                    else:
+                        flat = with_filter_context(dax, (key_filter, *ctx))
+                        pairs.append((key, engine(flat, extra)))
                 return pairs
 
             max_digits = {col: m.digits for (_, col), m in plan_meta.items()}
             results: list[dict[str, Any]] = []
-            for item in build_sweep_catalog(SWEEP_HEADERS, arithmetic=arithmetic, if_var=if_var):
+            for item in build_sweep_catalog(SWEEP_HEADERS, arithmetic=arithmetic, if_var=if_var, all_clear=all_clear):
                 if row_filter is not None and not row_filter(item):
                     continue
                 ctx = tuple(item["filter_context"])
                 group = item["group_by"]
                 extra_measures = item.get("measures") or None
+                use_outer = bool(item.get("outer_context"))
                 record: dict[str, Any] = {
                     "id": item["id"], "shape": item["shape"], "dax": item["dax"], "filter_context": list(ctx),
                     "group_by": group[1] if group else None, "status": "crash", "engine_text": "", "plan_text": "",
@@ -2356,8 +2747,11 @@ def run_sweep(
                         if group:
                             g_type = SWEEP_COLUMN_TYPES.get(group[1], "")
                             engine_val = engine_groups(
-                                item["dax"], group[1], g_type, ctx, tuple(item.get("own_predicates", ())), extra_measures
+                                item["dax"], group[1], g_type, ctx, tuple(item.get("own_predicates", ())),
+                                extra_measures, outer_context=use_outer,
                             )
+                        elif use_outer:
+                            engine_val = outer_ctx_builder.evaluate(item["dax"], ctx, extra_measures)
                         else:
                             engine_val = engine(with_filter_context(item["dax"], ctx), extra_measures)
                     except Exception as exc:
@@ -2433,6 +2827,7 @@ def run_sweep(
             counts = {status: sum(1 for r in results if r["status"] == status) for status in SWEEP_STATUSES}
             families: dict[str, dict[str, int]] = {}
             if_var_families: dict[str, dict[str, int]] = {}
+            all_clear_families: dict[str, dict[str, int]] = {}
             for r in results:
                 if r["shape"].startswith("arith_"):
                     bucket = families.setdefault(r["shape"], {status: 0 for status in SWEEP_STATUSES})
@@ -2440,10 +2835,13 @@ def run_sweep(
                 elif r["shape"] in IF_VAR_FAMILIES:
                     bucket = if_var_families.setdefault(r["shape"], {status: 0 for status in SWEEP_STATUSES})
                     bucket[r["status"]] += 1
+                elif r["shape"] in ALL_FAMILIES:
+                    bucket = all_clear_families.setdefault(r["shape"], {status: 0 for status in SWEEP_STATUSES})
+                    bucket[r["status"]] += 1
             return {
                 "rows": rows, "seed": seed, "wall_sec": time.time() - t0, "results": [], "sweep_results": results,
                 "sweep_counts": counts, "sweep_only": True, "arith_families": families,
-                "if_var_families": if_var_families,
+                "if_var_families": if_var_families, "all_clear_families": all_clear_families,
             }
         finally:
             if store is not None:
@@ -3072,6 +3470,11 @@ def arith_family_counts(catalog: list[dict[str, Any]] | None = None) -> dict[str
 SWEEP_EXACT_MIN_ROWS = 150  # from this row count on the static refused set of the sweep is pinned exactly
 
 
+# Refusals decided by the rules and the plan (pinned in the baseline). `refused-guard` is decided by the data at execute time
+# and is allowed, not pinned: a text IN fold or a zero MIN/MAX divisor fires only when the generated cells hold the odd value.
+_STATIC_REFUSAL_STATUSES = frozenset({"refused-whitelist", "refused-planner"})
+
+
 def evaluate_sweep_policy(
     sweep_results: list[dict[str, Any]], baseline: dict[str, Any], rows: int = 300
 ) -> tuple[int, list[str]]:
@@ -3106,7 +3509,8 @@ def evaluate_sweep_policy(
         if r["status"] == "refused-guard" and dax_arith.REASON_ARITH_SIGNED_ZERO_DIVISOR in str(r.get("reason") or "")
     }
     if_var_rows = [r for r in sweep_results if r.get("shape") in IF_VAR_FAMILIES]
-    base_rows = [r for r in sweep_results if r.get("shape") not in IF_VAR_FAMILIES]
+    all_rows = [r for r in sweep_results if r.get("shape") in ALL_FAMILIES]
+    base_rows = [r for r in sweep_results if r.get("shape") not in IF_VAR_FAMILIES and r.get("shape") not in ALL_FAMILIES]
     actual = {r["id"] for r in base_rows if r["status"].startswith("refused")} - zero_guard
     other = [r["id"] for r in sweep_results if r["status"] != "same" and not r["status"].startswith("refused")]
     if other:
@@ -3121,11 +3525,18 @@ def evaluate_sweep_policy(
             changed = sorted(actual.symmetric_difference(expected))
             return 1, [f"FAILURE: sweep refused set changed vs baseline ({len(changed)} rows): {changed[:5]}"]
     if if_var_rows and "if_var_refused" in baseline:
-        actual_if_var = {r["id"] for r in if_var_rows if r["status"].startswith("refused")}
+        # static refusals only: a guard refusal (text IN fold, zero MIN/MAX divisor) depends on the generated cells
+        actual_if_var = {r["id"] for r in if_var_rows if r["status"] in _STATIC_REFUSAL_STATUSES}
         expected_if_var = set(baseline["if_var_refused"])
         if actual_if_var != expected_if_var:
             changed = sorted(actual_if_var.symmetric_difference(expected_if_var))
             return 1, [f"FAILURE: if_var refused set changed vs baseline ({len(changed)} rows): {changed[:5]}"]
+    if all_rows and "all_refused" in baseline:
+        actual_all = {r["id"] for r in all_rows if r["status"] in _STATIC_REFUSAL_STATUSES}
+        expected_all = set(baseline["all_refused"])
+        if actual_all != expected_all:
+            changed = sorted(actual_all.symmetric_difference(expected_all))
+            return 1, [f"FAILURE: all_clear refused set changed vs baseline ({len(changed)} rows): {changed[:5]}"]
     return 0, []
 
 
@@ -3210,7 +3621,7 @@ def main() -> None:
 
     try:
         if args.sweep:
-            data = run_sweep(rows=args.rows or 300, seed=args.seed, arithmetic=True, if_var=True)
+            data = run_sweep(rows=args.rows or 300, seed=args.seed, arithmetic=True, if_var=True, all_clear=True)
         else:
             data = run_comparison(rows=args.rows or 2000, seed=args.seed, perf_rows=args.perf_rows, use_plan=args.plan)
     except Exception as exc:

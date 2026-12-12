@@ -34,11 +34,15 @@ from analytics_studio.store.dax_whitelist import (
     REASON_CAP_PREDICATES,
     _canonical_type,
     REASON_IN_FOLD_EQ_MIX,
+    REASON_CLEAR_GROUPED,
     _collect_references,
     _in_item_folds_differently,
     classify_filter_context,
     classify_measure,
+    clear_context,
+    has_clear_call,
     in_mix_reason,
+    split_clear_arguments,
 )
 from analytics_studio.store.text_rules import TRIM_CHARS_SQL, first_spelling_expr_sql, first_spelling_sql, fold_sql, trim_sql
 
@@ -1124,6 +1128,18 @@ def _plan_parts(
         if isinstance(flat, Refusal):
             return flat
         base, predicates = flat
+        # ALL / REMOVEFILTERS (S3.2 T1b): clears drop the OUTER slicers on the columns they name; the measure's own
+        # filter arguments stay (they are in `predicates`). The mix rule below sees the dropped slicers too.
+        predicates, clears, clear_problems = split_clear_arguments(
+            tuple(predicates), decision.table.casefold(), {c.casefold() for c in tables[decision.table]}
+        )
+        if clear_problems:
+            return Refusal(clear_problems[0])
+        original_context = tuple(filter_context)
+        filter_context, _dropped_context, clear_refusal = clear_context(filter_context, clears, decision.table.casefold())
+        if clear_refusal:
+            return Refusal(clear_refusal)
+        all_context_nodes = [parse_expression(text) for text in original_context if text.strip()] if clears else []
         planner = _Planner(home_table, tables, column_meta, overrides)
         predicate_nodes = list(predicates)
         own_columns = own_predicate_columns(tuple(predicates), planner)
@@ -1141,9 +1157,14 @@ def _plan_parts(
             if len(predicates) + len(filter_context) > MAX_PREDICATES:
                 return Refusal(REASON_CAP_PREDICATES)
             predicate_nodes.extend(parse_expression(text) for text in filter_context)
+        if clears:
+            mix = in_mix_reason([*predicate_nodes, *all_context_nodes], tables, home_table)
+        elif filter_context:
             mix = in_mix_reason(predicate_nodes, tables, home_table)
-            if mix:
-                return Refusal(mix)
+        else:
+            mix = None
+        if mix:
+            return Refusal(mix)
         where_parts: list[str] = []
         for predicate in predicate_nodes:
             sql = planner.predicate(predicate)
@@ -1559,6 +1580,12 @@ def plan_group_by(
         return resolved_group
     if resolved_group.col_type not in ("text", "date", "boolean"):
         return Refusal(REASON_GROUP_BY_TYPE)
+    # ALL / REMOVEFILTERS clear the group key too (ALL(T) and REMOVEFILTERS() as well): refused in every grouped visual
+    try:
+        if has_clear_call(parse_expression(expression), {name.casefold(): body for name, body in (measures or {}).items()}):
+            return Refusal(REASON_CLEAR_GROUPED)
+    except MeasureError as exc:
+        return Refusal(str(exc))
     arith = _arith_parse(expression, home_table, tables, column_meta, measures, source_kind)
     if arith is not None:
         if isinstance(arith, Refusal):

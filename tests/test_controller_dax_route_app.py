@@ -89,7 +89,7 @@ REFUSED: list[tuple[str, str]] = [
     # Same column filtered inside the alias chain and outside: the engine replaces the inner filter, the store ANDs.
     ("Alias Same Column", "CALCULATE([East Alias], sales[region] = \"West\")"),
     ("Alias Same Column 2", "CALCULATE([East Alias 2], sales[region] = \"West\")"),
-    ("Bad All", "CALCULATE(SUM(sales[amount]), ALL(sales))"),
+    ("Bad All", "CALCULATE(SUM(sales[amount]), KEEPFILTERS(ALL(sales)))"),
     ("Bad Iterator", "SUMX(sales, sales[amount] * 2)"),
     ("Bad Power", "SUM(sales[amount]) ^ 2"),  # (C4b) a ratio is allowed now; ^ is not on the whitelist
     ("Bad Rounded", "ROUND(SUM(sales[amount]) / SUM(sales[qty]), 2)"),
@@ -475,7 +475,7 @@ def test_dialog_slots_open_for_a_store_table(store_app: dict[str, Any]) -> None:
     preview = shown[0]["preview_callback"]
     assert preview("Draft", "SUM(sales[qty])") != "—"
     with pytest.raises(Exception, match="cannot be computed on a large table yet"):
-        preview("Draft2", "CALCULATE(SUM(sales[qty]), ALL(sales))")
+        preview("Draft2", "CALCULATE(SUM(sales[qty]), KEEPFILTERS(ALL(sales)))")
     done: list[str] = []
     shown[0]["preview_async_callback"]("Draft3", "COUNTROWS(sales)", done.append)
     assert done and done[0].startswith("300,000")
@@ -542,7 +542,7 @@ def _small_rows() -> list[list[Any]]:
 
 
 def _check_refused_create_is_blocked(controller: StudioController) -> None:
-    assert controller.create_measure("Bad All", "CALCULATE(SUM(t[qty]), ALL(t))") is False
+    assert controller.create_measure("Bad All", "CALCULATE(SUM(t[qty]), KEEPFILTERS(ALL(t)))") is False
     assert "Bad All" not in [str(m["name"]) for m in controller._project["model"]["measures"]]
 
 
@@ -556,7 +556,7 @@ def _check_dependent_blocks_delete(controller: StudioController) -> None:
 def _check_refusal_is_an_error_not_a_value(controller: StudioController) -> None:
     assert controller.create_measure("Qty Sum", "SUM(t[qty])") is True
     controller._project["model"]["measures"].append(
-        {"name": "Forced Bad", "expression": "CALCULATE(SUM(t[qty]), ALL(t))", "home_table_id": ""}
+        {"name": "Forced Bad", "expression": "CALCULATE(SUM(t[qty]), KEEPFILTERS(ALL(t)))", "home_table_id": ""}
     )
     controller._refresh_report()
     assert "Forced Bad" not in controller._measure_values and "Forced Bad" not in controller._kpis
@@ -763,7 +763,7 @@ def test_parquet_store_table_says_so_first(qapp: QApplication, tmp_path: Path) -
         sentence = "tables loaded from Parquet files cannot compute measures yet"
         assert sentence in controller._measure_errors["Qty Sum"]
         assert "Qty Sum" not in controller._measure_values
-        assert controller.create_measure("Other", "CALCULATE(SUM(t[qty]), ALL(t))") is False
+        assert controller.create_measure("Other", "CALCULATE(SUM(t[qty]), KEEPFILTERS(ALL(t)))") is False
         assert sentence in controller.statusMessage
         assert "ALL" not in controller.statusMessage
     finally:

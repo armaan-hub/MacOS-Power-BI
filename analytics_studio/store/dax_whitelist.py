@@ -143,6 +143,21 @@ REASON_FILTER_CONTEXT_EMPTY = "a filter context predicate must not be empty"
 REASON_SLICER_SAME_COLUMN = (
     "same-column filter and slicer: DAX replaces the outer filter, not checked yet"
 )
+# ALL / REMOVEFILTERS (S3.2 T1b). Admitted only as CALCULATE filter arguments, and they clear only the OUTER filter
+# context (slicers, page and cross filters) on the columns they name (or the whole table). The measure's own filter
+# arguments always stay: DAX intersects them with the cleared context (CALCULATE(SUM, c > 5, ALL(c)) keeps c > 5).
+CLEAR_FUNCTIONS = frozenset({"ALL", "REMOVEFILTERS"})
+REASON_CLEAR_FORM = (
+    "ALL and REMOVEFILTERS are on the store whitelist only as CALCULATE filter arguments of the forms "
+    "ALL(T[col]), ALL(T), REMOVEFILTERS(T[col]), REMOVEFILTERS(T) and REMOVEFILTERS()"
+)
+REASON_CLEAR_CONTEXT_MIX = (
+    "a slicer that names a column cleared by ALL or REMOVEFILTERS together with another column is not on the store whitelist"
+)
+REASON_CLEAR_VIA_REFERENCE = (
+    "ALL or REMOVEFILTERS inside a referenced measure, together with outer CALCULATE filters, is not on the store whitelist"
+)
+REASON_CLEAR_GROUPED = "ALL and REMOVEFILTERS are not on the store whitelist in a grouped visual (not measured yet)"
 REASON_IN_NUMERIC_MIX = (
     "a text IN together with a comparison on a numeric column in one CALCULATE is not on the store whitelist: "
     "the engine raises a type error on blank numeric cells (rules tool refusal B1)"
@@ -821,6 +836,95 @@ def classify_measure(
         )
 
 
+def _clear_target(node: tuple[Any, ...], home_norm: str, home_columns: Collection[str]) -> tuple[str, str | None] | None:
+    """(kind, column) of one ALL / REMOVEFILTERS call: ("all", None) or ("col", fold). None when not an admitted form."""
+    args = node[2]
+    if not args:
+        return ("all", None) if node[1] == "REMOVEFILTERS" else None
+    if len(args) != 1 or not isinstance(args[0], tuple) or not args[0]:
+        return None
+    arg = args[0]
+    if arg[0] == "table":
+        return ("all", None) if str(arg[1]).casefold() == home_norm else None
+    if arg[0] == "reference" and arg[1] and str(arg[1]).casefold() == home_norm and str(arg[2]).casefold() in home_columns:
+        return ("col", str(arg[2]).casefold())
+    return None
+
+
+def split_clear_arguments(
+    args: Sequence[Any], home_norm: str, home_columns: Collection[str]
+) -> tuple[list[Any], list[tuple[str, str | None]], list[str]]:
+    """Split CALCULATE's filter arguments into (predicates, clears, problems). Clears are ALL / REMOVEFILTERS calls."""
+    predicates: list[Any] = []
+    clears: list[tuple[str, str | None]] = []
+    problems: list[str] = []
+    for arg in args:
+        if isinstance(arg, tuple) and arg and arg[0] == "call" and arg[1] in CLEAR_FUNCTIONS:
+            target = _clear_target(arg, home_norm, home_columns)
+            if target is None:
+                problems.append(REASON_CLEAR_FORM)
+            else:
+                clears.append(target)
+        else:
+            predicates.append(arg)
+    return predicates, clears, problems
+
+
+def clear_context(
+    filter_context: Sequence[str], clears: Sequence[tuple[str, str | None]], home_norm: str
+) -> tuple[tuple[str, ...], list[str], str | None]:
+    """Drop the outer slicers that the measure's ALL / REMOVEFILTERS clear. Returns (kept, dropped, refusal).
+
+    A slicer on a cleared column is dropped; a slicer on a column that is not cleared is kept; a slicer that
+    mixes both, or names another table, is kept or refused so that the whitelist decides (never a silent drop).
+    """
+    if not clears:
+        return tuple(filter_context), [], None
+    all_clear = any(kind == "all" for kind, _ in clears)
+    cleared = {col for kind, col in clears if kind == "col" and col is not None}
+    kept: list[str] = []
+    dropped: list[str] = []
+    for text in filter_context:
+        if not text.strip():  # an empty slicer is refused by classify_filter_context with its own reason
+            kept.append(text)
+            continue
+        refs = _collect_references((parse_expression(text),))
+        if any((t_name or home_norm).casefold() != home_norm for t_name, _ in refs):
+            kept.append(text)
+            continue
+        cols = {c_name.casefold() for _, c_name in refs}
+        if all_clear or (cols and cols <= cleared):
+            dropped.append(text)
+        elif cols & cleared:
+            return (), [], REASON_CLEAR_CONTEXT_MIX
+        else:
+            kept.append(text)
+    return tuple(kept), dropped, None
+
+
+def has_clear_call(node: Any, measures_norm: Mapping[str, str]) -> bool:
+    """Does the expression contain an ALL or REMOVEFILTERS call, with unqualified measure references expanded?"""
+    seen: set[str] = set()
+    stack: list[Any] = [node]
+    while stack:
+        current = stack.pop()
+        if not isinstance(current, (tuple, list)):
+            continue
+        if len(current) == 3 and current[0] == "call" and current[1] in CLEAR_FUNCTIONS:
+            return True
+        if len(current) == 3 and current[0] == "reference" and not current[1]:
+            name = str(current[2]).casefold()
+            body = measures_norm.get(name)
+            if body is not None and name not in seen:
+                seen.add(name)
+                try:
+                    stack.append(parse_expression(body))
+                except MeasureError:
+                    return True
+        stack.extend(part for part in current if isinstance(part, (tuple, list)))
+    return False
+
+
 def _classify_measure(
     expression: str,
     *,
@@ -946,7 +1050,12 @@ def _classify_measure(
             return WhitelistDecision(False, None, None, tuple(reasons))
 
         first_arg = args[0]
-        predicate_args = args[1:]
+        # ALL / REMOVEFILTERS are not predicates: they clear the outer context (checked and applied by the planner)
+        predicate_args, clears, clear_problems = split_clear_arguments(
+            args[1:], home_table_norm, set(tables_norm.get(home_table_norm, {}))
+        )
+        if clear_problems:
+            return WhitelistDecision(False, None, None, (clear_problems[0],))
 
         # Check if first_arg is an unqualified reference [Name]
         if isinstance(first_arg, tuple) and first_arg[0] == "reference" and not first_arg[1]:
@@ -971,7 +1080,10 @@ def _classify_measure(
                 )
                 if not sub_res.allowed:
                     return sub_res
-                if sub_res.shape == "ARITH" and predicate_args:
+                # A clear inside the referenced measure runs after the outer filters (DAX), so the planner cannot order them
+                if (predicate_args or clears) and has_clear_call(parse_expression(sub_expr), measures_norm):
+                    return WhitelistDecision(False, None, None, (REASON_CLEAR_VIA_REFERENCE,))
+                if sub_res.shape == "ARITH" and (predicate_args or clears):
                     return WhitelistDecision(False, None, None, (REASON_ARITH_IN_CALCULATE,))
                 # If the referenced measure already has filters (CALCULATE with predicates), refuse nested CALCULATE
                 sub_ast = parse_expression(sub_expr)

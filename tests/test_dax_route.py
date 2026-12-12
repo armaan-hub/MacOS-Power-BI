@@ -231,7 +231,7 @@ def test_grouped_answer_rows_and_filter_context(env: Env) -> None:
 # (b) refusals
 # ---------------------------------------------------------------------------------------------------
 REFUSED: list[tuple[str, dict[str, str] | None]] = [
-    ("CALCULATE(SUM(t[amt]), ALL(t))", None),
+    ("CALCULATE(SUM(t[amt]), ALL(t[amt], t[region]))", None),
     ("SUMX(t, t[amt] * 2)", None),
     ("CALCULATE(SUM(t[amt]), FILTER(t, t[qty] > 1))", None),
     ("SUMX(t, RELATED(u[x]))", None),
@@ -256,7 +256,7 @@ def test_refused_shapes_have_plain_messages(env: Env, expression: str, measures:
 
 
 def test_refusal_names_the_measure_and_the_reason(env: Env) -> None:
-    project = make_project(types=env.types, measures=[{"name": "Total Sales", "expression": "CALCULATE(SUM(t[amt]), ALL(t))"}])
+    project = make_project(types=env.types, measures=[{"name": "Total Sales", "expression": "CALCULATE(SUM(t[amt]), ALL(t[amt], t[region]))"}])
     out = route_measure(project, "Total Sales", project_store=env.ps)
     assert isinstance(out, RouteRefusal)
     assert out.message.startswith("Total Sales cannot be computed on a large table yet: ")
