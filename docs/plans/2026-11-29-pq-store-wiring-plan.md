@@ -1097,3 +1097,7 @@ Section 11 of `docs/plans/2026-12-12-audit-issues-and-plan.md` lists what Power 
 ## 13.152 AUDIT1 locked, table total-row layout fix (2026-12-12, iteration 473)
 
 AUDIT1 (38637a04, 283cc4eb) locks 479 Power Query answers in `tests/pq_audit1_answers.json`. Its gate found `tests/test_totals1.py::test_total_scroll_area_keeps_header_and_one_row` failing on fix37 too: `TableCard.qml` used a fixed `totalMinHeight: 160`. Commit 57ffac56 computes it from `titleRow` and `showingText` implicit heights. Coder Antigravity (OpenCode key expired). Sonnet PASS. Gate PASS. Next section: 13.153.
+
+## 13.153 L1 Mac installer (2026-12-12, iteration 474)
+
+Commit abada0e6: `packaging/analytics_studio.spec`, `packaging/launcher.py`, `packaging/build_mac.sh`, `packaging/README.md`, `--smoke-test` in `analytics_studio/main.py`, `tests/test_smoke_flag.py`. Frozen app from the mounted DMG: SMOKE OK, exit 0. Coder Antigravity. Sonnet PASS. Gate PASS. Follow-up L1b: exclude pyarrow tests from the bundle, keep smoke error text in `build_mac.sh`, handle `QFileOpenEvent` for `.npa`, app icon. Next section: 13.154.
