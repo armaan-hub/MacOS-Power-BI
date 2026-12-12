@@ -1,3 +1,5 @@
+**Status 2026-12-12 (Team-Planner, iteration 480): LX-F (commit 6909c0ed; coder Antigravity) merged: Parquet nanosecond times read the same with or without pandas, so the installed apps (no pandas) behave like the tested one. Sonnet PASS. Gate PASS (116,325 tests, 575/575 app measures equal Power BI, replay DIFF 0). Next: LX-G spill folder, LX-D, LX-C, LX-B, then T5.**
+
 **Status 2026-12-12 (Team-Planner, iteration 479): LX-T (commit d9ebbffc; coder Antigravity) merged: tests no longer depend on the root user, the machine time zone or file-name case. Sonnet PASS. Gate PASS (116,313 tests, 575/575 app measures equal Power BI, replay DIFF 0). New Linux bug LX-G (shared spill folder in /tmp). Next: LX-F pandas, LX-G, LX-D, LX-C, LX-B, then T5.**
 
 **Status 2026-12-12 (Team-Planner, iteration 478): LX-A (commits 727f9b02, ed18dc11; coder Antigravity) merged: LOG10 is correctly rounded on every platform, so Linux gives the same last digit as Mac and Power BI (Mac unchanged). Sonnet PASS. Gate PASS (116,312 tests, 575/575 app measures equal Power BI, replay DIFF 0). Next: LX-T test portability, then LX-F, LX-D, LX-C, LX-B, then T5.**
