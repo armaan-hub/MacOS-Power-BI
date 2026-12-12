@@ -1189,3 +1189,7 @@ Commits bc84c8df (E0b: 10 more Power BI #binary answers, all equal; CURRENT_CULT
 
 Commits bb1e59fe, 43f9cf9a (coder Haiku: Antigravity quota exhausted until about 00:45, OpenCode key expired). CLAUDE.md line 3 names the audit plan; HANDOFF.md 3,463 -> 89 lines; old entries and board sections up to 2026-12-09 in `docs/archive/HANDOFF-until-2026-12-09.md` (planner check: all 3,029 non-blank old lines present). Sonnet PASS (should-fix: the Active agent line named a path outside the repo; fixed in this record commit). Gate PASS.
 S1.7a is parked on branch `s17a-row-eval` (2 commits, gate PASS, Sonnet NOT PASS on round 2: the saved creation error for extra_31/extra_32 is a read-time wrapper; SELECTEDVALUE/HASONEVALUE missing from the guard). Round 3 needs the VM, which the user has not cleared this session. The parked list is at the top of HANDOFF.md. Next section: 13.169.
+
+## 13.169 S1.4 part 1: lazy lists, saved answers (2026-12-13, iteration 490)
+
+Commits dd897933, 99ff9cba (coder Haiku, 2 rounds). 8 probes fixed from saved Power BI answers; round-1 lazy List.Sort broke 6 FIX34 rows (mixed record/scalar sort must raise at the sort), round 2 sorts eagerly for those. Sonnet PASS x2; gate PASS 116,411 tests, DIFF 0. Open, needs VM: List.Sort key/comparer over mixed keys, container-only sort count, ContainsAll comparer order; X3/X4/X7 and L-z228/229/243 remain.
