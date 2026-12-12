@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication
 
 from analytics_studio.controller import CsvTableModel
 from analytics_studio.file_import import ImportCancelledError
+from analytics_studio.power_query_values import model_text_normalizer
 from analytics_studio.store import DuckStore, StoreTableModel
 
 
@@ -601,7 +602,7 @@ def test_all_text_store_main_fixture(tmp_path, qapp):
         csv_m = CsvTableModel()
         store_m = StoreTableModel(store)
 
-        csv_m.replace_data(headers, dict_rows, column_types=col_types)
+        csv_m.replace_data(headers, _model_text_rows(headers, rows_text, col_types), column_types=col_types)
         store_m.replace_data("all_text", headers, column_types=col_types)
 
         _assert_models_identical(csv_m, store_m, "all_text initial")
@@ -900,11 +901,27 @@ from analytics_studio.store.base import StoreError
 _BUSY = "The store is busy with another operation."
 
 
-def _text_pair(store, name, headers, rows, ctypes, key="k"):
+_TYPED_STORE_LABELS = {"whole_number", "decimal_number", "boolean", "date", "datetime", "time"}
+
+
+def _model_text_rows(headers, rows, ctypes):
+    """Apply model_text_normalizer to text columns for CsvTableModel reference rows."""
+    norms = {
+        h: model_text_normalizer()
+        for h in headers
+        if (ctypes or {}).get(h, "text") not in _TYPED_STORE_LABELS
+    }
+    return [
+        {h: norms[h](val) if h in norms else val for h, val in zip(headers, row)}
+        for row in rows
+    ]
+
+
+def _text_pair(store, name, headers, rows, ctypes, key="k", *, model_text=False):
     """The same all-text data in a store table and in a CsvTableModel."""
     store.create_table(name, [(h, "text") for h in headers])
     store.append_rows(name, [tuple(r) for r in rows])
-    dict_rows = [dict(zip(headers, r)) for r in rows]
+    dict_rows = _model_text_rows(headers, rows, ctypes) if model_text else [dict(zip(headers, r)) for r in rows]
     cm = CsvTableModel()
     cm.replace_data(headers, dict_rows, key, ctypes)
     sm = StoreTableModel(store)
@@ -962,14 +979,15 @@ def test_n1_text_store_value_filter_keeps_raw_keys_apart(tmp_path, qapp):
     rng = random.Random(11)
     rows = [tuple(rng.choice(pools[h]) for h in headers) for _ in range(120)]
     with DuckStore(str(tmp_path / "n1.duckdb")) as store:
-        cm, sm = _text_pair(store, "t", headers, rows, ctypes)
+        cm, sm = _text_pair(store, "t", headers, rows, ctypes, model_text=True)
+        model_rows = _model_text_rows(headers, rows, ctypes)
         for col in headers:
             _assert_cfv_identical(cm, sm, col, message="keys")
             values = cm.columnFilterValues(col, "")["values"]
             assert len(values) >= 3
             for v in values:
                 for all_selected in (False, True):
-                    cm.replace_data(headers, [dict(zip(headers, r)) for r in rows], "n1", ctypes)
+                    cm.replace_data(headers, model_rows, "n1", ctypes)
                     sm.replace_data("t", headers, ctypes, "n1")
                     cm.setColumnValueFilter(col, all_selected, [v["key"]])
                     sm.setColumnValueFilter(col, all_selected, [v["key"]])
@@ -977,7 +995,7 @@ def test_n1_text_store_value_filter_keeps_raw_keys_apart(tmp_path, qapp):
                         cm, sm, f"n1 {col} key {v['label']!r} all={all_selected}"
                     )
         # The reviewer's cases, spelled out: one key keeps '1.50' and '0.0' out.
-        cm.replace_data(headers, [dict(zip(headers, r)) for r in rows], "n1b", ctypes)
+        cm.replace_data(headers, model_rows, "n1b", ctypes)
         sm.replace_data("t", headers, ctypes, "n1b")
         key = [v["key"] for v in cm.columnFilterValues("dec", "")["values"] if v["label"] == "1.5"]
         sm.setColumnValueFilter("dec", False, key)
@@ -990,26 +1008,30 @@ def test_n1_text_store_value_filter_keeps_raw_keys_apart(tmp_path, qapp):
 
 
 def test_n1_text_store_value_filter_is_case_sensitive_and_blank_aware(tmp_path, qapp):
-    """'a' and 'A' are different keys (no NOCASE) and NULL stays visible when others are excluded."""
+    """Non-ASCII case keys stay distinct (no NOCASE), ASCII case folds by model rule, and NULL stays visible."""
     headers = ["txt", "num"]
     ctypes = {"txt": "text", "num": "whole_number"}
-    rows = [("a", "1"), ("A", "2"), ("b", None), (None, "3"), ("", "")] * 4
+    rows = [("a", "1"), ("A", "2"), ("b", None), ("É", "4"), ("é", "5"), (None, "3"), ("", "")] * 4
+    model_rows = _model_text_rows(headers, rows, ctypes)
     with DuckStore(str(tmp_path / "n1case.duckdb")) as store:
-        cm, sm = _text_pair(store, "t", headers, rows, ctypes)
+        cm, sm = _text_pair(store, "t", headers, rows, ctypes, model_text=True)
         for col in headers:
             for v in cm.columnFilterValues(col, "")["values"]:
                 for all_selected in (False, True):
-                    _fresh_pair(cm, sm, headers, [dict(zip(headers, r)) for r in rows], ctypes, "c")
+                    _fresh_pair(cm, sm, headers, model_rows, ctypes, "c")
                     cm.setColumnValueFilter(col, all_selected, [v["key"]])
                     sm.setColumnValueFilter(col, all_selected, [v["key"]])
                     _assert_pages_identical(cm, sm, f"case {col} {v['label']!r} all={all_selected}")
-        _fresh_pair(cm, sm, headers, [dict(zip(headers, r)) for r in rows], ctypes, "c2")
+        _fresh_pair(cm, sm, headers, model_rows, ctypes, "c2")
         key_a = [v["key"] for v in cm.columnFilterValues("txt", "")["values"] if v["label"] == "a"]
         sm.setColumnValueFilter("txt", False, key_a)
         assert {sm.data(sm.index(r, 0)) for r in range(sm.rowCount())} == {"a"}
         sm.setColumnValueFilter("txt", True, key_a)
         shown = [sm.data(sm.index(r, 0)) for r in range(sm.rowCount())]
-        assert "(null)" in shown and "A" in shown and "a" not in shown
+        assert "(null)" in shown and "b" in shown and "É" in shown and "é" in shown and "a" not in shown
+        key_e = [v["key"] for v in cm.columnFilterValues("txt", "")["values"] if v["label"] == "É"]
+        sm.setColumnValueFilter("txt", False, key_e)
+        assert {sm.data(sm.index(r, 0)) for r in range(sm.rowCount())} == {"É"}
 
 
 def test_values_filter_all_true_keeps_null_rows_on_both_shapes(tmp_path, qapp):
@@ -1780,7 +1802,7 @@ def test_non_ascii_text_falls_back_to_python_for_sort_and_filter_separately(tmp_
     ctypes = {"c": "text", "i": "text"}
     rows = [(c, str(i)) for i, c in enumerate(cells)]
     with DuckStore(str(tmp_path / "nonascii.duckdb")) as store:
-        cm, sm = _text_pair(store, "t", headers, rows, ctypes)
+        cm, sm = _text_pair(store, "t", headers, rows, ctypes, model_text=True)
         assert sm._check_non_ascii("c") is True
         # sort only
         for _ in range(2):
@@ -1789,7 +1811,7 @@ def test_non_ascii_text_falls_back_to_python_for_sort_and_filter_separately(tmp_
             _assert_pages_identical(cm, sm, "non-ascii sort")
         assert sm._build_sort_sql_clause() is None
         # filter only (sorted by the ASCII id column so the sort stays on the SQL path)
-        _fresh_pair(cm, sm, headers, [dict(zip(headers, r)) for r in rows], ctypes, "na2")
+        _fresh_pair(cm, sm, headers, _model_text_rows(headers, rows, ctypes), ctypes, "na2")
         for op in ("equals", "not_equals", "contains", "begins_with", "ends_with", "greater_than", "less_than"):
             for value in ("strasse", "STRASSE", "e", "é", "istanbul", "i", "b"):
                 cm.setColumnFilter("c", op, value)
@@ -1810,7 +1832,7 @@ def test_text_operators_begin_end_contain_patterns(tmp_path, qapp):
     headers = ["c"]
     ctypes = {"c": "text"}
     with DuckStore(str(tmp_path / "patterns.duckdb")) as store:
-        cm, sm = _text_pair(store, "t", headers, [(c,) for c in cells], ctypes)
+        cm, sm = _text_pair(store, "t", headers, [(c,) for c in cells], ctypes, model_text=True)
         for op in ("contains", "does_not_contain", "begins_with", "does_not_begin_with", "ends_with", "does_not_end_with"):
             for value in ("ab", "AB", "b", "a", "_", "%", "\\", "", "(null)", "a_", "%b"):
                 cm.setColumnFilter("c", op, value)
@@ -1818,10 +1840,10 @@ def test_text_operators_begin_end_contain_patterns(tmp_path, qapp):
                 _assert_pages_identical(cm, sm, f"pattern {op} {value!r}")
         cm.setColumnFilter("c", "begins_with", "ab")
         sm.setColumnFilter("c", "begins_with", "ab")
-        assert sorted(sm.data(sm.index(r, 0)) for r in range(sm.rowCount())) == ["AB", "ab", "abc"]
+        assert sorted(sm.data(sm.index(r, 0)) for r in range(sm.rowCount())) == ["ab", "ab", "abc"]
         cm.setColumnFilter("c", "ends_with", "ab")
         sm.setColumnFilter("c", "ends_with", "ab")
-        assert sorted(sm.data(sm.index(r, 0)) for r in range(sm.rowCount())) == ["AB", "ab", "cab"]
+        assert sorted(sm.data(sm.index(r, 0)) for r in range(sm.rowCount())) == ["ab", "ab", "cab"]
 
 
 def test_python_path_chunk_loop_covers_every_chunk(tmp_path, monkeypatch, qapp):

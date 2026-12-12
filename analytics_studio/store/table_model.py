@@ -56,6 +56,7 @@ from __future__ import annotations
 
 import json
 import re
+import string
 import threading
 import uuid
 from copy import deepcopy
@@ -78,13 +79,7 @@ from analytics_studio.controller import (
 from analytics_studio.file_import import ImportCancelledError
 from analytics_studio.store.base import StoreError
 from analytics_studio.store.duck_store import DuckStore, _quote_identifier
-from analytics_studio.store.text_rules import (
-    first_spelling_sql,
-    fold_sql,
-    fold_text,
-    trim_sql,
-    trim_text,
-)
+from analytics_studio.store.text_rules import fold_text, trim_text
 
 # Map DuckStore logical column types to application column types
 _STORE_TO_APP_TYPE = {
@@ -136,6 +131,8 @@ _SIMPLE_TS_RE = re.compile(
     r"^[0-9]{4}-[0-9]{2}-[0-9]{2}"
     r"([T ]([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\.[0-9]{1,6})?)?$"
 )
+_ASCII_UPPER = string.ascii_uppercase
+_ASCII_LOWER = string.ascii_lowercase
 
 
 def _norm_param(x: Any) -> Any:
@@ -200,6 +197,7 @@ class StoreTableModel(QAbstractTableModel):
         self._canonical_cache: dict[tuple[str, int, str], bool] = {}
         self._non_ascii_cache: dict[tuple[str, int, str], bool] = {}
         self._trailing_ws_cache: dict[tuple[str, int, str], bool] = {}
+        self._text_variants_cache: dict[tuple[str, int, str], bool] = {}
         # (table, token, column, other-filters signature) -> cached facts about the domain.
         self._cfv_cache: dict[tuple[str, int, str, str], dict[str, Any]] = {}
         # (table, token, column) -> folded-text -> first-seen trimmed spelling lookup.
@@ -409,6 +407,45 @@ class StoreTableModel(QAbstractTableModel):
         self._canonical_cache[cache_key] = is_canon
         return is_canon
 
+    def _uses_text_rules(self, column: str) -> bool:
+        """True when column is a text column (typed columns are never altered by text rules)."""
+        return (
+            bool(self._table_name)
+            and self._store_columns.get(column, "text") == "text"
+            and self._shape(column) == "text"
+            and self._store.has_table(self._table_name)
+        )
+
+    def _ensure_basic_text_stats(self, column: str) -> tuple[bool, bool]:
+        """Compute and cache (has_non_ascii, has_trailing_ws) in a single scan."""
+        if not self._table_name or not self._store.has_table(self._table_name):
+            return False, False
+        cache_key = self._cache_key(column)
+        if cache_key in self._non_ascii_cache and cache_key in self._trailing_ws_cache:
+            return self._non_ascii_cache[cache_key], self._trailing_ws_cache[cache_key]
+
+        quoted_col = _quote_identifier(column)
+        quoted_tbl = _quote_identifier(self._table_name)
+        sql = (
+            f"SELECT "
+            f"bool_or({quoted_col} IS NOT NULL AND length({quoted_col}) != strlen({quoted_col})), "
+            f"bool_or({quoted_col} IS NOT NULL AND {quoted_col} != '' "
+            f"AND ascii(right({quoted_col}, 1)) <= 32) "
+            f"FROM {quoted_tbl}"
+        )
+        try:
+            res = self._store.execute(sql)
+            has_non_ascii = bool(res[0][0]) if res and res[0][0] is not None else False
+            has_ws = bool(res[0][1]) if res and res[0][1] is not None else False
+        except StoreError as exc:
+            if _is_infra_error(exc):
+                raise
+            has_non_ascii = True
+            has_ws = True
+        self._non_ascii_cache[cache_key] = has_non_ascii
+        self._trailing_ws_cache[cache_key] = has_ws
+        return has_non_ascii, has_ws
+
     def _check_non_ascii(self, column: str) -> bool:
         """Check if any text value in column contains non-ASCII characters."""
         if not self._table_name or not self._store.has_table(self._table_name):
@@ -416,22 +453,7 @@ class StoreTableModel(QAbstractTableModel):
         cache_key = self._cache_key(column)
         if cache_key in self._non_ascii_cache:
             return self._non_ascii_cache[cache_key]
-
-        quoted_col = _quote_identifier(column)
-        quoted_tbl = _quote_identifier(self._table_name)
-        sql = (
-            f"SELECT bool_or({quoted_col} IS NOT NULL AND NOT ({quoted_col} ~ '^[[:ascii:]]*$')) "
-            f"FROM {quoted_tbl}"
-        )
-        try:
-            res = self._store.execute(sql)
-            has_non_ascii = bool(res[0][0]) if res and res[0][0] is not None else False
-        except StoreError as exc:
-            if _is_infra_error(exc):
-                raise
-            has_non_ascii = True
-        self._non_ascii_cache[cache_key] = has_non_ascii
-        return has_non_ascii
+        return self._ensure_basic_text_stats(column)[0]
 
     def _check_has_trailing_ws(self, column: str) -> bool:
         """True if any non-empty cell in a text-store column has trailing U+0000..U+0020."""
@@ -440,41 +462,62 @@ class StoreTableModel(QAbstractTableModel):
         cache_key = self._cache_key(column)
         if cache_key in self._trailing_ws_cache:
             return self._trailing_ws_cache[cache_key]
+        return self._ensure_basic_text_stats(column)[1]
 
+    def _has_text_variants(self, column: str) -> bool:
+        """True if a text column has trailing whitespace or ASCII-case collisions."""
+        if not self._uses_text_rules(column):
+            return False
+        cache_key = self._cache_key(column)
+        if cache_key in self._text_variants_cache:
+            return self._text_variants_cache[cache_key]
+        has_non_ascii, has_ws = self._ensure_basic_text_stats(column)
+        if has_ws:
+            self._text_variants_cache[cache_key] = True
+            return True
         quoted_col = _quote_identifier(column)
         quoted_tbl = _quote_identifier(self._table_name)
+        fold_raw = (
+            f"translate({quoted_col}, '{_ASCII_UPPER}', '{_ASCII_LOWER}')"
+            if has_non_ascii
+            else f"lower({quoted_col})"
+        )
         sql = (
-            f"SELECT bool_or({quoted_col} IS NOT NULL AND {quoted_col} != '' "
-            f"AND length({quoted_col}) != length({trim_sql(quoted_col)})) "
+            f"SELECT COUNT(DISTINCT {quoted_col}) != "
+            f"COUNT(DISTINCT CASE WHEN {quoted_col} IS NULL THEN NULL ELSE {fold_raw} END) "
             f"FROM {quoted_tbl}"
         )
         try:
             res = self._store.execute(sql)
-            has_ws = bool(res[0][0]) if res and res[0][0] is not None else False
+            has_variants = bool(res[0][0]) if res and res[0][0] is not None else False
         except StoreError as exc:
             if _is_infra_error(exc):
                 raise
-            has_ws = True
-        self._trailing_ws_cache[cache_key] = has_ws
-        return has_ws
+            has_variants = True
+        self._text_variants_cache[cache_key] = has_variants
+        return has_variants
 
-    def _norm_text_sql(self, column: str, col_ref: str | None = None) -> str:
-        """SQL expression for a non-NULL text cell with trailing U+0000..U+0020 dropped."""
+    def _norm_text_sql(
+        self, column: str, col_ref: str | None = None, *, coalesce_null: bool = False
+    ) -> str:
+        """SQL expression for a text cell with trailing U+0000..U+0020 dropped."""
         ref = _quote_identifier(column) if col_ref is None else col_ref
-        return trim_sql(ref) if self._check_has_trailing_ws(column) else ref
+        if self._check_has_trailing_ws(column):
+            return f"regexp_replace(COALESCE({ref}, ''), '[\\x00-\\x20]+\\z', '')"
+        return f"COALESCE({ref}, '')" if coalesce_null else ref
+
+    def _fold_text_sql(
+        self, column: str, col_ref: str | None = None, *, coalesce_null: bool = False
+    ) -> str:
+        """SQL expression for ASCII-folded trimmed text."""
+        norm_expr = self._norm_text_sql(column, col_ref=col_ref, coalesce_null=coalesce_null)
+        if self._check_non_ascii(column):
+            return f"translate({norm_expr}, '{_ASCII_UPPER}', '{_ASCII_LOWER}')"
+        return f"lower({norm_expr})"
 
     def _spelling_lookup(self, column: str) -> dict[str, str] | None:
-        """Cached folded -> first-seen spelling map for a text-store column, ordered by __rn."""
-        if (
-            self._store_columns.get(column, "text") != "text"
-            or not self._table_name
-            or not self._store.has_table(self._table_name)
-        ):
-            return None
-        if (
-            self._shape(column) in {"whole_number", "decimal_number", "date"}
-            and self._check_canonical(column)
-        ):
+        """Cached folded -> first-seen spelling map for a text column with variants, ordered by __rn."""
+        if not self._has_text_variants(column):
             return None
         cache_key = (
             self._table_name,
@@ -483,10 +526,12 @@ class StoreTableModel(QAbstractTableModel):
         )
         if cache_key in self._spelling_cache:
             return self._spelling_cache[cache_key]
-        sql = first_spelling_sql(
-            _quote_identifier(self._table_name),
-            _quote_identifier(column),
-            rowid='"__rn"',
+        quoted_tbl = _quote_identifier(self._table_name)
+        trim_expr = self._norm_text_sql(column, coalesce_null=True)
+        fold_expr = self._fold_text_sql(column, coalesce_null=True)
+        sql = (
+            f'SELECT {fold_expr} AS folded, arg_min({trim_expr}, "__rn") AS spelling '
+            f"FROM {quoted_tbl} GROUP BY {fold_expr}"
         )
         rows = self._store.execute(sql)
         lookup = {folded: spelling for folded, spelling in rows}
@@ -840,7 +885,7 @@ class StoreTableModel(QAbstractTableModel):
                 ]
                 if folded_vals:
                     conds.append(
-                        f"({quoted_col} IS NOT NULL AND {fold_sql(quoted_col)} IN ({', '.join('?' for _ in folded_vals)}))"
+                        f"({quoted_col} IS NOT NULL AND {self._fold_text_sql(column)} IN ({', '.join('?' for _ in folded_vals)}))"
                     )
                     params.extend(folded_vals)
                 if has_empty:
@@ -935,7 +980,7 @@ class StoreTableModel(QAbstractTableModel):
         if store_type == "text":
             if self._check_non_ascii(column):
                 return None, []
-            norm_expr = self._norm_text_sql(column)
+            norm_expr = self._norm_text_sql(column) if eff == "text" else quoted_col
             cell_expr = f"(CASE WHEN {quoted_col} IS NULL THEN '(null)' ELSE {norm_expr} END)"
         elif store_type == "datetime":
             if eff == "date":
@@ -986,11 +1031,13 @@ class StoreTableModel(QAbstractTableModel):
             return f"{quoted_col} IS NOT NULL", []
         if operator == "is_blank":
             if text_store:
-                return f"({quoted_col} IS NULL OR {self._norm_text_sql(column)} = '')", []
+                norm_expr = self._norm_text_sql(column) if eff == "text" else quoted_col
+                return f"({quoted_col} IS NULL OR {norm_expr} = '')", []
             return f"{quoted_col} IS NULL", []
         if operator == "is_not_blank":
             if text_store:
-                return f"({quoted_col} IS NOT NULL AND {self._norm_text_sql(column)} != '')", []
+                norm_expr = self._norm_text_sql(column) if eff == "text" else quoted_col
+                return f"({quoted_col} IS NOT NULL AND {norm_expr} != '')", []
             return f"{quoted_col} IS NOT NULL", []
         if operator == "values":
             return self._values_clause(column, rule, eff, store_type)
@@ -1629,11 +1676,9 @@ class StoreTableModel(QAbstractTableModel):
             and self._store_columns.get(column) == "datetime"
         ):
             return f"CAST({col_ref} AS DATE)"
-        if (
-            self._store_columns.get(column, "text") == "text"
-            and self._spelling_lookup(column) is not None
-        ):
-            return f"(CASE WHEN {col_ref} IS NULL THEN NULL ELSE {fold_sql(col_ref)} END)"
+        if self._has_text_variants(column):
+            fold_expr = self._fold_text_sql(column, col_ref=col_ref)
+            return f"(CASE WHEN {col_ref} IS NULL THEN NULL ELSE {fold_expr} END)"
         return col_ref
 
     def _filters_signature(self, other_filters: dict[str, dict[str, Any]]) -> str:

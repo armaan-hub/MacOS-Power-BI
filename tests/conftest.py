@@ -50,6 +50,20 @@ def _close_modal_windows_left_open():
         modal.hide()
 
 
+@pytest.fixture(autouse=True, scope="class")
+def _restore_app_font():
+    """Restore QGuiApplication's font after any test class that mutates it (e.g. ImportLifecycleTests)."""
+    from PySide6.QtCore import QCoreApplication
+    from PySide6.QtGui import QFont, QGuiApplication
+
+    app = QCoreApplication.instance()
+    saved_font = QFont(app.font()) if isinstance(app, QGuiApplication) else None
+    yield
+    app = QCoreApplication.instance()
+    if saved_font is not None and isinstance(app, QGuiApplication) and app.font() != saved_font:
+        app.setFont(saved_font)
+
+
 @pytest.fixture(autouse=True)
 def _app_data_in_test_tmp(tmp_path, monkeypatch):
     """Keep a bare StudioController's stores (store-tmp/<uuid>) inside this test's tmp_path.
