@@ -1193,3 +1193,7 @@ S1.7a is parked on branch `s17a-row-eval` (2 commits, gate PASS, Sonnet NOT PASS
 ## 13.169 S1.4 part 1: lazy lists, saved answers (2026-12-13, iteration 490)
 
 Commits dd897933, 99ff9cba (coder Haiku, 2 rounds). 8 probes fixed from saved Power BI answers; round-1 lazy List.Sort broke 6 FIX34 rows (mixed record/scalar sort must raise at the sort), round 2 sorts eagerly for those. Sonnet PASS x2; gate PASS 116,411 tests, DIFF 0. Open, needs VM: List.Sort key/comparer over mixed keys, container-only sort count, ContainsAll comparer order; X3/X4/X7 and L-z228/229/243 remain.
+
+## 13.170 S1.6 M1: repeated column name message (2026-12-13, iteration 491)
+
+Commit 5edfc82c (coder Antigravity). `_group` uses `_no_repeat_exists`; `_duplicate_column` raises `_exists(new)`. Sonnet PASS; gate PASS 116,416 tests, DIFF 0. Open, needs VM: multi-collision name, key-vs-aggregate order, RowCount laziness; M2, M3 probes.
