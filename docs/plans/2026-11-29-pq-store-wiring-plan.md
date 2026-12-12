@@ -1153,3 +1153,7 @@ Commit 6909c0ed: `arrow_to_pylist` in `m_engine/parquet_document.py` converts ns
 ## 13.160 LX-G per-user private spill folder (2026-12-12, iteration 481)
 
 Commit 61648229: `store/session.py` spill parent is `<gettempdir>/analytics-studio-spill-<uid>` (POSIX) made with mode 0o700 (repaired if a umask changed it); an existing symlink, non-folder or folder of another uid is never used (lstat) and a fresh `mkdtemp(prefix="analytics-studio-spill-")` is used instead; Windows keeps `analytics-studio-spill`. `_cleanup_spill` accepts the new name forms and still refuses others. Linux container: root run then user run without cleaning /tmp both pass (each user gets its own 0700 folder). Coder Antigravity. Sonnet PASS. Gate PASS. Follow-up LX-G2 (Sonnet should-fix): exact name pattern, remove the empty mkdtemp parent, chmod 0o700 directly. Next section: 13.161.
+
+## 13.161 LX-G2 spill folder review fixes (2026-12-12, iteration 482)
+
+Commit b9c51d2f: spill parent names accepted only as `analytics-studio-spill`, `-<digits>` or the exact 8-character `tempfile.mkdtemp` suffix; the empty mkdtemp fallback parent is removed at cleanup (`os.rmdir`, never a plain or `-<uid>` parent); a wrong mode is fixed with `os.chmod(parent, 0o700)`. Tests for names, cleanup, mode and a restrictive umask. Coder Antigravity. Sonnet PASS (minor: an all-digit mkdtemp suffix leaves one empty folder). Gate PASS. Next section: 13.162.

@@ -3476,3 +3476,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-12 Tests made machine-independent: the test suite now gives the same result on any computer (any time zone, any user, Mac or Linux file names). Gate PASS.
 - 2026-12-12 Parquet files with very precise times (nanoseconds) now open the same way in the installed app as in the tests; before, the installed app could refuse them because a helper library was missing. Gate PASS.
 - 2026-12-12 Linux temporary files: each user now gets a private temporary folder for large tables; before, on a Linux computer with several users, one user's folder could block the others. Gate PASS.
+- 2026-12-12 Temporary folder hardening: the app's private temporary folder now accepts only its exact names, cleans up after itself and always keeps owner-only access. Gate PASS.
