@@ -1093,3 +1093,7 @@ One user-supplied accounting workbook (private, not stored here) was run through
 ## 13.151 Power BI shipped-file comparison, roles, coder order (2026-12-12, no code change)
 
 Section 11 of `docs/plans/2026-12-12-audit-issues-and-plan.md` lists what Power BI Desktop ships that the app lacks (P1 to P11), the Mac and Linux packaging state, and the order of work. Fable is the Team-Strategist. Coders: Antigravity, then OpenCode, then Haiku. Next section: 13.152.
+
+## 13.152 AUDIT1 locked, table total-row layout fix (2026-12-12, iteration 473)
+
+AUDIT1 (38637a04, 283cc4eb) locks 479 Power Query answers in `tests/pq_audit1_answers.json`. Its gate found `tests/test_totals1.py::test_total_scroll_area_keeps_header_and_one_row` failing on fix37 too: `TableCard.qml` used a fixed `totalMinHeight: 160`. Commit 57ffac56 computes it from `titleRow` and `showingText` implicit heights. Coder Antigravity (OpenCode key expired). Sonnet PASS. Gate PASS. Next section: 13.153.

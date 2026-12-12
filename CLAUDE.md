@@ -16,8 +16,16 @@ passes their reports back to Sonnet. The team runs as a cycle until the task end
 review, failures go back to Haiku, repeat until Sonnet's verdict is PASS and the gate passes (a second failure on the same item
 goes to Sonnet to fix). Full text: ~/.claude/CLAUDE.md.
 
-## Team-Strategist (set by the user 2026-12-12, all projects)
-Fable is the Team-Strategist: head of the whole team and main checker. It sets the strategy and order of work, finds what is missing against Power BI Desktop (REA + Power BI answer checks), and gives the final check after Team-Thinker's verdict and the gate. Opus (Team-Planner) plans and merges, Haiku (Team-Coder) writes all code, Sonnet (Team-Thinker) heads review and testing. When the user calls the "strategist", Fable does the work. Full text: ~/.claude/CLAUDE.md.
+## Team-Strategist (set by the user 2026-12-12, narrowed the same day, all projects)
+Fable is the Team-Strategist. It works only when the user asks for the strategist (or for Fable); it is never used by default.
+Fable writes the strategy and the plan for Opus (Team-Planner) and steps away. Opus runs the cycle behind the screen: coder
+(Antigravity, then OpenCode, then Haiku) writes the code, Sonnet (Team-Thinker) reviews when the coding is done and reports to
+Opus, Opus checks for errors, and this repeats until everything is fixed and the gate passes. Only then, and only when the user
+asks, does the finished work go to Fable for the final check. Fable does not watch every step and writes no feature code.
+Current plan from the strategist: `docs/plans/2026-12-12-audit-issues-and-plan.md`. Full text: ~/.claude/CLAUDE.md.
+Auto-switch tool: `team-run <role> <brief-file> [folder]` (in `~/.local/bin`) starts a headless Claude on the role's model:
+planner = Opus, thinker and fixer = Sonnet, coder and tester = Haiku; strategist = Fable is refused unless the user asked.
+Opus starts Sonnet reviews with it, so no step needs the main session.
 
 ## Parity rule (standing, set by the user 2026-10-21)
 Every function or feature we build is compared with Power BI Desktop (Windows VM oracle, `tools/*_oracle_diff.py`, REA)
