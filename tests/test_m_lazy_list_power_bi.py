@@ -32,15 +32,9 @@ PROBES = json.loads((Path(__file__).parent / "pq_lazy_list_answers.json").read_t
 # They come from laziness in List.Transform, List.Generate, List.Accumulate-like callbacks and self-reference, which
 # this slice does not change (the same results are produced before this slice; see the pristine-copy check in the report).
 KNOWN_DIFFERENT = {
-    "N-n11": "List.Generate builds its items eagerly and the error callback raises; Power BI gives 3 (lazy items).",
-    "N-n12": "List.Generate builds its items eagerly and the callback raises; Power BI gives 3 (lazy items).",
-    # FIX37: these probes disagree with Power BI for the reasons given; kept visible, not refused.
-    "L-z052": "FIX37: List.Sort reads its items; the count without reading is allowed to stay an error (brief section 3).",
-    "L-z116": "FIX37: List.Sort reads its items; allowed (brief section 3).",
-    "L-z131": "FIX37: List.Sort of error items; allowed (brief section 3).",
-    "L-z081": "FIX37: List.ContainsAll reads every value of the second list; Power BI stops at the first hit.",
-    "L-z225": "FIX37: Table.FromList reads each item for its splitter; Power BI counts without reading (allowed).",
-    "L-z226": "FIX37: Table.FromList reads each item for its splitter; Power BI counts without reading (allowed).",
+    # FIX38 removed N-n11, N-n12 (List.Generate lazy selector), L-z052, L-z116, L-z131 (List.Sort lazy result),
+    # L-z081 (List.ContainsAll stops at the first hit), L-z225, L-z226 (Table.FromList counts without reading).
+    # The rows left are the unmodelled ones (audit X5): a #table row that is an error value, and NestedJoin.
     "L-z228": "FIX37: a #table row that is an error value is a whole-row error in Power BI (not modelled).",
     "L-z229": "FIX37: a #table row that is an error value is a whole-row error in Power BI (not modelled).",
     "L-z243": "FIX37: Table.NestedJoin partition exception in Power BI; not modelled.",

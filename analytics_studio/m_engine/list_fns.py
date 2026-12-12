@@ -611,8 +611,24 @@ def _contains(lst: MValue, value: MValue, criteria: MValue) -> MValue:
 
 
 def _contains_all(lst: MValue, values: MValue, criteria: MValue) -> MValue:
-    index = _index_of(_values(lst), criteria)
-    return V.Logical(all(index.find(value) >= 0 for value in _values(values)))
+    # FIX38 (measured, saved answer L-z081): the items of the list are read left to right and the scan stops once every
+    # wanted value has been found (Power BI stops at the first hit; an error item after the hits is not read)
+    wanted = _Index(criteria)
+    for value in _values(values):
+        if wanted.find(value) < 0:
+            wanted.add(value)
+    missing = len(wanted.entries)
+    if missing == 0:
+        _values(lst)  # nothing to find: the list is read as before
+        return V.Logical(True)
+    hit: set = set()
+    for raw in _items(lst):
+        position = wanted.find(V.force(raw))
+        if position >= 0 and position not in hit:
+            hit.add(position)
+            if len(hit) == missing:
+                return V.Logical(True)
+    return V.Logical(False)
 
 
 def _contains_any(lst: MValue, values: MValue, criteria: MValue) -> MValue:
@@ -939,7 +955,9 @@ def _generate(initial: MValue, condition: MValue, step: MValue, selector: MValue
     body, names = _fn_body(step), _state_names(step)
     step_index = 0
     while _logical(_apply(condition, state)):
-        out.append(state if isinstance(selector, V.Null) else _apply(selector, state))
+        # FIX38 (measured, saved answers N-n11, N-n12): each selected item is lazy, so an error in a later item does not
+        # stop the count, and only the item that is read is evaluated
+        out.append(state if isinstance(selector, V.Null) else V.Thunk(lambda s=state: _apply(selector, s)))
         if len(out) > _MAX_ITEMS:
             raise _unsupported("List.Generate that does not stop")
         state = _apply(step, state)
@@ -1257,7 +1275,17 @@ def _replace_range(lst: MValue, index: MValue, count: MValue, replacement: MValu
 # ---- sorting and extremes ---------------------------------------------------------
 
 def _sort_list(lst: MValue, criteria: MValue) -> MValue:
-    return V.List(tuple(_sort(_items(lst), criteria)))
+    # FIX38 (measured, saved answers L-z052, L-z131): the sorted list has its count without reading any item (Count
+    # of Sort({1, error, 3}) is 3); the items are sorted once, when the first one is read
+    raws = _items(lst)
+    sorted_once: list = []
+
+    def item_at(position: int) -> MValue:
+        if not sorted_once:
+            sorted_once.append(_sort(raws, criteria))
+        return V.force(sorted_once[0][position])
+
+    return V.List(tuple(V.Thunk(lambda p=position: item_at(p)) for position in range(len(raws))))
 
 
 def _refuse_container_item(values: list) -> None:

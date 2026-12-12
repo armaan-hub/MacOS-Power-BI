@@ -4577,9 +4577,12 @@ def _from_list(items: MValue, splitter: MValue, columns: MValue, default: MValue
     values = list(items.items) if isinstance(items, V.List) else _items(items)  # FIX37b: items read per cell
     # FIX37: with the columns named, a failed split is a lazy error cell; with columns null the first item's cells
     # set the width, so its failure is raised here (measured: b3_listdef)
-    split_item = (lambda item, sp: _from_list_parts(V.force(item), sp)) if isinstance(columns, V.Null) \
-        else _from_list_parts_lazy
-    split = [split_item(value, splitter) for value in values]
+    # FIX38 (measured, saved answers L-z225, L-z226): with columns null only the first item is split here (it sets the
+    # width); a later item that fails is one lazy error cell, so Table.RowCount counts the rows without reading it
+    if isinstance(columns, V.Null) and values:
+        split = [_from_list_parts(V.force(values[0]), splitter)] + [_from_list_parts_lazy(v, splitter) for v in values[1:]]
+    else:
+        split = [_from_list_parts_lazy(value, splitter) for value in values]
     if isinstance(columns, V.Number) and columns.value < 0:
         raise V.generic_error("The columns parameter must be null, specify the number of columns, specify a list of "
                               "column names, or specify a table type.")
