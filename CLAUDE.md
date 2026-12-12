@@ -1,6 +1,6 @@
 # Analytics Studio project rules
 
-**Current plan:** docs/plans/2026-11-21-team-plan.md (approved 2026-11-21; section 11 = docs/plans/2026-11-21-scale-plan-v2.md); evidence: docs/plans/2026-11-21-fable-report.md.
+**Current plan:** docs/plans/2026-12-12-audit-issues-and-plan.md (the audit plan is the authority, user 2026-12-12); work log of record: docs/plans/2026-11-29-pq-store-wiring-plan.md section 13.
 Coder routing from Sat 2026-11-21 13:00 +04 (user decision, overrides TEAM_PLAN section 10): Opus plans; Antigravity (wide tasks) or OpenCode (narrow tasks) code while they have tokens, else Haiku; Sonnet heads review and testing with read-only Haiku testers.
 
 ## Two-agent workflow (set by the user 2026-10-26)
