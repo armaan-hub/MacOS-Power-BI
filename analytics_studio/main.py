@@ -17,6 +17,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication
 
 from analytics_studio.controller import StudioController
+from analytics_studio.fonts import install_bundled_fonts, prepare_fontconfig
 
 logger = logging.getLogger(__name__)
 
@@ -110,9 +111,11 @@ def main() -> int:
     install_excepthook()
     # Custom QML backgrounds are supported by the Basic Controls style.
     QQuickStyle.setStyle("Basic")
+    prepare_fontconfig()
     app = QApplication(sys.argv)
     app.setApplicationName("Analytics Studio")
     app.setApplicationDisplayName("Analytics Studio")
+    install_bundled_fonts()
     available_fonts = {name.casefold(): name for name in QFontDatabase.families()}
     ui_font = next(
         (available_fonts[name.casefold()] for name in ("Segoe UI", "Arial", "Helvetica Neue")

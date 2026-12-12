@@ -83,4 +83,34 @@ def _leave_without_qt_teardown() -> None:
     os._exit(code)
 
 
+def _hook_qt_font_setup() -> None:
+    if sys.platform == "darwin":
+        return
+    import functools
+
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtWidgets import QApplication
+
+    from analytics_studio.fonts import install_bundled_fonts, prepare_fontconfig
+
+    prepare_fontconfig()
+    for cls in (QGuiApplication, QApplication):
+        orig_init = cls.__init__
+        if getattr(orig_init, "_analytics_studio_font_hook", False):
+            continue
+
+        @functools.wraps(orig_init)
+        def _wrapped_init(self, *args, _orig=orig_init, **kwargs):
+            prepare_fontconfig()
+            _orig(self, *args, **kwargs)
+            install_bundled_fonts()
+
+        _wrapped_init._analytics_studio_font_hook = True
+        cls.__init__ = _wrapped_init
+
+    install_bundled_fonts()
+
+
+_hook_qt_font_setup()
+
 atexit.register(_leave_without_qt_teardown)
