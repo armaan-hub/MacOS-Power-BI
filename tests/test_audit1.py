@@ -1,0 +1,82 @@
+"""AUDIT1: lock 479 everyday Power Query answers from the audit against Power BI."""
+
+from __future__ import annotations
+
+import collections
+import json
+from pathlib import Path
+import unittest
+
+from analytics_studio.m_engine.evaluator import evaluate_to_text
+
+ANSWERS_PATH = Path(__file__).parent / "pq_audit1_answers.json"
+
+EXPECTED_EQ_COUNT = 453
+EXPECTED_REF_KEYS = sorted([
+    "83", "118", "215", "219", "253", "254", "255", "256", "257", "262", "263",
+    "264", "328", "399", "423", "437", "438", "453", "469", "471", "472", "474",
+])
+EXPECTED_ENGERR_KEYS = ["451", "466"]
+EXPECTED_BOTHERR_KEYS: list[str] = []
+
+
+def _classify(powerbi: str, engine: str) -> str:
+    if engine == powerbi:
+        return "EQ"
+    if "not supported" in engine or "cannot be reproduced" in engine:
+        return "REF"
+    if engine.startswith("EXC"):
+        return "EXC"
+    if "E1:" in powerbi and "E1:" in engine:
+        return "BOTHERR"
+    if "E1:" in powerbi or powerbi.startswith("ERR"):
+        return "PBI-ERR"
+    if "E1:" in engine or engine.startswith("ERR"):
+        return "ENGERR"
+    return "DIFF"
+
+
+class Audit1Tests(unittest.TestCase):
+    by_class: dict[str, list[tuple[str, str, str]]]
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        rows = json.loads(ANSWERS_PATH.read_text(encoding="utf-8"))
+        by_class: dict[str, list[tuple[str, str, str]]] = collections.defaultdict(list)
+        for row in rows:
+            key = str(row["key"])
+            powerbi = str(row["powerbi"])
+            try:
+                engine = evaluate_to_text(row["script"])
+            except Exception as exc:
+                engine = "EXC " + repr(exc)
+            cls_name = _classify(powerbi, engine)
+            by_class[cls_name].append((key, powerbi, engine))
+        cls.by_class = by_class
+
+    def test_no_silent_difference(self) -> None:
+        unexpected: list[tuple[str, str, str, str]] = []
+        for cls_name in ("DIFF", "PBI-ERR", "EXC"):
+            for key, powerbi, engine in self.by_class[cls_name]:
+                unexpected.append((cls_name, key, powerbi, engine))
+        if unexpected:
+            for cls_name, key, powerbi, engine in unexpected:
+                print(f"{cls_name} key={key}\n  PBI={powerbi}\n  ENG={engine}")
+            self.fail(
+                f"Expected 0 DIFF/PBI-ERR/EXC, found {len(unexpected)}: "
+                + ", ".join(f"{cls_name}:{key}" for cls_name, key, _, _ in unexpected)
+            )
+
+    def test_equal_count(self) -> None:
+        self.assertEqual(len(self.by_class["EQ"]), EXPECTED_EQ_COUNT)
+
+    def test_refused_count(self) -> None:
+        ref_keys = sorted(key for key, _, _ in self.by_class["REF"])
+        self.assertEqual(len(ref_keys), len(EXPECTED_REF_KEYS))
+        self.assertEqual(ref_keys, EXPECTED_REF_KEYS)
+
+    def test_known_engine_errors(self) -> None:
+        engerr_keys = sorted(key for key, _, _ in self.by_class["ENGERR"])
+        botherr_keys = sorted(key for key, _, _ in self.by_class["BOTHERR"])
+        self.assertEqual(engerr_keys, EXPECTED_ENGERR_KEYS)
+        self.assertEqual(botherr_keys, EXPECTED_BOTHERR_KEYS)
