@@ -3482,3 +3482,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-12 Deeply nested XML (hundreds to thousands of levels) now opens on Mac and Linux; before it stopped at about 500 levels. Gate PASS.
 - 2026-12-12 Chart labels on Linux: the app now brings its own open-licence font for Linux, so percentage labels on charts fit and look the same as on the Mac. Gate PASS.
 - 2026-12-12 Binary text and current culture: #binary("...") with Base64 text and Culture.Current now give the same answers as Power BI (checked against 48 Power BI answers). Gate PASS.
+- 2026-12-12 Large tables show text like small ones: in the Data view of a table over 100,000 rows, text now follows Power BI's load rules (trailing spaces dropped, upper/lower-case variants shown with the first spelling), so filters and counts match the small-table view. Gate PASS.
