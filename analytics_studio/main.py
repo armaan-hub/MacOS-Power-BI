@@ -92,7 +92,21 @@ def _on_about_to_quit(controller: StudioController) -> None:
             logger.error("Failed to shutdown ProjectStore on aboutToQuit after retry.")
 
 
+def _run_smoke_engine_check() -> str:
+    """Import bundled engine/data dependencies and run a trivial M evaluation."""
+    import babel  # noqa: F401
+    import duckdb  # noqa: F401
+    import pyarrow  # noqa: F401
+    import xlrd  # noqa: F401
+    from analytics_studio.m_engine.evaluator import evaluate_to_text
+
+    return evaluate_to_text("1 + 1")
+
+
 def main() -> int:
+    smoke_test = "--smoke-test" in sys.argv[1:]
+    if smoke_test:
+        sys.argv = [sys.argv[0], *(arg for arg in sys.argv[1:] if arg != "--smoke-test")]
     install_excepthook()
     # Custom QML backgrounds are supported by the Basic Controls style.
     QQuickStyle.setStyle("Basic")
@@ -131,11 +145,29 @@ def main() -> int:
     else:
         QTimer.singleShot(0, window.requestActivate)
 
+    if smoke_test:
+        try:
+            engine_result = _run_smoke_engine_check()
+        except Exception as exc:
+            print(f"SMOKE ENGINE ERROR: {exc}", flush=True)
+            window.deleteLater()
+            QCoreApplication.sendPostedEvents(window, QEvent.Type.DeferredDelete)
+            return 1
+        print(f"SMOKE ENGINE {engine_result}", flush=True)
+        QTimer.singleShot(1500, app.quit)
+
     exit_code = app.exec()
     # Remove the window while the application still exists.  Left to Python's shutdown, QApplication deletes the controller
     # first, the window's bindings then update text with no application behind them, and the process ends with a segmentation fault.
     window.deleteLater()
     QCoreApplication.sendPostedEvents(window, QEvent.Type.DeferredDelete)
+    if smoke_test:
+        if exit_code != 0:
+            return exit_code
+        import PySide6
+
+        print(f"SMOKE OK qml={qml_path} version={PySide6.__version__}", flush=True)
+        return 0
     return exit_code
 
 

@@ -15,6 +15,10 @@ python -m analytics_studio.main
 
 Open an existing `.npa` project from **File → Open Project**, or pass its path as the first argument.
 
+## Install
+
+Prebuilt macOS Apple Silicon (`.app` inside `.dmg`) installer builds are documented in [packaging/README.md](packaging/README.md).
+
 ## Target platforms
 
 - **First release:** Apple Silicon Macs (M1 or newer), macOS Sonoma 14.4 or later. The intended support and manual-check matrix is Sonoma 14.4, Sequoia 15, and Tahoe 26.
