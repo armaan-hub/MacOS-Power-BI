@@ -3486,3 +3486,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-12 Project notes tidied: the message board now holds only current entries (older ones archived unchanged). Calculated columns work is paused until Power BI checks in the virtual machine are allowed again.
 - 2026-12-13 Power Query lists behave more like Power BI when a list holds an error: the error now shows only when that item is used (List.Generate, List.Sort, List.ContainsAll, Table.FromList). 8 more Power BI answers match.
 - 2026-12-13 Grouping or duplicating onto a column name that already exists now shows Power BI's own message ("The field 'X' already exists in the record.") instead of "not supported".
+- 2026-12-13 Month and weekday names now work in 18 languages (for example Spanish "martes"); before, only 4 worked. For 13 of them the names come from Power BI's date formatting, not yet checked against these two functions directly.

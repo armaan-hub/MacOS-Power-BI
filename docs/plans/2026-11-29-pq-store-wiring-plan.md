@@ -1197,3 +1197,7 @@ Commits dd897933, 99ff9cba (coder Haiku, 2 rounds). 8 probes fixed from saved Po
 ## 13.170 S1.6 M1: repeated column name message (2026-12-13, iteration 491)
 
 Commit 5edfc82c (coder Antigravity). `_group` uses `_no_repeat_exists`; `_duplicate_column` raises `_exists(new)`. Sonnet PASS; gate PASS 116,416 tests, DIFF 0. Open, needs VM: multi-collision name, key-vs-aggregate order, RowCount laziness; M2, M3 probes.
+
+## 13.171 S2.3 R9: culture month and day names (2026-12-13, iteration 492)
+
+Commit 12e552b2 (coder Antigravity). `_name_culture` serves every culture in `date_format.CULTURES`; `MEASURED_NAME_PAIRS` removed. Evidence: month lists equal saved `ToText "MMMM"` answers (`pq_fix3c1_answers.json` d2_*); direct MonthName/DayOfWeekName answers only en-US, de-DE, fr-FR, es-ES. The other 13 cultures are inferred until the VM can check them. Sonnet PASS; gate PASS 116,436 tests, DIFF 0. R8 parked (needs probes).
