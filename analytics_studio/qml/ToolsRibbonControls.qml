@@ -335,6 +335,8 @@ Item {
             Layout.preferredWidth: 28
             Layout.preferredHeight: 22
             checkable: true
+            // No click focus on Linux/Windows either: clicking must not commit decimalBox before discardTyped().
+            focusPolicy: Qt.TabFocus
             enabled: formatting.formatOn && formatting.hasFormat
             checked: formatting.percentOn
             padding: 0
@@ -355,6 +357,7 @@ Item {
             Layout.preferredWidth: 28
             Layout.preferredHeight: 22
             checkable: true
+            focusPolicy: Qt.TabFocus
             enabled: formatting.formatOn && formatting.hasFormat
             checked: formatting.separatorOn
             padding: 0
