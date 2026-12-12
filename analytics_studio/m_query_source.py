@@ -39,7 +39,14 @@ from analytics_studio.m_engine import values as V
 from analytics_studio.m_engine.evaluator import Env, evaluate, root_env
 from analytics_studio.m_engine.lexer import MSyntaxError
 from analytics_studio.m_engine.parser import parse
-from analytics_studio.m_script_step import DurationDays, _gap_text, _with_position, input_rows, stored_table
+from analytics_studio.m_script_step import (
+    DurationDays,
+    _gap_text,
+    _with_position,
+    duration_columns_of,
+    input_rows,
+    stored_table,
+)
 from analytics_studio.power_query_values import PowerQueryCellError
 from analytics_studio.project import MAX_M_SCRIPT_LENGTH
 from analytics_studio.transformations import TransformationError
@@ -832,13 +839,22 @@ def query_reads(script_or_node: str | A.Node, names: Iterable[str]) -> tuple[str
 def _query_thunk(name: str, provider: Callable[[], tuple[Any, dict[str, str]]]) -> V.Thunk:
     """Lazy, memoized table value for query ``name``; any provider or conversion failure is an uncatchable refusal."""
     def load() -> V.MValue:
+        duration_column: str | None = None
         try:
             candidate, column_types = provider()
-            headers, kinds, rows = input_rows(candidate, column_types)
-            return V.Table(tuple(zip(headers, kinds)), tuple(rows))
+            durations = sorted(duration_columns_of(candidate))
+            if durations:
+                duration_column = durations[0]
+            else:
+                headers, kinds, rows = input_rows(candidate, column_types)
+                return V.Table(tuple(zip(headers, kinds)), tuple(rows))
         except Exception as exc:  # noqa: BLE001 - a failed or unreadable query is a refusal, never an M error
             reason = str(exc) or type(exc).__name__
             raise _refuse(f"The query {name} could not be read: {reason}") from exc
+        raise _refuse(
+            f"A query that reads a duration column of the query {name} is not supported yet. "
+            f"Column: {duration_column}."
+        )
 
     return V.Thunk(load)
 
@@ -965,6 +981,8 @@ def evaluate_m_query(
                 f"The parameter {query_name} has the same name as a query. Rename the parameter or the query."
             )
     read_query_names = query_reads(node, provided_queries)
+    if name in read_query_names:
+        raise _refuse(f"The query {name} cannot read itself.")
     if read_query_names:
         _check_unmeasured_reads(node, "another query")
     bound = {record["name"]: parameter_engine_value(record) for record in records if record["name"] in read_names}

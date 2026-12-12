@@ -9,6 +9,7 @@ import unittest
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.m_engine.parser import parse
 from analytics_studio.m_query_source import evaluate_m_query, query_reads
+from analytics_studio.m_script_step import DurationDays, run_m_script
 from analytics_studio.power_query_values import PowerQueryCellError
 from analytics_studio.query_parameters import validate_query_parameters
 from analytics_studio.transformations import TransformationError
@@ -236,23 +237,133 @@ class EvaluateMQueryReadsTests(unittest.TestCase):
                 "m1", "Q", parameters=params, query_names=("Other",), query_tables={"Other": pa},
             )
 
-    def test_error_cells_in_referenced_query_stay_lazy_cell_errors(self) -> None:
+    def test_error_cells_in_referenced_query_match_run_m_script(self) -> None:
         raw = make_candidate(
-            ["Id", "Val"],
+            ["Id", "Val", "Misc"],
             [
-                {"Id": 1, "Val": PowerQueryCellError("Expression.Error", "boom")},
-                {"Id": 2, "Val": 10},
+                {"Id": 1, "Val": PowerQueryCellError("Expression.Error", "boom"), "Misc": PowerQueryCellError("DataFormat.Error", "bad")},
+                {"Id": 2, "Val": 10, "Misc": "ok"},
             ],
             "Raw",
         )
-        p_raw, _ = provider_for(raw, {"Id": "whole_number", "Val": "whole_number"})
-        script = 'let Out = Table.SelectRows(Raw, each [Id] = 2) in Out'
-        filtered = evaluate_m_query(script, "m1", "Filtered", query_tables={"Raw": p_raw})
-        self.assertEqual(filtered.rows, [{"Id": 2, "Val": 10}])
+        types = {"Id": "whole_number", "Val": "whole_number", "Misc": "any"}
+        p_raw, _ = provider_for(raw, types)
+
+        filtered = evaluate_m_query(
+            "let Out = Table.SelectRows(Raw, each [Id] = 2) in Out", "m1", "Filtered", query_tables={"Raw": p_raw},
+        )
+        step_filtered = run_m_script(
+            raw, "let Source = Raw, Out = Table.SelectRows(Source, each [Id] = 2) in Out", "Source", types,
+        )
+        self.assertEqual(filtered.rows, [{"Id": 2, "Val": 10, "Misc": "ok"}])
+        self.assertEqual(filtered.rows, step_filtered.rows)
+
+        caught = evaluate_m_query(
+            'let Out = Table.AddColumn(Raw, "Safe", each try [Val] + 1 otherwise -1, type number), '
+            'Out2 = Table.AddColumn(Out, "SafeMisc", each try [Misc] otherwise "fallback", type text) in Out2',
+            "m1", "Caught", query_tables={"Raw": p_raw},
+        )
+        step_caught = run_m_script(
+            raw,
+            'let Source = Raw, Out = Table.AddColumn(Source, "Safe", each try [Val] + 1 otherwise -1, type number), '
+            'Out2 = Table.AddColumn(Out, "SafeMisc", each try [Misc] otherwise "fallback", type text) in Out2',
+            "Source", types,
+        )
+        self.assertEqual([r["Safe"] for r in caught.rows], [Decimal("-1"), Decimal("11")])
+        self.assertEqual([r["SafeMisc"] for r in caught.rows], ["fallback", "ok"])
+        self.assertEqual(caught.rows[0]["Safe"], step_caught.rows[0]["Safe"])
+        self.assertEqual(caught.rows[0]["SafeMisc"], step_caught.rows[0]["SafeMisc"])
 
         kept = evaluate_m_query("let Out = Raw in Out", "m1", "Kept", query_tables={"Raw": p_raw})
-        self.assertIsInstance(kept.rows[0]["Val"], PowerQueryCellError)
+        step_kept = run_m_script(raw, "let Source = Raw in Source", "Source", types)
+        for col, reason in (("Val", "Expression.Error"), ("Misc", "DataFormat.Error")):
+            self.assertIsInstance(kept.rows[0][col], PowerQueryCellError)
+            self.assertIsInstance(step_kept.rows[0][col], PowerQueryCellError)
+            self.assertEqual((kept.rows[0][col].reason, kept.rows[0][col].message), (reason, step_kept.rows[0][col].message))
         self.assertEqual(kept.rows[1]["Val"], 10)
+        self.assertEqual(kept.rows[1]["Misc"], "ok")
+
+        for predicate, msg in (("[Val] > 0", "boom"), ('[Misc] = "ok"', "bad")):
+            with self.assertRaisesRegex(TransformationError, msg):
+                evaluate_m_query(
+                    f"let Out = Table.SelectRows(Raw, each {predicate}) in Out", "m1", "Fail", query_tables={"Raw": p_raw},
+                )
+            with self.assertRaisesRegex(TransformationError, msg):
+                run_m_script(raw, f"let Source = Raw, Out = Table.SelectRows(Source, each {predicate}) in Out", "Source", types)
+
+    def test_duration_columns_in_referenced_query_are_refused(self) -> None:
+        marked = ImportCandidate(
+            kind="m_query",
+            headers=["Id", "D"],
+            rows=[{"Id": 1, "D": DurationDays("1.5")}, {"Id": 2, "D": DurationDays("2.0")}],
+            options={"name": "B"},
+            notices=[],
+            source_id="src-B",
+            column_types={"Id": "whole_number", "D": "decimal_number"},
+            duration_headers=("D",),
+        )
+        p_marked, marked_calls = provider_for(marked, {"Id": "whole_number", "D": "decimal_number"})
+        for script in (
+            'let Out = Table.AddColumn(B, "x", each [D] > 1) in Out',
+            'let Out = try Table.AddColumn(B, "x", each [D] > 1) otherwise #table(type table [x = logical], {{false}}) in Out',
+        ):
+            with self.assertRaisesRegex(
+                TransformationError, r"A query that reads a duration column of the query B is not supported yet\. Column: D\.",
+            ):
+                evaluate_m_query(script, "m1", "A", query_tables={"B": p_marked})
+
+        unmarked_cells = make_candidate(["D"], [{"D": DurationDays("1.5")}], "B")
+        p_cells, _ = provider_for(unmarked_cells, {"D": "decimal_number"})
+        with self.assertRaisesRegex(
+            TransformationError, r"A query that reads a duration column of the query B is not supported yet\. Column: D\.",
+        ):
+            evaluate_m_query("let Out = B in Out", "m1", "A", query_tables={"B": p_cells})
+
+        empty_marked = ImportCandidate(
+            kind="m_query",
+            headers=["Id", "D"],
+            rows=[],
+            options={"name": "B"},
+            notices=[],
+            source_id="src-B-empty",
+            column_types={"Id": "whole_number", "D": "decimal_number"},
+            duration_headers=("D",),
+        )
+        p_empty, _ = provider_for(empty_marked, {"Id": "whole_number", "D": "decimal_number"})
+        with self.assertRaisesRegex(
+            TransformationError, r"A query that reads a duration column of the query B is not supported yet\. Column: D\.",
+        ):
+            evaluate_m_query("let Out = B in Out", "m1", "A", query_tables={"B": p_empty})
+
+        calls_before = marked_calls()
+        shadowed = evaluate_m_query(
+            "let B = #table(type table [X = number], {{1}}) in B", "m1", "A", query_tables={"B": p_marked},
+        )
+        self.assertEqual(shadowed.rows, [{"X": Decimal("1")}])
+        self.assertEqual(marked_calls(), calls_before)
+
+    def test_query_cannot_read_itself(self) -> None:
+        me = make_candidate(["X"], [{"X": 1}], "Me")
+        other = make_candidate(["X"], [{"X": 2}], "Other")
+        p_me, me_calls = provider_for(me, {"X": "whole_number"})
+        p_other, _ = provider_for(other, {"X": "whole_number"})
+
+        with self.assertRaisesRegex(TransformationError, r"^The query Me cannot read itself\.$"):
+            evaluate_m_query("let A = Me in A", "m1", "Me", query_tables={"Me": p_me, "Other": p_other})
+        self.assertEqual(me_calls(), 0)
+
+        reads_other = evaluate_m_query("let A = Other in A", "m1", "Me", query_tables={"Me": p_me, "Other": p_other})
+        self.assertEqual(reads_other.rows, [{"X": 2}])
+        self.assertEqual(me_calls(), 0)
+
+        shadowed = evaluate_m_query(
+            "let Me = #table(type table [X = number], {{7}}) in Me", "m1", "Me", query_tables={"Me": p_me},
+        )
+        self.assertEqual(shadowed.rows, [{"X": Decimal("7")}])
+        self.assertEqual(me_calls(), 0)
+
+        with self.assertRaisesRegex(TransformationError, "The M script refers to Me"):
+            evaluate_m_query("let A = Me in A", "m1", "Me", query_tables={})
 
     def test_query_tables_none_and_empty_match_todays_behaviour_and_refusal(self) -> None:
         good_script = "let S = #table(type table [A = number], {{1}}) in S"
