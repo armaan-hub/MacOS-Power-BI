@@ -175,3 +175,15 @@ def test_own_depth_500() -> None:
         assert isinstance(node[2], V.Table)
         node = node[2].rows[0]
     assert node[2].value == "x"
+
+
+def test_own_depth_1000_through_evaluator() -> None:
+    # own test: 1000 nested elements evaluated through evaluate_to_text (covers both xml_document and to_canonical)
+    depth = 1000
+    out = _doc("<a>" * depth + "x" + "</a>" * depth)
+    prefix = (
+        'table:cols=["Name":"text","Namespace":"text","Value":"any","Attributes":"table"];'
+        'rows=[list:[text:"a",text:"",'
+    )
+    empty_attrs = ',table:cols=["Name":"text","Namespace":"text","Value":"text"];rows=[]]]'
+    assert out == "V:" + prefix * depth + 'text:"x"' + empty_attrs * depth

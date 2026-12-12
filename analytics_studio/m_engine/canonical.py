@@ -138,46 +138,85 @@ def _offset_text(minutes: int) -> str:
 
 def to_canonical(value: V.MValue) -> str:
     """Canonical text of a value; raises MError when a lazy part of the value fails."""
-    if isinstance(value, V.Null):
-        return "null"
-    if isinstance(value, V.Logical):
-        return "true" if value.value else "false"
-    if isinstance(value, V.Number):
-        x = value.value
-        if math.isnan(x):
-            return "number:NaN"
-        if x == math.inf:
-            return "number:+Infinity"
-        if x == -math.inf:
-            return "number:-Infinity"
-        return "number:" + number_text_of(value)
-    if isinstance(value, V.Text):
-        return "text:" + _quoted(value.value)
-    if isinstance(value, V.Date):
-        return "date:" + _date_text(value.value)
-    if isinstance(value, V.Time):
-        return "time:" + _time_of_day(value.ticks)
-    if isinstance(value, V.DateTime):
-        return "datetime:" + _datetime_text(value.ticks)
-    if isinstance(value, V.DateTimeZone):
-        return "datetimezone:" + _datetime_text(value.ticks) + _offset_text(value.offset_minutes)
-    if isinstance(value, V.Duration):
-        return "duration:" + duration_text(value.ticks)
-    if isinstance(value, V.List):
-        return "list:[" + ",".join(to_canonical(V.force(item)) for item in value.items) + "]"
-    if isinstance(value, V.Record):
-        parts = [_quoted(name) + "=" + to_canonical(V.force(item)) for name, item in value.fields]
-        return "record:[" + ",".join(parts) + "]"
-    if isinstance(value, V.Table):
-        cols = ",".join(_quoted(name) + ":" + _quoted(kind.split("~")[0]) for name, kind in value.columns)  # "kind~TypeName~nullable"
-        rows = ",".join("list:[" + ",".join(to_canonical(V.force(cell)) for cell in row) + "]" for row in value.rows)
-        return f"table:cols=[{cols}];rows=[{rows}]"
-    if isinstance(value, V.Binary):
-        if value.bad:
-            raise MError("DataFormat.Error", "We couldn't convert to Binary.")
-        return "binary:" + base64.b64encode(value.value).decode("ascii")
-    if isinstance(value, V.Function):
-        return "function"
-    if isinstance(value, V.TypeValue):
-        return "type"
-    raise MError("Expression.Error", "unknown value kind")
+    out: list[str] = []
+    stack: list = [("val", value)]
+    while stack:
+        item = stack.pop()
+        tag = item[0]
+        if tag == "str":
+            out.append(item[1])
+            continue
+        if tag == "quoted":
+            out.append(_quoted(item[1]) + "=")
+            continue
+        v = V.force(item[1]) if tag == "force" else item[1]
+        if isinstance(v, V.Null):
+            out.append("null")
+        elif isinstance(v, V.Logical):
+            out.append("true" if v.value else "false")
+        elif isinstance(v, V.Number):
+            x = v.value
+            if math.isnan(x):
+                out.append("number:NaN")
+            elif x == math.inf:
+                out.append("number:+Infinity")
+            elif x == -math.inf:
+                out.append("number:-Infinity")
+            else:
+                out.append("number:" + number_text_of(v))
+        elif isinstance(v, V.Text):
+            out.append("text:" + _quoted(v.value))
+        elif isinstance(v, V.Date):
+            out.append("date:" + _date_text(v.value))
+        elif isinstance(v, V.Time):
+            out.append("time:" + _time_of_day(v.ticks))
+        elif isinstance(v, V.DateTime):
+            out.append("datetime:" + _datetime_text(v.ticks))
+        elif isinstance(v, V.DateTimeZone):
+            out.append("datetimezone:" + _datetime_text(v.ticks) + _offset_text(v.offset_minutes))
+        elif isinstance(v, V.Duration):
+            out.append("duration:" + duration_text(v.ticks))
+        elif isinstance(v, V.List):
+            out.append("list:[")
+            stack.append(("str", "]"))
+            items = v.items
+            for i in range(len(items) - 1, -1, -1):
+                if i < len(items) - 1:
+                    stack.append(("str", ","))
+                stack.append(("force", items[i]))
+        elif isinstance(v, V.Record):
+            out.append("record:[")
+            stack.append(("str", "]"))
+            fields = v.fields
+            for i in range(len(fields) - 1, -1, -1):
+                if i < len(fields) - 1:
+                    stack.append(("str", ","))
+                name, raw = fields[i]
+                stack.append(("force", raw))
+                stack.append(("quoted", name))
+        elif isinstance(v, V.Table):
+            cols = ",".join(_quoted(name) + ":" + _quoted(kind.split("~")[0]) for name, kind in v.columns)  # "kind~TypeName~nullable"
+            out.append(f"table:cols=[{cols}];rows=[")
+            stack.append(("str", "]"))
+            rows = v.rows
+            for r_idx in range(len(rows) - 1, -1, -1):
+                if r_idx < len(rows) - 1:
+                    stack.append(("str", ","))
+                row = rows[r_idx]
+                stack.append(("str", "]"))
+                for c_idx in range(len(row) - 1, -1, -1):
+                    if c_idx < len(row) - 1:
+                        stack.append(("str", ","))
+                    stack.append(("force", row[c_idx]))
+                stack.append(("str", "list:["))
+        elif isinstance(v, V.Binary):
+            if v.bad:
+                raise MError("DataFormat.Error", "We couldn't convert to Binary.")
+            out.append("binary:" + base64.b64encode(v.value).decode("ascii"))
+        elif isinstance(v, V.Function):
+            out.append("function")
+        elif isinstance(v, V.TypeValue):
+            out.append("type")
+        else:
+            raise MError("Expression.Error", "unknown value kind")
+    return "".join(out)
