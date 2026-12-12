@@ -1,0 +1,242 @@
+[
+  {
+    "key": "0",
+    "script": "#binary(\"AQ==\")",
+    "powerbi": "V:binary:AQ=="
+  },
+  {
+    "key": "1",
+    "script": "#binary(\"AQ\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "2",
+    "script": "#binary(\"AQI=\")",
+    "powerbi": "V:binary:AQI="
+  },
+  {
+    "key": "3",
+    "script": "#binary(\"AQI\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "4",
+    "script": "#binary(\"\")",
+    "powerbi": "V:binary:"
+  },
+  {
+    "key": "5",
+    "script": "#binary(\"  \")",
+    "powerbi": "V:binary:"
+  },
+  {
+    "key": "6",
+    "script": "#binary(\"AQ== \")",
+    "powerbi": "V:binary:AQ=="
+  },
+  {
+    "key": "7",
+    "script": "#binary(\" AQ==\")",
+    "powerbi": "V:binary:AQ=="
+  },
+  {
+    "key": "8",
+    "script": "#binary(\"A Q==\")",
+    "powerbi": "V:binary:AQ=="
+  },
+  {
+    "key": "9",
+    "script": "#binary(\"!!\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "10",
+    "script": "#binary(\"AQ=\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "11",
+    "script": "#binary(\"AQ===\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "12",
+    "script": "#binary(\"AAAA\")",
+    "powerbi": "V:binary:AAAA"
+  },
+  {
+    "key": "13",
+    "script": "#binary(\"/w==\")",
+    "powerbi": "V:binary:/w=="
+  },
+  {
+    "key": "14",
+    "script": "#binary(\"_w==\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "15",
+    "script": "#binary(\"-w==\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "16",
+    "script": "#binary(\"AQ#(lf)==\")",
+    "powerbi": "V:binary:AQ=="
+  },
+  {
+    "key": "17",
+    "script": "#binary(\"aGVsbG8=\")",
+    "powerbi": "V:binary:aGVsbG8="
+  },
+  {
+    "key": "18",
+    "script": "#binary(\"aGVsbG8\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "19",
+    "script": "#binary(\"YQ\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "20",
+    "script": "#binary(\"YWI\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "21",
+    "script": "#binary(\"YWJj\")",
+    "powerbi": "V:binary:YWJj"
+  },
+  {
+    "key": "22",
+    "script": "#binary(\"Zg==\")",
+    "powerbi": "V:binary:Zg=="
+  },
+  {
+    "key": "23",
+    "script": "#binary(\"Zm8=\")",
+    "powerbi": "V:binary:Zm8="
+  },
+  {
+    "key": "24",
+    "script": "#binary(\"Zm9v\")",
+    "powerbi": "V:binary:Zm9v"
+  },
+  {
+    "key": "25",
+    "script": "#binary(\"=AQ\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "26",
+    "script": "#binary(\"A\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "27",
+    "script": "#binary(\"AB\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "28",
+    "script": "#binary(\"ABC\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "29",
+    "script": "#binary(\"ABCD\")",
+    "powerbi": "V:binary:ABCD"
+  },
+  {
+    "key": "30",
+    "script": "#binary(\"A===\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "31",
+    "script": "#binary(\"QQ==QQ==\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "32",
+    "script": "#binary(\"#(tab)AQ==\")",
+    "powerbi": "V:binary:AQ=="
+  },
+  {
+    "key": "33",
+    "script": "#binary(\"AQ#(cr)#(lf)\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "34",
+    "script": "#binary(\"AA==AA==\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "35",
+    "script": "#binary(\"////\")",
+    "powerbi": "V:binary:////"
+  },
+  {
+    "key": "36",
+    "script": "#binary(\"+/+/\")",
+    "powerbi": "V:binary:+/+/"
+  },
+  {
+    "key": "37",
+    "script": "#binary(\"AQID\")",
+    "powerbi": "V:binary:AQID"
+  },
+  {
+    "key": "38",
+    "script": "#binary(\"AQIDBA==\")",
+    "powerbi": "V:binary:AQIDBA=="
+  },
+  {
+    "key": "39",
+    "script": "#binary(\"AQIDBA\")",
+    "powerbi": "ERR:Expression.Error: Invalid binary encoding."
+  },
+  {
+    "key": "40",
+    "script": "Binary.ToList(#binary(\"AQID\"))",
+    "powerbi": "V:list:[number:1,number:2,number:3]"
+  },
+  {
+    "key": "41",
+    "script": "Binary.Length(#binary(\"aGVsbG8=\"))",
+    "powerbi": "V:number:5"
+  },
+  {
+    "key": "42",
+    "script": "Text.FromBinary(#binary(\"aGVsbG8=\"))",
+    "powerbi": "V:text:\"hello\""
+  },
+  {
+    "key": "43",
+    "script": "Culture.Current",
+    "powerbi": "V:text:\"en-US\""
+  },
+  {
+    "key": "44",
+    "script": "Value.Type(Culture.Current) = type text",
+    "powerbi": "V:true"
+  },
+  {
+    "key": "45",
+    "script": "Text.Length(Culture.Current) > 0",
+    "powerbi": "V:true"
+  },
+  {
+    "key": "46",
+    "script": "Number.ToText(1234.5, \"N\", Culture.Current)",
+    "powerbi": "V:text:\"1,234.50\""
+  },
+  {
+    "key": "47",
+    "script": "Text.Upper(\"i\", Culture.Current)",
+    "powerbi": "V:text:\"I\""
+  }
+]

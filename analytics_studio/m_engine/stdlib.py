@@ -122,13 +122,31 @@ def _duration(days: MValue, hours: MValue, minutes: MValue, seconds: MValue) -> 
     return V.make_duration(total)
 
 
+_BASE64_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
+
+
+def _binary_from_base64(source: str) -> V.Binary:
+    """Decode strict base64 text as .NET Convert.FromBase64String: space, tab, CR, LF ignored; length % 4 == 0;
+    at most two trailing '=' pad chars; empty/all-whitespace text yields an empty binary."""
+    text = "".join(ch for ch in source if ch not in " \t\r\n")
+    if not text:
+        return V.Binary(b"", solid=True)
+    if len(text) % 4 != 0:
+        raise MError("Expression.Error", "Invalid binary encoding.")
+    body = text.rstrip("=")
+    padding = len(text) - len(body)
+    if padding > 2 or any(ch not in _BASE64_CHARS for ch in body):
+        raise MError("Expression.Error", "Invalid binary encoding.")
+    return V.Binary(base64.b64decode(text, validate=True), solid=True)
+
+
 def _binary(items: MValue) -> MValue:
-    """#binary({bytes}). Power BI builds a binary even from out-of-range numbers, but its serializer then
-    fails on it (UNREPRESENTABLE); ``bad`` reproduces that."""
+    """#binary({bytes}) or #binary(base64Text). Power BI builds a binary even from out-of-range numbers, but its
+    serializer then fails on it (UNREPRESENTABLE); ``bad`` reproduces that."""
     if isinstance(items, V.Null):
         raise MError("DataFormat.Error", "We couldn't convert to Binary.")
     if isinstance(items, V.Text):
-        raise MError("Expression.Error", "Invalid binary encoding.")
+        return _binary_from_base64(items.value)
     if not isinstance(items, V.List):
         raise V.convert_error(items, V.TypeValue("list"))
     data = bytearray()
@@ -145,6 +163,7 @@ def _binary(items: MValue) -> MValue:
     return V.Binary(bytes(data), bad=bad, solid=True)
 
 
+CURRENT_CULTURE = "en-US"
 _EN_US = ("", "en-us", "en", "en-gb", "en-au", "en-ca", "en-ie", "en-in", "en-nz", "en-za")  # same upper-casing
 
 
@@ -410,6 +429,7 @@ GLOBALS: dict = {
         "year", "month", "day", "hour", "minute", "second", "offsetHours", "offsetMinutes")), _datetimezone),
     "#duration": _native((("days", False), ("hours", False), ("minutes", False), ("seconds", False)), _duration),
     "#binary": _native((("list", False),), _binary),
+    "Culture.Current": V.Text(CURRENT_CULTURE),
     "Text.Upper": _native((("text", False), ("culture", True)), _text_upper),
     "Text.Length": _native((("text", False),), _text_length),
     "Text.From": _native((("value", False), ("culture", True)), _text_from),
