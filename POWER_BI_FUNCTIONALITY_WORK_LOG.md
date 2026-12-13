@@ -3493,3 +3493,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-13 Query references checked on 163 test scripts (merges, appends, lookups, chains) through the app: all give the same tables as the engine. The comparison with Power BI itself waits for the virtual machine.
 - 2026-12-13 Large tables (over 100,000 rows) now answer measures that use IF and VAR/RETURN; 9 of 14 everyday measures work there now (was 7).
 - 2026-12-13 Large tables now answer measures with ALL and REMOVEFILTERS inside CALCULATE (ignore a slicer); 10 of 14 everyday measures work there now.
+- 2026-12-13 Large tables now answer SUMX and AVERAGEX (11 of 14 everyday measures). Numbers written like 1e-07 in a file no longer lose digits on large tables.

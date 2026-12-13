@@ -1225,3 +1225,7 @@ Commit 5f23380e (coder Antigravity). Design briefs/S32_design.md + S32_attack.lo
 ## 13.177 S3.2 T1b: ALL/REMOVEFILTERS on store tables (2026-12-13, iteration 498)
 
 Commits f2b212df, b3cdb821 (Antigravity started, Haiku finished; 2 rounds). `_OuterFilterContextBuilder` engine reference; clear_context in dax_sql/dax_whitelist; original slicer context validated before clearing. Sweep 5,611 same / 0 differ. Open should-fix: pin the allowed refused-guard reasons. Gate PASS 116,685 tests, DIFF 0.
+
+## 13.178 S3.2 T2: SUMX/AVERAGEX on store tables (2026-12-13, iteration 499)
+
+Commits 1fe4e13a, f2584574 (coder Antigravity, 2 rounds). `SUM(expr ORDER BY __rn)`, HUGEINT wrap, `column_decimal_meta` exponent parsing. Sweep 6,061 same / 0 differ. Open: 28-digit decimal guard (engine rounds at 28 digits), HUGEINT overflow message. Gate PASS.
