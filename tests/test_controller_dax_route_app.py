@@ -1816,6 +1816,40 @@ def test_a_slicer_filters_the_cards_only_when_it_filters_some_visual(
         visual_twin._refresh_report()
 
 
+def test_an_all_measure_with_a_slicer_matches_the_in_memory_twin(
+    visual_pages: dict[str, Any], visual_store: StudioController, visual_twin: StudioController
+) -> None:
+    """S3.2 T1b round 2: ALL(table) clears the slicer, so the card is the whole-table total, equal to the twin."""
+    name, expression = "All Qty", "CALCULATE(SUM(sales[qty]), ALL(sales))"
+    saved = {id(c): list(c._project["model"].get("measures", [])) for c in (visual_store, visual_twin)}
+    for controller in (visual_store, visual_twin):
+        aid = controller._active_model_table_id()
+        controller._project["model"]["measures"] = [*saved[id(controller)], normalize_measure(name, expression, home_table_id=aid)]
+    try:
+        visual_store._refresh_report()
+        visual_twin._refresh_report()
+        assert visual_store._measure_errors == {}, visual_store._measure_errors
+        unfiltered = visual_store._measure_values[name]
+        _same_cards(visual_store, visual_twin, [name, "Sum Qty"])
+        with _quiet(visual_twin):
+            for controller in (visual_store, visual_twin):
+                controller.toggle_cross_filter(SLICER, "East")
+        visual_store._refresh_report()
+        visual_twin._refresh_report()
+        assert name not in visual_store._measure_errors, visual_store._measure_errors.get(name)
+        assert visual_store._measure_values["Sum Qty"] != unfiltered, "the slicer must reach the plain sum"
+        assert visual_store._measure_values[name] == unfiltered, "ALL clears the slicer: whole-table total"
+        _same_cards(visual_store, visual_twin, [name, "Sum Qty"])
+    finally:
+        with _quiet(visual_twin):
+            for controller in (visual_store, visual_twin):
+                controller._cross_filters.clear()
+        for controller in (visual_store, visual_twin):
+            controller._project["model"]["measures"] = saved[id(controller)]
+        visual_store._refresh_report()
+        visual_twin._refresh_report()
+
+
 def test_slicer_list_shows_only_the_values_that_still_have_rows_like_the_in_memory_list(
     visual_pages: dict[str, Any], visual_store: StudioController, visual_twin: StudioController
 ) -> None:

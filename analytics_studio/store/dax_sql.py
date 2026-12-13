@@ -1136,13 +1136,27 @@ def _plan_parts(
         if clear_problems:
             return Refusal(clear_problems[0])
         original_context = tuple(filter_context)
+        planner = _Planner(home_table, tables, column_meta, overrides)
+        predicate_nodes = list(predicates)
+        own_columns = own_predicate_columns(tuple(predicates), planner)
+        # Validate the ORIGINAL filter context first, so a slicer the whitelist refuses is refused even when ALL clears it.
+        # Own-column blocking is not applied here: a slicer on a column the clear drops is legal; the post-clear check
+        # below still blocks the own-column slicers that survive.
+        if original_context:
+            o_decision = classify_filter_context(
+                original_context,
+                home_table=decision.table,
+                tables=tables,
+                source_kind=source_kind,
+                max_digits=max_digits or None,
+                blocked_columns=list(blocked_columns),
+            )
+            if not o_decision.allowed:
+                return Refusal("; ".join(o_decision.reasons) or "filter context refused by the whitelist")
         filter_context, _dropped_context, clear_refusal = clear_context(filter_context, clears, decision.table.casefold())
         if clear_refusal:
             return Refusal(clear_refusal)
         all_context_nodes = [parse_expression(text) for text in original_context if text.strip()] if clears else []
-        planner = _Planner(home_table, tables, column_meta, overrides)
-        predicate_nodes = list(predicates)
-        own_columns = own_predicate_columns(tuple(predicates), planner)
         if filter_context:
             f_decision = classify_filter_context(
                 filter_context,
