@@ -1221,3 +1221,7 @@ Commit 6c0ac136 (coder Antigravity). 163 cases (seed 3104), app path vs inlined 
 ## 13.176 S3.2 T1a: IF and VAR/RETURN on store tables (2026-12-13, iteration 497)
 
 Commit 5f23380e (coder Antigravity). Design briefs/S32_design.md + S32_attack.log. Sweep 332 rows (312 same, 20 refused, 0 differ). g1_probe 9/14. Should-fix carried: engine-rule comment in `_eval_cond`, sweep family for bare BLANK() arithmetic, more seeded contexts. Gate PASS 116,662 tests, DIFF 0.
+
+## 13.177 S3.2 T1b: ALL/REMOVEFILTERS on store tables (2026-12-13, iteration 498)
+
+Commits f2b212df, b3cdb821 (Antigravity started, Haiku finished; 2 rounds). `_OuterFilterContextBuilder` engine reference; clear_context in dax_sql/dax_whitelist; original slicer context validated before clearing. Sweep 5,611 same / 0 differ. Open should-fix: pin the allowed refused-guard reasons. Gate PASS 116,685 tests, DIFF 0.
