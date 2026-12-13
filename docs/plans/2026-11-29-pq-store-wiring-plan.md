@@ -1229,3 +1229,8 @@ Commits f2b212df, b3cdb821 (Antigravity started, Haiku finished; 2 rounds). `_Ou
 ## 13.178 S3.2 T2: SUMX/AVERAGEX on store tables (2026-12-13, iteration 499)
 
 Commits 1fe4e13a, f2584574 (coder Antigravity, 2 rounds). `SUM(expr ORDER BY __rn)`, HUGEINT wrap, `column_decimal_meta` exponent parsing. Sweep 6,061 same / 0 differ. Open: 28-digit decimal guard (engine rounds at 28 digits), HUGEINT overflow message. Gate PASS.
+
+## 13.179 S3.2 T3: 28-digit guard, COUNTROWS(FILTER), MEDIAN on store tables (2026-12-13, iteration 500)
+
+Commit f9d7f001 (coder Haiku; Antigravity out of quota, OpenCode no output; 1 round). Decimal sums refuse past 28 digits, own HUGEINT refusal, MEDIAN via two middle values, COUNTROWS(FILTER) with column predicates. Sweep 175 new rows 0 differ. Thinker PASS. Gate PASS.
+Open: sweep rows for the 28-digit guard and IF/VAR/ALL shapes; grouped COUNTROWS(FILTER) key set check.
