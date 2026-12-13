@@ -3004,6 +3004,28 @@
     "iter_refused: SUMX(t, u[sw])",
     "iter_refused: SUMX(u, u[sw])"
   ],
+  "median_filter_refused": [
+    "countrows_filter: COUNTROWS(FILTER(t, LEFT(t[st], 1) = \"A\"))",
+    "countrows_filter: COUNTROWS(FILTER(t, NOT t[sf]))",
+    "countrows_filter: COUNTROWS(FILTER(t, t[sd] = BLANK()))",
+    "countrows_filter: COUNTROWS(FILTER(t, t[sf] = TRUE()))",
+    "countrows_filter_refused: COUNTROWS(FILTER(ALL(t), t[sw] > 5))",
+    "countrows_filter_refused: COUNTROWS(FILTER(t))",
+    "countrows_filter_refused: COUNTROWS(FILTER(t, t[sw] > 5 && t[scat] = \"A\"))",
+    "countrows_filter_refused: COUNTROWS(FILTER(t, t[sw] > AVERAGE(t[sw])))",
+    "median_group: MEDIAN(t[sw]) | by sb",
+    "median_group: MEDIAN(t[sw]) | by scat",
+    "median_group: MEDIAN(t[sw]) | by sdt",
+    "median_group: MEDIAN(t[sw]) | by sf",
+    "median_group: MEDIAN(t[sw]) | by sg",
+    "median_group: MEDIAN(t[sw]) | by st",
+    "median_refused: CALCULATE(MEDIAN(t[sw]), t[sw] > AVERAGE(t[sw]))",
+    "median_refused: MEDIAN(t)",
+    "median_refused: MEDIAN(t[sw] * 2)",
+    "median_scalar: MEDIAN(t[sdt])",
+    "median_scalar: MEDIAN(t[sf])",
+    "median_scalar: MEDIAN(t[st])"
+  ],
   "allowed_guard_reasons": [
     "a text IN together with a text equality on a non-ASCII literal or a literal containing ss in one CALCULATE is not on the store whitelist: the engine ignores the IN (measured by the C1b2 sweep)",
     "date column holds a date before 1900, which the engine shows differently",

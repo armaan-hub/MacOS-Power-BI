@@ -778,7 +778,7 @@ def test_validation_preview_and_lists_stay_synchronous_and_use_readers(
     labels = [item["label"] for item in app.pageFilterValues(table_id, "region")]
     assert labels == ["East", "West"]
     assert [item["label"] for item in app.searchPageFilterValues(table_id, "region", "ea")] == ["East"]
-    assert app.create_measure("Bad", "CALCULATE(MEDIAN(t[qty]), ALL(t))") is False
+    assert app.create_measure("Bad", "CALCULATE(PERCENTILEX.INC(t, t[qty], 0.5), ALL(t))") is False
     assert "busy" not in app.statusMessage.casefold()
     gate.release.set()
     wait_store_idle(app)
@@ -886,7 +886,7 @@ def test_cancel_preview_cancels_the_store_slot(app: StudioController, probe: Pla
 
 def test_a_preview_refusal_is_its_sentence(app: StudioController) -> None:
     done: list[str] = []
-    app._preview_measure_expression_async("Draft", "CALCULATE(MEDIAN(t[qty]), ALL(t))", done.append)
+    app._preview_measure_expression_async("Draft", "CALCULATE(PERCENTILEX.INC(t, t[qty], 0.5), ALL(t))", done.append)
     wait_store_idle(app)
     assert len(done) == 1 and "cannot be computed on a large table" in done[0], done
 

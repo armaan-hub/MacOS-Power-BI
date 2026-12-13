@@ -529,3 +529,28 @@ def test_iter_agg_sweep_catches_wrong_row_blank_and_wrap_rules(monkeypatch: pyte
     assert data2["sweep_counts"]["differs"] == 1
 
 
+
+
+def test_median_and_countrows_filter_catalog_is_pinned() -> None:
+    plain = build_sweep_catalog()
+    with_median = build_sweep_catalog(median_filter=True)
+    added = [r for r in with_median if r["shape"] in tool.MEDIAN_FILTER_FAMILIES]
+    assert len(with_median) - len(plain) == len(added)
+    assert {r["shape"] for r in added} == set(tool.MEDIAN_FILTER_FAMILIES)
+    assert len({r["id"] for r in with_median}) == len(with_median)
+    assert set(BASELINE["allowed_guard_reasons"]) == set(tool.ALLOWED_GUARD_REASONS)
+
+
+@pytest.mark.parametrize("size,seed", [(300, 1), (300, 7)])
+def test_median_and_countrows_filter_sweep_matches_engine(size: int, seed: int) -> None:
+    wanted = lambda r: r["shape"] in tool.MEDIAN_FILTER_FAMILIES  # noqa: E731
+    data = run_sweep(rows=size, seed=seed, median_filter=True, row_filter=wanted)
+    results = data["sweep_results"]
+    assert len(results) >= 150
+    failures = [(r["id"], r["status"], r["error"]) for r in results if r["status"] in tool.SWEEP_FAILURE_STATUSES]
+    assert not failures, failures
+    guards = [r for r in results if r["status"] == "refused-guard"]
+    unpinned = [r["id"] for r in guards if str(r.get("reason") or "").removeprefix("REFUSED: ") not in tool.ALLOWED_GUARD_REASONS]
+    assert not unpinned, unpinned
+    static = {r["id"] for r in results if r["status"] in tool._STATIC_REFUSAL_STATUSES}
+    assert static == set(BASELINE["median_filter_refused"])

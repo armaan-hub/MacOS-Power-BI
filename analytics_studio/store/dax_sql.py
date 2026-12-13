@@ -567,6 +567,7 @@ class ColumnMeta:
     digits: int
     int_digits: int | None = field(default=None, compare=False)
     exact: bool = field(default=True, compare=False)
+    raw_scale: int | None = field(default=None, compare=False)
 
 
 _DECIMAL_CELL_RE = "^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
@@ -632,11 +633,12 @@ def column_decimal_meta(store: Any, table: str, columns: list[str]) -> dict[str,
                 digits = int(raw_digits)
                 int_digits = int(raw_int)
                 exact = not bool(bad_syntax) and not bool(big_exp) and not (bool(has_exp) and scale >= MAX_DECIMAL_TOTAL)
+                actual_raw_scale = int(raw_scale)
             else:
-                scale, digits, int_digits, exact = 4, 0, 0, True
+                scale, digits, int_digits, exact, actual_raw_scale = 4, 0, 0, True, 0
         except Exception:
             continue
-        meta[col] = ColumnMeta(scale, digits, int_digits=int_digits, exact=exact)
+        meta[col] = ColumnMeta(scale, digits, int_digits=int_digits, exact=exact, raw_scale=actual_raw_scale)
     return meta
 
 
@@ -654,7 +656,15 @@ REASON_DATE_BEFORE_1900 = "date column holds a date before 1900, which the engin
 REASON_DECIMAL_LITERAL_FIT = "literal does not fit the column's decimal precision"
 REASON_DECIMAL_NOT_EXACT = "decimal column holds values that cannot be cast exactly"
 REASON_DECIMAL_PRECISION = "decimal integer digits plus scale exceed 38"
+REASON_DECIMAL_28_DIGITS = "decimal sum could exceed 28 significant digits"
+REASON_DECIMAL_OVERFLOW = "decimal sum overflows 38-digit precision"
 MAX_DECIMAL_TOTAL = 38
+
+
+def is_hugeint_overflow(exc: BaseException) -> bool:
+    """True when DuckDB failed with a HUGEINT / 128-bit integer addition or cast overflow."""
+    msg = str(exc).casefold()
+    return "overflow in hugeint" in msg or ("out of range" in msg and "hugeint" in msg)
 
 # The store's own load-order column. The physical rowid is the load order only on a fresh import: after a
 # re-sort or a derived table it is not, so any "first seen" order must use "__rn".
@@ -1021,13 +1031,60 @@ def _eval_iter_rows(spec: _IterSpec, rows: list[tuple[Any, ...]]) -> Decimal | R
         return Refusal(exc.reason)
 
 
+def _decimal_sum_28(
+    sum_val: Any,
+    cnt_val: Any,
+    abs_sum_val: Any,
+    raw_scale: int,
+    is_avg: bool,
+    overrides: dict[str, Any],
+) -> Decimal | Refusal | None:
+    """Guard SUM / AVERAGE over decimal columns against the engine's 28-digit Decimal rounding rule
+    (measures.py:26661, :26678): a single value is rounded once in 28-digit half-even context; multiple
+    values are answered only when sum(|v_i|) fits in 28 significant digits at `raw_scale` (so no
+    intermediate addition rounds), and refused otherwise.
+    """
+    cnt = int(cnt_val or 0)
+    if cnt == 0 or sum_val is None:
+        return None
+    sum_dec = to_decimal(sum_val)
+    divide_fn = StoreResultLayer.divide_ratio if overrides.get("gb_avg_float") else StoreResultLayer.divide
+    if cnt == 1:
+        rounded = dax_typed.QUIET.plus(sum_dec)
+        if not is_avg:
+            return rounded
+        return divide_fn(rounded, 1, overrides=overrides)
+    abs_dec = to_decimal(abs_sum_val)
+    if abs_dec > 0:
+        abs_int = (abs_dec.adjusted() + 1) if abs_dec >= 1 else 0
+        if abs_int + raw_scale > 28:
+            return Refusal(REASON_DECIMAL_28_DIGITS)
+    if not is_avg:
+        return sum_dec
+    return divide_fn(sum_val, cnt_val, overrides=overrides)
+
+
+def _eval_median(lo: Any, hi: Any, cnt_val: Any) -> Decimal | None:
+    """MEDIAN over exact middle values (measures.py:26662-26667): odd returns middle Decimal exact;
+    even computes (lo + hi) / 2 in the engine's 28-digit half-even Decimal context; empty is None.
+    """
+    cnt = int(cnt_val or 0)
+    if cnt == 0 or lo is None:
+        return None
+    low_dec = to_decimal(lo)
+    if cnt % 2 == 1:
+        return low_dec
+    high_dec = to_decimal(hi)
+    return dax_typed.QUIET.divide(dax_typed.QUIET.add(low_dec, high_dec), Decimal(2))
+
+
 @dataclass(frozen=True)
 class MeasurePlan:
     """One SELECT on the store and the rule that turns its result into the engine's Python value.
 
     kind is "scalar" (the first cell is the value), "average" (the SELECT returns SUM and COUNT and the value
-    is their exact quotient), or "iter_*" (SUMX / AVERAGEX row expressions). value_type is "number" (Decimal)
-    or "date" (DaxDateTime).
+    is their exact quotient), "decimal_sum"/"decimal_average" (28-digit guarded), "whole_sum", "median",
+    or "iter_*" (SUMX / AVERAGEX row expressions). value_type is "number" (Decimal) or "date" (DaxDateTime).
     """
 
     kind: str
@@ -1042,6 +1099,7 @@ class MeasurePlan:
     num_kind: str = "double"  # "int" (Int64) or "double": the static type the arithmetic combiner needs
     signed_zero_possible: bool = False
     iter_spec: _IterSpec | None = field(default=None, compare=False, repr=False)
+    raw_scale: int = 4
 
     grouped = False
 
@@ -1077,7 +1135,26 @@ class MeasurePlan:
         refused = run_plan_guards(store, date_guards=self.date_guards)
         if refused is not None:
             return refused
-        rows = store.execute(self.sql)
+        try:
+            rows = store.execute(self.sql)
+        except StoreError as exc:
+            if is_hugeint_overflow(exc):
+                return Refusal(REASON_DECIMAL_OVERFLOW)
+            raise
+        if self.kind in ("decimal_sum", "decimal_average"):
+            sum_val, count_val, abs_val = rows[0] if rows else (None, 0, None)
+            return _decimal_sum_28(
+                sum_val, count_val, abs_val, self.raw_scale, self.kind == "decimal_average", dict(self.overrides or {})
+            )
+        if self.kind == "median":
+            lo, hi, cnt_val = rows[0] if rows else (None, None, 0)
+            return _eval_median(lo, hi, cnt_val)
+        if self.kind == "whole_sum":
+            cell = rows[0][0] if rows else None
+            val = convert_result(cell, self.value_type)
+            if isinstance(val, Decimal) and abs(val) >= Decimal(10) ** 28:
+                return Refusal(REASON_DECIMAL_28_DIGITS)
+            return val
         if self.kind == "average":
             sum_val, count_val = rows[0] if rows else (None, None)
             return StoreResultLayer.divide(sum_val, count_val, overrides=dict(self.overrides or {}))
@@ -1454,6 +1531,7 @@ class _PlanParts:
     iter_expr: tuple[Any, ...] | None = None
     iter_cols: tuple[tuple[str, str, int], ...] = ()
     iter_row_kind: str = "double"
+    raw_scale: int = 4
 
 
 def _number_kind(agg: str, c_type: str | None) -> str:
@@ -1560,6 +1638,29 @@ def _plan_parts(
             if isinstance(sql, Refusal):
                 return sql
             where_parts.append(f"({sql})")
+        if not (isinstance(base, tuple) and base and base[0] == "call"):
+            return Refusal("unsupported base expression")
+        agg = base[1]
+        if (
+            agg == "COUNTROWS"
+            and len(base[2]) == 1
+            and isinstance(base[2][0], tuple)
+            and len(base[2][0]) == 3
+            and base[2][0][0] == "call"
+            and base[2][0][1] == "FILTER"
+        ):
+            filter_pred = base[2][0][2][1]
+            pred_sql = planner.predicate(filter_pred)
+            if isinstance(pred_sql, Refusal):
+                return pred_sql
+            if isinstance(filter_pred, tuple) and filter_pred[0] == "in":
+                ctor = filter_pred[2]
+                if any(str(item[1]).strip() == "" for item in ctor[1]):
+                    resolved_in = planner.resolve(filter_pred[1])
+                    if isinstance(resolved_in, Refusal):
+                        return resolved_in
+                    pred_sql = f"(NULLIF({trim_sql(quote_identifier(resolved_in.column))}, '') IS NOT NULL AND ({pred_sql}))"
+            where_parts.append(f"({pred_sql})")
         def physical_of(table_name: str) -> str | None:
             return next((p for t, p in store_tables.items() if t.casefold() == table_name.casefold()), None)
 
@@ -1597,17 +1698,15 @@ def _plan_parts(
             if isinstance(reg, Refusal):
                 return reg
         where_clause = ("WHERE " + _AND_JOIN.join(where_parts)) if where_parts else ""
-        if not (isinstance(base, tuple) and base and base[0] == "call"):
-            return Refusal("unsupported base expression")
-        agg = base[1]
         col: str | None = None
         c_type: str | None = None
         scale = 4
+        raw_scale = 4
         iter_expr: tuple[Any, ...] | None = None
         iter_cols: list[tuple[str, str, int]] = []
         iter_row_kind = "double"
         num_kind = "double"
-        signed_zero_possible = False
+        signed_zero_possible = agg == "MEDIAN"
         if agg in ITERATOR_FUNCTIONS:
             iter_expr = base[2][1]
             seen_cols: dict[str, tuple[str, str, int]] = {}
@@ -1640,10 +1739,13 @@ def _plan_parts(
                 return resolved
             col, c_type = quote_identifier(resolved.column), resolved.col_type
             if c_type == "decimal_number":
-                reg = register_decimal(resolved.table, resolved.column, planner.meta_for(resolved))
+                dec_meta = planner.meta_for(resolved)
+                reg = register_decimal(resolved.table, resolved.column, dec_meta)
                 if isinstance(reg, Refusal):
                     return reg
                 scale = reg
+                assert dec_meta is not None
+                raw_scale = dec_meta.scale if dec_meta.raw_scale is None else dec_meta.raw_scale
             elif c_type == "date":
                 date_refs.append((resolved.table, resolved.column))
         if agg not in ITERATOR_FUNCTIONS:
@@ -1678,6 +1780,7 @@ def _plan_parts(
         iter_expr=iter_expr,
         iter_cols=tuple(iter_cols),
         iter_row_kind=iter_row_kind,
+        raw_scale=raw_scale,
     )
 
 
@@ -1785,8 +1888,43 @@ def plan_measure(
     if isinstance(parts, Refusal):
         return parts
     iter_spec: _IterSpec | None = None
+    legacy_decimal = bool(parts.overrides.get("m8_decimal_double") or parts.overrides.get("m8_prime_decimal_double"))
+    legacy_whole = bool(parts.overrides.get("m4_whole_double"))
     if parts.agg in ITERATOR_FUNCTIONS:
         kind, sql_text, iter_spec = _build_iter_measure(parts)
+    elif parts.agg == "SUM" and parts.c_type == "decimal_number" and not legacy_decimal:
+        # The engine sums in a 28-digit Decimal context (measures.py:26661): the guard checks the abs sum (see _decimal_sum_28)
+        cast_c = f"TRY_CAST(NULLIF({parts.col}, '') AS DECIMAL(38, {parts.scale}))"
+        sql_text = f"SELECT SUM({cast_c}), COUNT({cast_c}), SUM(ABS({cast_c})) FROM {parts.t_q} {parts.where_clause}"
+        kind = "decimal_sum"
+    elif parts.agg == "AVERAGE" and parts.c_type == "decimal_number" and not parts.overrides.get("csv_avg_scale_3"):
+        cast_c = f"TRY_CAST(NULLIF({parts.col}, '') AS DECIMAL(38, {parts.scale}))"
+        sql_text = f"SELECT SUM({cast_c}), COUNT({cast_c}), SUM(ABS({cast_c})) FROM {parts.t_q} {parts.where_clause}"
+        kind = "decimal_average"
+    elif parts.agg == "SUM" and parts.c_type == "whole_number" and not legacy_whole:
+        built = aggregate_sql(
+            parts.agg, parts.col, parts.c_type, parts.where_clause, parts.scale,
+            t_q=parts.t_q, is_parquet=False, overrides=parts.overrides,
+        )
+        if not isinstance(built, str):
+            return built if isinstance(built, Refusal) else Refusal("no SQL for SUM")
+        sql_text = built
+        kind = "whole_sum"
+    elif parts.agg == "MEDIAN":
+        if parts.c_type == "decimal_number":
+            cast_c = f"TRY_CAST(NULLIF({parts.col}, '') AS DECIMAL(38, {parts.scale}))"
+        else:
+            cast_c = f"TRY_CAST(NULLIF({parts.col}, '') AS HUGEINT)"
+        # the two middle values of the non-blank sorted column and the count; the engine's arithmetic runs in Python
+        sql_text = (
+            f"WITH v AS (SELECT {cast_c} AS x FROM {parts.t_q} {parts.where_clause}), "
+            "nv AS (SELECT x FROM v WHERE x IS NOT NULL), "
+            "c AS (SELECT COUNT(*) AS n FROM nv), "
+            "r AS (SELECT x, row_number() OVER (ORDER BY x) - 1 AS i FROM nv) "
+            "SELECT (SELECT x FROM r WHERE i = (SELECT (n - 1) // 2 FROM c)), "
+            "(SELECT x FROM r WHERE i = (SELECT n // 2 FROM c)), (SELECT n FROM c)"
+        )
+        kind = "median"
     elif parts.agg == "AVERAGE":
         cast_c = average_cast_sql(parts.col or "", parts.c_type, parts.scale, False, parts.overrides)
         sql_text = f"SELECT SUM({cast_c}), COUNT({cast_c}) FROM {parts.t_q} {parts.where_clause}"
@@ -1813,6 +1951,7 @@ def plan_measure(
         num_kind=parts.num_kind,
         signed_zero_possible=parts.signed_zero_possible,
         iter_spec=iter_spec,
+        raw_scale=parts.raw_scale,
     )
 
 
@@ -1959,6 +2098,7 @@ class GroupByPlan:
     num_kind: str = "double"
     signed_zero_possible: bool = False
     iter_spec: _IterSpec | None = field(default=None, compare=False, repr=False)
+    raw_scale: int = 4
 
     grouped = True
 
@@ -1987,7 +2127,12 @@ class GroupByPlan:
         )
         if refused is not None:
             return refused
-        raw_rows = store.execute(self.sql)
+        try:
+            raw_rows = store.execute(self.sql)
+        except StoreError as exc:
+            if is_hugeint_overflow(exc):
+                return Refusal(REASON_DECIMAL_OVERFLOW)
+            raise
         out: list[tuple[str, Decimal | dax_dates.DaxDateTime | None]] = []
         if self.kind == "iter_const":
             assert self.iter_spec is not None
@@ -2052,6 +2197,16 @@ class GroupByPlan:
                 if self.kind == "average":
                     divide = StoreResultLayer.divide_ratio if (self.overrides or {}).get("gb_avg_float") else StoreResultLayer.divide
                     value = divide(row[1], row[2], overrides=dict(self.overrides or {}))
+                elif self.kind in ("decimal_sum", "decimal_average"):
+                    value = _decimal_sum_28(
+                        row[1], row[2], row[3], self.raw_scale, self.kind == "decimal_average", dict(self.overrides or {})
+                    )
+                    if isinstance(value, Refusal):
+                        return value
+                elif self.kind == "whole_sum":
+                    value = convert_result(row[1], self.value_type)
+                    if isinstance(value, Decimal) and abs(value) >= Decimal(10) ** 28:
+                        return Refusal(REASON_DECIMAL_28_DIGITS)
                 else:
                     value = convert_result(row[1], self.value_type)
                 out.append((key, value))
@@ -2238,6 +2393,14 @@ def plan_group_by(
                     f"JOIN (SELECT {group_sql} AS g, {value_cols} FROM {parts.t_q} {parts.where_clause} GROUP BY {group_sql}) v "
                     f"ON s.g IS NOT DISTINCT FROM v.g ORDER BY {order_join}"
                 )
+    elif parts.agg in ("SUM", "AVERAGE") and parts.c_type == "decimal_number" and not (
+        parts.overrides.get("m8_decimal_double") or parts.overrides.get("m8_prime_decimal_double")
+        or (parts.agg == "AVERAGE" and parts.overrides.get("csv_avg_scale_3"))
+    ):
+        cast_c = f"TRY_CAST(NULLIF({parts.col}, '') AS DECIMAL(38, {parts.scale}))"
+        value_exprs = [f"SUM({cast_c})", f"COUNT({cast_c})", f"SUM(ABS({cast_c}))"]
+        kind = "decimal_average" if parts.agg == "AVERAGE" else "decimal_sum"
+        sql_text = ""
     elif parts.agg == "AVERAGE":
         cast_c = average_cast_sql(parts.col or "", parts.c_type, parts.scale, False, parts.overrides)
         value_exprs = [f"SUM({cast_c})", f"COUNT({cast_c})"]
@@ -2254,7 +2417,7 @@ def plan_group_by(
         if not (built.startswith("SELECT ") and built.endswith(suffix)):
             return Refusal(f"no group-by SQL for {parts.agg}")
         value_exprs = [built[len("SELECT "):-len(suffix)]]
-        kind = "scalar"
+        kind = "whole_sum" if (parts.agg == "SUM" and parts.c_type == "whole_number" and not parts.overrides.get("m4_whole_double")) else "scalar"
         sql_text = ""
     if not sql_text:
         if not parts.where_clause:
@@ -2288,6 +2451,7 @@ def plan_group_by(
         num_kind=parts.num_kind,
         signed_zero_possible=parts.signed_zero_possible,
         iter_spec=iter_spec,
+        raw_scale=parts.raw_scale,
     )
 
 

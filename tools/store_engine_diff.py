@@ -2499,6 +2499,63 @@ def _all_rows() -> list[dict[str, Any]]:
     return rows
 
 
+MEDIAN_FILTER_FAMILIES = (
+    "median_scalar", "median_ctx", "median_ties", "median_group", "median_refused",
+    "countrows_filter", "countrows_filter_ctx", "countrows_filter_group", "countrows_filter_refused",
+)
+
+
+def _median_filter_rows() -> list[dict[str, Any]]:
+    """MEDIAN(column) and COUNTROWS(FILTER(home, predicate)) families (S3.2 T3): scalar, outer contexts, ties and blanks,
+    grouped (MEDIAN refused by name, COUNTROWS(FILTER) answered), and the refusals."""
+    rows: list[dict[str, Any]] = []
+    seeded = seeded_slicer_contexts()
+    fixed_ctxs: list[tuple[str, ...]] = [
+        (), ("t[sw] > 5",), ('t[scat] = "A"',), ("t[sw] > 5", 't[scat] = "A"'), ('t[scat] = "ZZZ"',),
+    ]
+
+    def add(family: str, dax: str, ctx: tuple[str, ...] = (), group: str | None = None, *, outer_context: bool = False) -> None:
+        row = _sweep_row(family, dax, ctx, group)
+        if outer_context:
+            row["outer_context"] = True
+        rows.append(row)
+
+    for dax in (
+        "MEDIAN(t[sw])", "MEDIAN(t[sd])", 'CALCULATE(MEDIAN(t[sd]), t[sw] > 5)', 'CALCULATE(MEDIAN(t[sw]), t[scat] IN {"A", "B"})',
+        "MEDIAN(t[sdt])", "MEDIAN(t[st])", "MEDIAN(t[sf])",
+    ):
+        add("median_scalar", dax)
+    for ctx in dict.fromkeys(fixed_ctxs + list(seeded)):
+        for dax in ("MEDIAN(t[sw])", "MEDIAN(t[sd])", "CALCULATE(MEDIAN(t[sd]), ALL(t[scat]))"):
+            add("median_ctx", dax, ctx, outer_context=True)
+    for ctx in (('t[sw] = 0 || t[sw] = 1',), ('t[sw] < 3',), ('t[scat] = "ZZZ"',), ('t[sd] < 0',)):
+        add("median_ties", "MEDIAN(t[sw])", ctx)
+        add("median_ties", "MEDIAN(t[sd])", ctx)
+    for group in SWEEP_GROUP_COLUMNS:
+        add("median_group", "MEDIAN(t[sw])", (), group)
+    add("median_refused", "CALCULATE(MEDIAN(t[sw]), t[sw] > AVERAGE(t[sw]))")
+    add("median_refused", "MEDIAN(t[sw] * 2)")
+    add("median_refused", "MEDIAN(t)")
+
+    predicates = (
+        "t[sw] > 5", "t[sw] = 0", "t[sw] <> 5", "t[sw] >= 1", "t[sd] >= 0", "t[sd] < 12.345", "t[sd] = BLANK()",
+        'LEFT(t[st], 1) = "A"', 't[scat] = "A"', 't[scat] IN {"A", "B"}', 't[scat] IN {"", "A"}', 't[st] = "A"',
+        "t[sdt] >= DATE(2026,1,1)", "t[sf] = TRUE()", "NOT t[sf]", "t[sw] = 0 || t[sw] = 1",
+    )
+    for predicate in predicates:
+        add("countrows_filter", f"COUNTROWS(FILTER(t, {predicate}))")
+    for ctx in dict.fromkeys(fixed_ctxs + list(seeded)):
+        add("countrows_filter_ctx", "COUNTROWS(FILTER(t, t[sw] > 5))", ctx, outer_context=True)
+        add("countrows_filter_ctx", "CALCULATE(COUNTROWS(FILTER(t, t[sd] >= 0)), ALL(t[scat]))", ctx, outer_context=True)
+    for group in SWEEP_GROUP_COLUMNS:
+        add("countrows_filter_group", "COUNTROWS(FILTER(t, t[sw] > 5))", (), group)
+    add("countrows_filter_refused", "COUNTROWS(FILTER(t, t[sw] > AVERAGE(t[sw])))")
+    add("countrows_filter_refused", "COUNTROWS(FILTER(t, t[sw] > 5 && t[scat] = \"A\"))")
+    add("countrows_filter_refused", "COUNTROWS(FILTER(ALL(t), t[sw] > 5))")
+    add("countrows_filter_refused", "COUNTROWS(FILTER(t))")
+    return rows
+
+
 def _iter_rows() -> list[dict[str, Any]]:
     """SUMX and AVERAGEX row-expression families (S3.2 T2): scalar, grouped, contexts, combiners, and refusals."""
     rows: list[dict[str, Any]] = []
@@ -2737,6 +2794,7 @@ def build_sweep_catalog(
     if_var: bool = False,
     all_clear: bool = False,
     iter_agg: bool = False,
+    median_filter: bool = False,
 ) -> list[dict[str, Any]]:
     """Deterministic literal-sweep rows (ids are built from the content, never from a seed or a counter).
 
@@ -2839,6 +2897,8 @@ def build_sweep_catalog(
         rows.extend(_all_rows())
     if iter_agg:
         rows.extend(_iter_rows())
+    if median_filter:
+        rows.extend(_median_filter_rows())
     seen: set[str] = set()
     for row in rows:
         if row["id"] in seen:
@@ -2912,6 +2972,7 @@ def run_sweep(
     if_var: bool = False,
     all_clear: bool = False,
     iter_agg: bool = False,
+    median_filter: bool = False,
 ) -> dict[str, Any]:
     """Literal sweep: every row of build_sweep_catalog against the engine, through plan_measure / plan_group_by.
 
@@ -2993,7 +3054,7 @@ def run_sweep(
 
             max_digits = {col: m.digits for (_, col), m in plan_meta.items()}
             results: list[dict[str, Any]] = []
-            for item in build_sweep_catalog(SWEEP_HEADERS, arithmetic=arithmetic, if_var=if_var, all_clear=all_clear, iter_agg=iter_agg):
+            for item in build_sweep_catalog(SWEEP_HEADERS, arithmetic=arithmetic, if_var=if_var, all_clear=all_clear, iter_agg=iter_agg, median_filter=median_filter):
                 if row_filter is not None and not row_filter(item):
                     continue
                 ctx = tuple(item["filter_context"])

@@ -42,6 +42,7 @@ _UNCATALOGUED_TYPE_NAMES: frozenset[str] = frozenset({"datetime", "fixed"})
 ALLOWED_AGGREGATES: dict[str, frozenset[str]] = {
     "SUM": frozenset({"whole_number", "decimal_number"}),
     "AVERAGE": frozenset({"whole_number", "decimal_number"}),
+    "MEDIAN": frozenset({"whole_number", "decimal_number"}),
     "MIN": frozenset({"whole_number", "decimal_number", "date"}),
     "MAX": frozenset({"whole_number", "decimal_number", "date"}),
     "COUNT": frozenset({"whole_number", "decimal_number", "date"}),
@@ -201,6 +202,8 @@ REASON_ITERATOR_ROW_CAP_DEPTH = (
 REASON_ITERATOR_RISKY_ZERO_NAN = (
     "iterator over a NaN beside a product with a constant zero is not on the store whitelist"
 )
+REASON_COUNTROWS_FILTER_TABLE = "COUNTROWS(FILTER(...)) can only filter the home table"
+REASON_FILTER_ARITY = "FILTER requires a table and a predicate"
 
 
 def _in_item_folds_differently(text: str) -> bool:
@@ -788,7 +791,7 @@ def _source_reasons(
     if isinstance(base_node, tuple) and base_node and base_node[0] == "call":
         if base_node[1] == "COUNTA" and source_kind == "parquet":
             out.append(REASON_PARQUET_COUNTA)
-        if base_node[1] in ALLOWED_AGGREGATES or base_node[1] in ITERATOR_FUNCTIONS:
+        if base_node[1] in ALLOWED_AGGREGATES or base_node[1] in ITERATOR_FUNCTIONS or base_node[1] == "COUNTROWS":
             refs.extend(_collect_references(base_node[2]))
     refs.extend(_collect_references(predicates))
     for t_name, c_name in refs:
@@ -1251,9 +1254,7 @@ def _leaf_total_kind(
     fn = node[1]
     if fn in {"COUNTROWS", "COUNT", "COUNTA", "COUNTBLANK", "DISTINCTCOUNT"}:
         return "int"
-    if fn == "AVERAGE":
-        return "double"
-    if fn == "AVERAGEX":
+    if fn in {"AVERAGE", "AVERAGEX", "MEDIAN"}:
         return "double"
     if fn == "SUMX" and len(node[2]) == 2:
         return row_expr_kind(node[2][1], tables_norm, tables_orig, home_table_norm, measures_norm)
@@ -1365,11 +1366,43 @@ def _classify_base_aggregate(
     if fn == "DISTINCTCOUNTNOBLANK":
         return WhitelistDecision(False, None, None, (REASON_DISTINCTCOUNTNOBLANK,))
 
-    # COUNTROWS(T)
+    # COUNTROWS(T) or COUNTROWS(FILTER(T, <predicate>))
     if fn == "COUNTROWS":
         if len(args) != 1:
             return WhitelistDecision(False, None, None, ("COUNTROWS requires exactly one argument",))
         arg = args[0]
+        if isinstance(arg, tuple) and len(arg) == 3 and arg[0] == "call" and arg[1] == "FILTER":
+            f_args = arg[2]
+            if len(f_args) != 2:
+                return WhitelistDecision(False, None, None, (REASON_FILTER_ARITY,))
+            f_table, f_pred = f_args
+            if not isinstance(f_table, tuple) or not f_table:
+                return WhitelistDecision(False, None, None, (REASON_COUNTROWS_FILTER_TABLE,))
+            if f_table[0] == "call":
+                if f_table[1] in CLEAR_FUNCTIONS:
+                    return WhitelistDecision(False, None, None, (REASON_CLEAR_FORM,))
+                return WhitelistDecision(False, None, None, (f"function {f_table[1]} is not on the store whitelist",))
+            if f_table[0] == "table_call":
+                return WhitelistDecision(False, None, None, (f"function {f_table[1]} is not on the store whitelist",))
+            if f_table[0] != "table":
+                return WhitelistDecision(False, None, None, (REASON_COUNTROWS_FILTER_TABLE,))
+            t_name = f_table[1]
+            t_fold = t_name.casefold()
+            if t_fold not in tables_norm:
+                return WhitelistDecision(False, None, None, (f"unknown table '{t_name}'",))
+            if t_fold != home_table_norm:
+                return WhitelistDecision(False, None, None, (REASON_COUNTROWS_FILTER_TABLE,))
+            f_reasons: list[str] = []
+            f_refs: set[str] = set()
+            _check_predicate(f_pred, tables_norm, tables_orig, home_table_norm, measures_norm, f_reasons, f_refs)
+            if f_reasons:
+                return WhitelistDecision(False, None, None, tuple(dict.fromkeys(f_reasons)))
+            if len(f_refs) > 1:
+                t_names = sorted(f_refs)
+                return WhitelistDecision(False, None, None, (f"measure references multiple tables: {', '.join(t_names)}",))
+            if any(t.casefold() != home_table_norm for t in f_refs):
+                return WhitelistDecision(False, None, None, (REASON_COUNTROWS_FILTER_TABLE,))
+            return WhitelistDecision(True, tables_orig[t_fold], "COUNTROWS_FILTER", ())
         if not isinstance(arg, tuple) or arg[0] != "table":
             return WhitelistDecision(False, None, None, ("COUNTROWS argument must be a table",))
         t_name = arg[1]

@@ -872,8 +872,11 @@ def check_values_match_engine(env: Env) -> None:
 
 def test_mutant_wrong_value_is_caught(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
     check_values_match_engine(env)
-    real = dax_sql.convert_result
-    monkeypatch.setattr(dax_sql, "convert_result", lambda cell, kind: (real(cell, kind) + Decimal(1)) if cell is not None else None)
+    real = dax_sql._decimal_sum_28  # the decimal SUM and AVERAGE answers come from the 28-digit guard
+    monkeypatch.setattr(
+        dax_sql, "_decimal_sum_28",
+        lambda *args, **kwargs: (lambda value: value + Decimal(1) if isinstance(value, Decimal) else value)(real(*args, **kwargs)),
+    )
     with pytest.raises(AssertionError):
         check_values_match_engine(env)
 
