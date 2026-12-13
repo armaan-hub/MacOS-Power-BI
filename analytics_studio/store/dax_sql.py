@@ -20,20 +20,23 @@ route builds a new plan on every call and its cache key holds the table version,
 from __future__ import annotations
 
 import datetime as _dt
+import math
 import string
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Callable, Mapping
 
-from analytics_studio import dax_dates
+from analytics_studio import dax_dates, dax_typed
 from analytics_studio.measures import MeasureError, parse_expression
 from analytics_studio.store import dax_arith
 from analytics_studio.store.base import StoreError
 from analytics_studio.store.dax_whitelist import (
+    ITERATOR_FUNCTIONS,
     MAX_PREDICATES,
     REASON_CAP_PREDICATES,
     _canonical_type,
     REASON_IN_FOLD_EQ_MIX,
+    REASON_ITERATOR_RISKY_ZERO_NAN,
     REASON_CLEAR_GROUPED,
     _collect_references,
     _in_item_folds_differently,
@@ -42,6 +45,7 @@ from analytics_studio.store.dax_whitelist import (
     clear_context,
     has_clear_call,
     in_mix_reason,
+    row_expr_kind,
     split_clear_arguments,
 )
 from analytics_studio.store.text_rules import TRIM_CHARS_SQL, first_spelling_expr_sql, first_spelling_sql, fold_sql, trim_sql
@@ -675,11 +679,298 @@ def _run_plan_guards(
 
 
 @dataclass(frozen=True)
+class _IterSpec:
+    """Execution spec for SUMX / AVERAGEX row expressions (S3.2 T2).
+
+    Mirrors analytics_studio/measures.py:
+    - blank rows skipped; blank in +/- counts as 0 (both blank -> blank), in * gives blank (_binary_value, :6966-6994)
+    - DIVIDE blank numerator -> blank; 0/blank/subnormal denominator -> alt/blank (:25438-25489)
+    - int64 row ops wrap at 64 bits (:6954-6963, :23874, :24076-24077); SUMX/AVERAGEX wraps int64 sum (:24572-24577)
+    - double row ops run in IEEE 754 float (:22871-22905); SUMX sums double in __rn order (:24545-24552) or counted*val if const (:24554)
+    - single non-blank row keeps exact Decimal (:24544-24545); AVERAGEX of all-NaN over stored scan is 0 (:24585)
+    """
+
+    agg: str
+    expr: tuple[Any, ...]
+    row_kind: str  # "int" or "double"
+    cols: tuple[tuple[str, str, int], ...] = ()  # (actual_col, col_type, scale)
+    single_sql: str = ""
+    risky_zero: bool = False
+
+
+_INT64_RANGE = Decimal(2) ** 63
+_DOUBLE_MAX = Decimal("1.7976931348623157E+308")
+
+
+def _wrap_int64(value: int) -> int:
+    """Signed 64-bit two's-complement wrap (measures.py:6963, :24577)."""
+    return ((value + 2**63) % 2**64) - 2**63
+
+
+def _wrap64_sql(expr_sql: str) -> str:
+    """DuckDB HUGEINT expression reproducing signed 64-bit wrap (measures.py:6963)."""
+    return (
+        f"((((({expr_sql}) + 9223372036854775808::HUGEINT) % 18446744073709551616::HUGEINT) "
+        f"+ 18446744073709551616::HUGEINT) % 18446744073709551616::HUGEINT) - 9223372036854775808::HUGEINT"
+    )
+
+
+def _has_nonzero_divide(node: Any) -> bool:
+    """True when the row expression contains DIVIDE whose divisor is not literal zero."""
+    if not isinstance(node, tuple) or not node:
+        return False
+    if node[0] == "call" and node[1] == "DIVIDE" and len(node[2]) >= 2:
+        if _number_literal(node[2][1]) != 0:
+            return True
+    return any(_has_nonzero_divide(child) for child in node[1:] if isinstance(child, (tuple, list)))
+
+
+def _has_risky_zero_product(node: Any) -> bool:
+    """Mirror measures._risky_zero_product (:3378-3391): (non-plain-col reading data) * 0."""
+    if not isinstance(node, tuple) or not node:
+        return False
+    if node[0] == "binary" and node[1] == "*":
+        for zero, other in ((node[2], node[3]), (node[3], node[2])):
+            if _number_literal(zero) == 0 and _collect_references(other) and not (
+                isinstance(other, tuple) and other and other[0] == "reference"
+            ):
+                return True
+    return any(_has_risky_zero_product(child) for child in node if isinstance(child, (tuple, list)))
+
+
+def _row_expr_to_int64_sql(node: tuple[Any, ...], col_map: Mapping[str, tuple[str, str, int]]) -> str:
+    """Translate an int64-typed row expression to DuckDB HUGEINT SQL (measures.py:6954-6994, :23874, :24076)."""
+    kind = node[0]
+    if kind == "number":
+        return f"CAST({int(node[1])} AS HUGEINT)"
+    if kind == "reference":
+        actual, _, _ = col_map[str(node[2]).casefold()]
+        return f"TRY_CAST(NULLIF({quote_identifier(actual)}, '') AS HUGEINT)"
+    if kind == "unary":
+        c = _row_expr_to_int64_sql(node[2], col_map)
+        return (
+            f"CASE WHEN ({c}) IS NULL THEN NULL "
+            f"WHEN ({c}) = -9223372036854775808::HUGEINT THEN -9223372036854775808::HUGEINT "
+            f"ELSE -({c}) END"
+        )
+    if kind == "binary":
+        op, left, right = node[1], node[2], node[3]
+        l = _row_expr_to_int64_sql(left, col_map)
+        r = _row_expr_to_int64_sql(right, col_map)
+        if op == "*":
+            return _wrap64_sql(f"({l}) * ({r})")
+        if op == "+":
+            return (
+                f"CASE WHEN ({l}) IS NULL AND ({r}) IS NULL THEN NULL "
+                f"ELSE {_wrap64_sql(f'COALESCE(({l}), 0::HUGEINT) + COALESCE(({r}), 0::HUGEINT)')} END"
+            )
+        return (
+            f"CASE WHEN ({l}) IS NULL AND ({r}) IS NULL THEN NULL "
+            f"WHEN ({l}) IS NULL THEN -({r}) "
+            f"WHEN ({r}) IS NULL THEN ({l}) "
+            f"ELSE {_wrap64_sql(f'({l}) - ({r})')} END"
+        )
+    raise ValueError(f"unsupported int64 row node {kind!r}")
+
+
+def _row_expr_to_double_sql(node: tuple[Any, ...], col_map: Mapping[str, tuple[str, str, int]]) -> str:
+    """Translate a double-typed row expression (without non-zero DIVIDE) to DuckDB DOUBLE SQL (measures.py:22871-22905)."""
+    kind = node[0]
+    if kind == "number":
+        return f"CAST({repr(float(node[1]))} AS DOUBLE)"
+    if kind == "reference":
+        actual, _, _ = col_map[str(node[2]).casefold()]
+        return f"TRY_CAST(NULLIF({quote_identifier(actual)}, '') AS DOUBLE)"
+    if kind == "unary":
+        c = _row_expr_to_double_sql(node[2], col_map)
+        return f"-({c})"
+    if kind == "binary":
+        op, left, right = node[1], node[2], node[3]
+        l = _row_expr_to_double_sql(left, col_map)
+        r = _row_expr_to_double_sql(right, col_map)
+        if op == "*":
+            return f"(({l}) * ({r}))"
+        return (
+            f"CASE WHEN ({l}) IS NULL AND ({r}) IS NULL THEN NULL "
+            f"ELSE COALESCE(({l}), 0.0::DOUBLE) {op} COALESCE(({r}), 0.0::DOUBLE) END"
+        )
+    if kind == "call" and node[1] == "DIVIDE":
+        args = node[2]
+        a = _row_expr_to_double_sql(args[0], col_map)
+        if len(args) == 2:
+            return f"CASE WHEN ({a}) IS NULL THEN CAST(NULL AS DOUBLE) ELSE CAST(NULL AS DOUBLE) END"
+        alt = _row_expr_to_double_sql(args[2], col_map)
+        return f"CASE WHEN ({a}) IS NULL THEN CAST(NULL AS DOUBLE) ELSE ({alt}) END"
+    raise ValueError(f"unsupported double row node {kind!r}")
+
+
+def _eval_row_expr(node: tuple[Any, ...], col_vals: Mapping[str, Decimal | None], col_kinds: Mapping[str, str]) -> tuple[Decimal | None, str]:
+    """Evaluate a row expression per row by measures.py rules (:6966-6994, :23735, :23874, :25438-25489)."""
+    kind = node[0]
+    if kind == "number":
+        text = node[2] if len(node) > 2 and isinstance(node[2], str) else str(node[1])
+        lit_kind = "double" if ("." in text or "e" in text.lower()) else "int"
+        return node[1], lit_kind
+    if kind == "reference":
+        c_fold = str(node[2]).casefold()
+        return col_vals[c_fold], col_kinds[c_fold]
+    if kind == "unary":
+        val, rk = _eval_row_expr(node[2], col_vals, col_kinds)
+        if val is None:
+            return None, rk
+        if rk == "int" and val == -_INT64_RANGE:
+            return val, rk
+        return dax_arith._typed_zero(val.copy_negate(), rk), rk
+    if kind == "binary":
+        lv, lk = _eval_row_expr(node[2], col_vals, col_kinds)
+        rv, rk = _eval_row_expr(node[3], col_vals, col_kinds)
+        res = dax_arith.combine(node[1], dax_arith.Num(lk, lv), dax_arith.Num(rk, rv))
+        return res.value, res.kind
+    if kind == "call" and node[1] == "DIVIDE":
+        args = node[2]
+        nv, _ = _eval_row_expr(args[0], col_vals, col_kinds)
+        dv, _ = _eval_row_expr(args[1], col_vals, col_kinds)
+        if nv is None:
+            return None, "double"
+        if dv is not None and dv.is_nan():
+            if len(args) == 3:
+                raise dax_arith.ArithUnsupported(dax_arith.REASON_ARITH_DIVIDE_NON_FINITE)
+            return None, "double"
+        if dv is None or dv == 0 or 0 < abs(dv) < dax_typed.DBL_MIN:
+            if len(args) == 3:
+                av, _ = _eval_row_expr(args[2], col_vals, col_kinds)
+                return av, "double"
+            return None, "double"
+        quotient = dax_typed.QUIET.divide(nv, dv)
+        if quotient.is_finite() and float(quotient) in (float("inf"), float("-inf")):
+            quotient = Decimal("Infinity") if quotient > 0 else Decimal("-Infinity")
+        return quotient, "double"
+    raise ValueError(f"unsupported row node {kind!r}")
+
+
+def _aggregate_iter_values(agg: str, row_kind: str, values: list[Decimal], risky_zero: bool) -> Decimal | None:
+    """Reduce non-blank row values to SUMX/AVERAGEX result (measures.py:24357, :24539-24588)."""
+    if not values:
+        return None
+    if risky_zero and any(v.is_nan() for v in values):
+        raise dax_arith.ArithUnsupported(REASON_ITERATOR_RISKY_ZERO_NAN)
+    if len(values) == 1:
+        total = values[0]
+        if row_kind == "int" and total.is_finite() and not (-_INT64_RANGE <= total < _INT64_RANGE):
+            total = Decimal(_wrap_int64(int(total)))
+        if agg == "SUMX":
+            return dax_arith.bare_result(total)
+        if total.is_nan():
+            return Decimal(0)  # measures.py:24585: AVERAGEX of all-NaN over stored scan is 0
+        return dax_arith.bare_result(dax_typed.QUIET.divide(total, Decimal(1)))
+    if row_kind == "double":
+        running = float(values[0])
+        for v in values[1:]:
+            running += float(v)
+        total = Decimal(running)
+        if total.is_nan():
+            total = next((v for v in values if v.is_nan()), Decimal("-NaN"))
+        if total.is_finite() and abs(total) > _DOUBLE_MAX:
+            total = Decimal("Infinity") if total > 0 else Decimal("-Infinity")
+        if agg == "AVERAGEX" and all(v.is_nan() for v in values):
+            return Decimal(0)
+        result = (
+            total
+            if agg == "SUMX"
+            else (Decimal(float(total) / len(values)) if total.is_finite() else dax_typed.QUIET.divide(total, Decimal(len(values))))
+        )
+        return dax_arith.bare_result(result)
+    total = values[0]
+    for v in values[1:]:
+        total = dax_typed.QUIET.add(total, v)
+    if total.is_finite() and not (-_INT64_RANGE <= total < _INT64_RANGE):
+        total = Decimal(_wrap_int64(int(total)))
+    result = total if agg == "SUMX" else dax_typed.QUIET.divide(total, Decimal(len(values)))
+    return dax_arith.bare_result(result)
+
+
+def _eval_iter_const(spec: _IterSpec, count: int) -> Decimal | Refusal | None:
+    """Evaluate a constant-body SUMX/AVERAGEX from row count `count` (measures.py:24554, :24587)."""
+    if count <= 0:
+        return None
+    try:
+        const_val, _ = _eval_row_expr(spec.expr, {}, {})
+    except dax_arith.ArithUnsupported as exc:
+        return Refusal(exc.reason)
+    if const_val is None:
+        return None
+    if spec.row_kind == "int":
+        total = _wrap_int64(count * int(const_val))
+        return Decimal(total) if spec.agg == "SUMX" else dax_typed.QUIET.divide(Decimal(total), Decimal(count))
+    if count == 1:
+        val = const_val if spec.agg == "SUMX" else (Decimal(0) if const_val.is_nan() else dax_typed.QUIET.divide(const_val, Decimal(1)))
+        return dax_arith.bare_result(val)
+    if const_val.is_nan():
+        return Decimal(0) if spec.agg == "AVERAGEX" else Decimal("NaN")
+    counted = float(count) * float(const_val)
+    if math.isnan(counted):
+        return Decimal(0) if spec.agg == "AVERAGEX" else Decimal("NaN")
+    if spec.agg == "SUMX":
+        return dax_arith.bare_result(Decimal(counted))
+    if math.isinf(counted):
+        return Decimal("Infinity") if counted > 0 else Decimal("-Infinity")
+    return dax_arith.bare_result(Decimal(float(Decimal(counted)) / count))
+
+
+def _eval_iter_int(agg: str, sum_val: Any, cnt_val: Any) -> Decimal | None:
+    """Reduce SQL SUM/COUNT of an int64 row expression (measures.py:24572-24587)."""
+    cnt = int(cnt_val or 0)
+    if cnt == 0 or sum_val is None:
+        return None
+    wrapped = _wrap_int64(int(sum_val))
+    if agg == "SUMX":
+        return Decimal(wrapped)
+    return dax_typed.QUIET.divide(Decimal(wrapped), Decimal(cnt))
+
+
+def _eval_iter_double(spec: _IterSpec, sum_val: Any, cnt_val: Any, nan_cnt: Any) -> Decimal | Refusal | None:
+    """Reduce SQL SUM/COUNT/NAN_COUNT of a double row expression (for cnt != 1 or nan_cnt > 0)."""
+    cnt = int(cnt_val or 0)
+    nans = int(nan_cnt or 0)
+    if cnt == 0 or sum_val is None:
+        return None
+    if nans > 0:
+        if spec.risky_zero:
+            return Refusal(REASON_ITERATOR_RISKY_ZERO_NAN)
+        if spec.agg == "AVERAGEX" and nans == cnt:
+            return Decimal(0)
+        return Decimal("NaN")
+    sum_f = float(sum_val)
+    if spec.agg == "SUMX":
+        return dax_arith.bare_result(Decimal(sum_f))
+    if math.isinf(sum_f):
+        return Decimal("Infinity") if sum_f > 0 else Decimal("-Infinity")
+    return dax_arith.bare_result(Decimal(sum_f / cnt))
+
+
+def _eval_iter_rows(spec: _IterSpec, rows: list[tuple[Any, ...]]) -> Decimal | Refusal | None:
+    """Evaluate a row expression over fetched (col0, col1, ...) tuples."""
+    col_names = [c[0].casefold() for c in spec.cols]
+    col_kinds = {c[0].casefold(): ("int" if c[1] == "whole_number" else "double") for c in spec.cols}
+    values: list[Decimal] = []
+    try:
+        for row in rows:
+            col_vals = {name: (None if raw is None else Decimal(raw)) for name, raw in zip(col_names, row)}
+            val, _ = _eval_row_expr(spec.expr, col_vals, col_kinds)
+            if val is not None:
+                values.append(val)
+        return _aggregate_iter_values(spec.agg, spec.row_kind, values, spec.risky_zero)
+    except dax_arith.ArithUnsupported as exc:
+        return Refusal(exc.reason)
+
+
+@dataclass(frozen=True)
 class MeasurePlan:
     """One SELECT on the store and the rule that turns its result into the engine's Python value.
 
-    kind is "scalar" (the first cell is the value) or "average" (the SELECT returns SUM and COUNT and the value
-    is their exact quotient). value_type is "number" (Decimal) or "date" (DaxDateTime).
+    kind is "scalar" (the first cell is the value), "average" (the SELECT returns SUM and COUNT and the value
+    is their exact quotient), or "iter_*" (SUMX / AVERAGEX row expressions). value_type is "number" (Decimal)
+    or "date" (DaxDateTime).
     """
 
     kind: str
@@ -692,6 +983,8 @@ class MeasurePlan:
     date_guards: tuple[tuple[str, str], ...] = ()
     decimal_stamps: tuple[tuple[str, str, int, int], ...] = ()
     num_kind: str = "double"  # "int" (Int64) or "double": the static type the arithmetic combiner needs
+    signed_zero_possible: bool = False
+    iter_spec: _IterSpec | None = field(default=None, compare=False, repr=False)
 
     grouped = False
 
@@ -731,6 +1024,24 @@ class MeasurePlan:
         if self.kind == "average":
             sum_val, count_val = rows[0] if rows else (None, None)
             return StoreResultLayer.divide(sum_val, count_val, overrides=dict(self.overrides or {}))
+        if self.kind == "iter_const":
+            assert self.iter_spec is not None
+            n = int(rows[0][0]) if rows and rows[0][0] is not None else 0
+            return _eval_iter_const(self.iter_spec, n)
+        if self.kind == "iter_int":
+            assert self.iter_spec is not None
+            sum_val, cnt_val = rows[0] if rows else (None, 0)
+            return _eval_iter_int(self.iter_spec.agg, sum_val, cnt_val)
+        if self.kind == "iter_double":
+            assert self.iter_spec is not None
+            sum_val, cnt_val, nan_cnt = rows[0] if rows else (None, 0, 0)
+            if cnt_val == 1 and not nan_cnt:
+                single_rows = store.execute(self.iter_spec.single_sql)
+                return _eval_iter_rows(self.iter_spec, single_rows)
+            return _eval_iter_double(self.iter_spec, sum_val, cnt_val, nan_cnt)
+        if self.kind == "iter_divide":
+            assert self.iter_spec is not None
+            return _eval_iter_rows(self.iter_spec, rows)
         cell = rows[0][0] if rows else None
         return convert_result(cell, self.value_type)
 
@@ -1079,6 +1390,10 @@ class _PlanParts:
     date_guards: tuple[tuple[str, str], ...] = ()
     decimal_stamps: tuple[tuple[str, str, int, int], ...] = ()
     num_kind: str = "double"
+    signed_zero_possible: bool = False
+    iter_expr: tuple[Any, ...] | None = None
+    iter_cols: tuple[tuple[str, str, int], ...] = ()
+    iter_row_kind: str = "double"
 
 
 def _number_kind(agg: str, c_type: str | None) -> str:
@@ -1214,7 +1529,44 @@ def _plan_parts(
         col: str | None = None
         c_type: str | None = None
         scale = 4
-        if agg != "COUNTROWS":
+        iter_expr: tuple[Any, ...] | None = None
+        iter_cols: list[tuple[str, str, int]] = []
+        iter_row_kind = "double"
+        num_kind = "double"
+        signed_zero_possible = False
+        if agg in ITERATOR_FUNCTIONS:
+            iter_expr = base[2][1]
+            seen_cols: dict[str, tuple[str, str, int]] = {}
+            for t_name, c_name in _collect_references(iter_expr):
+                c_fold = c_name.casefold()
+                if c_fold in seen_cols:
+                    continue
+                resolved = planner.resolve(("reference", t_name, c_name))
+                if isinstance(resolved, Refusal):
+                    return resolved
+                col_scale = 4
+                if resolved.col_type == "decimal_number":
+                    meta = planner.meta_for(resolved)
+                    if meta is None:
+                        return Refusal(f"no decimal metadata for column '{resolved.column}'")
+                    col_scale = meta.scale
+                    agg_physical = physical_of(resolved.table)
+                    if agg_physical is None:
+                        return Refusal(f"no store table for '{resolved.table}'")
+                    stamp = (agg_physical, resolved.column, meta.scale, meta.digits)
+                    if stamp not in decimal_stamps:
+                        decimal_stamps.append(stamp)
+                seen_cols[c_fold] = (resolved.column, resolved.col_type, col_scale)
+                iter_cols.append(seen_cols[c_fold])
+            tables_norm = {t.casefold(): {c.casefold(): ty for c, ty in cols.items()} for t, cols in tables.items()}
+            tables_orig = {t.casefold(): t for t in tables}
+            computed_kind = row_expr_kind(iter_expr, tables_norm, tables_orig, decision.table.casefold(), measures_norm)
+            if computed_kind is None:
+                return Refusal("unsupported iterator row expression")
+            iter_row_kind = computed_kind
+            num_kind = "double" if agg == "AVERAGEX" else iter_row_kind
+            signed_zero_possible = iter_row_kind == "double"
+        elif agg != "COUNTROWS":
             resolved = planner.resolve(base[2][0])
             if isinstance(resolved, Refusal):
                 return resolved
@@ -1232,6 +1584,8 @@ def _plan_parts(
                     decimal_stamps.append(stamp)
             elif c_type == "date":
                 date_refs.append((resolved.table, resolved.column))
+        if agg not in ITERATOR_FUNCTIONS:
+            num_kind = _number_kind(agg, c_type)
         for date_table, date_column in date_refs:
             date_physical = physical_of(date_table)
             if date_physical is None:
@@ -1257,8 +1611,55 @@ def _plan_parts(
         physical=physical,
         date_guards=tuple(date_guards),
         decimal_stamps=tuple(decimal_stamps),
-        num_kind=_number_kind(agg, c_type),
+        num_kind=num_kind,
+        signed_zero_possible=signed_zero_possible,
+        iter_expr=iter_expr,
+        iter_cols=tuple(iter_cols),
+        iter_row_kind=iter_row_kind,
     )
+
+
+def _iter_col_selects(cols: tuple[tuple[str, str, int], ...], alias_prefix: str = "") -> str:
+    parts: list[str] = []
+    for col_name, col_type, col_scale in cols:
+        c_q = quote_identifier(col_name)
+        ref = f"{alias_prefix}.{c_q}" if alias_prefix else c_q
+        if col_type == "whole_number":
+            parts.append(f"TRY_CAST(NULLIF({ref}, '') AS HUGEINT)")
+        else:
+            parts.append(f"TRY_CAST(NULLIF({ref}, '') AS DECIMAL(38, {col_scale}))")
+    return ", ".join(parts)
+
+
+def _build_iter_measure(parts: _PlanParts) -> tuple[str, str, _IterSpec]:
+    assert parts.iter_expr is not None
+    expr = parts.iter_expr
+    col_map = {c[0].casefold(): c for c in parts.iter_cols}
+    risky_zero = _has_risky_zero_product(expr)
+    if not parts.iter_cols:
+        sql_text = f"SELECT COUNT(*) FROM {parts.t_q} {parts.where_clause}"
+        spec = _IterSpec(parts.agg, expr, parts.iter_row_kind, (), risky_zero=risky_zero)
+        return "iter_const", sql_text, spec
+    if _has_nonzero_divide(expr):
+        col_selects = _iter_col_selects(parts.iter_cols)
+        sql_text = f"SELECT {col_selects} FROM {parts.t_q} {parts.where_clause} ORDER BY {STORE_ORDER_COLUMN}"
+        spec = _IterSpec(parts.agg, expr, parts.iter_row_kind, parts.iter_cols, risky_zero=risky_zero)
+        return "iter_divide", sql_text, spec
+    if parts.iter_row_kind == "int":
+        row_sql = _row_expr_to_int64_sql(expr, col_map)
+        sql_text = f"SELECT SUM({row_sql}), COUNT({row_sql}) FROM {parts.t_q} {parts.where_clause}"
+        spec = _IterSpec(parts.agg, expr, "int", parts.iter_cols, risky_zero=risky_zero)
+        return "iter_int", sql_text, spec
+    dbl_sql = _row_expr_to_double_sql(expr, col_map)
+    sql_text = (
+        f"SELECT SUM(({dbl_sql}) ORDER BY {STORE_ORDER_COLUMN}), COUNT({dbl_sql}), "
+        f"COUNT(CASE WHEN isnan({dbl_sql}) THEN 1 END) FROM {parts.t_q} {parts.where_clause}"
+    )
+    col_selects = _iter_col_selects(parts.iter_cols)
+    non_null_where = f"{parts.where_clause} AND" if parts.where_clause else "WHERE"
+    single_sql = f"SELECT {col_selects} FROM {parts.t_q} {non_null_where} ({dbl_sql}) IS NOT NULL LIMIT 1"
+    spec = _IterSpec(parts.agg, expr, "double", parts.iter_cols, single_sql=single_sql, risky_zero=risky_zero)
+    return "iter_double", sql_text, spec
 
 
 def plan_measure(
@@ -1304,7 +1705,7 @@ def plan_measure(
         return ArithPlan(
             tree=arith.tree, leaf_plans=tuple(built), table=built[0].table,
             untyped=tuple(leaf.unknown for leaf in arith.leaves),
-            min_max=tuple(leaf.min_max for leaf in arith.leaves),
+            min_max=tuple(leaf.min_max or plan.signed_zero_possible for leaf, plan in zip(arith.leaves, built)),
             read_tables=_physical_read_tables(tuple(plan.table for plan in built), store_tables),
         )
     parts = _plan_parts(
@@ -1321,7 +1722,10 @@ def plan_measure(
     )
     if isinstance(parts, Refusal):
         return parts
-    if parts.agg == "AVERAGE":
+    iter_spec: _IterSpec | None = None
+    if parts.agg in ITERATOR_FUNCTIONS:
+        kind, sql_text, iter_spec = _build_iter_measure(parts)
+    elif parts.agg == "AVERAGE":
         cast_c = average_cast_sql(parts.col or "", parts.c_type, parts.scale, False, parts.overrides)
         sql_text = f"SELECT SUM({cast_c}), COUNT({cast_c}) FROM {parts.t_q} {parts.where_clause}"
         kind = "average"
@@ -1345,6 +1749,8 @@ def plan_measure(
         date_guards=parts.date_guards,
         decimal_stamps=parts.decimal_stamps,
         num_kind=parts.num_kind,
+        signed_zero_possible=parts.signed_zero_possible,
+        iter_spec=iter_spec,
     )
 
 
@@ -1489,6 +1895,8 @@ class GroupByPlan:
     date_guards: tuple[tuple[str, str], ...] = ()
     decimal_stamps: tuple[tuple[str, str, int, int], ...] = ()
     num_kind: str = "double"
+    signed_zero_possible: bool = False
+    iter_spec: _IterSpec | None = field(default=None, compare=False, repr=False)
 
     grouped = True
 
@@ -1517,15 +1925,74 @@ class GroupByPlan:
         )
         if refused is not None:
             return refused
+        raw_rows = store.execute(self.sql)
         out: list[tuple[str, Decimal | dax_dates.DaxDateTime | None]] = []
-        for row in store.execute(self.sql):
-            key = "" if row[0] is None else str(row[0])
-            if self.kind == "average":
-                divide = StoreResultLayer.divide_ratio if (self.overrides or {}).get("gb_avg_float") else StoreResultLayer.divide
-                value: Any = divide(row[1], row[2], overrides=dict(self.overrides or {}))
-            else:
-                value = convert_result(row[1], self.value_type)
-            out.append((key, value))
+        if self.kind == "iter_const":
+            assert self.iter_spec is not None
+            for row in raw_rows:
+                key = "" if row[0] is None else str(row[0])
+                value = _eval_iter_const(self.iter_spec, int(row[1] or 0))
+                if isinstance(value, Refusal):
+                    return value
+                out.append((key, value))
+        elif self.kind == "iter_int":
+            assert self.iter_spec is not None
+            for row in raw_rows:
+                key = "" if row[0] is None else str(row[0])
+                out.append((key, _eval_iter_int(self.iter_spec.agg, row[1], row[2])))
+        elif self.kind == "iter_double":
+            assert self.iter_spec is not None
+            singles: dict[Any, Decimal | None] = {}
+            if any(row[3] == 1 and row[4] == 0 for row in raw_rows):
+                by_group: dict[Any, list[tuple[Any, ...]]] = {}
+                for srow in store.execute(self.iter_spec.single_sql):
+                    by_group.setdefault(srow[0], []).append(srow[1:])
+                for grp, grows in by_group.items():
+                    sval = _eval_iter_rows(self.iter_spec, grows)
+                    if isinstance(sval, Refusal):
+                        return sval
+                    singles[grp] = sval
+            for row in raw_rows:
+                key = "" if row[0] is None else str(row[0])
+                grp = row[1]
+                if row[3] == 1 and row[4] == 0 and grp in singles:
+                    value = singles[grp]
+                else:
+                    value = _eval_iter_double(self.iter_spec, row[2], row[3], row[4])
+                    if isinstance(value, Refusal):
+                        return value
+                out.append((key, value))
+        elif self.kind == "iter_divide":
+            assert self.iter_spec is not None
+            current_grp: Any = object()
+            current_key = ""
+            group_rows: list[tuple[Any, ...]] = []
+            for row in raw_rows:
+                grp = row[1]
+                if grp != current_grp or type(grp) is not type(current_grp):
+                    if group_rows:
+                        value = _eval_iter_rows(self.iter_spec, group_rows)
+                        if isinstance(value, Refusal):
+                            return value
+                        out.append((current_key, value))
+                    current_grp = grp
+                    current_key = "" if row[0] is None else str(row[0])
+                    group_rows = []
+                group_rows.append(row[2:])
+            if group_rows:
+                value = _eval_iter_rows(self.iter_spec, group_rows)
+                if isinstance(value, Refusal):
+                    return value
+                out.append((current_key, value))
+        else:
+            for row in raw_rows:
+                key = "" if row[0] is None else str(row[0])
+                if self.kind == "average":
+                    divide = StoreResultLayer.divide_ratio if (self.overrides or {}).get("gb_avg_float") else StoreResultLayer.divide
+                    value = divide(row[1], row[2], overrides=dict(self.overrides or {}))
+                else:
+                    value = convert_result(row[1], self.value_type)
+                out.append((key, value))
         if self.refuse_fold_keys and any(_in_item_folds_differently(key) for key, _ in out):
             return Refusal(REASON_IN_FOLD_EQ_MIX)
         return out
@@ -1638,10 +2105,82 @@ def plan_group_by(
     group_sql, key_sql, order_plain, order_join = _group_key_sql(
         g_col, resolved_group.col_type, STORE_ORDER_COLUMN, overrides
     )
-    if parts.agg == "AVERAGE":
+    iter_spec: _IterSpec | None = None
+    if parts.agg in ITERATOR_FUNCTIONS:
+        assert parts.iter_expr is not None
+        expr = parts.iter_expr
+        col_map = {c[0].casefold(): c for c in parts.iter_cols}
+        risky_zero = _has_risky_zero_product(expr)
+        if not parts.iter_cols:
+            value_exprs = ["COUNT(*)"]
+            kind = "iter_const"
+            iter_spec = _IterSpec(parts.agg, expr, parts.iter_row_kind, (), risky_zero=risky_zero)
+            sql_text = ""
+        elif _has_nonzero_divide(expr):
+            kind = "iter_divide"
+            iter_spec = _IterSpec(parts.agg, expr, parts.iter_row_kind, parts.iter_cols, risky_zero=risky_zero)
+            col_selects = ", ".join(
+                f"TRY_CAST(NULLIF({quote_identifier(col_name)}, '') AS "
+                f"{'HUGEINT' if col_type == 'whole_number' else f'DECIMAL(38, {col_scale})'}) AS c{i}"
+                for i, (col_name, col_type, col_scale) in enumerate(parts.iter_cols)
+            )
+            outer_cols = ", ".join(f"r.c{i}" for i in range(len(parts.iter_cols)))
+            sql_text = (
+                f"SELECT s.k, s.g, {outer_cols} FROM "
+                f"(SELECT {group_sql} AS g, {key_sql} AS k, MIN({STORE_ORDER_COLUMN}) AS o FROM {parts.t_q} GROUP BY {group_sql}) s "
+                f"JOIN (SELECT {group_sql} AS g, {STORE_ORDER_COLUMN} AS __rn_ord, {col_selects} FROM {parts.t_q} {parts.where_clause}) r "
+                f"ON s.g IS NOT DISTINCT FROM r.g ORDER BY {order_join}, r.__rn_ord"
+            )
+        elif parts.iter_row_kind == "int":
+            row_sql = _row_expr_to_int64_sql(expr, col_map)
+            value_exprs = [f"SUM({row_sql})", f"COUNT({row_sql})"]
+            kind = "iter_int"
+            iter_spec = _IterSpec(parts.agg, expr, "int", parts.iter_cols, risky_zero=risky_zero)
+            sql_text = ""
+        else:
+            dbl_sql = _row_expr_to_double_sql(expr, col_map)
+            value_exprs = [
+                f"{group_sql}",
+                f"SUM(({dbl_sql}) ORDER BY {STORE_ORDER_COLUMN})",
+                f"COUNT({dbl_sql})",
+                f"COUNT(CASE WHEN isnan({dbl_sql}) THEN 1 END)",
+            ]
+            kind = "iter_double"
+            col_selects = ", ".join(
+                f"TRY_CAST(NULLIF({quote_identifier(col_name)}, '') AS "
+                f"{'HUGEINT' if col_type == 'whole_number' else f'DECIMAL(38, {col_scale})'}) AS c{i}"
+                for i, (col_name, col_type, col_scale) in enumerate(parts.iter_cols)
+            )
+            outer_cols = ", ".join(f"v.c{i}" for i in range(len(parts.iter_cols)))
+            non_null_where = f"{parts.where_clause} AND" if parts.where_clause else "WHERE"
+            single_sql = (
+                f"SELECT s.g, {outer_cols} FROM "
+                f"(SELECT {group_sql} AS g FROM {parts.t_q} GROUP BY {group_sql}) s "
+                f"JOIN (SELECT {group_sql} AS g, {col_selects} FROM {parts.t_q} "
+                f"{non_null_where} ({dbl_sql}) IS NOT NULL QUALIFY COUNT(*) OVER (PARTITION BY {group_sql}) = 1) v "
+                f"ON s.g IS NOT DISTINCT FROM v.g"
+            )
+            iter_spec = _IterSpec(parts.agg, expr, "double", parts.iter_cols, single_sql=single_sql, risky_zero=risky_zero)
+            if not parts.where_clause:
+                sql_text = (
+                    f"SELECT {key_sql} AS k, {', '.join(value_exprs)} FROM {parts.t_q} GROUP BY {group_sql} ORDER BY {order_plain}"
+                )
+            else:
+                order_col_sql = f"MIN({STORE_ORDER_COLUMN})"
+                v_exprs = value_exprs[1:]
+                value_names = ", ".join(f"v.x{i}" for i in range(len(v_exprs)))
+                value_cols = ", ".join(f"{expr_s} AS x{i}" for i, expr_s in enumerate(v_exprs))
+                sql_text = (
+                    f"SELECT s.k, s.g, {value_names} FROM "
+                    f"(SELECT {group_sql} AS g, {key_sql} AS k, {order_col_sql} AS o FROM {parts.t_q} GROUP BY {group_sql}) s "
+                    f"JOIN (SELECT {group_sql} AS g, {value_cols} FROM {parts.t_q} {parts.where_clause} GROUP BY {group_sql}) v "
+                    f"ON s.g IS NOT DISTINCT FROM v.g ORDER BY {order_join}"
+                )
+    elif parts.agg == "AVERAGE":
         cast_c = average_cast_sql(parts.col or "", parts.c_type, parts.scale, False, parts.overrides)
         value_exprs = [f"SUM({cast_c})", f"COUNT({cast_c})"]
         kind = "average"
+        sql_text = ""
     else:
         built = aggregate_sql(
             parts.agg, parts.col, parts.c_type, parts.where_clause, parts.scale,
@@ -1654,20 +2193,22 @@ def plan_group_by(
             return Refusal(f"no group-by SQL for {parts.agg}")
         value_exprs = [built[len("SELECT "):-len(suffix)]]
         kind = "scalar"
-    if not parts.where_clause:
-        sql_text = (
-            f"SELECT {key_sql} AS k, {', '.join(value_exprs)} FROM {parts.t_q} GROUP BY {group_sql} ORDER BY {order_plain}"
-        )
-    else:
-        order_col_sql = f"MIN({STORE_ORDER_COLUMN})"
-        value_names = ", ".join(f"v.x{i}" for i in range(len(value_exprs)))
-        value_cols = ", ".join(f"{expr} AS x{i}" for i, expr in enumerate(value_exprs))
-        sql_text = (
-            f"SELECT s.k, {value_names} FROM "
-            f"(SELECT {group_sql} AS g, {key_sql} AS k, {order_col_sql} AS o FROM {parts.t_q} GROUP BY {group_sql}) s "
-            f"JOIN (SELECT {group_sql} AS g, {value_cols} FROM {parts.t_q} {parts.where_clause} GROUP BY {group_sql}) v "
-            f"ON s.g IS NOT DISTINCT FROM v.g ORDER BY {order_join}"
-        )
+        sql_text = ""
+    if not sql_text:
+        if not parts.where_clause:
+            sql_text = (
+                f"SELECT {key_sql} AS k, {', '.join(value_exprs)} FROM {parts.t_q} GROUP BY {group_sql} ORDER BY {order_plain}"
+            )
+        else:
+            order_col_sql = f"MIN({STORE_ORDER_COLUMN})"
+            value_names = ", ".join(f"v.x{i}" for i in range(len(value_exprs)))
+            value_cols = ", ".join(f"{expr_s} AS x{i}" for i, expr_s in enumerate(value_exprs))
+            sql_text = (
+                f"SELECT s.k, {value_names} FROM "
+                f"(SELECT {group_sql} AS g, {key_sql} AS k, {order_col_sql} AS o FROM {parts.t_q} GROUP BY {group_sql}) s "
+                f"JOIN (SELECT {group_sql} AS g, {value_cols} FROM {parts.t_q} {parts.where_clause} GROUP BY {group_sql}) v "
+                f"ON s.g IS NOT DISTINCT FROM v.g ORDER BY {order_join}"
+            )
     return GroupByPlan(
         kind=kind,
         sql=sql_text,
@@ -1683,6 +2224,8 @@ def plan_group_by(
         date_guards=tuple(date_guards),
         decimal_stamps=parts.decimal_stamps,
         num_kind=parts.num_kind,
+        signed_zero_possible=parts.signed_zero_possible,
+        iter_spec=iter_spec,
     )
 
 
@@ -1791,6 +2334,6 @@ def _plan_group_by_arith(
         tree=arith.tree, universe=universe, leaf_plans=tuple(built), table=table,
         group_column=built[0].group_column, group_type=built[0].group_type,
         untyped=tuple(leaf.unknown for leaf in arith.leaves),
-        min_max=tuple(leaf.min_max for leaf in arith.leaves),
+        min_max=tuple(leaf.min_max or plan.signed_zero_possible for leaf, plan in zip(arith.leaves, built)),
         read_tables=_physical_read_tables((table,), store_tables),
     )

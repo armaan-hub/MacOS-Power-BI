@@ -90,7 +90,7 @@ REFUSED: list[tuple[str, str]] = [
     ("Alias Same Column", "CALCULATE([East Alias], sales[region] = \"West\")"),
     ("Alias Same Column 2", "CALCULATE([East Alias 2], sales[region] = \"West\")"),
     ("Bad All", "CALCULATE(SUM(sales[amount]), KEEPFILTERS(ALL(sales)))"),
-    ("Bad Iterator", "SUMX(sales, sales[amount] * 2)"),
+    ("Bad Iterator", "MAXX(sales, sales[amount] * 2)"),
     ("Bad Power", "SUM(sales[amount]) ^ 2"),  # (C4b) a ratio is allowed now; ^ is not on the whitelist
     ("Bad Rounded", "ROUND(SUM(sales[amount]) / SUM(sales[qty]), 2)"),
 ]
@@ -365,7 +365,7 @@ def test_update_and_remove_follow_the_store(store_app: dict[str, Any]) -> None:
     assert _measure_text(controller, "Total Qty") != old_total
     # An edit the store cannot compute is blocked and nothing changes.
     kept = _measure_text(controller, "Total Qty")
-    assert controller.update_measure("Total Qty", "Total Qty", "SUMX(sales, sales[qty])") is False
+    assert controller.update_measure("Total Qty", "Total Qty", "MAXX(sales, sales[qty])") is False
     assert "Total Qty cannot be computed on a large table yet" in controller.statusMessage
     assert _measure_text(controller, "Total Qty") == kept
     # A measure used by another measure cannot be removed; an unused one can.
@@ -1840,6 +1840,45 @@ def test_an_all_measure_with_a_slicer_matches_the_in_memory_twin(
         assert visual_store._measure_values["Sum Qty"] != unfiltered, "the slicer must reach the plain sum"
         assert visual_store._measure_values[name] == unfiltered, "ALL clears the slicer: whole-table total"
         _same_cards(visual_store, visual_twin, [name, "Sum Qty"])
+    finally:
+        with _quiet(visual_twin):
+            for controller in (visual_store, visual_twin):
+                controller._cross_filters.clear()
+        for controller in (visual_store, visual_twin):
+            controller._project["model"]["measures"] = saved[id(controller)]
+        visual_store._refresh_report()
+        visual_twin._refresh_report()
+
+
+def test_sumx_and_averagex_match_the_in_memory_twin(
+    visual_pages: dict[str, Any], visual_store: StudioController, visual_twin: StudioController
+) -> None:
+    """S3.2 T2: SUMX and AVERAGEX with a row expression on a large store match the in-memory twin."""
+    cases = [
+        ("SumX Net", "SUMX(sales, sales[qty] * sales[amount])"),
+        ("AvgX Div", "AVERAGEX(sales, DIVIDE(sales[amount], sales[qty], 0))"),
+    ]
+    saved = {id(c): list(c._project["model"].get("measures", [])) for c in (visual_store, visual_twin)}
+    for controller in (visual_store, visual_twin):
+        aid = controller._active_model_table_id()
+        controller._project["model"]["measures"] = [
+            *saved[id(controller)],
+            *(normalize_measure(n, e, home_table_id=aid) for n, e in cases),
+        ]
+    try:
+        visual_store._refresh_report()
+        visual_twin._refresh_report()
+        for n, _ in cases:
+            assert n not in visual_store._measure_errors, visual_store._measure_errors.get(n)
+        _same_cards(visual_store, visual_twin, [n for n, _ in cases])
+        with _quiet(visual_twin):
+            for controller in (visual_store, visual_twin):
+                controller.toggle_cross_filter(SLICER, "East")
+        visual_store._refresh_report()
+        visual_twin._refresh_report()
+        for n, _ in cases:
+            assert n not in visual_store._measure_errors, visual_store._measure_errors.get(n)
+        _same_cards(visual_store, visual_twin, [n for n, _ in cases])
     finally:
         with _quiet(visual_twin):
             for controller in (visual_store, visual_twin):

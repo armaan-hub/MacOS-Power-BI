@@ -29,6 +29,9 @@ from analytics_studio.store import DuckStore, dax_arith, import_csv_to_store, im
 from analytics_studio.store.base import StoreError
 from analytics_studio.store.dax_sql import (
     PARQUET_COUNTA_REFUSAL_REASON,
+    REASON_DATE_BEFORE_1900,
+    REASON_GROUP_NON_ASCII_SPACE,
+    REASON_IN_NON_ASCII_COLUMN,
     ColumnMeta,
     Refusal,
     StoreResultLayer,
@@ -40,7 +43,11 @@ from analytics_studio.store.dax_sql import (
     plan_measure,
     refusal_matches_engine_error,
 )
-from analytics_studio.store.dax_whitelist import classify_filter_context, classify_measure
+from analytics_studio.store.dax_whitelist import (
+    REASON_IN_FOLD_EQ_MIX,
+    classify_filter_context,
+    classify_measure,
+)
 from analytics_studio.store.text_rules import first_spelling_expr_sql, fold_sql
 
 # Names that moved to analytics_studio/store/dax_sql.py and stay importable from this tool
@@ -1909,7 +1916,7 @@ ARITH_SUBNORMAL_SHAPES = [
     "COUNTROWS(t) / 2.2250738585072014E-308", "COUNTROWS(t) * 2.2250738585072014E-308",
 ]
 ARITH_REFUSED_SHAPES = [
-    "SUM(t[sw]) ^ 2", "SUM(t[sw]) & 1", "+SUM(t[sw])", "ROUND(SUM(t[sd]), 2) + 1", "SUM(t[sw]) + SUMX(t, t[sw])",
+    "SUM(t[sw]) ^ 2", "SUM(t[sw]) & 1", "+SUM(t[sw])", "ROUND(SUM(t[sd]), 2) + 1", "SUM(t[sw]) + MAXX(t, t[sw])",
     "MAX(t[sdt]) - MIN(t[sdt])", "MIN(t[sdt]) + 1", "SUM(t[sw]) + 9223372036854775808", "SUM(t[sw]) + 1e400",
     "DIVIDE(SUM(t[sw]), 0, SUM(t[sd]))", "DIVIDE(SUM(t[sw]), 0, BLANK())", "1 + 2", "-(1)",
     "SUM(t[sw]) + SUM(t[swb])", "SUM(t[sw]) + COUNTROWS(u)",
@@ -1924,6 +1931,19 @@ ALL_FAMILIES = (
     "all_col", "all_table", "all_removefilters", "all_own_filter",
     "all_combiner", "all_context", "all_group_refused", "all_refused",
 )
+
+ITER_FAMILIES = (
+    "iter_ops", "iter_blank", "iter_divide", "iter_overflow",
+    "iter_calc_all", "iter_combiner", "iter_context", "iter_group", "iter_refused",
+)
+
+ALLOWED_GUARD_REASONS = frozenset({
+    REASON_IN_FOLD_EQ_MIX,
+    REASON_DATE_BEFORE_1900,
+    dax_arith.REASON_ARITH_SIGNED_ZERO_DIVISOR,
+    REASON_IN_NON_ASCII_COLUMN,
+    REASON_GROUP_NON_ASCII_SPACE,
+})
 
 _SLICER_PREDICATE_POOL: list[tuple[str, str]] = [
     ("sw", "t[sw] > 5"),
@@ -2469,18 +2489,246 @@ def _all_rows() -> list[dict[str, Any]]:
     return rows
 
 
+def _iter_rows() -> list[dict[str, Any]]:
+    """SUMX and AVERAGEX row-expression families (S3.2 T2): scalar, grouped, contexts, combiners, and refusals."""
+    rows: list[dict[str, Any]] = []
+    seeded = seeded_slicer_contexts()
+    iter_measures = {**IF_VAR_MEASURES, "IterM": "SUMX(t, t[sw] * t[sd])", "AvgM": "AVERAGEX(t, t[sw] + t[sd])"}
+
+    def add(
+        family: str,
+        dax: str,
+        ctx: tuple[str, ...] = (),
+        group: str | None = None,
+        measures: dict[str, str] | None = None,
+        *,
+        outer_context: bool = False,
+    ) -> None:
+        row = _sweep_row(family, dax, ctx, group, measures)
+        if outer_context:
+            row["outer_context"] = True
+        if family == "iter_group" and "CALCULATE(SUMX(t, t[sw] * t[sd]), t[sw] > 5)" == dax:
+            row["own_predicates"] = ("t[sw] > 5",)
+        rows.append(row)
+
+    ops_exprs = [
+        "SUMX(t, t[sw])",
+        "SUMX(t, t[sd])",
+        "AVERAGEX(t, t[sw])",
+        "AVERAGEX(t, t[sd])",
+        "SUMX(t, 1)",
+        "SUMX(t, 0.1)",
+        "AVERAGEX(t, 1)",
+        "AVERAGEX(t, 0.1)",
+        "SUMX(t, t[sw] + 1)",
+        "SUMX(t, t[sw] - 1)",
+        "SUMX(t, t[sw] * 2)",
+        "SUMX(t, -t[sw])",
+        "SUMX(t, -t[sd])",
+        "SUMX(t, -(t[sw] + t[sd]))",
+        "SUMX(t, (t[sw] + 2) * (t[sd] - 0.5))",
+        "SUMX(t, t[sw] + t[sd])",
+        "SUMX(t, t[sw] - t[sd])",
+        "SUMX(t, t[sw] * t[sd])",
+        "SUMX(t, t[sd] - t[sw])",
+        "SUMX(t, t[sd] * 0.5)",
+        "SUMX(t, t[sw] * 0.5)",
+        "AVERAGEX(t, t[sw] + t[sd])",
+        "AVERAGEX(t, t[sw] - t[sd])",
+        "AVERAGEX(t, t[sw] * t[sd])",
+        "AVERAGEX(t, -(t[sw] - 1))",
+        "SUMX(t, [sw] * [sd])",
+        "AVERAGEX(t, [sw] + 1)",
+    ]
+    for expr in ops_exprs:
+        add("iter_ops", expr)
+
+    blank_ctxs: list[tuple[str, ...]] = [
+        (),
+        ('t[scat] = "ZZZ"',),
+        ("t[sw] = 99",),
+        ('t[scat] = ""',),
+        ("t[sw] = 0",),
+    ]
+    blank_exprs = [
+        "SUMX(t, t[sw])",
+        "SUMX(t, t[sd])",
+        "AVERAGEX(t, t[sw])",
+        "AVERAGEX(t, t[sd])",
+        "SUMX(t, t[sw] + t[sd])",
+        "SUMX(t, t[sw] - t[sd])",
+        "SUMX(t, t[sw] * t[sd])",
+        "AVERAGEX(t, t[sw] + t[sd])",
+        "AVERAGEX(t, t[sw] * t[sd])",
+        "SUMX(t, t[sw] * 0)",
+        "SUMX(t, DIVIDE(t[sw], 0))",
+        "AVERAGEX(t, DIVIDE(t[sw], 0))",
+        "SUMX(t, 0.1)",
+        "AVERAGEX(t, 0.1)",
+    ]
+    for expr in blank_exprs:
+        for ctx in blank_ctxs:
+            add("iter_blank", expr, ctx)
+
+    divide_exprs = [
+        "SUMX(t, DIVIDE(t[sw], t[sd]))",
+        "AVERAGEX(t, DIVIDE(t[sw], t[sd]))",
+        "SUMX(t, DIVIDE(t[sd], t[sw]))",
+        "AVERAGEX(t, DIVIDE(t[sd], t[sw]))",
+        "SUMX(t, DIVIDE(t[sw], t[sw]))",
+        "SUMX(t, DIVIDE(t[sw], 3))",
+        "AVERAGEX(t, DIVIDE(t[sw], 3))",
+        "SUMX(t, DIVIDE(t[sd], 0.5))",
+        "SUMX(t, DIVIDE(t[sw], 0, -1))",
+        "AVERAGEX(t, DIVIDE(t[sw], 0, -1))",
+        "SUMX(t, DIVIDE(t[sw], t[sd], -1))",
+        "AVERAGEX(t, DIVIDE(t[sw], t[sd], -1))",
+        "SUMX(t, DIVIDE(t[sw], t[sw], 0))",
+        "SUMX(t, DIVIDE(t[sd], t[sw], 99.5))",
+        "SUMX(t, DIVIDE(t[sw] + t[sd], t[sd] - 0.5, -1))",
+        "SUMX(t, DIVIDE(1, 3))",
+        "SUMX(t, DIVIDE(1, 0))",
+        "SUMX(t, DIVIDE(1, 0, 5))",
+    ]
+    for expr in divide_exprs:
+        for ctx in ((), ("t[sw] = 99",), ('t[scat] = "ZZZ"',)):
+            add("iter_divide", expr, ctx)
+
+    overflow_exprs = [
+        "SUMX(t, t[sw] * t[sw])",
+        "SUMX(t, t[sw] * 4611686018427387904)",
+        "SUMX(t, t[sw] + 9223372036854775807)",
+        "SUMX(t, t[sw] - 9223372036854775807)",
+        "SUMX(t, 9223372036854775807)",
+        "SUMX(t, -(t[sw] + 9223372036854775807))",
+        "SUMX(t, (t[sw] - t[sw]) - 9223372036854775807 - 1)",
+        "SUMX(t, -((t[sw] - t[sw]) - 9223372036854775807 - 1))",
+        "AVERAGEX(t, t[sw] * 4611686018427387904)",
+        "AVERAGEX(t, t[sw] + 9223372036854775807)",
+        "SUMX(t, t[sw] * 4611686018427387904) + 1",
+        "SUMX(t, t[sd] * 4611686018427387904)",
+    ]
+    for expr in overflow_exprs:
+        add("iter_overflow", expr)
+
+    calc_all_specs: list[tuple[str, tuple[str, ...], dict[str, str] | None]] = [
+        ("CALCULATE(SUMX(t, t[sw] * t[sd]), t[sw] > 5)", (), None),
+        ('CALCULATE(AVERAGEX(t, t[sw] + t[sd]), t[scat] = "A")', (), None),
+        ("CALCULATE(SUMX(t, t[sw]), ALL(t[sw]))", (), None),
+        ("CALCULATE(SUMX(t, t[sw]), ALL(t[sw]))", ("t[sw] > 5", 't[scat] = "A"'), None),
+        ("CALCULATE(SUMX(t, t[sw] * t[sd]), ALL(t))", ("t[sw] > 5", 't[scat] = "A"'), None),
+        ("CALCULATE(SUMX(t, t[sw] * t[sd]), ALL(t))", ('t[scat] = "ZZZ"',), None),
+        ("CALCULATE(AVERAGEX(t, DIVIDE(t[sw], t[sd], -1)), REMOVEFILTERS(t[scat]))", ("t[sw] > 5", 't[scat] = "A"'), None),
+        ("CALCULATE(SUMX(t, t[sw]), t[sw] > 5, ALL(t[sw]))", ("t[sw] < 15",), None),
+        ("CALCULATE(AVERAGEX(t, t[sw]), REMOVEFILTERS())", ("t[sw] > 5", 't[scat] = "A"'), None),
+        ("CALCULATE([IterM], t[sw] > 5)", (), iter_measures),
+        ("CALCULATE([IterM], ALL(t))", ("t[sw] > 5",), iter_measures),
+    ]
+    for expr, ctx, ms in calc_all_specs:
+        add("iter_calc_all", expr, ctx, measures=ms, outer_context=True)
+
+    combiner_specs: list[tuple[str, tuple[str, ...], dict[str, str] | None, bool]] = [
+        ("SUMX(t, t[sw]) + 1", (), None, False),
+        ("SUMX(t, t[sw]) * 4611686018427387904", (), None, False),
+        ("AVERAGEX(t, t[sw]) * 4611686018427387904", (), None, False),
+        ("DIVIDE(SUMX(t, t[sw] * t[sd]), SUMX(t, t[sw]), 0)", (), None, False),
+        ("IF(SUMX(t, t[sw]) > 0, AVERAGEX(t, t[sw] * t[sd]), -1)", (), None, False),
+        ("IF(COUNTROWS(t) > 0, SUMX(t, t[sw]), 1.5) * 4611686018427387904", (), None, False),
+        ("VAR s = SUMX(t, t[sw] * t[sd]) VAR a = AVERAGEX(t, t[sd]) RETURN IF(a > 0, DIVIDE(s, a), 0)", (), None, False),
+        ("VAR s = SUMX(t, t[sw]) RETURN DIVIDE(s, CALCULATE(SUMX(t, t[sw]), ALL(t)), 0)", ("t[sw] > 5",), None, True),
+        ("1 / SUMX(t, t[sw])", (), None, False),
+        ("1 / SUMX(t, t[sd])", (), None, False),
+        ("1 / SUMX(t, t[sw] * 0)", (), None, False),
+        ("1 / SUMX(t, t[sd] * 0)", (), None, False),
+        ("[IterM] + [AvgM]", (), iter_measures, False),
+    ]
+    for expr, ctx, ms, use_outer in combiner_specs:
+        add("iter_combiner", expr, ctx, measures=ms, outer_context=use_outer)
+
+    ctx_exprs = [
+        "SUMX(t, t[sw] * t[sd])",
+        "AVERAGEX(t, t[sw] + t[sd])",
+        "SUMX(t, DIVIDE(t[sw], t[sd], -1))",
+        "SUMX(t, t[sw] * t[sw])",
+        "CALCULATE(SUMX(t, t[sw]), ALL(t[sw]))",
+    ]
+    for expr in ctx_exprs:
+        for ctx in seeded:
+            add("iter_context", expr, ctx, outer_context=True)
+
+    group_exprs = [
+        "SUMX(t, t[sw] * t[sd])",
+        "AVERAGEX(t, t[sw] + t[sd])",
+        "SUMX(t, t[sw] * t[sw])",
+        "SUMX(t, DIVIDE(t[sw], t[sd], -1))",
+        "AVERAGEX(t, DIVIDE(t[sw], t[sd]))",
+        "IF(COUNTROWS(t) > 1, SUMX(t, t[sw] * t[sd]), 0)",
+        "VAR s = SUMX(t, t[sw]) RETURN DIVIDE(s, COUNTROWS(t))",
+        "CALCULATE(SUMX(t, t[sw] * t[sd]), t[sw] > 5)",
+    ]
+    for expr in group_exprs:
+        for g_col in ("scat", "sg", "sb", "sdt", "sf"):
+            for ctx in ((), ("t[sw] > 5",), ('t[scat] = "ZZZ"',)):
+                if any(f"t[{g_col}]" in p for p in ctx):
+                    continue
+                add("iter_group", expr, ctx, g_col)
+
+    refused_specs: list[tuple[str, tuple[str, ...], str | None, dict[str, str] | None]] = [
+        ("SUMX(FILTER(t, t[sw] > 0), t[sw])", (), None, None),
+        ("SUMX(ALL(t), t[sw])", (), None, None),
+        ("AVERAGEX(VALUES(t[scat]), t[sw])", (), None, None),
+        ("SUMX(u, u[sw])", (), None, None),
+        ("SUMX(t)", (), None, None),
+        ("AVERAGEX(t)", (), None, None),
+        ("SUMX(t, DIVIDE(t[sw], 0, t[sd]))", (), None, None),
+        ("SUMX(t, DIVIDE(t[sw], t[sw], t[sw] + 1))", (), None, None),
+        ("SUMX(t, [PlainM])", (), None, iter_measures),
+        ("AVERAGEX(t, [PlainM] + 1)", (), None, iter_measures),
+        ("SUMX(t, RELATED(u[x]))", (), None, None),
+        ("SUMX(t, IF(t[sw] > 0, t[sw], 0))", (), None, None),
+        ("SUMX(t, t[sw] / t[sd])", (), None, None),
+        ("AVERAGEX(t, t[sw] / 2)", (), None, None),
+        ("SUMX(t, t[scat])", (), None, None),
+        ("SUMX(t, t[sf])", (), None, None),
+        ("SUMX(t, t[sdt])", (), None, None),
+        ("AVERAGEX(t, t[scat])", (), None, None),
+        ("SUMX(t, t[swb])", (), None, None),
+        ("SUMX(t, ROUND(t[sd], 2))", (), None, None),
+        ("SUMX(t, ABS(t[sw]))", (), None, None),
+        ("SUMX(t, SUM(t[sw]))", (), None, None),
+        ("SUMX(t, BLANK())", (), None, None),
+        ("SUMX(t, SUMX(t, t[sw]))", (), None, None),
+        ("SUMX(t, VAR x = t[sw] RETURN x + 1)", (), None, None),
+        ("SUMX(t, t[sw] > 0)", (), None, None),
+        ("SUMX(t, +t[sw])", (), None, None),
+        ('SUMX(t, "a")', (), None, None),
+        ("SUMX(t, TRUE())", (), None, None),
+        ("SUMX(t, t[sw] * 1e-310)", (), None, None),
+        ("SUMX(t, t[sw] + 9223372036854775808)", (), None, None),
+        ("SUMX(t, u[sw])", (), None, None),
+        ("SUMX(t, 1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9)", (), None, None),
+        ("CALCULATE(SUMX(t, t[sw]), ALL(t))", (), "scat", None),
+        ("CALCULATE(AVERAGEX(t, t[sd]), ALL(t[scat]))", (), "scat", None),
+    ]
+    for expr, ctx, grp, ms in refused_specs:
+        add("iter_refused", expr, ctx, grp, measures=ms)
+    return rows
+
+
 def build_sweep_catalog(
     headers: list[str] | None = None,
     arithmetic: bool = False,
     *,
     if_var: bool = False,
     all_clear: bool = False,
+    iter_agg: bool = False,
 ) -> list[dict[str, Any]]:
     """Deterministic literal-sweep rows (ids are built from the content, never from a seed or a counter).
 
     `arithmetic=True` adds the arithmetic families (Stage C4b, shapes `arith_*`); `if_var=True` adds the
-    IF and VAR/RETURN families (S3.2 T1a); `all_clear=True` adds ALL/REMOVEFILTERS families (S3.2 T1b).
-    The command line `--sweep` enables all three.
+    IF and VAR/RETURN families (S3.2 T1a); `all_clear=True` adds ALL/REMOVEFILTERS families (S3.2 T1b);
+    `iter_agg=True` adds SUMX/AVERAGEX row-expression families (S3.2 T2).
+    The command line `--sweep` enables all four.
     """
     rows: list[dict[str, Any]] = []
 
@@ -2574,6 +2822,8 @@ def build_sweep_catalog(
         rows.extend(_if_var_rows())
     if all_clear:
         rows.extend(_all_rows())
+    if iter_agg:
+        rows.extend(_iter_rows())
     seen: set[str] = set()
     for row in rows:
         if row["id"] in seen:
@@ -2646,6 +2896,7 @@ def run_sweep(
     *,
     if_var: bool = False,
     all_clear: bool = False,
+    iter_agg: bool = False,
 ) -> dict[str, Any]:
     """Literal sweep: every row of build_sweep_catalog against the engine, through plan_measure / plan_group_by.
 
@@ -2727,7 +2978,7 @@ def run_sweep(
 
             max_digits = {col: m.digits for (_, col), m in plan_meta.items()}
             results: list[dict[str, Any]] = []
-            for item in build_sweep_catalog(SWEEP_HEADERS, arithmetic=arithmetic, if_var=if_var, all_clear=all_clear):
+            for item in build_sweep_catalog(SWEEP_HEADERS, arithmetic=arithmetic, if_var=if_var, all_clear=all_clear, iter_agg=iter_agg):
                 if row_filter is not None and not row_filter(item):
                     continue
                 ctx = tuple(item["filter_context"])
@@ -2828,6 +3079,7 @@ def run_sweep(
             families: dict[str, dict[str, int]] = {}
             if_var_families: dict[str, dict[str, int]] = {}
             all_clear_families: dict[str, dict[str, int]] = {}
+            iter_families: dict[str, dict[str, int]] = {}
             for r in results:
                 if r["shape"].startswith("arith_"):
                     bucket = families.setdefault(r["shape"], {status: 0 for status in SWEEP_STATUSES})
@@ -2838,10 +3090,14 @@ def run_sweep(
                 elif r["shape"] in ALL_FAMILIES:
                     bucket = all_clear_families.setdefault(r["shape"], {status: 0 for status in SWEEP_STATUSES})
                     bucket[r["status"]] += 1
+                elif r["shape"] in ITER_FAMILIES:
+                    bucket = iter_families.setdefault(r["shape"], {status: 0 for status in SWEEP_STATUSES})
+                    bucket[r["status"]] += 1
             return {
                 "rows": rows, "seed": seed, "wall_sec": time.time() - t0, "results": [], "sweep_results": results,
                 "sweep_counts": counts, "sweep_only": True, "arith_families": families,
                 "if_var_families": if_var_families, "all_clear_families": all_clear_families,
+                "iter_families": iter_families,
             }
         finally:
             if store is not None:
@@ -3510,11 +3766,30 @@ def evaluate_sweep_policy(
     }
     if_var_rows = [r for r in sweep_results if r.get("shape") in IF_VAR_FAMILIES]
     all_rows = [r for r in sweep_results if r.get("shape") in ALL_FAMILIES]
-    base_rows = [r for r in sweep_results if r.get("shape") not in IF_VAR_FAMILIES and r.get("shape") not in ALL_FAMILIES]
+    iter_rows = [r for r in sweep_results if r.get("shape") in ITER_FAMILIES]
+    base_rows = [
+        r for r in sweep_results
+        if r.get("shape") not in IF_VAR_FAMILIES
+        and r.get("shape") not in ALL_FAMILIES
+        and r.get("shape") not in ITER_FAMILIES
+    ]
     actual = {r["id"] for r in base_rows if r["status"].startswith("refused")} - zero_guard
     other = [r["id"] for r in sweep_results if r["status"] != "same" and not r["status"].startswith("refused")]
     if other:
         return 1, [f"FAILURE: rows neither same nor refused at {rows} rows ({len(other)} rows): {other[:5]}"]
+    allowed_guard = baseline.get("allowed_guard_reasons")
+    if allowed_guard is not None:
+        allowed_guard_set = set(allowed_guard)
+        bad_guards = []
+        for r in sweep_results:
+            if r["status"] == "refused-guard":
+                text = str(r.get("reason") or "")
+                if text.startswith("REFUSED: "):
+                    text = text[len("REFUSED: "):]
+                if not text or text not in allowed_guard_set:
+                    bad_guards.append((r["id"], r.get("reason")))
+        if bad_guards:
+            return 1, [f"FAILURE: unexpected refused-guard reasons ({len(bad_guards)} rows): {bad_guards[:5]}"]
     if rows < SWEEP_EXACT_MIN_ROWS:
         outside = sorted(actual - set(by_rows.get("300", baseline.get("sweep_refused", []))))
         if outside:
@@ -3537,6 +3812,12 @@ def evaluate_sweep_policy(
         if actual_all != expected_all:
             changed = sorted(actual_all.symmetric_difference(expected_all))
             return 1, [f"FAILURE: all_clear refused set changed vs baseline ({len(changed)} rows): {changed[:5]}"]
+    if iter_rows and "iter_refused" in baseline:
+        actual_iter = {r["id"] for r in iter_rows if r["status"] in _STATIC_REFUSAL_STATUSES}
+        expected_iter = set(baseline["iter_refused"])
+        if actual_iter != expected_iter:
+            changed = sorted(actual_iter.symmetric_difference(expected_iter))
+            return 1, [f"FAILURE: iter refused set changed vs baseline ({len(changed)} rows): {changed[:5]}"]
     return 0, []
 
 
@@ -3621,7 +3902,7 @@ def main() -> None:
 
     try:
         if args.sweep:
-            data = run_sweep(rows=args.rows or 300, seed=args.seed, arithmetic=True, if_var=True, all_clear=True)
+            data = run_sweep(rows=args.rows or 300, seed=args.seed, arithmetic=True, if_var=True, all_clear=True, iter_agg=True)
         else:
             data = run_comparison(rows=args.rows or 2000, seed=args.seed, perf_rows=args.perf_rows, use_plan=args.plan)
     except Exception as exc:

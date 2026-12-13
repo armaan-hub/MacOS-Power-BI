@@ -140,6 +140,11 @@ FRAGMENTS: dict[str, str] = {
     _W.REASON_IF_NON_NUMERIC_BRANCH: "IF returns text or a true/false value, which large tables do not support yet",
     _W.REASON_VAR_IN_CALCULATE: "it uses a VAR variable inside CALCULATE",
     _W.REASON_VAR_SHADOW: "a VAR variable has the same name as a column, measure or outer variable",
+    _W.REASON_ITERATOR_TABLE: "it iterates over a table or table expression that large tables do not support yet",
+    _W.REASON_ITERATOR_ARITY: "it uses SUMX or AVERAGEX without a table and a row formula",
+    _W.REASON_ITERATOR_ROW_CAP_NODES: "its row formula has more than 24 parts",
+    _W.REASON_ITERATOR_ROW_CAP_DEPTH: "its row formula is nested more than 8 levels deep",
+    _W.REASON_ITERATOR_RISKY_ZERO_NAN: "a row formula produces a non-number value next to a zero product",
     _W.REASON_LET: "it uses VAR and RETURN",
     _W.REASON_TWO_COLUMNS: "it compares one column with another column",
     _W.REASON_BLANK_COMPARISON: "it compares a value with BLANK()",
@@ -210,6 +215,7 @@ _PROBLEMS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"^(\S+) needs one column reference, such as .*$"), "{0} needs one column, such as {0}([Amount])."),
     (re.compile(r"^CALCULATE needs an expression\.?$"), "CALCULATE needs an expression to calculate."),
     (re.compile(r"^COUNTROWS needs no argument or one loaded table"), "COUNTROWS needs a table, such as COUNTROWS(Sales)."),
+    (re.compile(r"^(\S+) needs a loaded table or ALL table expression and one scalar expression\.?$"), "{0} needs a table and a formula, such as {0}(Sales, Sales[Amount])."),
     (re.compile(r"^Enter a DAX expression\.?$"), "Enter a formula."),
     (re.compile(r"^IN needs a table or at least one value"), "IN needs at least one value; an empty list is not allowed."),
     (re.compile(r"^NOT needs one logical expression\.?$"), "NOT needs exactly one condition."),
@@ -273,6 +279,7 @@ _PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"^no SQL for (\S+)$"), "{0} is not available for large tables yet"),
     (re.compile(r"^no group-by SQL for (\S+)$"), "{0} cannot be grouped on a large table yet"),
     (re.compile(r"^unsupported base expression$"), "the formula is not a single total over a column"),
+    (re.compile(r"^unsupported iterator row expression$"), "the row formula of SUMX or AVERAGEX is not supported on large tables yet"),
     (re.compile(r"^the whitelist gave no table$"), "the formula does not refer to a table"),
     (re.compile(r"^refused by the whitelist$"), "this kind of formula is not available for large tables"),
     (re.compile(r"^filter context refused by the whitelist$"), "a slicer or filter is not available for large tables"),
@@ -294,6 +301,7 @@ _PLAN_CODE_REASONS = frozenset({
     _W.REASON_ARITH_WHOLE_BEYOND_64,
     _W.REASON_ARITH_DIVIDE_NON_FINITE,
     _W.REASON_ARITH_SIGNED_ZERO_DIVISOR,  # found at execute, from the values
+    _W.REASON_ITERATOR_RISKY_ZERO_NAN,
 })
 _PLAN_CODE_PATTERNS = (
     re.compile(r"^no decimal metadata for column"),
@@ -301,6 +309,7 @@ _PLAN_CODE_PATTERNS = (
     re.compile(r"^no SQL for"),
     re.compile(r"^no group-by SQL for"),
     re.compile(r"^unsupported base expression$"),
+    re.compile(r"^unsupported iterator row expression$"),
     re.compile(r"^the group-by column is on table"),
 )
 

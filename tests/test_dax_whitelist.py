@@ -121,13 +121,13 @@ def test_differential_catalog_rules(dataset_and_catalog, rules_runs):
 
     # Assert catalog numbers
     assert skipped_count == 29
-    assert allowed_count == 575  # (C4b) the five arithmetic formulas over totals are allowed now (570 before)
-    assert refused_count == 239
+    assert allowed_count == 576  # (S3.2 T2) SUMX(t, DIVIDE(t[w], 0)) is allowed now (575 before)
+    assert refused_count == 238
     assert len(catalog) == 843
 
     # Rule B counts: formulas the mapped store can do that whitelist refuses. The 61 DISTINCTCOUNT
-    # ones are refused on purpose (numeric DISTINCTCOUNT differs from the engine); the SUMX iterators stay refused.
-    expected_rule_b = {"SUMX": 2, "DISTINCTCOUNT": 3, "DISTINCTCOUNT_filtered": 58}
+    # ones are refused on purpose (numeric DISTINCTCOUNT differs from the engine); SUMX with / stays refused.
+    expected_rule_b = {"SUMX": 1, "DISTINCTCOUNT": 3, "DISTINCTCOUNT_filtered": 58}
     assert rule_b_by_shape == expected_rule_b
 
 
@@ -143,7 +143,7 @@ NEGATIVE_CASES = [
     ("MAX(t[dt]) - MIN(t[dt])", "t", REASON_ARITH_DATE),
     ("MIN(t[dt]) + 1", "t", REASON_ARITH_DATE),
     ("ROUND(SUM(t[w]), 2) + 1", "t", "function ROUND is not on the store whitelist"),
-    ("SUM(t[w]) + SUMX(t, t[w])", "t", "function SUMX is not on the store whitelist"),
+    ("SUM(t[w]) + MAXX(t, t[w])", "t", "function MAXX is not on the store whitelist"),
     ("SUM(t[w]) + 9223372036854775808", "t", REASON_ARITH_LITERAL),
     ("SUM(t[w]) * 1e400", "t", REASON_ARITH_LITERAL),
     ("DIVIDE(SUM(t[w]), 0, BLANK())", "t", REASON_ARITH_DIVIDE_ALT),
@@ -160,8 +160,16 @@ NEGATIVE_CASES = [
     ("CALCULATE([ArithM], t[cat] = \"A\") + 1", "t", REASON_ARITH_IN_CALCULATE),
     ("[ArithM] + [CycleA]", "t", "cycle detected in measure reference"),
     ("[ArithM] + [NoSuchMeasure]", "t", "unknown column or measure 'NoSuchMeasure'"),
-    # 4. SUMX iterator
-    ("SUMX(t, t[w])", "t", "function SUMX is not on the store whitelist"),
+    # 4. Unsupported iterator and disallowed SUMX/AVERAGEX forms
+    ("MAXX(t, t[w])", "t", "function MAXX is not on the store whitelist"),
+    ("SUMX(FILTER(t, t[w] > 0), t[w])", "t", "function FILTER is not on the store whitelist"),
+    ("SUMX(s, s[val])", "t", "SUMX and AVERAGEX can only iterate the home table"),
+    ("SUMX(t, s[val])", "t", "SUMX and AVERAGEX can only iterate the home table"),
+    ("SUMX(t, t[w] / 2)", "t", "operator / is not on the store whitelist"),
+    ("SUMX(t, IF(t[w] > 0, t[w], 0))", "t", "function IF is not on the store whitelist"),
+    ("SUMX(t, RELATED(s[val]))", "t", "function RELATED is not on the store whitelist"),
+    ("SUMX(t, t[cat])", "t", "SUMX not supported on text column"),
+    ("AVERAGEX(t, [ArithM])", "t", "measure reference 'ArithM' not expected in column context"),
     # 5. FILTER iterator
     ("CALCULATE(COUNTROWS(t), FILTER(t, t[w] > 0))", "t", "function FILTER is not on the store whitelist"),
     # 6. ALL table modifier
@@ -376,6 +384,12 @@ POSITIVE_CASES = [
     ("VAR x = 1 RETURN SUM(t[w])", "t", "ARITH", "t"),
     ("VAR x = SUM(t[w]) VAR y = COUNTROWS(t) RETURN IF(y > 0, DIVIDE(x, y), 0)", "t", "ARITH", "t"),
     ("VAR a = 1 RETURN VAR b = a + SUM(t[w]) RETURN b * 2", "t", "ARITH", "t"),
+    # 42-46. (S3.2 T2) SUMX and AVERAGEX with row expressions
+    ("SUMX(t, t[w] * t[d])", "t", "SUMX", "t"),
+    ("AVERAGEX(t, DIVIDE(t[w], t[d], -1))", "t", "AVERAGEX", "t"),
+    ("CALCULATE(SUMX(t, t[w] + 1), t[w] > 5, ALL(t[w]))", "t", "SUMX_filtered", "t"),
+    ("IF(SUMX(t, t[w]) > 0, AVERAGEX(t, t[d]), 0)", "t", "ARITH", "t"),
+    ("VAR s = SUMX(t, t[w] * t[d]) RETURN DIVIDE(s, COUNTROWS(t))", "t", "ARITH", "t"),
 ]
 
 
@@ -721,9 +735,9 @@ def test_rule_a_allowed_means_mapped_status_same(dataset_and_catalog, rules_runs
                 if r["mapped_status"] == "same" and r["mapped_refusal"] is None:
                     gaps[f["shape"] if f["category"] != "arithmetic" else "arithmetic"] += 1
         assert violations == [], f"Rule A violated at {key}: {violations}"
-        assert (allowed, refused, skipped, len(catalog)) == (575, 239, 29, 843), key
+        assert (allowed, refused, skipped, len(catalog)) == (576, 238, 29, 843), key
         assert set(gaps) <= expected_gap_shapes | {"arithmetic"}, f"unexpected Rule B gaps at {key}: {gaps}"
-        assert gaps["arithmetic"] == 2, key  # (C4b) only the two SUMX iterators (7 before)
+        assert gaps["arithmetic"] == 1, key  # (S3.2 T2) only SUMX(t, t[w] / 0) remains (2 before)
 
 
 def test_rule_a_source_parquet_counta(dataset_and_catalog):
@@ -958,7 +972,10 @@ C1A2_ROWS: list[tuple[str, str | None]] = [
     ("SUM(t[nosuch])", "unknown column 'nosuch'"),
     ("SUM(nosuch[w])", "unknown table 'nosuch'"),
     ("SUM(t[w]) // trailing comment", None),
-    ("SUMX(t, t[w])", "function SUMX"),
+    ("SUMX(t, t[w])", None),  # (S3.2 T2) SUMX row expr is allowed now
+    ("MAXX(t, t[w])", "function MAXX"),
+    ("SUMX(t, t[w] / 2)", "operator /"),
+    ("SUMX(t, IF(t[w] > 0, t[w], 0))", "function IF"),
     ("DIVIDE(SUM(t[w]), 2)", None),  # (C4b) DIVIDE over totals is allowed now
     ("CALCULATE(SUM(t[w]), ALL(t[w], t[cat]))", "ALL and REMOVEFILTERS are on the store whitelist only"),
     ("CALCULATE(SUM(t[w]), KEEPFILTERS(t[cat] = \"A\"))", "is not on the store whitelist"),

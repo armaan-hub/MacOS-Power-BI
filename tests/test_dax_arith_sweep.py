@@ -451,3 +451,81 @@ def test_if_var_sweep_catches_wrong_branch_type_unification_and_blank_comparison
     blank_data = run_sweep(rows=300, seed=1, if_var=True, row_filter=lambda r: r["shape"] == "if_blank")
     assert blank_data["sweep_counts"]["differs"] > 0
 
+
+# ---------------------------------------------------------------------------------------------------
+# S3.2 T2: SUMX / AVERAGEX row-expression sweep + pinned refused-guard reasons
+# ---------------------------------------------------------------------------------------------------
+def test_iter_agg_catalog_and_guard_reasons_are_pinned() -> None:
+    plain = build_sweep_catalog()
+    with_iter = build_sweep_catalog(iter_agg=True)
+    added = [r for r in with_iter if r["shape"] in tool.ITER_FAMILIES]
+    assert len(with_iter) - len(plain) == len(added)
+    assert {r["shape"] for r in added} == set(tool.ITER_FAMILIES)
+    assert len({r["id"] for r in with_iter}) == len(with_iter)
+    assert all("seed" not in r["id"] for r in added)
+    assert set(BASELINE["allowed_guard_reasons"]) == set(tool.ALLOWED_GUARD_REASONS)
+
+
+@pytest.mark.parametrize("size,seed", [(300, 1), (300, 7), (40, 42)])
+def test_iter_agg_sweep_matches_engine_identically(size: int, seed: int) -> None:
+    wanted = lambda r: r["shape"] in tool.ITER_FAMILIES  # noqa: E731
+    data = run_sweep(rows=size, seed=seed, iter_agg=True, row_filter=wanted)
+    results = data["sweep_results"]
+    assert len(results) >= 400
+    failures = [(r["id"], r["status"], r["error"]) for r in results if r["status"] in tool.SWEEP_FAILURE_STATUSES]
+    assert not failures, failures
+    policy_base: dict[str, Any] = {
+        "sweep_refused": [],
+        "allowed_guard_reasons": BASELINE["allowed_guard_reasons"],
+        "iter_refused": BASELINE["iter_refused"],
+    }
+    assert evaluate_sweep_policy(results, policy_base, size) == (0, [])
+    if size >= tool.SWEEP_EXACT_MIN_ROWS:
+        static = {r["id"] for r in results if r["status"] in tool._STATIC_REFUSAL_STATUSES}
+        assert static == set(BASELINE["iter_refused"])
+
+
+def test_policy_rejects_unpinned_refused_guard_reason() -> None:
+    good = [
+        {"id": "iter_combiner: a", "shape": "iter_combiner", "status": "refused-guard",
+         "reason": "REFUSED: " + dax_arith.REASON_ARITH_SIGNED_ZERO_DIVISOR, "error": None},
+    ]
+    assert evaluate_sweep_policy(good, {"sweep_refused": [], "allowed_guard_reasons": list(tool.ALLOWED_GUARD_REASONS)}, 40) == (0, [])
+    bad = [
+        {"id": "iter_combiner: b", "shape": "iter_combiner", "status": "refused-guard",
+         "reason": "REFUSED: brand new unpinned guard reason", "error": None},
+    ]
+    code, messages = evaluate_sweep_policy(bad, {"sweep_refused": [], "allowed_guard_reasons": list(tool.ALLOWED_GUARD_REASONS)}, 300)
+    assert code == 1 and "refused-guard reasons" in messages[0]
+
+
+def test_iter_agg_sweep_catches_wrong_row_blank_and_wrap_rules(monkeypatch: pytest.MonkeyPatch) -> None:
+    from analytics_studio.store import dax_sql
+
+    # Mutant 1: skipping int64 wrap causes iter_overflow to differ
+    monkeypatch.setattr(dax_sql, "_wrap_int64", lambda value: value)
+    data = run_sweep(
+        rows=300, seed=1, iter_agg=True,
+        row_filter=lambda r: r["id"] == "iter_overflow: SUMX(t, t[sw] * t[sw])",
+    )
+    assert data["sweep_counts"]["differs"] == 1
+    monkeypatch.undo()
+
+    # Mutant 2: treating blank numerator in DIVIDE as 0 instead of blank breaks AVERAGEX count
+    orig_eval_row = dax_sql._eval_row_expr
+
+    def bad_divide_blank_num(node: Any, col_vals: Any, col_kinds: Any) -> Any:
+        if node[0] == "call" and node[1] == "DIVIDE":
+            nv, _ = orig_eval_row(node[2][0], col_vals, col_kinds)
+            if nv is None:
+                return D(0), "double"
+        return orig_eval_row(node, col_vals, col_kinds)
+
+    monkeypatch.setattr(dax_sql, "_eval_row_expr", bad_divide_blank_num)
+    data2 = run_sweep(
+        rows=300, seed=1, iter_agg=True,
+        row_filter=lambda r: r["id"] == "iter_divide: AVERAGEX(t, DIVIDE(t[sw], t[sd], -1))",
+    )
+    assert data2["sweep_counts"]["differs"] == 1
+
+

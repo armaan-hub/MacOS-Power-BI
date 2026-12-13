@@ -592,10 +592,10 @@ def full_runs() -> dict[tuple[int, int], dict[str, Any]]:
 def test_rule_a_plus_full_catalog(full_runs: dict[tuple[int, int], dict[str, Any]]) -> None:
     for key, data in full_runs.items():
         counts = plan_counts(data["results"])
-        assert counts["allowed"] == 575, (key, counts)  # (C4b) 570 before: the five arithmetic formulas over totals
-        assert counts["plan-same"] == 575, (key, counts)
+        assert counts["allowed"] == 576, (key, counts)  # (C4b) 570 before: arith formulas; +1 for SUMX
+        assert counts["plan-same"] == 576, (key, counts)
         assert counts["plan-differs"] == counts["plan-sql-error"] == counts["plan-crash"] == 0, (key, counts)
-        assert counts["plan-refused"] == counts["refused"] == 239, (key, counts)
+        assert counts["plan-refused"] == counts["refused"] == 238, (key, counts)
         assert counts["plan-refused-allowed"] == 0, (key, counts)
         for r in data["results"]:
             if r["plan_allowed"]:

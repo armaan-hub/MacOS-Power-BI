@@ -102,6 +102,11 @@ KNOWN_NODE_KINDS: set[str] = {
 }
 
 SOURCE_KINDS: frozenset[str] = frozenset({"csv", "parquet"})
+ROW_NUMERIC_TYPES: frozenset[str] = frozenset({"whole_number", "decimal_number"})
+ITERATOR_FUNCTIONS: frozenset[str] = frozenset({"SUMX", "AVERAGEX"})
+MAX_ROW_NODES = 24
+MAX_ROW_DEPTH = 8
+
 
 # Standard refusal reasons
 REASON_DEFAULT_REFUSE = "Default answer is refuse."
@@ -185,6 +190,17 @@ REASON_IF_CONDITION = dax_arith.REASON_IF_CONDITION
 REASON_IF_NON_NUMERIC_BRANCH = dax_arith.REASON_IF_NON_NUMERIC_BRANCH
 REASON_VAR_IN_CALCULATE = dax_arith.REASON_VAR_IN_CALCULATE
 REASON_VAR_SHADOW = dax_arith.REASON_VAR_SHADOW
+REASON_ITERATOR_TABLE = "SUMX and AVERAGEX can only iterate the home table"
+REASON_ITERATOR_ARITY = "SUMX and AVERAGEX require a table and a row expression"
+REASON_ITERATOR_ROW_CAP_NODES = (
+    f"iterator row expression with more than {MAX_ROW_NODES} parts is not on the store whitelist"
+)
+REASON_ITERATOR_ROW_CAP_DEPTH = (
+    f"iterator row expression nested more than {MAX_ROW_DEPTH} levels deep is not on the store whitelist"
+)
+REASON_ITERATOR_RISKY_ZERO_NAN = (
+    "iterator over a NaN beside a product with a constant zero is not on the store whitelist"
+)
 
 
 def _in_item_folds_differently(text: str) -> bool:
@@ -772,7 +788,7 @@ def _source_reasons(
     if isinstance(base_node, tuple) and base_node and base_node[0] == "call":
         if base_node[1] == "COUNTA" and source_kind == "parquet":
             out.append(REASON_PARQUET_COUNTA)
-        if base_node[1] in ALLOWED_AGGREGATES:
+        if base_node[1] in ALLOWED_AGGREGATES or base_node[1] in ITERATOR_FUNCTIONS:
             refs.extend(_collect_references(base_node[2]))
     refs.extend(_collect_references(predicates))
     for t_name, c_name in refs:
@@ -1237,6 +1253,10 @@ def _leaf_total_kind(
         return "int"
     if fn == "AVERAGE":
         return "double"
+    if fn == "AVERAGEX":
+        return "double"
+    if fn == "SUMX" and len(node[2]) == 2:
+        return row_expr_kind(node[2][1], tables_norm, tables_orig, home_table_norm, measures_norm)
     if fn in {"SUM", "MIN", "MAX"} and node[2] and isinstance(node[2][0], tuple) and node[2][0][0] == "reference":
         _, t_name, col_name = node[2][0]
         _, col_type, err = _resolve_column(t_name, col_name, tables_norm, tables_orig, home_table_norm, measures_norm)
@@ -1384,10 +1404,180 @@ def _classify_base_aggregate(
 
         return WhitelistDecision(True, resolved_t, fn, ())
 
+    # SUMX(t, <row expr>) and AVERAGEX(t, <row expr>) (S3.2 T2)
+    if fn in ITERATOR_FUNCTIONS:
+        if len(args) != 2:
+            return WhitelistDecision(False, None, None, (REASON_ITERATOR_ARITY,))
+        table_arg, row_arg = args[0], args[1]
+        if not isinstance(table_arg, tuple) or not table_arg:
+            return WhitelistDecision(False, None, None, (REASON_ITERATOR_TABLE,))
+        if table_arg[0] == "call":
+            if table_arg[1] in CLEAR_FUNCTIONS:
+                return WhitelistDecision(False, None, None, (REASON_CLEAR_FORM,))
+            return WhitelistDecision(False, None, None, (f"function {table_arg[1]} is not on the store whitelist",))
+        if table_arg[0] == "table_call":
+            return WhitelistDecision(False, None, None, (f"function {table_arg[1]} is not on the store whitelist",))
+        if table_arg[0] != "table":
+            return WhitelistDecision(False, None, None, (REASON_ITERATOR_TABLE,))
+        t_name = table_arg[1]
+        t_fold = t_name.casefold()
+        if t_fold not in tables_norm:
+            return WhitelistDecision(False, None, None, (f"unknown table '{t_name}'",))
+        if t_fold != home_table_norm:
+            return WhitelistDecision(False, None, None, (REASON_ITERATOR_TABLE,))
+        row_reasons: list[str] = []
+        _check_iterator_row_expr(
+            row_arg,
+            fn=fn,
+            tables_norm=tables_norm,
+            tables_orig=tables_orig,
+            home_table_norm=home_table_norm,
+            measures_norm=measures_norm,
+            reasons=row_reasons,
+            depth=1,
+            node_count=[0],
+        )
+        if row_reasons:
+            return WhitelistDecision(False, None, None, tuple(dict.fromkeys(row_reasons)))
+        return WhitelistDecision(True, tables_orig[t_fold], fn, ())
+
     # Any other function
     return WhitelistDecision(
         False, None, None, (f"function {fn} is not on the store whitelist",)
     )
+
+
+def row_expr_kind(
+    node: Any,
+    tables_norm: Mapping[str, Mapping[str, str]],
+    tables_orig: Mapping[str, str],
+    home_table_norm: str,
+    measures_norm: Mapping[str, str],
+) -> str | None:
+    """Static numeric kind ("int" or "double") of an admitted SUMX/AVERAGEX row expression."""
+    if not isinstance(node, tuple) or not node:
+        return None
+    kind = node[0]
+    if kind == "number":
+        lit = dax_arith._literal(node)
+        return lit.kind if isinstance(lit, dax_arith.Num) else None
+    if kind == "reference":
+        resolved_t, col_type, err = _resolve_column(
+            node[1], node[2], dict(tables_norm), dict(tables_orig), home_table_norm, dict(measures_norm)
+        )
+        if err or resolved_t is None or resolved_t.casefold() != home_table_norm:
+            return None
+        canonical, type_err = _canonical_type(col_type)
+        if type_err or canonical not in ROW_NUMERIC_TYPES:
+            return None
+        return "int" if canonical == "whole_number" else "double"
+    if kind == "unary" and node[1] == "-":
+        return row_expr_kind(node[2], tables_norm, tables_orig, home_table_norm, measures_norm)
+    if kind == "binary" and node[1] in {"+", "-", "*"}:
+        lk = row_expr_kind(node[2], tables_norm, tables_orig, home_table_norm, measures_norm)
+        rk = row_expr_kind(node[3], tables_norm, tables_orig, home_table_norm, measures_norm)
+        if lk is None or rk is None:
+            return None
+        return "int" if lk == "int" and rk == "int" else "double"
+    if kind == "call" and node[1] == "DIVIDE":
+        return "double"
+    return None
+
+
+def _check_iterator_row_expr(
+    node: Any,
+    *,
+    fn: str,
+    tables_norm: dict[str, dict[str, str]],
+    tables_orig: dict[str, str],
+    home_table_norm: str,
+    measures_norm: dict[str, str],
+    reasons: list[str],
+    depth: int,
+    node_count: list[int],
+) -> None:
+    """Validate one row-expression node of SUMX/AVERAGEX (columns of home table, number literals, + - *, unary -, DIVIDE)."""
+    if depth > MAX_ROW_DEPTH:
+        reasons.append(REASON_ITERATOR_ROW_CAP_DEPTH)
+        return
+    node_count[0] += 1
+    if node_count[0] > MAX_ROW_NODES:
+        reasons.append(REASON_ITERATOR_ROW_CAP_NODES)
+        return
+    if not isinstance(node, tuple) or not node:
+        reasons.append("node kind unknown is not on the store whitelist")
+        return
+    kind = node[0]
+    if kind == "number":
+        lit = dax_arith._literal(node)
+        if isinstance(lit, str):
+            reasons.append(lit)
+        return
+    if kind == "reference":
+        _, t_name, col_name = node
+        resolved_t, col_type, err = _resolve_column(
+            t_name, col_name, tables_norm, tables_orig, home_table_norm, measures_norm
+        )
+        if err:
+            reasons.append(err)
+            return
+        if resolved_t is None or resolved_t.casefold() != home_table_norm:
+            reasons.append(REASON_ITERATOR_TABLE)
+            return
+        col_norm_type, type_err = _canonical_type(col_type)
+        if type_err or col_norm_type is None:
+            reasons.append(type_err or "unknown column type")
+            return
+        if col_norm_type not in ROW_NUMERIC_TYPES:
+            reasons.append(_type_error_reason(fn, col_norm_type))
+        return
+    if kind == "unary":
+        if node[1] != "-":
+            reasons.append(f"operator {node[1]} is not on the store whitelist")
+            return
+        _check_iterator_row_expr(
+            node[2], fn=fn, tables_norm=tables_norm, tables_orig=tables_orig,
+            home_table_norm=home_table_norm, measures_norm=measures_norm,
+            reasons=reasons, depth=depth + 1, node_count=node_count,
+        )
+        return
+    if kind == "binary":
+        if node[1] not in {"+", "-", "*"}:
+            reasons.append(f"operator {node[1]} is not on the store whitelist")
+            return
+        _check_iterator_row_expr(
+            node[2], fn=fn, tables_norm=tables_norm, tables_orig=tables_orig,
+            home_table_norm=home_table_norm, measures_norm=measures_norm,
+            reasons=reasons, depth=depth + 1, node_count=node_count,
+        )
+        _check_iterator_row_expr(
+            node[3], fn=fn, tables_norm=tables_norm, tables_orig=tables_orig,
+            home_table_norm=home_table_norm, measures_norm=measures_norm,
+            reasons=reasons, depth=depth + 1, node_count=node_count,
+        )
+        return
+    if kind == "call":
+        call_fn, call_args = node[1], node[2]
+        if call_fn == "DIVIDE":
+            if len(call_args) not in (2, 3):
+                reasons.append("DIVIDE needs a numerator, denominator, and optional alternate result.")
+                return
+            for arg in call_args:
+                _check_iterator_row_expr(
+                    arg, fn=fn, tables_norm=tables_norm, tables_orig=tables_orig,
+                    home_table_norm=home_table_norm, measures_norm=measures_norm,
+                    reasons=reasons, depth=depth + 1, node_count=node_count,
+                )
+            return
+        reasons.append(f"function {call_fn} is not on the store whitelist")
+        return
+    if kind == "let":
+        reasons.append(REASON_LET)
+        return
+    if kind in {"comparison", "logical"}:
+        reasons.append(f"operator {node[1]} is not on the store whitelist")
+        return
+    reasons.append(f"node kind {kind} is not on the store whitelist")
 
 
 def classify_filter_context(

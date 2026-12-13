@@ -272,7 +272,7 @@ REFUSALS: list[tuple[str, str]] = [
     ("SUM(s[q]) * 1e400", dax_whitelist.REASON_ARITH_LITERAL),
     ("DIVIDE(SUM(s[q]), 0, BLANK())", dax_whitelist.REASON_ARITH_DIVIDE_ALT),
     ("ROUND(SUM(s[a]), 1) + 1", "function ROUND is not on the store whitelist"),
-    ("SUM(s[q]) + SUMX(s, s[q])", "function SUMX is not on the store whitelist"),
+    ("SUM(s[q]) + MAXX(s, s[q])", "function MAXX is not on the store whitelist"),
     ("SUM(s[q]) + SUM(s[r])", "SUM not supported on text column"),
     ("1 + 2", dax_whitelist.REASON_NO_TABLES),
     ('CALCULATE(SUM(s[q]) + 1, s[g] = "x")', dax_whitelist.REASON_ARITHMETIC),

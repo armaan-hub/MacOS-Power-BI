@@ -232,13 +232,14 @@ def test_grouped_answer_rows_and_filter_context(env: Env) -> None:
 # ---------------------------------------------------------------------------------------------------
 REFUSED: list[tuple[str, dict[str, str] | None]] = [
     ("CALCULATE(SUM(t[amt]), ALL(t[amt], t[region]))", None),
-    ("SUMX(t, t[amt] * 2)", None),
+    ("MAXX(t, t[amt] * 2)", None),
+    ("SUMX(t, t[amt] / 2)", None),
     ("CALCULATE(SUM(t[amt]), FILTER(t, t[qty] > 1))", None),
     ("SUMX(t, RELATED(u[x]))", None),
     ("TOTALYTD(SUM(t[amt]), t[pay])", None),
     ("SUM(u[x])", None),
     ("MAX(t[region])", None),
-    ("DIVIDE(SUM(t[amt]), [Bad])", {"Bad": "SUMX(t, t[amt])"}),
+    ("DIVIDE(SUM(t[amt]), [Bad])", {"Bad": "MAXX(t, t[amt])"}),
     ("SUM(t[amt]) ^ 2", None),
     ("CALCULATE(SUM(t[amt]), t[region] > \"E\")", None),
 ]
@@ -465,7 +466,7 @@ def test_busy_store_returns_busy_and_stays_usable(fresh: Env) -> None:
 
 def test_busy_false_after_value_refusal_and_any_exception(fresh: Env, monkeypatch: pytest.MonkeyPatch) -> None:
     assert isinstance(fresh.route("COUNTROWS(t)"), StoreAnswer) and fresh.ps.busy is False
-    assert isinstance(fresh.route("SUMX(t, t[amt])"), RouteRefusal) and fresh.ps.busy is False
+    assert isinstance(fresh.route("MAXX(t, t[amt])"), RouteRefusal) and fresh.ps.busy is False
 
     def boom(self: Any, store: Any) -> Any:
         raise RuntimeError("programmer error")
@@ -1204,6 +1205,7 @@ def _battery() -> list[tuple[str, dict[str, str] | None]]:
         ("CALCULATE(SUM(t[qty]), t[pay] = DATE(\"a\", 1, 1))", None),
         ("TOTALYTD(SUM(t[qty]), t[pay])", None), ("SAMEPERIODLASTYEAR(t[pay])", None), ("RELATED(u[x])", None),
         ("SUMX(t, t[qty])", None), ("AVERAGEX(t, t[amt])", None), ("COUNTX(t, t[qty])", None), ("MAXX(t, t[qty])", None),
+        ("SUMX(t, t[qty] / 2)", None), ("SUMX(t, IF(t[qty] > 0, t[qty], 0))", None), ("SUMX(t)", None),
         ("FILTER(t, t[qty] > 1)", None), ("ALL(t)", None), ("VALUES(t[region])", None), ("DISTINCT(t[region])", None),
         ("CALCULATE(SUM(t[qty]), ALL(t))", None), ("CALCULATE(SUM(t[qty]), ALL(t[qty]))", None),
         ("CALCULATE(SUM(t[qty]), FILTER(t, t[qty] > 1))", None), ("CALCULATE(SUM(t[qty]), KEEPFILTERS(t[qty] > 1))", None),
@@ -2550,3 +2552,26 @@ def test_runtime_old_date_and_own_group_filter_reasons_have_plain_sentences(tmp_
         assert isinstance(other, StoreAnswer) and other.rows, other
     finally:
         e.close()
+
+
+def test_sumx_and_averagex_route_scalar_grouped_and_refused(env: Env) -> None:
+    for expr in (
+        "SUMX(t, t[qty] * t[amt])",
+        "AVERAGEX(t, DIVIDE(t[amt], t[qty], -1))",
+        "CALCULATE(SUMX(t, t[qty] + 1), t[qty] > 1)",
+        "CALCULATE(SUMX(t, t[amt]), ALL(t))",
+        "IF(SUMX(t, t[qty]) > 0, AVERAGEX(t, t[amt]), 0)",
+    ):
+        ans = env.route(expr)
+        assert isinstance(ans, StoreAnswer) and ans.value == env.engine(expr), (expr, ans)
+        grp = dax_route.route_grouped(env.project, expr, ("t", "region"), project_store=env.ps)
+        if "ALL(" in expr:
+            assert isinstance(grp, RouteRefusal)
+        else:
+            assert isinstance(grp, StoreAnswer) and grp.rows
+            for key, val in grp.rows:
+                pred = f't[region] = "{key}"'
+                assert val == env.engine(f"CALCULATE({expr}, {pred})"), (expr, key, val)
+    for bad in ("SUMX(t, t[qty] / 2)", "SUMX(t, IF(t[qty] > 0, t[qty], 0))", "SUMX(FILTER(t, t[qty] > 1), t[qty])"):
+        ref = env.route(bad)
+        assert isinstance(ref, RouteRefusal) and ref.code == "whitelist", (bad, ref)
