@@ -864,8 +864,17 @@ def run_comparison(
             col_meta = column_decimal_meta(store, "t_csv", ["d", "w", "big", "num_dups"])
             decimal_scales: dict[str, int] = {col: m.scale for col, m in col_meta.items()}
             max_digits_map: dict[str, int] = {col: m.digits for col, m in col_meta.items()}
+            max_int_digits_map: dict[str, int] = {
+                col: (m.digits if m.int_digits is None else m.int_digits) for col, m in col_meta.items()
+            }
+            not_exact_map: dict[str, bool] = {col: not m.exact for col, m in col_meta.items()}
 
-            store_meta = {"decimal_scales": decimal_scales, "max_digits": max_digits_map}
+            store_meta = {
+                "decimal_scales": decimal_scales,
+                "max_digits": max_digits_map,
+                "max_int_digits": max_int_digits_map,
+                "not_exact": not_exact_map,
+            }
             plan_meta: dict[tuple[str, str], ColumnMeta] = {("t", col): m for col, m in col_meta.items()}
 
             # 2. Evaluate on Engine
@@ -1487,6 +1496,7 @@ SWEEP_WHOLE_BIG = ["9223372036854775807", "-9223372036854775808", "9223372036854
 SWEEP_DECIMAL = [
     "0", "0.0", "0.00", "-0.5", "0.5", "0.25", "12.345", "0.000001", "-0.0000005", "1.5", "-2.25", "100.123456",
     "123456789012345678.123456", "1234567890.1234567", "0.1", "0.2", "0.3", "-0.000001", "7", "-7.5", "3.14159",
+    "1e-07", "1e-08", "1E+05", "-2.5e-3",
     "-0", "-0.00",  # minus zeros: MIN and MAX of a column can return a signed zero (the store does not keep it)
 ]
 SWEEP_DECIMAL_BIG = ["123456789012345678901234567890", "-123456789012345678901234567890.5", "0.1"]
@@ -2582,7 +2592,10 @@ def _iter_rows() -> list[dict[str, Any]]:
         "SUMX(t, DIVIDE(t[sw], 0, -1))",
         "AVERAGEX(t, DIVIDE(t[sw], 0, -1))",
         "SUMX(t, DIVIDE(t[sw], t[sd], -1))",
+        "SUMX(t, DIVIDE(t[sw], t[sd], 0))",
+        "SUMX(t, DIVIDE(t[sd], t[sd], 0))",
         "AVERAGEX(t, DIVIDE(t[sw], t[sd], -1))",
+        "AVERAGEX(t, DIVIDE(t[sd], t[sd], 0))",
         "SUMX(t, DIVIDE(t[sw], t[sw], 0))",
         "SUMX(t, DIVIDE(t[sd], t[sw], 99.5))",
         "SUMX(t, DIVIDE(t[sw] + t[sd], t[sd] - 0.5, -1))",
@@ -2661,6 +2674,8 @@ def _iter_rows() -> list[dict[str, Any]]:
         "AVERAGEX(t, t[sw] + t[sd])",
         "SUMX(t, t[sw] * t[sw])",
         "SUMX(t, DIVIDE(t[sw], t[sd], -1))",
+        "SUMX(t, DIVIDE(t[sw], t[sd], 0))",
+        "SUMX(t, DIVIDE(t[sd], t[sd], 0))",
         "AVERAGEX(t, DIVIDE(t[sw], t[sd]))",
         "IF(COUNTROWS(t) > 1, SUMX(t, t[sw] * t[sd]), 0)",
         "VAR s = SUMX(t, t[sw]) RETURN DIVIDE(s, COUNTROWS(t))",

@@ -24,12 +24,16 @@ from analytics_studio.store.base import StoreError
 from analytics_studio.store import dax_sql, dax_whitelist
 from analytics_studio.store.dax_sql import (
     PARQUET_PLAN_REASON,
+    REASON_DECIMAL_NOT_EXACT,
+    REASON_DECIMAL_PRECISION,
     ColumnMeta,
+    GroupByPlan,
     MeasurePlan,
     Refusal,
     StoreResultLayer,
     column_decimal_meta,
     first_spelling_query,
+    plan_group_by,
     plan_measure,
 )
 from analytics_studio.store.dax_whitelist import (
@@ -43,6 +47,7 @@ from analytics_studio.store.dax_whitelist import (
     REASON_CAP_OR_TERMS,
     REASON_CAP_PREDICATES,
     REASON_CAP_TOKENS,
+    REASON_DECIMAL_DIGITS,
     classify_measure,
 )
 from tools.store_engine_diff import build_formula_catalog, evaluate_exit_policy, plan_counts, run_comparison
@@ -1653,3 +1658,93 @@ def test_mutant_38_digit_precision_refusal_removed_is_caught(sweep_like_case: En
         assert isinstance(plan, Refusal) and plan.reason == dax_sql.REASON_DECIMAL_LITERAL_FIT, plan
 
     _mutant(check, monkeypatch, lambda mp: mp.setattr(dax_sql, "MAX_DECIMAL_TOTAL", 10**6))
+
+
+# ---- S3.2 T2 round 2: exponent-form decimals and >38-digit / integer+scale precision guards ----
+
+def test_exponent_decimal_cells_match_engine_scalar_and_grouped(tmp_path: Path) -> None:
+    rows = [
+        ["A", "5400000000000", "1e-07"],
+        ["B", "100", "1E+05"],
+        ["B", "25", "-2.5e-3"],
+        ["C", "10", "123456789.123456"],
+        ["C", "1", "0"],
+        ["C", "2", ""],
+    ]
+    case = EngineCase(tmp_path, ["cat", "a", "b"], rows)
+    try:
+        assert case.types["b"] == "decimal_number"
+        assert case.meta[("t", "b")] == ColumnMeta(scale=7, digits=15)
+        assert case.meta[("t", "b")].exact is True
+        scalar_exprs = [
+            "SUM(t[b])",
+            "AVERAGE(t[b])",
+            "MIN(t[b])",
+            "MAX(t[b])",
+            "SUMX(t, DIVIDE(t[a], t[b], 0))",
+            "AVERAGEX(t, DIVIDE(t[a], t[b], 0))",
+            "SUMX(t, t[b])",
+            'CALCULATE(SUMX(t, t[b]), t[cat] = "A")',
+            'CALCULATE(SUM(t[b]), t[b] >= 1e-07)',
+        ]
+        for expr in scalar_exprs:
+            case.same_as_engine(expr)
+
+        grouped_exprs = [
+            "SUM(t[b])",
+            "AVERAGE(t[b])",
+            "MIN(t[b])",
+            "MAX(t[b])",
+            "SUMX(t, DIVIDE(t[a], t[b], 0))",
+            "AVERAGEX(t, DIVIDE(t[a], t[b], 0))",
+            "SUMX(t, t[b])",
+        ]
+        for expr in grouped_exprs:
+            plan = plan_group_by(
+                expr, group_by=("t", "cat"), home_table="t",
+                tables={"t": case.types}, store_tables={"t": "t_csv"}, column_meta=case.meta,
+            )
+            assert isinstance(plan, GroupByPlan), (expr, plan)
+            got = plan.execute(case.store)
+            want = [(k, case.engine(f'CALCULATE({expr}, t[cat] = "{k}")')) for k in ("A", "B", "C")]
+            assert got == want, (expr, got, want)
+    finally:
+        case.store.close()
+
+
+@pytest.mark.parametrize(
+    ("b_cells", "expected_reason"),
+    [
+        (["1234567890123456789012345678901234.5", "0.123456"], REASON_DECIMAL_PRECISION),
+        (["1e+35", "0.1234"], REASON_DECIMAL_PRECISION),
+        (["123456789012345678901234567890123456789.5", "1"], REASON_DECIMAL_DIGITS),
+        (["1e-39", "1"], REASON_DECIMAL_DIGITS),
+        (["1e-38", "0.5"], REASON_DECIMAL_NOT_EXACT),
+    ],
+)
+def test_over_38_digits_and_non_exact_decimal_columns_are_refused(
+    tmp_path: Path, b_cells: list[str], expected_reason: str
+) -> None:
+    rows = [[f"G{i}", "10", cell] for i, cell in enumerate(b_cells)]
+    case = EngineCase(tmp_path, ["cat", "a", "b"], rows)
+    try:
+        assert case.types["b"] == "decimal_number"
+        for expr in (
+            "SUM(t[b])",
+            "AVERAGE(t[b])",
+            "MIN(t[b])",
+            "MAX(t[b])",
+            "SUMX(t, t[b])",
+            "AVERAGEX(t, t[b])",
+            "SUMX(t, DIVIDE(t[a], t[b], 0))",
+            "AVERAGEX(t, DIVIDE(t[a], t[b], 0))",
+        ):
+            scalar = case.plan(expr)
+            assert isinstance(scalar, Refusal) and expected_reason in scalar.reason, (expr, scalar)
+            grouped = plan_group_by(
+                expr, group_by=("t", "cat"), home_table="t",
+                tables={"t": case.types}, store_tables={"t": "t_csv"}, column_meta=case.meta,
+            )
+            assert isinstance(grouped, Refusal) and expected_reason in grouped.reason, (expr, grouped)
+    finally:
+        case.store.close()

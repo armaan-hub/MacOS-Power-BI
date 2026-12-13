@@ -501,10 +501,15 @@ def generate_mapped_sql(
     if col == "w_d":
         agg_d_scale = 4 if overrides.get("hardcode_scale_4") else (store_meta or {}).get("decimal_scales", {}).get("d", 4)
 
-    # Check 38 digit total limit refusal
+    # Check 38 digit total limit, exactness, and integer-digits + scale fit
     max_digits = (store_meta or {}).get("max_digits", {}).get(col, 0)
     if max_digits > 38:
         return Refusal("Decimal value exceeds 38 total digits")
+    if (store_meta or {}).get("not_exact", {}).get(col):
+        return Refusal(REASON_DECIMAL_NOT_EXACT)
+    max_int = (store_meta or {}).get("max_int_digits", {}).get(col)
+    if max_int is not None and (agg_d_scale > MAX_DECIMAL_TOTAL or max_int + agg_d_scale > MAX_DECIMAL_TOTAL):
+        return Refusal(REASON_DECIMAL_PRECISION)
 
     # Build WHERE clause (same function the class predicates use)
     where_clause = build_where_clause(f_type, mode, is_parquet, store_meta, overrides, agg)
@@ -556,35 +561,82 @@ def generate_mapped_sql(
 
 @dataclass(frozen=True)
 class ColumnMeta:
-    """Decimal scale and max digit count of one store column (filled by column_decimal_meta)."""
+    """Decimal scale, max digit count, max integer digits, and exact-cast flag (filled by column_decimal_meta)."""
 
     scale: int
     digits: int
+    int_digits: int | None = field(default=None, compare=False)
+    exact: bool = field(default=True, compare=False)
+
+
+_DECIMAL_CELL_RE = "^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"
 
 
 def column_decimal_meta(store: Any, table: str, columns: list[str]) -> dict[str, ColumnMeta]:
-    """Decimal scale (at least 4) and max digit count per column of a physical store table.
+    """Decimal scale (at least 4), max digit count, max integer digits, and exact-cast flag per store column.
 
-    Column and table names are quoted. A column whose metadata query fails is left OUT of the result (never
-    given a made-up scale): plan_measure then refuses a decimal use of it with "no decimal metadata".
+    Handles both plain and scientific-notation decimal text cells in one pass. A cell with unsupported syntax,
+    an oversized exponent, or an exponent cell at scale 38 (where DuckDB TRY_CAST returns NULL) marks the column
+    as not exact (`exact=False`). Column and table names are quoted; a failing metadata query omits the column so
+    plan_measure refuses with "no decimal metadata".
     """
     meta: dict[str, ColumnMeta] = {}
     t_q = quote_identifier(table)
+    ws = "chr(32) || chr(9) || chr(10) || chr(11) || chr(12) || chr(13)"
     for col in columns:
         c_q = quote_identifier(col)
         try:
-            scale_res = store.execute(
-                f"SELECT COALESCE(MAX(CASE WHEN strpos({c_q}, '.') > 0 "
-                f"THEN length(regexp_extract({c_q}, '\\.([0-9]+)', 1)) ELSE 0 END), 0) FROM {t_q}"
+            res = store.execute(
+                f"WITH vals AS ("
+                f"  SELECT trim({c_q}, {ws}) AS v FROM {t_q} WHERE {c_q} IS NOT NULL"
+                f"), parsed AS ("
+                f"  SELECT v, regexp_full_match(v, '{_DECIMAL_CELL_RE}') AS ok, strpos(lower(v), 'e') > 0 AS has_exp "
+                f"  FROM vals WHERE v <> ''"
+                f"), parts AS ("
+                f"  SELECT ok, has_exp, "
+                f"    CASE WHEN ok THEN ltrim(split_part(regexp_replace(split_part(lower(v), 'e', 1), '^[+-]', ''), '.', 1), '0') ELSE '' END AS whole_sig, "
+                f"    CASE WHEN ok AND strpos(split_part(lower(v), 'e', 1), '.') > 0 "
+                f"      THEN rtrim(split_part(split_part(lower(v), 'e', 1), '.', 2), '0') ELSE '' END AS frac_nz, "
+                f"    CASE WHEN ok AND has_exp THEN split_part(lower(v), 'e', 2) ELSE '0' END AS exp_raw "
+                f"  FROM parsed"
+                f"), calc AS ("
+                f"  SELECT ok, has_exp, (whole_sig = '' AND frac_nz = '') AS is_zero, "
+                f"    length(ltrim(regexp_replace(exp_raw, '^[+-]', ''), '0')) > (CASE WHEN whole_sig = '' AND frac_nz = '' THEN 3 ELSE 4 END) AS big_exp, "
+                f"    CASE WHEN NOT ok OR (whole_sig = '' AND frac_nz = '') THEN 0::BIGINT "
+                f"      WHEN length(ltrim(regexp_replace(exp_raw, '^[+-]', ''), '0')) > 4 THEN 0::BIGINT "
+                f"      ELSE COALESCE(TRY_CAST(exp_raw AS BIGINT), 0::BIGINT) END AS exp_val, "
+                f"    whole_sig, frac_nz "
+                f"  FROM parts"
+                f"), metrics AS ("
+                f"  SELECT ok, has_exp, big_exp, is_zero, "
+                f"    CASE WHEN NOT ok OR is_zero OR big_exp THEN 0::BIGINT "
+                f"      ELSE GREATEST(0::BIGINT, CASE WHEN whole_sig <> '' THEN length(whole_sig) + exp_val "
+                f"        ELSE exp_val - (length(frac_nz) - length(ltrim(frac_nz, '0'))) END) END AS c_int, "
+                f"    CASE WHEN NOT ok OR is_zero OR big_exp THEN 0::BIGINT "
+                f"      ELSE GREATEST(0::BIGINT, CASE WHEN frac_nz <> '' THEN length(frac_nz) - exp_val "
+                f"        ELSE -((length(whole_sig) - length(rtrim(whole_sig, '0'))) + exp_val) END) END AS c_scale "
+                f"  FROM calc"
+                f") "
+                f"SELECT "
+                f"  COALESCE(MAX(CASE WHEN ok THEN c_scale END), 0)::BIGINT, "
+                f"  COALESCE(MAX(CASE WHEN ok THEN (CASE WHEN is_zero THEN 1 ELSE GREATEST(1, c_int + c_scale) END) END), 0)::BIGINT, "
+                f"  COALESCE(MAX(CASE WHEN ok THEN c_int END), 0)::BIGINT, "
+                f"  COALESCE(BOOL_OR(NOT ok), FALSE), "
+                f"  COALESCE(BOOL_OR(ok AND big_exp), FALSE), "
+                f"  COALESCE(BOOL_OR(ok AND has_exp), FALSE) "
+                f"FROM metrics"
             )
-            digits_res = store.execute(
-                f"SELECT COALESCE(MAX(length(regexp_replace({c_q}, '[^0-9]', '', 'g'))), 0) FROM {t_q}"
-            )
-            scale = max(4, int(scale_res[0][0])) if scale_res else 4
-            digits = int(digits_res[0][0]) if digits_res else 0
+            if res:
+                raw_scale, raw_digits, raw_int, bad_syntax, big_exp, has_exp = res[0]
+                scale = max(4, int(raw_scale))
+                digits = int(raw_digits)
+                int_digits = int(raw_int)
+                exact = not bool(bad_syntax) and not bool(big_exp) and not (bool(has_exp) and scale >= MAX_DECIMAL_TOTAL)
+            else:
+                scale, digits, int_digits, exact = 4, 0, 0, True
         except Exception:
             continue
-        meta[col] = ColumnMeta(scale, digits)
+        meta[col] = ColumnMeta(scale, digits, int_digits=int_digits, exact=exact)
     return meta
 
 
@@ -600,6 +652,8 @@ REASON_DATE_UNREADABLE = "date column holds text the store cannot read the way t
 REASON_PLAN_STALE = "plan is stale; rebuild it"
 REASON_DATE_BEFORE_1900 = "date column holds a date before 1900, which the engine shows differently"
 REASON_DECIMAL_LITERAL_FIT = "literal does not fit the column's decimal precision"
+REASON_DECIMAL_NOT_EXACT = "decimal column holds values that cannot be cast exactly"
+REASON_DECIMAL_PRECISION = "decimal integer digits plus scale exceed 38"
 MAX_DECIMAL_TOTAL = 38
 
 # The store's own load-order column. The physical rowid is the load order only on a fresh import: after a
@@ -635,7 +689,7 @@ def run_plan_guards(
     *,
     in_guards: tuple[tuple[str, str], ...] = (),
     date_guards: tuple[tuple[str, str], ...] = (),
-    decimal_stamps: tuple[tuple[str, str, int, int], ...] = (),
+    decimal_stamps: tuple[tuple[Any, ...], ...] = (),
 ) -> Refusal | None:
     """The cheap per-execute guard queries shared by every plan kind: a Refusal on the first failure, else None.
 
@@ -654,11 +708,14 @@ def _run_plan_guards(
     store: Any,
     in_guards: tuple[tuple[str, str], ...],
     date_guards: tuple[tuple[str, str], ...],
-    decimal_stamps: tuple[tuple[str, str, int, int], ...],
+    decimal_stamps: tuple[tuple[Any, ...], ...],
 ) -> Refusal | None:
-    for physical, column, scale, digits in decimal_stamps:
+    for stamp in decimal_stamps:
+        physical, column, scale, digits = stamp[:4]
         now = column_decimal_meta(store, physical, [column]).get(column)
         if now is None or now.scale != scale or now.digits != digits:
+            return Refusal(REASON_PLAN_STALE)
+        if len(stamp) >= 6 and (now.int_digits != stamp[4] or now.exact != stamp[5]):
             return Refusal(REASON_PLAN_STALE)
     for guard in in_guards:
         if in_column_has_non_ascii(store, guard):
@@ -981,7 +1038,7 @@ class MeasurePlan:
     overrides: Mapping[str, Any] | None = field(default=None, compare=False, repr=False)
     in_guards: tuple[tuple[str, str], ...] = ()
     date_guards: tuple[tuple[str, str], ...] = ()
-    decimal_stamps: tuple[tuple[str, str, int, int], ...] = ()
+    decimal_stamps: tuple[tuple[Any, ...], ...] = ()
     num_kind: str = "double"  # "int" (Int64) or "double": the static type the arithmetic combiner needs
     signed_zero_possible: bool = False
     iter_spec: _IterSpec | None = field(default=None, compare=False, repr=False)
@@ -1281,10 +1338,13 @@ class _Planner:
                 return Refusal("unsupported decimal predicate")
             if meta is None:
                 return Refusal(f"no decimal metadata for column '{resolved.column}'")
+            if not meta.exact:
+                return Refusal(REASON_DECIMAL_NOT_EXACT)
             literal_scale = max(0, -int(value.as_tuple().exponent)) if isinstance(value.as_tuple().exponent, int) else 0
             scale = max(meta.scale, literal_scale)
             literal_int_digits = len(str(int(abs(value)))) if abs(value) >= 1 else 0
-            if max(literal_int_digits, meta.digits) + scale > MAX_DECIMAL_TOTAL:
+            col_int_digits = meta.digits if meta.int_digits is None else meta.int_digits
+            if max(literal_int_digits, meta.digits, col_int_digits) + scale > MAX_DECIMAL_TOTAL:
                 return Refusal(REASON_DECIMAL_LITERAL_FIT)
             self.decimal_columns.append((resolved.table, resolved.column, meta))
             return decimal_predicate_sql(col, op, value, scale)
@@ -1388,7 +1448,7 @@ class _PlanParts:
     has_in: bool = False
     physical: str = ""
     date_guards: tuple[tuple[str, str], ...] = ()
-    decimal_stamps: tuple[tuple[str, str, int, int], ...] = ()
+    decimal_stamps: tuple[tuple[Any, ...], ...] = ()
     num_kind: str = "double"
     signed_zero_possible: bool = False
     iter_expr: tuple[Any, ...] | None = None
@@ -1513,15 +1573,29 @@ def _plan_parts(
             if (in_physical, in_column) not in in_guards:
                 in_guards.append((in_physical, in_column))
         date_guards: list[tuple[str, str]] = []
-        decimal_stamps: list[tuple[str, str, int, int]] = []
+        decimal_stamps: list[tuple[Any, ...]] = []
         date_refs = list(planner.date_columns)
-        for dec_table, dec_column, dec_meta in planner.decimal_columns:
-            dec_physical = physical_of(dec_table)
-            if dec_physical is None:
-                return Refusal(f"no store table for '{dec_table}'")
-            stamp = (dec_physical, dec_column, dec_meta.scale, dec_meta.digits)
+
+        def register_decimal(table_name: str, col_name: str, meta: ColumnMeta | None) -> int | Refusal:
+            if meta is None:
+                return Refusal(f"no decimal metadata for column '{col_name}'")
+            if not meta.exact:
+                return Refusal(REASON_DECIMAL_NOT_EXACT)
+            col_int = meta.digits if meta.int_digits is None else meta.int_digits
+            if meta.scale > MAX_DECIMAL_TOTAL or col_int + meta.scale > MAX_DECIMAL_TOTAL:
+                return Refusal(REASON_DECIMAL_PRECISION)
+            phys = physical_of(table_name)
+            if phys is None:
+                return Refusal(f"no store table for '{table_name}'")
+            stamp = (phys, col_name, meta.scale, meta.digits, meta.int_digits, meta.exact)
             if stamp not in decimal_stamps:
                 decimal_stamps.append(stamp)
+            return meta.scale
+
+        for dec_table, dec_column, dec_meta in planner.decimal_columns:
+            reg = register_decimal(dec_table, dec_column, dec_meta)
+            if isinstance(reg, Refusal):
+                return reg
         where_clause = ("WHERE " + _AND_JOIN.join(where_parts)) if where_parts else ""
         if not (isinstance(base, tuple) and base and base[0] == "call"):
             return Refusal("unsupported base expression")
@@ -1546,16 +1620,10 @@ def _plan_parts(
                     return resolved
                 col_scale = 4
                 if resolved.col_type == "decimal_number":
-                    meta = planner.meta_for(resolved)
-                    if meta is None:
-                        return Refusal(f"no decimal metadata for column '{resolved.column}'")
-                    col_scale = meta.scale
-                    agg_physical = physical_of(resolved.table)
-                    if agg_physical is None:
-                        return Refusal(f"no store table for '{resolved.table}'")
-                    stamp = (agg_physical, resolved.column, meta.scale, meta.digits)
-                    if stamp not in decimal_stamps:
-                        decimal_stamps.append(stamp)
+                    reg = register_decimal(resolved.table, resolved.column, planner.meta_for(resolved))
+                    if isinstance(reg, Refusal):
+                        return reg
+                    col_scale = reg
                 seen_cols[c_fold] = (resolved.column, resolved.col_type, col_scale)
                 iter_cols.append(seen_cols[c_fold])
             tables_norm = {t.casefold(): {c.casefold(): ty for c, ty in cols.items()} for t, cols in tables.items()}
@@ -1572,16 +1640,10 @@ def _plan_parts(
                 return resolved
             col, c_type = quote_identifier(resolved.column), resolved.col_type
             if c_type == "decimal_number":
-                meta = planner.meta_for(resolved)
-                if meta is None:
-                    return Refusal(f"no decimal metadata for column '{resolved.column}'")
-                scale = meta.scale
-                agg_physical = physical_of(resolved.table)
-                if agg_physical is None:
-                    return Refusal(f"no store table for '{resolved.table}'")
-                stamp = (agg_physical, resolved.column, meta.scale, meta.digits)
-                if stamp not in decimal_stamps:
-                    decimal_stamps.append(stamp)
+                reg = register_decimal(resolved.table, resolved.column, planner.meta_for(resolved))
+                if isinstance(reg, Refusal):
+                    return reg
+                scale = reg
             elif c_type == "date":
                 date_refs.append((resolved.table, resolved.column))
         if agg not in ITERATOR_FUNCTIONS:
@@ -1893,7 +1955,7 @@ class GroupByPlan:
     space_guards: tuple[tuple[str, str], ...] = ()
     refuse_fold_keys: bool = False
     date_guards: tuple[tuple[str, str], ...] = ()
-    decimal_stamps: tuple[tuple[str, str, int, int], ...] = ()
+    decimal_stamps: tuple[tuple[Any, ...], ...] = ()
     num_kind: str = "double"
     signed_zero_possible: bool = False
     iter_spec: _IterSpec | None = field(default=None, compare=False, repr=False)
