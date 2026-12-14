@@ -45,6 +45,7 @@ Rectangle {
     property var lastDrawnAxisLabels: []
     property var lastDrawnAxisLabelXs: []  // AXIS2 KPI: centre x of each trend label drawn, same order as lastDrawnAxisLabels
     property var lastCategoryLabels: []  // VIEW2: {index, text, x} of each category label drawn by layoutCategoryAxisLabels
+    property int paintCount: 0  // FLAKY1: read-only for tests; increments at the start of every chart onPaint
     property int lastCategoryBaseCount: 0  // VIEW2: labels base's layout would draw for the same data and width
     property var lastCategoryBaseLabels: []  // VIEW2: {index, text} of each label base's layout would draw
     property bool lastCategoryBaseDistinct: true  // VIEW2: false when base's own cut texts would repeat for different names
@@ -1604,6 +1605,7 @@ Rectangle {
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.clearRect(0, 0, width, height)
+                root.paintCount += 1  // FLAKY1
                 root.lastDrawnValueLabels = []  // FMT2: before every early return below
                 root.lastShareSegments = []  // SHARE1: before every early return below
                 root.lastDrawnAxisLabels = []  // AXIS2: side labels record what they draw below

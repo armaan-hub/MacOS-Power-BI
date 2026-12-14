@@ -51,30 +51,21 @@ def _measure(text: str) -> float:
 
 
 def _settle(root: QObject, seconds: float = 0.15) -> None:
-    """Pumps events until the chart's own record of what it painted (lastDrawnAxisLabels /
-    lastCategoryLabels) stops changing, instead of a fixed sleep: requestPaint is asynchronous and, under
-    CPU load from neighbouring tests, can need more real time than any fixed budget covers. The exit
-    condition is a real change from the state before this repaint, held stable for a few more pumps;
-    `seconds` only scales a generous outer safety cap against a genuine hang, never the pass/fail check.
+    """Pumps events until the chart's canvas has run its onPaint again (ChartCard.paintCount goes up), then
+    one more pump so the labels that paint recorded are in place. requestPaint is asynchronous and, under CPU
+    load from neighbouring tests, can need more real time than any fixed budget covers. Waiting on the paint
+    itself, not on the labels changing, means a repaint that draws the same labels also finishes at once.
+    `seconds` only scales a generous outer cap; it is a hang guard and is not reached in normal runs.
     """
-    def snapshot() -> tuple:
-        return (tuple(_plain(root.property("lastDrawnAxisLabels"))), tuple(_plain(root.property("lastCategoryLabels"))))
-
-    before = snapshot()
+    before = int(root.property("paintCount") or 0)
     for child in root.findChildren(QQuickItem):
         if child.objectName().startswith("chartCanvas_"):
             QMetaObject.invokeMethod(child, "requestPaint")
-    previous = before
-    changed = False
-    stable = 0
     deadline = time.time() + max(seconds * 40, 5.0)
-    while time.time() < deadline and stable < 3:
+    while time.time() < deadline and int(root.property("paintCount") or 0) == before:
         QGuiApplication.processEvents()
         time.sleep(0.01)
-        current = snapshot()
-        changed = changed or current != before
-        stable = stable + 1 if (current == previous and changed) else 0
-        previous = current
+    QGuiApplication.processEvents()
 
 
 def _plain(value) -> list:
