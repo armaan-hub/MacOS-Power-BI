@@ -4986,6 +4986,8 @@ class PowerQueryMEditorDialog(QDialog):
 
         self.preview = QTableView()
         self.preview.setObjectName("powerQueryMPreview")
+        self.preview.horizontalHeader().setObjectName("powerQueryMPreviewHorizontalHeader")
+        self.preview.verticalHeader().setObjectName("powerQueryMPreviewVerticalHeader")
         self.preview.setMinimumHeight(120)
         self.preview.setAlternatingRowColors(True)
         self.preview.horizontalHeader().setStretchLastSection(True)

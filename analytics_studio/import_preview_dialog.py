@@ -512,6 +512,9 @@ class FileImportPreviewDialog(QDialog):
         right_layout.addWidget(self.navigator_item_title)
 
         self.table = QTableView(self.right_panel)
+        self.table.setObjectName("navigatorPreviewTable")
+        self.table.horizontalHeader().setObjectName("navigatorPreviewHorizontalHeader")
+        self.table.verticalHeader().setObjectName("navigatorPreviewVerticalHeader")
         self.table.setModel(ImportPreviewTableModel(self.table, type_markers=True))
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
@@ -540,6 +543,7 @@ class FileImportPreviewDialog(QDialog):
             "Apply settings" if self.source_editing else "Load",
             QDialogButtonBox.ButtonRole.ActionRole,
         )
+        self.import_button.setObjectName("navigatorLoadButton")
         self.import_button.setEnabled(False)
         self.import_button.clicked.connect(lambda: self._accept_candidate("load"))
 
@@ -547,6 +551,7 @@ class FileImportPreviewDialog(QDialog):
             "Transform Data",
             QDialogButtonBox.ButtonRole.ActionRole,
         )
+        self.transform_button.setObjectName("navigatorTransformDataButton")
         self.transform_button.setVisible(self.allow_transform)
         self.transform_button.setEnabled(False)
         self.transform_button.clicked.connect(
@@ -557,6 +562,7 @@ class FileImportPreviewDialog(QDialog):
             "Cancel",
             QDialogButtonBox.ButtonRole.ActionRole,
         )
+        self.cancel_button.setObjectName("navigatorCancelButton")
         self.cancel_button.clicked.connect(self.reject)
 
         self.buttons._ok_button = self.import_button
@@ -667,6 +673,7 @@ class FileImportPreviewDialog(QDialog):
 
     def _build_sqlite_options(self) -> bool:
         self.table_combo = QComboBox()
+        self.table_combo.setObjectName("navigatorTableCombo")
         self.table_combo.addItem("Reading tables…", None)
         self.table_combo.setEnabled(False)
         self.options_form.addRow("Table or view", self.table_combo)
@@ -676,6 +683,7 @@ class FileImportPreviewDialog(QDialog):
     def _build_csv_options(self) -> None:
         delimiter = self._base_options.get("delimiter", ",")
         self.delimiter_combo = QComboBox()
+        self.delimiter_combo.setObjectName("navigatorDelimiterCombo")
         for value, label in _DELIMITERS:
             self.delimiter_combo.addItem(label, value)
         if delimiter not in [value for value, _ in _DELIMITERS]:
@@ -687,6 +695,7 @@ class FileImportPreviewDialog(QDialog):
 
         encoding = self._base_options.get("encoding", "utf-8-sig")
         self.encoding_combo = QComboBox()
+        self.encoding_combo.setObjectName("navigatorEncodingCombo")
         for value, label in _ENCODINGS:
             self.encoding_combo.addItem(label, value)
         if encoding not in [value for value, _ in _ENCODINGS]:
@@ -697,12 +706,14 @@ class FileImportPreviewDialog(QDialog):
         self.encoding_combo.currentIndexChanged.connect(self._refresh_preview)
 
         self.header_checkbox = QCheckBox("First row contains column names")
+        self.header_checkbox.setObjectName("navigatorHeaderCheckbox")
         self.header_checkbox.setChecked(bool(self._base_options.get("has_header", True)))
         self.options_form.addRow("", self.header_checkbox)
         self.header_checkbox.toggled.connect(self._refresh_preview)
 
     def _build_excel_options(self) -> bool:
         self.sheet_combo = QComboBox()
+        self.sheet_combo.setObjectName("navigatorSheetCombo")
         self.sheet_combo.addItem("Reading worksheets…", None)
         self.sheet_combo.setEnabled(False)
         self.options_form.addRow("Worksheet", self.sheet_combo)
@@ -711,6 +722,7 @@ class FileImportPreviewDialog(QDialog):
         nav_layout = self.navigator_panel.layout()
 
         self.advanced_options_button = QToolButton(self.navigator_panel)
+        self.advanced_options_button.setObjectName("navigatorAdvancedOptionsToggle")
         self.advanced_options_button.setCheckable(True)
         self.advanced_options_button.setChecked(False)
         self.advanced_options_button.setText("▶ Advanced options")
@@ -724,8 +736,10 @@ class FileImportPreviewDialog(QDialog):
 
         header_row = self._base_options.get("header_row")
         self.header_auto_checkbox = QCheckBox("Detect header row automatically", self.advanced_options_container)
+        self.header_auto_checkbox.setObjectName("navigatorHeaderAutoCheckbox")
         self.header_auto_checkbox.setChecked(header_row is None)
         self.header_row_spin = QSpinBox(self.advanced_options_container)
+        self.header_row_spin.setObjectName("navigatorHeaderRowSpin")
         max_rows = 65_536 if self.path.suffix.casefold() == ".xls" else 1_048_576
         self.header_row_spin.setRange(1, max_rows)
         self.header_row_spin.setValue(int(header_row) if header_row is not None else 1)
@@ -749,6 +763,7 @@ class FileImportPreviewDialog(QDialog):
             "Start Transform from raw worksheet rows (no headers)",
             self.advanced_options_container,
         )
+        self.transform_raw_rows_checkbox.setObjectName("navigatorTransformRawRowsCheckbox")
         self.transform_raw_rows_checkbox.setChecked(
             self.allow_transform and bool(self.initial_options.get("raw_rows", True))
         )

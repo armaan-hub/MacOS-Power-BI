@@ -123,6 +123,7 @@ Item {
 
         Button {
             id: getDataPrimaryButton
+            objectName: "ribbonCommandPrimary_" + root.commandId
             width: parent.width
             height: 41
             enabled: root.available
@@ -148,6 +149,7 @@ Item {
 
         Button {
             id: getDataMenuButton
+            objectName: "ribbonCommandMenu_" + root.commandId
             width: parent.width
             height: parent.height - getDataPrimaryButton.height
             enabled: root.available

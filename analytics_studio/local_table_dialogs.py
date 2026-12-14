@@ -388,6 +388,8 @@ class CustomColumnDialog(QDialog):
         )
         self.save_button = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         self.save_button.setText("Add column" if not initial_name else "Save column")
+        self.save_button.setObjectName("customColumnSaveButton")
+        self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setObjectName("customColumnCancelButton")
         self.buttons.accepted.connect(self._accept_column)
         self.buttons.rejected.connect(self.reject)
         layout.addWidget(self.buttons)
@@ -5277,6 +5279,7 @@ class TransformDataDialog(QDialog):
         self.operation_settings_panel.setObjectName("powerQueryStepSettingsPanel")
         form = QFormLayout(self.operation_settings_panel)
         self.operation_combo = QComboBox()
+        self.operation_combo.setObjectName("powerQueryStep_operation_combo")
         for label, value in (
             ("Rename column", "rename_column"),
             ("Remove column", "remove_column"),
@@ -5339,6 +5342,7 @@ class TransformDataDialog(QDialog):
                     Qt.ItemDataRole.ToolTipRole,
                 )
         self.column_combo = QComboBox()
+        self.column_combo.setObjectName("powerQueryStep_column_combo")
         self.sort_criteria_widget = QWidget()
         sort_criteria_layout = QVBoxLayout(self.sort_criteria_widget)
         sort_criteria_layout.setContentsMargins(0, 0, 0, 0)
@@ -5364,7 +5368,9 @@ class TransformDataDialog(QDialog):
         self.sort_remove_button = QPushButton("Remove")
         self.sort_remove_button.setObjectName("removeSortLevelButton")
         self.sort_up_button = QPushButton("Up")
+        self.sort_up_button.setObjectName("powerQueryStep_sort_up_button")
         self.sort_down_button = QPushButton("Down")
+        self.sort_down_button.setObjectName("powerQueryStep_sort_down_button")
         sort_criteria_buttons.addWidget(self.sort_add_button)
         sort_criteria_buttons.addWidget(self.sort_remove_button)
         sort_criteria_buttons.addWidget(self.sort_up_button)
@@ -5375,6 +5381,7 @@ class TransformDataDialog(QDialog):
         )
         self.sort_priority_label = QLabel("Sort priority")
         self.value_edit = QLineEdit()
+        self.value_edit.setObjectName("powerQueryStep_value_edit")
         self.filter_parameter_label = QLabel("Use parameter")
         self.filter_parameter_combo = QComboBox()
         self.filter_parameter_combo.setObjectName("filterParameterCombo")
@@ -5581,7 +5588,9 @@ class TransformDataDialog(QDialog):
         self.remove_conditional_clause_button = QPushButton("Remove clause")
         self.remove_conditional_clause_button.setObjectName("removeConditionalClauseButton")
         self.up_conditional_clause_button = QPushButton("Up")
+        self.up_conditional_clause_button.setObjectName("powerQueryStep_up_conditional_clause_button")
         self.down_conditional_clause_button = QPushButton("Down")
+        self.down_conditional_clause_button.setObjectName("powerQueryStep_down_conditional_clause_button")
         clause_buttons.addWidget(self.add_conditional_clause_button)
         clause_buttons.addWidget(self.update_conditional_clause_button)
         clause_buttons.addWidget(self.remove_conditional_clause_button)
@@ -5621,6 +5630,7 @@ class TransformDataDialog(QDialog):
         self.end_delimiter_label = QLabel("End delimiter")
         self.end_occurrence_label = QLabel("End occurrence (zero-based)")
         self.option_combo = QComboBox()
+        self.option_combo.setObjectName("powerQueryStep_option_combo")
         self.value_label = QLabel("Value")
         self.range_first_row_label = QLabel("First row")
         self.alternate_first_row_label = QLabel("First row to remove")
@@ -5802,6 +5812,7 @@ class TransformDataDialog(QDialog):
         self.preview_tabs.tabBar().hide()
         self.preview = QTableView()
         self.preview.setObjectName("powerQueryDataPreview")
+        self.preview.verticalHeader().setObjectName("powerQueryDataPreviewVerticalHeader")
         self.preview.setAlternatingRowColors(False)
         self.preview_header = _PowerQueryProfileHeader(self.preview)
         header_palette = QPalette(editor_palette)
@@ -7825,6 +7836,8 @@ class TransformDataDialog(QDialog):
         buttons.setObjectName("powerQueryOperationDialogButtons")
         sub.ok_button = buttons.button(QDialogButtonBox.StandardButton.Ok)
         sub.cancel_button = buttons.button(QDialogButtonBox.StandardButton.Cancel)
+        sub.ok_button.setObjectName("powerQueryOperationOkButton")
+        sub.cancel_button.setObjectName("powerQueryOperationCancelButton")
         sub.ok_button.clicked.connect(
             lambda: sub.accept() if self._add_step(power_bi_name=True) else None
         )

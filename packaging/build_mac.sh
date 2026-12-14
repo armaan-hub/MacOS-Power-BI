@@ -36,7 +36,7 @@ if [[ ! -d "${PKG_VENV}" ]]; then
     "${PYTHON_BIN}" -m venv "${PKG_VENV}"
 fi
 
-"${PKG_VENV}/bin/python" -m pip install -r "${REPO_ROOT}/requirements.txt" pyinstaller
+"${PKG_VENV}/bin/python" -m pip install -r "${REPO_ROOT}/requirements.txt" pyinstaller numpy==2.4.4
 
 mkdir -p "${PKG_OUT}" "${WORK_DIR}"
 

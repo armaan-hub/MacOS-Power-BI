@@ -137,6 +137,7 @@ Dialog {
                     font.weight: Font.DemiBold
                 }
                 Button {
+                    objectName: "getDataCloseButton"
                     text: "×"
                     implicitWidth: 32
                     implicitHeight: 32
@@ -172,6 +173,7 @@ Dialog {
             Item { Layout.fillWidth: true }
             TextField {
                 id: searchField
+                objectName: "getDataSearchField"
                 Layout.preferredWidth: Math.min(350, root.width * 0.4)
                 Layout.preferredHeight: 34
                 placeholderText: "Search data sources"
@@ -214,6 +216,7 @@ Dialog {
                             delegate: Button {
                                 id: categoryButton
                                 required property string modelData
+                                objectName: "getDataCategory_" + modelData
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 38
                                 padding: 7
@@ -270,6 +273,7 @@ Dialog {
                         delegate: Button {
                             id: sourceButton
                             required property var modelData
+                            objectName: "getDataSource_" + String(modelData.name)
                             width: sourceList.width
                             height: 48
                             padding: 8
@@ -432,6 +436,7 @@ Dialog {
                 spacing: 8
                 Item { Layout.fillWidth: true }
                 Button {
+                    objectName: "getDataCancelButton"
                     text: "Cancel"
                     implicitWidth: 88
                     implicitHeight: 31
@@ -450,6 +455,7 @@ Dialog {
                     }
                 }
                 Button {
+                    objectName: "getDataConnectButton"
                     text: "Connect"
                     implicitWidth: 100
                     implicitHeight: 31

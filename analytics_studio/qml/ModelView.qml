@@ -919,6 +919,7 @@ Item {
                                 }
 
                                 Button {
+                                    objectName: "modelImportDataButton"
                                     text: "Import data"
                                     Accessible.name: "Import data into the model"
                                     Accessible.description: "Choose a CSV, Excel, JSON, XML, or Parquet file to link to this project."

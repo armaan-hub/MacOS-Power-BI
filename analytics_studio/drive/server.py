@@ -338,6 +338,25 @@ def _install_file_dialog_shims(driver: DriveServer) -> list[Any]:
     return patches
 
 
+def _name_message_boxes(app):
+    """Name the buttons of every message box the app shows (Qt's static QMessageBox calls create them unnamed)."""
+    from PySide6.QtCore import QEvent, QObject
+    from PySide6.QtWidgets import QMessageBox, QPushButton
+
+    class _Namer(QObject):
+        def eventFilter(self, watched, event):
+            if isinstance(watched, QMessageBox) and event.type() == QEvent.Type.Polish:
+                for button in watched.findChildren(QPushButton):
+                    if not button.objectName():
+                        label = button.text().replace("&", "").strip()
+                        button.setObjectName(f"messageBoxButton_{label}")
+            return False
+
+    namer = _Namer()
+    app.installEventFilter(namer)
+    return namer
+
+
 def _qml_dialog_watcher(driver: DriveServer):
     from PySide6.QtCore import QMetaObject, QObject, QTimer, QUrl
     from PySide6.QtQuick import QQuickItem
@@ -386,6 +405,7 @@ def start_driver(app, window, controller, socket_name: str | None) -> DriveServe
     driver = DriveServer(app, window, controller, socket_name)
     driver._keep.append(_install_file_dialog_shims(driver))
     driver._keep.append(_qml_dialog_watcher(driver))
+    driver._keep.append(_name_message_boxes(app))
     _DRIVER = driver
     print(f"DRIVE READY {driver.full_name}", flush=True)
     return driver

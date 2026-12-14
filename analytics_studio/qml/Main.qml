@@ -1469,6 +1469,7 @@ ApplicationWindow {
                     delegate: Button {
                         required property int index
                         required property var modelData
+                        objectName: "ribbonTab_" + String(modelData)
                             Layout.preferredWidth: Math.max(46, tabLabel.implicitWidth + 18)
                         Layout.fillHeight: true
                         text: String(modelData)
@@ -1500,6 +1501,7 @@ ApplicationWindow {
                 }
                 Item { Layout.fillWidth: true }
                 Button {
+                    objectName: "shareReportButton"
                     text: "Share"
                     enabled: false
                     Layout.preferredWidth: 54
@@ -1600,6 +1602,7 @@ ApplicationWindow {
                     Accessible.name: "Data source recovery warning"
                 }
                 Button {
+                    objectName: "relinkDataSourceButton"
                     text: "Relink data source"
                     background: Rectangle { radius: 3; color: parent.hovered ? "#f2ead8" : "#f8f3e9"; border.color: "#e0d2b5" }
                     contentItem: Text { text: parent.text; color: "#705e3c"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
@@ -2419,6 +2422,7 @@ ApplicationWindow {
 
                                                         Button {
                                                             Layout.alignment: Qt.AlignHCenter
+                                                            objectName: "cancelReportEvaluationButton"
                                                             text: "Cancel"
                                                             onClicked: mainWindow.studioController.cancelReportEvaluation()
                                                         }
@@ -2584,6 +2588,7 @@ ApplicationWindow {
                                 Layout.rightMargin: 8
                                 Layout.bottomMargin: 6
                                 text: mainWindow.fieldSearchQuery
+                                objectName: "dataPaneSearchFields"
                                 placeholderText: "Search fields"
                                 enabled: mainWindow.studioController.sourceLoaded
                                 font.pixelSize: 9
@@ -2778,6 +2783,7 @@ ApplicationWindow {
                                         Layout.alignment: Qt.AlignRight
                                         Layout.rightMargin: 4
                                         Layout.preferredHeight: 23
+                                        objectName: "dataNodeEditDax_" + dataNodeDelegate.daxName
                                         text: "Edit DAX"
                                         Accessible.name: "Edit DAX measure " + dataNodeDelegate.daxName
                                         onClicked: mainWindow.studioController.formulaBar.beginEditMeasure(dataNodeDelegate.daxName)
@@ -2848,6 +2854,7 @@ ApplicationWindow {
                                 Text { text: "Model"; color: "#3a4c59"; font.pixelSize: 10; font.weight: Font.DemiBold }
                                 Text { Layout.fillWidth: true; text: "Data source"; color: "#687681"; font.pixelSize: 9 }
                                 TextField {
+                                    objectName: "modelDataSourceField"
                                     Layout.fillWidth: true
                                     text: mainWindow.studioController.sourceLoaded ? mainWindow.studioController.sourceName : "No data source"
                                     readOnly: true
@@ -3012,6 +3019,7 @@ ApplicationWindow {
                                             Text { text: "Region"; color: "#495b68"; font.pixelSize: 10; font.weight: Font.DemiBold }
                                             ComboBox {
                                                 id: regionCombo
+                                                objectName: "filterRegionCombo"
                                                 Layout.fillWidth: true
                                                 model: mainWindow.studioController.regions
                                                 currentIndex: Math.max(0, mainWindow.studioController.regions.indexOf(mainWindow.studioController.currentRegion))
@@ -3171,6 +3179,7 @@ ApplicationWindow {
                                                                 MouseArea { id: filterRowMouse; anchors.fill: parent; hoverEnabled: true }
                                                             }
                                                             ToolButton {
+                                                                objectName: "removeFilterButton_" + String(modelData.tableName) + "_" + String(modelData.column)
                                                                 Accessible.name: filterScopeCombo.currentIndex === 0
                                                                                  ? "Remove report filter"
                                                                                  : (filterScopeCombo.currentIndex === 1
@@ -3339,6 +3348,7 @@ ApplicationWindow {
                                                 spacing: 4
                                                 ComboBox {
                                                     id: relativeDateDirectionCombo
+                                                    objectName: "relativeDateDirectionCombo"
                                                     width: 118
                                                     model: ["Last", "This", "Next"]
                                                     currentIndex: 0
@@ -3370,6 +3380,7 @@ ApplicationWindow {
                                                 }
                                                 ComboBox {
                                                     id: relativeDateUnitCombo
+                                                    objectName: "relativeDateUnitCombo"
                                                     width: 118  // one control per line, so the row never runs past the pane
                                                     model: String(pageFilterOperatorCombo.currentValue) === "relative_time"
                                                            ? [
@@ -3422,6 +3433,7 @@ ApplicationWindow {
                                                 spacing: 4
                                                 ComboBox {
                                                     id: topNDirectionCombo
+                                                    objectName: "topNDirectionCombo"
                                                     Layout.preferredWidth: 68
                                                     model: [
                                                         { label: "Top", value: "top" },
@@ -3458,6 +3470,7 @@ ApplicationWindow {
                                                 }
                                                 ComboBox {
                                                     id: topNOrderByCombo
+                                                    objectName: "topNOrderByCombo"
                                                     Layout.fillWidth: true
                                                     model: mainWindow.studioController.topNOrderByFields
                                                     textRole: "label"
@@ -3564,6 +3577,7 @@ ApplicationWindow {
                                             }
                                             TextField {
                                                 id: filterValueSearch
+                                                objectName: "filterValueSearch"
                                                 visible: String(pageFilterOperatorCombo.currentValue) === "is_any_of"
                                                          || String(pageFilterOperatorCombo.currentValue) === "is_none_of"
                                                 Layout.fillWidth: true
@@ -3625,6 +3639,7 @@ ApplicationWindow {
                                             }
                                             CheckBox {
                                                 id: secondConditionCheck
+                                                objectName: "pageFilterSecondConditionCheck"
                                                 visible: String(pageFilterOperatorCombo.currentValue) !== "is_any_of"
                                                          && String(pageFilterOperatorCombo.currentValue) !== "is_none_of"
                                                          && String(pageFilterOperatorCombo.currentValue) !== "relative_date"
@@ -3651,6 +3666,7 @@ ApplicationWindow {
                                                 spacing: 4
                                                 ComboBox {
                                                     id: filterLogicCombo
+                                                    objectName: "filterLogicCombo"
                                                     Layout.preferredWidth: 50
                                                     model: ["AND", "OR"]
                                                     currentIndex: 0
@@ -3673,6 +3689,7 @@ ApplicationWindow {
                                                 }
                                                 ComboBox {
                                                     id: secondFilterOperatorCombo
+                                                    objectName: "secondFilterOperatorCombo"
                                                     Layout.fillWidth: true
                                                     model: {
                                                         const fields = mainWindow.studioController.pageFilterFields
@@ -3715,6 +3732,7 @@ ApplicationWindow {
                                             }
                                             TextField {
                                                 id: secondFilterValue
+                                                objectName: "secondFilterValue"
                                                 visible: secondConditionCheck.checked
                                                          && String(secondFilterOperatorCombo.currentValue) !== "is_blank"
                                                          && String(secondFilterOperatorCombo.currentValue) !== "is_not_blank"
@@ -3954,6 +3972,7 @@ ApplicationWindow {
                                         padding: 0
                                         implicitWidth: 24
                                         implicitHeight: 16
+                                        objectName: "collapseVisualizationsPaneButton"
                                         Accessible.name: "Collapse Visualizations pane"
                                         ToolTip.visible: hovered
                                         ToolTip.text: "Collapse Visualizations pane"
@@ -4197,6 +4216,7 @@ ApplicationWindow {
                                                            : "Add a blank " + String(modelData.name).toLowerCase())
                                                         : String(modelData.name) + " is not available in this release."
                                                 Button {
+                                                    objectName: "visualTypeButton_" + visualTypeTile.modelData.type
                                                     anchors.fill: parent
                                                     visible: visualTypeTile.modelData.type !== "removed"
                                                     enabled: Boolean(visualTypeTile.modelData.active)
@@ -4945,6 +4965,7 @@ ApplicationWindow {
                                 }
                                 // End of Visualizations Main ColumnLayout
                                 ToolButton {
+                                    objectName: "expandVisualizationsPaneButton"
                                     visible: !mainWindow.visualizationsVisible
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
@@ -4990,6 +5011,7 @@ ApplicationWindow {
                                         padding: 0
                                         implicitWidth: 22
                                         implicitHeight: 22
+                                        objectName: "collapseDataPaneButton"
                                         onClicked: mainWindow.dataPaneExpanded = false
                                         Accessible.name: "Collapse Data pane"
                                         ToolTip.visible: hovered
@@ -5053,6 +5075,7 @@ ApplicationWindow {
                                     Layout.leftMargin: 7
                                     Layout.rightMargin: 7
                                     text: mainWindow.fieldSearchQuery
+                                    objectName: "reportFieldSearch"
                                     placeholderText: "Search fields"
                                     enabled: mainWindow.studioController.sourceLoaded
                                     font.pixelSize: 10
@@ -5374,6 +5397,7 @@ ApplicationWindow {
                                             visible: !reportNodeDelegate.isTableNode && reportNodeDelegate.daxExpanded
                                             Layout.alignment: Qt.AlignRight
                                             Layout.preferredHeight: 22
+                                            objectName: "reportNodeEditDax_" + reportNodeDelegate.daxName
                                             text: "Edit DAX"
                                             Accessible.name: "Edit DAX measure " + reportNodeDelegate.daxName
                                             onClicked: mainWindow.studioController.formulaBar.beginEditMeasure(reportNodeDelegate.daxName)
@@ -5392,6 +5416,7 @@ ApplicationWindow {
                                         anchors.horizontalCenter: parent.horizontalCenter
                                         anchors.top: parent.verticalCenter
                                         anchors.topMargin: 16
+                                        objectName: "dataPaneImportDataButton"
                                         text: "Import data"
                                         Accessible.name: "Import data from Data pane"
                                         background: Rectangle { radius: 3; color: parent.hovered ? "#e7f1f8" : "#f4f8fb"; border.color: "#cbdde9" }
@@ -5400,6 +5425,7 @@ ApplicationWindow {
                                     }
                                 }
                                 ToolButton {
+                                    objectName: "expandDataPaneButton"
                                     visible: !mainWindow.dataPaneExpanded
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
@@ -5449,6 +5475,7 @@ ApplicationWindow {
                     delegate: Button {
                         required property int index
                         required property var modelData
+                        objectName: "reportPageTab_" + String(modelData.name)
                         Layout.preferredWidth: Math.max(90, pageLabel.implicitWidth + 28)
                         Layout.fillHeight: true
                         text: String(modelData.name)
@@ -5543,6 +5570,7 @@ ApplicationWindow {
                     }
                 }
                 ToolButton {
+                    objectName: "addReportPageButton"
                     text: "+"
                     Accessible.name: "Add report page"
                     background: Rectangle { radius: 3; color: parent.hovered ? "#edf1f3" : "transparent" }
@@ -5586,6 +5614,7 @@ ApplicationWindow {
                 Rectangle { width: 1; Layout.fillHeight: true; color: "#d9dee2" }
                 ToolButton {
                     id: zoomOutButton
+                    objectName: "zoomOutButton"
                     visible: mainWindow.studioController.currentView === "Report"
                     text: "−"
                     padding: 0
@@ -5598,6 +5627,7 @@ ApplicationWindow {
                 }
                 Slider {
                     id: zoomSlider
+                    objectName: "reportZoomSlider"
                     visible: mainWindow.studioController.currentView === "Report"
                     Layout.preferredWidth: 105
                     from: 0.15
@@ -5626,6 +5656,7 @@ ApplicationWindow {
                 }
                 ToolButton {
                     id: zoomInButton
+                    objectName: "zoomInButton"
                     visible: mainWindow.studioController.currentView === "Report"
                     text: "+"
                     padding: 0
@@ -5637,6 +5668,7 @@ ApplicationWindow {
                     onClicked: mainWindow.runCommand("view.zoomIn")
                 }
                 Button {
+                    objectName: "reportZoomPercentButton"
                     visible: mainWindow.studioController.currentView === "Report"
                     text: Math.round(mainWindow.reportZoom * 100) + "%"
                     flat: true

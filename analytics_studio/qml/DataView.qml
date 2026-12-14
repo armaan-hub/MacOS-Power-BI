@@ -931,6 +931,7 @@ Item {
                     }
                 }
                 Button {
+                    objectName: "dataRemoveTableButton"
                     visible: root.appController.activeTableId !== ""
                     text: "Remove table"
                     Accessible.name: "Remove active table from this project"
@@ -1012,6 +1013,7 @@ Item {
                     onClicked: root.appController.executeCommand("mergeQueries")
                 }
                 Button {
+                    objectName: "dataRefreshButton"
                     text: "Refresh"
                     enabled: root.appController.canRefreshSource
                     Accessible.name: "Refresh active local source"
@@ -1029,6 +1031,7 @@ Item {
                     onClicked: root.appController.executeCommand("refreshSource")
                 }
                 Button {
+                    objectName: "dataRefreshAllButton"
                     text: "Refresh all"
                     enabled: root.appController.canRefreshAllSources
                     Accessible.name: "Refresh all linked sources"
@@ -1055,6 +1058,7 @@ Item {
                 }
                 Item { Layout.fillWidth: true }
                 Button {
+                    objectName: "dataGroupQueryButton"
                     text: root.queryGroupFor(root.appController.activeTableId) ? "Change group" : "Group query"
                     Accessible.name: "Assign active query to a group"
                     Accessible.description: "Set or clear the active table's saved query group. Group names are shared with other items using the same name."
