@@ -49,9 +49,18 @@ _BASE_COMBOS = [
     ("E", [("category", "Region"), ("value", "Sales"), ("tooltip", "Units")]),
     ("F", [("category", "Region"), ("value", "Sales"), ("small", "Channel")]),
 ]
+LINE_VALUE = ("value2", "Cost")
 COMBOS = {
     "chart": _BASE_COMBOS,
-    "combo": _BASE_COMBOS,
+    "combo": [
+        ("A", [("category", "Region"), ("value", "Sales"), LINE_VALUE]),
+        ("B", [("category", "Region"), ("value", "Sales"), ("legend", "Channel"), LINE_VALUE]),
+        ("C", [("category", "OrderDate"), ("value", "Sales"), ("legend", "Product"), LINE_VALUE]),
+        ("D", [("value", "Sales"), ("value2", "Cost")]),
+        ("E", [("category", "Region"), ("value", "Sales"), ("tooltip", "Units"), LINE_VALUE]),
+        ("F", [("category", "Region"), ("value", "Sales"), ("small", "Channel"), LINE_VALUE]),
+        ("X_no_line", [("category", "Region"), ("value", "Sales")]),
+    ],
     "pie": _BASE_COMBOS + [
         ("L", [("legend", "Region"), ("value", "Sales")]),
         ("P2", [("legend", "Region"), ("value", "Sales"), ("details", "Channel")]),
@@ -72,12 +81,16 @@ CARD_PREFIXES = ("chartCard_", "tableCard_", "matrixCard_", "cardVisual_")
 REPORT_KEYS = ("type", "type_id", "combo", "wells", "adds", "rendered", "findings", "finding_detail", "png")
 FLAGS = (
     "legend_ignored", "legend_unknown", "legend_off_by_default", "legend_not_split", "well_missing", "well_refused",
-    "qml_warning", "empty_plot", "one_colour_for_many_series", "values_not_matching", "clipped_text", "card_missing",
-    "date_axis_daily",
+    "qml_warning", "empty_plot", "empty_state_shown", "one_colour_for_many_series", "values_not_matching",
+    "clipped_text", "card_missing", "date_axis_daily",
 )
 INFO_FLAGS = ("legend_off_by_default",)
 LEGEND_OBJECTS = ("chartLegendTop", "chartLegendBottom")
 QML_LEGEND_TYPES = {"column", "bar", "line", "area", "lineClusteredColumn"}
+CANVAS_TYPES = {"column", "stackedColumn", "column100", "bar", "stackedBar", "bar100", "line", "area",
+                "stackedArea", "lineClusteredColumn", "pie", "donut", "funnel", "scatter"}
+THIN_LINE_PIXELS = 120
+COLOUR_MERGE_DISTANCE = 60
 CELL = (640, 400)
 MESSAGES: list[str] = []
 
@@ -211,16 +224,18 @@ def _colour_stats(image, plot) -> dict:
     plot_rgb = image_channels(plot)[:, :, [2, 1, 0]].astype(np.int32).reshape(-1, 3)
     total = plot_rgb.shape[0]
     spread = plot_rgb.max(axis=1) - plot_rgb.min(axis=1)
-    chroma = plot_rgb[spread >= 24] // 8
-    plot_keys = chroma[:, 0] * 1024 + chroma[:, 1] * 32 + chroma[:, 2]
-    plot_values, plot_counts = np.unique(plot_keys, return_counts=True)
-    coloured = 0
-    for key, count in zip(plot_values, plot_counts):
-        if count / max(1, total) < 0.005:
-            continue
-        parts = (int(key) // 1024, (int(key) // 32) % 32, int(key) % 32)
-        if max(parts) - min(parts) >= 4:
-            coloured += 1
+    chroma = plot_rgb[(spread >= 24) & (spread * 10 >= plot_rgb.max(axis=1) * 7)]
+    colours, counts = np.unique(chroma, axis=0, return_counts=True)
+    clusters: list[list] = []
+    for colour, count in sorted(zip(colours.tolist(), counts.tolist()), key=lambda pair: -pair[1]):
+        for cluster in clusters:
+            if sum((a - b) ** 2 for a, b in zip(colour, cluster[0])) < COLOUR_MERGE_DISTANCE ** 2:
+                cluster[1] += count
+                break
+        else:
+            clusters.append([colour, count])
+    floor = min(THIN_LINE_PIXELS, 0.005 * total)
+    coloured = sum(1 for _, count in clusters if count >= floor)
     return {"distinct_series_colours": coloured, "ink_fraction": round(ink, 4), "plot_pixels": total}
 
 
@@ -283,6 +298,32 @@ def _clipped_text(card) -> list[str]:
                 or rect.left() < bounds.left() - 0.5 or rect.top() < bounds.top() - 0.5):
             clipped.append(text[:40])
     return clipped
+
+
+def _length(value) -> int:
+    if value is None:
+        return 0
+    if hasattr(value, "toVariant"):
+        value = value.toVariant()
+    try:
+        return len(value)
+    except TypeError:
+        return 0
+
+
+def _empty_state(card, v_type: str) -> str | None:
+    """The message ChartCard paints instead of the plot, or None. Mirrors the QML test in ChartCard.qml's canvas onPaint."""
+    if v_type not in CANVAS_TYPES:
+        return None
+    if v_type == "scatter":
+        empty = _length(card.property("scatterPoints")) == 0
+    elif v_type in ("lineClusteredColumn", "lineStackedColumn"):
+        empty = _length(card.property("series")) == 0 or _length(card.property("lineSeries")) == 0
+    else:
+        empty = _length(card.property("series")) == 0
+    if not empty:
+        return None
+    return str(card.property("emptyMessage") or "")
 
 
 class _Run:
@@ -414,6 +455,14 @@ class _Run:
             plotted_total, plotted_count = s_total + l_total, s_count + l_count
             labels = sorted(set(s_labels + l_labels))
         series_n = len(labels)
+        controller_figures = {"items": plotted_count, "total": round(plotted_total, 2)}
+        empty_message = _empty_state(card, v_type)
+        if empty_message is not None:
+            plotted_total, plotted_count, labels = 0.0, 0, []
+            findings.append("empty_state_shown")
+            detail["empty_state_shown"] = (f"the card shows '{empty_message}' and nothing is drawn "
+                                           f"(controller holds {controller_figures['items']} items)")
+        record["controller_figures"] = controller_figures
 
         legend_filled = any(entry["outcome"] == "added" and entry.get("role") == "legend"
                             for entry in record["adds"])
@@ -451,11 +500,12 @@ class _Run:
             findings.append("legend_not_split")
             detail["legend_not_split"] = (f"no {legend_field} value appears in the plotted labels "
                                           f"(first: {', '.join(labels[:3])})")
-        if legend_filled and expected_legend >= 2 and colour["distinct_series_colours"] == 1:
+        if legend_filled and expected_legend >= 2 and colour["distinct_series_colours"] < expected_legend:
             findings.append("one_colour_for_many_series")
             detail["one_colour_for_many_series"] = (
                 f"{legend_field} has {expected_legend} values, plot shows {colour['distinct_series_colours']} colour(s)")
-        if v_type not in ("table", "matrix") and (plotted_count == 0 or colour["ink_fraction"] < 0.003):
+        if v_type not in ("table", "matrix") and empty_message is None and (
+                plotted_count == 0 or colour["ink_fraction"] < 0.003):
             findings.append("empty_plot")
             detail["empty_plot"] = f"plotted items {plotted_count}, ink fraction {colour['ink_fraction']}"
         if any(role == "category" and field == "OrderDate" for role, field in roles):
@@ -473,7 +523,7 @@ class _Run:
         if v_type == "card":
             expected = self.facts["totals"]["Sales"]
             tolerance = 0.01
-        elif v_type in ("table", "matrix", "scatter") or not value_adds:
+        elif v_type in ("table", "matrix", "scatter") or not value_adds or empty_message is not None:
             expected = None
         elif v_type in PERCENT_TYPES:
             expected = None
@@ -620,7 +670,8 @@ def run(out: Path, only_types: str = "") -> int:
             "each combo renders with the app defaults (Legend toggle off); a combo with a Legend well is also rendered as <combo>_legend_on with show_legend set through controller.set_visual_property",
             "legend_drawn comes from the chartLegendTop/chartLegendBottom items for column, bar, line, area and lineClusteredColumn; other types draw their legend on the canvas, so legend_drawn is null and legend_unknown is reported",
             "well_missing: the type offers no such well (for example lineClusteredColumn has no Legend or Small multiples well); the offered roles still render",
-            "one_colour_for_many_series counts only plot-area colours covering at least 0.5 % of the plot pixels, ignoring greys and whites; it fires only when exactly one colour is measured, because zero means thin lines fall below the threshold and cannot be judged",
+            "one_colour_for_many_series groups saturated plot-area pixels (channel spread at least 70 % of the brightest channel, so pale anti-aliased edges are skipped) into colours (RGB distance under 60 is the same colour) and counts groups of at least 120 pixels or 0.5 % of the plot, whichever is smaller (thin lines pass); it fires when the measured colours are fewer than the Legend values",
+            "empty_state_shown: the card's own empty test (the canvas paints 'No data is available yet.' instead of the plot) is true; plotted figures are zero then and controller_figures keeps what the controller holds; combos get a Line Y-axis value, and X_no_line keeps the column-only case",
             "not_rendered lists only combinations where no requested well is offered; Size, Details and Small multiples are not offered by every type",
             "legend_off_by_default is informational and is not a serious finding",
         ],
