@@ -1262,3 +1262,7 @@ Thinker PASS in round 4 (3 coder rounds); gate PASSED (pytest 116,743 passed, 0 
 ## 13.186 UX1.3 Studio Driver core (2026-12-14, iteration 506)
 Package `analytics_studio/drive/` + `tools/studio_drive.py` drive the real app over a local socket (snapshot with auto-findings, click, type, key, drag, shot, logs, wait, stop) through QTest; `--drive` flags in main.py, off by default; test `tests/test_studio_driver.py`. Demo: /Users/armaan/pbi_scratch/ux1_shots/ux1_3_demo/.
 Thinker PASS in round 2 (1 fix round); gate PASSED (pytest 116,767 passed, 0 DIFF, 0 CRASH, 831,798 replayed).
+
+## 13.187 UX1.4 stable object names and driver on the frozen app (2026-12-14, iteration 507)
+Names added to every interactive control on the journey screens (about 31 Python, 45 QML, plus drive-mode naming of message-box buttons); unnamed controls 0 on all measured screens; `tests/test_ux1_locators.py` added.
+The packaged .app builds and the driver runs on it (numpy pinned in build_mac.sh); gate passed (pytest 116,770 passed, 0 DIFF, 0 CRASH).
