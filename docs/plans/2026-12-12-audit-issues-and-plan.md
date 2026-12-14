@@ -383,3 +383,76 @@ Limits: this is a static list of what ships. It does not show how a feature beha
 - **Team-Planner = Opus:** plans each task, writes the brief, merges.
 - **Coders, in this order:** Antigravity while it has tokens, then OpenCode, then Haiku. State on 2026-12-12: Antigravity answers; OpenCode fails with "This API key has expired" until the key is renewed.
 - **Team-Thinker = Sonnet:** heads review and testing with read-only Haiku testers.
+
+## 12. Stage UX1: visible defects the user found in the built Mac app (plan 13.183, Team-Planner, 2026-12-14)
+
+These are errors, so they come before new features (user order 2026-12-12). Queue: `/Users/armaan/pbi_scratch/briefs/queue_ux1.txt`.
+Briefs: `/Users/armaan/pbi_scratch/briefs/Q_UX1_<n>_<name>.md` (Runner) and `UX1_<n>_<name>.md` (coder).
+
+### 12.1 Honest note for the user: why the gate missed these
+The 116,735-test gate checks engine answers against saved Power BI answers and runs the real app offscreen on measures and
+visual data. It has three blind spots, and each gets its own new check in this stage:
+
+| Gap | Why it was invisible | New check that closes it |
+|---|---|---|
+| Dialogs and windows were never looked at under a DARK system palette | every test runs offscreen with Qt's default light palette | `tools/ui_screenshots.py` (UX1.1) renders every dialog and view under a simulated dark and a light palette; `tests/test_ux1_theme_contrast.py` (UX1.5) fails when any text is below 4.5:1 contrast or when the dark and light renders differ |
+| No chart was ever rendered to an image | chart tests check the controller's data, labels and stacking, not the pixels the user sees | `tools/ui_screenshots.py --charts` (UX1.2) renders every chart type x every field well with synthetic data, plus a per-render JSON of what the legend shows |
+| No screen was compared with Power BI | the Windows VM is parked (needs the user's OK) | for now: the UI audit (UX1.3) compares against Microsoft's documented layout and the user's descriptions; a screen comparison in the VM is planned but PARKED |
+
+What offscreen still cannot prove: the native macOS look. After this stage the app forces one light theme (Fusion style,
+light palette, light colour scheme), so the offscreen render and the Mac render come from the same style; the last task
+builds a new `.dmg` and gives the user a 10-point check list to confirm on the real Mac. (guess: remaining differences, if
+any, will be font metrics, not colours.)
+
+### 12.2 Code facts checked for this plan (2026-12-14, fix37 27fc91a7)
+- `analytics_studio/main.py:113-125` sets `QQuickStyle.setStyle("Basic")` and the font; no app-wide QStyle, palette or colour
+  scheme. PySide6 is 6.11.2, so `QStyleHints.setColorScheme(Qt.ColorScheme.Light)` is available.
+- `analytics_studio/dialog_theme.py` already has a light stylesheet `apply_light_dialog_theme` used by 25 dialogs. It styles
+  QDialog, QLabel, inputs, views, buttons, tabs and group boxes, but NOT plain QWidget containers, QScrollArea viewports or
+  QFrame. Those fall back to the macOS dark palette: that is the black clause block in Add Conditional Column
+  (`conditional_column_dialog.py:79/146` row widgets). The brief's guess ("no style at all") was half right.
+- Hard-coded dark text on transparent backgrounds: e.g. `import_preview_dialog.py:510` navigator title `color: #1e2835`
+  (invisible on the dark Navigator), `:533` count line `#526477`. 140+ `setStyleSheet` calls in 17 files.
+- Navigator multi-select: code exists (`import_preview_dialog.py:487`, checkable children `:904-913`, `:992-1006`,
+  `checked_sheets :571`, controller load loop `controller.py:10119-10140`) and `tests/test_ux179_navigator.py:94` passes
+  at dialog level. So the user's failure is in what they SEE (check box not drawn or not visible on the dark tree, guess)
+  or in a rebuild that drops the check flags; and Transform Data is disabled for more than one item (`:599-601`), while
+  Power BI allows it. UX1.6 reproduces first.
+- Custom Column: the name box starts EMPTY (`local_table_dialogs.py:236-240`; Power BI starts with "Custom"), and "Add
+  column" is enabled only when name and formula are non-empty (`:574-576`), with no reason shown: most likely why the user
+  saw a dead button. The syntax line is grey (`:282`) and shows the message without position, although the lexer error
+  carries line and column (`m_engine/lexer.py:20-32`).
+- Power Query ribbon icons: `local_table_dialogs.py:7014-7206` maps operations to 23 PNGs in
+  `qml/icons/power_query_ribbon/` or Fluent SVGs in `qml/icons/fluent/`; any miss returns an empty `QIcon()` silently, and
+  the data type button always has no icon (`:7181`). Origin and licence of the 23 PNGs is not recorded (unchecked).
+- Import: an imported table's query is `Source = <query name>` plus transform steps (`power_query_m.py:656-663`); the
+  Advanced Editor never shows `Excel.Workbook(...)`, `Navigation`, `Promoted Headers`, `Changed Type`. Changing this touches
+  the import pipeline, header detection, the large-table store and locked workbook answers: it needs a design (UX1.4 survey
+  first), not a direct coder task.
+
+### 12.3 Order and why
+| # | Task | Kind | Why here |
+|---|---|---|---|
+| UX1.1 | See tool: `tools/ui_screenshots.py` (dialogs, main views, Power Query editor tabs; dark and light; contrast, clipping, tab order, disabled-without-reason report; contact sheets) | coder, tool only | without it neither the Thinker nor the audit can see what the user sees |
+| UX1.2 | Chart render mode: `--charts` (every chart type x every well, legend JSON) | coder, tool only | same, for charts; kept separate so each coder task stays small |
+| UX1.3 | Full UI and chart audit -> `docs/audits/ux1-ui-audit.md`, `docs/audits/ux1-chart-audit.md` | Thinker, no code | user addendum: "there might be more"; it records the BEFORE state |
+| UX1.4 | Import applied-steps survey (Source / Navigation / Promoted Headers / Changed Type) | Thinker, no code | the implementation needs a design; facts first, cheap |
+| UX1.5 | One light theme everywhere + contrast and dark=light tests | coder | root cause of defect 1 and of most audit items |
+| UX1.6 | Navigator multi-select (visible check boxes, Load and Transform with several) | coder | defect 2 |
+| UX1.7 | Custom Column error line, marker, default name, reason for a disabled button | coder | defect 4 |
+| UX1.8 | Power Query ribbon icons and alignment, every tab | coder | defect 3 |
+| UX1.9 | Close-out: re-run both tools, mark fixed audit items, build the `.dmg`, user check list; ends with REPLAN so Team-Planner writes the next tasks | Runner, no code | the stage ends only when the audit list is empty or the user accepts each item |
+
+After UX1.9 Team-Planner plans: (a) fix tasks for the audit items still open, (b) chart fixes from the chart audit
+(defect 5), (c) the import applied-steps design and implementation from the UX1.4 survey (defect 6, documented behaviour
+first). PARKED until the user clears VM use: `briefs/Q_UX1_P_measure_types.md` (measure Power BI's header-promotion and
+type-detection rule for Excel, CSV and folder sources) and a screen-by-screen comparison with Power BI Desktop. It is not in
+the queue.
+
+### 12.4 Rules for every UX1 task
+- Every UI task's Thinker review runs `tools/ui_screenshots.py` on the touched screens and READS the contact sheets (images),
+  dark and light, and says what it saw. A UI task cannot PASS on test results alone.
+- Theme rule after UX1.5: no new hard-coded colour in widget code; colours come from `analytics_studio/app_theme.py`.
+- Icons: only Fluent UI System Icons (MIT, already in `qml/icons/fluent/`) or icons drawn for this project; never copy
+  Microsoft Power BI images into the public repo.
+- Synthetic data only; no company names, workbook names or figures in the repo. No VM. Three failed coder rounds -> REPLAN.

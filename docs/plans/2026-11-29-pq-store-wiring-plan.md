@@ -1246,3 +1246,7 @@ Open: test_controller_dax_async stays on the known-flaky list; no Power BI answe
 ## 13.182 S3.6 step 1 profile of measure and visual add (2026-12-14, iteration 503)
 Commits 7b032aa6, 4a8f20e9 (coder OpenCode, Antigravity quota out; 2 rounds). `audit/g7_profile.py` + `audit/g7_profile_result.md` + `audit/g7_profile_tables.md`: measure #50 0.22-0.25 s, visual #30 0.41-0.43 s on 5,000 rows; main cost `_refresh_report` re-evaluating everything (guess). No app code changed.
 Open: two doc should-fixes in the result file; no Power BI answer check needed (speed only).
+
+## 13.183 Stage UX1 plan: visible defects in the built Mac app (2026-12-14, Team-Planner, no iteration)
+Plan: docs/plans/2026-12-12-audit-issues-and-plan.md section 12 (theme, navigator multi-select, custom column errors, ribbon icons, charts, import applied steps; see-tool and full UI audit first).
+Queue: /Users/armaan/pbi_scratch/briefs/queue_ux1.txt (UX1.1-UX1.9); VM measuring task parked.
