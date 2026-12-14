@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import tempfile
 import threading
 import time
 import unittest
+import zipfile
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -309,6 +311,420 @@ class ModalDialogAnswerTest(unittest.TestCase):
         self.assertIn("probeBox", replies[0]["result"]["text"])
         self.assertTrue(replies[1]["ok"], replies[1])
         self.assertTrue(replies[1]["result"]["closed"])
+
+
+def _write_one_sheet_workbook(path: Path) -> None:
+    """A synthetic one-sheet .xlsx (sheet Sales: Qty, Price, Region), written with the standard library only."""
+    rows = [["Qty", "Price", "Region"], [2, 3.5, "North"], [4, 1.25, "South"]]
+    cells = []
+    for row_number, row in enumerate(rows, start=1):
+        items = []
+        for column, value in enumerate(row):
+            reference = f"{'ABC'[column]}{row_number}"
+            if isinstance(value, str):
+                items.append(f'<c r="{reference}" t="inlineStr"><is><t>{value}</t></is></c>')
+            else:
+                items.append(f'<c r="{reference}"><v>{value}</v></c>')
+        cells.append(f'<row r="{row_number}">{"".join(items)}</row>')
+    sheet = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+             '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+             f'<sheetData>{"".join(cells)}</sheetData></worksheet>')
+    workbook = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+                'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                '<sheets><sheet name="Sales" sheetId="1" r:id="rId1"/></sheets></workbook>')
+    types = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+             '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+             '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+             '<Default Extension="xml" ContentType="application/xml"/>'
+             '<Override PartName="/xl/workbook.xml" '
+             'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+             '<Override PartName="/xl/worksheets/sheet1.xml" '
+             'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+             '</Types>')
+    root_rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                 '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                 '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
+                 'officeDocument" Target="xl/workbook.xml"/></Relationships>')
+    book_rels = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                 '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                 '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
+                 'worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as package:
+        package.writestr("[Content_Types].xml", types)
+        package.writestr("_rels/.rels", root_rels)
+        package.writestr("xl/workbook.xml", workbook)
+        package.writestr("xl/_rels/workbook.xml.rels", book_rels)
+        package.writestr("xl/worksheets/sheet1.xml", sheet)
+
+
+class NavigatorJourneyTest(unittest.TestCase):
+    """The user's own steps on the real app: Get data, Excel, the Navigator, ticking a sheet, reading it back."""
+
+    driver: StudioDriver
+    tmp: tempfile.TemporaryDirectory
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.tmp = tempfile.TemporaryDirectory(prefix="studio_drive_nav_")
+        out = Path(cls.tmp.name)
+        cls.workbook = out / "synthetic_sales.xlsx"
+        _write_one_sheet_workbook(cls.workbook)
+        cls.driver = StudioDriver(palette="dark", out=out)
+        cls.driver.start()
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        try:
+            cls.driver.stop()
+        except DriveError:
+            pass
+        cls.tmp.cleanup()
+
+    def test_excel_navigator_sheet_is_ticked_and_read_back(self) -> None:
+        driver = self.driver
+        driver.click("text=Get data")
+        driver.click("text=File index=0")
+        driver.files(self.workbook)
+        driver.click("class=Button text=Excel Workbook")
+        driver.click("class=Button text=Connect")
+        driver.wait("visible", "name=navigatorTree", timeout=60)
+        driver.click("name=navigatorSelectMultiple")
+        before = _sales_state(driver.snapshot(scope="name=navigatorTree")["text"])
+        driver.click("name=navigatorTree item=synthetic_sales.xlsx [1]/Sales part=check")
+        after = _sales_state(driver.snapshot(scope="name=navigatorTree")["text"])
+        self.assertNotEqual(before, after)
+        self.assertIn('row "2"', driver.snapshot()["text"])
+
+
+def _sales_state(text: str) -> str:
+    found = re.search(r'row "Sales" (checked|unchecked)', text)
+    if found is None:
+        raise AssertionError(f"no Sales row in the snapshot:\n{text}")
+    return found.group(1)
+
+
+class InProcessContext:
+    """The minimum the actions need from the driver, for tests that run in the test process."""
+
+    def __init__(self, app) -> None:
+        from analytics_studio.drive.server import LogBuffer
+
+        self.app = app
+        self.logs = LogBuffer()
+
+    def window_ids(self, popups: bool = True) -> dict:
+        return {}
+
+    def touch(self) -> None:
+        pass
+
+    def is_idle(self, quiet_ms: int) -> bool:
+        return True
+
+    def quick_windows(self) -> list:
+        return []
+
+
+def _run_action(app, command: str, args: dict) -> dict:
+    from analytics_studio.drive import actions
+
+    replies: list[dict] = []
+
+    def finish(result=None, error=None, ok=None, candidates=None) -> None:
+        replies.append({"result": result, "error": error, "ok": (error is None) if ok is None else ok,
+                        "candidates": candidates or []})
+
+    actions.COMMANDS[command](InProcessContext(app), args, finish)
+    started = time.monotonic()
+    while not replies and time.monotonic() - started < 10:
+        app.processEvents()
+        time.sleep(0.01)
+    if not replies:
+        raise AssertionError(f"{command} was not answered")
+    return replies[0]
+
+
+class ItemViewSnapshotTest(unittest.TestCase):
+    """Regression: snapshot called hasChildren(), a private Qt method, and crashed on any visible item view."""
+
+    def test_multi_level_checkable_tree_is_in_the_snapshot(self) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QStandardItem, QStandardItemModel
+        from PySide6.QtWidgets import QApplication, QTreeView, QVBoxLayout, QWidget
+
+        from analytics_studio.drive import snapshot as snap
+
+        app = QApplication.instance() or QApplication(["Studio driver tests"])
+        window = QWidget()
+        window.setObjectName("navigatorProbe")
+        window.setWindowTitle("Navigator probe")
+        layout = QVBoxLayout(window)
+        view = QTreeView()
+        view.setObjectName("navigatorTree")
+        model = QStandardItemModel()
+        sheet = QStandardItem("Workbook")
+        sheet.setCheckable(True)
+        sheet.setCheckState(Qt.CheckState.Checked)
+        model.appendRow(sheet)
+        for name in ("Sales", "Orders"):
+            table = QStandardItem(name)
+            table.setCheckable(True)
+            table.setCheckState(Qt.CheckState.Unchecked)
+            sheet.appendRow(table)
+            detail = QStandardItem(f"{name} detail")
+            detail.setCheckable(True)
+            table.appendRow(detail)
+        view.setModel(model)
+        view.expandAll()
+        layout.addWidget(view)
+        window.resize(400, 300)
+        window.show()
+        app.processEvents()
+        try:
+            result = snap.snapshot(scope=None, findings=True)
+            text = result["text"]
+            for label in ("Workbook", "Sales", "Orders", "Sales detail", "Orders detail"):
+                self.assertIn(f'"{label}"', text)
+            self.assertIn("checked", text)
+            self.assertIn("unchecked", text)
+            scoped = snap.snapshot(scope="name=navigatorTree")["text"]
+            self.assertIn('"Sales detail"', scoped)
+        finally:
+            window.close()
+            window.deleteLater()
+            app.processEvents()
+
+
+class _Node:
+    def __init__(self, label: str, checked: bool | None, parent, row: int) -> None:
+        self.label = label
+        self.checked = checked
+        self.parent = parent
+        self.row = row
+        self.children: list[_Node] = []
+
+
+def _python_tree_model(QAbstractItemModel, Qt, QModelIndex):
+    """A Python subclass of QAbstractItemModel: the kind of model whose hasChildren(index) raises in PySide6."""
+
+    class SheetTree(QAbstractItemModel):
+        def __init__(self) -> None:
+            super().__init__()
+            self.root = _Node("", None, None, 0)
+            workbook = _Node("Workbook", True, self.root, 0)
+            self.root.children.append(workbook)
+            for row, name in enumerate(("Sales", "Orders")):
+                table = _Node(name, False, workbook, row)
+                workbook.children.append(table)
+                table.children.append(_Node(f"{name} detail", None, table, 0))
+
+        def _node(self, index):
+            return index.internalPointer() if index.isValid() else self.root
+
+        def index(self, row, column, parent=QModelIndex()):
+            node = self._node(parent)
+            if row < 0 or row >= len(node.children):
+                return QModelIndex()
+            return self.createIndex(row, column, node.children[row])
+
+        def parent(self, index=QModelIndex()):
+            node = self._node(index)
+            if node.parent is None or node.parent is self.root:
+                return QModelIndex()
+            return self.createIndex(node.parent.row, 0, node.parent)
+
+        def rowCount(self, parent=QModelIndex()):
+            return len(self._node(parent).children)
+
+        def columnCount(self, parent=QModelIndex()):
+            return 1
+
+        def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+            node = self._node(index)
+            if role == Qt.ItemDataRole.DisplayRole:
+                return node.label
+            if role == Qt.ItemDataRole.CheckStateRole and node.checked is not None:
+                return Qt.CheckState.Checked if node.checked else Qt.CheckState.Unchecked
+            return None
+
+        def flags(self, index):
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+            if self._node(index).checked is not None:
+                flags |= Qt.ItemFlag.ItemIsUserCheckable
+            return flags
+
+    return SheetTree()
+
+
+class PythonModelSnapshotTest(unittest.TestCase):
+    """Regression: snapshot called model.hasChildren(index) and PySide6 raises for Python table and tree models."""
+
+    def test_python_subclassed_models_in_tree_and_table_views(self) -> None:
+        from PySide6.QtCore import QAbstractItemModel, QAbstractTableModel, QModelIndex, Qt
+        from PySide6.QtWidgets import QApplication, QHBoxLayout, QTableView, QTreeView, QWidget
+
+        from analytics_studio.drive import snapshot as snap
+
+        class ProbeTable(QAbstractTableModel):
+            def rowCount(self, parent=QModelIndex()):
+                return 0 if parent.isValid() else 2
+
+            def columnCount(self, parent=QModelIndex()):
+                return 1
+
+            def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+                return f"table row {index.row()}" if role == Qt.ItemDataRole.DisplayRole else None
+
+        app = QApplication.instance() or QApplication(["Studio driver tests"])
+        window = QWidget()
+        window.setObjectName("pythonModelProbe")
+        window.setWindowTitle("Python model probe")
+        layout = QHBoxLayout(window)
+        tree = QTreeView()
+        tree.setObjectName("sheetTreeModel")
+        tree_model = _python_tree_model(QAbstractItemModel, Qt, QModelIndex)
+        tree.setModel(tree_model)
+        tree.expandAll()
+        table = QTableView()
+        table.setObjectName("previewTable")
+        table.setModel(ProbeTable())
+        layout.addWidget(tree)
+        layout.addWidget(table)
+        window.resize(600, 300)
+        window.show()
+        app.processEvents()
+        try:
+            text = snap.snapshot(scope=None, findings=True)["text"]
+            for label in ("Workbook", "Sales", "Orders", "Sales detail", "Orders detail", "table row 1"):
+                self.assertIn(f'"{label}"', text)
+            scoped = snap.snapshot(scope="name=sheetTreeModel")["text"]
+            self.assertIn('"Orders detail"', scoped)
+            self.assertIn("checked", scoped)
+        finally:
+            window.close()
+            window.deleteLater()
+            app.processEvents()
+
+
+class SnapshotTypedTextTest(unittest.TestCase):
+    def test_typed_text_in_plain_text_line_and_combo_is_read_back(self) -> None:
+        from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QPlainTextEdit, QVBoxLayout, QWidget
+
+        from analytics_studio.drive import snapshot as snap
+
+        app = QApplication.instance() or QApplication(["Studio driver tests"])
+        window = QWidget()
+        window.setObjectName("typedProbe")
+        layout = QVBoxLayout(window)
+        formula = QPlainTextEdit()
+        formula.setObjectName("customColumnFormulaEdit")
+        line = QLineEdit()
+        line.setObjectName("typedLine")
+        combo = QComboBox()
+        combo.setObjectName("typedCombo")
+        combo.addItems(["Sum", "Average"])
+        for widget in (formula, line, combo):
+            layout.addWidget(widget)
+        window.resize(400, 300)
+        window.show()
+        app.processEvents()
+        try:
+            self.assertTrue(_run_action(app, "click", {"locator": "name=customColumnFormulaEdit"})["ok"])
+            reply = _run_action(app, "type", {"locator": "name=customColumnFormulaEdit", "text": "[Qty] * [Price"})
+            self.assertIsNone(reply["error"])
+            _run_action(app, "type", {"locator": "name=typedLine", "text": "Sales A"})
+            text = snap.snapshot(scope="name=typedProbe")["text"]
+            self.assertIn('value="[Qty] * [Price"', text)
+            self.assertIn('value="Sales A"', text)
+            self.assertIn('value="Sum"', text)
+            self.assertEqual(formula.toPlainText(), "[Qty] * [Price")
+        finally:
+            window.close()
+            window.deleteLater()
+            app.processEvents()
+
+
+class TabAndWindowLocatorTest(unittest.TestCase):
+    def test_tabs_are_snapshot_nodes_and_click_targets(self) -> None:
+        from PySide6.QtWidgets import QApplication, QTabWidget, QVBoxLayout, QWidget
+
+        from analytics_studio.drive import snapshot as snap
+
+        app = QApplication.instance() or QApplication(["Studio driver tests"])
+        window = QWidget()
+        window.setObjectName("tabProbe")
+        window.setWindowTitle("Tab probe window")
+        tabs = QTabWidget()
+        tabs.setObjectName("ribbonTabs")
+        for name in ("Home", "Add Column", "View"):
+            tabs.addTab(QWidget(), name)
+        layout = QVBoxLayout(window)
+        layout.addWidget(tabs)
+        window.resize(500, 300)
+        window.show()
+        app.processEvents()
+        try:
+            text = snap.snapshot(scope="name=tabProbe")["text"]
+            self.assertIn('tab "Add Column"', text)
+            self.assertIn('tab "Home" selected', text)
+            self.assertIn("tab \"Add Column\" @", text)
+            reply = _run_action(app, "click", {"locator": "text=Add Column"})
+            self.assertIsNone(reply["error"])
+            self.assertEqual(tabs.currentIndex(), 1)
+        finally:
+            window.close()
+            window.deleteLater()
+            app.processEvents()
+
+    def test_window_locator_matches_the_window_itself(self) -> None:
+        from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget
+
+        from analytics_studio.drive import locators
+
+        app = QApplication.instance() or QApplication(["Studio driver tests"])
+        window = QWidget()
+        window.setObjectName("windowProbe")
+        window.setWindowTitle("Window locator probe")
+        layout = QVBoxLayout(window)
+        layout.addWidget(QLabel("inside"))
+        window.resize(300, 200)
+        window.show()
+        app.processEvents()
+        try:
+            found = locators.matches("window=Window locator probe")
+            self.assertEqual(len(found), 1)
+            self.assertEqual(found[0].kind, "window")
+            inside = locators.matches("window=Window locator probe text=inside")
+            self.assertEqual(len(inside), 1)
+        finally:
+            window.close()
+            window.deleteLater()
+            app.processEvents()
+
+    def test_click_on_disabled_control_is_reported_as_disabled(self) -> None:
+        from PySide6.QtWidgets import QApplication, QPushButton, QVBoxLayout, QWidget
+
+        app = QApplication.instance() or QApplication(["Studio driver tests"])
+        window = QWidget()
+        window.setObjectName("disabledProbe")
+        layout = QVBoxLayout(window)
+        button = QPushButton("Transform data")
+        button.setObjectName("transformButton")
+        button.setEnabled(False)
+        layout.addWidget(button)
+        window.resize(300, 200)
+        window.show()
+        app.processEvents()
+        try:
+            reply = _run_action(app, "click", {"locator": "name=transformButton"})
+            self.assertTrue(reply["ok"])
+            self.assertTrue(reply["result"]["disabled"])
+            self.assertIn("disabled", reply["result"]["warning"])
+        finally:
+            window.close()
+            window.deleteLater()
+            app.processEvents()
 
 
 if __name__ == "__main__":

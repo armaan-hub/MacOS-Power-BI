@@ -53,6 +53,12 @@ def _interactive_widget_types():
             QTabBar, QTextEdit)
 
 
+def _editable_widget_types():
+    from PySide6.QtWidgets import QAbstractSpinBox, QComboBox, QLineEdit, QPlainTextEdit, QTextEdit
+
+    return (QLineEdit, QPlainTextEdit, QTextEdit, QAbstractSpinBox, QComboBox)
+
+
 class _Builder:
     def __init__(self, include_hidden: bool, findings: bool) -> None:
         self.include_hidden = include_hidden
@@ -99,7 +105,8 @@ class _Builder:
     def widget_node(self, widget, top, path: str) -> dict[str, Any]:
         from PySide6.QtCore import QRect, Qt
         from PySide6.QtGui import QFontMetrics
-        from PySide6.QtWidgets import QAbstractButton, QAbstractItemView, QCheckBox, QLabel, QToolButton
+        from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QCheckBox, QLabel, QTabBar,
+                                       QToolButton)
 
         self.nodes += 1
         text = locators.widget_text(widget)
@@ -112,6 +119,9 @@ class _Builder:
             "toolTip": widget.toolTip(), "checked": None, "checkState": None, "icon": None, "clipped": None,
             "fg": None, "bg": None, "contrast": None, "children": [],
         }
+        if isinstance(widget, _editable_widget_types()):
+            node["value"] = " ".join(text.split())[:400]
+            node["text"] = node["value"][:60]
         here = f"{path} > {node['class']}" + (f"#{widget.objectName()}" if widget.objectName() else "")
         node["path"] = here
         if isinstance(widget, QAbstractButton) and widget.isCheckable():
@@ -158,7 +168,26 @@ class _Builder:
                 self.unnamed_control += 1
         if isinstance(widget, QAbstractItemView):
             node["children"].extend(self._item_rows(widget, top, here))
+        if isinstance(widget, QTabBar):
+            node["children"].extend(self._tab_nodes(widget, top, here))
         return node
+
+    def _tab_nodes(self, bar, top, here: str) -> list[dict[str, Any]]:
+        from PySide6.QtCore import QRect
+
+        tabs: list[dict[str, Any]] = []
+        for index in range(bar.count()):
+            self.nodes += 1
+            rect = bar.tabRect(index)
+            origin = bar.mapTo(top, rect.topLeft())
+            window_rect = QRect(origin, rect.size())
+            tabs.append({"class": "tab", "objectName": "", "accessibleName": "",
+                         "text": _clean(bar.tabText(index))[:60], "enabled": bar.isTabEnabled(index), "visible": True,
+                         "checked": None, "checkState": None, "selected": index == bar.currentIndex(),
+                         "toolTip": bar.tabToolTip(index), "icon": None, "clipped": None, "fg": None, "bg": None,
+                         "contrast": None, "children": [], "path": f"{here} > tab",
+                         "geometry": [window_rect.x(), window_rect.y(), window_rect.width(), window_rect.height()]})
+        return tabs
 
     def _widget_children(self, widget):
         from PySide6.QtWidgets import QWidget
@@ -208,7 +237,7 @@ class _Builder:
                          "fg": None, "bg": None, "contrast": None, "children": [],
                          "geometry": [window_rect.x(), window_rect.y(), window_rect.width(), window_rect.height()]})
             expanded = not isinstance(view, QTreeView) or view.isExpanded(index)
-            if expanded and model.hasChildren(index):
+            if expanded and model.rowCount(index) > 0:
                 for row in reversed(range(model.rowCount(index))):
                     stack.append((model.index(row, 0, index), depth + 1))
         return rows
@@ -300,14 +329,18 @@ def render_text(nodes: list[dict[str, Any]]) -> str:
     def walk(node: dict[str, Any], depth: int) -> None:
         label = node["class"] + (f"#{node['objectName']}" if node["objectName"] else "")
         parts = [label]
-        if node["text"]:
+        if node.get("value") is not None:
+            parts.append(f'value="{node["value"]}"')
+        elif node["text"]:
             parts.append(f'"{node["text"]}"')
         if not node.get("enabled", True):
             parts.append("disabled")
-        if node.get("checked") is not None:
-            parts.append("checked" if node["checked"] else "unchecked")
+        if node.get("selected"):
+            parts.append("selected")
         if node.get("checkState"):
             parts.append(node["checkState"])
+        elif node.get("checked") is not None:
+            parts.append("checked" if node["checked"] else "unchecked")
         x, y, w, h = node["geometry"]
         parts.append(f"@{x},{y} {w}x{h}")
         if node.get("contrast") is not None:

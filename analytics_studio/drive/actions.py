@@ -194,6 +194,11 @@ def cmd_click(ctx, args: dict, finish: Callable) -> None:
     target = locators.resolve(args["locator"])
     button = _button(args.get("button", "left"))
     modifiers = _modifiers(args.get("modifiers", []))
+    extra: dict[str, Any] = {"target": target.label}
+    if not locators.is_enabled(target):
+        warning = f"{target.label} is disabled; the click reached it but Qt ignores input to a disabled control"
+        ctx.logs.add("warning", "driver", warning)
+        extra.update(disabled=True, warning=warning)
 
     def inject() -> None:
         if args.get("double"):
@@ -201,7 +206,7 @@ def cmd_click(ctx, args: dict, finish: Callable) -> None:
         else:
             QTest.mouseClick(target.send_to, button, modifiers, target.send_point)
 
-    perform(ctx, finish, inject, "click", {"target": target.label})
+    perform(ctx, finish, inject, "click", extra)
 
 
 def cmd_type(ctx, args: dict, finish: Callable) -> None:
@@ -312,10 +317,14 @@ def cmd_shot(ctx, args: dict, finish: Callable) -> None:
     def action() -> dict:
         if locator:
             target = locators.resolve(locator)
-            if target.kind == "widget":
-                image = target.obj.grab().toImage()
-            else:
+            if target.kind == "qml":
                 image = target.window.grabWindow().copy(QRect(target.rect))
+            elif target.kind == "window" and hasattr(target.obj, "grabWindow"):
+                image = target.obj.grabWindow()
+            elif target.kind == "tab":
+                image = target.window.grab(target.rect).toImage()
+            else:
+                image = target.obj.grab().toImage()
             label = target.label
         else:
             window = ctx.main_window()

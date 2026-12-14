@@ -105,10 +105,15 @@ def _clean(text: str) -> str:
 
 
 def widget_text(widget) -> str:
-    from PySide6.QtWidgets import QAbstractButton, QComboBox, QGroupBox, QLabel, QLineEdit
+    from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QComboBox, QGroupBox, QLabel, QLineEdit,
+                                   QPlainTextEdit, QTextEdit)
 
+    if isinstance(widget, (QPlainTextEdit, QTextEdit)):
+        return _clean(widget.toPlainText())
     if isinstance(widget, (QAbstractButton, QLabel, QLineEdit)):
         return _clean(widget.text())
+    if isinstance(widget, QAbstractSpinBox):
+        return _clean(widget.lineEdit().text()) if widget.lineEdit() is not None else ""
     if isinstance(widget, QComboBox):
         return _clean(widget.currentText())
     if isinstance(widget, QGroupBox):
@@ -176,8 +181,16 @@ def _nodes(top) -> Iterator[tuple[str, Any]]:
             if widget.isVisible():
                 yield "widget", widget
         return
-    if top.contentItem() is not None:
-        for item in qml_items(top.contentItem()):
+    content = top.contentItem()
+    if content is None:
+        return
+    overlay = [item for item in content.childItems() if item.metaObject().className() == "QQuickOverlay"]
+    popups = [item for root in overlay for item in qml_items(root)]
+    popup_ids = {id(item) for item in popups}
+    for item in popups:
+        yield "qml", item
+    for item in qml_items(content):
+        if id(item) not in popup_ids and item not in overlay:
             yield "qml", item
 
 
@@ -234,6 +247,8 @@ def _describe(kind: str, obj, top) -> str:
 
 
 def _closest(source: str, tiers: list[list[Any]], limit: int = 5) -> list[str]:
+    from PySide6.QtWidgets import QTabBar, QWidget
+
     seen: dict[str, float] = {}
     needle = source.casefold()
     for tier in tiers:
@@ -243,6 +258,11 @@ def _closest(source: str, tiers: list[list[Any]], limit: int = 5) -> list[str]:
                     continue
                 description = _describe(kind, obj, top)
                 seen.setdefault(description, difflib.SequenceMatcher(None, needle, description.casefold()).ratio())
+            if isinstance(top, QWidget):
+                for bar in top.findChildren(QTabBar):
+                    for index in range(bar.count()) if bar.isVisible() else []:
+                        description = f"QTabBar tab text={_clean(bar.tabText(index))!r}"
+                        seen.setdefault(description, difflib.SequenceMatcher(None, needle, description.casefold()).ratio())
     return [name for name, _ in sorted(seen.items(), key=lambda pair: -pair[1])[:limit]]
 
 
@@ -337,6 +357,55 @@ def _qml_target(item, window) -> Target | None:
     return Target("qml", item, window, window, centre, rect, label)
 
 
+def _window_only(loc: Locator) -> bool:
+    return loc.window is not None and all(value is None for value in (loc.name, loc.cls, loc.text, loc.contains))
+
+
+def _window_target(top) -> Target:
+    from PySide6.QtCore import QPoint, QRect
+
+    size = top.size()
+    label = f"window {window_names(top)[0]!r}"
+    return Target("window", top, top, top, QPoint(size.width() // 2, size.height() // 2),
+                  QRect(QPoint(0, 0), size), label)
+
+
+def _tab_targets(loc: Locator, tier: list[Any]) -> list[Target]:
+    from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtWidgets import QTabBar, QWidget
+
+    if loc.name is not None or loc.cls is not None or (loc.text is None and loc.contains is None):
+        return []
+    targets: list[Target] = []
+    for top in tier:
+        if not isinstance(top, QWidget) or (loc.window is not None and not _window_matches(top, loc.window)):
+            continue
+        for bar in top.findChildren(QTabBar):
+            if not bar.isVisible():
+                continue
+            for index in range(bar.count()):
+                text = _clean(bar.tabText(index)).strip()
+                if loc.text is not None and text != loc.text.strip():
+                    continue
+                if loc.contains is not None and loc.contains.casefold() not in text.casefold():
+                    continue
+                rect = bar.tabRect(index)
+                if rect.isEmpty():
+                    continue
+                origin = bar.mapTo(top, rect.topLeft())
+                label = f"QTabBar tab {text!r}"
+                targets.append(Target("tab", bar, top, bar, rect.center(), QRect(origin, rect.size()), label,
+                                      index=index))
+    return targets
+
+
+def is_enabled(target: Target) -> bool:
+    if target.kind == "tab":
+        return bool(target.obj.isEnabled() and target.obj.isTabEnabled(target.index))
+    check = getattr(target.obj, "isEnabled", None)
+    return True if check is None else bool(check())
+
+
 def matches(source: str, loc: Locator | None = None) -> list[Target]:
     """Return every match in the first search tier that has any, in tier order."""
     loc = loc or parse(source)
@@ -344,6 +413,8 @@ def matches(source: str, loc: Locator | None = None) -> list[Target]:
         found: list[Target] = []
         if loc.item is not None:
             found = _item_targets(loc, tier, [])
+        elif _window_only(loc):
+            found = [_window_target(top) for top in tier if _window_matches(top, loc.window)]
         else:
             for top in tier:
                 for kind, obj in _nodes(top):
@@ -355,6 +426,7 @@ def matches(source: str, loc: Locator | None = None) -> list[Target]:
                         target = _qml_target(obj, top)
                         if target is not None:
                             found.append(target)
+            found.extend(_tab_targets(loc, tier))
         if found:
             return found
     return []
