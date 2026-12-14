@@ -71,9 +71,13 @@ PERCENT_TYPES = {"column100", "bar100", "area100"}
 CARD_PREFIXES = ("chartCard_", "tableCard_", "matrixCard_", "cardVisual_")
 REPORT_KEYS = ("type", "type_id", "combo", "wells", "adds", "rendered", "findings", "finding_detail", "png")
 FLAGS = (
-    "legend_ignored", "legend_not_split", "well_refused", "qml_warning", "empty_plot", "one_colour_for_many_series",
-    "values_not_matching", "clipped_text", "card_missing",
+    "legend_ignored", "legend_unknown", "legend_off_by_default", "legend_not_split", "well_missing", "well_refused",
+    "qml_warning", "empty_plot", "one_colour_for_many_series", "values_not_matching", "clipped_text", "card_missing",
+    "date_axis_daily",
 )
+INFO_FLAGS = ("legend_off_by_default",)
+LEGEND_OBJECTS = ("chartLegendTop", "chartLegendBottom")
+QML_LEGEND_TYPES = {"column", "bar", "line", "area", "lineClusteredColumn"}
 CELL = (640, 400)
 MESSAGES: list[str] = []
 
@@ -191,7 +195,7 @@ def _parse_card_value(text) -> float | None:
         return None
 
 
-def _colour_stats(image) -> dict:
+def _colour_stats(image, plot) -> dict:
     import numpy as np
 
     from ui_contrast import image_channels
@@ -203,14 +207,48 @@ def _colour_stats(image) -> dict:
     values, counts = np.unique(keys, return_counts=True)
     background = values[int(np.argmax(counts))]
     ink = float(np.mean(keys != background))
+
+    plot_rgb = image_channels(plot)[:, :, [2, 1, 0]].astype(np.int32).reshape(-1, 3)
+    total = plot_rgb.shape[0]
+    spread = plot_rgb.max(axis=1) - plot_rgb.min(axis=1)
+    chroma = plot_rgb[spread >= 24] // 8
+    plot_keys = chroma[:, 0] * 1024 + chroma[:, 1] * 32 + chroma[:, 2]
+    plot_values, plot_counts = np.unique(plot_keys, return_counts=True)
     coloured = 0
-    for key, count in zip(values, counts):
-        if key == background or count < 120:
+    for key, count in zip(plot_values, plot_counts):
+        if count / max(1, total) < 0.005:
             continue
         parts = (int(key) // 1024, (int(key) // 32) % 32, int(key) % 32)
         if max(parts) - min(parts) >= 4:
             coloured += 1
-    return {"distinct_series_colours": coloured, "ink_fraction": round(ink, 4)}
+    return {"distinct_series_colours": coloured, "ink_fraction": round(ink, 4), "plot_pixels": total}
+
+
+def _grab_item(item, window_image, scale):
+    from PySide6.QtCore import QPointF, QRect
+
+    origin = item.mapToScene(QPointF(0, 0))
+    rect = QRect(round(origin.x() * scale), round(origin.y() * scale),
+                 round(item.width() * scale), round(item.height() * scale))
+    return window_image.copy(rect)
+
+
+def _trim_white(image):
+    """Crop the right and bottom padding: rows and columns that are all near-white."""
+    import numpy as np
+    from PySide6.QtCore import QRect
+
+    from ui_contrast import image_channels
+
+    rgb = image_channels(image)[:, :, [2, 1, 0]]
+    ink = (rgb < 246).any(axis=2)
+    rows = np.flatnonzero(ink.any(axis=1))
+    cols = np.flatnonzero(ink.any(axis=0))
+    if rows.size == 0 or cols.size == 0:
+        return image
+    right = min(image.width(), int(cols[-1]) + 5)
+    bottom = min(image.height(), int(rows[-1]) + 5)
+    return image.copy(QRect(0, 0, right, bottom))
 
 
 def _hidden_by_clip(item, rect, card) -> bool:
@@ -273,7 +311,8 @@ class _Run:
             return {"well": well, "field": field, "outcome": "raised", "message": traceback.format_exc(limit=2)}
         return {"well": well, "field": field, "outcome": "pending", "message": " | ".join(self.status)}
 
-    def render(self, key: str, v_type: str, kind: str, label: str, combo: str, roles, charts_dir: Path) -> None:
+    def render(self, key: str, v_type: str, kind: str, label: str, combo: str, roles, charts_dir: Path,
+               legend_on: bool = False) -> bool:
         self.clear()
         MESSAGES.clear()
         title = f"{label} {combo}"
@@ -282,12 +321,13 @@ class _Run:
         names = [str(well["name"]) for well in self.controller.activeVisualWells]
         plan = [(role, field, well_for(v_type, role)) for role, field in roles]
         offered = [(role, field, well) for role, field, well in plan if well in names]
-        missing = [{"well": well or role, "field": field, "outcome": "not_offered", "message": "well not offered by this type"}
+        missing = [{"role": role, "field": field, "well": well or role,
+                    "message": f"the {v_type} type has no {role} well"}
                    for role, field, well in plan if well not in names]
-        if missing:
+        if not offered:
             self.not_rendered.append({"type": key, "type_id": v_type, "combo": combo, "adds": missing})
             self.clear()
-            return
+            return False
 
         adds = []
         for role, field, well in offered:
@@ -297,6 +337,8 @@ class _Run:
                 entry["outcome"] = "added" if field in held else "refused"
             entry["role"] = role
             adds.append(entry)
+        if legend_on:
+            self.controller.set_visual_property("show_legend", True)
         _settle(self.app, 0.4)
         card = _find_card(self.window, title)
         if card is None:
@@ -307,14 +349,18 @@ class _Run:
         detail: dict[str, str] = {}
         record = {
             "type": key, "type_id": v_type, "combo": combo, "title": title, "rendered": card is not None,
-            "wells": well_map(self.controller), "adds": adds, "png": None,
+            "legend_on": legend_on, "wells": well_map(self.controller), "adds": adds, "missing_wells": missing,
+            "png": None,
         }
+        if missing:
+            findings.append("well_missing")
+            detail["well_missing"] = "; ".join(f"{m['role']} ({m['field']}): {m['message']}" for m in missing)
         if card is None:
             findings.append("card_missing")
             detail["card_missing"] = "no visible card object for this visual"
         else:
             _settle(self.app, 0.15)
-            self._measure(card, record, findings, detail, key, v_type, combo, roles, charts_dir)
+            self._measure(card, record, findings, detail, key, v_type, combo, roles, charts_dir, legend_on)
         for entry in adds:
             if entry["outcome"] in ("refused", "raised"):
                 findings.append("well_refused")
@@ -327,27 +373,32 @@ class _Run:
         record["finding_detail"] = detail
         self.renders.append(record)
         self.clear()
+        return any(role == "legend" for role, _, _ in offered)
 
-    def _measure(self, card, record, findings, detail, key, v_type, combo, roles, charts_dir) -> None:
-        from PySide6.QtCore import QPointF, QRect
+    def _measure(self, card, record, findings, detail, key, v_type, combo, roles, charts_dir, legend_on) -> None:
+        from PySide6.QtCore import QPointF
 
         title = record["title"]
         origin = card.mapToScene(QPointF(0, 0))
         window_image = self.window.grabWindow()
         scale = window_image.width() / max(1, self.window.width())
-        rect = QRect(round(origin.x() * scale), round(origin.y() * scale),
-                     round(card.width() * scale), round(card.height() * scale))
-        crop = window_image.copy(rect)
+        card_crop = _trim_white(_grab_item(card, window_image, scale))
         png = charts_dir / f"{key}__{combo}.png"
-        crop.save(str(png))
+        card_crop.save(str(png))
         record["png"] = f"charts/{png.name}"
+        plot = next((item for item in _items(card)
+                     if item.objectName() == "chartCanvas_" + title and item.isVisible()), None)
+        plot_image = _grab_item(plot, window_image, scale) if plot is not None else card_crop
 
-        legend_items = [item for item in _items(card)
-                        if item.objectName() in ("chartLegendTop", "chartLegendBottom") and item.isVisible()]
         show_legend = bool(card.property("showLegend")) if card.property("showLegend") is not None else False
         position = card.property("legendPosition")
-        multi = v_type in STACKED_TYPES or v_type == "ribbon"
-        legend_drawn = bool(show_legend and (legend_items or multi))
+        legend_objects = [item for item in _items(card) if item.objectName() in LEGEND_OBJECTS]
+        if v_type in QML_LEGEND_TYPES and legend_objects:
+            legend_drawn = any(item.isVisible() for item in legend_objects)
+            legend_source = "qml_legend_item"
+        else:
+            legend_drawn = None
+            legend_source = "not_exposed_by_qml"
 
         plotted_total = 0.0
         plotted_count = 0
@@ -368,31 +419,49 @@ class _Run:
                             for entry in record["adds"])
         legend_field = next((field for role, field in roles if role == "legend"), None)
         expected_legend = self.facts["distinct"].get(legend_field, 0) if legend_field else 0
-        colour = _colour_stats(crop)
+        colour = _colour_stats(card_crop, plot_image)
         record["legend"] = {
-            "show_legend": show_legend, "legend_position": position, "legend_drawn": legend_drawn,
+            "show_legend": show_legend, "legend_on": legend_on, "legend_position": position,
+            "legend_drawn": legend_drawn, "legend_source": legend_source,
             "series_labels": labels[:12], "series_exposed": series_n, "expected_legend_values": expected_legend,
         }
         record["plotted"] = {"items": plotted_count, "total": round(plotted_total, 2)}
         record["series_sample"] = [str(item)[:160] for item in (self.controller.visualSeries(title) or [])[:3]]
         record["colours"] = colour
 
-        if legend_filled and (not legend_drawn or series_n < 2):
-            findings.append("legend_ignored")
-            detail["legend_ignored"] = (f"legend well = {legend_field}; show_legend={show_legend}; "
-                                        f"legend drawn={legend_drawn}; series exposed={series_n}")
+        if legend_filled and not legend_on and not show_legend:
+            findings.append("legend_off_by_default")
+            detail["legend_off_by_default"] = f"legend well = {legend_field}; the app default has the Legend toggle off"
+        if legend_filled and legend_on:
+            if not show_legend:
+                reason = "the Legend toggle did not turn on"
+            elif legend_drawn is False or series_n < 2:
+                reason = f"legend drawn={legend_drawn}; series exposed={series_n}"
+            else:
+                reason = None
+            if reason:
+                findings.append("legend_ignored")
+                detail["legend_ignored"] = f"legend well = {legend_field}; show_legend={show_legend}; {reason}"
+            if show_legend and legend_drawn is None:
+                findings.append("legend_unknown")
+                detail["legend_unknown"] = (f"{v_type} draws its legend on the canvas and exposes no legend item; "
+                                            f"series exposed={series_n}")
         legend_values = self.facts["values"].get(legend_field, []) if legend_field else []
         if legend_filled and labels and not any(value in labels for value in legend_values):
             findings.append("legend_not_split")
             detail["legend_not_split"] = (f"no {legend_field} value appears in the plotted labels "
                                           f"(first: {', '.join(labels[:3])})")
-        if legend_filled and expected_legend >= 2 and colour["distinct_series_colours"] <= 1:
+        if legend_filled and expected_legend >= 2 and colour["distinct_series_colours"] == 1:
             findings.append("one_colour_for_many_series")
             detail["one_colour_for_many_series"] = (
                 f"{legend_field} has {expected_legend} values, plot shows {colour['distinct_series_colours']} colour(s)")
         if v_type not in ("table", "matrix") and (plotted_count == 0 or colour["ink_fraction"] < 0.003):
             findings.append("empty_plot")
             detail["empty_plot"] = f"plotted items {plotted_count}, ink fraction {colour['ink_fraction']}"
+        if any(role == "category" and field == "OrderDate" for role, field in roles):
+            findings.append("date_axis_daily")
+            detail["date_axis_daily"] = ("the X-axis has no date grouping option in the wells (only the fixed "
+                                         "Monthly revenue card groups by month), so the axis shows daily dates")
 
         clipped = _clipped_text(card)
         if clipped:
@@ -531,7 +600,9 @@ def run(out: Path, only_types: str = "") -> int:
             label = str(created[-1].get("title", ""))
             run_state.clear()
             for combo, roles in COMBOS[kind]:
-                run_state.render(key, v_type, kind, label, combo, roles, charts_dir)
+                has_legend = run_state.render(key, v_type, kind, label, combo, roles, charts_dir)
+                if has_legend:
+                    run_state.render(key, v_type, kind, label, f"{combo}_legend_on", roles, charts_dir, legend_on=True)
         window.hide()
 
     renders = run_state.renders
@@ -543,10 +614,15 @@ def run(out: Path, only_types: str = "") -> int:
         "renders_total": len(renders),
         "not_rendered": run_state.not_rendered,
         "finding_counts": counts,
+        "info_flags": list(INFO_FLAGS),
         "notes": [
             "clipped_text checks text items only: labels drawn on chart canvases cannot be measured from outside",
-            "renders use the app's defaults: add_visual sets show_legend False, so a Legend well is drawn only after the Legend toggle is on",
-            "Small multiples, Size and Details are not offered by every type; those combinations are listed under not_rendered",
+            "each combo renders with the app defaults (Legend toggle off); a combo with a Legend well is also rendered as <combo>_legend_on with show_legend set through controller.set_visual_property",
+            "legend_drawn comes from the chartLegendTop/chartLegendBottom items for column, bar, line, area and lineClusteredColumn; other types draw their legend on the canvas, so legend_drawn is null and legend_unknown is reported",
+            "well_missing: the type offers no such well (for example lineClusteredColumn has no Legend or Small multiples well); the offered roles still render",
+            "one_colour_for_many_series counts only plot-area colours covering at least 0.5 % of the plot pixels, ignoring greys and whites; it fires only when exactly one colour is measured, because zero means thin lines fall below the threshold and cannot be judged",
+            "not_rendered lists only combinations where no requested well is offered; Size, Details and Small multiples are not offered by every type",
+            "legend_off_by_default is informational and is not a serious finding",
         ],
         "contact_sheets": sheets,
         "renders": renders,
