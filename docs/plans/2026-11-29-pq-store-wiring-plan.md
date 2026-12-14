@@ -1250,3 +1250,4 @@ Open: two doc should-fixes in the result file; no Power BI answer check needed (
 ## 13.183 Stage UX1 plan: visible defects in the built Mac app (2026-12-14, Team-Planner, no iteration)
 Plan: docs/plans/2026-12-12-audit-issues-and-plan.md section 12 (theme, navigator multi-select, custom column errors, ribbon icons, charts, import applied steps; see-tool and full UI audit first).
 Queue: /Users/armaan/pbi_scratch/briefs/queue_ux1.txt (UX1.1-UX1.9); VM measuring task parked.
+Update (second pass, same day): Studio Driver added as UX1.3 driver core, UX1.4 locators + frozen app, UX1.5 journeys in the gate (section 12.5); old UX1.3-UX1.9 are now UX1.6-UX1.12.

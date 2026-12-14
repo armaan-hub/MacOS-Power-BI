@@ -395,9 +395,9 @@ visual data. It has three blind spots, and each gets its own new check in this s
 
 | Gap | Why it was invisible | New check that closes it |
 |---|---|---|
-| Dialogs and windows were never looked at under a DARK system palette | every test runs offscreen with Qt's default light palette | `tools/ui_screenshots.py` (UX1.1) renders every dialog and view under a simulated dark and a light palette; `tests/test_ux1_theme_contrast.py` (UX1.5) fails when any text is below 4.5:1 contrast or when the dark and light renders differ |
+| Dialogs and windows were never looked at under a DARK system palette | every test runs offscreen with Qt's default light palette | `tools/ui_screenshots.py` (UX1.1) renders every dialog and view under a simulated dark and a light palette; `tests/test_ux1_theme_contrast.py` (UX1.8) fails when any text is below 4.5:1 contrast or when the dark and light renders differ |
 | No chart was ever rendered to an image | chart tests check the controller's data, labels and stacking, not the pixels the user sees | `tools/ui_screenshots.py --charts` (UX1.2) renders every chart type x every field well with synthetic data, plus a per-render JSON of what the legend shows |
-| No screen was compared with Power BI | the Windows VM is parked (needs the user's OK) | for now: the UI audit (UX1.3) compares against Microsoft's documented layout and the user's descriptions; a screen comparison in the VM is planned but PARKED |
+| No screen was compared with Power BI | the Windows VM is parked (needs the user's OK) | for now: the UI audit (UX1.6) compares against Microsoft's documented layout and the user's descriptions; a screen comparison in the VM is planned but PARKED |
 
 What offscreen still cannot prove: the native macOS look. After this stage the app forces one light theme (Fusion style,
 light palette, light colour scheme), so the offscreen render and the Mac render come from the same style; the last task
@@ -417,7 +417,7 @@ any, will be font metrics, not colours.)
   `checked_sheets :571`, controller load loop `controller.py:10119-10140`) and `tests/test_ux179_navigator.py:94` passes
   at dialog level. So the user's failure is in what they SEE (check box not drawn or not visible on the dark tree, guess)
   or in a rebuild that drops the check flags; and Transform Data is disabled for more than one item (`:599-601`), while
-  Power BI allows it. UX1.6 reproduces first.
+  Power BI allows it. UX1.9 reproduces first.
 - Custom Column: the name box starts EMPTY (`local_table_dialogs.py:236-240`; Power BI starts with "Custom"), and "Add
   column" is enabled only when name and formula are non-empty (`:574-576`), with no reason shown: most likely why the user
   saw a dead button. The syntax line is grey (`:282`) and shows the message without position, although the lexer error
@@ -427,7 +427,7 @@ any, will be font metrics, not colours.)
   the data type button always has no icon (`:7181`). Origin and licence of the 23 PNGs is not recorded (unchecked).
 - Import: an imported table's query is `Source = <query name>` plus transform steps (`power_query_m.py:656-663`); the
   Advanced Editor never shows `Excel.Workbook(...)`, `Navigation`, `Promoted Headers`, `Changed Type`. Changing this touches
-  the import pipeline, header detection, the large-table store and locked workbook answers: it needs a design (UX1.4 survey
+  the import pipeline, header detection, the large-table store and locked workbook answers: it needs a design (UX1.7 survey
   first), not a direct coder task.
 
 ### 12.3 Order and why
@@ -435,24 +435,57 @@ any, will be font metrics, not colours.)
 |---|---|---|---|
 | UX1.1 | See tool: `tools/ui_screenshots.py` (dialogs, main views, Power Query editor tabs; dark and light; contrast, clipping, tab order, disabled-without-reason report; contact sheets) | coder, tool only | without it neither the Thinker nor the audit can see what the user sees |
 | UX1.2 | Chart render mode: `--charts` (every chart type x every well, legend JSON) | coder, tool only | same, for charts; kept separate so each coder task stays small |
-| UX1.3 | Full UI and chart audit -> `docs/audits/ux1-ui-audit.md`, `docs/audits/ux1-chart-audit.md` | Thinker, no code | user addendum: "there might be more"; it records the BEFORE state |
-| UX1.4 | Import applied-steps survey (Source / Navigation / Promoted Headers / Changed Type) | Thinker, no code | the implementation needs a design; facts first, cheap |
-| UX1.5 | One light theme everywhere + contrast and dark=light tests | coder | root cause of defect 1 and of most audit items |
-| UX1.6 | Navigator multi-select (visible check boxes, Load and Transform with several) | coder | defect 2 |
-| UX1.7 | Custom Column error line, marker, default name, reason for a disabled button | coder | defect 4 |
-| UX1.8 | Power Query ribbon icons and alignment, every tab | coder | defect 3 |
-| UX1.9 | Close-out: re-run both tools, mark fixed audit items, build the `.dmg`, user check list; ends with REPLAN so Team-Planner writes the next tasks | Runner, no code | the stage ends only when the audit list is empty or the user accepts each item |
+| UX1.3 | Studio Driver core (plan 12.5): `--drive` (off by default) + `analytics_studio/drive/` + `tools/studio_drive.py`: start, snapshot, click, type, key, drag, shot, logs, wait, files, stop over a local socket; real input via QTest; offscreen | coder, tool + 15 lines in main.py | the user's order: a Playwright-like tool that does the user's own steps in the real app; UX1.1/1.2 can only render |
+| UX1.4 | Stable object names on the journey screens + one driver run on the frozen `.app` | coder, names only | journeys need locators that a fix will not break; proves the tool works on the built app |
+| UX1.5 | Journeys j01-j08 through the driver, expected-fail marks with `fixed_by`, downscaled PNG baselines, pixel diff, new gate line | coder, tool + gate | from here on every user step is replayed on every change |
+| UX1.6 | Full UI and chart audit -> `docs/audits/ux1-ui-audit.md`, `docs/audits/ux1-chart-audit.md` | Thinker, no code | user addendum: "there might be more"; it records the BEFORE state; uses the renderer, all journeys (dark and light) and free exploration with the driver |
+| UX1.7 | Import applied-steps survey (Source / Navigation / Promoted Headers / Changed Type) | Thinker, no code | the implementation needs a design; facts first, cheap |
+| UX1.8 | One light theme everywhere + contrast and dark=light tests | coder | root cause of defect 1 and of most audit items |
+| UX1.9 | Navigator multi-select (visible check boxes, Load and Transform with several) | coder | defect 2 |
+| UX1.10 | Custom Column error line, marker, default name, reason for a disabled button | coder | defect 4 |
+| UX1.11 | Power Query ribbon icons and alignment, every tab | coder | defect 3 |
+| UX1.12 | Close-out: re-run both tools and all journeys (source and frozen `.app`), mark fixed audit items, build the `.dmg`, user check list; ends with REPLAN so Team-Planner writes the next tasks | Runner, no code | the stage ends only when the audit list is empty or the user accepts each item |
 
-After UX1.9 Team-Planner plans: (a) fix tasks for the audit items still open, (b) chart fixes from the chart audit
-(defect 5), (c) the import applied-steps design and implementation from the UX1.4 survey (defect 6, documented behaviour
+After UX1.12 Team-Planner plans: (a) fix tasks for the audit items still open, (b) chart fixes from the chart audit
+(defect 5), (c) the import applied-steps design and implementation from the UX1.7 survey (defect 6, documented behaviour
 first). PARKED until the user clears VM use: `briefs/Q_UX1_P_measure_types.md` (measure Power BI's header-promotion and
 type-detection rule for Excel, CSV and folder sources) and a screen-by-screen comparison with Power BI Desktop. It is not in
 the queue.
 
 ### 12.4 Rules for every UX1 task
-- Every UI task's Thinker review runs `tools/ui_screenshots.py` on the touched screens and READS the contact sheets (images),
-  dark and light, and says what it saw. A UI task cannot PASS on test results alone.
-- Theme rule after UX1.5: no new hard-coded colour in widget code; colours come from `analytics_studio/app_theme.py`.
+- Every UI task's Thinker review DRIVES the touched screen with `tools/studio_drive.py` (the user's steps: click, type, shot; dark and
+  light), runs the journeys that touch it, and READS the PNGs (and the `__diff.png` of every re-accepted baseline), and says what it saw.
+  `tools/ui_screenshots.py` is still used for the all-dialogs sweep. A UI task cannot PASS on test results alone.
+- A fix task removes the `expect_fail` marks whose `fixed_by` names it (an XPASS fails the gate) and re-accepts only the baselines of the
+  screens it changed, listed in its commit message.
+- Theme rule after UX1.8: no new hard-coded colour in widget code; colours come from `analytics_studio/app_theme.py`.
 - Icons: only Fluent UI System Icons (MIT, already in `qml/icons/fluent/`) or icons drawn for this project; never copy
   Microsoft Power BI images into the public repo.
 - Synthetic data only; no company names, workbook names or figures in the repo. No VM. Three failed coder rounds -> REPLAN.
+
+### 12.5 Studio Driver (planner second pass, 2026-12-14, user order: "like Playwright for web pages")
+The user asked for a tool that enters the real app, clicks, types, takes screenshots, reads what is on screen, builds charts and checks
+transformations, offscreen, done without asking. UX1.1/UX1.2 only render screens one-shot, so three tasks were added after them.
+- Shape: the app itself hosts the driver when started with `--drive` (QLocalServer, user-only, JSON lines; one command per CLI call; the app
+  stays up between calls). Real input goes through QTest at computed points (incl. the check indicator of a tree row via
+  `SE_ItemViewItemCheckIndicator`), so the Navigator tick the user could not do is exercised the same way. Native file dialogs are answered
+  by a drive-mode-only queue (`files`). Modal dialogs keep answering because `exec()` runs a nested event loop.
+- `snapshot` = text tree of every window, dialog, menu and QML item with name, text, state, geometry, pixel contrast, icon, clipping, plus
+  auto-findings (low_contrast, clipped_text, button_without_icon, disabled_without_reason, hardcoded_colour, unnamed_control).
+- Locks: without `--drive` the driver package and QtNetwork are not imported, no socket, palette and argv handling unchanged (tests).
+- Checked facts (fix37 297e7706): pytest-qt is not installed (in-process only anyway), QTest is in PySide6 6.11.2; `main.py:145` takes
+  `sys.argv[1]` as the project path, so the new flags are stripped first like `--smoke-test` (:108-110); the spec has no QtTest/QtNetwork
+  hiddenimports (UX1.3 adds them). Locator names already present: about 288 Python objectName, 18 accessibleName, 267 QML objectName,
+  202 QML Accessible.name for about 297 Python and 238 QML controls; the addendum's "about 3 and 1" was wrong, so UX1.4 fills gaps only.
+  Not checked: whether QTest mouse moves drive QML DragHandler offscreen (UX1.3 must report where only the allow-listed `call` works).
+- Journeys (UX1.5): j01 multi-sheet Excel Navigator, j02 import applied steps (EXPECTED-FAIL until the import design), j03 every Transform tab
+  button with 10 value checks, j04 Custom Column bad formula (EXPECTED-FAIL until UX1.10), j05 Conditional Column (EXPECTED-FAIL dark until UX1.8),
+  j06 every chart type with a legend, checked on pixels, j07 save and reopen, j08 views and ribbons contrast counts.
+  Baselines are downscaled PNGs in `tests/journey_baselines/` (synthetic screens of our own app; target under 4 MB); full-size shots stay outside.
+- Gate cost: journeys run beside pytest and the replay in `tools/parity_check.py`, dark for all, light for j01/j04/j05/j06; budget 6 min serial,
+  at most +2 min gate wall time (guess, UX1.5 measures and reports).
+- Strongest objection: pixel baselines are brittle (fonts, anti-aliasing) and every theme or icon fix rewrites many of them, which can turn
+  "accept" into a rubber stamp. Mitigation: downscale + 24-level tolerance + 0.5 % threshold, accept only the touched screens, and the Thinker
+  must read the diff PNGs. Fallback if flaky: keep snapshot-text checks as the gate and move pixel diffs to the close-out run.
+- Offscreen limit (unchanged): native macOS title bars and the real dark appearance are not rendered; on-screen (`--onscreen`) needs the user's OK.
+
