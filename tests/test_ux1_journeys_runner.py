@@ -1,0 +1,163 @@
+"""UX1.5: the journey runner's rules, without starting the app: the pixel diff (identical, one square, size change), the
+expect-fail rule (XFAIL when a marked step fails, XPASS when it passes), --accept with --gate refused, and the baseline
+size cap. The full journeys run in the gate, not here.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tools"))
+
+import numpy as np  # noqa: E402
+
+from analytics_studio.drive import pixels  # noqa: E402
+import studio_journeys  # noqa: E402
+
+BASELINES = ROOT / "tests" / "journey_baselines"
+BASELINE_TOTAL_CAP = 4 * 1024 * 1024
+BASELINE_WIDTH_CAP = 480
+
+
+class _FakeRunner:
+    def __init__(self, out: Path) -> None:
+        self.out = out
+        self.accept = False
+        self.baselines_written: list = []
+        self.controller_calls: list = []
+
+    def log(self, text: str) -> None:
+        pass
+
+
+class PixelDiffTest(unittest.TestCase):
+    def test_identical_images_differ_by_zero(self) -> None:
+        image = np.full((60, 80, 3), 200, dtype=np.uint8)
+        self.assertEqual(pixels.diff_fraction(image, image.copy()), 0.0)
+
+    def test_one_red_square_gives_its_exact_share(self) -> None:
+        old = np.full((100, 100, 3), 255, dtype=np.uint8)
+        new = old.copy()
+        new[10:20, 10:20] = (255, 0, 0)
+        self.assertEqual(pixels.diff_fraction(old, new), 100 / 10000)
+
+    def test_small_channel_noise_below_threshold_is_not_a_difference(self) -> None:
+        old = np.full((10, 10, 3), 100, dtype=np.uint8)
+        new = old.copy()
+        new[0, 0] = (100 + pixels.DIFF_CHANNEL_THRESHOLD, 100, 100)
+        self.assertEqual(pixels.diff_fraction(old, new), 0.0)
+
+    def test_size_change_is_a_full_difference(self) -> None:
+        old = np.zeros((10, 10, 3), dtype=np.uint8)
+        new = np.zeros((10, 12, 3), dtype=np.uint8)
+        self.assertEqual(pixels.diff_fraction(old, new), 1.0)
+        self.assertFalse(studio_journeys.pixel_verdict(1.0, size_same=False))
+
+    def test_verdict_threshold_is_half_a_percent(self) -> None:
+        self.assertTrue(studio_journeys.pixel_verdict(0.005, size_same=True))
+        self.assertFalse(studio_journeys.pixel_verdict(0.0051, size_same=True))
+
+    def test_overlay_paints_changed_pixels_red_on_grey(self) -> None:
+        old = np.zeros((4, 4, 3), dtype=np.uint8)
+        new = old.copy()
+        new[1, 1] = (255, 255, 255)
+        mask = pixels.diff_mask(old, new)
+        overlay = pixels.diff_overlay(new, mask)
+        self.assertEqual(tuple(overlay[1, 1]), (255, 0, 0))
+        self.assertEqual(overlay[0, 0, 0], overlay[0, 0, 1])
+
+
+class ExpectFailRuleTest(unittest.TestCase):
+    def test_status_table(self) -> None:
+        self.assertEqual(studio_journeys.step_status(marked=False, passed=True), "PASS")
+        self.assertEqual(studio_journeys.step_status(marked=False, passed=False), "FAIL")
+        self.assertEqual(studio_journeys.step_status(marked=True, passed=False), "XFAIL")
+        self.assertEqual(studio_journeys.step_status(marked=True, passed=True), "XPASS")
+
+    def test_passing_marked_step_is_an_xpass_with_the_fix_text(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = studio_journeys.Ctx(_FakeRunner(Path(tmp)), "jt", "dark", driver=None, data=Path(tmp))
+            ctx.expect_fail("navigator_three_ticked", "first tick fails", fixed_by="UX1.9")
+            with ctx.step("navigator_three_ticked"):
+                pass
+            row = ctx.results[-1]
+            self.assertEqual(row["status"], "XPASS")
+            self.assertEqual(row["detail"], "remove the expect_fail mark of navigator_three_ticked (fixed by UX1.9)")
+
+    def test_failing_marked_step_is_an_xfail_and_keeps_the_reason(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = studio_journeys.Ctx(_FakeRunner(Path(tmp)), "jt", "dark", driver=None, data=Path(tmp))
+            ctx.expect_fail("bad", "known defect", fixed_by="UX1.10")
+            with ctx.step("bad"):
+                raise AssertionError("still broken")
+            row = ctx.results[-1]
+            self.assertEqual(row["status"], "XFAIL")
+            self.assertIn("known defect", row["detail"])
+            self.assertIn("UX1.10", row["detail"])
+
+    def test_mark_applies_only_to_listed_palettes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = studio_journeys.Ctx(_FakeRunner(Path(tmp)), "jt", "light", driver=None, data=Path(tmp))
+            ctx.expect_fail("contrast", "dark only", fixed_by="UX1.8", palettes=("dark",))
+            with ctx.step("contrast"):
+                pass
+            self.assertEqual(ctx.results[-1]["status"], "PASS")
+
+    def test_skip_is_a_note_not_a_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = studio_journeys.Ctx(_FakeRunner(Path(tmp)), "jt", "dark", driver=None, data=Path(tmp))
+            with ctx.step("needs_input"):
+                ctx.skip("the dialog needs a value")
+            self.assertEqual(ctx.results[-1]["status"], "NOTE")
+
+    def test_step_names_are_unique_within_a_journey(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = studio_journeys.Ctx(_FakeRunner(Path(tmp)), "jt", "dark", driver=None, data=Path(tmp))
+            with ctx.step("same"):
+                pass
+            with self.assertRaises(ValueError):
+                with ctx.step("same"):
+                    pass
+
+
+class RunnerArgumentsTest(unittest.TestCase):
+    def test_accept_with_gate_is_refused_before_any_app_starts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(studio_journeys.main(["--accept", "--gate", "--out", tmp]), 2)
+
+    def test_run_folder_inside_the_repository_is_refused(self) -> None:
+        self.assertEqual(studio_journeys.main(["--out", str(ROOT / "journeys_out")]), 2)
+
+    def test_gate_plan_is_dark_for_all_and_light_for_four(self) -> None:
+        args = studio_journeys.parse_args(["--gate", "--out", "x"])
+        jobs = studio_journeys.plan(args)
+        light = sorted({journey.split("_")[0] for journey, palette in jobs if palette == "light"})
+        self.assertEqual(light, ["j01", "j04", "j05", "j06"])
+        self.assertEqual(len([job for job in jobs if job[1] == "dark"]), len(studio_journeys.JOURNEYS))
+
+
+class BaselineSizeTest(unittest.TestCase):
+    def test_baselines_are_downscaled_and_under_the_cap(self) -> None:
+        if not BASELINES.exists():
+            self.skipTest("no baselines written yet (run --accept)")
+        from PySide6.QtGui import QImage
+
+        files = sorted(BASELINES.rglob("*.png"))
+        self.assertTrue(files, "the baseline folder exists but holds no PNG")
+        total = sum(path.stat().st_size for path in files)
+        self.assertLess(total, BASELINE_TOTAL_CAP, f"baselines total {total} bytes")
+        for path in files:
+            self.assertLessEqual(QImage(str(path)).width(), BASELINE_WIDTH_CAP, path.name)
+
+
+if __name__ == "__main__":
+    unittest.main()

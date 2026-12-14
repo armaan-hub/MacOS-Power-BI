@@ -408,6 +408,18 @@ def _start_pytest(env: dict) -> subprocess.Popen:
     return process
 
 
+def _start_journeys(env: dict, run_folder: Path) -> subprocess.Popen | None:
+    """The user journeys (dark for all, light for j01, j04, j05, j06) in the background, beside the suite and the smoke."""
+    runner = ROOT / "tools" / "studio_journeys.py"
+    if not runner.exists():
+        return None
+    command = [sys.executable, str(runner), "--gate", "--out", str(run_folder / "journeys")]
+    log = tempfile.TemporaryFile(mode="w+")
+    process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, text=True)
+    process.log = log
+    return process
+
+
 def _output(process: subprocess.Popen) -> str:
     process.wait()
     process.log.seek(0)
@@ -507,20 +519,21 @@ def main() -> int:
         return _gate(args, baseline, partial, env, None, None)
     run_folder = _new_run_folder()
     env["TMPDIR"] = str(run_folder)  # every child (pytest, app smoke) writes its temp files here, and only here
-    suite = smoke = None
+    suite = smoke = journeys = None
     try:
         suite = _start_pytest(env)
+        journeys = _start_journeys(env, run_folder)
         if TABLES["VAT"]["path"].exists():
             log = tempfile.TemporaryFile(mode="w+")
             smoke = subprocess.Popen([sys.executable, "tools/app_smoke.py", str(ROOT / "tools/parity/_smoke")], cwd=ROOT, env=env,
                                      stdout=log, stderr=subprocess.DEVNULL, text=True)
             smoke.log = log
-        return _gate(args, baseline, partial, env, suite, smoke)
+        return _gate(args, baseline, partial, env, suite, smoke, journeys)
     finally:
-        _remove_run_folder(run_folder, [suite, smoke])
+        _remove_run_folder(run_folder, [suite, smoke, journeys])
 
 
-def _gate(args, baseline: dict, partial: bool, env: dict, suite, smoke) -> int:
+def _gate(args, baseline: dict, partial: bool, env: dict, suite, smoke, journeys=None) -> int:
     dax_rows = replay_dax(args.sample, args.seed, args.only)
     table_rows, digests, notes = replay_tables()
     if exit_answers() is None:
@@ -566,6 +579,13 @@ def _gate(args, baseline: dict, partial: bool, env: dict, suite, smoke) -> int:
             print("real app:", line)
             if smoke.returncode or "0 different" not in line or "reopen: True" not in out:
                 failures.append(f"real-app run failed: {line}")
+        if journeys is not None:
+            out = _output(journeys)
+            line = next((l for l in out.splitlines() if l.startswith("journeys: ")), "no journeys result line")
+            print(line)
+            found = re.search(r"(\d+) FAIL, (\d+) XPASS", line)
+            if journeys.returncode or found is None or int(found.group(1)) or int(found.group(2)):
+                failures.append(f"user journeys failed: {line}")
 
     counts = {s: sum(1 for r in results if r["status"] == s) for s in ("match", "error-vs-refusal", "known-diff", "gap-reject", "DIFF", "CRASH")}
     if partial:
