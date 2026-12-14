@@ -1258,3 +1258,7 @@ Tools `tools/ui_screenshots.py` and `tools/ui_contrast.py` render every dialog, 
 ## 13.185 UX1.2 chart render mode (2026-12-14, iteration 505)
 Tool `tools/ui_charts.py` (`ui_screenshots.py --charts`) renders 17 chart types x all well combos (119 PNGs, report.json, contact sheets); baseline findings: Legend well ignored on column/bar/line/combo, second measure dropped, stacked types empty with two measures. Folder /Users/armaan/pbi_scratch/ux1_shots/ux1_2_charts_baseline/charts.
 Thinker PASS in round 4 (3 coder rounds); gate PASSED (pytest 116,743 passed, 0 DIFF, 0 CRASH, 831,798 replayed).
+
+## 13.186 UX1.3 Studio Driver core (2026-12-14, iteration 506)
+Package `analytics_studio/drive/` + `tools/studio_drive.py` drive the real app over a local socket (snapshot with auto-findings, click, type, key, drag, shot, logs, wait, stop) through QTest; `--drive` flags in main.py, off by default; test `tests/test_studio_driver.py`. Demo: /Users/armaan/pbi_scratch/ux1_shots/ux1_3_demo/.
+Thinker PASS in round 2 (1 fix round); gate PASSED (pytest 116,767 passed, 0 DIFF, 0 CRASH, 831,798 replayed).
