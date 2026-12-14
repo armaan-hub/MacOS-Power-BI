@@ -1254,3 +1254,7 @@ Update (second pass, same day): Studio Driver added as UX1.3 driver core, UX1.4 
 
 ## 13.184 UX1.1 see tool (2026-12-14, iteration 504)
 Tools `tools/ui_screenshots.py` and `tools/ui_contrast.py` render every dialog, the Power Query editor tabs and 12 QML screens under a dark and a light palette and report contrast, clipped text, disabled-without-reason, missing icons, tab order; test `tests/test_ux1_see_tool.py`. Baseline: 191 (dark) / 179 (light) low-contrast items; folder /Users/armaan/pbi_scratch/ux1_shots/ux1_1_baseline. Gate PASSED.
+
+## 13.185 UX1.2 chart render mode (2026-12-14, iteration 505)
+Tool `tools/ui_charts.py` (`ui_screenshots.py --charts`) renders 17 chart types x all well combos (119 PNGs, report.json, contact sheets); baseline findings: Legend well ignored on column/bar/line/combo, second measure dropped, stacked types empty with two measures. Folder /Users/armaan/pbi_scratch/ux1_shots/ux1_2_charts_baseline/charts.
+Thinker PASS in round 4 (3 coder rounds); gate PASSED (pytest 116,743 passed, 0 DIFF, 0 CRASH, 831,798 replayed).
