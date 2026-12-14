@@ -1003,7 +1003,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--only", default="")
     parser.add_argument("--palettes", default="dark,light")
     parser.add_argument("--child", default="")
+    parser.add_argument("--charts", action="store_true")
+    parser.add_argument("--only-types", default="")
     args = parser.parse_args(argv)
+    if args.charts:
+        if not args.out:
+            parser.error("--out is required")
+        import ui_charts
+        return ui_charts.run(Path(args.out), args.only_types)
     if args.child:
         return child_main(args)
     if not args.out:
@@ -1012,4 +1019,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
