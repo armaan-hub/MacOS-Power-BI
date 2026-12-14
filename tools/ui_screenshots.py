@@ -34,20 +34,8 @@ import numpy as np  # noqa: E402
 
 from ui_contrast import image_channels, text_contrast_from_image  # noqa: E402
 
-DARK_PALETTE = {
-    "Window": "#1e1e1e",
-    "WindowText": "#e6e6e6",
-    "Base": "#1e1e1e",
-    "AlternateBase": "#2a2a2a",
-    "Text": "#e6e6e6",
-    "Button": "#3a3a3a",
-    "ButtonText": "#e6e6e6",
-    "Highlight": "#0a64d6",
-    "HighlightedText": "#ffffff",
-    "PlaceholderText": "#8c8c8c",
-    "ToolTipBase": "#3a3a3a",
-    "ToolTipText": "#e6e6e6",
-}
+from analytics_studio.drive.palettes import apply_simulated_palette  # noqa: E402
+
 CHECKS = ("low_contrast", "clipped_text", "disabled_without_reason", "missing_icon", "tab_order", "default_button")
 QML_TABS = ("File", "Home", "Insert", "Modeling", "View", "Optimize", "Help")
 MAX_CHILD_SECONDS = 1500
@@ -655,20 +643,7 @@ def _qml(rec: Recorder, ws: Workspace) -> None:
 
 
 def apply_palette(app, palette: str) -> None:
-    from PySide6.QtCore import Qt
-    from PySide6.QtGui import QColor, QPalette
-
-    if palette == "dark":
-        dark = QPalette()
-        for role, value in DARK_PALETTE.items():
-            dark.setColor(getattr(QPalette.ColorRole, role), QColor(value))
-        app.setPalette(dark)
-    try:
-        app.styleHints().setColorScheme(Qt.ColorScheme.Dark if palette == "dark" else Qt.ColorScheme.Light)
-    except Exception:
-        pass
-    if palette == "dark":
-        app.setPalette(dark)
+    apply_simulated_palette(app, palette)
 
 
 def apply_app_theme(app) -> None:

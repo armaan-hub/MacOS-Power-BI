@@ -1,0 +1,42 @@
+"""Read the --drive flags from the command line. Imports nothing from Qt and never imports the driver server."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+PALETTES = ("dark", "light")
+
+
+@dataclass(frozen=True)
+class DriveOptions:
+    socket: str | None
+    palette: str | None
+
+
+def parse_drive_args(argv: list[str]) -> DriveOptions | None:
+    """Remove the drive flags from argv in place. Return the options only when --drive is present."""
+    enabled = False
+    socket = None
+    palette = None
+    kept = argv[:1]
+    rest = argv[1:]
+    index = 0
+    while index < len(rest):
+        arg = rest[index]
+        if arg == "--drive":
+            enabled = True
+        elif arg in ("--drive-socket", "--drive-palette") and index + 1 < len(rest):
+            index += 1
+            if arg == "--drive-socket":
+                socket = rest[index]
+            else:
+                palette = rest[index]
+        else:
+            kept.append(arg)
+        index += 1
+    argv[:] = kept
+    if not enabled:
+        return None
+    if palette is not None and palette not in PALETTES:
+        raise ValueError(f"--drive-palette must be dark or light, not {palette!r}")
+    return DriveOptions(socket=socket, palette=palette)

@@ -17,6 +17,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication
 
 from analytics_studio.controller import StudioController
+from analytics_studio.drive.args import parse_drive_args
 from analytics_studio.fonts import install_bundled_fonts, prepare_fontconfig
 
 logger = logging.getLogger(__name__)
@@ -105,6 +106,7 @@ def _run_smoke_engine_check() -> str:
 
 
 def main() -> int:
+    drive = parse_drive_args(sys.argv)
     smoke_test = "--smoke-test" in sys.argv[1:]
     if smoke_test:
         sys.argv = [sys.argv[0], *(arg for arg in sys.argv[1:] if arg != "--smoke-test")]
@@ -113,6 +115,10 @@ def main() -> int:
     QQuickStyle.setStyle("Basic")
     prepare_fontconfig()
     app = QApplication(sys.argv)
+    if drive is not None and drive.palette is not None:
+        from analytics_studio.drive.palettes import apply_simulated_palette
+
+        apply_simulated_palette(app, drive.palette)
     app.setApplicationName("Analytics Studio")
     app.setApplicationDisplayName("Analytics Studio")
     install_bundled_fonts()
@@ -141,6 +147,11 @@ def main() -> int:
             print(error.toString(), file=sys.stderr)
         print(f"Could not load the Qt Quick interface: {qml_path}", file=sys.stderr)
         return 1
+
+    if drive is not None:
+        from analytics_studio.drive.server import start_driver
+
+        start_driver(app, window, controller, drive.socket)
 
     if len(sys.argv) > 1:
         project_path = Path(sys.argv[1])

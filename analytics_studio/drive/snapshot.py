@@ -1,0 +1,354 @@
+"""Snapshot of every visible window (widgets and QML) as a tree, a text rendering and automatic findings.
+
+Colours are measured from pixels of one window grab per window (contrast.text_contrast_from_image), never from palette().
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from analytics_studio.drive import locators
+from analytics_studio.drive.contrast import image_channels, text_contrast_from_image
+
+HARDCODED = re.compile(r"(color|background)[^;{}]*?(#[0-9a-fA-F]{6}\b|rgb\()")
+QML_INTERACTIVE = re.compile(r"(Button|TextField|TextArea|ComboBox|CheckBox|RadioButton|Switch|Slider|SpinBox|TabButton)")
+QML_RIBBON = re.compile(r"^RibbonCommand")
+CHECK_STATES = {0: "unchecked", 1: "partial", 2: "checked"}
+
+
+def _clean(text: str) -> str:
+    return str(text or "").replace("&&", "\0").replace("&", "").replace("\0", "&")
+
+
+def _threshold(font) -> float:
+    from PySide6.QtGui import QFont
+
+    if not isinstance(font, QFont):
+        return 4.5
+    pt = font.pointSizeF()
+    if pt <= 0:
+        pt = font.pixelSize() * 0.75 if font.pixelSize() > 0 else 9.0
+    bold = font.weight() >= QFont.Weight.Bold
+    return 3.0 if (pt >= 18 or (pt >= 14 and bold)) else 4.5
+
+
+def qml_prop(item, name: str, default: Any = None) -> Any:
+    try:
+        value = item.property(name)
+    except (RuntimeError, TypeError):
+        return default
+    return default if value is None else value
+
+
+def _fully_transparent(qimage) -> bool:
+    return not bool(image_channels(qimage)[:, :, 3].any())
+
+
+def _interactive_widget_types():
+    from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QAbstractSpinBox, QComboBox, QLineEdit,
+                                   QPlainTextEdit, QSlider, QTabBar, QTextEdit)
+
+    return (QAbstractButton, QAbstractItemView, QAbstractSpinBox, QComboBox, QLineEdit, QPlainTextEdit, QSlider,
+            QTabBar, QTextEdit)
+
+
+class _Builder:
+    def __init__(self, include_hidden: bool, findings: bool) -> None:
+        self.include_hidden = include_hidden
+        self.findings_on = findings
+        self.findings: list[dict[str, Any]] = []
+        self.unnamed_control = 0
+        self.nodes = 0
+        self._images: dict[int, tuple[Any, float]] = {}
+
+    # ----------------------------------------------------------- images
+    def _image(self, top):
+        key = id(top)
+        if key not in self._images:
+            if hasattr(top, "grabWindow"):
+                image = top.grabWindow()
+            else:
+                image = top.grab().toImage()
+            self._images[key] = (image, image.devicePixelRatio() or 1.0)
+        return self._images[key]
+
+    def _contrast(self, top, rect, text: str):
+        from PySide6.QtCore import QRect
+
+        image, dpr = self._image(top)
+        scaled = QRect(int(rect.x() * dpr), int(rect.y() * dpr), int(rect.width() * dpr), int(rect.height() * dpr))
+        return text_contrast_from_image(image, scaled, text)
+
+    # ----------------------------------------------------------- findings
+    def _finding(self, kind: str, path: str, node: dict[str, Any], evidence: dict[str, Any]) -> None:
+        if self.findings_on:
+            self.findings.append({"kind": kind, "path": path, "class": node["class"], "objectName": node["objectName"],
+                                  "text": node["text"], "evidence": evidence})
+
+    def _check_findings(self, node: dict[str, Any], path: str, enabled: bool, font, clipped, colour) -> None:
+        if colour is not None and enabled and node["text"]:
+            ratio, bg, fg = colour
+            needed = _threshold(font)
+            if ratio < needed:
+                self._finding("low_contrast", path, node, {"ratio": ratio, "needed": needed, "fg": fg, "bg": bg})
+        if clipped is not None:
+            self._finding("clipped_text", path, node, clipped)
+
+    # ----------------------------------------------------------- widgets
+    def widget_node(self, widget, top, path: str) -> dict[str, Any]:
+        from PySide6.QtCore import QRect, Qt
+        from PySide6.QtGui import QFontMetrics
+        from PySide6.QtWidgets import QAbstractButton, QAbstractItemView, QCheckBox, QLabel, QToolButton
+
+        self.nodes += 1
+        text = locators.widget_text(widget)
+        origin = widget.mapTo(top, widget.rect().topLeft())
+        rect = QRect(origin, widget.size())
+        node: dict[str, Any] = {
+            "class": widget.metaObject().className(), "objectName": widget.objectName(),
+            "accessibleName": widget.accessibleName(), "text": text[:60], "enabled": widget.isEnabled(),
+            "visible": widget.isVisible(), "geometry": [rect.x(), rect.y(), rect.width(), rect.height()],
+            "toolTip": widget.toolTip(), "checked": None, "checkState": None, "icon": None, "clipped": None,
+            "fg": None, "bg": None, "contrast": None, "children": [],
+        }
+        here = f"{path} > {node['class']}" + (f"#{widget.objectName()}" if widget.objectName() else "")
+        node["path"] = here
+        if isinstance(widget, QAbstractButton) and widget.isCheckable():
+            node["checked"] = widget.isChecked()
+        if isinstance(widget, QCheckBox):
+            node["checkState"] = CHECK_STATES.get(int(widget.checkState().value), "unchecked")
+        icon_width = 0
+        icon_present = None
+        if isinstance(widget, QAbstractButton):
+            icon = widget.icon()
+            icon_present = False
+            if not icon.isNull():
+                pixmap_image = icon.pixmap(widget.iconSize()).toImage()
+                icon_present = not _fully_transparent(pixmap_image)
+            node["icon"] = icon_present
+            beside = not (isinstance(widget, QToolButton)
+                          and widget.toolButtonStyle() in (Qt.ToolButtonStyle.ToolButtonIconOnly,
+                                                           Qt.ToolButtonStyle.ToolButtonTextUnderIcon))
+            if icon_present and beside:
+                icon_width = widget.iconSize().width() + 4
+        clipped = None
+        if text and isinstance(widget, (QLabel, QAbstractButton)) and not (
+                isinstance(widget, QLabel) and widget.wordWrap()):
+            shown = _clean(text)
+            metrics = QFontMetrics(widget.font())
+            need = max(metrics.horizontalAdvance(line) for line in shown.splitlines() or [""]) + icon_width
+            avail = widget.contentsRect().width()
+            if need > avail + 1:
+                clipped = {"needed_px": need, "available_px": avail}
+        node["clipped"] = clipped
+        enabled = widget.isEnabled()
+        colour = None
+        if text and widget.isVisible():
+            colour = self._contrast(top, rect, text)
+            if colour is not None:
+                node["contrast"], node["bg"], node["fg"] = colour[0], colour[1], colour[2]
+        self._check_findings(node, here, enabled, widget.font(), clipped, colour)
+        if self.findings_on:
+            self._widget_findings(widget, node, here, enabled, icon_present)
+        for child in self._widget_children(widget):
+            node["children"].append(self.widget_node(child, top, here))
+        if isinstance(widget, _interactive_widget_types()) and enabled:
+            if not widget.objectName() and not widget.accessibleName():
+                self.unnamed_control += 1
+        if isinstance(widget, QAbstractItemView):
+            node["children"].extend(self._item_rows(widget, top, here))
+        return node
+
+    def _widget_children(self, widget):
+        from PySide6.QtWidgets import QWidget
+
+        for child in widget.children():
+            if not isinstance(child, QWidget) or child.isWindow():
+                continue
+            if not self.include_hidden and not child.isVisible():
+                continue
+            yield child
+
+    def _widget_findings(self, widget, node, here, enabled, icon_present) -> None:
+        from PySide6.QtWidgets import QAbstractButton, QLabel, QToolButton
+
+        if isinstance(widget, QToolButton) and icon_present is not True:
+            self._finding("button_without_icon", here, node, {"icon": icon_present})
+        if isinstance(widget, QAbstractButton) and not enabled and not widget.toolTip():
+            has_label = any(isinstance(sib, QLabel) and sib.isVisible() and _clean(sib.text()).strip()
+                            for sib in (widget.parentWidget().children() if widget.parentWidget() else []))
+            if not has_label:
+                self._finding("disabled_without_reason", here, node, {"toolTip": "", "visibleLabelInLayout": False})
+        style_sheet = widget.styleSheet()
+        if style_sheet and HARDCODED.search(style_sheet):
+            self._finding("hardcoded_colour", here, node, {"styleSheet": style_sheet[:120]})
+
+    def _item_rows(self, view, top, here: str) -> list[dict[str, Any]]:
+        from PySide6.QtCore import QRect, Qt
+        from PySide6.QtWidgets import QTreeView
+
+        model = view.model()
+        if model is None or not view.isVisible():
+            return []
+        rows: list[dict[str, Any]] = []
+        stack = [(model.index(row, 0), 0) for row in reversed(range(model.rowCount()))]
+        while stack and len(rows) < 50:
+            index, depth = stack.pop()
+            rect = view.visualRect(index)
+            if rect.isEmpty():
+                continue
+            check = model.data(index, Qt.ItemDataRole.CheckStateRole)
+            state = None if check is None else CHECK_STATES.get(int(getattr(check, "value", check)), "unchecked")
+            window_rect = QRect(view.viewport().mapTo(top, rect.topLeft()), rect.size())
+            rows.append({"class": "row", "objectName": "", "accessibleName": "",
+                         "text": str(model.data(index, Qt.ItemDataRole.DisplayRole) or "")[:60],
+                         "enabled": view.isEnabled(), "visible": True, "checked": None, "checkState": state,
+                         "depth": depth, "path": f"{here} > row", "toolTip": "", "icon": None, "clipped": None,
+                         "fg": None, "bg": None, "contrast": None, "children": [],
+                         "geometry": [window_rect.x(), window_rect.y(), window_rect.width(), window_rect.height()]})
+            expanded = not isinstance(view, QTreeView) or view.isExpanded(index)
+            if expanded and model.hasChildren(index):
+                for row in reversed(range(model.rowCount(index))):
+                    stack.append((model.index(row, 0, index), depth + 1))
+        return rows
+
+    # ----------------------------------------------------------- QML
+    def qml_node(self, item, top, path: str) -> dict[str, Any]:
+        self.nodes += 1
+        class_name = item.metaObject().className()
+        text = ""
+        for prop in ("text", "title"):
+            value = qml_prop(item, prop)
+            if isinstance(value, str) and value:
+                text = value
+                break
+        checked = qml_prop(item, "checked")
+        rect = item.mapRectToScene(item.boundingRect()).toRect()
+        enabled = item.isEnabled()
+        icon_name = qml_prop(item, "iconName", "")
+        icon_present = None
+        if QML_RIBBON.match(class_name):
+            icon_present = bool(icon_name)
+        node: dict[str, Any] = {
+            "class": class_name, "objectName": item.objectName(), "accessibleName": "",
+            "text": _clean(text)[:60], "enabled": enabled, "visible": item.isVisible(),
+            "geometry": [rect.x(), rect.y(), rect.width(), rect.height()], "toolTip": "",
+            "checked": checked if isinstance(checked, bool) else None, "checkState": None,
+            "icon": icon_present, "clipped": None, "fg": None, "bg": None, "contrast": None, "children": [],
+        }
+        here = f"{path} > {class_name}" + (f"#{item.objectName()}" if item.objectName() else "")
+        node["path"] = here
+        clipped = None
+        if class_name == "QQuickText" and text:
+            truncated = bool(qml_prop(item, "truncated", False))
+            content_w = float(qml_prop(item, "contentWidth", 0) or 0)
+            content_h = float(qml_prop(item, "contentHeight", 0) or 0)
+            one_line_overflow = content_w > item.width() + 1 and content_h <= item.height() + 1
+            if truncated or one_line_overflow:
+                clipped = {"needed_px": content_w, "available_px": item.width(), "truncated": truncated}
+        node["clipped"] = clipped
+        colour = None
+        if text and item.isVisible() and not rect.isEmpty():
+            colour = self._contrast(top, rect, _clean(text))
+            if colour is not None:
+                node["contrast"], node["bg"], node["fg"] = colour[0], colour[1], colour[2]
+        self._check_findings(node, here, enabled, qml_prop(item, "font"), clipped, colour)
+        if self.findings_on and icon_present is False:
+            self._finding("button_without_icon", here, node, {"iconName": icon_name or ""})
+        if QML_INTERACTIVE.search(class_name) and enabled and not item.objectName():
+            self.unnamed_control += 1
+        for child in _qml_children(item, self.include_hidden):
+            node["children"].append(self.qml_node(child, top, here))
+        return node
+
+
+def _tops():
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtQuick import QQuickWindow
+    from PySide6.QtWidgets import QApplication
+
+    widgets = [w for w in QApplication.topLevelWidgets() if w.isVisible()]
+    quick = [w for w in QGuiApplication.topLevelWindows() if isinstance(w, QQuickWindow) and w.isVisible()]
+    return [*widgets, *quick]
+
+
+def _qml_children(item, include_hidden: bool) -> list[Any]:
+    return [child for child in item.childItems() if include_hidden or child.isVisible()]
+
+
+def _window_node(builder: _Builder, top) -> dict[str, Any]:
+    from PySide6.QtQuick import QQuickWindow
+
+    title, object_name = locators.window_names(top)
+    here = f"window[{title}]"
+    if isinstance(top, QQuickWindow):
+        children = [builder.qml_node(item, top, here) for item in
+                    _qml_children(top.contentItem(), builder.include_hidden)]
+    else:
+        children = [builder.widget_node(top, top, here)]
+    size = top.size()
+    return {"class": "window", "objectName": object_name, "accessibleName": "", "text": title[:60],
+            "enabled": True, "visible": top.isVisible(), "geometry": [0, 0, size.width(), size.height()],
+            "toolTip": "", "checked": None, "checkState": None, "icon": None, "clipped": None,
+            "fg": None, "bg": None, "contrast": None, "path": here, "children": children}
+
+
+def render_text(nodes: list[dict[str, Any]]) -> str:
+    lines: list[str] = []
+
+    def walk(node: dict[str, Any], depth: int) -> None:
+        label = node["class"] + (f"#{node['objectName']}" if node["objectName"] else "")
+        parts = [label]
+        if node["text"]:
+            parts.append(f'"{node["text"]}"')
+        if not node.get("enabled", True):
+            parts.append("disabled")
+        if node.get("checked") is not None:
+            parts.append("checked" if node["checked"] else "unchecked")
+        if node.get("checkState"):
+            parts.append(node["checkState"])
+        x, y, w, h = node["geometry"]
+        parts.append(f"@{x},{y} {w}x{h}")
+        if node.get("contrast") is not None:
+            parts.append(f"{node['contrast']}:1 fg{node['fg']} bg{node['bg']}")
+        if node.get("icon") is True:
+            parts.append("icon")
+        elif node.get("icon") is False:
+            parts.append("NO-ICON")
+        if node.get("clipped"):
+            parts.append("CLIPPED")
+        if node.get("toolTip"):
+            parts.append(f"tip={node['toolTip'][:40]!r}")
+        lines.append("  " * depth + " ".join(parts))
+        for child in node["children"]:
+            walk(child, depth + 1)
+
+    for node in nodes:
+        walk(node, 0)
+    return "\n".join(lines)
+
+
+def snapshot(scope: str | None = None, findings: bool = True, all: bool = False, as_json: bool = False) -> dict:
+    """Return {"text", "findings", "counts", "nodes", "tree"?} for every visible window, or for one scope."""
+    target = locators.resolve(scope) if scope else None
+    builder = _Builder(include_hidden=all, findings=findings)
+    if target is not None:
+        tops = [target.window]
+        here = f"window[{locators.window_names(target.window)[0]}]"
+        if target.kind == "qml":
+            roots = [builder.qml_node(target.obj, target.window, here)]
+        else:
+            roots = [builder.widget_node(target.obj, target.window, here)]
+    else:
+        tops = _tops()
+        roots = [_window_node(builder, top) for top in tops]
+    counts: dict[str, int] = {}
+    for item in builder.findings:
+        counts[item["kind"]] = counts.get(item["kind"], 0) + 1
+    counts["unnamed_control"] = builder.unnamed_control
+    result: dict[str, Any] = {"windows": len(tops), "nodes": builder.nodes, "counts": counts,
+                              "findings": builder.findings, "text": render_text(roots)}
+    if as_json:
+        result["tree"] = roots
+    return result

@@ -24,6 +24,8 @@ hiddenimports = [
     "babel.core",
     "babel.dates",
     "babel.numbers",
+    "PySide6.QtTest",
+    "PySide6.QtNetwork",
 ]
 
 def _is_test_entry(value):
