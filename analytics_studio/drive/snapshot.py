@@ -105,7 +105,7 @@ class _Builder:
     def widget_node(self, widget, top, path: str) -> dict[str, Any]:
         from PySide6.QtCore import QRect, Qt
         from PySide6.QtGui import QFontMetrics
-        from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QCheckBox, QLabel, QTabBar,
+        from PySide6.QtWidgets import (QAbstractButton, QAbstractItemView, QCheckBox, QLabel, QMenu, QTabBar,
                                        QToolButton)
 
         self.nodes += 1
@@ -170,7 +170,28 @@ class _Builder:
             node["children"].extend(self._item_rows(widget, top, here))
         if isinstance(widget, QTabBar):
             node["children"].extend(self._tab_nodes(widget, top, here))
+        if isinstance(widget, QMenu) and widget.isVisible():
+            node["children"].extend(self._menu_action_nodes(widget, top, here))
         return node
+
+    def _menu_action_nodes(self, menu, top, here: str) -> list[dict[str, Any]]:
+        from PySide6.QtCore import QRect
+
+        actions: list[dict[str, Any]] = []
+        for action in menu.actions():
+            if action.isSeparator() or not action.isVisible():
+                continue
+            self.nodes += 1
+            label = action.text().replace("&", "").strip()
+            rect = menu.actionGeometry(action)
+            origin = menu.mapTo(top, rect.topLeft())
+            window_rect = QRect(origin, rect.size())
+            actions.append({"class": "QAction", "objectName": f"menu_action:{label}", "accessibleName": "",
+                            "text": label[:60], "enabled": action.isEnabled(), "visible": True, "checked": None,
+                            "checkState": None, "toolTip": action.toolTip(), "icon": None, "clipped": None,
+                            "fg": None, "bg": None, "contrast": None, "children": [], "path": f"{here} > QAction",
+                            "geometry": [window_rect.x(), window_rect.y(), window_rect.width(), window_rect.height()]})
+        return actions
 
     def _tab_nodes(self, bar, top, here: str) -> list[dict[str, Any]]:
         from PySide6.QtCore import QRect

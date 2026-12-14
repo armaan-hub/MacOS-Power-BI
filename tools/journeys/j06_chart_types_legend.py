@@ -5,15 +5,14 @@ The type buttons change the type of the selected card, so one card carries every
 type shows; the legend is switched on through the Format pane when the type has one. Checks per type, each its own step:
   drawn    more than 2 % of the plot pixels differ from the background (the card is also compared with its baseline)
   series   legend types: at least 3 distinct series colours in the plot (one per Channel value)
-  legend   legend types: each series colour also appears in the legend strip
+  legend   legend types: each major plot colour (at least 2 % of the plot) has a legend swatch of the same
+           colour somewhere on the card; a card with no legend swatch at all fails
   clipped  no text is clipped at the card edge (the snapshot's clipped_text finding)
 """
 
 from __future__ import annotations
 
 import re
-
-import numpy as np
 
 from journeys import common
 from journeys.synthetic import write_sales_csv
@@ -35,22 +34,14 @@ LEGEND_BAND = 40
 INK_MIN = 0.02
 # step name -> (reason, fixed_by): the chart defects measured in the run (both palettes)
 FAILING: dict[str, tuple[str, str]] = {
-    'chart_area100_legend': ("measured on the synthetic Channel legend: area100: legend colours not in the legend (canvas strip): ['(184, 214, 163)', '(246, 190, 152)']", 'chart fixes (after UX1.12 replan)'),
-    'chart_area_legend': ("measured on the synthetic Channel legend: area: legend colours not in the legend (node strip): ['(194, 223, 245)']", 'chart fixes (after UX1.12 replan)'),
+    'chart_area100_legend': ('area100: plot fills (128, 188, 234), (184, 214, 163), (246, 190, 152) have no legend swatch of their colour; the legend keys are (0, 120, 212), (112, 173, 71), (237, 125, 49) (measured, dark)', 'chart fixes (after UX1.12 replan)'),
+    'chart_area_legend': ('area: the plot fill (194, 223, 245) has no legend swatch of that colour; the legend keys on the card are (0, 120, 212) (measured on the synthetic Channel legend, dark)', 'chart fixes (after UX1.12 replan)'),
     'chart_area_series': ('measured on the synthetic Channel legend: area: 1 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),
-    'chart_bar100_legend': ("measured on the synthetic Channel legend: bar100: legend colours not in the legend (canvas strip): ['(112, 173, 71)', '(237, 125, 49)', '(136, 187, 102)', '(244, 176, 130)']", 'chart fixes (after UX1.12 replan)'),
-    'chart_bar_legend': ("measured on the synthetic Channel legend: bar: legend colours not in the legend (node strip): ['(164, 207, 239)', '(82, 163, 226)', '(111, 178, 231)']", 'chart fixes (after UX1.12 replan)'),
-    'chart_column100_legend': ("measured on the synthetic Channel legend: column100: legend colours not in the legend (canvas strip): ['(112, 173, 71)', '(237, 125, 49)']", 'chart fixes (after UX1.12 replan)'),
-    'chart_column_legend': ("measured on the synthetic Channel legend: column: legend colours not in the legend (node strip): ['(191, 221, 245)']", 'chart fixes (after UX1.12 replan)'),
     'chart_column_series': ('measured on the synthetic Channel legend: column: 2 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),
-    'chart_donut_legend': ("measured on the synthetic Channel legend: donut: legend colours not in the legend (canvas strip): ['(237, 125, 49)', '(128, 100, 162)']", 'chart fixes (after UX1.12 replan)'),
     'chart_line_series': ('measured on the synthetic Channel legend: line: 0 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),
-    'chart_pie_legend': ("measured on the synthetic Channel legend: pie: legend colours not in the legend (canvas strip): ['(237, 125, 49)', '(128, 100, 162)']", 'chart fixes (after UX1.12 replan)'),
-    'chart_ribbon_legend': ("measured on the synthetic Channel legend: ribbon: legend colours not in the legend (canvas strip): ['(104, 169, 86)']", 'chart fixes (after UX1.12 replan)'),
-    'chart_scatter_series': ('measured on the synthetic Channel legend: scatter: 0 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),
-    'chart_stackedArea_legend': ("measured on the synthetic Channel legend: stackedArea: legend colours not in the legend (canvas strip): ['(184, 214, 163)', '(246, 190, 152)']", 'chart fixes (after UX1.12 replan)'),
-    'chart_stackedBar_legend': ("measured on the synthetic Channel legend: stackedBar: legend colours not in the legend (canvas strip): ['(112, 173, 71)', '(237, 125, 49)']", 'chart fixes (after UX1.12 replan)'),
-    'chart_stackedColumn_legend': ("measured on the synthetic Channel legend: stackedColumn: legend colours not in the legend (canvas strip): ['(112, 173, 71)', '(237, 125, 49)']", 'chart fixes (after UX1.12 replan)'),
+    'chart_scatter_legend': ('scatter with the Region legend: the canvas says "No data is available yet." (0 points, no legend key drawn); the same card with a Channel legend plots points in three colours (measured, dark)', 'chart fixes (after UX1.12 replan)'),
+    'chart_scatter_series': ('measured with the Region legend: scatter: 0 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),
+    'chart_stackedArea_legend': ('stackedArea: plot fills (128, 188, 234), (184, 214, 163), (246, 190, 152) have no legend swatch of their colour; the legend keys are (0, 120, 212), (112, 173, 71), (237, 125, 49) (measured, dark)', 'chart fixes (after UX1.12 replan)'),
 }
 MEASURED: dict = {}
 
@@ -124,15 +115,22 @@ def run_type(d, ctx, visual: str) -> None:
         wells = set(re.findall(r"#(visualFieldDrop_\w+)", common.text_of(d)))
         category = next((w for w in CATEGORY_WELLS if w in wells), None)
         value = next((w for w in VALUE_WELLS if w in wells), None)
-        if category:
-            d.drag("name=reportFieldName_Region", f"name={category}")
-        if value:
-            d.drag("name=reportFieldName_Sales", f"name={value}")
         legend = "visualFieldDrop_Legend" in wells and visual not in NO_LEGEND_TYPES
-        if legend:
-            d.drag("name=reportFieldName_Channel", "name=visualFieldDrop_Legend")
+        if visual == "scatter":
+            d.drag("name=reportFieldName_Sales", "name=visualFieldDrop_X_axis")
+            d.drag("name=reportFieldName_Cost", "name=visualFieldDrop_Y_axis")
+            d.drag("name=reportFieldName_Region", "name=visualFieldDrop_Legend")
             d.wait("idle")
             set_legend_on(d)
+        else:
+            if category:
+                d.drag("name=reportFieldName_Region", f"name={category}")
+            if value:
+                d.drag("name=reportFieldName_Sales", f"name={value}")
+            if legend:
+                d.drag("name=reportFieldName_Channel", "name=visualFieldDrop_Legend")
+                d.wait("idle")
+                set_legend_on(d)
         card = card_name(d)
         ctx.check(card is not None, f"{visual}: no card on the page")
         path = ctx.capture(f"name={card}")
@@ -152,8 +150,7 @@ def run_type(d, ctx, visual: str) -> None:
 
     with ctx.step(f"{prefix}_legend"):
         missing = MEASURED["legend_missing"]
-        ctx.check(not missing, f"{visual}: legend colours not in the legend ({MEASURED['legend_source']} strip): "
-                  f"{missing}")
+        ctx.check(not missing, f"{visual}: no legend swatch on the card for plot colours {missing}")
 
     with ctx.step(f"{prefix}_clipped"):
         clipped = common.findings(d, f"name={card}", "clipped_text")
@@ -161,43 +158,19 @@ def run_type(d, ctx, visual: str) -> None:
 
 
 def _measure(path, card_text: str, legend: bool) -> dict:
+    """Ink, series colours of the plot, and (legend types) the plot colours without a legend swatch on the whole card.
+
+    The legend is searched on the whole card, not in a fixed band: a top legend sits near y=47, a pie or donut legend
+    on the right, and a node legend (chartLegendTop) wherever the layout puts it. Swatch colours are compared with the
+    colours measured in the plot, so a legend in another colour is missing.
+    """
     from analytics_studio.drive import pixels
     from PySide6.QtGui import QImage
 
-    from journeys.common import line_with
-
     rgb = pixels.to_rgb(QImage(str(path)))
     height, width = rgb.shape[:2]
-    strip = None
-    for name in ("chartLegendTop", "chartLegendBottom"):
-        line = line_with(card_text, f"#{name} @")
-        match = re.search(r"@(-?\d+),(-?\d+) (\d+)x(\d+)", line or "")
-        if match:
-            x, y, w, h = (int(v) for v in match.groups())
-            origin_x, origin_y = rect_card(card_text)
-            strip = (x - origin_x, y - origin_y, w, h)
-    top_band = rgb[:TITLE_BAND]
-    bottom_band = rgb[height - LEGEND_BAND:]
     plot = rgb[TITLE_BAND:height - LEGEND_BAND, 6:width - 6]
-    colours = pixels.series_colours(plot)
-    if strip is not None:
-        sx, sy, sw, sh = strip
-        legend_rgb = rgb[max(0, sy):sy + sh, max(0, sx):sx + sw]
-        source = "node"
-    else:
-        legend_rgb = None
-        source = "canvas"
-    result = {"ink": pixels.ink_fraction(plot), "colours": len(colours), "legend_found": strip is not None,
-              "legend_source": source, "legend_missing": []}
+    result = {"ink": pixels.ink_fraction(plot), "colours": len(pixels.series_colours(plot)), "legend_missing": []}
     if legend:
-        if legend_rgb is None:
-            legend_rgb = np.concatenate([top_band, bottom_band], axis=0)
-        result["legend_missing"] = [str(c) for c in colours if not pixels.colour_present(legend_rgb, c)]
-        result["legend_found"] = result["legend_found"] or bool(legend_rgb.size)
+        result["legend_missing"] = pixels.legend_missing(rgb, plot)
     return result
-
-
-def rect_card(card_text: str) -> tuple[int, int]:
-    line = common.line_with(card_text, "ChartCard_QMLTYPE") or common.line_with(card_text, "#chart")
-    match = re.search(r"@(-?\d+),(-?\d+)", line or "")
-    return (int(match.group(1)), int(match.group(2))) if match else (0, 0)

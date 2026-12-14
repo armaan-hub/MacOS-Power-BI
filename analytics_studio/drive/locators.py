@@ -4,6 +4,7 @@ Grammar: key=value parts separated by spaces, all of which must match. A value r
 text=Get data needs no quotes; a value may also be quoted.
     name=<objectName>   text=<visible text, exact>   text~=<substring, case-insensitive>
     class=<QPushButton or QML type name>   window=<window title or objectName>
+    name=menu_action:<text>   (an action of an open QMenu, e.g. a collapsed ribbon group's list)
     index=<n>   (0-based: pick the n-th of several matches)
     item=<a/b/c>   (a row of an item view found by display text; part=check or part=expand)
 Search order: the active modal dialog, then the other visible widget windows, then the visible QML windows.
@@ -399,7 +400,42 @@ def _tab_targets(loc: Locator, tier: list[Any]) -> list[Target]:
     return targets
 
 
+def _menu_targets(loc: Locator, tier: list[Any]) -> list[Target]:
+    """Actions of the open QMenus named name=menu_action:<text>, as the snapshot lists them."""
+    from PySide6.QtCore import QPoint, QRect
+    from PySide6.QtWidgets import QApplication, QMenu, QWidget
+
+    wanted = loc.name[len("menu_action:"):].strip()
+    active = QApplication.activePopupWidget()
+    menus: list[tuple[Any, QMenu]] = []
+    for top in tier:
+        if isinstance(top, QWidget):
+            menus += [(top, w) for w in [top, *top.findChildren(QMenu)] if isinstance(w, QMenu) and w.isVisible()]
+    menus.sort(key=lambda pair: pair[1] is not active)
+    for top, menu in menus:
+        if loc.window is not None and not _window_matches(top, loc.window):
+            continue
+        targets: list[Target] = []
+        for action in menu.actions():
+            if action.isSeparator() or not action.isVisible():
+                continue
+            if action.text().replace("&", "").strip() != wanted:
+                continue
+            rect = menu.actionGeometry(action)
+            if rect.isEmpty():
+                continue
+            origin = menu.mapTo(top, QPoint(0, 0))
+            label = f"QMenu action {wanted!r}"
+            targets.append(Target("menu", menu, top, menu, rect.center(), QRect(origin + rect.topLeft(), rect.size()),
+                                  label, index=action))
+        if targets:
+            return targets
+    return []
+
+
 def is_enabled(target: Target) -> bool:
+    if target.kind == "menu":
+        return bool(target.index.isEnabled())
     if target.kind == "tab":
         return bool(target.obj.isEnabled() and target.obj.isTabEnabled(target.index))
     check = getattr(target.obj, "isEnabled", None)
@@ -411,7 +447,9 @@ def matches(source: str, loc: Locator | None = None) -> list[Target]:
     loc = loc or parse(source)
     for tier in _top_levels():
         found: list[Target] = []
-        if loc.item is not None:
+        if loc.name is not None and loc.name.startswith("menu_action:"):
+            found = _menu_targets(loc, tier)
+        elif loc.item is not None:
             found = _item_targets(loc, tier, [])
         elif _window_only(loc):
             found = [_window_target(top) for top in tier if _window_matches(top, loc.window)]

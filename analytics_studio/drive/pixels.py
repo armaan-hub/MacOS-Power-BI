@@ -102,3 +102,73 @@ def colour_present(rgb: np.ndarray, colour: tuple[int, int, int], min_pixels: in
 def crop(rgb: np.ndarray, x: int, y: int, width: int, height: int) -> np.ndarray:
     x0, y0 = max(0, x), max(0, y)
     return rgb[y0:y0 + max(0, height), x0:x0 + max(0, width)]
+
+
+SWATCH_MIN_SIDE = 4
+SWATCH_MAX_SIDE = 12
+SWATCH_FILL = 0.8
+LEGEND_MAJOR_SHARE = 0.02
+
+
+def swatches(rgb: np.ndarray, colour: tuple[int, int, int]) -> list[tuple[int, int, int, int]]:
+    """Solid blocks of colour (x, y, w, h) that stand alone: a connected patch of colour, 4 to 12 px on each side,
+    at least 80 % filled. Chart bars, slices and areas are larger or touch other colours, so they are not swatches;
+    a legend key is a small block of its series colour."""
+    from collections import deque
+
+    diff = rgb.astype(np.int32) - np.array(colour, dtype=np.int32)
+    mask = (diff ** 2).sum(axis=2) < COLOUR_MERGE_DISTANCE ** 2
+    seen = np.zeros(mask.shape, dtype=bool)
+    found: list[tuple[int, int, int, int]] = []
+    for y0, x0 in zip(*np.nonzero(mask)):
+        if seen[y0, x0]:
+            continue
+        seen[y0, x0] = True
+        queue = deque([(int(y0), int(x0))])
+        ys: list[int] = []
+        xs: list[int] = []
+        while queue:
+            y, x = queue.popleft()
+            ys.append(y)
+            xs.append(x)
+            for ny, nx in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
+                if 0 <= ny < mask.shape[0] and 0 <= nx < mask.shape[1] and mask[ny, nx] and not seen[ny, nx]:
+                    seen[ny, nx] = True
+                    queue.append((ny, nx))
+        height = max(ys) - min(ys) + 1
+        width = max(xs) - min(xs) + 1
+        if SWATCH_MIN_SIDE <= height <= SWATCH_MAX_SIDE and SWATCH_MIN_SIDE <= width <= SWATCH_MAX_SIDE \
+                and len(ys) / (height * width) >= SWATCH_FILL:
+            found.append((min(xs), min(ys), width, height))
+    return found
+
+
+def has_swatch(rgb: np.ndarray, colour: tuple[int, int, int]) -> bool:
+    return bool(swatches(rgb, colour))
+
+
+def any_swatch(rgb: np.ndarray, min_pixels: int = 20, limit: int = 200) -> bool:
+    """True when some chromatic colour of the image forms a legend-sized swatch."""
+    flat = rgb.reshape(-1, 3).astype(np.int32)
+    spread = flat.max(axis=1) - flat.min(axis=1)
+    chroma = flat[(spread >= 24) & (spread * 10 >= flat.max(axis=1))]
+    if chroma.size == 0:
+        return False
+    colours, counts = np.unique(chroma, axis=0, return_counts=True)
+    order = np.argsort(-counts)
+    for index in order[:limit]:
+        if counts[index] < min_pixels:
+            break
+        if has_swatch(rgb, tuple(int(v) for v in colours[index])):
+            return True
+    return False
+
+
+def legend_missing(card: np.ndarray, plot: np.ndarray) -> list[str]:
+    """The legend check of a chart card. Each major series colour of the plot (at least 2 % of its pixels) needs a
+    legend swatch of that exact colour somewhere on the card. A plot with no major colour (a thin line) needs at
+    least one legend swatch on the card. A card with no swatch at all has no legend."""
+    major = series_colours(plot, LEGEND_MAJOR_SHARE)
+    if not major:
+        return [] if any_swatch(card) else ["no legend swatch on the card"]
+    return [str(colour) for colour in major if not has_swatch(card, colour)]

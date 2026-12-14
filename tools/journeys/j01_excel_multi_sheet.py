@@ -60,8 +60,8 @@ def run(d, ctx) -> None:
             d.click(f"name=navigatorTree item=synthetic_multi.xlsx [3]/{sheet} part=check")
             d.wait("idle")
         states = _states(d)
-        ctx.check(all(state == "checked" for state in states.values()), f"tick states after three clicks: {states}")
         ctx.shot("name=navigatorTree")
+        ctx.check(all(state == "checked" for state in states.values()), f"tick states after three clicks: {states}")
 
     states = _states(d)
     for sheet, state in states.items():

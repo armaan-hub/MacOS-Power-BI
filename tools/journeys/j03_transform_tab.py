@@ -1,15 +1,21 @@
-"""j03: every visible command button on the Transform, Home and Add Column tabs of the Power Query editor.
+"""j03: every visible command button on the Transform, Home and Add Column tabs of the Power Query editor, and the
+Transform commands that open a collapsed ribbon group (a QMenu) or a dialog.
 
 Each command is one step. Before it, a cell of the first column is clicked (that selects the column the command acts
-on). The button is clicked; a dialog that opens is completed with its defaults (OK; a disabled OK is a failure, as the
-user would see it). Then the step checks: a new applied step appeared, no traceback or error in the log since the click,
-and for the commands whose result is checked here, the preview's first column holds the values computed from the
-synthetic data. The commands run as one chain (see NOTES: there is no undo through the driver).
+on). The button is clicked; a dialog that opens is completed with its minimum input (or its defaults, as the user would
+accept them). Then the step checks: a new applied step appeared, no traceback or error in the log since the click, and
+for the commands in CHAIN the preview's first column holds the values computed in this file from the synthetic data.
 
-Not reachable through the driver (recorded as notes, not as passes): the collapsed ribbon groups (Rows, Manage Columns,
-Reduce Rows, Combine, ...) open QMenus whose actions have no widget locator, so Remove Columns, Remove Duplicates,
-Replace Values, Group By, Split Column and the header Filter are not exercised here. Close Load is skipped (it closes the
-editor). Custom Column and Conditional Column need their own input: j04 and j05 cover them.
+The CHAIN runs on one query, in this order, each step changing the table that the next one sees (there is no undo
+through the driver). Its expected values come from the model below, not from the app:
+    Uppercase, Lowercase, Trim (text), Replace Values (beta -> bee), Remove Duplicates (whole rows), Sort ascending,
+    Change Type (Name to Text), Filter Rows (Name equals bee), Group By (Name, Count Rows), Remove Columns (Name).
+The collapsed ribbon groups are reached through their QMenu (name=menu_action:<text>, UX1.5 r2 driver change).
+
+Not exercised (recorded as NOTE, not as passes): the other menu actions of the collapsed groups (Keep and Remove Rows
+variants, Advanced Filter, Sort Rows, Choose Columns, Data Type, Detect Data Types, Merge, Append, Combine Files, the
+parameter, source and query commands). Close Load is skipped (it closes the editor). Custom Column and Conditional
+Column are covered by j04 and j05.
 """
 
 from __future__ import annotations
@@ -27,19 +33,13 @@ VIEW_BUTTONS = {"powerQueryRefreshPreviewButton", "powerQueryPropertiesButton", 
                 "openPowerQueryMEditorHomeButton", "managePowerQueryFunctionsButton"}
 INPUT_DIALOGS = {"powerQueryCommand_add_custom_column", "powerQueryCommand_conditional_column"}
 EDITOR = "window=orders - Power Query Editor"
-ORIGINAL_NAMES = [row[0] for row in ORDERS_ROWS]
-MODELLED = [
-    ("powerQueryCommand_uppercase_text", str.upper),
-    ("powerQueryCommand_lowercase_text", str.lower),
-    ("powerQueryCommand_trim_text", str.strip),
-    ("powerQuerySortAscendingButton", sorted),
-]
 NOTES = [
-    "collapsed ribbon groups (Transform, Rows, Manage Columns, Reduce Rows, Combine, ...) open QMenus with no widget "
-    "locator: Remove Columns, Remove Duplicates, Replace Values, Group By, Split Column, header Filter not exercised",
     "Close Load is skipped (it closes the editor); Custom Column and Conditional Column are covered by j04 and j05",
-    "no undo: the step's delete is only in a context menu with no widget locator and ctrl+z does nothing, so the "
-    "commands run as one chain on the same query (each step checks only its own result)",
+    "not exercised (menu actions of the collapsed ribbon groups, not in the chain): Keep Rows and the Remove Rows "
+    "variants, Advanced Filter, Sort Rows, Sort by Columns, Choose Columns, Data Type, Use First Row as Headers, "
+    "Detect Data Types, Merge, Append and Combine Files (disabled: need a second query), Manage Parameters, Data "
+    "Source Settings, New Source, Recent Sources, Enter Data",
+    "no undo: the chain runs on one query, so each step checks its own result and the value of the first column",
 ]
 
 
@@ -73,6 +73,79 @@ def problems_since(d, since: float) -> list[str]:
 click_tab = common.click_tab
 
 
+# ------------------------------------------------------------------ model of the chain (rows: lists of str)
+
+def _map_first(rows, fn):
+    return [[fn(row[0])] + row[1:] for row in rows]
+
+
+def _dedupe(rows):
+    seen, kept = set(), []
+    for row in rows:
+        key = tuple(row)
+        if key not in seen:
+            seen.add(key)
+            kept.append(row)
+    return kept
+
+
+def _group_count(rows):
+    order: list[str] = []
+    counts: dict[str, int] = {}
+    for row in rows:
+        if row[0] not in counts:
+            order.append(row[0])
+            counts[row[0]] = 0
+        counts[row[0]] += 1
+    return [[key, str(counts[key])] for key in order]
+
+
+def _replace_beta(value: str) -> str:
+    return "bee" if value == "beta" else value
+
+
+MODEL = {
+    "powerQueryCommand_uppercase_text": lambda rows: _map_first(rows, str.upper),
+    "powerQueryCommand_lowercase_text": lambda rows: _map_first(rows, str.lower),
+    "powerQueryCommand_trim_text": lambda rows: _map_first(rows, str.strip),
+    "menu:Replace Values": lambda rows: _map_first(rows, _replace_beta),
+    "menu:Remove Duplicates": _dedupe,
+    "powerQuerySortAscendingButton": lambda rows: sorted(rows, key=lambda row: row[0]),
+    "powerQueryCommand_convert_type": lambda rows: rows,
+    "menu:Filter Rows": lambda rows: [row for row in rows if row[0] == "bee"],
+    "menu:Group By": _group_count,
+    "menu:Remove Columns": lambda rows: [row[1:] for row in rows],
+}
+CHAIN = list(MODEL)
+TITLES = {
+    "menu:Replace Values": "Replace Values", "menu:Remove Duplicates": "Remove Duplicates",
+    "menu:Filter Rows": "Filter Rows",
+    "menu:Group By": "Group By", "menu:Remove Columns": "Remove Columns",
+}
+# menu path: (tab, collapsed group index on that tab, action texts, what the dialog needs)
+MENU = {
+    "menu:Replace Values": ("Home", 2, ["Replace Values", "Replace Values"],
+                            [("type", "name=replaceValuesFind", "beta"),
+                             ("type", "name=replaceValuesWith", "bee"),
+                             ("click", "name=replaceValuesOkButton", None)]),
+    "menu:Remove Duplicates": ("Home", 1, ["Remove Rows", "Remove Duplicates"], []),
+    "menu:Filter Rows": ("Transform", 0, ["Filter Rows"],
+                         [("type", "name=powerQueryStep_value_edit", "bee"),
+                          ("click", "name=powerQueryOperationOkButton", None)]),
+    "menu:Group By": ("Home", 2, ["Group By"], [("click", "name=groupByOkButton", None)]),
+    "menu:Remove Columns": ("Home", 0, ["Remove Columns"], []),
+}
+
+
+def expected_chain() -> dict[str, list[str]]:
+    rows = [list(row) for row in ORDERS_ROWS]
+    expected: dict[str, list[str]] = {}
+    for key in CHAIN:
+        rows = MODEL[key](rows)
+        expected[key] = [row[0] for row in rows][:5]
+    return expected
+
+
 def run(d, ctx) -> None:
     source = ctx.data / "orders.csv"
     write_orders_csv(source)
@@ -80,25 +153,83 @@ def run(d, ctx) -> None:
     for note in NOTES:
         ctx.note(note)
 
-    commands: list[tuple[str, str, str]] = []
+    ribbon: dict[str, tuple[str, str]] = {}
+    rest: list[tuple[str, str, str]] = []
     for tab in TABS:
         with ctx.step(f"tab_{tab.lower().replace(' ', '_')}_opens"):
             click_tab(d, tab)
             buttons = [(name, text) for name, text in ribbon_buttons(d) if name not in INPUT_DIALOGS]
             ctx.check(len(buttons) > 0, f"no buttons found on the {tab} tab")
-            commands += [(tab, name, text) for name, text in buttons]
+            for name, text in buttons:
+                if name in CHAIN:
+                    ribbon[name] = (tab, text)
+                else:
+                    rest.append((tab, name, text))
             ctx.shot("name=powerQueryPreviewPane")
-    modelled = [name for name, _ in MODELLED]
-    commands.sort(key=lambda row: modelled.index(row[1]) if row[1] in modelled else len(modelled))
 
-    expected: dict[str, list[str]] = {}
-    chain = list(ORIGINAL_NAMES)
-    for name, op in MODELLED:
-        chain = op(chain) if name == "powerQuerySortAscendingButton" else [op(value) for value in chain]
-        expected[name] = chain[:5]
+    expected = expected_chain()
+    for key in CHAIN:
+        if key.startswith("menu:"):
+            run_menu(d, ctx, key, expected[key])
+        else:
+            tab, text = ribbon[key]
+            run_button(d, ctx, tab, key, text, expected[key])
+    for tab, name, text in rest:
+        run_button(d, ctx, tab, name, text, None)
+    run_split_not_exercised(d, ctx)
 
-    for tab, name, text in commands:
-        run_button(d, ctx, tab, name, text, expected.get(name))
+
+def run_split_not_exercised(d, ctx) -> None:
+    with ctx.step("menu_split_column_by_delimiter"):
+        click_tab(d, "Home")
+        select_first_column(d)
+        d.click("name=powerQueryRibbonCollapsedGroup index=2")
+        d.wait("idle")
+        d.click("name=menu_action:Split Column")
+        d.wait("idle")
+        d.click("name=menu_action:By Delimiter...")
+        d.wait("idle")
+        d.click("name=splitCancelButton")
+        d.wait("idle")
+        ctx.skip("Split Column by Delimiter is reached (its dialog opens), but a delimiter typed into the editable "
+                 "combo does not reach the field after the chain (OK stays disabled, the combo shows --Custom--); "
+                 "a driver follow-up for combo entry is needed before it can be checked")
+
+
+def select_first_column(d) -> None:
+    first = common.preview_first_column(d)
+    d.click(f"name=powerQueryDataPreview item={first[0].strip()}")
+
+
+def run_menu(d, ctx, key: str, expected_first: list[str]) -> None:
+    tab, group, path, fills = MENU[key]
+    step = "menu_" + TITLES[key].lower().replace(" ", "_").replace("-", "_")
+    with ctx.step(step):
+        click_tab(d, tab)
+        select_first_column(d)
+        d.click(f"name=powerQueryRibbonCollapsedGroup index={group}")
+        d.wait("idle")
+        before = applied_steps(d)
+        started = time.time()
+        for action in path:
+            reply = d.click(f"name=menu_action:{action}")
+            d.wait("idle")
+        ctx.check(not reply.get("disabled"), f"'{TITLES[key]}' is disabled")
+        if reply.get("opened"):
+            for kind, locator, value in fills:
+                if kind == "type":
+                    d.type(locator, value, clear=True)
+                else:
+                    d.click(locator)
+                d.wait("idle")
+        after = applied_steps(d)
+        problems = problems_since(d, started)
+        ctx.check(not problems, f"'{TITLES[key]}' logged errors: {problems[:3]}")
+        ctx.check(len(after) == len(before) + 1, f"'{TITLES[key]}' added {len(after) - len(before)} applied steps: "
+                  f"{after[-3:]}")
+        first = common.preview_first_column(d)[:5]
+        ctx.check(first == expected_first, f"'{TITLES[key]}' preview first column {first}, expected {expected_first}")
+        ctx.shot("name=powerQueryPreviewPane")
 
 
 def run_button(d, ctx, tab: str, name: str, text: str, expected_first: list[str] | None) -> None:

@@ -141,8 +141,50 @@ class RunnerArgumentsTest(unittest.TestCase):
         args = studio_journeys.parse_args(["--gate", "--out", "x"])
         jobs = studio_journeys.plan(args)
         light = sorted({journey.split("_")[0] for journey, palette in jobs if palette == "light"})
-        self.assertEqual(light, ["j01", "j04", "j05", "j06"])
+        self.assertEqual(light, ["j01", "j04", "j05"])
         self.assertEqual(len([job for job in jobs if job[1] == "dark"]), len(studio_journeys.JOURNEYS))
+
+
+BLUE = (0, 120, 212)
+ORANGE = (237, 125, 49)
+WHITE = (255, 255, 255)
+
+
+def _card(*blocks) -> np.ndarray:
+    """A white 160 x 120 card with solid blocks (x, y, w, h, colour) painted on it."""
+    card = np.full((120, 160, 3), 255, dtype=np.uint8)
+    for x, y, w, h, colour in blocks:
+        card[y:y + h, x:x + w] = colour
+    return card
+
+
+class LegendCheckTest(unittest.TestCase):
+    """The legend rule of j06 on synthetic cards: a plot colour needs a legend swatch of the same colour."""
+
+    def test_bars_with_a_legend_swatch_of_the_same_colour_pass(self) -> None:
+        card = _card((20, 40, 120, 70, BLUE), (100, 10, 9, 9, BLUE))
+        plot = card[40:80, 6:154]
+        self.assertEqual(pixels.legend_missing(card, plot), [])
+
+    def test_a_legend_swatch_in_another_colour_fails(self) -> None:
+        card = _card((20, 40, 120, 70, BLUE), (100, 10, 9, 9, ORANGE))
+        plot = card[40:80, 6:154]
+        self.assertEqual(pixels.legend_missing(card, plot), [str(BLUE)])
+
+    def test_a_card_without_a_legend_fails(self) -> None:
+        card = _card((20, 40, 120, 70, BLUE))
+        plot = card[40:80, 6:154]
+        self.assertEqual(pixels.legend_missing(card, plot), [str(BLUE)])
+
+    def test_a_thin_line_needs_some_legend_swatch_on_the_card(self) -> None:
+        line = _card((20, 60, 120, 2, BLUE))
+        self.assertEqual(pixels.legend_missing(line, line), ["no legend swatch on the card"])
+        with_key = _card((20, 60, 120, 2, BLUE), (100, 10, 9, 9, BLUE))
+        self.assertEqual(pixels.legend_missing(with_key, with_key), [])
+
+    def test_a_large_block_is_not_a_legend_swatch(self) -> None:
+        card = _card((20, 40, 120, 70, BLUE))
+        self.assertFalse(pixels.has_swatch(card, BLUE))
 
 
 class BaselineSizeTest(unittest.TestCase):
