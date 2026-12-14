@@ -1234,3 +1234,7 @@ Commits 1fe4e13a, f2584574 (coder Antigravity, 2 rounds). `SUM(expr ORDER BY __r
 
 Commit f9d7f001 (coder Haiku; Antigravity out of quota, OpenCode no output; 1 round). Decimal sums refuse past 28 digits, own HUGEINT refusal, MEDIAN via two middle values, COUNTROWS(FILTER) with column predicates. Sweep 175 new rows 0 differ. Thinker PASS. Gate PASS.
 Open: sweep rows for the 28-digit guard and IF/VAR/ALL shapes; grouped COUNTROWS(FILTER) key set check.
+
+## 13.180 S3.2 T5 150,000-row probe against the engine + app test (2026-12-14, iteration 501)
+Commit b1aa9503 (coder Antigravity, 1 round; probe worked, earlier attempts were interrupted). g1_probe: 13 answered and equal to the in-memory engine (value and type), TOTALYTD refused, all under BACKGROUND_BUDGET_S; new app test through the background card path passes. Thinker PASS. Gate PASS (116,735 passed, DIFF 0).
+Open: probe should fail if TOTALYTD ever answers; Power BI answer check and T4 parked for the VM.

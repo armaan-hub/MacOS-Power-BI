@@ -3495,3 +3495,4 @@ Stage E2a-2 slices S1 and S2 (Power Query on the store, 2026-11-29): on large CS
 - 2026-12-13 Large tables now answer measures with ALL and REMOVEFILTERS inside CALCULATE (ignore a slicer); 10 of 14 everyday measures work there now.
 - 2026-12-13 Large tables now answer SUMX and AVERAGEX (11 of 14 everyday measures). Numbers written like 1e-07 in a file no longer lose digits on large tables.
 - 2026-12-13 Large tables now answer MEDIAN and COUNTROWS(FILTER(...)) (13 of 14 everyday measures); sums that could pass the engine's 28 digits are refused instead of risking a different number. Power BI comparison waits for the virtual machine.
+- 2026-12-14 Checked 13 of 14 everyday measures on 150,000 rows: each answers within the time limit and equals the in-memory engine (value and type); only the year-to-date measure is still refused. The app shows the same values on a 300,000-row table. Power BI comparison waits for the virtual machine.
