@@ -248,7 +248,10 @@ def qml_scene(tmp_path: Path) -> tuple[StudioController, _Window, str]:
     table = _table(controller, "Sum amount")
     controller.setCurrentView("Report")
     window = _Window(controller)
-    window.pump()
+    # showTotal depends on titleRow.implicitHeight and the "Showing" line, both set by a polish pass that a
+    # fixed pump() does not always complete under load (the same cause f0554a87 settled for the resize tests
+    # below); settle the table's own holder so every test built on this fixture sees the row's final state.
+    window.settle(window.item(f"tableCard_{table}").parentItem())
     return controller, window, table
 
 

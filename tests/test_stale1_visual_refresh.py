@@ -245,6 +245,21 @@ def test_matrix_after_slicer_clicks_draws_no_old_value(tmp_path: Path) -> None:
     assert "25" not in _drawn_texts(scene, "matrixCard_Region matrix")
 
 
+def _wait_for_revision_change(scene: _Scene, before: int, max_pumps: int = 200) -> None:
+    """Pumps until mainWindow.visualRevision (Main.qml's Qt.callLater-coalesced counter) moves from
+    `before`, then once more for the card/table/matrix bindings that depend on it (re-evaluated on the
+    same notify) to run, and stops there. A fixed pump count either stops too soon under load, before the
+    coalesced change has run, or, pumped more to be safe, risks draining an event still queued from a
+    neighbouring test in the same worker process and moving the revision again by coincidence.
+    """
+    for _ in range(max_pumps):
+        scene.app.processEvents()
+        if int(scene.window.property("visualRevision")) != before:
+            scene.app.processEvents()
+            return
+    raise AssertionError("visualRevision did not move")
+
+
 def test_each_visual_reads_its_data_once_per_action(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     counts: dict[str, int] = {"visualCardData": 0, "visualTableData": 0, "visualMatrixData": 0}
 
@@ -265,13 +280,15 @@ def test_each_visual_reads_its_data_once_per_action(tmp_path: Path, monkeypatch:
     # revision once, so each visual reads its data once.
     for name in counts:
         counts[name] = 0
+    revision = int(scene.window.property("visualRevision"))
     scene.controller.toggle_cross_filter("Region slicer", "North")
-    scene.pump()
+    _wait_for_revision_change(scene, revision)
     assert counts == {"visualCardData": 2, "visualTableData": 1, "visualMatrixData": 1}
     for name in counts:
         counts[name] = 0
+    revision = int(scene.window.property("visualRevision"))
     scene.controller.selectVisual("Sales table")
-    scene.pump()
+    _wait_for_revision_change(scene, revision)
     assert counts == {"visualCardData": 2, "visualTableData": 1, "visualMatrixData": 1}
     # A mouse click on a slicer can move the revision twice (an asynchronous refresh reports a
     # second change), so it reads at most twice per visual.

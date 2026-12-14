@@ -182,16 +182,20 @@ class SafetyNetRouteTests(SafetyNetHelpers):
         self.assertEqual(self.rows(controller, table_d, "big"), [None])
 
         # While the project is healthy, reopening and saving it again changes nothing and warns about nothing.
+        # The saved file's `modified_at` is a fresh wall-clock read on every save; freeze it for this round
+        # trip so the byte comparison checks the project's content, not whether both saves landed in the same
+        # clock second (reopening and re-saving does real work between them, so under load they do not always).
         path = self.root / "healthy.npa"
-        self.assertTrue(controller._save_to(path), controller.statusMessage)
-        saved = path.read_bytes()
-        controller = self.controller("healthy-reopened.ini")
-        self.assertTrue(controller.open_project_path(path), controller.statusMessage)
-        self.assertFalse(controller._dirty)
-        self.assertEqual(controller.sourceWarning, "")
-        self.assertEqual(self.rows(controller, self.source_id(controller, "D"), "big"), [None])
-        self.assertTrue(controller._save_to(path), controller.statusMessage)
-        self.assertEqual(path.read_bytes(), saved)
+        with patch("analytics_studio.project.utc_now", return_value="2026-01-01T00:00:00Z"):
+            self.assertTrue(controller._save_to(path), controller.statusMessage)
+            saved = path.read_bytes()
+            controller = self.controller("healthy-reopened.ini")
+            self.assertTrue(controller.open_project_path(path), controller.statusMessage)
+            self.assertFalse(controller._dirty)
+            self.assertEqual(controller.sourceWarning, "")
+            self.assertEqual(self.rows(controller, self.source_id(controller, "D"), "big"), [None])
+            self.assertTrue(controller._save_to(path), controller.statusMessage)
+            self.assertEqual(path.read_bytes(), saved)
         source = self.source_id(controller, "Orders")
         table_d = self.source_id(controller, "D")
         (self.root / "Orders.csv").write_text("amount,k\n200,a\n2,b\n", encoding="utf-8")

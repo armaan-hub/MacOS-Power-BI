@@ -51,13 +51,30 @@ def _measure(text: str) -> float:
 
 
 def _settle(root: QObject, seconds: float = 0.15) -> None:
+    """Pumps events until the chart's own record of what it painted (lastDrawnAxisLabels /
+    lastCategoryLabels) stops changing, instead of a fixed sleep: requestPaint is asynchronous and, under
+    CPU load from neighbouring tests, can need more real time than any fixed budget covers. The exit
+    condition is a real change from the state before this repaint, held stable for a few more pumps;
+    `seconds` only scales a generous outer safety cap against a genuine hang, never the pass/fail check.
+    """
+    def snapshot() -> tuple:
+        return (tuple(_plain(root.property("lastDrawnAxisLabels"))), tuple(_plain(root.property("lastCategoryLabels"))))
+
+    before = snapshot()
     for child in root.findChildren(QQuickItem):
         if child.objectName().startswith("chartCanvas_"):
             QMetaObject.invokeMethod(child, "requestPaint")
-    deadline = time.time() + seconds
-    while time.time() < deadline:
+    previous = before
+    changed = False
+    stable = 0
+    deadline = time.time() + max(seconds * 40, 5.0)
+    while time.time() < deadline and stable < 3:
         QGuiApplication.processEvents()
         time.sleep(0.01)
+        current = snapshot()
+        changed = changed or current != before
+        stable = stable + 1 if (current == previous and changed) else 0
+        previous = current
 
 
 def _plain(value) -> list:
