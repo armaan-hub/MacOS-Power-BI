@@ -1251,3 +1251,6 @@ Open: two doc should-fixes in the result file; no Power BI answer check needed (
 Plan: docs/plans/2026-12-12-audit-issues-and-plan.md section 12 (theme, navigator multi-select, custom column errors, ribbon icons, charts, import applied steps; see-tool and full UI audit first).
 Queue: /Users/armaan/pbi_scratch/briefs/queue_ux1.txt (UX1.1-UX1.9); VM measuring task parked.
 Update (second pass, same day): Studio Driver added as UX1.3 driver core, UX1.4 locators + frozen app, UX1.5 journeys in the gate (section 12.5); old UX1.3-UX1.9 are now UX1.6-UX1.12.
+
+## 13.184 UX1.1 see tool (2026-12-14, iteration 504)
+Tools `tools/ui_screenshots.py` and `tools/ui_contrast.py` render every dialog, the Power Query editor tabs and 12 QML screens under a dark and a light palette and report contrast, clipped text, disabled-without-reason, missing icons, tab order; test `tests/test_ux1_see_tool.py`. Baseline: 191 (dark) / 179 (light) low-contrast items; folder /Users/armaan/pbi_scratch/ux1_shots/ux1_1_baseline. Gate PASSED.
