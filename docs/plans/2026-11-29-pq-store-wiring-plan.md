@@ -1238,3 +1238,7 @@ Open: sweep rows for the 28-digit guard and IF/VAR/ALL shapes; grouped COUNTROWS
 ## 13.180 S3.2 T5 150,000-row probe against the engine + app test (2026-12-14, iteration 501)
 Commit b1aa9503 (coder Antigravity, 1 round; probe worked, earlier attempts were interrupted). g1_probe: 13 answered and equal to the in-memory engine (value and type), TOTALYTD refused, all under BACKGROUND_BUDGET_S; new app test through the background card path passes. Thinker PASS. Gate PASS (116,735 passed, DIFF 0).
 Open: probe should fail if TOTALYTD ever answers; Power BI answer check and T4 parked for the VM.
+
+## 13.181 FLAKY1 order-dependent tests (2026-12-14, iteration 502)
+Commits d74e4560, e8947ce9 (coder OpenCode after Antigravity timed out, 2 rounds). calc2, stale1, totals1 and view2 fixed at the cause (frozen save timestamp, real revision/repaint waits, settle helper; ChartCard.qml gets a read-only `paintCount`); dax_async reported only (own 10 s guard). Thinker PASS round 2; gate PASS (116,735 passed, DIFF 0).
+Open: test_controller_dax_async stays on the known-flaky list; no Power BI answer check needed (test hygiene).
