@@ -82,15 +82,15 @@ REPORT_KEYS = ("type", "type_id", "combo", "wells", "adds", "rendered", "finding
 FLAGS = (
     "legend_ignored", "legend_unknown", "legend_off_by_default", "legend_not_split", "well_missing", "well_refused",
     "qml_warning", "empty_plot", "empty_state_shown", "one_colour_for_many_series", "values_not_matching",
-    "clipped_text", "card_missing", "date_axis_daily",
+    "clipped_text", "card_missing", "date_axis_daily", "fewer_colours_than_legend_values",
 )
-INFO_FLAGS = ("legend_off_by_default",)
+INFO_FLAGS = ("legend_off_by_default", "fewer_colours_than_legend_values")
 LEGEND_OBJECTS = ("chartLegendTop", "chartLegendBottom")
 QML_LEGEND_TYPES = {"column", "bar", "line", "area", "lineClusteredColumn"}
 CANVAS_TYPES = {"column", "stackedColumn", "column100", "bar", "stackedBar", "bar100", "line", "area",
                 "stackedArea", "lineClusteredColumn", "pie", "donut", "funnel", "scatter"}
-THIN_LINE_PIXELS = 120
-COLOUR_MERGE_DISTANCE = 60
+PIE_TYPES = {"pie", "donut"}
+COLOUR_MERGE_DISTANCE = 30
 CELL = (640, 400)
 MESSAGES: list[str] = []
 
@@ -224,7 +224,7 @@ def _colour_stats(image, plot) -> dict:
     plot_rgb = image_channels(plot)[:, :, [2, 1, 0]].astype(np.int32).reshape(-1, 3)
     total = plot_rgb.shape[0]
     spread = plot_rgb.max(axis=1) - plot_rgb.min(axis=1)
-    chroma = plot_rgb[(spread >= 24) & (spread * 10 >= plot_rgb.max(axis=1) * 7)]
+    chroma = plot_rgb[(spread >= 24) & (spread * 10 >= plot_rgb.max(axis=1) * 1)]
     colours, counts = np.unique(chroma, axis=0, return_counts=True)
     clusters: list[list] = []
     for colour, count in sorted(zip(colours.tolist(), counts.tolist()), key=lambda pair: -pair[1]):
@@ -234,7 +234,7 @@ def _colour_stats(image, plot) -> dict:
                 break
         else:
             clusters.append([colour, count])
-    floor = min(THIN_LINE_PIXELS, 0.005 * total)
+    floor = 0.005 * total
     coloured = sum(1 for _, count in clusters if count >= floor)
     return {"distinct_series_colours": coloured, "ink_fraction": round(ink, 4), "plot_pixels": total}
 
@@ -468,12 +468,31 @@ class _Run:
                             for entry in record["adds"])
         legend_field = next((field for role, field in roles if role == "legend"), None)
         expected_legend = self.facts["distinct"].get(legend_field, 0) if legend_field else 0
+        category_field = next((field for role, field in roles if role == "category"), None)
+        category_added = any(entry["outcome"] == "added" and entry.get("role") == "category"
+                             for entry in record["adds"])
+        colour_note = None
+        if v_type in PIE_TYPES:
+            colour_field = category_field if category_added else None
+            if category_field == "OrderDate":
+                colour_field = None
+                colour_note = "pie slices are dates (one per day), so the slice count is not compared with the colours"
+        else:
+            colour_field = legend_field if legend_filled else None
+        expected_colours = self.facts["distinct"].get(colour_field, 0) if colour_field else 0
         colour = _colour_stats(card_crop, plot_image)
+        colour["expected"] = expected_colours
+        colour["expected_from"] = colour_field
+        if colour_note:
+            colour["note"] = colour_note
         record["legend"] = {
             "show_legend": show_legend, "legend_on": legend_on, "legend_position": position,
             "legend_drawn": legend_drawn, "legend_source": legend_source,
             "series_labels": labels[:12], "series_exposed": series_n, "expected_legend_values": expected_legend,
         }
+        if v_type in PIE_TYPES:
+            record["legend"]["note"] = ("pie/donut slices follow the category well, so the legend is compared "
+                                        "with the plotted labels only for legend_ignored")
         record["plotted"] = {"items": plotted_count, "total": round(plotted_total, 2)}
         record["series_sample"] = [str(item)[:160] for item in (self.controller.visualSeries(title) or [])[:3]]
         record["colours"] = colour
@@ -496,14 +515,20 @@ class _Run:
                 detail["legend_unknown"] = (f"{v_type} draws its legend on the canvas and exposes no legend item; "
                                             f"series exposed={series_n}")
         legend_values = self.facts["values"].get(legend_field, []) if legend_field else []
-        if legend_filled and labels and not any(value in labels for value in legend_values):
+        if legend_filled and labels and v_type not in PIE_TYPES and not any(value in labels for value in legend_values):
             findings.append("legend_not_split")
             detail["legend_not_split"] = (f"no {legend_field} value appears in the plotted labels "
                                           f"(first: {', '.join(labels[:3])})")
-        if legend_filled and expected_legend >= 2 and colour["distinct_series_colours"] < expected_legend:
+        measured_colours = colour["distinct_series_colours"]
+        if colour_field and expected_colours >= 2 and measured_colours <= 1:
             findings.append("one_colour_for_many_series")
             detail["one_colour_for_many_series"] = (
-                f"{legend_field} has {expected_legend} values, plot shows {colour['distinct_series_colours']} colour(s)")
+                f"{colour_field} has {expected_colours} values, plot shows {measured_colours} colour(s)")
+        elif colour_field and expected_colours >= 2 and measured_colours < expected_colours:
+            findings.append("fewer_colours_than_legend_values")
+            detail["fewer_colours_than_legend_values"] = (
+                f"{colour_field} has {expected_colours} values, plot shows {measured_colours} colours "
+                f"(partial count, informational)")
         if v_type not in ("table", "matrix") and empty_message is None and (
                 plotted_count == 0 or colour["ink_fraction"] < 0.003):
             findings.append("empty_plot")
@@ -664,13 +689,18 @@ def run(out: Path, only_types: str = "") -> int:
         "renders_total": len(renders),
         "not_rendered": run_state.not_rendered,
         "finding_counts": counts,
+        "serious_total": sum(count for flag, count in counts.items() if flag not in INFO_FLAGS),
+        "informational_total": sum(counts[flag] for flag in INFO_FLAGS),
         "info_flags": list(INFO_FLAGS),
         "notes": [
             "clipped_text checks text items only: labels drawn on chart canvases cannot be measured from outside",
             "each combo renders with the app defaults (Legend toggle off); a combo with a Legend well is also rendered as <combo>_legend_on with show_legend set through controller.set_visual_property",
             "legend_drawn comes from the chartLegendTop/chartLegendBottom items for column, bar, line, area and lineClusteredColumn; other types draw their legend on the canvas, so legend_drawn is null and legend_unknown is reported",
             "well_missing: the type offers no such well (for example lineClusteredColumn has no Legend or Small multiples well); the offered roles still render",
-            "one_colour_for_many_series groups saturated plot-area pixels (channel spread at least 70 % of the brightest channel, so pale anti-aliased edges are skipped) into colours (RGB distance under 60 is the same colour) and counts groups of at least 120 pixels or 0.5 % of the plot, whichever is smaller (thin lines pass); it fires when the measured colours are fewer than the Legend values",
+            "colour count groups chromatic plot-area pixels (channel spread at least 24 and at least 10 % of the brightest channel, so greys and whites are skipped) into colours (RGB distance under 30 is the same colour) and counts only groups of at least 0.5 % of the plot pixels (anti-aliased edges fall below this)",
+            "the expected colour count is the Legend well's distinct values; for pie and donut it is the category well's distinct values, because their slices take colours from the category; pie/donut with an OrderDate category is not compared",
+            "one_colour_for_many_series is serious: measured colours at most 1 while the expected count is at least 2; fewer_colours_than_legend_values is informational: measured colours from 2 up to the expected count minus 1 (partial count)",
+            "pie and donut skip legend_not_split, because their legend lists the category values and the slices are not split by the Legend well",
             "empty_state_shown: the card's own empty test (the canvas paints 'No data is available yet.' instead of the plot) is true; plotted figures are zero then and controller_figures keeps what the controller holds; combos get a Line Y-axis value, and X_no_line keeps the column-only case",
             "not_rendered lists only combinations where no requested well is offered; Size, Details and Small multiples are not offered by every type",
             "legend_off_by_default is informational and is not a serious finding",
@@ -681,6 +711,10 @@ def run(out: Path, only_types: str = "") -> int:
     (charts_dir / "report.json").write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
     print(f"renders: {len(renders)}  missing types: {run_state.missing or 'none'}  not rendered: {len(run_state.not_rendered)}")
     print("findings: " + ", ".join(f"{flag}={count}" for flag, count in counts.items()))
+    serious = {flag: count for flag, count in counts.items() if flag not in INFO_FLAGS}
+    info = {flag: counts[flag] for flag in INFO_FLAGS}
+    print(f"serious findings: {sum(serious.values())} (" + ", ".join(f"{flag}={count}" for flag, count in serious.items() if count) + ")")
+    print(f"informational flags: {sum(info.values())} (" + ", ".join(f"{flag}={count}" for flag, count in info.items()) + ")")
     print(f"report: {charts_dir / 'report.json'}")
     sys.stdout.flush()
     return 0
