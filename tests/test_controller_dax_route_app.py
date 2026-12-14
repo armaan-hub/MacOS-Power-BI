@@ -484,6 +484,152 @@ def test_dialog_slots_open_for_a_store_table(store_app: dict[str, Any]) -> None:
     assert "Max Qty" not in controller._measure_values
 
 
+def test_new_probe_shapes_background_cards_match_the_in_memory_twin(
+    store_app: dict[str, Any], memory_twin: StudioController, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S3.2 T5: new large-table shapes created via create_measure and refreshed via _store_card_compute match the twin."""
+    import threading
+    from decimal import Decimal
+    from PySide6.QtCore import QEventLoop, QTimer
+    from analytics_studio.measures import evaluate_measures
+    from analytics_studio.store import dax_route
+    from analytics_studio.store.dax_route import BACKGROUND_BUDGET_S, RouteRefusal, StoreAnswer
+
+    controller = store_app["controller"]
+    gui_thread = threading.get_ident()
+    lock = threading.Lock()
+    compute_results: dict[str, tuple[Any, bool]] = {}
+    seen_budgets: dict[str, Any] = {}
+    orig_compute = StudioController._store_card_compute
+    orig_route = dax_route.route_measure
+
+    def watched_compute(
+        snapshot: Any, project_store: Any, name: str, context: tuple[str, ...], reader: Any, cancel: Any
+    ) -> Any:
+        result = orig_compute(snapshot, project_store, name, context, reader, cancel)
+        with lock:
+            compute_results[name] = (result, threading.get_ident() != gui_thread)
+        return result
+
+    def watched_route(*args: Any, **kwargs: Any) -> Any:
+        if len(args) >= 2 and isinstance(args[1], str):
+            with lock:
+                seen_budgets[args[1]] = kwargs.get("budget_s")
+        return orig_route(*args, **kwargs)
+
+    monkeypatch.setattr(StudioController, "_store_card_compute", staticmethod(watched_compute))
+    monkeypatch.setattr(dax_route, "route_measure", watched_route)
+
+    def wait_idle() -> None:
+        manager = controller._store_requests
+        if manager is not None and manager.pending() > 0:
+            loop = QEventLoop()
+            guard = QTimer()
+            guard.setSingleShot(True)
+            timed_out: list[bool] = []
+            guard.timeout.connect(lambda: (timed_out.append(True), loop.quit()))
+            controller.storeRequestsIdle.connect(loop.quit)
+            guard.start(int(BACKGROUND_BUDGET_S * 1000) + 10_000)
+            loop.exec()
+            guard.stop()
+            controller.storeRequestsIdle.disconnect(loop.quit)
+            assert not timed_out, "background card requests did not finish before guard"
+        QApplication.processEvents()
+
+    shapes: list[tuple[str, str]] = [
+        ("Probe IF", "IF(SUM(sales[qty]) > 0, DIVIDE(SUM(sales[amount]), SUM(sales[qty])), 0)"),
+        ("Probe VAR", "VAR total = SUM(sales[amount]) VAR cnt = COUNTROWS(sales) RETURN DIVIDE(total, cnt)"),
+        ("Probe ALL", "CALCULATE(SUM(sales[amount]), ALL(sales))"),
+        ("Probe REMOVEFILTERS", "CALCULATE(SUM(sales[amount]), REMOVEFILTERS(sales))"),
+        ("Probe SUMX", "SUMX(sales, sales[qty] * sales[amount])"),
+        ("Probe AVERAGEX", "AVERAGEX(sales, sales[qty] * sales[amount])"),
+        ("Probe COUNTROWS FILTER", "COUNTROWS(FILTER(sales, sales[qty] > 5))"),
+        ("Probe MEDIAN", "MEDIAN(sales[amount])"),
+    ]
+    ytd_name, ytd_expr = "Probe TOTALYTD", "TOTALYTD(SUM(sales[amount]), sales[order_date])"
+
+    prev_async = controller._store_async
+    saved_twin_measures = list(memory_twin._project["model"].get("measures", []))
+    try:
+        controller._store_async = True
+        for name, expr in shapes:
+            assert controller.create_measure(name, expr) is True, (name, controller.statusMessage)
+        wait_idle()
+
+        assert controller.create_measure(ytd_name, ytd_expr) is False
+        assert ytd_name in controller.statusMessage and "cannot be computed on a large table yet" in controller.statusMessage
+
+        controller._project["model"]["measures"].append(
+            normalize_measure(ytd_name, ytd_expr, home_table_id=controller._active_model_table_id())
+        )
+        with lock:
+            compute_results.clear()
+            seen_budgets.clear()
+        controller._refresh_report()
+        wait_idle()
+
+        twin_aid = memory_twin._active_model_table_id()
+        twin_loaded = memory_twin._loaded_candidates[memory_twin._active_source_id]
+        twin_measures = [normalize_measure(n, e, home_table_id=twin_aid) for n, e in shapes]
+        memory_twin._project["model"]["measures"] = twin_measures
+        memory_twin._refresh_report()
+        engine_values = evaluate_measures(
+            twin_measures,
+            twin_loaded.rows,
+            twin_loaded.headers,
+            memory_twin._active_model_table_name(),
+            measure_names=[n for n, _ in shapes],
+            table_context=memory_twin._measure_table_context(),
+            relationships=[],
+            filter_table_ids=set(),
+            active_table_id=twin_aid,
+        )
+
+        for name, _ in shapes:
+            assert name in compute_results, name
+            answer, on_worker = compute_results[name]
+            assert on_worker is True, f"{name} did not run via background _store_card_compute"
+            assert seen_budgets.get(name) == BACKGROUND_BUDGET_S, (name, seen_budgets.get(name))
+            assert isinstance(answer, StoreAnswer), (name, answer)
+            eng_val = engine_values[name]
+            assert type(answer.value) is type(eng_val), (name, type(answer.value), type(eng_val))
+            if isinstance(answer.value, Decimal):
+                if answer.value.is_nan() or eng_val.is_nan():
+                    assert answer.value.is_nan() and eng_val.is_nan() and answer.value.is_signed() == eng_val.is_signed()
+                else:
+                    assert answer.value == eng_val and (
+                        not answer.value.is_zero() or answer.value.is_signed() == eng_val.is_signed()
+                    ), (name, answer.value, eng_val)
+            else:
+                assert answer.value == eng_val, (name, answer.value, eng_val)
+            assert _measure_text(controller, name) == _measure_text(memory_twin, name), (
+                name, _measure_text(controller, name), _measure_text(memory_twin, name)
+            )
+
+        assert ytd_name in compute_results
+        ytd_answer, ytd_on_worker = compute_results[ytd_name]
+        assert ytd_on_worker is True
+        assert seen_budgets.get(ytd_name) == BACKGROUND_BUDGET_S
+        assert isinstance(ytd_answer, RouteRefusal), ytd_answer
+        assert ytd_name not in controller._measure_values
+        assert ytd_name not in controller._kpis
+        assert ytd_name in controller._measure_errors
+        assert "cannot be computed on a large table yet" in controller._measure_errors[ytd_name]
+        assert set(controller._measure_errors) == {ytd_name}, controller._measure_errors
+    finally:
+        controller._project["model"]["measures"] = [
+            m for m in controller._project["model"].get("measures", []) if str(m.get("name")) != ytd_name
+        ]
+        for name, _ in reversed(shapes):
+            if any(str(m.get("name")) == name for m in controller._project["model"].get("measures", [])):
+                assert controller.remove_measure(name) is True, (name, controller.statusMessage)
+        wait_idle()
+        controller._close_store_requests()
+        controller._store_async = prev_async
+        memory_twin._project["model"]["measures"] = saved_twin_measures
+        memory_twin._refresh_report()
+
+
 def test_store_plus_ordinary_table_is_refused_as_today(qapp: QApplication, tmp_path: Path) -> None:
     rows = [[i, "East", "P01", i % 7, f"{i}.50", "-1.00", "2024-01-01", "TRUE"] for i in range(1, 801)]
     controller, project_store = make_store_controller(tmp_path, rows)
