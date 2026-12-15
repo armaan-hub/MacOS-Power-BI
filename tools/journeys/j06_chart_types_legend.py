@@ -34,9 +34,6 @@ LEGEND_BAND = 40
 INK_MIN = 0.02
 # step name -> (reason, fixed_by): the chart defects measured in the run (both palettes)
 FAILING: dict[str, tuple[str, str]] = {
-    'chart_area_series': ('measured on the synthetic Channel legend: area: 1 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),
-    'chart_column_series': ('measured on the synthetic Channel legend: column: 2 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),
-    'chart_line_series': ('measured on the synthetic Channel legend: line: 0 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),
 }
 MEASURED: dict = {}
 

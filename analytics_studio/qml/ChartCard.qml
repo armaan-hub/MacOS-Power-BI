@@ -170,8 +170,14 @@ Rectangle {
     }
 
     function computeValueTicks(type, seriesData, lineSeriesData) {
-        const vals = seriesData || []
+        const vals = []
         const lineVals = lineSeriesData || []
+        for (let i = 0; i < (seriesData || []).length; ++i) {
+            // UX2.1: a clustered chart is scaled by its own legend values, not by the category totals
+            const pieces = root.isClusteredLegend() ? (seriesData[i].segments || []) : [seriesData[i]]
+            for (let j = 0; j < pieces.length; ++j)
+                vals.push(pieces[j])
+        }
         let minV = 0
         let maxV = 0
         let count = 0
@@ -579,7 +585,182 @@ Rectangle {
         return root.chartType === "stackedArea" || root.chartType === "area100"
     }
     function hasMultiSeriesLegend() {
-        return root.isStacked() || root.chartType === "ribbon"
+        return root.isStacked() || root.chartType === "ribbon" || root.isClusteredLegend()
+    }
+    // UX2.1: column, bar, line and area charts split by the Legend well: one series per legend value
+    function isClusteredLegend() {
+        return (root.chartType === "column" || root.chartType === "bar" || root.chartType === "line"
+                || root.chartType === "area") && (root.series || []).length > 0
+                && Boolean((root.series[0] || {}).segments)
+    }
+    // UX2.1: bars side by side in each category (column, bar), a line per legend value, an area per legend value drawn
+    // over each other. An empty slot (no rows for that category and legend value) is no bar and breaks a line.
+    function drawClustered(ctx, width, height, padLeft, padTop, plotW, plotH, zeroFrac, maxValue, hasHighlights) {
+        const values = root.series || []
+        const count = (values[0].segments || []).length
+        const isBar = root.chartType === "bar"
+        const xs = values.map(function(value, i) { return padLeft + plotW * (i + 0.5) / values.length })
+        root.drawStackLegend(ctx, width, values, isBar ? 38 + root.axisTitleLeftPad : padLeft)
+        ctx.font = "10px sans-serif"
+        ctx.textAlign = "center"
+        ctx.textBaseline = "top"
+        if (root.chartType === "column") {
+            const step = plotW / values.length
+            const groupW = Math.max(5, step * 0.7)
+            const subW = groupW / count
+            const barBaseY = padTop + plotH - plotH * zeroFrac
+            const showLabel = []
+            const columnLabels = root.layoutCategoryAxisLabels(ctx, values, xs, plotW, width)
+            for (let k = 0; k < columnLabels.length; ++k)
+                showLabel[columnLabels[k].index] = columnLabels[k]
+            for (let i = 0; i < values.length; ++i) {
+                const segments = values[i].segments || []
+                const barW = Math.max(2, subW - 2)
+                for (let j = 0; j < segments.length; ++j) {
+                    const v = Number(segments[j].value) || 0
+                    const barH = plotH * v / maxValue
+                    const x = padLeft + i * step + (step - groupW) / 2 + j * subW + (subW - barW) / 2
+                    const top = Math.min(barBaseY, barBaseY - barH)
+                    if (!segments[j].empty) {
+                        ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
+                        ctx.fillRect(x, top, barW, Math.abs(barH))
+                        const selectedValue = root.highlightedSegmentValue(values[i].label, segments[j].label)
+                        if (selectedValue !== null) {
+                            const highlightH = plotH * Math.min(Math.max(0, selectedValue), v) / maxValue
+                            ctx.fillStyle = root.pieColor(j)
+                            ctx.fillRect(x, Math.min(barBaseY, barBaseY - highlightH), barW, Math.abs(highlightH))
+                        }
+                    }
+                    if (root.showDataLabels && !segments[j].empty) {
+                        ctx.fillStyle = root.dataLabelColor
+                        ctx.textBaseline = "bottom"
+                        ctx.fillText(root.noteLabel(root.labelFor(v, segments[j])), x + barW / 2, Math.max(10, top - 3))
+                        ctx.textBaseline = "top"
+                    }
+                }
+                if (root.showXAxis && showLabel[i]) {
+                    ctx.fillStyle = "#647382"
+                    root.drawAxisText(ctx, showLabel[i].text, showLabel[i].x, padTop + plotH + 5)
+                }
+            }
+        } else if (isBar) {
+            const step = plotH / values.length
+            const groupH = Math.max(5, step * 0.7)
+            const subH = groupH / count
+            const barBaseX = padLeft + plotW * zeroFrac
+            const labelStride = Math.max(1, Math.ceil(12 / step))
+            const sideDrawn = []
+            for (let i = 0; i < values.length; ++i) {
+                const segments = values[i].segments || []
+                const barH = Math.max(2, subH - 2)
+                for (let j = 0; j < segments.length; ++j) {
+                    const v = Number(segments[j].value) || 0
+                    const barW = plotW * v / maxValue
+                    const y = padTop + i * step + (step - groupH) / 2 + j * subH + (subH - barH) / 2
+                    if (!segments[j].empty) {
+                        ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
+                        ctx.fillRect(Math.min(barBaseX, barBaseX + barW), y, Math.abs(barW), barH)
+                        const selectedValue = root.highlightedSegmentValue(values[i].label, segments[j].label)
+                        if (selectedValue !== null) {
+                            const highlightW = plotW * Math.min(Math.max(0, selectedValue), v) / maxValue
+                            ctx.fillStyle = root.pieColor(j)
+                            ctx.fillRect(Math.min(barBaseX, barBaseX + highlightW), y, Math.abs(highlightW), barH)
+                        }
+                    }
+                    if (root.showDataLabels && !segments[j].empty) {
+                        const labelText = root.noteLabel(root.labelFor(v, segments[j]))
+                        const labelX = barBaseX + Math.max(0, barW) + 4
+                        if (labelX + root.barLabelWidth(labelText) <= width - 2) {
+                            ctx.fillStyle = root.dataLabelColor
+                            ctx.textAlign = "left"
+                            ctx.textBaseline = "middle"
+                            ctx.fillText(labelText, labelX, y + barH / 2)
+                            ctx.textAlign = "center"
+                        }
+                    }
+                }
+                if (root.showYAxis && i % labelStride === 0) {
+                    const sideText = root.sideLabelText(String(values[i].label || ""), padLeft)
+                    ctx.textAlign = "right"
+                    ctx.textBaseline = "middle"
+                    ctx.fillStyle = "#647382"
+                    ctx.fillText(sideText, padLeft - 5, padTop + i * step + step / 2, padLeft - 8 - root.axisTitleLeftPad)
+                    if (sideText !== "")
+                        sideDrawn.push(sideText)
+                    ctx.textAlign = "center"
+                }
+            }
+            root.lastDrawnAxisLabels = sideDrawn
+        } else if (root.chartType === "line") {
+            for (let j = 0; j < count; ++j) {
+                ctx.strokeStyle = hasHighlights ? "#b8c2cc" : root.pieColor(j)
+                ctx.lineWidth = 2
+                ctx.beginPath()
+                let open = false
+                for (let i = 0; i < values.length; ++i) {
+                    const segment = (values[i].segments || [])[j]
+                    if (segment.empty) {
+                        open = false
+                        continue
+                    }
+                    const y = padTop + plotH - plotH * (zeroFrac + (Number(segment.value) || 0) / maxValue)
+                    if (open) ctx.lineTo(xs[i], y); else ctx.moveTo(xs[i], y)
+                    open = true
+                }
+                ctx.stroke()
+                for (let i = 0; i < values.length; ++i) {
+                    const segment = (values[i].segments || [])[j]
+                    if (segment.empty)
+                        continue
+                    const v = Number(segment.value) || 0
+                    const y = padTop + plotH - plotH * (zeroFrac + v / maxValue)
+                    ctx.fillStyle = hasHighlights ? "#b8c2cc" : root.pieColor(j)
+                    ctx.beginPath(); ctx.arc(xs[i], y, 3, 0, Math.PI * 2); ctx.fill()
+                    if (root.showDataLabels) {
+                        ctx.fillStyle = root.dataLabelColor
+                        ctx.textBaseline = "bottom"
+                        ctx.fillText(root.noteLabel(root.labelFor(v, segment)), xs[i], Math.max(10, y - 5))
+                        ctx.textBaseline = "top"
+                    }
+                }
+            }
+            root.drawClusteredXAxis(ctx, values, xs, plotW, width, padTop + plotH + 5)
+        } else {
+            const baseY = padTop + plotH - plotH * zeroFrac
+            for (let j = 0; j < count; ++j) {
+                const points = []
+                for (let i = 0; i < values.length; ++i) {
+                    const segment = (values[i].segments || [])[j]
+                    points.push({ x: xs[i], y: padTop + plotH - plotH * (zeroFrac + (Number(segment.value) || 0) / maxValue) })
+                }
+                ctx.beginPath()
+                ctx.moveTo(points[0].x, baseY)
+                for (let i = 0; i < points.length; ++i)
+                    ctx.lineTo(points[i].x, points[i].y)
+                ctx.lineTo(points[points.length - 1].x, baseY)
+                ctx.closePath()
+                ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
+                ctx.globalAlpha = hasHighlights ? 0.8 : 0.24
+                ctx.fill()
+                ctx.globalAlpha = 1
+                ctx.beginPath()
+                ctx.moveTo(points[0].x, points[0].y)
+                for (let i = 1; i < points.length; ++i)
+                    ctx.lineTo(points[i].x, points[i].y)
+                ctx.strokeStyle = hasHighlights ? "#b8c2cc" : root.pieColor(j)
+                ctx.lineWidth = 2
+                ctx.stroke()
+            }
+            root.drawClusteredXAxis(ctx, values, xs, plotW, width, padTop + plotH + 5)
+        }
+    }
+    function drawClusteredXAxis(ctx, values, xs, plotW, width, y) {
+        if (!root.showXAxis)
+            return
+        const bottomLabels = root.layoutBottomAxisLabels(ctx, values, xs, plotW, width)
+        ctx.fillStyle = "#647382"
+        for (let k = 0; k < bottomLabels.length; ++k)
+            root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, y)
     }
     function drawStackLegend(ctx, canvasWidth, values, padLeft) {
         const segments = values.length ? (values[0].segments || []) : []
@@ -2222,6 +2403,8 @@ Rectangle {
                                 Math.max(1, tile.width - 8))
                         }
                     }
+                } else if (root.isClusteredLegend()) {
+                    root.drawClustered(ctx, width, height, padLeft, padTop, plotW, plotH, zeroFrac, maxValue, hasHighlights)
                 } else if (root.chartType === "pie" || root.chartType === "donut") {
                     const slices = []
                     let total = 0

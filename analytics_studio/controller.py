@@ -597,6 +597,8 @@ _REPORT_FILTER_MULTI_VALUE = {"is_any_of", "is_none_of"}
 _REPORT_FILTER_RELATIVE_DATE = "relative_date"
 _REPORT_FILTER_RELATIVE_TIME = "relative_time"
 _REPORT_FILTER_TOP_N = "top_n"
+# UX2.1: these chart types split by the Legend well, one bar, line or area per legend value (like the stacked types)
+_CLUSTERED_LEGEND_TYPES = frozenset({"column", "bar", "line", "area", "funnel"})
 _VISUAL_FIELD_AGGREGATIONS = {
     "sum": "Sum",
     "count": "Count",
@@ -21246,6 +21248,8 @@ class StudioController(QObject):
                 visual.setdefault("field_aggregations", {}).setdefault(
                     field_name, aggregation
                 )
+        if well_name == "Legend" and not visual.get("show_legend_user_set"):
+            visual["show_legend"] = True  # UX2.1: a legend split needs its legend shown
         self._dirty = True
         self._refresh_report()
         self.stateChanged.emit()
@@ -21575,6 +21579,8 @@ class StudioController(QObject):
                     visual_filter["visual_name"] = str(normalized)
             self._cross_filters.pop(old_title, None)
         visual[property_key] = normalized
+        if property_key == "show_legend":
+            visual["show_legend_user_set"] = True  # UX2.1: a Legend field no longer turns this back on
         self._report_filter_context_cache.clear()
         self._report_view_refusal_for_user_action()
         self._refresh_report()
@@ -23404,6 +23410,7 @@ class StudioController(QObject):
         category_model_table_id: str,
         legend_model_table_id: str,
         visual_axis_values: tuple[Any, ...] | None = None,
+        clustered: bool = False,
     ) -> list[dict[str, object]]:
         if not category_column:
             return []
@@ -23514,8 +23521,13 @@ class StudioController(QObject):
             ]
             if not present:
                 continue
+            # UX2.1: a clustered chart keeps every legend value in each category; a missing combination is an empty slot
+            slots = [(legend, grouped_values.get((category, legend))) for legend in legends] if clustered else present
             segments: list[dict[str, object]] = []
-            for legend, value in present:
+            for legend, value in slots:
+                if value is None:
+                    segments.append({"label": _legend_label(legend), "value": 0.0, "empty": True})
+                    continue
                 segment: dict[str, object] = {
                     "label": _legend_label(legend), "value": float(value),
                 }
@@ -23596,6 +23608,9 @@ class StudioController(QObject):
         x_col = x_binding[1] if x_binding else None
         y_col = y_binding[1] if y_binding else None
         legend_col = legend_binding[1] if legend_binding else None
+        if visual.get("type") in {"pie", "donut"} and legend_col:
+            # UX2.1: the legend gives the slices, as it gives the segments of a stacked chart; an axis is ignored
+            x_binding, x_col, legend_binding, legend_col = legend_binding, legend_col, None, None
         aggregation = str(
             visual.get("field_aggregations", {}).get(y_col, "sum")
         ).casefold()
@@ -23647,8 +23662,12 @@ class StudioController(QObject):
             "stackedBar", "stackedColumn", "bar100", "column100",
             "stackedArea", "area100", "ribbon",
         } or (visual.get("type") == "lineStackedColumn" and value_well != "Line Y-axis" and bool(legend_col))
+        clustered = (
+            visual.get("type") in _CLUSTERED_LEGEND_TYPES and bool(legend_col) and not is_stacked_chart
+        )
+        is_legend_split = is_stacked_chart or clustered
         if measure_name:
-            stacked = is_stacked_chart
+            stacked = is_legend_split
             try:
                 series = self._measure_visual_series(
                     measure_name,
@@ -23664,6 +23683,7 @@ class StudioController(QObject):
                         legend_binding[0] if legend_binding else ""
                     ),
                     visual_axis_values=visual_axis_values,
+                    clustered=clustered,
                 )
             except LargeTableError as exc:
                 self._set_status(str(exc))
@@ -23677,7 +23697,7 @@ class StudioController(QObject):
             self._sync_blank_member_visuals()
             return series
 
-        if is_stacked_chart:
+        if is_legend_split:
             if not x_col or not y_col:
                 return []
 
@@ -23743,20 +23763,30 @@ class StudioController(QObject):
                     _report_cell_text(segment_values[key]), repr(key),
                 ),
             )
-            return [
-                {
-                    "label": _report_cell_text(category_values[category]),
-                    "value": float(sum((grouped.get((category, segment), Decimal(0)) for segment in segments), Decimal(0))),
-                    "segments": [
-                        {
-                            "label": _report_cell_text(segment_values[segment]),
-                            "value": float(grouped.get((category, segment), Decimal(0))),
-                        }
-                        for segment in segments
-                    ],
-                }
+            totals = {
+                category: sum((grouped.get((category, segment), Decimal(0)) for segment in segments), Decimal(0))
                 for category in categories
-            ]
+            }
+            if clustered and category_order is None and visual.get("type") in {"bar", "funnel"}:
+                # the same order as the chart without a Legend field: largest total first
+                categories = sorted(categories, key=lambda category: totals[category], reverse=True)
+            series_rows: list[dict[str, object]] = []
+            for category in categories:
+                segment_rows: list[dict[str, object]] = []
+                for segment in segments:
+                    segment_row: dict[str, object] = {
+                        "label": _report_cell_text(segment_values[segment]),
+                        "value": float(grouped.get((category, segment), Decimal(0))),
+                    }
+                    if clustered and (category, segment) not in grouped:
+                        segment_row["empty"] = True  # UX2.1: no rows for this category and legend value
+                    segment_rows.append(segment_row)
+                series_rows.append({
+                    "label": _report_cell_text(category_values[category]),
+                    "value": float(totals[category]),
+                    "segments": segment_rows,
+                })
+            return series_rows
 
         from collections import defaultdict
         from decimal import Decimal
