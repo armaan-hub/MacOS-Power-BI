@@ -37,6 +37,7 @@ from PySide6.QtGui import (
     QPen,
     QRegularExpressionValidator,
     QShortcut,
+    QTextCharFormat,
     QTextCursor,
     QValidator,
 )
@@ -72,6 +73,7 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
+    QTextEdit,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -194,6 +196,19 @@ def _m_field_reference(name: str) -> str:
     return f"[{name}]"
 
 
+_AUTO_CLOSE_PAIRS = {'"': '"', "(": ")", "[": "]", "{": "}"}
+
+
+def _default_column_name(columns: Sequence[str]) -> str:
+    """Power BI's default name for a new custom column: "Custom", then "Custom.1", "Custom.2", ... when taken."""
+    if "Custom" not in columns:
+        return "Custom"
+    number = 1
+    while f"Custom.{number}" in columns:
+        number += 1
+    return f"Custom.{number}"
+
+
 class CustomColumnDialog(QDialog):
     """Formula-first editor for the supported row-scoped Power Query subset."""
 
@@ -219,6 +234,8 @@ class CustomColumnDialog(QDialog):
         self._parameters = [dict(item) for item in (parameters or [])]
         self._validate_callback = validate_callback
         self._accepted_value: tuple[str, str] | None = None
+        self._editing = bool(initial_name)
+        self._syntax_error: PowerQueryExpressionError | None = None
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 16, 18, 14)
@@ -239,7 +256,7 @@ class CustomColumnDialog(QDialog):
         self.name_edit.setObjectName("customColumnNameEdit")
         self.name_edit.setMaxLength(120)
         self.name_edit.setPlaceholderText("Column name")
-        self.name_edit.setText(initial_name)
+        self.name_edit.setText(initial_name or _default_column_name(self._columns))
         name_row.addWidget(self.name_edit, 1)
         layout.addLayout(name_row)
 
@@ -277,12 +294,19 @@ class CustomColumnDialog(QDialog):
         parameter_row.addWidget(self.insert_parameter_button)
         formula_layout.addLayout(parameter_row)
 
+        status_row = QHBoxLayout()
         self.syntax_status_label = QLabel()
         self.syntax_status_label.setObjectName("customColumnSyntaxStatus")
         self.syntax_status_label.setWordWrap(True)
         self.syntax_status_label.setMinimumHeight(24)
-        self.syntax_status_label.setStyleSheet("padding: 2px 4px; color: #425768;")
-        formula_layout.addWidget(self.syntax_status_label)
+        self.syntax_status_label.setStyleSheet(f"padding: 2px 4px; color: {LIGHT_TOKENS['text_secondary']};")
+        status_row.addWidget(self.syntax_status_label, 1)
+        self.show_error_button = QPushButton("Show error")
+        self.show_error_button.setObjectName("customColumnShowErrorButton")
+        self.show_error_button.setVisible(False)
+        self.show_error_button.clicked.connect(self._show_syntax_error)
+        status_row.addWidget(self.show_error_button)
+        formula_layout.addLayout(status_row)
 
         self.syntax_help_label = QLabel()
         self.syntax_help_label.setObjectName("customColumnSyntaxHelp")
@@ -376,6 +400,13 @@ class CustomColumnDialog(QDialog):
         reference_layout.addWidget(self.insert_function_button)
         editor_row.addWidget(reference_panel)
         layout.addLayout(editor_row, 1)
+
+        self.save_reason_label = QLabel()
+        self.save_reason_label.setObjectName("customColumnSaveReason")
+        self.save_reason_label.setWordWrap(True)
+        self.save_reason_label.setStyleSheet(f"color: {LIGHT_TOKENS['error']};")
+        self.save_reason_label.setVisible(False)
+        layout.addWidget(self.save_reason_label)
 
         self.error_label = QLabel()
         self.error_label.setObjectName("customColumnDialogError")
@@ -480,7 +511,33 @@ class CustomColumnDialog(QDialog):
                 if key == Qt.Key.Key_Escape:
                     self.completion_list.hide()
                     return True
+        if obj is self.expression_edit and event.type() == QEvent.Type.KeyPress and self._auto_close_key(event):
+            return True
         return super().eventFilter(obj, event)
+
+    def _auto_close_key(self, event: Any) -> bool:
+        """Quotes and brackets close themselves; typing a closer steps over it; Backspace after an opener removes both."""
+        cursor = self.expression_edit.textCursor()
+        if cursor.hasSelection():
+            return False
+        text = self.expression_edit.toPlainText()
+        position = cursor.position()
+        before = text[position - 1] if position > 0 else ""
+        after = text[position:position + 1]
+        typed = event.text()
+        if event.key() == Qt.Key.Key_Backspace and before in _AUTO_CLOSE_PAIRS and after == _AUTO_CLOSE_PAIRS[before]:
+            cursor.setPosition(position - 1)
+            cursor.setPosition(position + 1, QTextCursor.MoveMode.KeepAnchor)
+            cursor.removeSelectedText()
+        elif len(typed) == 1 and typed in _AUTO_CLOSE_PAIRS.values() and after == typed:
+            cursor.movePosition(QTextCursor.MoveOperation.Right)
+        elif len(typed) == 1 and typed in _AUTO_CLOSE_PAIRS:
+            cursor.insertText(typed + _AUTO_CLOSE_PAIRS[typed])
+            cursor.movePosition(QTextCursor.MoveOperation.Left)
+        else:
+            return False
+        self.expression_edit.setTextCursor(cursor)
+        return True
 
     def _accept_completion(self, *_args: object) -> None:
         item = self.completion_list.currentItem()
@@ -507,6 +564,7 @@ class CustomColumnDialog(QDialog):
         stripped = text.strip()
 
         # Update syntax status
+        self._syntax_error = None
         if not stripped:
             status_text = ""
         else:
@@ -521,9 +579,15 @@ class CustomColumnDialog(QDialog):
                 ):
                     status_text = "No syntax errors have been detected."
                 else:
-                    status_text = msg
+                    self._syntax_error = exc
+                    status_text = msg if exc.line is None else f"{msg} (line {exc.line}, column {exc.column})"
 
         self.syntax_status_label.setText(status_text)
+        colour = LIGHT_TOKENS["error"] if self._syntax_error is not None else LIGHT_TOKENS["text_secondary"]
+        self.syntax_status_label.setStyleSheet(f"padding: 2px 4px; color: {colour};")
+        self._mark_syntax_error()
+        self.show_error_button.setVisible(self._syntax_error is not None and self._syntax_error.position is not None)
+        self._refresh_save_state()
 
         # Refresh completion popup
         caret = self.expression_edit.textCursor().position()
@@ -575,10 +639,51 @@ class CustomColumnDialog(QDialog):
             )
         self.syntax_help_label.setText(text)
 
+    def _mark_syntax_error(self) -> None:
+        selections: list[QTextEdit.ExtraSelection] = []
+        error = self._syntax_error
+        if error is not None and error.position is not None:
+            length = len(self.expression_edit.toPlainText())
+            start = min(error.position, max(length - 1, 0))
+            cursor = QTextCursor(self.expression_edit.document())
+            cursor.setPosition(start)
+            cursor.setPosition(min(start + 1, length), QTextCursor.MoveMode.KeepAnchor)
+            wave = QTextCharFormat()
+            wave.setUnderlineStyle(QTextCharFormat.UnderlineStyle.WaveUnderline)
+            wave.setUnderlineColor(QColor(LIGHT_TOKENS["error"]))
+            selection = QTextEdit.ExtraSelection()
+            selection.cursor = cursor
+            selection.format = wave
+            selections.append(selection)
+        self.expression_edit.setExtraSelections(selections)
+
+    def _show_syntax_error(self) -> None:
+        error = self._syntax_error
+        if error is None or error.position is None:
+            return
+        cursor = self.expression_edit.textCursor()
+        cursor.setPosition(error.position)
+        self.expression_edit.setTextCursor(cursor)
+        self.expression_edit.setFocus()
+
+    def _save_blocked_reason(self) -> str | None:
+        verb = "save" if self._editing else "add"
+        if not self.name_edit.text().strip():
+            return "Enter a column name."
+        if self.name_edit.text().strip() in self._columns:
+            return "A column with this name already exists."
+        if not self.expression_edit.toPlainText().strip():
+            return "Enter a custom-column formula."
+        if self._syntax_error is not None:
+            return f"Fix the syntax error to {verb} the column."
+        return None
+
     def _refresh_save_state(self, *_args: object) -> None:
-        self.save_button.setEnabled(
-            bool(self.name_edit.text().strip() and self.expression_edit.toPlainText().strip())
-        )
+        reason = self._save_blocked_reason()
+        self.save_button.setEnabled(reason is None)
+        self.save_button.setToolTip(reason or "")
+        self.save_reason_label.setText(reason or "")
+        self.save_reason_label.setVisible(reason is not None)
 
     def _accept_column(self) -> None:
         name = self.name_edit.text().strip()

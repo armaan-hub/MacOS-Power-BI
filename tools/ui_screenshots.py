@@ -528,6 +528,14 @@ def simple(make):
     return run
 
 
+def _custom_column_error_dialog(ws: Workspace):
+    from analytics_studio.local_table_dialogs import CustomColumnDialog
+
+    dialog = CustomColumnDialog(ws.headers)
+    dialog.expression_edit.setPlainText('if [Rate] = (null) then "0%" else "5%')
+    return dialog
+
+
 def run_transform(rec: Recorder, ws: Workspace) -> None:
     from analytics_studio.local_table_dialogs import TransformDataDialog
 
@@ -579,6 +587,7 @@ def _build_factory() -> dict:
         "ChooseColumnsDialog": simple(lambda ws: ChooseColumnsDialog(ws.headers, checked={"Region", "Amount"})),
         "ConditionalColumnDialog": simple(lambda ws: ConditionalColumnDialog(ws.headers)),
         "CustomColumnDialog": simple(lambda ws: CustomColumnDialog(ws.headers)),
+        "CustomColumnDialog_error": simple(lambda ws: _custom_column_error_dialog(ws)),
         "DateTableDialog": simple(lambda ws: DateTableDialog(ws.table_list, ws.candidates)),
         "EnterDataDialog": simple(lambda ws: EnterDataDialog(replacing=False, initial_text="Region\nNorth")),
         "FileImportPreviewDialog": simple(lambda ws: FileImportPreviewDialog(ws.xlsx, replacing=False)),
@@ -972,7 +981,7 @@ def parent_main(args) -> int:
         print("UNLISTED QDIALOG CLASSES (add each to FACTORY or SKIPPED in tools/ui_screenshots.py): "
               + ", ".join(unlisted), file=sys.stderr)
         return 2
-    stale = sorted(name for name in list(FACTORY) + list(SKIPPED) if name not in discovered)
+    stale = sorted(name for name in list(FACTORY) + list(SKIPPED) if name.split("_")[0] not in discovered)
     if stale:
         print("warning: FACTORY/SKIPPED names with no matching class: " + ", ".join(stale), file=sys.stderr)
 

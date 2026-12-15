@@ -81,7 +81,7 @@ def compile_m_formula(expression: str, *, app_names: Iterable[str] = ()) -> Comp
     try:
         node = parse("each " + expression)
     except MSyntaxError as exc:
-        raise PowerQueryExpressionError(exc.message) from exc
+        raise _syntax_error(exc, expression) from exc
     except RecursionError as exc:
         raise PowerQueryExpressionError("The expression is nested too deeply.") from exc
     if not isinstance(node, A.EachExpr):
@@ -98,6 +98,18 @@ def compile_m_formula(expression: str, *, app_names: Iterable[str] = ()) -> Comp
     ]
     function = evaluate(node, root_env())
     return CompiledMFormula(expression, function, tuple(unsupported), unknown)
+
+
+def _syntax_error(exc: MSyntaxError, expression: str) -> PowerQueryExpressionError:
+    """The parser's error with its place in ``expression`` (the parser read ``each `` in front of it)."""
+    error = PowerQueryExpressionError(exc.message)
+    if exc.position is not None:
+        position = max(0, exc.position - len("each "))
+        before = expression[:position]
+        error.position = position
+        error.line = before.count("\n") + 1
+        error.column = position - (before.rfind("\n") + 1) + 1
+    return error
 
 
 def evaluate_m_formula(compiled: CompiledMFormula, row: dict[str, Any]) -> Any:

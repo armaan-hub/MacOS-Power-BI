@@ -25,6 +25,10 @@ MAX_EXPRESSION_OUTPUT_BYTES = 80 * 1024 * 1024
 class ExpressionError(ValueError):
     """Invalid or unsupported custom-column expression or value."""
 
+    position: int | None = None
+    line: int | None = None
+    column: int | None = None
+
 
 _NUMBER_PATTERN = re.compile(r"(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
 _IDENTIFIER_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?")
