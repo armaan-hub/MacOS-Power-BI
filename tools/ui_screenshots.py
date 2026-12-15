@@ -23,6 +23,7 @@ import sys
 import tempfile
 import time
 import traceback
+import uuid
 from pathlib import Path
 from unittest.mock import patch
 
@@ -712,7 +713,7 @@ def child_main(args) -> int:
 
     rec = Recorder(app, palette, folder, only)
     window_color = app.palette().color(app.palette().ColorRole.Window).name()
-    with _fixed_temp_folder() as tmp, \
+    with _fixed_temp_folder(args.temp_name) as tmp, \
             patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No), \
             patch.object(QMessageBox, "warning", return_value=QMessageBox.StandardButton.Ok), \
             patch.object(QMessageBox, "information", return_value=QMessageBox.StandardButton.Ok), \
@@ -739,11 +740,12 @@ def child_main(args) -> int:
 
 
 @contextlib.contextmanager
-def _fixed_temp_folder():
-    """A fresh empty folder with a constant name, so the dark and light renders print the same paths."""
-    folder = Path(tempfile.gettempdir()) / "ui_screenshots_fixed"
+def _fixed_temp_folder(temp_name: str):
+    """A fresh empty work folder named after the parent run, so the dark and light renders print the same paths
+    and two runs at once never delete each other's files."""
+    folder = Path(tempfile.gettempdir()) / temp_name / "work"
     shutil.rmtree(folder, ignore_errors=True)
-    folder.mkdir()
+    folder.mkdir(parents=True)
     try:
         yield folder
     finally:
@@ -842,8 +844,9 @@ def write_pairs(out: Path, names: list[str], dark_pngs: dict[str, Path], light_p
     return written
 
 
-def _run_palette(out: Path, palette: str, only: str | None) -> dict:
-    command = [sys.executable, str(Path(__file__).resolve()), "--child", palette, "--out", str(out)]
+def _run_palette(out: Path, palette: str, only: str | None, temp_name: str) -> dict:
+    command = [sys.executable, str(Path(__file__).resolve()), "--child", palette, "--out", str(out),
+               "--temp-name", temp_name]
     if only:
         command += ["--only", only]
     env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(ROOT))
@@ -980,7 +983,11 @@ def parent_main(args) -> int:
             return 1
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    parts = {palette: _run_palette(out, palette, args.only) for palette in palettes}
+    temp_name = f"ui_screenshots_{uuid.uuid4().hex}"
+    try:
+        parts = {palette: _run_palette(out, palette, args.only, temp_name) for palette in palettes}
+    finally:
+        shutil.rmtree(Path(tempfile.gettempdir()) / temp_name, ignore_errors=True)
 
     QApplication.instance() or QApplication(["ui-see-report"])
     names: list[str] = []
@@ -1022,6 +1029,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--only", default="")
     parser.add_argument("--palettes", default="dark,light")
     parser.add_argument("--child", default="")
+    parser.add_argument("--temp-name", default="")
     parser.add_argument("--charts", action="store_true")
     parser.add_argument("--only-types", default="")
     args = parser.parse_args(argv)
@@ -1031,6 +1039,8 @@ def main(argv: list[str] | None = None) -> int:
         import ui_charts
         return ui_charts.run(Path(args.out), args.only_types)
     if args.child:
+        if not args.temp_name:
+            parser.error("--temp-name is required with --child")
         return child_main(args)
     if not args.out:
         parser.error("--out is required")

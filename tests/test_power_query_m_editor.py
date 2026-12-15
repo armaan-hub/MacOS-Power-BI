@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QToolButton,
 )
 
+from analytics_studio.app_theme import LIGHT_TOKENS
 from analytics_studio.file_import import MAX_DATA_ROWS, ImportCandidate
 from analytics_studio.local_table_dialogs import CustomColumnDialog
 from analytics_studio.power_query_values import PowerQueryCellError, is_cell_error
@@ -103,10 +104,11 @@ class PowerQueryMEditorTests(unittest.TestCase):
             [dialog.ribbon_tabs.tabText(index) for index in range(dialog.ribbon_tabs.count())],
             ["Home", "Transform", "Add Column", "View", "Tools", "Help"],
         )
-        self.assertIn("background-color: #f4f6f8", dialog.styleSheet())
+        self.assertIn(f"background-color: {LIGHT_TOKENS['window']}", dialog.styleSheet())
+        self.assertGreater(QColor(LIGHT_TOKENS["window"]).lightness(), 200)
 
         advanced = PowerQueryMEditorDialog(self.source, [], "Sales Data")
-        self.assertIn("background-color: #f4f6f8", advanced.styleSheet())
+        self.assertIn(f"background-color: {LIGHT_TOKENS['window']}", advanced.styleSheet())
         dialog.deleteLater()
         advanced.deleteLater()
 
@@ -220,7 +222,7 @@ class PowerQueryMEditorTests(unittest.TestCase):
                 with self.subTest(header=type(header).__name__):
                     self.assertEqual(
                         header.palette().color(QPalette.ColorRole.Window),
-                        QColor("#edf2f5"),
+                        QColor(LIGHT_TOKENS["surface"]),
                     )
             dialog.deleteLater()
         finally:

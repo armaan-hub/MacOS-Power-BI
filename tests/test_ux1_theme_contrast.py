@@ -50,29 +50,34 @@ def _run_screenshots(out: Path) -> dict:
 
 class MainAppliesThemeTests(unittest.TestCase):
     def test_main_applies_app_theme_right_after_the_application_exists(self) -> None:
-        import analytics_studio.main as studio_main
-
-        calls: list[str] = []
-        real_application = studio_main.QApplication
-
-        class RecordingApplication(real_application):
-            def __init__(self, *args) -> None:
-                calls.append("application")
-                super().__init__(*args)
-
-        def theme(app) -> None:
-            calls.append("theme")
-            self.assertIsInstance(app, real_application)
-
-        def fonts() -> None:
-            calls.append("fonts")
-
-        with patch.object(studio_main, "QApplication", RecordingApplication), \
-                patch.object(studio_main, "apply_app_theme", theme), \
-                patch.object(studio_main, "install_bundled_fonts", fonts):
-            app = studio_main.create_application(["Analytics Studio"])
-            self.assertIsInstance(app, real_application)
-        self.assertEqual(calls, ["application", "theme", "fonts"])
+        script = (
+            "import json\n"
+            "from unittest.mock import patch\n"
+            "import analytics_studio.main as studio_main\n"
+            "calls = []\n"
+            "real_application = studio_main.QApplication\n"
+            "class RecordingApplication(real_application):\n"
+            "    def __init__(self, *args):\n"
+            "        calls.append('application')\n"
+            "        super().__init__(*args)\n"
+            "def theme(app):\n"
+            "    calls.append('theme')\n"
+            "    assert isinstance(app, real_application)\n"
+            "def fonts():\n"
+            "    calls.append('fonts')\n"
+            "with patch.object(studio_main, 'QApplication', RecordingApplication), \\\n"
+            "        patch.object(studio_main, 'apply_app_theme', theme), \\\n"
+            "        patch.object(studio_main, 'install_bundled_fonts', fonts):\n"
+            "    app = studio_main.create_application(['Analytics Studio'])\n"
+            "    assert isinstance(app, real_application)\n"
+            "print(json.dumps(calls))\n"
+        )
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", PYTHONPATH=str(ROOT), PYTHONDONTWRITEBYTECODE="1")
+        result = subprocess.run(
+            [sys.executable, "-c", script], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout.strip().splitlines()[-1]), ["application", "theme", "fonts"])
 
 
 class ThemeTokenTests(unittest.TestCase):
