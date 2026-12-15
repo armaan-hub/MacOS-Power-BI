@@ -1266,3 +1266,7 @@ Thinker PASS in round 2 (1 fix round); gate PASSED (pytest 116,767 passed, 0 DIF
 ## 13.187 UX1.4 stable object names and driver on the frozen app (2026-12-14, iteration 507)
 Names added to every interactive control on the journey screens (about 31 Python, 45 QML, plus drive-mode naming of message-box buttons); unnamed controls 0 on all measured screens; `tests/test_ux1_locators.py` added.
 The packaged .app builds and the driver runs on it (numpy pinned in build_mac.sh); gate passed (pytest 116,770 passed, 0 DIFF, 0 CRASH).
+
+## 13.188 UX1.5 user journeys with PNG baselines in the gate (2026-12-15, iteration 508)
+`tools/studio_journeys.py` and journeys j01..j08 drive the app; 143 steps pass, 20 are expected failures with a `fixed_by`, an unexpected pass fails the gate; 90 baselines, 2.3 MB.
+The gate passed (pytest 116,798 passed, 0 DIFF, 0 CRASH); the journeys add about 4 minutes to the gate (3:54 over the last run, over the 2 min limit).
