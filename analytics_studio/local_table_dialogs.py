@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import dataclasses
+import re
 from copy import copy, deepcopy
 from datetime import date, datetime, time
 from decimal import Decimal
@@ -15,6 +16,7 @@ from analytics_studio.m_engine.live_source_names import is_gap_message
 from uuid import uuid4
 
 from PySide6.QtCore import (
+    QByteArray,
     QEvent,
     QPoint,
     QRegularExpression,
@@ -35,12 +37,14 @@ from PySide6.QtGui import (
     QPalette,
     QPainter,
     QPen,
+    QPixmap,
     QRegularExpressionValidator,
     QShortcut,
     QTextCharFormat,
     QTextCursor,
     QValidator,
 )
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -1290,6 +1294,35 @@ class _PowerQueryValueFilterDialog(QDialog):
 
 _COLUMN_MENU_VALUE_LIMIT = 1_000
 _NOT_SUPPORTED_YET = "Not supported yet"
+# Tests set this to True: an unknown ribbon entry raises instead of getting the generic fallback icon (UX1.11).
+STRICT_RIBBON_ICONS = False
+_RIBBON_FALLBACK_ICON = "table"
+_RIBBON_ICON_PIXEL_SIZES = (16, 32, 64)
+
+
+def _fluent_ribbon_icon(name: str) -> QIcon | None:
+    """A Fluent icon from qml/icons/fluent, drawn in the theme accent so every ribbon icon has one colour (UX1.11)."""
+    folder = Path(__file__).resolve().parent / "qml" / "icons" / "fluent"
+    path = folder / f"{name}_20_regular.svg"
+    if not path.is_file():
+        path = next(iter(sorted(folder.glob(f"{name}_*_20_regular.svg"))), None)
+        if path is None:
+            return None
+    svg = re.sub(
+        r'fill="#[0-9a-fA-F]{6}"',
+        f'fill="{LIGHT_TOKENS["accent"]}"',
+        path.read_text(encoding="utf-8"),
+    )
+    renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
+    icon = QIcon()
+    for side in _RIBBON_ICON_PIXEL_SIZES:
+        pixmap = QPixmap(side, side)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        renderer.render(painter)
+        painter.end()
+        icon.addPixmap(pixmap)
+    return icon
 
 # Power BI's Change Type list (header type-icon menu and Power Query ribbon
 # Data Type dropdown): label, convert_type option value, is_locale_op.
@@ -4877,6 +4910,15 @@ class TransformDataDialog(QDialog):
                 width: 8px;
                 height: 8px;
             }
+            QTabWidget#powerQueryRibbonTabs QToolButton[powerQueryRibbonSize="large"]::menu-indicator,
+            QTabWidget#powerQueryRibbonTabs QToolButton[powerQueryRibbonSize="large"]::menu-button,
+            QTabWidget#powerQueryRibbonTabs QToolButton[powerQueryRibbonSize="medium"]::menu-indicator,
+            QTabWidget#powerQueryRibbonTabs QToolButton[powerQueryRibbonSize="medium"]::menu-button {
+                subcontrol-origin: padding;
+                subcontrol-position: bottom center;
+                width: 8px;
+                height: 8px;
+            }
             QToolButton#powerQuerySettingsCloseButton {
                 background: transparent;
                 border: 0;
@@ -6760,6 +6802,11 @@ class TransformDataDialog(QDialog):
         """)
         tab_bar.setTabVisible(4, False)
         tab_bar.setTabVisible(5, False)
+        self.ribbon_tabs.setStyleSheet(
+            "QToolButton[powerQueryRibbonSize=\"large\"]::menu-indicator,"
+            "QToolButton[powerQueryRibbonSize=\"medium\"]::menu-indicator {"
+            " subcontrol-origin: padding; subcontrol-position: bottom center; width: 7px; height: 4px; }"
+        )
         self.ribbon_tabs.setCurrentIndex(0)
         self._fit_ribbon_height()
         self.query_settings_toggle_button = self.findChild(
@@ -6812,6 +6859,14 @@ class TransformDataDialog(QDialog):
                 "office": "small",
             }.get(presentation, "small")
             fallback_row = 0
+            group_lines = max(
+                (
+                    self._wrap_ribbon_text(" ".join(str(entry.get("label", "")).split())).count("\n") + 1
+                    for entry in entries
+                    if str(entry.get("size", default_size)) != "small"
+                ),
+                default=1,
+            )
             group_buttons: list[tuple[QToolButton, dict[str, Any]]] = []
             for index, entry in enumerate(entries):
                 size = str(entry.get("size", default_size))
@@ -6884,20 +6939,23 @@ class TransformDataDialog(QDialog):
                     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
                 if size != "small":
                     text = self._wrap_ribbon_text(text)
+                    # Blank lines above a shorter label keep the last line of every label on one baseline (UX1.11).
+                    text = "\n" * (group_lines - text.count("\n") - 1) + text
                     button.setText(text)
                 if size == "large":
                     button_size = QSize(int(entry.get("width", 58)), 72)
-                    icon_size = QSize(34, 34)
+                    icon_size = QSize(32, 32)
                 elif size == "medium":
                     button_size = QSize(int(entry.get("width", 62)), 72)
                     icon_size = QSize(32, 32)
                 else:
                     requested_width = int(entry.get("width", 0))
                     small_width = requested_width or min(180, max(108, int(len(text) * 6 + 34)))
+                    if button.menu() is not None:
+                        # A menu arrow belongs right after the label, so the button is only as wide as its content.
+                        small_width = 0
                     button_size = QSize(small_width, 23)
-                    icon_size = QSize(18, 18)
-                    if button.objectName() == "openPowerQueryMEditorHomeButton":
-                        icon_size = QSize(16, 16)
+                    icon_size = QSize(16, 16)
                 button.setIconSize(icon_size)
                 button.setProperty("powerQueryRibbonSize", size)
                 # Never smaller than the text, icon and menu arrow need.
@@ -7183,28 +7241,30 @@ class TransformDataDialog(QDialog):
             "duplicate_column": "table_multiple_107c71",
         }
         object_icons = {
-            "powerQueryCloseApplyButton": "save_107c71",
-            "powerQueryNewSourceButton": "folder_open_8a6d1d",
-            "powerQueryRecentSourcesButton": "history_0078d4",
-            "powerQueryEnterDataButton": "table_add_107c71",
-            "powerQueryPropertiesButton": "settings_647382",
-            "powerQueryManageQueriesButton": "table_edit_0078d4",
+            "powerQueryCloseApplyButton": "checkmark",
+            "powerQueryNewSourceButton": "folder_open",
+            "powerQueryRecentSourcesButton": "history",
+            "powerQueryEnterDataButton": "table_add",
+            "powerQueryPropertiesButton": "settings",
+            "powerQueryManageQueriesButton": "table_edit",
             "powerQuerySortAscendingButton": "data_bar_vertical_ascending",
             "powerQuerySortDescendingButton": "data_bar_vertical",
-            "powerQueryDataTypeButton": "table_edit_107c71",
-            "powerQueryCombineFilesButton": "folder_open_647382",
-            "powerQueryEditSourceSettingsButton": "settings_c65911",
-            "powerQueryFolderSourceButton": "folder_open_8a6d1d",
+            "powerQueryDataTypeButton": "calculator",
+            "powerQueryCombineFilesButton": "folder_open",
+            "powerQueryEditSourceSettingsButton": "settings",
+            "powerQueryFolderSourceButton": "folder_open",
             "powerQuerySqlServerSourceButton": "database",
             "powerQueryODataSourceButton": "database",
             "powerQueryWebSourceButton": "document_arrow_right",
             "powerQueryRefreshPreviewButton": "arrow_sync",
-            "managePowerQueryParametersButton": "math_symbols_107c71",
-            "powerQueryManageParametersViewButton": "math_symbols_107c71",
+            "managePowerQueryParametersButton": "math_symbols",
+            "powerQueryManageParametersViewButton": "math_symbols",
             "managePowerQueryFunctionsButton": "code",
+            "openPowerQueryMEditorHomeButton": "code",
+            "openPowerQueryMEditorButton": "code",
             "powerQueryAppendQueriesButton": "table_multiple",
             "powerQueryMergeQueriesButton": "table_multiple",
-            "powerQueryDetectDataTypesButton": "data_histogram_107c71",
+            "powerQueryDetectDataTypesButton": "sparkle",
             "powerQueryDiagramViewButton": "flowchart",
         }
         label_icons = {
@@ -7248,30 +7308,16 @@ class TransformDataDialog(QDialog):
             or (widget.objectName() if widget is not None else "")
         )
         label = " ".join(str(entry.get("label", "")).split()).casefold()
+        # Only the reference PNGs that are 68 px or more on both sides stay; the rest are Fluent icons (UX1.11).
         reference_icons = {
-            "close_load": "close_load",
-            "powerQueryRefreshPreviewButton": "refresh_preview",
-            "powerQueryPropertiesButton": "properties",
-            "openPowerQueryMEditorHomeButton": "advanced_editor",
-            "powerQueryManageQueriesButton": "manage_query",
-            "powerQuerySortAscendingButton": "sort_ascending",
-            "powerQuerySortDescendingButton": "sort_descending",
-            "powerQueryMergeQueriesButton": "merge_queries",
-            "powerQueryAppendQueriesButton": "append_queries",
-            "powerQueryCombineFilesButton": "combine_files",
             "managePowerQueryParametersButton": "manage_parameters",
             "powerQueryEditSourceSettingsButton": "data_source_settings",
-            "powerQueryNewSourceButton": "new_source",
-            "powerQueryRecentSourcesButton": "recent_sources",
-            "powerQueryEnterDataButton": "enter_data",
         }
         operation_reference_icons = {
             "keep_columns": "choose_columns",
             "remove_column": "remove_columns",
             "keep_top_rows": "keep_rows",
             "remove_top_rows": "remove_rows",
-            "promote_headers": "use_first_row_headers",
-            "replace_value": "replace_values",
             "split_column": "split_column",
             "group_by": "group_by",
         }
@@ -7279,8 +7325,6 @@ class TransformDataDialog(QDialog):
             reference_icons.get(object_name)
             or operation_reference_icons.get(operation)
         )
-        if object_name == "powerQueryCloseApplyButton":
-            reference_icon_name = "close_load"
         if reference_icon_name is not None:
             cache_key = f"reference:{reference_icon_name}"
             cached = self._ribbon_icon_cache.get(cache_key)
@@ -7296,31 +7340,23 @@ class TransformDataDialog(QDialog):
             icon = QIcon(str(icon_path)) if icon_path.is_file() else QIcon()
             self._ribbon_icon_cache[cache_key] = icon
             return icon
-        if object_name == "powerQueryDataTypeButton":
-            return QIcon()
         icon_name = (
             operation_icons.get(operation)
             or object_icons.get(object_name)
             or label_icons.get(label)
         )
         if icon_name is None:
-            return QIcon()
-
+            if STRICT_RIBBON_ICONS:
+                raise ValueError(f"No ribbon icon for {entry.get('label')!r} ({operation or object_name})")
+            icon_name = _RIBBON_FALLBACK_ICON
         cached = self._ribbon_icon_cache.get(icon_name)
         if cached is not None:
             return cached
-
-        icon_directory = Path(__file__).resolve().parent / "qml" / "icons" / "fluent"
-        candidates = [
-            icon_directory / f"{icon_name}_0078d4_20_regular.svg",
-            icon_directory / f"{icon_name}_107c71_20_regular.svg",
-            icon_directory / f"{icon_name}_c65911_20_regular.svg",
-            icon_directory / f"{icon_name}_8a6d1d_20_regular.svg",
-            icon_directory / f"{icon_name}_647382_20_regular.svg",
-            icon_directory / f"{icon_name}_20_regular.svg",
-        ]
-        icon_path = next((candidate for candidate in candidates if candidate.is_file()), None)
-        icon = QIcon(str(icon_path)) if icon_path is not None else QIcon()
+        icon = _fluent_ribbon_icon(icon_name)
+        if icon is None:
+            if STRICT_RIBBON_ICONS:
+                raise ValueError(f"Fluent icon {icon_name!r} is missing")
+            icon = _fluent_ribbon_icon(_RIBBON_FALLBACK_ICON) or QIcon()
         self._ribbon_icon_cache[icon_name] = icon
         return icon
 

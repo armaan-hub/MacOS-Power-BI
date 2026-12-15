@@ -168,6 +168,10 @@ def run(d, ctx) -> None:
             click_tab(d, tab)
             buttons = [(name, text) for name, text in ribbon_buttons(d) if name not in INPUT_DIALOGS]
             ctx.check(len(buttons) > 0, f"no buttons found on the {tab} tab")
+            ribbon_problems = [row for row in common.findings(d, scope="name=powerQueryRibbonPage")
+                               if row["kind"] in ("button_without_icon", "clipped_text")]
+            ctx.check(not ribbon_problems,
+                      f"{tab} tab: {len(ribbon_problems)} ribbon buttons without icon or clipped: {ribbon_problems[:3]}")
             for name, text in buttons:
                 if name in CHAIN:
                     ribbon[name] = (tab, text)
