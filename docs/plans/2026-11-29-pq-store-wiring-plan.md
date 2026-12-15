@@ -1282,3 +1282,7 @@ Thinker round 2 PASS (4 SHOULDs recorded in HANDOFF), gate PASSED (116,811 passe
 ## 13.191 UX1.9 Navigator multi-select tick boxes, Load and Transform with several sheets (2026-12-15, iteration 512)
 The previewed sheet was pre-ticked (`import_preview_dialog.py:921`, `:1005`) and Transform was disabled for 2+ ticked sheets (`:599-606`); fixed, with `tests/test_ux1_navigator_multi.py` driving real clicks on the check indicator through the controller entry; j01 expect_fail removed.
 Thinker round 1 PASS (2 SHOULDs recorded in HANDOFF), gate PASSED (116,818 passed, 0 DIFF, 0 CRASH).
+
+## 13.192 UX1.10 Custom Column error place, marker, default name, visible reason (2026-12-15, iteration 513)
+`CustomColumnDialog` (`local_table_dialogs.py`) shows `message (line L, column C)` in the error token colour, a wave underline at the place, Show error, `customColumnSaveReason` label, default name Custom, auto-close of " ( [ {; `m_custom_column._syntax_error` carries position/line/column; `tests/test_ux1_custom_column_errors.py`; j04 expect_fail removed, j04 baselines re-accepted.
+Thinker round 1 PASS (3 SHOULDs recorded in HANDOFF), gate PASSED (116,825 passed, 0 DIFF, 0 CRASH).
