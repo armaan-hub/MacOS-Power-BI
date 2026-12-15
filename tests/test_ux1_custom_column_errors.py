@@ -31,12 +31,6 @@ class TestUX110CustomColumnErrors(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.app = QApplication.instance() or QApplication([])
 
-    @classmethod
-    def tearDownClass(cls) -> None:
-        for widget in list(QApplication.topLevelWidgets()):
-            widget.close()
-        cls.app.processEvents()
-
     def setUp(self) -> None:
         self.dialog = CustomColumnDialog(["Rate", "Qty"])
         self.dialog.show()
