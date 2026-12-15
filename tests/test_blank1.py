@@ -479,11 +479,27 @@ class BlankMemberReportTests(unittest.TestCase):
         self.controller.add_field_to_well("Indicator", _visual_measure_binding("Qty"))
         self.assertEqual(self.pairs("Trend"), {BLANK_MEMBER_LABEL: 10.0, "Alpha": 30.0, "Beta": 5.0})
 
-    # charts the feature cannot complete are drawn as before
-    def test_non_stacked_chart_with_a_legend_draws_as_before(self) -> None:
+    # UX2.1: a clustered chart splits by the Legend too (one slot per legend member, empty where a category has none)
+    def test_clustered_chart_with_a_legend_splits_by_the_legend(self) -> None:
         self.products_sales()
         self.bar("Clustered", "Name", legend="Category")
-        self.assertEqual(self.series("Clustered"), [])
+        self.assertEqual(self.series("Clustered"), [
+            {"label": BLANK_MEMBER_LABEL, "value": 10.0, "blank_member": True, "segments": [
+                {"label": BLANK_MEMBER_LABEL, "value": 10.0},
+                {"label": "Tools", "value": 0.0, "empty": True},
+                {"label": "Toys", "value": 0.0, "empty": True},
+            ]},
+            {"label": "Alpha", "value": 30.0, "segments": [
+                {"label": BLANK_MEMBER_LABEL, "value": 0.0, "empty": True},
+                {"label": "Tools", "value": 30.0},
+                {"label": "Toys", "value": 0.0, "empty": True},
+            ]},
+            {"label": "Beta", "value": 5.0, "segments": [
+                {"label": BLANK_MEMBER_LABEL, "value": 0.0, "empty": True},
+                {"label": "Tools", "value": 0.0, "empty": True},
+                {"label": "Toys", "value": 5.0},
+            ]},
+        ])
 
     def foreign_binding(self, title: str, well: str, table: str, column: str) -> None:
         """A stored binding to another table (the wells themselves only offer the active table's columns)."""
