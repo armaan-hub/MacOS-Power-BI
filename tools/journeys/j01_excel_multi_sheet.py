@@ -1,8 +1,8 @@
 """j01: a multi-sheet Excel workbook through Get Data, the three sheets ticked in the Navigator, then Load.
 
-Known defects (expected-fail, not fixed here): the first tick on the sheet being previewed does not register (UX1.9);
-the Navigator's count text is under 4.5:1 on the dark palette (UX1.8); the Costs sheet has a title row above its header,
-so the title row becomes the column header and the sheet keeps 6 rows (import applied steps, after UX1.12).
+Known defects (expected-fail, not fixed here): the Navigator's count text is under 4.5:1 on the dark palette (UX1.8);
+the Costs sheet has a title row above its header, so the title row becomes the column header and the sheet keeps 6 rows
+(import applied steps, after UX1.12).
 """
 
 from __future__ import annotations
@@ -24,8 +24,6 @@ BOOK_ITEM = "name=navigatorTree item=synthetic_multi.xlsx [3]"
 def run(d, ctx) -> None:
     book = ctx.data / "synthetic_multi.xlsx"
     write_multi_sheet_xlsx(book)
-    ctx.expect_fail("navigator_three_ticked", "the first tick (on the sheet being previewed) does not register",
-                    fixed_by="UX1.9")
     ctx.expect_fail("navigator_preview_costs", COSTS_REASON, fixed_by=COSTS_FIXED_BY)
     ctx.expect_fail("columns_costs", COSTS_REASON, fixed_by=COSTS_FIXED_BY)
 
@@ -83,6 +81,21 @@ def run(d, ctx) -> None:
                 names = common.fields_under(common.text_of(d), sheet)
             for column in columns:
                 ctx.check(column in names, f"column {column} of {sheet} is not in the field list: {sorted(names)}")
+
+    with ctx.step("transform_two_ticked"):
+        common.open_excel(d, book)
+        d.click("name=navigatorSelectMultiple")
+        d.click("name=navigatorTree item=synthetic_multi.xlsx [3]/Sales part=check")
+        d.click("name=navigatorTree item=synthetic_multi.xlsx [3]/Targets part=check")
+        d.wait("idle")
+        d.click("name=navigatorTransformDataButton")
+        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=60)
+        queries = common.text_of(d, "name=powerQueryQueriesList")
+        ctx.check(common.row_present(queries, "Sales (2)") and common.row_present(queries, "Targets (2)"),
+                  f"the Queries list does not hold both ticked sheets as new queries: {queries}")
+        ctx.shot("name=powerQueryQueriesList")
+        d.click("name=powerQueryCloseApplyButton")
+        d.wait("idle", timeout=30)
 
 
 def _states(d) -> dict[str, str | None]:

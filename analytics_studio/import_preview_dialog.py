@@ -597,15 +597,8 @@ class FileImportPreviewDialog(QDialog):
             checked = self.checked_sheets
             has_selection = len(checked) > 0
             self.import_button.setEnabled(enabled and has_selection)
-            if not self.allow_transform or not enabled or not has_selection:
-                self.transform_button.setEnabled(False)
-                self.transform_button.setToolTip("")
-            elif len(checked) > 1:
-                self.transform_button.setEnabled(False)
-                self.transform_button.setToolTip("Select one item to transform it")
-            else:
-                self.transform_button.setEnabled(True)
-                self.transform_button.setToolTip("")
+            self.transform_button.setEnabled(enabled and self.allow_transform and has_selection)
+            self.transform_button.setToolTip("")
         else:
             self.import_button.setEnabled(enabled)
             self.transform_button.setEnabled(enabled and self.allow_transform)
@@ -925,7 +918,7 @@ class FileImportPreviewDialog(QDialog):
             child.setIcon(0, file_icon)
             if multi:
                 child.setFlags(child.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                child.setCheckState(0, Qt.CheckState.Checked if sheet == current_sheet_name else Qt.CheckState.Unchecked)
+                child.setCheckState(0, Qt.CheckState.Unchecked)
             root_item.addChild(child)
             if sheet == current_sheet_name:
                 current_child = child
@@ -1009,13 +1002,11 @@ class FileImportPreviewDialog(QDialog):
         if root is None:
             return
         self.navigator_tree.blockSignals(True)
-        cur = self.navigator_tree.currentItem()
         for i in range(root.childCount()):
             child = root.child(i)
             if checked:
                 child.setFlags(child.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                is_cur = (child == cur)
-                child.setCheckState(0, Qt.CheckState.Checked if is_cur else Qt.CheckState.Unchecked)
+                child.setCheckState(0, Qt.CheckState.Unchecked)
             else:
                 child.setData(0, Qt.ItemDataRole.CheckStateRole, None)
                 child.setFlags(child.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)

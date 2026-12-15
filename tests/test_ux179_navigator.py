@@ -91,11 +91,11 @@ class NavigatorExcelImportTests(unittest.TestCase):
 
         dialog.reject()
 
-    def test_multi_select_checked_sheets_and_transform_data_disabled(self) -> None:
+    def test_multi_select_checked_sheets_and_transform_data_enabled(self) -> None:
         dialog = FileImportPreviewDialog(self.path, replacing=False)
         self.wait_for_preview(dialog)
 
-        # With multi-select on and both checked, checked_sheets == both names and Transform Data is disabled.
+        # With multi-select on and all three checked, checked_sheets == all names and Transform Data is enabled (UX1.9).
         dialog.navigator_select_multiple.setChecked(True)
         root = dialog.navigator_tree.topLevelItem(0)
         self.assertIsNotNone(root)
@@ -103,8 +103,8 @@ class NavigatorExcelImportTests(unittest.TestCase):
             root.child(i).setCheckState(0, Qt.CheckState.Checked)
 
         self.assertEqual(set(dialog.checked_sheets), {"Sales", "Regions", "Third"})
-        self.assertFalse(dialog.transform_button.isEnabled())
-        self.assertEqual(dialog.transform_button.toolTip(), "Select one item to transform it")
+        self.assertTrue(dialog.transform_button.isEnabled())
+        self.assertEqual(dialog.transform_button.toolTip(), "")
 
         dialog.reject()
 

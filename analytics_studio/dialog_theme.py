@@ -27,6 +27,9 @@ QCheckBox::indicator, QTreeWidget::indicator, QListWidget::indicator {{
     border: 1px solid {T["border"]};
     background-color: {T["window"]};
 }}
+QTreeWidget::indicator {{
+    border: 1px solid {T["text_secondary"]};
+}}
 QCheckBox::indicator:checked, QTreeWidget::indicator:checked, QListWidget::indicator:checked {{
     background-color: {T["accent"]};
     border-color: {T["accent"]};

@@ -10022,6 +10022,24 @@ class StudioController(QObject):
             return False
         return self._import_file_path(path)
 
+    def _staged_import_source(self, path: Path, candidate: ImportCandidate) -> dict[str, Any]:
+        desired_name = (
+            str(candidate.options.get("table_name", "")).strip()
+            if candidate.kind == "sqlite"
+            else str(candidate.options.get("sheet_name", "")).strip()
+            if candidate.kind == "excel"
+            else path.stem
+        ) or path.stem or "New Source"
+        return {
+            "id": str(uuid4()),
+            "name": path.name,
+            "query_name": desired_name,
+            "kind": candidate.kind,
+            "path": str(path),
+            "parser_options": dict(candidate.options),
+            "transform_steps": [],
+        }
+
     def _import_file_path(
         self,
         path: Path,
@@ -10095,28 +10113,30 @@ class StudioController(QObject):
             return self._import_large(path, dialog.large_request)
         if dialog.candidate is None:
             return False
+        checked_sheets = getattr(dialog, "checked_sheets", [])
         if dialog.selected_action == "transform":
+            if source_kind == "excel" and checked_sheets:
+                pending_sources = []
+                candidate_sheet = str(dialog.candidate.options.get("sheet_name", ""))
+                errors = []
+                for name in checked_sheets:
+                    try:
+                        if name == candidate_sheet:
+                            cand = deepcopy(dialog.candidate)
+                        else:
+                            cand = parse_file(path, options={**dialog.candidate.options, "sheet_name": name})
+                        pending_sources.append((cand, self._staged_import_source(path, cand)))
+                    except Exception as exc:
+                        errors.append(f"{name}: {exc}")
+                if errors:
+                    QMessageBox.warning(None, "Some items were not loaded", "\n".join(errors))
+                    return False
+                return self.transform_data_dialog(pending_sources=pending_sources)
             candidate = deepcopy(dialog.candidate)
-            desired_name = (
-                str(candidate.options.get("table_name", "")).strip()
-                if candidate.kind == "sqlite"
-                else str(candidate.options.get("sheet_name", "")).strip()
-                if candidate.kind == "excel"
-                else path.stem
-            ) or path.stem or "New Source"
-            staged_source = {
-                "id": str(uuid4()),
-                "name": path.name,
-                "query_name": desired_name,
-                "kind": candidate.kind,
-                "path": str(path),
-                "parser_options": dict(candidate.options),
-                "transform_steps": [],
-            }
+            staged_source = self._staged_import_source(path, candidate)
             return self.transform_data_dialog(
                 pending_source=(candidate, staged_source)
             )
-        checked_sheets = getattr(dialog, "checked_sheets", [])
         if source_kind == "excel":
             if not checked_sheets:
                 return True
@@ -13783,58 +13803,11 @@ class StudioController(QObject):
 
     def _transform_pending_import_without_active_source(
         self,
-        pending_source: tuple[ImportCandidate, dict[str, Any]],
+        pending_sources: list[tuple[ImportCandidate, dict[str, Any]]],
         *,
         open_advanced_editor: bool = False,
     ) -> bool:
-        """Open Power Query for a staged first import without loading it first."""
-        candidate, supplied_record = pending_source
-        if not isinstance(candidate, ImportCandidate) or not isinstance(supplied_record, dict):
-            self._set_status("The staged source preview is invalid.")
-            return False
-        source_record = deepcopy(supplied_record)
-        source_id = str(source_record.get("id", "")).strip()
-        source_kind = str(source_record.get("kind", ""))
-        source_path = str(source_record.get("path", "")).strip()
-        local_source_kinds = {"csv", "excel", "json", "xml", "parquet", "sqlite", "folder"}
-        remote_source_kinds = {"sql_server", "odata", "web"}
-        connection = source_record.get("connection")
-        required_connection_key = {
-            "sql_server": "credential_ref",
-            "odata": "service_root",
-            "web": "url",
-        }.get(source_kind)
-        if (
-            not source_id
-            or source_kind != candidate.kind
-            or not isinstance(source_record.get("parser_options"), dict)
-            or dict(source_record["parser_options"]) != dict(candidate.options)
-            or (
-                source_kind in local_source_kinds
-                and not source_path
-            )
-            or (
-                source_kind not in local_source_kinds | remote_source_kinds
-            )
-            or (
-                source_kind in remote_source_kinds
-                and (
-                    not isinstance(connection, dict)
-                    or not str(connection.get(required_connection_key, "")).strip()
-                )
-            )
-            or (
-                source_kind == "sql_server"
-                and not str(source_record.get("_staged_password", ""))
-            )
-        ):
-            self._set_status("The staged source details do not match its preview.")
-            return False
-
-        candidate = deepcopy(candidate)
-        candidate.set_source_identity(
-            source_id, preserve_origins=source_kind == "folder"
-        )
+        """Open Power Query for staged first imports, one query per sheet, without loading them first."""
         used_names = {
             str(table.get("name", "")).strip().casefold()
             for table in self._project.get("model", {}).get("tables", [])
@@ -13845,44 +13818,97 @@ class StudioController(QObject):
             for item in self._project.get("data_sources", [])
             if str(item.get("query_name", item.get("name", ""))).strip()
         )
-        base_name = str(
-            source_record.get("query_name") or source_record.get("name") or "New Source"
-        ).strip() or "New Source"
-        query_name = base_name
-        suffix = 2
-        while query_name.casefold() in used_names:
-            suffix_text = f" ({suffix})"
-            query_name = f"{base_name[:120 - len(suffix_text)].rstrip()}{suffix_text}"
-            suffix += 1
-        source_record.update({
-            "id": source_id,
-            "query_name": query_name,
-            "parser_options": dict(candidate.options),
-            "transform_steps": [],
-        })
-        if source_path:
-            source_record["path"] = str(Path(source_path).expanduser().resolve())
-        source_types = source_types_of_candidate(candidate)
-        staged_query = {
-            "id": source_id,
-            "name": query_name,
-            "display_name": query_name,
-            "candidate": candidate,
-            "source_candidate": candidate,
-            "source_column_types": source_types,
-            "column_types": dict(source_types),
-            "steps": [],
-            "is_new_query": True,
-            "is_new_source": True,
-            "source_record": source_record,
-        }
+        staged_queries: list[dict[str, Any]] = []
+        for supplied_candidate, supplied_record in pending_sources:
+            if not isinstance(supplied_candidate, ImportCandidate) or not isinstance(supplied_record, dict):
+                self._set_status("The staged source preview is invalid.")
+                return False
+            source_record = deepcopy(supplied_record)
+            source_id = str(source_record.get("id", "")).strip()
+            source_kind = str(source_record.get("kind", ""))
+            source_path = str(source_record.get("path", "")).strip()
+            local_source_kinds = {"csv", "excel", "json", "xml", "parquet", "sqlite", "folder"}
+            remote_source_kinds = {"sql_server", "odata", "web"}
+            connection = source_record.get("connection")
+            required_connection_key = {
+                "sql_server": "credential_ref",
+                "odata": "service_root",
+                "web": "url",
+            }.get(source_kind)
+            if (
+                not source_id
+                or source_kind != supplied_candidate.kind
+                or not isinstance(source_record.get("parser_options"), dict)
+                or dict(source_record["parser_options"]) != dict(supplied_candidate.options)
+                or (
+                    source_kind in local_source_kinds
+                    and not source_path
+                )
+                or (
+                    source_kind not in local_source_kinds | remote_source_kinds
+                )
+                or (
+                    source_kind in remote_source_kinds
+                    and (
+                        not isinstance(connection, dict)
+                        or not str(connection.get(required_connection_key, "")).strip()
+                    )
+                )
+                or (
+                    source_kind == "sql_server"
+                    and not str(source_record.get("_staged_password", ""))
+                )
+            ):
+                self._set_status("The staged source details do not match its preview.")
+                return False
+
+            candidate = deepcopy(supplied_candidate)
+            candidate.set_source_identity(
+                source_id, preserve_origins=source_kind == "folder"
+            )
+            base_name = str(
+                source_record.get("query_name") or source_record.get("name") or "New Source"
+            ).strip() or "New Source"
+            query_name = base_name
+            suffix = 2
+            while query_name.casefold() in used_names:
+                suffix_text = f" ({suffix})"
+                query_name = f"{base_name[:120 - len(suffix_text)].rstrip()}{suffix_text}"
+                suffix += 1
+            used_names.add(query_name.casefold())
+            source_record.update({
+                "id": source_id,
+                "query_name": query_name,
+                "parser_options": dict(candidate.options),
+                "transform_steps": [],
+            })
+            if source_path:
+                source_record["path"] = str(Path(source_path).expanduser().resolve())
+            source_types = source_types_of_candidate(candidate)
+            staged_queries.append({
+                "id": source_id,
+                "name": query_name,
+                "display_name": query_name,
+                "candidate": candidate,
+                "source_candidate": candidate,
+                "source_column_types": source_types,
+                "column_types": dict(source_types),
+                "steps": [],
+                "is_new_query": True,
+                "is_new_source": True,
+                "source_record": source_record,
+            })
+
+        if not staged_queries:
+            return False
+        first = staged_queries[0]
         try:
             dialog = TransformDataDialog(
-                candidate,
+                first["candidate"],
                 [],
-                query_name=query_name,
-                queries=[staged_query],
-                active_query_id=source_id,
+                query_name=first["name"],
+                queries=staged_queries,
+                active_query_id=first["id"],
                 reserved_query_names=used_names,
                 query_parameters=self._project.get("query_parameters", []),
                 query_functions=self._project.get("query_functions", []),
@@ -13918,14 +13944,17 @@ class StudioController(QObject):
         *,
         open_advanced_editor: bool = False,
         pending_source: tuple[ImportCandidate, dict[str, Any]] | None = None,
+        pending_sources: list[tuple[ImportCandidate, dict[str, Any]]] | None = None,
     ) -> bool:
+        if pending_source is not None:
+            pending_sources = [pending_source]
         if self._store_tables_loaded():
             self._set_status(self._large_data_refusal("Power Query transformations"))
             return False
         if not self.sourceLoaded or self._active_source_id is None:
-            if pending_source is not None:
+            if pending_sources:
                 return self._transform_pending_import_without_active_source(
-                    pending_source,
+                    pending_sources,
                     open_advanced_editor=open_advanced_editor,
                 )
             self._set_status("Load a table before transforming data.")
@@ -14184,9 +14213,9 @@ class StudioController(QObject):
                 script_file_path=self._script_query_file_path,
                 script_edit_check=self._script_query_edit_refusal,
             )
-            if pending_source is not None:
+            for staged in pending_sources or []:
                 query_ids_before = set(dialog._query_states)
-                dialog._stage_new_source(lambda: pending_source)
+                dialog._stage_new_source(lambda staged=staged: staged)
                 if len(dialog._query_states) == len(query_ids_before):
                     raise ValueError(
                         dialog.error_label.text()
@@ -14207,7 +14236,7 @@ class StudioController(QObject):
         if accepted_queries is not None and (
             str(source["id"]) in accepted_queries
             or deleted_query_ids
-            or pending_source is not None
+            or pending_sources
         ):
             return self._commit_transform_session(
                 accepted_queries,
