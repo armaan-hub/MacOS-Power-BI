@@ -490,3 +490,59 @@ transformations, offscreen, done without asking. UX1.1/UX1.2 only render screens
   must read the diff PNGs. Fallback if flaky: keep snapshot-text checks as the gate and move pixel diffs to the close-out run.
 - Offscreen limit (unchanged): native macOS title bars and the real dark appearance are not rendered; on-screen (`--onscreen`) needs the user's OK.
 
+
+## 13. Stage UX2: fix what UX1 left open, with deadlines (plan 13.195, Team-Planner, 2026-12-16)
+Input: UX1 close-out (`docs/audits/ux1-ui-audit.md` 15 open + 4 changed, `docs/audits/ux1-chart-audit.md` 18 open + 1 changed, 6 journey XFAILs),
+`briefs/UX1_7_survey.log`, `UX1_USER_CHECKLIST.md`. The user judges progress by what they see on the Mac: every task below ends with a driven-app
+screenshot of the fix, a time box, and "merge what passes, log the rest". Queue: `briefs/queue_ux2.txt` (one fresh Sonnet Runner per task).
+
+### 13.1 Budgets and deadlines (if the queue starts 2026-12-16 02:00 +04 and each task uses its full budget)
+| Task | What the user will see | Budget | Start | Deadline |
+|---|---|---|---|---|
+| UX2.1 Chart Legend split | column/bar/line/area/funnel one colour per Legend value; pie/donut one slice per Legend value; legend on | 5 h | Dec 16 02:00 | Dec 16 07:00 |
+| UX2.2 Chart axis and wells | date axis in order and grouped; two measures with no axis both drawn; Details/Legend wells offered | 4 h | 07:00 | 11:00 |
+| UX2.3 Import steps (Transform Data) | Applied Steps: Source, Navigation, Promoted Headers, Changed Type | 5 h | 11:00 | 16:00 |
+| UX2.4 Import steps (Load) and title-row sheets | the same steps after Load; Costs sheet like Power BI | 4 h | 16:00 | 20:00 |
+| UX2.5 Ribbon polish | Get data on one line, one File, distinct glyphs, "Close & Apply", Tools/Help tabs visible, profile header readable | 4 h | 20:00 | Dec 17 00:00 |
+| UX2.6 Disabled with a reason | every greyed button says why (Manage relationships, Connect, dialog OK buttons, ribbon placeholders) | 3 h | Dec 17 00:00 | 03:00 |
+| UX2.7 Layout and leftovers | tab order, filters pane, Model view buttons, calendar label, NEW-1..3, UX1.8/UX1.10 SHOULDs, driver `resize` | 4 h | 03:00 | 07:00 |
+| UX2.8 Close-out | fresh .dmg, re-marked audit lists, new user check list; `RESULT: REPLAN` on purpose | 3 h | 07:00 | 10:00 |
+Total 32 h of budget (UX1 used about 30 h for 4 visible fixes; UX2 aims at about 45 audit items). A late start shifts every row by the delay; a task never
+extends: at 100 % it merges what passes and logs the rest (briefs/RUNNER_PROCEDURE.md DEADLINE RULE).
+
+### 13.2 Code facts checked for this plan (fix37 e6c1174b)
+- Charts, root cause A (CH-001, CH-004): `controller.py:23646` `is_stacked_chart = type in {stackedBar, stackedColumn, bar100, column100, stackedArea,
+  area100, ribbon}`; only then does `_generate_dynamic_visual_series` (:23540) build per-Legend `segments`. `_measure_visual_series` (:23393) also
+  returns per-legend values only `if stacked` (:23479). In QML `ChartCard.qml:581` `hasMultiSeriesLegend()` is `isStacked() || ribbon`; pie/donut draw
+  at :2225 and :3170 from the category values only. So clustered column/bar, line, area, funnel, pie and donut never see the Legend field. Wells:
+  `controller.py:3733-3760` gives these types X-axis, Y-axis, Legend, Tooltips (no Details, no Small multiples); lineClusteredColumn has no Legend.
+  `show_legend` defaults to False (`controller.py:21741`, :3969, :4053).
+- Import (UX1.7 survey, line numbers moved since): `_commit_import` `controller.py:10170`; new sources start with `transform_steps: []` (:9906-10040);
+  `promote_headers` op exists (`transformations.py` `_promote_headers` :3401, renderer `Table.PromoteHeaders`); `convert_type` is one column per step
+  (`transformations.py:359`); `infer_column_types` :1896 (200-row sample); step names `power_query_step_names.py:28,61`. The Applied Steps pane has no
+  Source or Navigation rows at all (grep finds no "Navigation" in analytics_studio). Project format 95 (max 98).
+- j01's two Costs XFAILs expect the title row to be SKIPPED (4 rows, Region/Cost). Power BI's documented import promotes the first row of the used range,
+  so for this synthetic sheet it would give headers "Costs by region", "Column2" and 6 rows, which is what the app shows today (survey section 5,
+  from docs, not measured). The journey expectation, not the app, is off. UX2.4 rewrites those two steps to Power BI's documented result.
+- Ribbon: `Main.qml:468,487` the ribbon tab list starts with "File" while the menu bar also has File (:1399); "Get data" button width 48 (:509, :546,
+  :558); Power Query `local_table_dialogs.py:6368` text `"Close &\nLoad"` (the `&` is eaten), :6100 "Close & Apply"; Tools/Help tabs added at :6774-6777.
+- Driver: `analytics_studio/drive/actions.py:441` COMMANDS has no `resize`; `cmd_type` :212.
+
+### 13.3 Decisions taken in this plan (the user may overrule)
+- Import steps design = survey option B, narrowed: one new multi-column op `transform_column_types` (one "Changed Type" step, renders
+  `Table.TransformColumnTypes(prev, {{"A", type text}, ...})`), `promote_headers` before it, and two read-only display rows "Source" and "Navigation"
+  generated from the source record (not stored steps). New imports only: saved projects keep their steps, so no migration; the format version bumps only
+  if the validator needs it. Every type rule is "(from the survey, not measured)": all-null column -> `type any`, otherwise `infer_column_types`.
+  The measuring brief `Q_UX1_P_measure_types.md` stays parked until the user clears the VM.
+- Store (large) path keeps today's behaviour (no `promote_headers` plan op); logged as open.
+- Chart date axis: a Date column on the category axis sorts ascending and groups by Year by default (Power BI's auto date hierarchy, from docs, not
+  measured); drill levels are out of scope (open item).
+- Renderer fidelity (CH-012 to CH-018 except CH-015) and Small multiples are NOT in UX2: open list for UX3.
+
+### 13.4 Strongest objection and answer
+32 h of budget for one stage repeats UX1's pace. Answer: the budgets are caps, not estimates; three tasks are mostly wiring the Legend role, a single op
+and stylesheet/label fixes. If UX2.1 overruns, the head should cut UX2.7 first (least visible), not extend UX2.1.
+
+### 13.5 Open list carried (not planned in UX2)
+CH-002 drill levels, CH-008 Small multiples and scatter Size, CH-010/011/012/013/014/016/017/018 renderer fidelity, UI-018 missing Power BI menus,
+UI-029 category list, Power BI answer check of import types (VM parked), store-path import steps, driver Split Column / undo / preview-first-column.

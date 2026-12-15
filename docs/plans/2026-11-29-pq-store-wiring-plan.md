@@ -1294,3 +1294,7 @@ Thinker round 1 NOT PASS (2 MUSTs), round 2 PASS (SHOULDs recorded in HANDOFF), 
 ## 13.194 UX1.12 close-out (2026-12-16, iteration 515)
 Audit lists marked (`Status after UX1`): UI 12 fixed / 15 open / 4 changed, chart 0 fixed / 18 open / 1 changed, 3 new defects; journeys dark 6 XFAIL left, 0 FAIL; light 58 FAIL are missing light baselines only.
 Built `Analytics-Studio-0.1.0-arm64.dmg` (outside the repo); frozen-app journeys dark 135 PASS, 6 XFAIL, 0 FAIL; user check list written outside the repo.
+
+## 13.195 Stage UX2 plan: fix what UX1 left open, with deadlines (2026-12-16, Team-Planner, no iteration)
+Plan: docs/plans/2026-12-12-audit-issues-and-plan.md section 13 (chart Legend, chart axis/wells, import steps on Transform Data and on Load, ribbon polish, disabled-with-reason, layout leftovers, close-out with .dmg); 8 tasks, 32 h of budget, deadlines in briefs/DEADLINES.md.
+Queue: /Users/armaan/pbi_scratch/briefs/queue_ux2.txt; import type rules are from the UX1.7 survey, not measured (VM parked; Q_UX1_P_measure_types.md kept).
