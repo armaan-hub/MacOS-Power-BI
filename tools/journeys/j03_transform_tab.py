@@ -20,6 +20,7 @@ Column are covered by j04 and j05.
 
 from __future__ import annotations
 
+import re
 import time
 
 from journeys import common
@@ -40,6 +41,10 @@ NOTES = [
     "Detect Data Types, Merge, Append and Combine Files (disabled: need a second query), Manage Parameters, Data "
     "Source Settings, New Source, Recent Sources, Enter Data",
     "no undo: the chain runs on one query, so each step checks its own result and the value of the first column",
+    "Split Column by Delimiter: follow-up UX1.5-driver-followup (driver typing into combo fields); until then the step "
+    "is a NOTE",
+    "Group By: the Count values are not readable through the driver (the preview exposes only its first column); the "
+    "check reads the column and row count from the status label instead",
 ]
 
 
@@ -137,13 +142,16 @@ MENU = {
 }
 
 
-def expected_chain() -> dict[str, list[str]]:
+def expected_chain() -> tuple[dict[str, list[str]], dict[str, tuple[int, int]]]:
+    """The first five values of each step, and each step's (rows, columns)."""
     rows = [list(row) for row in ORDERS_ROWS]
     expected: dict[str, list[str]] = {}
+    shape: dict[str, tuple[int, int]] = {}
     for key in CHAIN:
         rows = MODEL[key](rows)
         expected[key] = [row[0] for row in rows][:5]
-    return expected
+        shape[key] = (len(rows), len(rows[0]) if rows else 0)
+    return expected, shape
 
 
 def run(d, ctx) -> None:
@@ -167,10 +175,10 @@ def run(d, ctx) -> None:
                     rest.append((tab, name, text))
             ctx.shot("name=powerQueryPreviewPane")
 
-    expected = expected_chain()
+    expected, shape = expected_chain()
     for key in CHAIN:
         if key.startswith("menu:"):
-            run_menu(d, ctx, key, expected[key])
+            run_menu(d, ctx, key, expected[key], shape[key] if key == "menu:Group By" else None)
         else:
             tab, text = ribbon[key]
             run_button(d, ctx, tab, key, text, expected[key])
@@ -193,7 +201,7 @@ def run_split_not_exercised(d, ctx) -> None:
         d.wait("idle")
         ctx.skip("Split Column by Delimiter is reached (its dialog opens), but a delimiter typed into the editable "
                  "combo does not reach the field after the chain (OK stays disabled, the combo shows --Custom--); "
-                 "a driver follow-up for combo entry is needed before it can be checked")
+                 "follow-up UX1.5-driver-followup: driver typing into combo fields, then this step gets its checks")
 
 
 def select_first_column(d) -> None:
@@ -201,7 +209,7 @@ def select_first_column(d) -> None:
     d.click(f"name=powerQueryDataPreview item={first[0].strip()}")
 
 
-def run_menu(d, ctx, key: str, expected_first: list[str]) -> None:
+def run_menu(d, ctx, key: str, expected_first: list[str], expected_shape: tuple[int, int] | None = None) -> None:
     tab, group, path, fills = MENU[key]
     step = "menu_" + TITLES[key].lower().replace(" ", "_").replace("-", "_")
     with ctx.step(step):
@@ -229,6 +237,12 @@ def run_menu(d, ctx, key: str, expected_first: list[str]) -> None:
                   f"{after[-3:]}")
         first = common.preview_first_column(d)[:5]
         ctx.check(first == expected_first, f"'{TITLES[key]}' preview first column {first}, expected {expected_first}")
+        if expected_shape is not None:
+            label = common.line_with(common.text_of(d), "powerQueryCountLabel") or ""
+            match = re.search(r"(\d+) columns\D+(\d+) rows", label)
+            found = (int(match.group(2)), int(match.group(1))) if match else None
+            ctx.check(found == expected_shape, f"'{TITLES[key]}' status label {label!r}, expected "
+                      f"{expected_shape[1]} columns and {expected_shape[0]} rows (Name and Count)")
         ctx.shot("name=powerQueryPreviewPane")
 
 

@@ -107,13 +107,43 @@ def crop(rgb: np.ndarray, x: int, y: int, width: int, height: int) -> np.ndarray
 SWATCH_MIN_SIDE = 4
 SWATCH_MAX_SIDE = 12
 SWATCH_FILL = 0.8
+SWATCH_LABEL_GAP = 3
+SWATCH_LABEL_WIDTH = 15
+SWATCH_LABEL_INK = 6
 LEGEND_MAJOR_SHARE = 0.02
+TINT_MIN = 0.3
+TINT_MAX = 0.7
+
+
+def is_tint_of(colour: tuple[int, int, int], legend: tuple[int, int, int]) -> bool:
+    """True when colour is legend blended with white at 30 to 70 %. An area chart draws its series at 50 % opacity, so
+    (128, 188, 234) is the legend colour (0, 120, 212) on white. A tint of another hue is not a tint of this legend."""
+    white = np.full(3, 255.0)
+    key = np.array(legend, dtype=float) - white
+    if not key.any():
+        return False
+    share = float(np.dot(np.array(colour, dtype=float) - white, key) / np.dot(key, key))
+    if not TINT_MIN <= share <= TINT_MAX:
+        return False
+    return float(np.linalg.norm(np.array(colour, dtype=float) - (white + share * key))) < COLOUR_MERGE_DISTANCE
+
+
+def _labelled(rgb: np.ndarray, x: int, y: int, width: int, height: int) -> bool:
+    """A legend key has its series name beside it: neutral (grey, white or black) text ink within a few pixels to the
+    right. A chart bar has no such label, so a tiny bar segment does not count as a swatch."""
+    background = np.median(rgb.reshape(-1, 3).astype(np.int32), axis=0)
+    window = crop(rgb, x + width + SWATCH_LABEL_GAP, y - 3, SWATCH_LABEL_WIDTH, height + 6).astype(np.int32)
+    if window.size == 0:
+        return False
+    neutral = window.max(axis=2) - window.min(axis=2) <= 30
+    far = np.abs(window - background).sum(axis=2) > 150
+    return int((neutral & far).sum()) >= SWATCH_LABEL_INK
 
 
 def swatches(rgb: np.ndarray, colour: tuple[int, int, int]) -> list[tuple[int, int, int, int]]:
-    """Solid blocks of colour (x, y, w, h) that stand alone: a connected patch of colour, 4 to 12 px on each side,
-    at least 80 % filled. Chart bars, slices and areas are larger or touch other colours, so they are not swatches;
-    a legend key is a small block of its series colour."""
+    """Solid blocks of colour (x, y, w, h) that stand alone and have a series name beside them: a connected patch of
+    colour, 4 to 12 px on each side, at least 80 % filled, with neutral label ink to its right (see _labelled).
+    Chart bars, slices and areas are larger or touch other colours, so they are not swatches."""
     from collections import deque
 
     diff = rgb.astype(np.int32) - np.array(colour, dtype=np.int32)
@@ -138,7 +168,8 @@ def swatches(rgb: np.ndarray, colour: tuple[int, int, int]) -> list[tuple[int, i
         height = max(ys) - min(ys) + 1
         width = max(xs) - min(xs) + 1
         if SWATCH_MIN_SIDE <= height <= SWATCH_MAX_SIDE and SWATCH_MIN_SIDE <= width <= SWATCH_MAX_SIDE \
-                and len(ys) / (height * width) >= SWATCH_FILL:
+                and len(ys) / (height * width) >= SWATCH_FILL \
+                and _labelled(rgb, min(xs), min(ys), width, height):
             found.append((min(xs), min(ys), width, height))
     return found
 
@@ -167,8 +198,11 @@ def any_swatch(rgb: np.ndarray, min_pixels: int = 20, limit: int = 200) -> bool:
 def legend_missing(card: np.ndarray, plot: np.ndarray) -> list[str]:
     """The legend check of a chart card. Each major series colour of the plot (at least 2 % of its pixels) needs a
     legend swatch of that exact colour somewhere on the card. A plot with no major colour (a thin line) needs at
-    least one legend swatch on the card. A card with no swatch at all has no legend."""
+    least one legend swatch on the card. A plot fill that is a 30 to 70 % tint of a swatch's colour (see is_tint_of)
+    matches that swatch. A card with no swatch at all has no legend."""
     major = series_colours(plot, LEGEND_MAJOR_SHARE)
     if not major:
         return [] if any_swatch(card) else ["no legend swatch on the card"]
-    return [str(colour) for colour in major if not has_swatch(card, colour)]
+    keys = [colour for colour in series_colours(card, 0.0) if has_swatch(card, colour)]
+    return [str(colour) for colour in major
+            if not has_swatch(card, colour) and not any(is_tint_of(colour, key) for key in keys)]

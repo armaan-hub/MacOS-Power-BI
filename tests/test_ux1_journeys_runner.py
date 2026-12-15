@@ -147,7 +147,10 @@ class RunnerArgumentsTest(unittest.TestCase):
 
 BLUE = (0, 120, 212)
 ORANGE = (237, 125, 49)
+GREEN = (112, 173, 71)
 WHITE = (255, 255, 255)
+GREY = (200, 200, 200)
+TINT_OF_BLUE = (128, 188, 234)
 
 
 def _card(*blocks) -> np.ndarray:
@@ -158,16 +161,21 @@ def _card(*blocks) -> np.ndarray:
     return card
 
 
+def _key(x: int, y: int, colour) -> list:
+    """A legend key: a 9 x 9 swatch with its series name (a grey text block) to the right."""
+    return [(x, y, 9, 9, colour), (x + 12, y + 1, 4, 8, GREY)]
+
+
 class LegendCheckTest(unittest.TestCase):
     """The legend rule of j06 on synthetic cards: a plot colour needs a legend swatch of the same colour."""
 
     def test_bars_with_a_legend_swatch_of_the_same_colour_pass(self) -> None:
-        card = _card((20, 40, 120, 70, BLUE), (100, 10, 9, 9, BLUE))
+        card = _card((20, 40, 120, 70, BLUE), *_key(100, 10, BLUE))
         plot = card[40:80, 6:154]
         self.assertEqual(pixels.legend_missing(card, plot), [])
 
     def test_a_legend_swatch_in_another_colour_fails(self) -> None:
-        card = _card((20, 40, 120, 70, BLUE), (100, 10, 9, 9, ORANGE))
+        card = _card((20, 40, 120, 70, BLUE), *_key(100, 10, ORANGE))
         plot = card[40:80, 6:154]
         self.assertEqual(pixels.legend_missing(card, plot), [str(BLUE)])
 
@@ -179,12 +187,34 @@ class LegendCheckTest(unittest.TestCase):
     def test_a_thin_line_needs_some_legend_swatch_on_the_card(self) -> None:
         line = _card((20, 60, 120, 2, BLUE))
         self.assertEqual(pixels.legend_missing(line, line), ["no legend swatch on the card"])
-        with_key = _card((20, 60, 120, 2, BLUE), (100, 10, 9, 9, BLUE))
+        with_key = _card((20, 60, 120, 2, BLUE), *_key(100, 10, BLUE))
         self.assertEqual(pixels.legend_missing(with_key, with_key), [])
 
     def test_a_large_block_is_not_a_legend_swatch(self) -> None:
         card = _card((20, 40, 120, 70, BLUE))
         self.assertFalse(pixels.has_swatch(card, BLUE))
+
+    def test_a_tiny_bar_segment_without_a_series_name_is_not_a_swatch(self) -> None:
+        card = _card((20, 40, 120, 70, BLUE), (60, 20, 8, 8, BLUE))
+        plot = card[40:80, 6:154]
+        self.assertFalse(pixels.has_swatch(card, BLUE))
+        self.assertEqual(pixels.legend_missing(card, plot), [str(BLUE)])
+
+    def test_a_tinted_area_fill_with_a_legend_of_the_same_hue_passes(self) -> None:
+        card = _card((20, 40, 120, 70, TINT_OF_BLUE), *_key(100, 10, BLUE))
+        plot = card[40:80, 6:154]
+        self.assertTrue(pixels.is_tint_of(TINT_OF_BLUE, BLUE))
+        self.assertEqual(pixels.legend_missing(card, plot), [])
+
+    def test_a_tinted_fill_whose_legend_key_is_another_hue_fails(self) -> None:
+        card = _card((20, 40, 120, 70, TINT_OF_BLUE), *_key(100, 10, ORANGE))
+        plot = card[40:80, 6:154]
+        self.assertEqual(pixels.legend_missing(card, plot), [str(TINT_OF_BLUE)])
+
+    def test_a_tint_of_another_hue_is_not_a_tint_of_blue(self) -> None:
+        self.assertFalse(pixels.is_tint_of((184, 214, 163), BLUE))
+        self.assertFalse(pixels.is_tint_of(TINT_OF_BLUE, GREEN))
+        self.assertFalse(pixels.is_tint_of((0, 120, 212), BLUE))
 
 
 class BaselineSizeTest(unittest.TestCase):

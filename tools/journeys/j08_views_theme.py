@@ -3,9 +3,9 @@
 No assert on the findings today: the counts of low_contrast and clipped_text findings (snapshot) are written into the
 report as notes, and UX1.8 turns them into asserts. Each view and ribbon tab is screenshot for its baseline.
 
-theme_follows_palette: the main window (its content control, pixels) must be mostly dark under the dark palette and
-mostly light under the light one. The app has no dark QML theme: the palette only changes native Qt widgets, so under
-dark the window stays light. That is the UX1.8 defect (one light theme everywhere, or a real dark one).
+theme_dark_matches_light: the main window (its content control, pixels) must have the same share of dark pixels under the
+dark palette as under the light one (within 2 points). UX1.8 forces one light theme everywhere, so the two renders are
+equal and this step passes; a dark QML theme added later would fail it on purpose.
 """
 
 from __future__ import annotations
@@ -13,8 +13,12 @@ from __future__ import annotations
 from journeys import common
 from journeys.synthetic import write_sales_csv
 
-THEME_REASON = ("the main window does not follow the dark palette: the app has no dark QML theme, the palette only "
-                "changes native widgets (measured: {share:.1f} % dark pixels in the window under dark, need more than 50 %)")
+# Measured with dark_share() on the Report view of the synthetic Sales table (UX1.5 r3): 0.732 % dark pixels under the
+# light palette and 0.732 % under the dark palette (the window is light in both, the renders are byte-identical).
+LIGHT_WINDOW_DARK_SHARE = 0.732
+THEME_TOLERANCE = 2.0
+THEME_REASON = ("the main window looks different under the dark palette: {share:.3f} % dark pixels, the light palette "
+                "gives {light:.3f} % (need the same within {tolerance} points)")
 
 NAME = "j08"
 VIEWS = ["Report", "Data", "Model"]
@@ -54,14 +58,11 @@ def run(d, ctx) -> None:
 
     d.click("name=workspaceNavigationButton_Report")
     d.wait("idle")
-    ctx.expect_fail("theme_follows_palette", THEME_REASON.format(share=0.7), "UX1.8", palettes=("dark",))
-    with ctx.step("theme_follows_palette"):
+    with ctx.step("theme_dark_matches_light"):
         path = ctx.capture("name=ApplicationWindowContentControl")
         share = dark_share(path)
-        if ctx.palette == "dark":
-            ctx.check(share > 50, THEME_REASON.format(share=share))
-        else:
-            ctx.check(share < 50, f"light palette: {share:.1f} % dark pixels in the window, need less than 50 %")
+        ctx.check(abs(share - LIGHT_WINDOW_DARK_SHARE) < THEME_TOLERANCE,
+                  THEME_REASON.format(share=share, light=LIGHT_WINDOW_DARK_SHARE, tolerance=THEME_TOLERANCE))
     for tab in RIBBON_TABS:
         with ctx.step(f"ribbon_{tab.lower()}"):
             d.click(f"name=ribbonTab_{tab}")

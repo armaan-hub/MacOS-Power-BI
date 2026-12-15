@@ -34,14 +34,10 @@ LEGEND_BAND = 40
 INK_MIN = 0.02
 # step name -> (reason, fixed_by): the chart defects measured in the run (both palettes)
 FAILING: dict[str, tuple[str, str]] = {
-    'chart_area100_legend': ('area100: plot fills (128, 188, 234), (184, 214, 163), (246, 190, 152) have no legend swatch of their colour; the legend keys are (0, 120, 212), (112, 173, 71), (237, 125, 49) (measured, dark)', 'chart fixes (after UX1.12 replan)'),
-    'chart_area_legend': ('area: the plot fill (194, 223, 245) has no legend swatch of that colour; the legend keys on the card are (0, 120, 212) (measured on the synthetic Channel legend, dark)', 'chart fixes (after UX1.12 replan)'),
+    'chart_area_legend': ('area: the plot fill (194, 223, 245) is a 24 % tint of the legend colour (0, 120, 212), outside the 30 to 70 % tint rule of pixels.is_tint_of (measured, dark); the legend key matches the series colour', 'checker limit: decide the tint range'),
     'chart_area_series': ('measured on the synthetic Channel legend: area: 1 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),
     'chart_column_series': ('measured on the synthetic Channel legend: column: 2 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),
     'chart_line_series': ('measured on the synthetic Channel legend: line: 0 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),
-    'chart_scatter_legend': ('scatter with the Region legend: the canvas says "No data is available yet." (0 points, no legend key drawn); the same card with a Channel legend plots points in three colours (measured, dark)', 'chart fixes (after UX1.12 replan)'),
-    'chart_scatter_series': ('measured with the Region legend: scatter: 0 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),
-    'chart_stackedArea_legend': ('stackedArea: plot fills (128, 188, 234), (184, 214, 163), (246, 190, 152) have no legend swatch of their colour; the legend keys are (0, 120, 212), (112, 173, 71), (237, 125, 49) (measured, dark)', 'chart fixes (after UX1.12 replan)'),
 }
 MEASURED: dict = {}
 
@@ -70,6 +66,18 @@ def rect_of(text: str, name: str) -> tuple[int, int, int, int] | None:
     line = common.line_with(text, f"#{name} ")
     match = re.search(r"@(-?\d+),(-?\d+) (\d+)x(\d+)", line or "")
     return tuple(int(v) for v in match.groups()) if match else None
+
+
+def clear_wells(d) -> None:
+    """Remove every field from the selected card's wells, so each type starts from an empty card. A type change keeps the
+    wells of the previous type: a stale X well (Region, left by the ribbon) stopped the scatter from taking the Sales
+    drag, and the canvas said "No data is available yet."."""
+    for _ in range(12):
+        removers = re.findall(r"#(visualFieldRemove_\S+) ", common.text_of(d))
+        if not removers:
+            return
+        d.click(f"name={removers[0]}")
+        d.wait("idle")
 
 
 def set_legend_on(d) -> None:
@@ -112,6 +120,7 @@ def run_type(d, ctx, visual: str) -> None:
     with ctx.step(f"{prefix}_drawn"):
         d.click(f"name=visualTypeButton_{visual}")
         d.wait("idle")
+        clear_wells(d)
         wells = set(re.findall(r"#(visualFieldDrop_\w+)", common.text_of(d)))
         category = next((w for w in CATEGORY_WELLS if w in wells), None)
         value = next((w for w in VALUE_WELLS if w in wells), None)
