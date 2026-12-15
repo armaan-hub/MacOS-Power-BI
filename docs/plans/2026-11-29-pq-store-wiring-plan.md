@@ -1270,3 +1270,7 @@ The packaged .app builds and the driver runs on it (numpy pinned in build_mac.sh
 ## 13.188 UX1.5 user journeys with PNG baselines in the gate (2026-12-15, iteration 508)
 `tools/studio_journeys.py` and journeys j01..j08 drive the app; 143 steps pass, 20 are expected failures with a `fixed_by`, an unexpected pass fails the gate; 90 baselines, 2.3 MB.
 The gate passed (pytest 116,798 passed, 0 DIFF, 0 CRASH); the journeys add about 4 minutes to the gate (3:54 over the last run, over the 2 min limit).
+
+## 13.189 UX1.6 UI and chart audit lists (2026-12-15, iteration 509)
+`docs/audits/ux1-ui-audit.md` lists 31 screen problems and `docs/audits/ux1-chart-audit.md` lists 19 chart problems, each with evidence, severity and likely cause, grouped by root cause.
+Docs only, no code, so no gate; the lists are the input for the UX1 fix tasks.
