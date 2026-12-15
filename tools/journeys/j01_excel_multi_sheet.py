@@ -24,8 +24,6 @@ BOOK_ITEM = "name=navigatorTree item=synthetic_multi.xlsx [3]"
 def run(d, ctx) -> None:
     book = ctx.data / "synthetic_multi.xlsx"
     write_multi_sheet_xlsx(book)
-    ctx.expect_fail("navigator_text_contrast", "Navigator count label is under 4.5:1 on the dark palette",
-                    fixed_by="UX1.8", palettes=("dark",))
     ctx.expect_fail("navigator_three_ticked", "the first tick (on the sheet being previewed) does not register",
                     fixed_by="UX1.9")
     ctx.expect_fail("navigator_preview_costs", COSTS_REASON, fixed_by=COSTS_FIXED_BY)

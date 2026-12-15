@@ -232,7 +232,7 @@ Item {
             if (root.bar && root.studio)
                 root.studio.setMeasureFormat(String(root.bar.originalName), format)
         }
-        Text { text: "Format"; color: "#8d969c"; font.pixelSize: 11 }
+        Text { text: "Format"; color: "#4c5054"; font.pixelSize: 11 }
         ComboBox {
             id: formatBox
             objectName: "measureFormatBox"
@@ -258,7 +258,7 @@ Item {
                 formatBox.currentIndex = Qt.binding(function() { return formatting.choiceIndex })
             }
         }
-        Text { text: "Decimals"; color: "#8d969c"; font.pixelSize: 11 }
+        Text { text: "Decimals"; color: "#4c5054"; font.pixelSize: 11 }
         SpinBox {
             id: decimalBox
             objectName: "measureDecimalBox"
@@ -323,7 +323,7 @@ Item {
             background: Rectangle { color: "transparent" }
             contentItem: Text {
                 text: currencyButton.text
-                color: "#a8afb5"
+                color: "#4d5054"
                 font.pixelSize: 12
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
@@ -378,7 +378,7 @@ Item {
         id: properties
         visible: root.kind === "measureProperties"
         spacing: 6
-        Text { text: "Data category"; color: "#8d969c"; font.pixelSize: 11 }
+        Text { text: "Data category"; color: "#4c5054"; font.pixelSize: 11 }
         ComboBox {
             id: categoryBox
             objectName: "measureDataCategoryBox"
@@ -511,7 +511,7 @@ Item {
             if (root.studio && root.activeModelTableId !== "" && root.columnName !== "")
                 root.studio.setColumnFormat(root.activeModelTableId, root.columnName, format)
         }
-        Text { text: "Format"; color: "#8d969c"; font.pixelSize: 11 }
+        Text { text: "Format"; color: "#4c5054"; font.pixelSize: 11 }
         ComboBox {
             id: columnFormatBox
             objectName: "columnToolsFormat"
@@ -535,7 +535,7 @@ Item {
                 columnFormatBox.currentIndex = Qt.binding(function() { return columnFormatting.choiceIndex })
             }
         }
-        Text { text: "Decimals"; color: "#8d969c"; font.pixelSize: 11 }
+        Text { text: "Decimals"; color: "#4c5054"; font.pixelSize: 11 }
         SpinBox {
             id: columnDecimalBox
             objectName: "columnDecimalBox"
@@ -574,7 +574,7 @@ Item {
             background: Rectangle { color: "transparent" }
             contentItem: Text {
                 text: columnCurrencyButton.text
-                color: "#a8afb5"
+                color: "#4d5054"
                 font.pixelSize: 12
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
@@ -660,7 +660,7 @@ Item {
                     )
             }
         }
-        Text { text: "Data category"; color: "#8d969c"; font.pixelSize: 11 }
+        Text { text: "Data category"; color: "#4c5054"; font.pixelSize: 11 }
         ComboBox {
             id: columnDataCategoryBox
             objectName: "columnToolsDataCategory"
@@ -725,7 +725,7 @@ Item {
         id: columnGroups
         visible: root.kind === "columnGroups"
         spacing: 6
-        Text { text: "Data groups"; color: "#8d969c"; font.pixelSize: 11 }
+        Text { text: "Data groups"; color: "#4c5054"; font.pixelSize: 11 }
         ComboBox {
             id: columnGroupsBox
             objectName: "columnToolsDataGroups"

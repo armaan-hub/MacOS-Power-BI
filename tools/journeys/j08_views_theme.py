@@ -1,7 +1,7 @@
 """j08: Report, Data and Model views, then each main ribbon tab, on the loaded synthetic Sales table; then the theme.
 
-No assert on the findings today: the counts of low_contrast and clipped_text findings (snapshot) are written into the
-report as notes, and UX1.8 turns them into asserts. Each view and ribbon tab is screenshot for its baseline.
+Each view, each ribbon tab and the Power Query editor (its ribbon tabs) must have no low_contrast, clipped_text or
+hardcoded_colour findings (snapshot) on either palette (UX1.8). Each view and ribbon tab is screenshot for its baseline.
 
 theme_dark_matches_light: the main window (its content control, pixels) must have the same share of dark pixels under the
 dark palette as under the light one (within 2 points). UX1.8 forces one light theme everywhere, so the two renders are
@@ -25,9 +25,36 @@ VIEWS = ["Report", "Data", "Model"]
 RIBBON_TABS = ["Home", "Insert", "Modeling", "View", "Optimize", "Help"]
 
 
+THEME_KINDS = ("low_contrast", "hardcoded_colour")
+PQ_TABS = ["Home", "Transform", "Add Column", "View", "Tools", "Help"]
+
+
 def counts_of(d) -> dict[str, int]:
     result = d.snapshot()
-    return {kind: int(result["counts"].get(kind, 0)) for kind in ("low_contrast", "clipped_text")}
+    counts = {kind: int(result["counts"].get(kind, 0)) for kind in THEME_KINDS + ("clipped_text",)}
+    return counts
+
+
+def check_clean(ctx, counts: dict[str, int], where: str) -> None:
+    bad = {kind: counts[kind] for kind in THEME_KINDS if counts[kind]}
+    ctx.note(f"{where}: clipped_text {counts['clipped_text']} (layout, not a theme check)")
+    ctx.check(not bad, f"{where}: theme findings {bad} (need none)")
+
+
+def shown_tabs(d) -> set[str]:
+    """Texts of the tab-bar tabs with a width (a tab squeezed to zero width can not be clicked)."""
+    shown: set[str] = set()
+
+    def walk(node) -> None:
+        geometry = node.get("geometry") or [0, 0, 0, 0]
+        if node.get("class") == "tab" and geometry[2] > 0:
+            shown.add(node.get("text"))
+        for child in node.get("children", []):
+            walk(child)
+
+    for window in d.snapshot(json=True)["tree"]:
+        walk(window)
+    return shown
 
 
 def dark_share(path) -> float:
@@ -51,9 +78,7 @@ def run(d, ctx) -> None:
         with ctx.step(f"view_{view.lower()}"):
             d.click(f"name=workspaceNavigationButton_{view}")
             d.wait("idle")
-            counts = counts_of(d)
-            ctx.note(f"{view} view findings: low_contrast {counts['low_contrast']}, "
-                     f"clipped_text {counts['clipped_text']}")
+            check_clean(ctx, counts_of(d), f"{view} view")
             ctx.shot()
 
     d.click("name=workspaceNavigationButton_Report")
@@ -67,7 +92,19 @@ def run(d, ctx) -> None:
         with ctx.step(f"ribbon_{tab.lower()}"):
             d.click(f"name=ribbonTab_{tab}")
             d.wait("idle")
-            counts = counts_of(d)
-            ctx.note(f"ribbon {tab} findings: low_contrast {counts['low_contrast']}, "
-                     f"clipped_text {counts['clipped_text']}")
+            check_clean(ctx, counts_of(d), f"ribbon {tab}")
             ctx.shot()
+
+    with ctx.step("power_query_editor_tabs"):
+        d.click("name=ribbonTab_Home")
+        d.click("name=ribbonCommand_data.transform")
+        d.wait("visible", "name=powerQueryCloseApplyButton", timeout=60)
+        shown = shown_tabs(d)
+        for tab in PQ_TABS:
+            if tab not in shown:
+                ctx.note(f"Power Query {tab} tab has no width at this dialog size (layout, not visited)")
+                continue
+            common.click_tab(d, tab)
+            d.wait("idle")
+            check_clean(ctx, counts_of(d), f"Power Query {tab} tab")
+        ctx.shot()

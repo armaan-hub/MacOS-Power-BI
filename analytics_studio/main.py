@@ -16,6 +16,7 @@ from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication
 
+from analytics_studio.app_theme import apply_app_theme
 from analytics_studio.controller import StudioController
 from analytics_studio.drive.args import parse_drive_args
 from analytics_studio.fonts import install_bundled_fonts, prepare_fontconfig
@@ -105,6 +106,14 @@ def _run_smoke_engine_check() -> str:
     return evaluate_to_text("1 + 1")
 
 
+def create_application(argv: list[str]) -> QApplication:
+    """Create the application with the one light theme, before any window or font is set up."""
+    app = QApplication(argv)
+    apply_app_theme(app)
+    install_bundled_fonts()
+    return app
+
+
 def main() -> int:
     drive = parse_drive_args(sys.argv)
     smoke_test = "--smoke-test" in sys.argv[1:]
@@ -114,14 +123,13 @@ def main() -> int:
     # Custom QML backgrounds are supported by the Basic Controls style.
     QQuickStyle.setStyle("Basic")
     prepare_fontconfig()
-    app = QApplication(sys.argv)
+    app = create_application(sys.argv)
     if drive is not None and drive.palette is not None:
         from analytics_studio.drive.palettes import apply_simulated_palette
 
         apply_simulated_palette(app, drive.palette)
     app.setApplicationName("Analytics Studio")
     app.setApplicationDisplayName("Analytics Studio")
-    install_bundled_fonts()
     available_fonts = {name.casefold(): name for name in QFontDatabase.families()}
     ui_font = next(
         (available_fonts[name.casefold()] for name in ("Segoe UI", "Arial", "Helvetica Neue")

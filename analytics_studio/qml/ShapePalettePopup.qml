@@ -71,7 +71,7 @@ Popup {
                     spacing: 4
                     Text {
                         text: String(modelData.title)
-                        color: "#526571"
+                        color: "#42525c"
                         font.pixelSize: 10
                         font.weight: Font.DemiBold
                         leftPadding: 8

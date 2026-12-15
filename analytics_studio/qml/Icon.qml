@@ -216,6 +216,7 @@ Item {
         case "107c71": return "107c71"
         case "c65911": return "c65911"
         case "8a6d1d": case "9a7940": return "8a6d1d"
+        case "4f4d4b": return "4f4d4b"
         default: return "647382"
         }
     }

@@ -182,7 +182,7 @@ Item {
                             Layout.fillWidth: true
                             visible: dataNewNameDialog.refusalText !== ""
                             text: dataNewNameDialog.refusalText
-                            color: "#a4262c"
+                            color: "#972328"
                             wrapMode: Text.WordWrap
                             Accessible.name: text
                         }
@@ -268,7 +268,7 @@ Item {
                             Layout.fillWidth: true
                             visible: dataRowCountDialog.refusalText !== ""
                             text: dataRowCountDialog.refusalText
-                            color: "#a4262c"
+                            color: "#972328"
                             wrapMode: Text.WordWrap
                             Accessible.name: text
                         }
@@ -389,7 +389,7 @@ Item {
                             Layout.fillWidth: true
                             visible: dataFilterRowsDialog.refusalText !== ""
                             text: dataFilterRowsDialog.refusalText
-                            color: "#a4262c"
+                            color: "#972328"
                             wrapMode: Text.WordWrap
                             Accessible.name: text
                         }
@@ -486,7 +486,7 @@ Item {
                             Layout.fillWidth: true
                             visible: dataReplaceValueDialog.refusalText !== ""
                             text: dataReplaceValueDialog.refusalText
-                            color: "#a4262c"
+                            color: "#972328"
                             wrapMode: Text.WordWrap
                             Accessible.name: text
                         }
@@ -583,7 +583,7 @@ Item {
                             Layout.fillWidth: true
                             visible: dataSortRowsDialog.refusalText !== ""
                             text: dataSortRowsDialog.refusalText
-                            color: "#a4262c"
+                            color: "#972328"
                             wrapMode: Text.WordWrap
                             Accessible.name: text
                         }
@@ -902,7 +902,7 @@ Item {
                         text: root.appController.sourceLoaded
                               ? root.appController.sourceName + " · " + Number(root.appController.rowCount).toLocaleString(Qt.locale(), 'f', 0) + " rows · " + root.appController.columnCount + " columns"
                               : "Preview a local data source linked to this project"
-                        color: "#5d6975"; font.pixelSize: 12; elide: Text.ElideRight
+                        color: "#47515a"; font.pixelSize: 12; elide: Text.ElideRight
                     }
                 }
                 ComboBox {
@@ -937,7 +937,7 @@ Item {
                     Accessible.name: "Remove active table from this project"
                     Accessible.description: "Removes the table and its saved steps from the project. Linked files and folder contents on disk are kept."
                     background: Rectangle { radius: 4; color: parent.hovered ? "#f9eeee" : "#fffafa"; border.color: "#e3caca" }
-                    contentItem: Text { text: parent.text; color: "#a4262c"; font.pixelSize: 10; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    contentItem: Text { text: parent.text; color: "#972328"; font.pixelSize: 10; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     onClicked: root.appController.removeTable(String(root.appController.activeTableId))
                 }
                 Button {
@@ -955,7 +955,7 @@ Item {
                     Accessible.name: "Open Power Query Editor for the active table"
                     Accessible.description: "Preview, add, remove, and reorder saved local cleaning steps. The supported custom-column formula syntax is an M-style subset."
                     background: Rectangle { radius: 4; color: parent.hovered ? "#edf5fb" : "#f7fafc"; border.color: "#c4dcec" }
-                    contentItem: Text { text: parent.text; color: "#0067b8"; font.pixelSize: 10; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    contentItem: Text { text: parent.text; color: "#005191"; font.pixelSize: 10; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     onClicked: root.appController.executeCommand("transformData")
                 }
                 Button {
@@ -1052,7 +1052,7 @@ Item {
                 spacing: 8
                 Text {
                     text: "Query group · " + (root.queryGroupFor(root.appController.activeTableId) || "None")
-                    color: "#526575"
+                    color: "#42525f"
                     font.pixelSize: 11
                     elide: Text.ElideRight
                 }
@@ -1093,7 +1093,7 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             text: String(modelData.displayName)
-                            color: "#526575"
+                            color: "#42525f"
                             font.pixelSize: 10
                             elide: Text.ElideRight
                         }
@@ -1133,7 +1133,7 @@ Item {
 
                 Text {
                     text: "Column type"
-                    color: "#526575"
+                    color: "#42525f"
                     font.pixelSize: 11
                 }
                 ComboBox {
@@ -1213,7 +1213,7 @@ Item {
                 Text {
                     text: "Valid " + dataPage.activeColumnProfile.validCount
                           + " (" + dataPage.activeColumnProfile.validPercent + "%)"
-                    color: "#107c71"
+                    color: "#0c5a52"
                     font.pixelSize: 10
                 }
                 Text {
@@ -1225,19 +1225,19 @@ Item {
                 Text {
                     text: "Empty " + dataPage.activeColumnProfile.emptyCount
                           + " (" + dataPage.activeColumnProfile.emptyPercent + "%)"
-                    color: "#596a79"
+                    color: "#44515d"
                     font.pixelSize: 10
                 }
                 Text {
                     text: "Null " + dataPage.activeColumnProfile.nullCount
                           + " (" + dataPage.activeColumnProfile.nullPercent + "%)"
-                    color: "#596a79"
+                    color: "#44515d"
                     font.pixelSize: 10
                 }
                 Text {
                     text: "Distinct " + dataPage.activeColumnProfile.distinctCount
                           + " · unique " + dataPage.activeColumnProfile.uniqueCount
-                    color: "#596a79"
+                    color: "#44515d"
                     font.pixelSize: 10
                 }
                 Text {
@@ -1272,7 +1272,7 @@ Item {
                     text: root.appController.sourceWarning !== ""
                           ? root.appController.sourceWarning
                           : "No data source loaded. Choose Import data to preview rows."
-                    color: "#556575"
+                    color: "#44515e"
                     font.pixelSize: 12
                     wrapMode: Text.Wrap
                     verticalAlignment: Text.AlignVCenter
@@ -1326,7 +1326,7 @@ Item {
                                 anchors.leftMargin: 10
                                 anchors.rightMargin: 24
                                 text: root.columnNameAt(index)
-                                color: "#465463"
+                                color: "#445160"
                                 font.pixelSize: 11
                                 font.weight: Font.DemiBold
                                 elide: Text.ElideRight
@@ -1340,7 +1340,7 @@ Item {
                                 visible: root.appController.dataModel.sortColumn === root.columnNameAt(index)
                                 text: root.appController.dataModel.sortDirection === "ascending"
                                       ? "↑" : "↓"
-                                color: "#107c71"
+                                color: "#0c5a52"
                                 font.pixelSize: 14
                                 font.weight: Font.DemiBold
                             }
@@ -1365,7 +1365,7 @@ Item {
                                     }
                                     return labels[selectedType] || selectedType
                                 }
-                                color: "#107c71"
+                                color: ThemeTokens.tealText
                                 font.pixelSize: 9
                                 elide: Text.ElideRight
                             }
@@ -1565,7 +1565,7 @@ Item {
                                         name: "filter"
                                         color: root.appController.dataModel.activeFilterColumns.indexOf(
                                                    root.columnNameAt(index)
-                                               ) >= 0 ? "#107c71" : "#526575"
+                                               ) >= 0 ? "#107c71" : ThemeTokens.textSecondary
                                     }
                                 }
                                 onClicked: {
@@ -1632,7 +1632,7 @@ Item {
                             objectName: "dataViewPageRange"
                             Layout.fillWidth: true
                             text: root.appController.dataModel.pageRange
-                            color: "#526575"
+                            color: "#42525f"
                             font.pixelSize: 11
                             elide: Text.ElideRight
                             Accessible.name: text
@@ -1642,7 +1642,7 @@ Item {
                             visible: root.appController.dataModel.pageCount > 0
                             text: "Page " + root.appController.dataModel.currentPage
                                   + " of " + root.appController.dataModel.pageCount
-                            color: "#526575"
+                            color: "#42525f"
                             font.pixelSize: 11
                             Accessible.name: text
                         }
@@ -1673,7 +1673,7 @@ Item {
                     anchors.centerIn: parent
                     visible: root.appController.sourceLoaded && root.appController.rowCount === 0
                     text: "The source has headers but no rows."
-                    color: "#5d6975"
+                    color: "#47515a"
                     font.pixelSize: 13
                 }
             }
@@ -1681,7 +1681,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 text: "The table preview shows 500 rows per page; use Previous and Next to inspect all loaded rows. Use the funnel beside a column name to filter the Data view; use Transform data to save a Power Query filter. Column profiles use all rows in the active table."
-                color: "#5d6975"
+                color: "#47515a"
                 font.pixelSize: 11
             }
             }

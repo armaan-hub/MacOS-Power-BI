@@ -6,6 +6,7 @@ import QtQuick.Dialogs 6.5
 ApplicationWindow {
     id: mainWindow
     visible: true
+    palette.placeholderText: "#605e5c"
     width: 1740
     height: 1100
     minimumWidth: 1040
@@ -1326,7 +1327,7 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 1
             text: ribbonGroup.caption
-            color: "#69737d"
+            color: "#4a5157"
             font.pixelSize: 10
         }
     }
@@ -1517,13 +1518,13 @@ ApplicationWindow {
                         border.color: parent.enabled ? "#0d7269" : "#dfe3e5"
                     }
                     contentItem: RowLayout {
-                        Icon { name: "share"; color: "#9aa3a9"; implicitWidth: 15; implicitHeight: 15 }
+                        Icon { name: "share"; color: "#4c5154"; implicitWidth: 15; implicitHeight: 15 }
                         Text {
                             Layout.fillWidth: true
                             text: "Share"
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
-                            color: "#8d969c"
+                            color: "#4c5054"
                             font.pixelSize: 10
                         }
                     }
@@ -1596,7 +1597,7 @@ ApplicationWindow {
                 Text {
                     Layout.fillWidth: true
                     text: mainWindow.studioController.sourceWarning
-                    color: "#66583d"
+                    color: "#5b4e36"
                     font.pixelSize: 10
                     elide: Text.ElideRight
                     Accessible.name: "Data source recovery warning"
@@ -1605,7 +1606,7 @@ ApplicationWindow {
                     objectName: "relinkDataSourceButton"
                     text: "Relink data source"
                     background: Rectangle { radius: 3; color: parent.hovered ? "#f2ead8" : "#f8f3e9"; border.color: "#e0d2b5" }
-                    contentItem: Text { text: parent.text; color: "#705e3c"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    contentItem: Text { text: parent.text; color: "#5d4e32"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     onClicked: mainWindow.runCommand("data.importFile")
                 }
             }
@@ -1729,7 +1730,7 @@ ApplicationWindow {
                             spacing: 8
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                color: "#425466"
+                                color: "#415264"
                                 text: mainWindow.studioController.storeCalculating > 0 ? "Calculating..." : "A calculation was stopped."
                             }
                             Button {
@@ -2240,7 +2241,7 @@ ApplicationWindow {
                                                             Layout.fillWidth: true
                                                             text: modelData.title
                                                             font.pixelSize: 11
-                                                            color: "#5e6973"
+                                                            color: "#485158"
                                                         }
                                                         ScrollView {
                                                             Layout.fillWidth: true
@@ -2489,7 +2490,7 @@ ApplicationWindow {
                                 spacing: 5
                                 Text {
                                     text: "Table"
-                                    color: "#64798a"
+                                    color: "#44525e"
                                     font.pixelSize: 9
                                 }
                                 ComboBox {
@@ -2553,7 +2554,7 @@ ApplicationWindow {
                                 Layout.rightMargin: 10
                                 Layout.topMargin: 8
                                 text: mainWindow.studioController.sourceLoaded ? "Linked data · " + mainWindow.studioController.sourceName : "No linked data source"
-                                color: mainWindow.studioController.sourceLoaded ? "#64798a" : "#78858d"
+                                color: mainWindow.studioController.sourceLoaded ? "#4f5f6b" : "#5f6b74"
                                 font.pixelSize: 9
                                 elide: Text.ElideRight
                                 Accessible.name: text
@@ -2567,7 +2568,7 @@ ApplicationWindow {
                                 text: mainWindow.studioController.sourceLoaded
                                       ? mainWindow.studioController.rowCount + " rows · " + mainWindow.studioController.columnCount + " source fields"
                                       : "Browse fields from the linked data file. Saved table metadata is in Model view."
-                                color: "#74818a"
+                                color: "#495156"
                                 font.pixelSize: 8
                                 wrapMode: Text.Wrap
                             }
@@ -2577,7 +2578,7 @@ ApplicationWindow {
                                 Layout.rightMargin: 10
                                 Layout.bottomMargin: 5
                                 text: "Select a field to inspect its column profile or DAX."
-                                color: "#72818b"
+                                color: "#485157"
                                 font.pixelSize: 8
                                 wrapMode: Text.Wrap
                             }
@@ -2660,7 +2661,7 @@ ApplicationWindow {
                                             Text {
                                                 text: dataNodeDelegate.tableExpanded ? "▾" : "▸"
                                                 font.pixelSize: 11
-                                                color: "#5f6e78"
+                                                color: "#465259"
                                             }
 
                                             Icon {
@@ -2794,7 +2795,7 @@ ApplicationWindow {
                                     width: parent.width - 20
                                     visible: mainWindow.studioController.fieldTreeFlatNodes.length === 0
                                     text: mainWindow.studioController.sourceLoaded ? "No matching fields." : "Import a CSV, Excel, JSON, XML, or Parquet file to browse its source fields."
-                                    color: "#76838d"
+                                    color: "#495157"
                                     font.pixelSize: 9
                                     wrapMode: Text.Wrap
                                     horizontalAlignment: Text.AlignHCenter
@@ -2810,7 +2811,7 @@ ApplicationWindow {
                                     ToolTip.visible: hovered
                                     ToolTip.text: "Choose a supported CSV, Excel, JSON, XML, or Parquet file to browse its source fields."
                                     background: Rectangle { radius: 3; color: parent.hovered ? "#e7f1f8" : "#f4f8fb"; border.color: "#cbdde9" }
-                                    contentItem: Text { text: parent.text; color: "#315f7d"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    contentItem: Text { text: parent.text; color: "#2c546e"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                     onClicked: mainWindow.runCommand("data.importFile")
                                 }
                             }
@@ -2852,22 +2853,22 @@ ApplicationWindow {
                                 Layout.margins: 12
                                 spacing: 10
                                 Text { text: "Model"; color: "#3a4c59"; font.pixelSize: 10; font.weight: Font.DemiBold }
-                                Text { Layout.fillWidth: true; text: "Data source"; color: "#687681"; font.pixelSize: 9 }
+                                Text { Layout.fillWidth: true; text: "Data source"; color: "#475158"; font.pixelSize: 9 }
                                 TextField {
                                     objectName: "modelDataSourceField"
                                     Layout.fillWidth: true
                                     text: mainWindow.studioController.sourceLoaded ? mainWindow.studioController.sourceName : "No data source"
                                     readOnly: true
                                     font.pixelSize: 10
-                                    color: "#5a6871"
+                                    color: "#475258"
                                     background: Rectangle { radius: 3; color: "#f7f8f9"; border.color: "#d6dce0" }
                                 }
-                                Text { text: "Tables"; color: "#687681"; font.pixelSize: 9 }
+                                Text { text: "Tables"; color: "#475158"; font.pixelSize: 9 }
                                 Text { text: String(mainWindow.studioController.modelTables.length); color: "#334653"; font.pixelSize: 11 }
-                                Text { text: "Relationships"; color: "#687681"; font.pixelSize: 9 }
+                                Text { text: "Relationships"; color: "#475158"; font.pixelSize: 9 }
                                 Text { text: String(mainWindow.studioController.modelRelationships.length); color: "#334653"; font.pixelSize: 11 }
                                 Item { Layout.fillHeight: true }
-                                Text { Layout.fillWidth: true; text: "Use Modeling to manage relationships and calculated columns. Open a table card to inspect its rows."; color: "#7a858d"; font.pixelSize: 9; wrapMode: Text.Wrap }
+                                Text { Layout.fillWidth: true; text: "Use Modeling to manage relationships and calculated columns. Open a table card to inspect its rows."; color: "#4b5156"; font.pixelSize: 9; wrapMode: Text.Wrap }
                             }
                         }
                     }
@@ -2889,7 +2890,7 @@ ApplicationWindow {
                                     anchors.rightMargin: 10
                                     Icon { name: "data"; color: "#64798a"; implicitWidth: 16; implicitHeight: 16 }
                                     Text { Layout.fillWidth: true; text: "Data"; color: "#344553"; font.pixelSize: 11; font.weight: Font.DemiBold }
-                                    Text { text: String(mainWindow.studioController.modelTables.length); color: "#73808a"; font.pixelSize: 9 }
+                                    Text { text: String(mainWindow.studioController.modelTables.length); color: "#495158"; font.pixelSize: 9 }
                                 }
                             }
                             Rectangle { Layout.fillWidth: true; height: 1; color: "#dce1e4" }
@@ -2928,7 +2929,7 @@ ApplicationWindow {
                                         Layout.preferredHeight: visible ? 20 : 0
                                         Layout.leftMargin: 26
                                         text: "Source unavailable"
-                                        color: "#8a5a00"
+                                        color: "#6f4800"
                                         font.pixelSize: 9
                                         Accessible.name: "Source unavailable for " + String(modelData.name)
                                     }
@@ -2944,7 +2945,7 @@ ApplicationWindow {
                                                 objectName: "modelDataTableField"
                                                 Layout.fillWidth: true
                                                 text: String(modelData)
-                                                color: "#586872"
+                                                color: "#465259"
                                                 font.pixelSize: 9
                                                 elide: Text.ElideRight
                                             }
@@ -2996,7 +2997,7 @@ ApplicationWindow {
                                         ToolTip.visible: hovered
                                         ToolTip.text: "Collapse Filters pane"
                                         background: Rectangle { color: parent.hovered ? "#f1f4f6" : "transparent" }
-                                        contentItem: Icon { name: "collapseLeft"; color: "#657784"; implicitWidth: 14; implicitHeight: 14 }
+                                        contentItem: Icon { name: "collapseLeft"; color: "#45515a"; implicitWidth: 14; implicitHeight: 14 }
                                     }
                                 }
                                 ColumnLayout {
@@ -3004,7 +3005,7 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     Layout.margins: 10
                                     spacing: 7
-                                    Text { text: "Report filters"; color: "#64727d"; font.pixelSize: 9; font.weight: Font.DemiBold }
+                                    Text { text: "Report filters"; color: "#475158"; font.pixelSize: 9; font.weight: Font.DemiBold }
                                     Rectangle {
                                         objectName: "reportRegionFilterCard"
                                         Layout.fillWidth: true
@@ -3016,7 +3017,7 @@ ApplicationWindow {
                                             anchors.fill: parent
                                             anchors.margins: 8
                                             spacing: 6
-                                            Text { text: "Region"; color: "#495b68"; font.pixelSize: 10; font.weight: Font.DemiBold }
+                                            Text { text: "Region"; color: "#42525e"; font.pixelSize: 10; font.weight: Font.DemiBold }
                                             ComboBox {
                                                 id: regionCombo
                                                 objectName: "filterRegionCombo"
@@ -3046,7 +3047,7 @@ ApplicationWindow {
                                                     background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
                                                     contentItem: Text {
                                                         text: String(modelData)
-                                                        color: "#455661"
+                                                        color: "#42525c"
                                                         font.pixelSize: 10
                                                         verticalAlignment: Text.AlignVCenter
                                                         elide: Text.ElideRight
@@ -3098,7 +3099,7 @@ ApplicationWindow {
                                                     leftPadding: 8
                                                     rightPadding: 4
                                                     text: filterScopeCombo.displayText
-                                                    color: "#455661"
+                                                    color: "#42525c"
                                                     clip: true
                                                     font.pixelSize: 9
                                                     verticalAlignment: Text.AlignVCenter
@@ -3108,7 +3109,7 @@ ApplicationWindow {
                                                     width: filterScopeCombo.width
                                                     text: String(modelData)
                                                     background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                    contentItem: Text { text: String(modelData); color: "#455661"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
+                                                    contentItem: Text { text: String(modelData); color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
                                                 }
                                             }
                                             ComboBox {
@@ -3137,7 +3138,7 @@ ApplicationWindow {
                                                     width: visualFilterTargetCombo.width
                                                     text: String(modelData)
                                                     background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                    contentItem: Text { text: String(modelData); color: "#455661"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
+                                                    contentItem: Text { text: String(modelData); color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
                                                 }
                                             }
                                             Text {
@@ -3147,7 +3148,7 @@ ApplicationWindow {
                                                       : (filterScopeCombo.currentIndex === 1
                                                          ? "Filter this page with one or two conditions per field. Conditions follow active relationships."
                                                          : "Conditions here affect only the chosen visual and follow active relationships.")
-                                                color: "#79858d"
+                                                color: "#4b5156"
                                                 font.pixelSize: 8
                                                 wrapMode: Text.Wrap  // VIEW2: help text wraps inside the pane
                                             }
@@ -3171,7 +3172,7 @@ ApplicationWindow {
                                                             Text {
                                                                 Layout.fillWidth: true
                                                                 text: String(modelData.tableName) + " · " + String(modelData.column) + " " + String(modelData.displayValue)
-                                                                color: "#536570"
+                                                                color: "#43525b"
                                                                 font.pixelSize: 8
                                                                 elide: Text.ElideRight
                                                                 ToolTip.visible: filterRowMouse.containsMouse
@@ -3193,7 +3194,7 @@ ApplicationWindow {
                                                                     else
                                                                         mainWindow.studioController.removeVisualFilterInteractive(Number(modelData.index))
                                                                 }
-                                                                contentItem: Text { text: "×"; color: "#657784"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                                                contentItem: Text { text: "×"; color: "#45515a"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                                                 background: Rectangle { color: parent.hovered ? "#f1f4f6" : "transparent" }
                                                             }
                                                         }
@@ -3211,7 +3212,7 @@ ApplicationWindow {
                                                       : (filterScopeCombo.currentIndex === 1
                                                          ? "No page filters set."
                                                          : "No filters on this visual.")
-                                                color: "#89949c"
+                                                color: "#4b5156"
                                                 font.pixelSize: 8
                                             }
                                             ComboBox {
@@ -3253,7 +3254,7 @@ ApplicationWindow {
                                                     width: pageFilterFieldCombo.width
                                                     text: label
                                                     background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                    contentItem: Text { text: label; color: "#455661"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                                                    contentItem: Text { text: label; color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
                                                 }
                                             }
                                             Rectangle {
@@ -3270,7 +3271,7 @@ ApplicationWindow {
                                                     verticalAlignment: Text.AlignVCenter
                                                     horizontalAlignment: Text.AlignHCenter
                                                     text: "Drop a column here, then set a condition"
-                                                    color: "#526b7b"
+                                                    color: "#3f535f"
                                                     font.pixelSize: 8
                                                     wrapMode: Text.Wrap
                                                 }
@@ -3338,7 +3339,7 @@ ApplicationWindow {
                                                     width: pageFilterOperatorCombo.width
                                                     text: label
                                                     background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                    contentItem: Text { text: label; color: "#455661"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
+                                                    contentItem: Text { text: label; color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
                                                 }
                                             }
                                             Flow {  // VIEW2: the three controls wrap to one per line, so the row never runs past the pane
@@ -3357,7 +3358,7 @@ ApplicationWindow {
                                                         leftPadding: 6
                                                         rightPadding: 4
                                                         text: relativeDateDirectionCombo.displayText
-                                                        color: "#455661"
+                                                        color: "#42525c"
                                                         clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
@@ -3366,7 +3367,7 @@ ApplicationWindow {
                                                         width: relativeDateDirectionCombo.width
                                                         text: String(modelData)
                                                         background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                        contentItem: Text { text: String(modelData); color: "#455661"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
+                                                        contentItem: Text { text: String(modelData); color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
                                                     }
                                                 }
                                                 SpinBox {
@@ -3404,7 +3405,7 @@ ApplicationWindow {
                                                         leftPadding: 6
                                                         rightPadding: 4
                                                         text: relativeDateUnitCombo.displayText
-                                                        color: "#455661"
+                                                        color: "#42525c"
                                                         clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
@@ -3415,7 +3416,7 @@ ApplicationWindow {
                                                         width: relativeDateUnitCombo.width
                                                         text: label
                                                         background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                        contentItem: Text { text: label; color: "#455661"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                                                        contentItem: Text { text: label; color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
                                                     }
                                                 }
                                             }
@@ -3423,7 +3424,7 @@ ApplicationWindow {
                                                 visible: String(pageFilterOperatorCombo.currentValue) === "relative_time"
                                                 Layout.fillWidth: true
                                                 text: "Relative-time windows use UTC; values without a timezone are treated as UTC."
-                                                color: "#79858d"
+                                                color: "#4b5156"
                                                 font.pixelSize: 8
                                                 wrapMode: Text.Wrap
                                             }
@@ -3447,7 +3448,7 @@ ApplicationWindow {
                                                         leftPadding: 6
                                                         rightPadding: 4
                                                         text: topNDirectionCombo.displayText
-                                                        color: "#455661"
+                                                        color: "#42525c"
                                                         clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
@@ -3457,7 +3458,7 @@ ApplicationWindow {
                                                         width: topNDirectionCombo.width
                                                         text: label
                                                         background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                        contentItem: Text { text: label; color: "#455661"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
+                                                        contentItem: Text { text: label; color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
                                                     }
                                                 }
                                                 SpinBox {
@@ -3493,7 +3494,7 @@ ApplicationWindow {
                                                         width: topNOrderByCombo.width
                                                         text: label
                                                         background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                        contentItem: Text { text: label; color: "#455661"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                                                        contentItem: Text { text: label; color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
                                                     }
                                                 }
                                             }
@@ -3501,7 +3502,7 @@ ApplicationWindow {
                                                 visible: String(pageFilterOperatorCombo.currentValue) === "top_n"
                                                 Layout.fillWidth: true
                                                 text: "Top N ranks Region categories by the sum of the selected numeric field."
-                                                color: "#79858d"
+                                                color: "#4b5156"
                                                 font.pixelSize: 8
                                                 wrapMode: Text.Wrap
                                             }
@@ -3521,7 +3522,7 @@ ApplicationWindow {
                                                     width: relativeDateIncludeToday.width
                                                     elide: Text.ElideRight
                                                     clip: true
-                                                    color: "#536570"
+                                                    color: "#43525b"
                                                     font.pixelSize: 8
                                                     verticalAlignment: Text.AlignVCenter
                                                 }
@@ -3572,7 +3573,7 @@ ApplicationWindow {
                                                     width: pageFilterValueCombo.width
                                                     text: label
                                                     background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                    contentItem: Text { text: label; color: "#455661"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                                                    contentItem: Text { text: label; color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
                                                 }
                                             }
                                             TextField {
@@ -3584,7 +3585,7 @@ ApplicationWindow {
                                                 placeholderText: "Search values"
                                                 selectByMouse: true
                                                 font.pixelSize: 9
-                                                color: "#455661"
+                                                color: "#42525c"
                                                 background: Rectangle { radius: 3; color: "#ffffff"; border.color: filterValueSearch.activeFocus ? "#718da1" : "#ccd4da" }
                                             }
                                             ListView {
@@ -3614,7 +3615,7 @@ ApplicationWindow {
                                                         leftPadding: parent.indicator.width + 4
                                                         width: parent.width
                                                         clip: true
-                                                        color: "#536570"
+                                                        color: "#43525b"
                                                         font.pixelSize: 8
                                                         verticalAlignment: Text.AlignVCenter
                                                         elide: Text.ElideRight
@@ -3634,7 +3635,7 @@ ApplicationWindow {
                                                 visible: multiValueChoices.visible
                                                 Layout.fillWidth: true
                                                 text: mainWindow.selectedReportFilterValues.length + " selected"
-                                                color: "#79858d"
+                                                color: "#4b5156"
                                                 font.pixelSize: 8
                                             }
                                             CheckBox {
@@ -3655,7 +3656,7 @@ ApplicationWindow {
                                                     width: secondConditionCheck.width
                                                     elide: Text.ElideRight
                                                     clip: true
-                                                    color: "#536570"
+                                                    color: "#43525b"
                                                     font.pixelSize: 8
                                                     verticalAlignment: Text.AlignVCenter
                                                 }
@@ -3675,7 +3676,7 @@ ApplicationWindow {
                                                         leftPadding: 6
                                                         rightPadding: 4
                                                         text: filterLogicCombo.displayText
-                                                        color: "#455661"
+                                                        color: "#42525c"
                                                         clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
@@ -3684,7 +3685,7 @@ ApplicationWindow {
                                                         width: filterLogicCombo.width
                                                         text: String(modelData)
                                                         background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                        contentItem: Text { text: String(modelData); color: "#455661"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
+                                                        contentItem: Text { text: String(modelData); color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter }
                                                     }
                                                 }
                                                 ComboBox {
@@ -3715,7 +3716,7 @@ ApplicationWindow {
                                                         leftPadding: 8
                                                         rightPadding: 4
                                                         text: secondFilterOperatorCombo.displayText
-                                                        color: "#455661"
+                                                        color: "#42525c"
                                                         clip: true
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
@@ -3726,7 +3727,7 @@ ApplicationWindow {
                                                         width: secondFilterOperatorCombo.width
                                                         text: label
                                                         background: Rectangle { color: highlighted ? "#e9eff3" : "#ffffff" }
-                                                        contentItem: Text { text: label; color: "#455661"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                                                        contentItem: Text { text: label; color: "#42525c"; font.pixelSize: 9; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
                                                     }
                                                 }
                                             }
@@ -3740,7 +3741,7 @@ ApplicationWindow {
                                                 placeholderText: "Second condition value"
                                                 selectByMouse: true
                                                 font.pixelSize: 9
-                                                color: "#455661"
+                                                color: "#42525c"
                                                 background: Rectangle { radius: 3; color: "#ffffff"; border.color: secondFilterValue.activeFocus ? "#718da1" : "#ccd4da" }
                                             }
                                             Button {
@@ -3902,7 +3903,7 @@ ApplicationWindow {
                                                 Layout.fillWidth: true
                                                 visible: mainWindow.studioController.filterContextError.length > 0
                                                 text: mainWindow.studioController.filterContextError
-                                                color: "#9b4a35"
+                                                color: "#7e3c2b"
                                                 font.pixelSize: 8
                                                 wrapMode: Text.Wrap
                                             }
@@ -3929,9 +3930,9 @@ ApplicationWindow {
                                         border.color: parent.activeFocus ? "#0078D4" : "#e0e3e6"
                                     }
                                     contentItem: Item {
-                                        Icon { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 10; name: "collapseLeft"; color: "#657784"; implicitWidth: 16; implicitHeight: 16 }
-                                        Icon { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 39; name: "filterRail"; color: "#8A6D1D"; implicitWidth: 16; implicitHeight: 16 }
-                                        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 67; text: "Filters"; rotation: -90; color: "#526573"; font.pixelSize: 9 }
+                                        Icon { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 10; name: "collapseLeft"; color: "#45515a"; implicitWidth: 16; implicitHeight: 16 }
+                                        Icon { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 39; name: "filterRail"; color: "#624d14"; implicitWidth: 16; implicitHeight: 16 }
+                                        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 67; text: "Filters"; rotation: -90; color: "#42525e"; font.pixelSize: 9 }
                                         Rectangle {
                                             visible: mainWindow.studioController.filterActive
                                             anchors.horizontalCenter: parent.horizontalCenter
@@ -3978,7 +3979,7 @@ ApplicationWindow {
                                         ToolTip.text: "Collapse Visualizations pane"
                                         onClicked: mainWindow.visualizationsVisible = false
                                         background: Rectangle { color: parent.hovered ? "#f1f4f6" : "transparent" }
-                                        contentItem: Icon { name: "collapsePane"; color: "#657784"; implicitWidth: 16; implicitHeight: 16 }
+                                        contentItem: Icon { name: "collapsePane"; color: "#45515a"; implicitWidth: 16; implicitHeight: 16 }
                                     }
                                 }
                                 Rectangle { visible: mainWindow.visualizationsVisible; Layout.fillWidth: true; Layout.topMargin: 0; height: 1; color: "#e1e5e8" }
@@ -4308,7 +4309,7 @@ ApplicationWindow {
                                                             anchors.leftMargin: 9
                                                             verticalAlignment: Text.AlignVCenter
                                                             text: "Add data fields here"
-                                                            color: "#78858d"
+                                                            color: "#4a5156"
                                                             font.pixelSize: 10
                                                         }
                                                     }
@@ -4409,7 +4410,7 @@ ApplicationWindow {
                                                                     objectName: "visualFieldRemove_" + visualWellDelegate.wellName + "_" + fieldName
                                                                     Accessible.name: "Remove " + fieldName + " from " + visualWellDelegate.wellName
                                                                     onClicked: mainWindow.studioController.remove_field_from_well(visualWellDelegate.wellName, fieldBinding)
-                                                                    contentItem: Text { text: "×"; color: "#657784"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                                                    contentItem: Text { text: "×"; color: "#45515a"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                                                     background: Rectangle { color: parent.hovered ? "#f1f4f6" : "transparent" }
                                                                 }
                                                             }
@@ -4469,7 +4470,7 @@ ApplicationWindow {
                                                 objectName: "visualInteractionTitle"
                                                 Layout.fillWidth: true
                                                 text: String(modelData.title)
-                                                color: "#4b5963"
+                                                color: "#45525b"
                                                 font.pixelSize: 10
                                                 elide: Text.ElideMiddle
                                                 HoverHandler { id: interactionTitleHover }
@@ -4622,7 +4623,7 @@ ApplicationWindow {
                                                     anchors.rightMargin: 3
                                                     anchors.verticalCenter: parent.verticalCenter
                                                     text: "Off"
-                                                    color: "#50565a"
+                                                    color: "#4b5155"
                                                     font.pixelSize: 7
                                                     font.weight: Font.DemiBold
                                                 }
@@ -4676,7 +4677,7 @@ ApplicationWindow {
                                             anchors.rightMargin: 6
                                             verticalAlignment: Text.AlignVCenter
                                             text: "Add drill-through fields here"
-                                            color: "#78858d"
+                                            color: "#4a5156"
                                             font.pixelSize: 9
                                             elide: Text.ElideRight
                                         }
@@ -4709,7 +4710,7 @@ ApplicationWindow {
                                                 anchors.centerIn: parent
                                                 text: "Format visual properties\n(Select visual)"
                                                 horizontalAlignment: Text.AlignHCenter
-                                                color: "#6e6e6e"
+                                                color: "#505050"
                                                 font.pixelSize: 11
                                                 visible: !mainWindow.studioController.selectedVisual
                                             }
@@ -4823,7 +4824,7 @@ ApplicationWindow {
                                                                         Text {
                                                                             text: formatGroupCard.cardExpanded ? "▾" : "▸"
                                                                             font.pixelSize: 10
-                                                                            color: "#605e5c"
+                                                                            color: "#514f4e"
                                                                         }
 
                                                                         Text {
@@ -4891,7 +4892,7 @@ ApplicationWindow {
                                                                                 anchors.verticalCenter: parent.verticalCenter
                                                                                 text: String(modelData.label)
                                                                                 font.pixelSize: 10
-                                                                                color: "#605e5c"
+                                                                                color: "#514f4e"
                                                                             }
                                                                             
                                                                             TextField {
@@ -4981,8 +4982,8 @@ ApplicationWindow {
                                         border.color: parent.activeFocus ? "#0078D4" : "#e0e3e6"
                                     }
                                     contentItem: Item {
-                                        Icon { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 9; name: "visual"; color: "#107C71"; implicitWidth: 20; implicitHeight: 20 }
-                                        Text { anchors.centerIn: parent; text: "Visualizations"; rotation: -90; color: "#526573"; font.pixelSize: 11 }
+                                        Icon { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 9; name: "visual"; color: "#0c5a52"; implicitWidth: 20; implicitHeight: 20 }
+                                        Text { anchors.centerIn: parent; text: "Visualizations"; rotation: -90; color: "#42525e"; font.pixelSize: 11 }
                                     }
                                     onClicked: mainWindow.visualizationsVisible = true
                                 }
@@ -5017,7 +5018,7 @@ ApplicationWindow {
                                         ToolTip.visible: hovered
                                         ToolTip.text: "Collapse Data pane"
                                         background: Rectangle { color: parent.hovered ? "#f1f4f6" : "transparent" }
-                                        contentItem: Icon { name: "collapsePane"; color: "#657784"; implicitWidth: 14; implicitHeight: 14 }
+                                        contentItem: Icon { name: "collapsePane"; color: "#45515a"; implicitWidth: 14; implicitHeight: 14 }
                                     }
                                 }
                                 ComboBox {
@@ -5095,7 +5096,7 @@ ApplicationWindow {
                                     Layout.leftMargin: 9
                                     Layout.rightMargin: 7
                                     text: mainWindow.studioController.rowCount + " rows · " + mainWindow.studioController.columnCount + " fields"
-                                    color: "#587488"
+                                    color: "#3e5260"
                                     font.pixelSize: 8
                                     elide: Text.ElideRight
                                     Accessible.name: text
@@ -5109,7 +5110,7 @@ ApplicationWindow {
                                     text: mainWindow.studioController.selectedVisual
                                             ? "Select a field, then use + to add it."
                                             : "Select a visual first, then use + to add fields."
-                                    color: "#71808a"
+                                    color: "#475156"
                                     font.pixelSize: 8
                                     wrapMode: Text.Wrap
                                     Accessible.name: text
@@ -5176,7 +5177,7 @@ ApplicationWindow {
                                                 Text {
                                                     text: reportNodeDelegate.tableExpanded ? "▾" : "▸"
                                                     font.pixelSize: 11
-                                                    color: "#5f6e78"
+                                                    color: "#465259"
                                                 }
 
                                                 Icon {
@@ -5407,7 +5408,7 @@ ApplicationWindow {
                                         anchors.centerIn: parent
                                         visible: mainWindow.studioController.fieldTreeFlatNodes.length === 0
                                         text: mainWindow.studioController.sourceLoaded ? "No matching fields" : "Import a CSV, Excel, JSON, XML, or Parquet file to browse its fields."
-                                        color: "#76838d"
+                                        color: "#495157"
                                         font.pixelSize: 9
                                         wrapMode: Text.Wrap
                                     }
@@ -5420,7 +5421,7 @@ ApplicationWindow {
                                         text: "Import data"
                                         Accessible.name: "Import data from Data pane"
                                         background: Rectangle { radius: 3; color: parent.hovered ? "#e7f1f8" : "#f4f8fb"; border.color: "#cbdde9" }
-                                        contentItem: Text { text: parent.text; color: "#315f7d"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                        contentItem: Text { text: parent.text; color: "#2c546e"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                         onClicked: mainWindow.runCommand("data.importFile")
                                     }
                                 }
@@ -5445,8 +5446,8 @@ ApplicationWindow {
                                         border.color: parent.activeFocus ? "#0078D4" : "#e0e3e6"
                                     }
                                     contentItem: Item {
-                                        Icon { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 10; name: "collapseLeft"; color: "#657784"; implicitWidth: 16; implicitHeight: 16 }
-                                        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 50; text: "Data"; rotation: -90; color: "#526573"; font.pixelSize: 10 }
+                                        Icon { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 10; name: "collapseLeft"; color: "#45515a"; implicitWidth: 16; implicitHeight: 16 }
+                                        Text { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 50; text: "Data"; rotation: -90; color: "#42525e"; font.pixelSize: 10 }
                                     }
                                     onClicked: mainWindow.dataPaneExpanded = true
                                 }
@@ -5499,7 +5500,7 @@ ApplicationWindow {
                                 text: String(modelData.name)
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
-                                color: modelData.hidden ? "#aab5bd" : "#506372"
+                                color: modelData.hidden ? "#5f6d78" : "#3d4c59"
                                 font.pixelSize: 10
                                 font.italic: modelData.hidden
                                 visible: !pageEditor.visible
@@ -5574,11 +5575,11 @@ ApplicationWindow {
                     text: "+"
                     Accessible.name: "Add report page"
                     background: Rectangle { radius: 3; color: parent.hovered ? "#edf1f3" : "transparent" }
-                    contentItem: Text { text: "+"; color: "#55728a"; font.pixelSize: 15; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    contentItem: Text { text: "+"; color: "#3e5263"; font.pixelSize: 15; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     onClicked: mainWindow.runCommand("report.addPage")
                 }
                 Item { Layout.fillWidth: true }
-                Text { text: mainWindow.studioController.activePageName; color: "#6d7b86"; font.pixelSize: 9; Layout.rightMargin: 10 }
+                Text { text: mainWindow.studioController.activePageName; color: "#485158"; font.pixelSize: 9; Layout.rightMargin: 10 }
             }
             Item { visible: mainWindow.studioController.currentView !== "Report"; Layout.fillWidth: true }
             Rectangle { visible: reportDock.visible; Layout.preferredWidth: reportDock.width; Layout.fillHeight: true; color: "#ffffff"; border.color: "#d4d9dd" }
@@ -5602,7 +5603,7 @@ ApplicationWindow {
                     objectName: "statusLineText"
                     Layout.fillWidth: true
                     text: mainWindow.studioController.statusMessage
-                    color: "#687782"
+                    color: "#465158"
                     font.pixelSize: 9
                     elide: Text.ElideRight
                     // P2: the full status text on hover when the narrow line elides it (no layout change)
@@ -5610,7 +5611,7 @@ ApplicationWindow {
                     ToolTip.visible: statusLineHover.hovered && statusLineText.truncated
                     ToolTip.text: mainWindow.studioController.statusMessage
                 }
-                Text { text: mainWindow.studioController.currentView + " view"; color: "#78858e"; font.pixelSize: 9 }
+                Text { text: mainWindow.studioController.currentView + " view"; color: "#4a5156"; font.pixelSize: 9 }
                 Rectangle { width: 1; Layout.fillHeight: true; color: "#d9dee2" }
                 ToolButton {
                     id: zoomOutButton
@@ -5622,7 +5623,7 @@ ApplicationWindow {
                     implicitHeight: 18
                     Accessible.name: "Zoom out"
                     background: Rectangle { radius: 3; color: zoomOutButton.hovered ? "#edf1f3" : "transparent" }
-                    contentItem: Text { text: "−"; color: "#526a7b"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    contentItem: Text { text: "−"; color: "#3f5360"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     onClicked: mainWindow.runCommand("view.zoomOut")
                 }
                 Slider {
@@ -5664,7 +5665,7 @@ ApplicationWindow {
                     implicitHeight: 18
                     Accessible.name: "Zoom in"
                     background: Rectangle { radius: 3; color: zoomInButton.hovered ? "#edf1f3" : "transparent" }
-                    contentItem: Text { text: "+"; color: "#526a7b"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    contentItem: Text { text: "+"; color: "#3f5360"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     onClicked: mainWindow.runCommand("view.zoomIn")
                 }
                 Button {
@@ -5676,7 +5677,7 @@ ApplicationWindow {
                     font.pixelSize: 9
                     Accessible.name: "Zoom percentage; activate to fit page"
                     background: Rectangle { color: "transparent" }
-                    contentItem: Text { text: parent.text; color: "#62727d"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                    contentItem: Text { text: parent.text; color: "#46525a"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                     onClicked: mainWindow.runCommand("view.zoomFit")
                 }
             }

@@ -71,7 +71,7 @@ Rectangle {
             }
             Text {
                 text: root.selected ? "Selected" : ""
-                color: "#426b8b"
+                color: "#33536b"
                 font.pixelSize: 10
             }
         }
@@ -80,7 +80,7 @@ Rectangle {
             Layout.fillWidth: true
             visible: root.tableError.length > 0
             text: root.tableError
-            color: "#a33b32"
+            color: "#8a322a"
             font.pixelSize: 11
             wrapMode: Text.Wrap
         }
@@ -193,7 +193,7 @@ Rectangle {
                 visible: root.tableError.length === 0
                         && root.columns.length > 0 && root.rows.length === 0
                 text: "No rows match the current filters."
-                color: "#647382"
+                color: "#46515b"
                 font.pixelSize: 11
             }
         }
@@ -253,7 +253,7 @@ Rectangle {
             text: root.columns.length === 0
                     ? "Add fields to display rows."
                     : "Showing " + root.rows.length + " of " + root.totalRows + " rows."
-            color: "#647382"
+            color: "#46515b"
             font.pixelSize: 10
             elide: Text.ElideRight
         }

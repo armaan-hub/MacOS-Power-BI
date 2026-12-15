@@ -194,7 +194,7 @@ Popup {
                             visible: Boolean(menuRow.modelData.detail)
                             Layout.fillWidth: true
                             text: String(menuRow.modelData.detail || "")
-                            color: "#788691"
+                            color: "#495157"
                             font.pixelSize: 9
                             elide: Text.ElideRight
                         }

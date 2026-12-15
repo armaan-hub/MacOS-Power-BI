@@ -149,7 +149,7 @@ Dialog {
                     }
                     contentItem: Text {
                         text: parent.text
-                        color: "#52616d"
+                        color: "#45525c"
                         font.pixelSize: 20
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -313,7 +313,7 @@ Dialog {
                                     Text {
                                         Layout.fillWidth: true
                                         text: String(modelData.categories.join(" · "))
-                                        color: "#788691"
+                                        color: "#495157"
                                         font.pixelSize: 9
                                         elide: Text.ElideRight
                                     }
@@ -321,7 +321,7 @@ Dialog {
                                 Text {
                                     visible: String(modelData.previewStatus).length > 0
                                     text: String(modelData.previewStatus)
-                                    color: "#8a6d1d"
+                                    color: "#624d14"
                                     font.pixelSize: 9
                                 }
                             }
@@ -331,7 +331,7 @@ Dialog {
                             anchors.centerIn: parent
                             visible: sourceList.count === 0
                             text: "No matching data sources"
-                            color: "#788691"
+                            color: "#495157"
                             font.pixelSize: 11
                         }
                     }
@@ -372,7 +372,7 @@ Dialog {
                         Layout.fillWidth: true
                         visible: Boolean(root.selectedSource())
                         text: root.selectedSource() ? String(root.selectedSource().categories.join(" · ")) : ""
-                        color: "#677783"
+                        color: "#46525a"
                         font.pixelSize: 10
                         wrapMode: Text.Wrap
                     }
@@ -409,14 +409,14 @@ Dialog {
                         text: root.selectedSource()
                               ? String(root.selectedSource().previewStatus) + " connector"
                               : ""
-                        color: "#8a6d1d"
+                        color: "#624d14"
                         font.pixelSize: 10
                     }
                     Item { Layout.fillHeight: true }
                     Text {
                         Layout.fillWidth: true
                         text: "CSV, Excel, JSON, XML, Folder, and Parquet importers are available. PDF remains unavailable."
-                        color: "#788691"
+                        color: "#495157"
                         font.pixelSize: 9
                         wrapMode: Text.Wrap
                     }

@@ -265,8 +265,11 @@ def analyse(root, img) -> dict:
                           and widget.toolButtonStyle() != Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             icon_width = 0 if icon.isNull() or not beside else widget.iconSize().width() + 4
             if text:
-                text_box = QFontMetrics(widget.font()).boundingRect(
-                    widget.contentsRect(), int(Qt.AlignmentFlag.AlignCenter), text)
+                under_icon = isinstance(widget, QToolButton) and \
+                    widget.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextUnderIcon and not icon.isNull()
+                align = Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom if under_icon \
+                    else Qt.AlignmentFlag.AlignCenter
+                text_box = QFontMetrics(widget.font()).boundingRect(widget.contentsRect(), int(align), text)
                 sample(widget, text[:40], QRect(to_root(widget, text_box.topLeft()), text_box.size()),
                        enabled, widget.font(), kind)
                 clip_check(widget, text, enabled, icon_width)
@@ -316,9 +319,13 @@ def analyse(root, img) -> dict:
             for index in range(widget.count()):
                 if widget.isSectionHidden(index):
                     continue
-                section_x = widget.sectionViewportPosition(index)
-                section_rect = QRect(widget.mapTo(root, QPoint(section_x, 0)),
-                                     QSize(widget.sectionSize(index), widget.height()))
+                section_at = widget.sectionViewportPosition(index)
+                if widget.orientation() == Qt.Orientation.Horizontal:
+                    section_rect = QRect(widget.mapTo(root, QPoint(section_at, 0)),
+                                         QSize(widget.sectionSize(index), widget.height()))
+                else:
+                    section_rect = QRect(widget.mapTo(root, QPoint(0, section_at)),
+                                         QSize(widget.width(), widget.sectionSize(index)))
                 text = widget.model().headerData(index, widget.orientation(), Qt.ItemDataRole.DisplayRole) if widget.model() else None
                 if text is not None:
                     sample(widget, str(text)[:40], section_rect, enabled, widget.font(), kind)

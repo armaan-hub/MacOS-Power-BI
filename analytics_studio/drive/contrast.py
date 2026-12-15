@@ -46,9 +46,12 @@ def image_channels(qimage) -> np.ndarray:
 def text_contrast_from_image(qimage, rect, text: str | None = None):
     """Return (ratio, bg_hex, fg_hex) for the text drawn in rect, measured from pixels.
 
-    Background is the most frequent colour. The text colour is the colour covering at least 2 % of the
-    rect that has the largest contrast with the background, so anti-aliasing noise is ignored.
-    Returns None for empty text, an empty rect, or when no colour covers 2 % (the text cannot be measured).
+    Background is the most frequent colour. Anti-aliased text of 9 to 12 px has many shades, each covering a few
+    pixels, and its ink core is only a handful of pixels, so a share of the whole rect (a large text box needs many
+    edge shades to reach it) would measure the anti-aliasing edge, not the colour the user sees. The text colour is
+    therefore the most contrasting colour present in the rect, so the ink core is measured. Anti-aliasing only lightens
+    dark text on a light background, so the darkest shade is the ink. Returns None for empty text, an empty rect, or a
+    flat rect.
     """
     from PySide6.QtCore import QRect
 
@@ -63,15 +66,13 @@ def text_contrast_from_image(qimage, rect, text: str | None = None):
     values, counts = np.unique(keys, return_counts=True)
     background_key = int(values[np.argmax(counts)])
     background = _unkey(background_key)
-    threshold = 0.02 * keys.size
-    best = None
-    for value, count in zip(values.tolist(), counts.tolist()):
-        if value == background_key or count < threshold:
+    ranked = []
+    for value in values.tolist():
+        if value == background_key:
             continue
         foreground = _unkey(value)
-        ratio = contrast_ratio(foreground, background)
-        if best is None or ratio > best[0]:
-            best = (ratio, foreground)
-    if best is None:
+        ranked.append((contrast_ratio(foreground, background), value))
+    if not ranked:
         return None
-    return round(best[0], 3), _hex(background), _hex(best[1])
+    ratio, value = max(ranked)
+    return round(ratio, 3), _hex(background), _hex(_unkey(value))

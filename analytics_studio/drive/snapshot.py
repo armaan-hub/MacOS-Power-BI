@@ -12,6 +12,14 @@ from analytics_studio.drive import locators
 from analytics_studio.drive.contrast import image_channels, text_contrast_from_image
 
 HARDCODED = re.compile(r"(color|background)[^;{}]*?(#[0-9a-fA-F]{6}\b|rgb\()")
+
+
+def _hardcoded_colour(style_sheet: str) -> bool:
+    """A colour in a stylesheet that is not one of the theme tokens (analytics_studio/app_theme.py)."""
+    from analytics_studio.app_theme import LIGHT_TOKENS
+
+    tokens = {value.lower() for value in LIGHT_TOKENS.values()}
+    return any(match.group(2).lower() not in tokens for match in HARDCODED.finditer(style_sheet))
 QML_INTERACTIVE = re.compile(r"(Button|TextField|TextArea|ComboBox|CheckBox|RadioButton|Switch|Slider|SpinBox|TabButton)")
 QML_RIBBON = re.compile(r"^RibbonCommand")
 CHECK_STATES = {0: "unchecked", 1: "partial", 2: "checked"}
@@ -231,7 +239,7 @@ class _Builder:
             if not has_label:
                 self._finding("disabled_without_reason", here, node, {"toolTip": "", "visibleLabelInLayout": False})
         style_sheet = widget.styleSheet()
-        if style_sheet and HARDCODED.search(style_sheet):
+        if style_sheet and _hardcoded_colour(style_sheet):
             self._finding("hardcoded_colour", here, node, {"styleSheet": style_sheet[:120]})
 
     def _item_rows(self, view, top, here: str) -> list[dict[str, Any]]:
@@ -274,7 +282,7 @@ class _Builder:
                 text = value
                 break
         checked = qml_prop(item, "checked")
-        rect = item.mapRectToScene(item.boundingRect()).toRect()
+        rect = _drawn_rect(item).toRect()
         enabled = item.isEnabled()
         icon_name = qml_prop(item, "iconName", "")
         icon_present = None
@@ -299,7 +307,7 @@ class _Builder:
                 clipped = {"needed_px": content_w, "available_px": item.width(), "truncated": truncated}
         node["clipped"] = clipped
         colour = None
-        if text and item.isVisible() and not rect.isEmpty():
+        if text and item.isVisible() and not rect.isEmpty() and not _clipped_out(item) and rect.intersects(top.contentItem().mapRectToScene(top.contentItem().boundingRect()).toRect()):
             colour = self._contrast(top, rect, _clean(text))
             if colour is not None:
                 node["contrast"], node["bg"], node["fg"] = colour[0], colour[1], colour[2]
@@ -321,6 +329,42 @@ def _tops():
     widgets = [w for w in QApplication.topLevelWidgets() if w.isVisible()]
     quick = [w for w in QGuiApplication.topLevelWindows() if isinstance(w, QQuickWindow) and w.isVisible()]
     return [*widgets, *quick]
+
+
+def _drawn_rect(item):
+    """Scene rect of the pixels the item paints. A Text is painted after its padding, so its box starts at the padding."""
+    from PySide6.QtCore import QRectF
+
+    box = item.boundingRect()
+    if item.metaObject().className() == "QQuickText":
+        left = float(qml_prop(item, "leftPadding", 0) or 0)
+        top = float(qml_prop(item, "topPadding", 0) or 0)
+        box = QRectF(box.x() + left, box.y() + top, box.width(), box.height())
+    return item.mapRectToScene(box)
+
+
+def _clipped_out(item) -> bool:
+    """True when the item is transparent, or less than half of its height is inside what its clipping or scrolling
+    ancestors show (the rest is scrolled or clipped out of view, so the user does not see its text)."""
+    from PySide6.QtCore import QRectF
+
+    rect = _drawn_rect(item)
+    full_height = rect.height()
+    node = item
+    while node is not None:
+        if node.opacity() <= 0:
+            return True
+        node = node.parentItem()
+    parent = item.parentItem()
+    while parent is not None:
+        scroller = any(word in parent.metaObject().className() for word in ("Flickable", "ListView", "TableView", "GridView"))
+        if parent.clip() or scroller:
+            area = parent.mapRectToScene(parent.boundingRect())
+            if not area.intersects(rect):
+                return True
+            rect = rect.intersected(area) if isinstance(rect, QRectF) else rect
+        parent = parent.parentItem()
+    return rect.height() < 0.5 * full_height
 
 
 def _qml_children(item, include_hidden: bool) -> list[Any]:

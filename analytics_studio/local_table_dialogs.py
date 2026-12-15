@@ -8,6 +8,7 @@ from copy import copy, deepcopy
 from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
+from string import Template
 from typing import Any, Callable, Mapping, Sequence
 
 from analytics_studio.m_engine.live_source_names import is_gap_message
@@ -77,6 +78,7 @@ from PySide6.QtWidgets import (
     QWidgetAction,
 )
 
+from analytics_studio.app_theme import LIGHT_TOKENS
 from analytics_studio.conditional_column_dialog import ConditionalColumnDialog
 from analytics_studio.dialog_theme import apply_light_dialog_theme
 from analytics_studio.file_import import (
@@ -702,11 +704,11 @@ class _PowerQueryProfileHeader(QHeaderView):
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         button.setProperty("logicalIndex", -1)
         button.setStyleSheet(
-            "QToolButton { padding: 0; margin: 0; border: 1px solid #aebbc4; "
-            "background: #ffffff; color: #526575; }"
-            "QToolButton[filterActive=\"true\"] { border-color: #77aa9c; "
-            "background: #e5f2ef; color: #107c71; }"
-            "QToolButton:focus { border: 2px solid #0078d4; }"
+            f"QToolButton {{ padding: 0; margin: 0; border: 1px solid {LIGHT_TOKENS['border']}; "
+            f"background: {LIGHT_TOKENS['window']}; color: {LIGHT_TOKENS['text_secondary']}; }}"
+            f"QToolButton[filterActive=\"true\"] {{ border-color: {LIGHT_TOKENS['accent']}; "
+            f"background: {LIGHT_TOKENS['selection']}; color: {LIGHT_TOKENS['accent']}; }}"
+            f"QToolButton:focus {{ border: 2px solid {LIGHT_TOKENS['accent']}; }}"
         )
         button.installEventFilter(self)
         button.clicked.connect(self._filter_button_clicked)
@@ -3265,7 +3267,7 @@ class EnterDataDialog(QDialog):
         layout.addWidget(self.preview)
 
         self.count_label = QLabel("Enter data to see a preview.")
-        self.count_label.setStyleSheet("color: #526477;")
+        self.count_label.setStyleSheet(f"color: {LIGHT_TOKENS['text_secondary']};")
         layout.addWidget(self.count_label)
 
         self.buttons = QDialogButtonBox(
@@ -3390,7 +3392,7 @@ class AppendQueriesDialog(QDialog):
         layout.addWidget(self.preview, 1)
 
         self.count_label = QLabel()
-        self.count_label.setStyleSheet("color: #526477;")
+        self.count_label.setStyleSheet(f"color: {LIGHT_TOKENS['text_secondary']};")
         layout.addWidget(self.count_label)
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok,
@@ -3561,7 +3563,7 @@ class CalculatedTableDialog(QDialog):
         layout.addWidget(self.preview, 1)
 
         self.count_label = QLabel()
-        self.count_label.setStyleSheet("color: #526477;")
+        self.count_label.setStyleSheet(f"color: {LIGHT_TOKENS['text_secondary']};")
         layout.addWidget(self.count_label)
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok,
@@ -3781,7 +3783,7 @@ class MergeQueriesDialog(QDialog):
         layout.addWidget(self.preview, 1)
 
         self.count_label = QLabel()
-        self.count_label.setStyleSheet("color: #526477;")
+        self.count_label.setStyleSheet(f"color: {LIGHT_TOKENS['text_secondary']};")
         layout.addWidget(self.count_label)
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok,
@@ -4655,47 +4657,47 @@ class TransformDataDialog(QDialog):
         editor_palette.setColor(QPalette.ColorRole.Base, QColor("#ffffff"))
         editor_palette.setColor(QPalette.ColorRole.Button, QColor("#ffffff"))
         self.setPalette(editor_palette)
-        self.setStyleSheet(self.styleSheet() + """
-            QDialog#powerQueryEditorDialog { background: #ffffff; }
+        self.setStyleSheet(self.styleSheet() + Template("""
+            QDialog#powerQueryEditorDialog { background: $window; }
             QWidget#powerQueryQueriesPane, QWidget#powerQuerySettingsStepsPane {
-                background: #ffffff;
+                background: $window;
             }
             QTabWidget#powerQueryRibbonTabs::pane {
                 border: 0;
-                border-bottom: 1px solid #d6d6d6;
-                background: #ffffff;
+                border-bottom: 1px solid $divider;
+                background: $window;
             }
             QTabWidget#powerQueryRibbonTabs,
             QTabWidget#powerQueryRibbonTabs QTabBar {
-                background: #ffffff;
+                background: $window;
             }
             QTabWidget#powerQueryRibbonTabs QTabBar::base,
             QTabWidget#powerQueryRibbonTabs::tab-bar {
-                background: #ffffff;
+                background: $window;
                 border: 0;
             }
             QTabWidget#powerQueryRibbonTabs QWidget#powerQueryRibbonPage,
             QTabWidget#powerQueryRibbonTabs QWidget#powerQueryRibbonBody,
             QTabWidget#powerQueryRibbonTabs QWidget#powerQueryRibbonGroup {
-                background-color: #f7f5f5;
-                color: #333333;
+                background-color: $surface;
+                color: $text;
             }
             QWidget#powerQueryRibbonPage,
             QWidget#powerQueryRibbonBody,
             QWidget#powerQueryRibbonGroup {
-                background-color: #f7f5f5;
+                background-color: $surface;
             }
             QTabWidget#powerQueryRibbonTabs QTabBar::tab {
                 background: transparent;
                 border: 0;
                 min-width: 52px;
                 padding: 4px 11px 5px 11px;
-                color: #444c53;
+                color: $text;
                 font-size: 12px;
             }
             QTabWidget#powerQueryRibbonTabs QTabBar::tab:selected {
-                background: #ffffff;
-                color: #252525;
+                background: $window;
+                color: $text;
                 border-bottom: 0;
                 font-weight: 600;
             }
@@ -4704,7 +4706,7 @@ class TransformDataDialog(QDialog):
                 border: 1px solid transparent;
                 border-radius: 2px;
                 padding: 1px 3px;
-                color: #30363b;
+                color: $text;
                 font-size: 10px;
                 text-align: center;
             }
@@ -4725,42 +4727,42 @@ class TransformDataDialog(QDialog):
                 border: 0;
             }
             QTabWidget#powerQueryRibbonTabs QToolButton:hover {
-                background: #e4edf7;
-                border-color: #a8bfd7;
+                background: $selection;
+                border-color: $accent;
             }
             QTabWidget#powerQueryRibbonTabs QToolButton:focus {
-                background: #e4edf7;
-                border: 1px solid #7da5c9;
+                background: $selection;
+                border: 1px solid $accent;
                 padding: 2px 4px;
             }
             QTabWidget#powerQueryRibbonTabs QToolButton:pressed,
             QTabWidget#powerQueryRibbonTabs QToolButton:checked {
-                background: #dce9f5;
-                border-color: #9fb8d1;
-                color: #293943;
+                background: $selection;
+                border-color: $accent;
+                color: $text;
             }
             QTabWidget#powerQueryRibbonTabs QToolButton:disabled {
                 background: transparent;
                 border-color: transparent;
-                color: #929a9f;
+                color: $disabled;
             }
             QLabel#powerQueryRibbonGroupCaption {
-                color: #555b60;
+                color: $text_secondary;
                 font-size: 10px;
                 padding-top: 2px;
             }
             QTabWidget#powerQueryRibbonTabs QToolButton#powerQueryFileButton {
-                background: #c03223;
+                background: $file_button;
                 border: 0;
                 border-radius: 0;
-                color: #ffffff;
+                color: $window;
                 font-size: 11px;
                 font-weight: 600;
                 padding: 4px 12px;
                 text-align: center;
             }
             QTabWidget#powerQueryRibbonTabs QToolButton#powerQueryFileButton:hover {
-                background: #a9271c;
+                background: $file_button_hover;
             }
             QToolButton#powerQueryFileButton::menu-indicator {
                 image: none;
@@ -4773,45 +4775,45 @@ class TransformDataDialog(QDialog):
             QToolButton#powerQuerySettingsCloseButton {
                 background: transparent;
                 border: 0;
-                color: #66727a;
+                color: $text_secondary;
                 font-size: 15px;
                 padding: 0;
             }
             QToolButton#powerQuerySettingsCloseButton:hover {
-                background: #f0f2f3;
-                color: #26343c;
+                background: $surface;
+                color: $text;
             }
             QLabel#powerQuerySettingsTitle {
-                color: #30383d;
+                color: $text;
                 font-size: 12px;
                 font-weight: 500;
             }
             QLabel#powerQueryStepsEmptyState {
-                color: #7b858c;
+                color: $text_secondary;
                 font-size: 11px;
                 padding: 8px;
             }
             QSplitter#powerQueryWorkspaceSplitter::handle:horizontal {
-                background: #d8d8d8;
+                background: $divider;
                 width: 1px;
             }
             QSplitter#powerQuerySettingsStepsSplitter::handle:vertical {
-                background: #e2e2e2;
+                background: $divider;
                 height: 1px;
             }
             QLabel#powerQueryQueriesHeading,
             QLabel#powerQueryPropertiesHeading,
             QLabel#powerQueryAppliedStepsHeading {
-                color: #347552;
+                color: $accent;
                 font-size: 10px;
                 font-weight: 600;
             }
             QListWidget#powerQueryQueriesList,
             QListWidget#powerQueryAppliedStepsList {
-                background: #ffffff;
+                background: $window;
                 border: 0;
-                selection-background-color: #d8f1e3;
-                selection-color: #264f38;
+                selection-background-color: $selection;
+                selection-color: $text;
             }
             QListWidget#powerQueryQueriesList::item,
             QListWidget#powerQueryAppliedStepsList::item {
@@ -4819,13 +4821,13 @@ class TransformDataDialog(QDialog):
             }
             QListWidget#powerQueryQueriesList::item:selected,
             QListWidget#powerQueryAppliedStepsList::item:selected {
-                background: #d8f1e3;
-                color: #264f38;
+                background: $selection;
+                color: $text;
             }
             QGroupBox#powerQuerySettingsPanel {
-                background-color: #ffffff;
+                background-color: $window;
                 border: 0;
-                border-left: 1px solid #dddddd;
+                border-left: 1px solid $divider;
                 border-radius: 0;
                 margin-top: 0;
                 padding-top: 1px;
@@ -4833,56 +4835,56 @@ class TransformDataDialog(QDialog):
             QGroupBox#powerQuerySettingsPanel::title {
                 left: 7px;
                 padding: 0 3px;
-                color: #30383d;
+                color: $text;
                 font-weight: 500;
             }
             QToolButton#powerQueryAllPropertiesButton {
-                color: #3675a7;
+                color: $accent;
                 text-align: left;
                 padding: 0;
             }
             QTableView#powerQueryDataPreview {
-                background: #ffffff;
-                alternate-background-color: #ffffff;
-                gridline-color: #d5d5d5;
+                background: $window;
+                alternate-background-color: $window;
+                gridline-color: $divider;
                 border: 0;
                 font-size: 11px;
             }
             QTableView#powerQueryDataPreview QHeaderView {
-                background-color: #edf2f5;
-                color: #30485b;
+                background-color: $surface;
+                color: $text;
             }
             QTableView#powerQueryDataPreview QHeaderView::section,
             QTableView#powerQueryDataPreview QTableCornerButton::section {
-                background-color: #edf2f5;
-                color: #30485b;
+                background-color: $surface;
+                color: $text;
                 border: 0;
-                border-right: 1px solid #d6dee5;
-                border-bottom: 1px solid #d6dee5;
+                border-right: 1px solid $divider;
+                border-bottom: 1px solid $divider;
                 padding: 5px 7px;
             }
             QWidget#powerQueryPreviewPane,
             QWidget#powerQueryAppliedStepsPane {
-                background-color: #ffffff;
-                color: #243746;
+                background-color: $window;
+                color: $text;
             }
             QWidget#powerQueryFormulaBarRow {
-                background: #ffffff;
-                border-top: 1px solid #e2e2e2;
-                border-bottom: 1px solid #d4d4d4;
+                background: $window;
+                border-top: 1px solid $divider;
+                border-bottom: 1px solid $divider;
                 min-height: 34px;
             }
             QLabel#powerQueryFormulaGlyph {
-                color: #47525a;
+                color: $text;
                 font-weight: 600;
                 font-style: italic;
                 padding: 0 5px;
             }
             QLabel#powerQueryCountLabel {
-                background: #f4f4f4;
-                color: #606a70;
+                background: $surface;
+                color: $text_secondary;
                 font-size: 10px;
-                border-top: 1px solid #d6d6d6;
+                border-top: 1px solid $divider;
                 padding: 4px 8px;
             }
             QPushButton#cancelPowerQueryFormulaEditButton,
@@ -4893,14 +4895,14 @@ class TransformDataDialog(QDialog):
                 border-radius: 2px;
             }
             QLabel#powerQueryFormulaEquals {
-                color: #58636a;
+                color: $text_secondary;
                 padding: 0 1px;
             }
             QDialogButtonBox QPushButton {
                 min-height: 26px;
                 padding: 2px 12px;
             }
-        """)
+        """).substitute(LIGHT_TOKENS))
         fallback_name = query_name.strip() or "Current Query"
         self._reserved_query_names = {
             str(name).strip().casefold()
@@ -5936,7 +5938,7 @@ class TransformDataDialog(QDialog):
 
         self.count_label = QLabel()
         self.count_label.setObjectName("powerQueryCountLabel")
-        self.count_label.setStyleSheet("color: #526477;")
+        self.count_label.setStyleSheet(f"color: {LIGHT_TOKENS['text_secondary']};")
         layout.addWidget(self.count_label)
         self.preview_stale_note = QLabel()
         self.preview_stale_note.setObjectName("powerQueryPreviewStaleNote")
@@ -6641,12 +6643,12 @@ class TransformDataDialog(QDialog):
                 border: 0;
                 min-width: 52px;
                 padding: 4px 11px 5px 11px;
-                color: #444c53;
+                color: #252423;
                 font-size: 12px;
             }
             QTabBar::tab:selected {
                 background: #ffffff;
-                color: #252525;
+                color: #252423;
                 border-bottom: 0;
                 font-weight: 600;
             }
@@ -6826,7 +6828,7 @@ class TransformDataDialog(QDialog):
                 separator = QFrame(body)
                 separator.setFrameShape(QFrame.Shape.VLine)
                 separator.setFrameShadow(QFrame.Shadow.Plain)
-                separator.setStyleSheet("color: #d0d0d0;")
+                separator.setStyleSheet(f"color: {LIGHT_TOKENS['divider']};")
                 row.addWidget(separator, 0)
             page_state["items"].append(
                 {"group": group, "collapsed": collapsed_button, "separator": separator}

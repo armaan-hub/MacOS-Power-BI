@@ -2,8 +2,7 @@
 
 Clause 1: If Region equals "Region A" Then "A"; clause 2: If Region equals "Region B" Then "B"; Else "other".
 The new column is the last column, so its values are read from the Advanced Editor's M text (the driver exposes the
-first column's cells only). Known defect (expected-fail on the dark palette, fixed by UX1.8): the If/Then clause labels
-are drawn with almost no contrast against the dark dialog.
+first column's cells only). The If/Then clause labels must be readable on both palettes (clause_labels_contrast).
 """
 
 from __future__ import annotations
@@ -27,8 +26,6 @@ def pick_column(d, index: int, column: str) -> None:
 def run(d, ctx) -> None:
     source = ctx.data / "orders.csv"
     write_orders_csv(source)
-    ctx.expect_fail("clause_labels_contrast", "the If/Then clause labels are under 4.5:1 on the dark dialog",
-                    fixed_by="UX1.8", palettes=("dark",))
     common.transform_csv(d, source)
 
     with ctx.step("dialog_opens"):

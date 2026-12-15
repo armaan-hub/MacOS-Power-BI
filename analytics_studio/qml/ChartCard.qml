@@ -1551,7 +1551,7 @@ Rectangle {
             }
             Text {
                 text: root.selected ? "Selected" : ""
-                color: "#426b8b"
+                color: "#33536b"
                 font.pixelSize: 10
             }
         }
@@ -1576,7 +1576,7 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: root.seriesLabel || "Series"
-                color: "#647382"
+                color: "#46515b"
                 font.pixelSize: 10
                 elide: Text.ElideRight
             }
@@ -1589,7 +1589,7 @@ Rectangle {
             Text {
                 visible: root.chartType === "lineClusteredColumn" || root.chartType === "lineStackedColumn"
                 text: root.lineSeriesLabel || "Line"
-                color: "#647382"
+                color: "#46515b"
                 font.pixelSize: 10
                 elide: Text.ElideRight
             }
@@ -3057,7 +3057,7 @@ Rectangle {
             Text {
                 Layout.fillWidth: true
                 text: root.seriesLabel || "Series"
-                color: "#647382"
+                color: "#46515b"
                 font.pixelSize: 10
                 elide: Text.ElideRight
             }
@@ -3070,7 +3070,7 @@ Rectangle {
             Text {
                 visible: root.chartType === "lineClusteredColumn"
                 text: root.lineSeriesLabel || "Line"
-                color: "#647382"
+                color: "#46515b"
                 font.pixelSize: 10
                 elide: Text.ElideRight
             }

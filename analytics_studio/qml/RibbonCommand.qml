@@ -108,7 +108,7 @@ Item {
                 Layout.minimumHeight: root.hasDropdown ? 8 : 0
                 Layout.maximumHeight: root.hasDropdown ? 8 : 0
                 text: "⌄"
-                color: root.available || root.appearanceAvailable ? "#45515A" : "#78838C"
+                color: root.available || root.appearanceAvailable ? ThemeTokens.text : ThemeTokens.textSecondary
                 font.pixelSize: 9
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
@@ -179,7 +179,7 @@ Item {
                 }
                 Text {
                     text: "⌄"
-                    color: "#45515a"
+                    color: ThemeTokens.textSecondary
                     font.pixelSize: 10
                     verticalAlignment: Text.AlignVCenter
                     rightPadding: 2

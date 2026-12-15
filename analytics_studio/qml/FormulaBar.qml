@@ -170,7 +170,7 @@ Rectangle {
                     background: Rectangle { radius: 3; color: parent.hovered ? "#fde8e8" : "transparent" }
                     contentItem: Text {
                         text: "✕"
-                        color: "#c42b1c"
+                        color: "#9a2116"
                         font.pixelSize: 16
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -188,7 +188,7 @@ Rectangle {
                     background: Rectangle { radius: 3; color: parent.hovered ? "#e5f4ea" : "transparent" }
                     contentItem: Text {
                         text: "✓"
-                        color: "#107c10"
+                        color: "#0c5d0c"
                         font.pixelSize: 17
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -241,7 +241,7 @@ Rectangle {
                                 text: String(index + 1)
                                 horizontalAlignment: Text.AlignRight
                                 verticalAlignment: Text.AlignVCenter
-                                color: "#6b7780"
+                                color: "#495156"
                                 font.family: "Menlo"
                                 font.pixelSize: 11
                             }
@@ -427,7 +427,7 @@ Rectangle {
                         Text {
                             visible: modelData.kind !== "function" || !modelData.supported
                             text: modelData.detail
-                            color: "#7a858d"
+                            color: "#4b5156"
                             font.pixelSize: 10
                             elide: Text.ElideRight
                             Layout.maximumWidth: 170
@@ -435,7 +435,7 @@ Rectangle {
                         Text {
                             visible: modelData.doc !== "" && itemRow.selected
                             text: "›"
-                            color: "#5f6b73"
+                            color: "#485157"
                             font.pixelSize: 14
                         }
                     }

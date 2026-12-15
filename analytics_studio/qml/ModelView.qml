@@ -788,7 +788,7 @@ Item {
                     Text {
                         objectName: "modelWorkspaceFilterGuidance"
                         text: "Relationships & properties · Data = preview filter; Transform = saved"
-                        color: "#596a79"
+                        color: "#44515d"
                         font.pixelSize: 10
                         elide: Text.ElideRight
                         Accessible.name: text
@@ -805,7 +805,7 @@ Item {
                         id: readOnlyLabel
                         anchors.centerIn: parent
                         text: "Local measures"
-                        color: "#107c71"
+                        color: "#0c5a52"
                         font.pixelSize: 10
                     }
                 }
@@ -912,7 +912,7 @@ Item {
                                         text: root.appController.sourceWarning !== ""
                                               ? root.appController.sourceWarning
                                               : "Import a CSV, Excel, JSON, XML, or Parquet file to load its table and fields."
-                                        color: "#596a79"
+                                        color: "#44515d"
                                         font.pixelSize: 11
                                         wrapMode: Text.Wrap
                                     }
@@ -924,7 +924,7 @@ Item {
                                     Accessible.name: "Import data into the model"
                                     Accessible.description: "Choose a CSV, Excel, JSON, XML, or Parquet file to link to this project."
                                     background: Rectangle { radius: 4; color: parent.hovered ? "#edf2f5" : "#f7f9fa"; border.color: "#cfd9df" }
-                                    contentItem: Text { text: parent.text; color: "#405765"; font.pixelSize: 10; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    contentItem: Text { text: parent.text; color: "#3d5360"; font.pixelSize: 10; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                     onClicked: root.importRequested()
                                 }
                             }
@@ -998,7 +998,7 @@ Item {
                                         font.pixelSize: 12
                                         font.weight: Font.DemiBold
                                     }
-                                    Text { text: String(root.measures.length); color: "#596a79"; font.pixelSize: 10 }
+                                    Text { text: String(root.measures.length); color: "#44515d"; font.pixelSize: 10 }
                                 }
 
                                 Rectangle { Layout.fillWidth: true; height: 1; color: "#e2e6e9" }
@@ -1029,12 +1029,12 @@ Item {
                                             Text {
                                                 visible: Boolean(modelData.is_hidden)
                                                 text: "Hidden"
-                                                color: "#7a4d00"
+                                                color: "#704700"
                                                 font.pixelSize: 9
                                             }
                                             Text {
                                                 text: String(modelData.value || "—")
-                                                color: "#107c71"
+                                                color: "#0c5a52"
                                                 font.pixelSize: 11
                                                 font.weight: Font.DemiBold
                                             }
@@ -1061,7 +1061,7 @@ Item {
                                             visible: String(modelData.display_folder || "").length > 0
                                             Layout.fillWidth: true
                                             text: "Folder: " + String(modelData.display_folder || "")
-                                            color: "#526477"
+                                            color: "#425160"
                                             font.pixelSize: 9
                                             wrapMode: Text.Wrap
                                         }
@@ -1069,14 +1069,14 @@ Item {
                                             visible: String(modelData.description || "").length > 0
                                             Layout.fillWidth: true
                                             text: String(modelData.description || "")
-                                            color: "#526477"
+                                            color: "#425160"
                                             font.pixelSize: 9
                                             wrapMode: Text.Wrap
                                         }
                                         Text {
                                             Layout.fillWidth: true
                                             text: String(modelData.expression)
-                                            color: "#596a79"
+                                            color: "#44515d"
                                             font.pixelSize: 10
                                             wrapMode: Text.Wrap
                                         }
@@ -1084,7 +1084,7 @@ Item {
                                             visible: String(modelData.error || "").length > 0
                                             Layout.fillWidth: true
                                             text: String(modelData.error || "")
-                                            color: "#a4262c"
+                                            color: "#972328"
                                             font.pixelSize: 10
                                             wrapMode: Text.Wrap
                                         }
@@ -1096,7 +1096,7 @@ Item {
                                     visible: root.measures.length === 0
                                     Layout.fillWidth: true
                                     text: "No measures yet. Select New DAX measure to create one."
-                                    color: "#596a79"
+                                    color: "#44515d"
                                     font.pixelSize: 10
                                     wrapMode: Text.Wrap
                                 }
@@ -1163,7 +1163,7 @@ Item {
                                                 Text {
                                                     Layout.fillWidth: true
                                                     text: String(modelData.expression)
-                                                    color: "#596a79"
+                                                    color: "#44515d"
                                                     font.pixelSize: 10
                                                     wrapMode: Text.Wrap
                                                 }
@@ -1203,13 +1203,13 @@ Item {
                                 }
                                 Text {
                                     text: Number(root.appController.rowCount).toLocaleString(Qt.locale(), 'f', 0) + " rows"
-                                    color: "#53616d"
+                                    color: "#45515b"
                                     font.pixelSize: 10
                                     Accessible.name: Number(root.appController.rowCount).toLocaleString(Qt.locale(), 'f', 0) + " source rows"
                                 }
                                 Text {
                                     text: root.appController.columnCount + " columns"
-                                    color: "#53616d"
+                                    color: "#45515b"
                                     font.pixelSize: 10
                                     Accessible.name: root.appController.columnCount + " source columns"
                                 }
@@ -1246,7 +1246,7 @@ Item {
                                     }
                                     Text {
                                         text: root.appController.columnCount + " columns"
-                                        color: "#53616d"
+                                        color: "#45515b"
                                         font.pixelSize: 10
                                     }
                                 }
@@ -1584,7 +1584,7 @@ Item {
                                                     visible: tableRecord.loaded
                                                     text: Number(tableRecord.rowCount).toLocaleString(Qt.locale(), 'f', 0)
                                                           + " rows · " + Number(tableRecord.columnCount) + " columns"
-                                                    color: "#596a79"
+                                                    color: "#44515d"
                                                     font.pixelSize: 9
                                                 }
                                                 ListView {
@@ -1710,7 +1710,7 @@ Item {
                                                     visible: !tableRecord.loaded
                                                     Layout.fillWidth: true
                                                     text: "Source unavailable"
-                                                    color: "#596a79"
+                                                    color: "#44515d"
                                                     font.pixelSize: 9
                                                     wrapMode: Text.Wrap
                                                 }
@@ -1722,7 +1722,7 @@ Item {
                                         visible: root.diagramNodes.length === 0
                                         anchors.centerIn: parent
                                         text: "Add or load model tables to show them here."
-                                        color: "#596a79"
+                                        color: "#44515d"
                                         font.pixelSize: 10
                                     }
                                 }
@@ -1732,7 +1732,7 @@ Item {
                                     Layout.fillWidth: true
                                     text: String(root.diagramUnmappedRelationshipCount)
                                           + " saved relationship(s) have legacy or unavailable endpoints and are listed below."
-                                    color: "#7a5a18"
+                                    color: "#664b14"
                                     font.pixelSize: 9
                                     wrapMode: Text.Wrap
                                 }
@@ -1744,7 +1744,7 @@ Item {
                                         visible: root.diagramRelationships.length > 0
                                         Layout.fillWidth: true
                                         text: "Solid: active · dashed: inactive · 1 / *: cardinality · arrows: filter direction"
-                                        color: "#596a79"
+                                        color: "#44515d"
                                         font.pixelSize: 9
                                         wrapMode: Text.Wrap
                                     }
@@ -1811,7 +1811,7 @@ Item {
                                                       ? "Calculated table"
                                                       : (modelData.kind === "query" ? "Derived query" : "Table")
                                                       )
-                                                color: "#596a79"
+                                                color: "#44515d"
                                                 font.pixelSize: 9
                                             }
                                         }
@@ -1823,7 +1823,7 @@ Item {
                                             Layout.fillWidth: true
                                             text: Number(modelData.rowCount).toLocaleString(Qt.locale(), 'f', 0)
                                                   + " rows  ·  " + Number(modelData.columnCount) + " columns"
-                                            color: "#53616d"
+                                            color: "#45515b"
                                             font.pixelSize: 10
                                         }
 
@@ -1834,7 +1834,7 @@ Item {
                                                 Layout.fillWidth: true
                                                 text: modelData.sourceId === root.appController.activeTableId
                                                       ? "Active table" : ""
-                                                color: "#107c71"
+                                                color: "#0c5a52"
                                                 font.pixelSize: 9
                                             }
                                             Button {
@@ -1853,7 +1853,7 @@ Item {
                                                      && ["calculated_table", "calendar", "calendar_auto"].indexOf(modelData.queryOperation) >= 0
                                             Layout.fillWidth: true
                                             text: String(modelData.queryExpression)
-                                            color: "#596a79"
+                                            color: "#44515d"
                                             font.pixelSize: 9
                                             wrapMode: Text.Wrap
                                             maximumLineCount: 2
@@ -1864,7 +1864,7 @@ Item {
                                             visible: Boolean(modelData.dateColumn)
                                             Layout.fillWidth: true
                                             text: "Date table: " + String(modelData.dateColumn)
-                                            color: "#107c41"
+                                            color: "#0c5c2f"
                                             font.pixelSize: 9
                                             elide: Text.ElideRight
                                             Accessible.name: "Marked date column " + String(modelData.dateColumn)
@@ -1931,7 +1931,7 @@ Item {
                                             visible: !modelData.loaded
                                             Layout.fillWidth: true
                                             text: "Saved table metadata; its source is not currently loaded."
-                                            color: "#596a79"
+                                            color: "#44515d"
                                             font.pixelSize: 10
                                             wrapMode: Text.Wrap
                                         }
@@ -1947,7 +1947,7 @@ Item {
                                         Layout.preferredHeight: visible ? 48 : 0
                                         text: "No tables or columns match \""
                                               + root.modelTableSearchText + "\"."
-                                        color: "#596a79"
+                                        color: "#44515d"
                                         font.pixelSize: 10
                                         wrapMode: Text.Wrap
                                         Accessible.name: text
@@ -2004,7 +2004,7 @@ Item {
                                                  })
                                         Layout.fillWidth: true
                                         text: "The selected table card is hidden by this search. Its column properties remain available here; clear search to show the card."
-                                        color: "#596a79"
+                                        color: "#44515d"
                                         font.pixelSize: 10
                                         wrapMode: Text.Wrap
                                         Accessible.name: text
@@ -2062,7 +2062,7 @@ Item {
                                     Text {
                                         Layout.fillWidth: true
                                         text: "The table key is used by relationship autodetection."
-                                        color: "#596a79"
+                                        color: "#44515d"
                                         font.pixelSize: 9
                                         wrapMode: Text.Wrap
                                     }
@@ -2122,7 +2122,7 @@ Item {
                                     Text {
                                         Layout.fillWidth: true
                                         text: root.selectedModelColumnDescription
-                                        color: "#596a79"
+                                        color: "#44515d"
                                         font.pixelSize: 10
                                         wrapMode: Text.Wrap
                                         Accessible.name: "Column summarization availability"
@@ -2222,7 +2222,7 @@ Item {
                                         Layout.fillWidth: true
                                         visible: !root.selectedModelColumnHasSortRule
                                         text: root.selectedModelSortDescription
-                                        color: "#596a79"
+                                        color: "#44515d"
                                         font.pixelSize: 10
                                         wrapMode: Text.Wrap
                                         Accessible.name: "Sort by column availability"
@@ -2294,7 +2294,7 @@ Item {
                                     }
                                     Text {
                                         text: String(root.savedModelSortRules.length)
-                                        color: "#596a79"
+                                        color: "#44515d"
                                         font.pixelSize: 10
                                         Accessible.name: String(root.savedModelSortRules.length)
                                                        + " saved sort rules"
@@ -2305,7 +2305,7 @@ Item {
                                     visible: root.savedModelSortRules.length === 0
                                     Layout.fillWidth: true
                                     text: "No saved sort rules yet."
-                                    color: "#596a79"
+                                    color: "#44515d"
                                     font.pixelSize: 10
                                     Accessible.name: text
                                 }
@@ -2434,7 +2434,7 @@ Item {
                                     }
                                     Text {
                                         text: String(root.relationships.length)
-                                        color: "#596a79"
+                                        color: "#44515d"
                                         font.pixelSize: 10
                                         Accessible.name: String(root.relationships.length) + " saved relationships"
                                     }
@@ -2460,7 +2460,7 @@ Item {
                                     visible: root.relationships.length === 0
                                     Layout.fillWidth: true
                                     text: "No relationships yet. Use Modeling → Manage relationships to connect columns from loaded tables. Active relationships can filter qualified measures; built-in charts and general visual filters still use the active table."
-                                    color: "#596a79"
+                                    color: "#44515d"
                                     font.pixelSize: 10
                                     wrapMode: Text.Wrap
                                     Accessible.name: text

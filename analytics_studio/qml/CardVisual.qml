@@ -56,7 +56,7 @@ Rectangle {
             }
             Text {
                 text: root.selected ? "Selected" : ""
-                color: "#426b8b"
+                color: "#33536b"
                 font.pixelSize: 10
             }
         }
@@ -76,7 +76,7 @@ Rectangle {
             Layout.fillWidth: true
             visible: Boolean(root.cardData.label)
             text: root.detailLabel
-            color: "#647382"
+            color: "#46515b"
             font.pixelSize: 10
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
@@ -85,7 +85,7 @@ Rectangle {
             Layout.fillWidth: true
             visible: Boolean(root.cardData.has_highlights)
             text: "Selected: " + String(root.cardData.highlight_value || "—")
-            color: "#647382"
+            color: "#46515b"
             font.pixelSize: 10
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
