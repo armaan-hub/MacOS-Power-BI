@@ -1274,3 +1274,7 @@ The gate passed (pytest 116,798 passed, 0 DIFF, 0 CRASH); the journeys add about
 ## 13.189 UX1.6 UI and chart audit lists (2026-12-15, iteration 509)
 `docs/audits/ux1-ui-audit.md` lists 31 screen problems and `docs/audits/ux1-chart-audit.md` lists 19 chart problems, each with evidence, severity and likely cause, grouped by root cause.
 Docs only, no code, so no gate; the lists are the input for the UX1 fix tasks.
+
+## 13.190 UX1.8 one light theme everywhere with contrast tests (2026-12-15, iteration 511)
+Added `app_theme.py` (Fusion, light palette, light colour scheme, applied before any window) and token colours in dialogs and QML; `tests/test_ux1_theme_contrast.py` has no allow-list and fails on fix37; contrast 0 low-contrast findings, dark and light renders equal, j01/j05 expect_fail removed.
+Thinker round 2 PASS (4 SHOULDs recorded in HANDOFF), gate PASSED (116,811 passed, 0 DIFF, 0 CRASH).
