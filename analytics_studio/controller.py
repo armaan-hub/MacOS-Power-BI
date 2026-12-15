@@ -10115,9 +10115,10 @@ class StudioController(QObject):
             return False
         checked_sheets = getattr(dialog, "checked_sheets", [])
         if dialog.selected_action == "transform":
-            if source_kind == "excel" and checked_sheets:
+            candidate_sheet = str(dialog.candidate.options.get("sheet_name", ""))
+            ticked_other_sheet = len(checked_sheets) == 1 and checked_sheets[0] != candidate_sheet
+            if source_kind == "excel" and (len(checked_sheets) > 1 or ticked_other_sheet):
                 pending_sources = []
-                candidate_sheet = str(dialog.candidate.options.get("sheet_name", ""))
                 errors = []
                 for name in checked_sheets:
                     try:
