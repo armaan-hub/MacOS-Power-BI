@@ -1286,3 +1286,7 @@ Thinker round 1 PASS (2 SHOULDs recorded in HANDOFF), gate PASSED (116,818 passe
 ## 13.192 UX1.10 Custom Column error place, marker, default name, visible reason (2026-12-15, iteration 513)
 `CustomColumnDialog` (`local_table_dialogs.py`) shows `message (line L, column C)` in the error token colour, a wave underline at the place, Show error, `customColumnSaveReason` label, default name Custom, auto-close of " ( [ {; `m_custom_column._syntax_error` carries position/line/column; `tests/test_ux1_custom_column_errors.py`; j04 expect_fail removed, j04 baselines re-accepted.
 Thinker round 1 PASS (3 SHOULDs recorded in HANDOFF), gate PASSED (116,825 passed, 0 DIFF, 0 CRASH).
+
+## 13.193 UX1.11 Power Query ribbon icons (2026-12-16, iteration 514)
+`_fluent_ribbon_icon` / `STRICT_RIBBON_ICONS` in `local_table_dialogs.py`, one accent colour for all Fluent ribbon icons, 15 small reference PNGs replaced by Fluent SVGs, ribbon 7 px shorter; `tests/test_ux1_ribbon_icons.py` covers every tab; j01-j05 baselines re-accepted.
+Thinker round 1 NOT PASS (2 MUSTs), round 2 PASS (SHOULDs recorded in HANDOFF), gate PASSED (116,833 passed, 0 DIFF, 0 CRASH).
