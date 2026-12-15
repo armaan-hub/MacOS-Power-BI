@@ -34,7 +34,6 @@ LEGEND_BAND = 40
 INK_MIN = 0.02
 # step name -> (reason, fixed_by): the chart defects measured in the run (both palettes)
 FAILING: dict[str, tuple[str, str]] = {
-    'chart_area_legend': ('area: the plot fill (194, 223, 245) is a 24 % tint of the legend colour (0, 120, 212), outside the 30 to 70 % tint rule of pixels.is_tint_of (measured, dark); the legend key matches the series colour', 'checker limit: decide the tint range'),
     'chart_area_series': ('measured on the synthetic Channel legend: area: 1 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),
     'chart_column_series': ('measured on the synthetic Channel legend: column: 2 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),
     'chart_line_series': ('measured on the synthetic Channel legend: line: 0 series colours in the plot, need at least 3 (one per Channel value)', 'chart fixes (after UX1.12 replan)'),

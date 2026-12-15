@@ -216,6 +216,15 @@ class LegendCheckTest(unittest.TestCase):
         self.assertFalse(pixels.is_tint_of(TINT_OF_BLUE, GREEN))
         self.assertFalse(pixels.is_tint_of((0, 120, 212), BLUE))
 
+    def test_a_24_percent_tint_of_the_key_colour_is_accepted(self) -> None:
+        self.assertTrue(pixels.is_tint_of((194, 223, 245), BLUE))
+
+    def test_a_10_percent_tint_of_the_key_colour_is_rejected(self) -> None:
+        self.assertFalse(pixels.is_tint_of((229, 241, 251), BLUE))
+
+    def test_a_50_percent_tint_of_a_different_hue_is_rejected(self) -> None:
+        self.assertFalse(pixels.is_tint_of((246, 190, 152), BLUE))
+
 
 class BaselineSizeTest(unittest.TestCase):
     def test_baselines_are_downscaled_and_under_the_cap(self) -> None:

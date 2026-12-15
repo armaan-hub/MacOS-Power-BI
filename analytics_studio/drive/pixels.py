@@ -111,13 +111,13 @@ SWATCH_LABEL_GAP = 3
 SWATCH_LABEL_WIDTH = 15
 SWATCH_LABEL_INK = 6
 LEGEND_MAJOR_SHARE = 0.02
-TINT_MIN = 0.3
+TINT_MIN = 0.15
 TINT_MAX = 0.7
 
 
 def is_tint_of(colour: tuple[int, int, int], legend: tuple[int, int, int]) -> bool:
-    """True when colour is legend blended with white at 30 to 70 %. An area chart draws its series at 50 % opacity, so
-    (128, 188, 234) is the legend colour (0, 120, 212) on white. A tint of another hue is not a tint of this legend."""
+    """True when colour is legend blended with white at 15 to 70 %. An area chart draws its fill at about 24 % (area) or 50 % (area100)
+    of the series colour, so (194, 223, 245) and (128, 188, 234) are the legend colour (0, 120, 212) on white. A tint of another hue is not a tint of this legend."""
     white = np.full(3, 255.0)
     key = np.array(legend, dtype=float) - white
     if not key.any():
