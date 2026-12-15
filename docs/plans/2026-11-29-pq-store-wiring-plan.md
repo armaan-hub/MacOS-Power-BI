@@ -1290,3 +1290,7 @@ Thinker round 1 PASS (3 SHOULDs recorded in HANDOFF), gate PASSED (116,825 passe
 ## 13.193 UX1.11 Power Query ribbon icons (2026-12-16, iteration 514)
 `_fluent_ribbon_icon` / `STRICT_RIBBON_ICONS` in `local_table_dialogs.py`, one accent colour for all Fluent ribbon icons, 15 small reference PNGs replaced by Fluent SVGs, ribbon 7 px shorter; `tests/test_ux1_ribbon_icons.py` covers every tab; j01-j05 baselines re-accepted.
 Thinker round 1 NOT PASS (2 MUSTs), round 2 PASS (SHOULDs recorded in HANDOFF), gate PASSED (116,833 passed, 0 DIFF, 0 CRASH).
+
+## 13.194 UX1.12 close-out (2026-12-16, iteration 515)
+Audit lists marked (`Status after UX1`): UI 12 fixed / 15 open / 4 changed, chart 0 fixed / 18 open / 1 changed, 3 new defects; journeys dark 6 XFAIL left, 0 FAIL; light 58 FAIL are missing light baselines only.
+Built `Analytics-Studio-0.1.0-arm64.dmg` (outside the repo); frozen-app journeys dark 135 PASS, 6 XFAIL, 0 FAIL; user check list written outside the repo.
