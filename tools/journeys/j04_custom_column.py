@@ -1,9 +1,7 @@
 """j04: Add Column > Custom Column with a formula that has a missing closing quote, then the correct formula.
 
-Known defects (expected-fail, fixed by UX1.10): the syntax error does not show a message with its line and column, its
-colour is not the error colour, and the Add column button is disabled with no visible reason.
-
-The new column's values are not exposed by the driver (table cells beyond the first column have no text), so the check
+The dialog closes quotes and brackets by itself, so the journey deletes the closing quote the broken formula would
+otherwise get. The new column's values are not exposed by the driver (table cells beyond the first column have no text), so the check
 reads the column count of the query and the formula in the Advanced Editor.
 """
 
@@ -20,8 +18,6 @@ GOOD_FORMULA = "[Amount] * 2"
 # the driver drops "&" typed into the formula editor (a QTest key mapping gap), so the formulas avoid it
 # the completion popup covers the Add button after typing: a click on the dialog title closes it first
 COLUMN = "Label"
-REASON = "the error message does not give the line and column, and Add column is disabled without a visible reason"
-FIXED_BY = "UX1.10"
 DIALOG = "name=customColumnNameEdit"
 
 
@@ -45,11 +41,6 @@ def status_line(d) -> str:
 def run(d, ctx) -> None:
     source = ctx.data / "orders.csv"
     write_orders_csv(source)
-    ctx.expect_fail("bad_formula_message", REASON, fixed_by=FIXED_BY)
-    ctx.expect_fail("bad_formula_colour", "the syntax error is not drawn in the error colour", fixed_by=FIXED_BY)
-    ctx.expect_fail("add_disabled_with_reason", REASON, fixed_by=FIXED_BY)
-    ctx.expect_fail("correct_formula_enables_add", "after a syntax error, a corrected formula does not re-enable Add "
-                    "column until the name is edited (found by this journey)", fixed_by=FIXED_BY)
     common.transform_csv(d, source)
 
     with ctx.step("custom_dialog_opens"):
@@ -67,6 +58,9 @@ def run(d, ctx) -> None:
 
     with ctx.step("bad_formula_typed"):
         d.type("name=customColumnFormulaEdit", BAD_FORMULA, clear=True)
+        d.key("delete", on="name=customColumnFormulaEdit")
+        ctx.check(common.text_of(d, "name=customColumnFormulaEdit").find(BAD_FORMULA) >= 0,
+                  f"the formula editor does not hold {BAD_FORMULA!r} after the closing quote was removed")
         d.click("name=customColumnDialogTitle")
         d.wait("idle")
         line = status_line(d)
@@ -88,6 +82,8 @@ def run(d, ctx) -> None:
         ctx.check("disabled" in save, "the Add column button is enabled for a broken formula")
         reasonless = [row for row in findings_in_dialog(d) if row["kind"] == "disabled_without_reason"]
         ctx.check(not reasonless, f"Add column is disabled with no visible reason: {len(reasonless)} control(s)")
+        reason = common.text_of(d, "name=customColumnSaveReason")
+        ctx.check("Fix the syntax error" in reason, f"the reason under Add column does not say so: {reason[:160]!r}")
         ctx.shot("window=Custom Column")
 
     with ctx.step("correct_formula_enables_add"):
@@ -97,10 +93,6 @@ def run(d, ctx) -> None:
         ctx.check("disabled" not in common.text_of(d, "name=customColumnSaveButton"),
                   f"Add column stays disabled for {GOOD_FORMULA!r}: {status_line(d)[:120]!r}")
         ctx.shot("window=Custom Column")
-
-    if "disabled" in common.text_of(d, "name=customColumnSaveButton"):
-        d.type(DIALOG, COLUMN, clear=True)
-        d.wait("idle")
 
     with ctx.step("column_added"):
         d.click("name=customColumnSaveButton")
