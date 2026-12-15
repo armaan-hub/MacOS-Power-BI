@@ -13,14 +13,19 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QRect, QSize
-from PySide6.QtGui import QIcon, QImage
+from PySide6.QtGui import QColor, QIcon, QImage
 from PySide6.QtWidgets import QApplication, QPushButton, QStyle, QStyleOptionToolButton, QToolButton, QWidget
 
 from analytics_studio import local_table_dialogs
+from analytics_studio.app_theme import LIGHT_TOKENS
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.local_table_dialogs import TransformDataDialog
 
 MIN_PAINTED_SHARE = 0.05
+ACCENT_TOLERANCE = 2
+# Thin 16 px strokes never reach alpha 200 (their maximum is about 210), so the colour check uses alpha 128 and up;
+# at that alpha the premultiplied rounding error is about 1 unit per channel, inside ACCENT_TOLERANCE.
+OPAQUE_ALPHA = 128
 LARGE_ICON = 32
 SMALL_ICON = 16
 MAX_BASELINE_SPREAD = 1
@@ -57,6 +62,11 @@ def _painted_share(pixmap) -> float:
         if image.pixelColor(x, y).alpha() > 0
     )
     return painted / total if total else 0.0
+
+
+def _icon_key(icon: QIcon, side: int) -> bytes:
+    image = icon.pixmap(QSize(side, side)).toImage().convertToFormat(QImage.Format.Format_ARGB32)
+    return bytes(image.constBits())
 
 
 def _tool_buttons(page) -> list[QToolButton | QPushButton]:
@@ -145,14 +155,16 @@ class RibbonIconTests(unittest.TestCase):
             dialog.ribbon_tabs.setCurrentIndex(index)
             QApplication.processEvents()
             groups = page.findChildren(QWidget, "powerQueryRibbonGroup")
+            tab_large: list[QToolButton] = []
             for group in groups:
                 large = [
                     b for b in group.findChildren(QToolButton)
                     if b.objectName() and b.property("powerQueryRibbonSize") in ("large", "medium")
                     and b.isVisibleTo(dialog)
                 ]
-                if len(large) < 2:
+                if not large:
                     continue
+                tab_large.extend(large)
                 with self.subTest(tab=dialog.ribbon_tabs.tabText(index), group=group.objectName()):
                     self.assertEqual({b.iconSize().height() for b in large}, {LARGE_ICON})
                     self.assertEqual({b.height() for b in large}, {large[0].height()})
@@ -163,6 +175,60 @@ class RibbonIconTests(unittest.TestCase):
                             bottoms.append(text.bottom())
                     if len(bottoms) > 1:
                         self.assertLessEqual(max(bottoms) - min(bottoms), MAX_BASELINE_SPREAD)
+            # A group with one large button is compared with every other large button on the tab (UX1.11 r2).
+            if tab_large:
+                with self.subTest(tab=dialog.ribbon_tabs.tabText(index), check="heights across groups"):
+                    heights = {b.height() for b in tab_large}
+                    self.assertLessEqual(max(heights) - min(heights), MAX_BASELINE_SPREAD, sorted(heights))
+
+    def test_fluent_ribbon_icons_are_one_accent_colour(self) -> None:
+        # Fluent icons are the ones _fluent_ribbon_icon returns; the rest (reference PNGs) are picked in _ribbon_icon
+        # from the reference_icons and operation_reference_icons tables. PNG buttons are only checked for a non-null icon.
+        fluent_icons: list[QIcon] = []
+        original = local_table_dialogs._fluent_ribbon_icon
+
+        def recording(name: str):
+            icon = original(name)
+            if icon is not None:
+                fluent_icons.append(icon)
+            return icon
+
+        local_table_dialogs._fluent_ribbon_icon = recording
+        self.addCleanup(setattr, local_table_dialogs, "_fluent_ribbon_icon", original)
+        dialog = self.make()
+        fluent_keys = {_icon_key(icon, side) for icon in fluent_icons for side in (SMALL_ICON, LARGE_ICON)}
+        accent = QColor(LIGHT_TOKENS["accent"])
+        fluent = png = 0
+        for index, page in enumerate(self.pages(dialog)):
+            dialog.ribbon_tabs.setCurrentIndex(index)
+            QApplication.processEvents()
+            for button in _tool_buttons(page):
+                icon = button.icon()
+                if icon.isNull():
+                    continue
+                size = button.iconSize().width()
+                with self.subTest(tab=dialog.ribbon_tabs.tabText(index), button=button.objectName()):
+                    if _icon_key(icon, size) not in fluent_keys:
+                        png += 1
+                        continue
+                    fluent += 1
+                    image = icon.pixmap(QSize(size, size)).toImage().convertToFormat(QImage.Format.Format_ARGB32)
+                    opaque = [
+                        image.pixelColor(x, y)
+                        for y in range(image.height())
+                        for x in range(image.width())
+                        if image.pixelColor(x, y).alpha() > OPAQUE_ALPHA
+                    ]
+                    self.assertTrue(opaque, "icon paints nothing")
+                    off = [
+                        (c.red(), c.green(), c.blue())
+                        for c in opaque
+                        if max(abs(c.red() - accent.red()), abs(c.green() - accent.green()), abs(c.blue() - accent.blue()))
+                        > ACCENT_TOLERANCE
+                    ]
+                    self.assertEqual(off, [], "pixels are not the accent colour")
+        self.assertGreater(fluent, 40)
+        self.assertGreater(png, 0)
 
     def test_small_buttons_use_sixteen_pixel_icons(self) -> None:
         dialog = self.make()

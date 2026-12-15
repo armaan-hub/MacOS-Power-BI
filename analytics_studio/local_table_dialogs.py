@@ -1308,11 +1308,10 @@ def _fluent_ribbon_icon(name: str) -> QIcon | None:
         path = next(iter(sorted(folder.glob(f"{name}_*_20_regular.svg"))), None)
         if path is None:
             return None
-    svg = re.sub(
-        r'fill="#[0-9a-fA-F]{6}"',
-        f'fill="{LIGHT_TOKENS["accent"]}"',
-        path.read_text(encoding="utf-8"),
-    )
+    accent = LIGHT_TOKENS["accent"]
+    svg = re.sub(r'fill="#[0-9a-fA-F]{6}"', f'fill="{accent}"', path.read_text(encoding="utf-8"))
+    if re.search(r"<(path|rect|circle|ellipse|polygon|polyline|line)\b(?![^>]*\bfill=)", svg):
+        svg = re.sub(r"<svg\b(?![^>]*\bfill=)", f'<svg fill="{accent}"', svg, count=1)
     renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
     icon = QIcon()
     for side in _RIBBON_ICON_PIXEL_SIZES:
@@ -6928,6 +6927,9 @@ class TransformDataDialog(QDialog):
                             else QToolButton.ToolButtonPopupMode.InstantPopup
                         )
                 if "widget" in entry:
+                    if size != "small":
+                        # Parent first: the size fit must see the group's stylesheet, as the other large buttons do (UX1.11 r2).
+                        button.setParent(group)
                     button.setText(text)
                 icon = self._ribbon_icon(entry)
                 button.setIcon(icon)
