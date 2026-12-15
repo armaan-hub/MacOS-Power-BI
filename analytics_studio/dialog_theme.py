@@ -21,17 +21,6 @@ QTableView, QTableWidget, QTreeView {{
     selection-background-color: {T["selection"]};
     selection-color: {T["text"]};
 }}
-QComboBox::drop-down {{
-    border-left: 1px solid {T["border"]};
-    width: 22px;
-}}
-QComboBox::down-arrow {{
-    width: 0;
-    height: 0;
-    border-left: 4px solid transparent;
-    border-right: 4px solid transparent;
-    border-top: 5px solid {T["text"]};
-}}
 QCheckBox::indicator, QTreeWidget::indicator, QListWidget::indicator {{
     width: 13px;
     height: 13px;

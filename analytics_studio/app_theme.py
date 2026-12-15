@@ -11,13 +11,13 @@ from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 # Text colours pass 4.5:1 on the window and surface colours. Accent is the Power BI blue #0078D4 darkened to pass 4.5:1
-# as text. The border is darker than a divider line because the see tool measures every bordered field as text.
+# as text. The border is the Power BI divider colour; the see tool measures text only inside the text's own box.
 LIGHT_TOKENS = {
     "window": "#ffffff",
     "surface": "#f3f2f1",
     "text": "#252423",
     "text_secondary": "#4f4d4b",
-    "border": "#6b6b6b",
+    "border": "#c8c6c4",
     "divider": "#c8c6c4",
     "accent": "#106ebe",
     "teal_text": "#0c5a52",

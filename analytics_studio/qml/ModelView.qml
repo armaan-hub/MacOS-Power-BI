@@ -805,7 +805,7 @@ Item {
                         id: readOnlyLabel
                         anchors.centerIn: parent
                         text: "Local measures"
-                        color: "#0c5a52"
+                        color: ThemeTokens.tealText
                         font.pixelSize: 10
                     }
                 }
@@ -1034,7 +1034,7 @@ Item {
                                             }
                                             Text {
                                                 text: String(modelData.value || "—")
-                                                color: "#0c5a52"
+                                                color: ThemeTokens.tealText
                                                 font.pixelSize: 11
                                                 font.weight: Font.DemiBold
                                             }
@@ -1834,7 +1834,7 @@ Item {
                                                 Layout.fillWidth: true
                                                 text: modelData.sourceId === root.appController.activeTableId
                                                       ? "Active table" : ""
-                                                color: "#0c5a52"
+                                                color: ThemeTokens.tealText
                                                 font.pixelSize: 9
                                             }
                                             Button {

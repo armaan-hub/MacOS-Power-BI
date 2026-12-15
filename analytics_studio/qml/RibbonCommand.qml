@@ -179,7 +179,7 @@ Item {
                 }
                 Text {
                     text: "⌄"
-                    color: ThemeTokens.textSecondary
+                    color: ThemeTokens.text
                     font.pixelSize: 10
                     verticalAlignment: Text.AlignVCenter
                     rightPadding: 2

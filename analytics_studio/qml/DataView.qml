@@ -1213,7 +1213,7 @@ Item {
                 Text {
                     text: "Valid " + dataPage.activeColumnProfile.validCount
                           + " (" + dataPage.activeColumnProfile.validPercent + "%)"
-                    color: "#0c5a52"
+                    color: ThemeTokens.tealText
                     font.pixelSize: 10
                 }
                 Text {
@@ -1340,7 +1340,7 @@ Item {
                                 visible: root.appController.dataModel.sortColumn === root.columnNameAt(index)
                                 text: root.appController.dataModel.sortDirection === "ascending"
                                       ? "↑" : "↓"
-                                color: "#0c5a52"
+                                color: ThemeTokens.tealText
                                 font.pixelSize: 14
                                 font.weight: Font.DemiBold
                             }

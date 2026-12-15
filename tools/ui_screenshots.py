@@ -11,11 +11,13 @@ neither in FACTORY nor in SKIPPED.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib
 import importlib.util
 import json
 import os
 import pkgutil
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -35,6 +37,7 @@ import numpy as np  # noqa: E402
 from ui_contrast import image_channels, text_contrast_from_image  # noqa: E402
 
 from analytics_studio.drive.palettes import apply_simulated_palette  # noqa: E402
+from analytics_studio.drive.snapshot import widget_ink  # noqa: E402
 
 CHECKS = ("low_contrast", "clipped_text", "disabled_without_reason", "missing_icon", "tab_order", "default_button")
 QML_TABS = ("File", "Home", "Insert", "Modeling", "View", "Optimize", "Help")
@@ -292,14 +295,15 @@ def analyse(root, img) -> dict:
 
         elif isinstance(widget, QLineEdit):
             text = widget.text() or widget.placeholderText()
-            sample(widget, text[:40], rect, enabled, widget.font(), kind)
+            sample(widget, text[:40], widget_ink(widget, rect, text[:40]), enabled, widget.font(), kind)
 
         elif isinstance(widget, (QPlainTextEdit, QTextEdit)):
             text = widget.toPlainText()[:40].split("\n")[0]
-            sample(widget, text, rect, enabled, widget.font(), kind)
+            sample(widget, text, widget_ink(widget, rect, text), enabled, widget.font(), kind)
 
         elif isinstance(widget, QComboBox):
-            sample(widget, widget.currentText()[:40], rect, enabled, widget.font(), kind)
+            text = widget.currentText()[:40]
+            sample(widget, text, widget_ink(widget, rect, text), enabled, widget.font(), kind)
 
         elif isinstance(widget, QGroupBox):
             title = widget.title()
@@ -328,7 +332,22 @@ def analyse(root, img) -> dict:
                                          QSize(widget.width(), widget.sectionSize(index)))
                 text = widget.model().headerData(index, widget.orientation(), Qt.ItemDataRole.DisplayRole) if widget.model() else None
                 if text is not None:
-                    sample(widget, str(text)[:40], section_rect, enabled, widget.font(), kind)
+                    label = str(text)[:40]
+                    band = section_rect.adjusted(1, 1, -1, -1)
+                    flags = int(Qt.AlignmentFlag.AlignCenter)
+                    if hasattr(widget, "_HEADER_ROW_HEIGHT"):
+                        band = QRect(section_rect.x(), section_rect.y(), section_rect.width(),
+                                     int(widget._HEADER_ROW_HEIGHT))
+                        flags = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+                    box = QFontMetrics(widget.font()).boundingRect(band, flags, label)
+                    box = box if not box.isEmpty() else band
+                    # A section scrolled out of the header is not painted: clip to the visible header and skip text
+                    # that is less than half visible (same visibility rule as drive/snapshot.py), so the rect never
+                    # lands on the border or the window background below the header.
+                    shown_box = box.intersected(QRect(origin, widget.size()))
+                    if shown_box.isEmpty() or shown_box.width() * shown_box.height() * 2 < box.width() * box.height():
+                        continue
+                    sample(widget, label, shown_box, enabled, widget.font(), kind)
 
         elif isinstance(widget, QAbstractItemView):
             model = widget.model()
@@ -349,7 +368,13 @@ def analyse(root, img) -> dict:
                         if text is None:
                             continue
                         item_origin = viewport.mapTo(root, item_rect.topLeft())
-                        sample(widget, str(text)[:40], QRect(item_origin, item_rect.size()),
+                        cell = QRect(item_origin, item_rect.size())
+                        label = str(text)[:40]
+                        align = index.data(Qt.ItemDataRole.TextAlignmentRole)
+                        flags = int(align) if align is not None else \
+                            int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+                        box = QFontMetrics(widget.font()).boundingRect(cell, flags, label)
+                        sample(widget, label, box.intersected(cell) if not box.isEmpty() else cell,
                                enabled and bool(index.flags() & Qt.ItemFlag.ItemIsEnabled),
                                widget.font(), kind)
                         drew = True
@@ -687,7 +712,7 @@ def child_main(args) -> int:
 
     rec = Recorder(app, palette, folder, only)
     window_color = app.palette().color(app.palette().ColorRole.Window).name()
-    with tempfile.TemporaryDirectory(prefix="ui_screenshots_") as tmp, \
+    with _fixed_temp_folder() as tmp, \
             patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.No), \
             patch.object(QMessageBox, "warning", return_value=QMessageBox.StandardButton.Ok), \
             patch.object(QMessageBox, "information", return_value=QMessageBox.StandardButton.Ok), \
@@ -711,6 +736,18 @@ def child_main(args) -> int:
     (folder / "part.json").write_text(json.dumps(part, indent=1), encoding="utf-8")
     sys.stdout.flush()
     os._exit(0)
+
+
+@contextlib.contextmanager
+def _fixed_temp_folder():
+    """A fresh empty folder with a constant name, so the dark and light renders print the same paths."""
+    folder = Path(tempfile.gettempdir()) / "ui_screenshots_fixed"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- parent: palettes, report, sheets

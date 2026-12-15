@@ -163,7 +163,7 @@ class _Builder:
         enabled = widget.isEnabled()
         colour = None
         if text and widget.isVisible():
-            colour = self._contrast(top, rect, text)
+            colour = self._contrast(top, widget_ink(widget, rect, text), text)
             if colour is not None:
                 node["contrast"], node["bg"], node["fg"] = colour[0], colour[1], colour[2]
         self._check_findings(node, here, enabled, widget.font(), clipped, colour)
@@ -332,7 +332,9 @@ def _tops():
 
 
 def _drawn_rect(item):
-    """Scene rect of the pixels the item paints. A Text is painted after its padding, so its box starts at the padding."""
+    """Scene rect of the pixels the item paints. A Text is painted after its padding, so its box starts at the padding.
+    QQuickText.boundingRect() is already the tight rect of the laid-out text, placed by the alignment, so for a Text
+    this is the crop of its ink; any other item is measured on its whole box."""
     from PySide6.QtCore import QRectF
 
     box = item.boundingRect()
@@ -365,6 +367,46 @@ def _clipped_out(item) -> bool:
             rect = rect.intersected(area) if isinstance(rect, QRectF) else rect
         parent = parent.parentItem()
     return rect.height() < 0.5 * full_height
+
+
+def _int(value: Any) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return int(getattr(value, "value", 0) or 0)
+
+
+def widget_ink(widget, rect, text: str):
+    """Tight crop of the painted text of a widget (window coordinates), so its border and fill cannot be measured as text."""
+    from PySide6.QtCore import QRect, Qt
+    from PySide6.QtGui import QFontMetrics
+    from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QGroupBox, QLabel, QLineEdit, QPlainTextEdit, QTextEdit,
+                                   QToolButton)
+
+    metrics = QFontMetrics(widget.font())
+    shown = _clean(text)
+    if isinstance(widget, QGroupBox):
+        return QRect(rect.x() + 10, rect.y(), metrics.horizontalAdvance(shown) + 4, metrics.height() + 4).intersected(rect)
+    if isinstance(widget, (QPlainTextEdit, QTextEdit)):
+        flags = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap)
+    elif isinstance(widget, QAbstractButton):
+        flags = int(Qt.AlignmentFlag.AlignCenter)
+        if (isinstance(widget, QToolButton) and not widget.icon().isNull()
+                and widget.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextUnderIcon):
+            # Icon over text: the label is centred in the area below the icon, not in the whole button.
+            inner = widget.contentsRect().translated(rect.topLeft())
+            inner.setTop(inner.top() + widget.iconSize().height() + 2)
+            box = metrics.boundingRect(inner, flags, shown)
+            return box.intersected(rect) if not box.isEmpty() else inner.intersected(rect)
+    elif isinstance(widget, (QLabel, QLineEdit, QAbstractSpinBox)):
+        flags = _int(widget.alignment()) | int(Qt.AlignmentFlag.AlignVCenter)
+        if isinstance(widget, QLabel) and widget.wordWrap():
+            flags |= int(Qt.TextFlag.TextWordWrap)
+    else:
+        flags = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+    inner = widget.contentsRect().translated(rect.topLeft())
+    box = metrics.boundingRect(inner, flags, shown)
+    return box.intersected(rect) if not box.isEmpty() else rect
 
 
 def _qml_children(item, include_hidden: bool) -> list[Any]:

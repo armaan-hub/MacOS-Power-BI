@@ -104,6 +104,95 @@ class ThemeTokenTests(unittest.TestCase):
         self.assertEqual(self.app.palette().color(QPalette.ColorRole.Window).name(), LIGHT_TOKENS["window"])
 
 
+class TextContrastMeasureTests(unittest.TestCase):
+    """The pixel measurement (analytics_studio.drive.contrast) must read the text, not its border or its padding."""
+
+    def setUp(self) -> None:
+        self.app = _app()
+
+    def _rendered(self, text: str, colour: str, width: int, height: int, border: str | None = None, pixel_size: int = 0):
+        from PySide6.QtCore import QRect, Qt
+        from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage, QPainter, QPen
+
+        font = QFont("Arial", 14)
+        if pixel_size:
+            font.setPixelSize(pixel_size)
+        image = QImage(width, height, QImage.Format.Format_ARGB32)
+        image.fill(QColor("#ffffff"))
+        box = QRect(20, 20, width - 40, height - 40)
+        flags = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        painter = QPainter(image)
+        if border is not None:
+            painter.setPen(QPen(QColor(border), 1))
+            painter.drawRect(QRect(0, 0, width - 1, height - 1))
+        painter.setFont(font)
+        painter.setPen(QColor(colour))
+        painter.drawText(box, flags, text)
+        painter.end()
+        ink = QFontMetrics(font).boundingRect(box, flags, text)
+        return image, ink, box
+
+    def test_faint_text_in_a_bordered_box_measures_below_the_threshold(self) -> None:
+        from analytics_studio.drive.contrast import text_contrast_from_image
+
+        image, ink, _ = self._rendered("Faint label", "#ccd4da", 260, 80, border="#6b6b6b")
+        measured = text_contrast_from_image(image, ink, "Faint label")
+        self.assertIsNotNone(measured)
+        ratio, background, foreground = measured
+        self.assertLess(ratio, 4.5)
+        self.assertEqual(background, "#ffffff")
+
+    def test_faint_text_with_a_border_inside_a_loose_box_still_measures_below_the_threshold(self) -> None:
+        from analytics_studio.drive.contrast import text_contrast_from_image
+
+        image, _, _ = self._rendered("Faint label", "#ccd4da", 260, 80, border="#6b6b6b")
+        whole = image.rect()
+        for rect in (whole, whole.adjusted(0, 0, -1, -1), whole.adjusted(-5, -5, 5, 5)):
+            ratio, background, _ = text_contrast_from_image(image, rect, "Faint label")
+            self.assertLess(ratio, 4.5, rect)
+            self.assertEqual(background, "#ffffff")
+
+    def test_thin_antialiased_text_measures_its_ink(self) -> None:
+        from analytics_studio.drive.contrast import contrast_ratio, text_contrast_from_image
+
+        true = contrast_ratio((0x25, 0x24, 0x23), (255, 255, 255))
+        for pixel_size in (9, 10, 11, 12):
+            image, ink, _ = self._rendered("Fill Up", "#252423", 80, 60, pixel_size=pixel_size)
+            ratio, _, _ = text_contrast_from_image(image, ink, "Fill Up")
+            self.assertGreaterEqual(ratio, 4.5, pixel_size)
+            self.assertLessEqual(ratio, true + 0.01, pixel_size)
+
+    def test_faint_text_never_measures_above_its_true_contrast(self) -> None:
+        from analytics_studio.drive.contrast import contrast_ratio, text_contrast_from_image
+
+        for colour in ("#ccd4da", "#a19f9d", "#8a8886", "#767676"):
+            true = contrast_ratio(tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5)), (255, 255, 255))
+            for pixel_size in (9, 11, 14, 24):
+                for text in ("Fill Up", "9", "Faint label"):
+                    image, ink, box = self._rendered(text, colour, 260, 90, pixel_size=pixel_size)
+                    for rect in (ink, box):
+                        measured = text_contrast_from_image(image, rect, text)
+                        if measured is None:
+                            continue
+                        self.assertLessEqual(measured[0], true + 0.5, (colour, pixel_size, text))
+
+    def test_dark_antialiased_text_measures_at_least_the_threshold(self) -> None:
+        from analytics_studio.drive.contrast import text_contrast_from_image
+
+        image, ink, _ = self._rendered("Dark label", "#252423", 260, 80)
+        ratio, _, foreground = text_contrast_from_image(image, ink, "Dark label")
+        self.assertGreaterEqual(ratio, 4.5)
+        self.assertEqual(foreground, "#252423")
+
+    def test_text_box_far_larger_than_the_text_still_measures_the_ink(self) -> None:
+        from analytics_studio.drive.contrast import text_contrast_from_image
+
+        image, _, box = self._rendered("Hi", "#252423", 400, 200)
+        ratio, _, foreground = text_contrast_from_image(image, box, "Hi")
+        self.assertGreaterEqual(ratio, 4.5)
+        self.assertEqual(foreground, "#252423")
+
+
 class QmlTokenTests(unittest.TestCase):
     def test_qml_token_holder_matches_the_python_table(self) -> None:
         import re

@@ -2890,7 +2890,7 @@ ApplicationWindow {
                                     anchors.rightMargin: 10
                                     Icon { name: "data"; color: "#64798a"; implicitWidth: 16; implicitHeight: 16 }
                                     Text { Layout.fillWidth: true; text: "Data"; color: "#344553"; font.pixelSize: 11; font.weight: Font.DemiBold }
-                                    Text { text: String(mainWindow.studioController.modelTables.length); color: "#495158"; font.pixelSize: 9 }
+                                    Text { text: String(mainWindow.studioController.modelTables.length); color: ThemeTokens.text; font.pixelSize: 9; font.weight: Font.DemiBold }
                                 }
                             }
                             Rectangle { Layout.fillWidth: true; height: 1; color: "#dce1e4" }
@@ -4982,7 +4982,7 @@ ApplicationWindow {
                                         border.color: parent.activeFocus ? "#0078D4" : "#e0e3e6"
                                     }
                                     contentItem: Item {
-                                        Icon { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 9; name: "visual"; color: "#0c5a52"; implicitWidth: 20; implicitHeight: 20 }
+                                        Icon { anchors.horizontalCenter: parent.horizontalCenter; anchors.top: parent.top; anchors.topMargin: 9; name: "visual"; color: ThemeTokens.tealText; implicitWidth: 20; implicitHeight: 20 }
                                         Text { anchors.centerIn: parent; text: "Visualizations"; rotation: -90; color: "#42525e"; font.pixelSize: 11 }
                                     }
                                     onClicked: mainWindow.visualizationsVisible = true

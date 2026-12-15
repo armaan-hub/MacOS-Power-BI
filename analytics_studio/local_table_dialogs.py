@@ -6634,24 +6634,24 @@ class TransformDataDialog(QDialog):
         tab_bar.setUsesScrollButtons(False)
         tab_bar.setDrawBase(False)
         tab_bar.setFixedHeight(28)
-        tab_bar.setStyleSheet("""
-            QTabBar { background: #ffffff; }
-            QTabBar::base { background: #ffffff; border: 0; }
-            QTabBar::tab-bar { background: #ffffff; }
-            QTabBar::tab {
+        tab_bar.setStyleSheet(f"""
+            QTabBar {{ background: #ffffff; }}
+            QTabBar::base {{ background: #ffffff; border: 0; }}
+            QTabBar::tab-bar {{ background: #ffffff; }}
+            QTabBar::tab {{
                 background: #ffffff;
                 border: 0;
                 min-width: 52px;
                 padding: 4px 11px 5px 11px;
-                color: #252423;
+                color: {LIGHT_TOKENS['text']};
                 font-size: 12px;
-            }
-            QTabBar::tab:selected {
+            }}
+            QTabBar::tab:selected {{
                 background: #ffffff;
-                color: #252423;
+                color: {LIGHT_TOKENS['text']};
                 border-bottom: 0;
                 font-weight: 600;
-            }
+            }}
         """)
         tab_bar.setTabVisible(4, False)
         tab_bar.setTabVisible(5, False)

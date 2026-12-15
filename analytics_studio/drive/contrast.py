@@ -43,15 +43,73 @@ def image_channels(qimage) -> np.ndarray:
     return raw[: height * stride].reshape(height, stride)[:, : width * 4].reshape(height, width, 4).copy()
 
 
+# A rule line (border, divider) is a crisp single-colour line along an edge of the crop; text never fills a whole edge.
+_EDGE_RULE_SHARE = 0.8
+_EDGE_PEEL_LIMIT = 3
+# The text colour is the contrast that at least this many non-background pixels of the crop reach.
+_MIN_INK_PIXELS = 3
+
+
+def _peel_rule_edges(keys: np.ndarray, background_key: int) -> np.ndarray:
+    """Return a boolean mask (H x W) of pixels that may count as text: the crop minus border/divider rule lines.
+
+    An outer row or column of the crop is a rule when at least 80 % of its pixels are ONE non-background colour
+    (a 1 px border or divider, crisp because it is not anti-aliased text). It is removed, and the next edge is checked
+    (up to 3 rules deep, for double or inset borders). Only the crop's own edges are peeled, so text in the middle is
+    never touched; the callers pass a tight crop, and this catches a border that still sits on its edge.
+    """
+    height, width = keys.shape
+    keep = np.ones(keys.shape, dtype=bool)
+    top, bottom, left, right = 0, height, 0, width
+    for _ in range(_EDGE_PEEL_LIMIT):
+        moved = False
+        for side in ("top", "bottom", "left", "right"):
+            if bottom - top < 3 or right - left < 3:
+                break
+            if side == "top":
+                line = keys[top, left:right]
+            elif side == "bottom":
+                line = keys[bottom - 1, left:right]
+            elif side == "left":
+                line = keys[top:bottom, left]
+            else:
+                line = keys[top:bottom, right - 1]
+            values, counts = np.unique(line, return_counts=True)
+            index = int(np.argmax(counts))
+            if int(values[index]) != background_key and counts[index] >= _EDGE_RULE_SHARE * line.size:
+                moved = True
+                if side == "top":
+                    keep[top, :] = False
+                    top += 1
+                elif side == "bottom":
+                    keep[bottom - 1, :] = False
+                    bottom -= 1
+                elif side == "left":
+                    keep[:, left] = False
+                    left += 1
+                else:
+                    keep[:, right - 1] = False
+                    right -= 1
+        if not moved:
+            break
+    return keep
+
+
 def text_contrast_from_image(qimage, rect, text: str | None = None):
     """Return (ratio, bg_hex, fg_hex) for the text drawn in rect, measured from pixels.
 
-    Background is the most frequent colour. Anti-aliased text of 9 to 12 px has many shades, each covering a few
-    pixels, and its ink core is only a handful of pixels, so a share of the whole rect (a large text box needs many
-    edge shades to reach it) would measure the anti-aliasing edge, not the colour the user sees. The text colour is
-    therefore the most contrasting colour present in the rect, so the ink core is measured. Anti-aliasing only lightens
-    dark text on a light background, so the darkest shade is the ink. Returns None for empty text, an empty rect, or a
-    flat rect.
+    rect must be a tight crop of the text's painted extent (widget_ink and _drawn_rect in drive/snapshot.py), not the
+    whole item box. Three rules keep the measurement honest:
+    1. Background is the most frequent colour of the crop.
+    2. Border and divider rule lines on the crop's edges are removed (_peel_rule_edges), so a 1 px border can never
+       be read as text (faint text in a bordered box stays faint).
+    3. The text colour is the contrast that at least 3 of the remaining non-background pixels reach (the 3rd most
+       contrasting pixel). Thin text (9 to 12 px) is mostly 1 to 2 px anti-aliased strokes, so no single shade repeats
+       and counting exact colours, or a share of the crop, finds no ink on a small glyph; three pixels are enough to
+       be a stroke and not a stray pixel. The value is an actual pixel colour of the image, it never exceeds the most
+       contrasting pixel, and anti-aliased pixels are blends of the text colour and the background, so faint text
+       cannot measure as stronger than it is.
+    Returns None for empty text, an empty rect, a flat rect, or fewer than 3 non-background pixels.
     """
     from PySide6.QtCore import QRect
 
@@ -61,18 +119,17 @@ def text_contrast_from_image(qimage, rect, text: str | None = None):
     if clipped.isEmpty():
         return None
     pixels = image_channels(qimage.copy(clipped))
-    rgb = pixels[:, :, [2, 1, 0]].reshape(-1, 3).astype(np.int64)
-    keys = (rgb[:, 0] << 16) | (rgb[:, 1] << 8) | rgb[:, 2]
+    rgb = pixels[:, :, [2, 1, 0]].astype(np.int64)
+    keys = (rgb[:, :, 0] << 16) | (rgb[:, :, 1] << 8) | rgb[:, :, 2]
     values, counts = np.unique(keys, return_counts=True)
-    background_key = int(values[np.argmax(counts)])
+    background_key = int(values[int(np.argmax(counts))])
     background = _unkey(background_key)
-    ranked = []
-    for value in values.tolist():
-        if value == background_key:
-            continue
-        foreground = _unkey(value)
-        ranked.append((contrast_ratio(foreground, background), value))
-    if not ranked:
+    ink_keys = keys[(keys != background_key) & _peel_rule_edges(keys, background_key)]
+    if ink_keys.size < _MIN_INK_PIXELS:
         return None
-    ratio, value = max(ranked)
-    return round(ratio, 3), _hex(background), _hex(_unkey(value))
+    ink_values, ink_counts = np.unique(ink_keys, return_counts=True)
+    ratios = np.array([contrast_ratio(_unkey(int(value)), background) for value in ink_values.tolist()])
+    order = np.argsort(-ratios, kind="stable")
+    reached = np.cumsum(ink_counts[order])
+    pick = int(order[int(np.searchsorted(reached, _MIN_INK_PIXELS))])
+    return round(float(ratios[pick]), 3), _hex(background), _hex(_unkey(int(ink_values[pick])))

@@ -18,6 +18,8 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QPlainTextEdit, QWidget
 
+from analytics_studio.app_theme import LIGHT_TOKENS
+
 INDENT = "    "
 
 
@@ -270,7 +272,7 @@ class MCodeEditor(QPlainTextEdit):
         number = block.blockNumber()
         top = round(self.blockBoundingGeometry(block).translated(self.contentOffset()).top())
         bottom = top + round(self.blockBoundingRect(block).height())
-        painter.setPen(QColor("#7a8794"))
+        painter.setPen(QColor(LIGHT_TOKENS["text_secondary"]))
         while block.isValid() and top <= event.rect().bottom():
             if block.isVisible() and bottom >= event.rect().top():
                 painter.drawText(
