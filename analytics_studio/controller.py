@@ -21270,6 +21270,8 @@ class StudioController(QObject):
             return
         field_name = _visual_field_column(field_binding)
         well_fields.remove(field_binding)
+        if well_name == "Legend" and not well_fields and not visual.get("show_legend_user_set"):
+            visual["show_legend"] = False  # UX2.1: back to the default, unless the user chose the toggle
         if well_name in {
             "Y-axis", "Column Y-axis", "Line Y-axis", "Value", "Minimum",
             "Maximum", "Target", "Indicator", "Target goals",

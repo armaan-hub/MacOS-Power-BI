@@ -585,13 +585,41 @@ Rectangle {
         return root.chartType === "stackedArea" || root.chartType === "area100"
     }
     function hasMultiSeriesLegend() {
-        return root.isStacked() || root.chartType === "ribbon" || root.isClusteredLegend()
+        return root.isStacked() || root.chartType === "ribbon" || root.isClusteredLegend() || root.isSegmentedFunnel()
     }
     // UX2.1: column, bar, line and area charts split by the Legend well: one series per legend value
     function isClusteredLegend() {
         return (root.chartType === "column" || root.chartType === "bar" || root.chartType === "line"
                 || root.chartType === "area") && (root.series || []).length > 0
                 && Boolean((root.series[0] || {}).segments)
+    }
+    // UX2.1: a funnel tier is split left to right into one band per legend value, by the value's share of the tier
+    function isSegmentedFunnel() {
+        return root.chartType === "funnel" && (root.series || []).length > 0
+                && Boolean((root.series[0] || {}).segments)
+    }
+    function drawFunnelBands(ctx, pieces, total, padLeft, plotW, topWidth, bottomWidth, top, segmentHeight) {
+        const leftTop = padLeft + (plotW - topWidth) / 2
+        const leftBottom = padLeft + (plotW - bottomWidth) / 2
+        let cumulative = 0
+        for (let j = 0; j < pieces.length; ++j) {
+            const from = total > 0 ? cumulative / total : 0
+            cumulative += Math.max(0, Number(pieces[j].value) || 0)
+            const to = total > 0 ? cumulative / total : 0
+            if (to <= from)
+                continue
+            ctx.beginPath()
+            ctx.moveTo(leftTop + topWidth * from, top)
+            ctx.lineTo(leftTop + topWidth * to, top)
+            ctx.lineTo(leftBottom + bottomWidth * to, top + segmentHeight)
+            ctx.lineTo(leftBottom + bottomWidth * from, top + segmentHeight)
+            ctx.closePath()
+            ctx.fillStyle = root.pieColor(j)
+            ctx.fill()
+            ctx.strokeStyle = "#ffffff"
+            ctx.lineWidth = 1.5
+            ctx.stroke()
+        }
     }
     // UX2.1: bars side by side in each category (column, bar), a line per legend value, an area per legend value drawn
     // over each other. An empty slot (no rows for that category and legend value) is no bar and breaks a line.
@@ -727,27 +755,40 @@ Rectangle {
             root.drawClusteredXAxis(ctx, values, xs, plotW, width, padTop + plotH + 5)
         } else {
             const baseY = padTop + plotH - plotH * zeroFrac
+            const areas = []
             for (let j = 0; j < count; ++j) {
                 const points = []
+                let peak = 0
                 for (let i = 0; i < values.length; ++i) {
                     const segment = (values[i].segments || [])[j]
+                    peak = Math.max(peak, Number(segment.value) || 0)
                     points.push({ x: xs[i], y: padTop + plotH - plotH * (zeroFrac + (Number(segment.value) || 0) / maxValue) })
                 }
+                areas.push({ j: j, points: points, peak: peak })
+            }
+            // UX2.1: opaque fills in the legend colours (translucent overlaps made colours with no legend swatch),
+            // the largest area first so smaller ones stay visible; every outline is drawn last, on top of all fills
+            areas.sort(function(left, right) { return right.peak - left.peak || left.j - right.j })
+            for (let k = 0; k < areas.length; ++k) {
+                const points = areas[k].points
                 ctx.beginPath()
                 ctx.moveTo(points[0].x, baseY)
                 for (let i = 0; i < points.length; ++i)
                     ctx.lineTo(points[i].x, points[i].y)
                 ctx.lineTo(points[points.length - 1].x, baseY)
                 ctx.closePath()
-                ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
-                ctx.globalAlpha = hasHighlights ? 0.8 : 0.24
+                ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(areas[k].j)
+                ctx.globalAlpha = hasHighlights ? 0.8 : 1
                 ctx.fill()
                 ctx.globalAlpha = 1
+            }
+            for (let k = 0; k < areas.length; ++k) {
+                const points = areas[k].points
                 ctx.beginPath()
                 ctx.moveTo(points[0].x, points[0].y)
                 for (let i = 1; i < points.length; ++i)
                     ctx.lineTo(points[i].x, points[i].y)
-                ctx.strokeStyle = hasHighlights ? "#b8c2cc" : root.pieColor(j)
+                ctx.strokeStyle = hasHighlights ? "#b8c2cc" : root.pieColor(areas[k].j)
                 ctx.lineWidth = 2
                 ctx.stroke()
             }
@@ -2487,6 +2528,7 @@ Rectangle {
                     const step = plotH / values.length
                     const segmentHeight = Math.max(5, step * 0.76)
                     root.lastDrawnFunnelLabels = []
+                    root.drawStackLegend(ctx, width, values, padLeft)
                     for (let i = 0; i < values.length; ++i) {
                         const value = Math.max(0, Number(values[i].value) || 0)
                         const previousValue = i === 0
@@ -2496,19 +2538,24 @@ Rectangle {
                         const bottomWidth = plotW * value / maxValue
                         const top = padTop + i * step + (step - segmentHeight) / 2
                         const highlighted = root.highlightedValue(values[i].label) !== null
-                        ctx.beginPath()
-                        ctx.moveTo(padLeft + (plotW - topWidth) / 2, top)
-                        ctx.lineTo(padLeft + (plotW + topWidth) / 2, top)
-                        ctx.lineTo(padLeft + (plotW + bottomWidth) / 2, top + segmentHeight)
-                        ctx.lineTo(padLeft + (plotW - bottomWidth) / 2, top + segmentHeight)
-                        ctx.closePath()
                         ctx.globalAlpha = hasHighlights && !highlighted ? 0.3 : 1
-                        ctx.fillStyle = root.pieColor(i)
-                        ctx.fill()
+                        if (root.isSegmentedFunnel()) {
+                            root.drawFunnelBands(ctx, values[i].segments || [], value, padLeft, plotW,
+                                topWidth, bottomWidth, top, segmentHeight)
+                        } else {
+                            ctx.beginPath()
+                            ctx.moveTo(padLeft + (plotW - topWidth) / 2, top)
+                            ctx.lineTo(padLeft + (plotW + topWidth) / 2, top)
+                            ctx.lineTo(padLeft + (plotW + bottomWidth) / 2, top + segmentHeight)
+                            ctx.lineTo(padLeft + (plotW - bottomWidth) / 2, top + segmentHeight)
+                            ctx.closePath()
+                            ctx.fillStyle = root.pieColor(i)
+                            ctx.fill()
+                            ctx.strokeStyle = "#ffffff"
+                            ctx.lineWidth = 1.5
+                            ctx.stroke()
+                        }
                         ctx.globalAlpha = 1
-                        ctx.strokeStyle = "#ffffff"
-                        ctx.lineWidth = 1.5
-                        ctx.stroke()
 
                         ctx.fillStyle = "#ffffff"
                         ctx.font = "10px sans-serif"

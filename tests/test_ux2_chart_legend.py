@@ -128,6 +128,10 @@ def test_adding_a_legend_turns_it_on_unless_the_user_turned_it_off(tmp_path: Pat
 
     _chart(controller, "column", "with legend", [("X-axis", "Region"), ("Y-axis", "Sales"), ("Legend", "Channel")])
     assert _visual(controller, "with legend")["show_legend"] is True
+    controller.remove_field_from_well("Legend", "Channel")
+    assert _visual(controller, "with legend")["show_legend"] is False
+    controller.add_field_to_well("Legend", "Channel")
+    assert _visual(controller, "with legend")["show_legend"] is True
 
     _chart(controller, "column", "user off", [("X-axis", "Region"), ("Y-axis", "Sales"), ("Legend", "Channel")])
     controller.set_visual_property("show_legend", False)

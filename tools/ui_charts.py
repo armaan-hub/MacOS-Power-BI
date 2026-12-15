@@ -87,6 +87,9 @@ FLAGS = (
 INFO_FLAGS = ("legend_off_by_default", "fewer_colours_than_legend_values")
 LEGEND_OBJECTS = ("chartLegendTop", "chartLegendBottom")
 QML_LEGEND_TYPES = {"column", "bar", "line", "area", "lineClusteredColumn"}
+# With a Legend field these types split by it and draw the legend on the canvas (ChartCard.hasMultiSeriesLegend),
+# so the hidden QML legend item is not the drawn legend, the same as for the stacked types
+SPLIT_CANVAS_TYPES = {"column", "bar", "line", "area"}
 CANVAS_TYPES = {"column", "stackedColumn", "column100", "bar", "stackedBar", "bar100", "line", "area",
                 "stackedArea", "lineClusteredColumn", "pie", "donut", "funnel", "scatter"}
 PIE_TYPES = {"pie", "donut"}
@@ -208,7 +211,7 @@ def _parse_card_value(text) -> float | None:
         return None
 
 
-def _colour_stats(image, plot) -> dict:
+def _colour_stats(image, plot, floor_share: float = 0.005) -> dict:
     import numpy as np
 
     from ui_contrast import image_channels
@@ -234,7 +237,7 @@ def _colour_stats(image, plot) -> dict:
                 break
         else:
             clusters.append([colour, count])
-    floor = 0.005 * total
+    floor = floor_share * total
     coloured = sum(1 for _, count in clusters if count >= floor)
     return {"distinct_series_colours": coloured, "ink_fraction": round(ink, 4), "plot_pixels": total}
 
@@ -434,12 +437,14 @@ class _Run:
         show_legend = bool(card.property("showLegend")) if card.property("showLegend") is not None else False
         position = card.property("legendPosition")
         legend_objects = [item for item in _items(card) if item.objectName() in LEGEND_OBJECTS]
-        if v_type in QML_LEGEND_TYPES and legend_objects:
+        legend_filled = any(entry["outcome"] == "added" and entry.get("role") == "legend"
+                            for entry in record["adds"])
+        if v_type in QML_LEGEND_TYPES and legend_objects and not (legend_filled and v_type in SPLIT_CANVAS_TYPES):
             legend_drawn = any(item.isVisible() for item in legend_objects)
             legend_source = "qml_legend_item"
         else:
             legend_drawn = None
-            legend_source = "not_exposed_by_qml"
+            legend_source = "canvas_when_split" if legend_filled and v_type in SPLIT_CANVAS_TYPES else "not_exposed_by_qml"
 
         plotted_total = 0.0
         plotted_count = 0
@@ -464,15 +469,15 @@ class _Run:
                                            f"(controller holds {controller_figures['items']} items)")
         record["controller_figures"] = controller_figures
 
-        legend_filled = any(entry["outcome"] == "added" and entry.get("role") == "legend"
-                            for entry in record["adds"])
         legend_field = next((field for role, field in roles if role == "legend"), None)
         expected_legend = self.facts["distinct"].get(legend_field, 0) if legend_field else 0
         category_field = next((field for role, field in roles if role == "category"), None)
         category_added = any(entry["outcome"] == "added" and entry.get("role") == "category"
                              for entry in record["adds"])
         colour_note = None
-        if v_type in PIE_TYPES:
+        if v_type in PIE_TYPES and legend_filled:
+            colour_field = legend_field
+        elif v_type in PIE_TYPES:
             colour_field = category_field if category_added else None
             if category_field == "OrderDate":
                 colour_field = None
@@ -480,7 +485,8 @@ class _Run:
         else:
             colour_field = legend_field if legend_filled else None
         expected_colours = self.facts["distinct"].get(colour_field, 0) if colour_field else 0
-        colour = _colour_stats(card_crop, plot_image)
+        # UX2.1: a line is a thin stroke (about 0.03-0.04% of the plot per series), so lines use a smaller floor
+        colour = _colour_stats(card_crop, plot_image, 0.0005 if v_type == "line" else 0.005)
         colour["expected"] = expected_colours
         colour["expected_from"] = colour_field
         if colour_note:
@@ -491,8 +497,8 @@ class _Run:
             "series_labels": labels[:12], "series_exposed": series_n, "expected_legend_values": expected_legend,
         }
         if v_type in PIE_TYPES:
-            record["legend"]["note"] = ("pie/donut slices follow the category well, so the legend is compared "
-                                        "with the plotted labels only for legend_ignored")
+            record["legend"]["note"] = ("pie/donut slices follow the Legend well when one is set, else the category "
+                                        "well; the legend is compared with the plotted labels only for legend_ignored")
         record["plotted"] = {"items": plotted_count, "total": round(plotted_total, 2)}
         record["series_sample"] = [str(item)[:160] for item in (self.controller.visualSeries(title) or [])[:3]]
         record["colours"] = colour
