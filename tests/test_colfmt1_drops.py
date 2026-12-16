@@ -18,6 +18,7 @@ from analytics_studio.controller import StudioController, _column_format_drops
 from analytics_studio.local_table_dialogs import TransformDataDialog
 from analytics_studio.file_import import parse_file
 from analytics_studio.project import save_project
+from tests.ux2_4b_support import with_import_steps
 from analytics_studio.query_parameters import parameter_values
 from analytics_studio.transformations import apply_transformations, validate_steps
 
@@ -80,7 +81,7 @@ def _session_steps(controller: StudioController, steps: list[dict[str, Any]]) ->
     def stage_and_accept(dialog: TransformDataDialog) -> QDialog.DialogCode:
         dialog.query_list.setCurrentRow(dialog._query_order.index(source_id))
         state = dialog._query_states[source_id]
-        state["steps"] = validate_steps(steps)
+        state["steps"] = validate_steps(with_import_steps(controller, source_id, steps))  # UX2.4b: import steps are listed first
         state["preview_candidate"] = apply_transformations(
             state["source_candidate"], state["steps"],
             parameters=parameter_values(controller._project.get("query_parameters", []), controller._project.get("query_functions", [])),

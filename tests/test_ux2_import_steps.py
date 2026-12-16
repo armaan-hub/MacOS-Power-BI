@@ -370,7 +370,6 @@ class ImportStepsTests(unittest.TestCase):
     # 5
     def test_old_project_with_no_steps_opens_with_no_added_steps(self) -> None:
         load = StudioController()
-        load._load_with_import_steps = lambda _path, parsed, existing: (parsed, [])  # UX2.4: how an old project was written
         self.assertTrue(load._commit_import(self.book, parse_file(self.book, options={"sheet_name": "Sales", "header_row": 1})))
         target = self.root / "old.npa"
         self.assertTrue(load._save_to(target))
@@ -389,8 +388,10 @@ class ImportStepsTests(unittest.TestCase):
 
         with patch.object(TransformDataDialog, "exec", new=editor):
             reopened.transform_data_dialog()
-        self.assertEqual(seen["steps"], [])
-        self.assertEqual(seen["labels"], [])
+        # UX2.4b: import steps are listed first (the stored steps stay [], asserted above and after the dialog)
+        self.assertEqual([step["op"] for step in seen["steps"]], ["promote_headers", "transform_column_types"])
+        self.assertEqual(seen["labels"], ["Source", "Navigation", "Promoted Headers", "Changed Type"])
+        self.assertEqual(reopened._project["data_sources"][0]["transform_steps"], [])
         validate_project(json.loads(target.read_text(encoding="utf-8")))
 
 

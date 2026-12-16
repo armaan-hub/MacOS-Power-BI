@@ -24,6 +24,7 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from analytics_studio.controller import StudioController
+from tests.ux2_4b_support import script_on_import_steps
 from analytics_studio.file_import import parse_file
 
 from analytics_studio import power_query_m
@@ -301,7 +302,8 @@ class FreshCsvEditorTests(Fb1Base):
 
         def accept(dialog: PowerQueryMEditorDialog) -> QDialog.DialogCode:
             captured["dialog"] = dialog
-            dialog.editor.setPlainText(script)
+            # UX2.4b: import steps are listed first
+            dialog.editor.setPlainText(script_on_import_steps(dialog.editor.toPlainText(), script))
             dialog._accept_query()
             return QDialog.DialogCode.Accepted
 

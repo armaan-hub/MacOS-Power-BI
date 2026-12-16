@@ -1719,7 +1719,7 @@ def apply_transformations(
                 _column_index(result.headers, type_column)
                 # UX2.4: a Changed Type that Load generated (``retag``) only labels the column types; the cells stay
                 # as the import parsed them, as before the import steps were stored.
-                if not (step.get("retag") is True and step_index == len(validated_steps) - 1):
+                if step.get("retag") is not True:
                     _convert_column(result.rows, type_column, type_name)
             _check_candidate_limits(result.headers, result.rows)
             continue
@@ -1872,11 +1872,18 @@ def apply_transformations(
             dict(initial_types) if initial_types is not None
             else source_column_types(candidate)
         )
-    retagged = _retagged_columns(validated_steps)
+    # UX2.4b: a Load-generated Changed Type (``retag``) only labels the column types; the final type pass ignores it, so the
+    # cells stay as the import parsed them (and as the plain parse plus the same later steps gives them, renames included).
+    final_steps = [
+        step for step in validated_steps
+        if not (step["op"] == "transform_column_types" and step.get("retag") is True)
+    ]
+    # A script step reads the column types its earlier steps give, a Load-generated Changed Type included.
     for column, target_type in column_types_after_steps(
-        candidate.headers, validated_steps, output_headers=result.headers, initial_types=final_initial_types
+        candidate.headers, validated_steps if final_initial_types is not None else final_steps,
+        output_headers=result.headers, initial_types=final_initial_types,
     ).items():
-        if target_type != "text" and column not in retagged:
+        if target_type != "text":
             _convert_column(result.rows, column, target_type)
     if input_type_notice is not None:
         result.notices.append(input_type_notice)
@@ -4037,13 +4044,6 @@ def _convert_null_cell(source: str, target_type: str) -> bool:
         return all(character in _POWER_BI_NULL_WHITESPACE for character in source)
     return False
 
-
-def _retagged_columns(steps: list[dict[str, Any]]) -> set[str]:
-    """UX2.4: the columns of a Load-generated Changed Type (``retag``) that is the last step: their cells stay as the
-    import parsed them, so the final type pass leaves them alone. A step added after it makes the types real."""
-    if steps and steps[-1].get("op") == "transform_column_types" and steps[-1].get("retag") is True:
-        return {name for name, _type in steps[-1]["columns"]}
-    return set()
 
 
 def _convert_column(rows: list[dict[str, Any]], column: str, target_type: str) -> None:

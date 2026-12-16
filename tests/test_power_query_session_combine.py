@@ -17,6 +17,8 @@ from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QToolButton
 
 from analytics_studio.controller import StudioController
+from analytics_studio.transformations import source_column_types
+from tests.ux2_4b_support import plain_source, with_import_steps
 from analytics_studio.file_import import ImportCandidate, parse_file
 from analytics_studio.folder_import import default_folder_options, parse_folder
 from analytics_studio.local_table_dialogs import (
@@ -145,8 +147,9 @@ class PowerQuerySessionCombineTests(unittest.TestCase):
             self.assertEqual(root_state["source_record"]["id"], root_id)
             self.assertEqual(root_state["source_record"]["kind"], "csv")
             self.assertEqual(root_state["source_candidate"].source_id, root_id)
-            self.assertEqual(root_state["source_candidate"].rows, candidate.rows)
-            self.assertEqual(root_state["steps"], steps)
+            # UX2.4b: import steps are listed first, so the dialog's source rows are the raw rows; the import steps give the plain ones
+            self.assertEqual(plain_source(controller, root_state["source_candidate"], root_id).rows, candidate.rows)
+            self.assertEqual(root_state["steps"], with_import_steps(controller, root_id, steps))  # UX2.4b: import steps are listed first
             reference = dialog._query_states[reference_id]
             self.assertEqual(reference["preview_candidate"].rows, [
                 {"Region": "South", "Amount": 15},
@@ -1162,7 +1165,7 @@ class PowerQuerySessionCombineTests(unittest.TestCase):
                 QToolButton, "powerQueryEditSourceSettingsButton"
             ).click()
             state = dialog._query_states[root_id]
-            self.assertEqual(state["source_candidate"].headers, ["Region", "Amount"])
+            self.assertEqual(plain_source(controller, state["source_candidate"], root_id).headers, ["Region", "Amount"])  # UX2.4b
             self.assertEqual(state["source_record"]["path"], str(
                 next(item for item in before["data_sources"] if item["id"] == root_id)["path"]
             ))
@@ -1201,8 +1204,10 @@ class PowerQuerySessionCombineTests(unittest.TestCase):
                 QToolButton, "powerQueryEditSourceSettingsButton"
             ).click()
             state = dialog._query_states[root_id]
-            self.assertEqual(state["source_candidate"].headers, ["Region", "Amount"])
-            self.assertEqual(state["source_column_types"]["Amount"], "whole_number")
+            self.assertEqual(plain_source(controller, state["source_candidate"], root_id).headers, ["Region", "Amount"])  # UX2.4b
+            self.assertEqual(
+                source_column_types(plain_source(controller, state["source_candidate"], root_id))["Amount"], "whole_number",
+            )  # UX2.4b: the types of the plain table the import steps give
             self.assertIn("column names or data types", dialog.error_label.text())
             return QDialog.DialogCode.Rejected
 
@@ -2218,7 +2223,7 @@ class PowerQuerySessionCombineTests(unittest.TestCase):
             self.assertIsNotNone(refresh_button)
             self.assertTrue(refresh_button.isEnabled())
             refresh_button.click()
-            refreshed_rows.extend(dialog._source_candidate.rows)
+            refreshed_rows.extend(plain_source(controller, dialog._source_candidate, source_ids[1]).rows)  # UX2.4b
             dialog._accept_candidate()
             return QDialog.DialogCode.Accepted
 
@@ -2265,7 +2270,7 @@ class PowerQuerySessionCombineTests(unittest.TestCase):
             )
             self.assertIsNotNone(button)
             button.click()
-            self.assertEqual(dialog._source_candidate.rows, [
+            self.assertEqual(plain_source(controller, dialog._source_candidate, str(dialog._active_query_id)).rows, [  # UX2.4b
                 {"id": "7", "Region": "South", "Amount": "70"},
             ])
             dialog.reject()
@@ -2328,7 +2333,7 @@ class PowerQuerySessionCombineTests(unittest.TestCase):
                 )
                 self.assertIsNotNone(button)
                 button.click()
-                self.assertEqual(dialog._source_candidate.rows, [
+                self.assertEqual(plain_source(controller, dialog._source_candidate, str(dialog._active_query_id)).rows, [  # UX2.4b
                     {"id": "7", "Region": "South", "Amount": "70"},
                 ])
                 session_raw.side_effect = OSError("injected apply-time read failure")

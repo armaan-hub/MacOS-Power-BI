@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from analytics_studio.controller import StudioController
+from tests.ux2_4b_support import import_steps_shown, script_on_import_steps, user_step_index, user_step_row
 from analytics_studio.file_import import ImportCandidate, parse_file
 from analytics_studio.folder_import import default_folder_options, parse_folder
 from analytics_studio.import_preview_dialog import FileImportPreviewDialog
@@ -816,8 +817,12 @@ let
 in
     EastOnly'''
 
+        used: dict[str, str] = {}
+
         def accept_filter(dialog: PowerQueryMEditorDialog) -> QDialog.DialogCode:
-            dialog.editor.setPlainText(authored_script)
+            # UX2.4b: import steps are listed first
+            used["script"] = script_on_import_steps(dialog.editor.toPlainText(), authored_script)
+            dialog.editor.setPlainText(used["script"])
             dialog._accept_query()
             return QDialog.DialogCode.Accepted
 
@@ -833,7 +838,7 @@ in
             {"op": "trim_text", "column": "Region"},
             {"op": "filter_rows", "column": "Region", "operator": "equals", "value": "East"},
         ])
-        self.assertEqual(source_record["m_script"], authored_script)
+        self.assertEqual(source_record["m_script"], used["script"])
 
         project = self.root / "authored-query.npa"
         self.assertTrue(controller._save_to(project))
@@ -843,10 +848,10 @@ in
             item for item in reopened._project["data_sources"]
             if item["id"] == reopened.activeTableId
         )
-        self.assertEqual(reopened_source["m_script"], authored_script)
+        self.assertEqual(reopened_source["m_script"], used["script"])
 
         def accept_restored_script(dialog: PowerQueryMEditorDialog) -> QDialog.DialogCode:
-            self.assertEqual(dialog.editor.toPlainText(), authored_script)
+            self.assertEqual(dialog.editor.toPlainText(), used["script"])
             dialog._accept_query()
             return QDialog.DialogCode.Accepted
 
@@ -865,7 +870,7 @@ in
             item for item in reopened._project["data_sources"]
             if item["id"] == reopened.activeTableId
         )
-        self.assertEqual(reopened_source["m_script"], authored_script)
+        self.assertEqual(reopened_source["m_script"], used["script"])
 
     def test_direct_m_editor_route_opens_keep_duplicates_and_cancel_is_atomic(self) -> None:
         controller = self.controller()
@@ -909,8 +914,13 @@ in
 in
     Cleaned'''
 
+        used: dict[str, str] = {}
+
         def accept_original(dialog: PowerQueryMEditorDialog) -> QDialog.DialogCode:
-            dialog.editor.setPlainText(original_script)
+            # UX2.4b: import steps are listed first
+            used["original"] = script_on_import_steps(dialog.editor.toPlainText(), original_script)
+            used["updated"] = "// Keep this note in the session editor.\n" + used["original"]
+            dialog.editor.setPlainText(used["original"])
             dialog._accept_query()
             return QDialog.DialogCode.Accepted
 
@@ -920,8 +930,8 @@ in
         updated_script = "// Keep this note in the session editor.\n" + original_script
 
         def accept_updated(dialog: PowerQueryMEditorDialog) -> QDialog.DialogCode:
-            self.assertEqual(dialog.editor.toPlainText(), original_script)
-            dialog.editor.setPlainText(updated_script)
+            self.assertEqual(dialog.editor.toPlainText(), used["original"])
+            dialog.editor.setPlainText(used["updated"])
             dialog._accept_query()
             return QDialog.DialogCode.Accepted
 
@@ -938,7 +948,7 @@ in
             item for item in controller._project["data_sources"]
             if item["id"] == controller.activeTableId
         )
-        self.assertEqual(source_record["m_script"], updated_script)
+        self.assertEqual(source_record["m_script"], used["updated"])
 
     def test_home_advanced_editor_stages_selected_query_until_session_apply(self) -> None:
         controller = self.controller()
@@ -958,6 +968,8 @@ in
         before_cancel_project = copy.deepcopy(controller._project)
         before_cancel_rows = copy.deepcopy(controller._loaded_candidates)
 
+        shown_script: dict[str, str] = {}
+
         def stage_from_home(
             session: TransformDataDialog, *, accept_outer: bool
         ) -> QDialog.DialogCode:
@@ -972,14 +984,17 @@ in
                 self.assertEqual(editor._query_name, "regions")
                 self.assertEqual(editor._source_candidate, session._source_candidate)
                 self.assertEqual(editor._steps, session._steps)
-                editor.editor.setPlainText(script)
+                shown_script["text"] = script_on_import_steps(editor.editor.toPlainText(), script)  # UX2.4b: import steps are listed first
+                editor.editor.setPlainText(shown_script["text"])
                 editor._accept_query()
                 return editor.result()
 
             with patch.object(PowerQueryMEditorDialog, "exec", new=accept_m):
                 button.click()
 
-            self.assertEqual(session._steps, [{"op": "trim_text", "column": "Region"}])
+            self.assertEqual(
+                session._steps, [*import_steps_shown(controller, str(regions_id)), {"op": "trim_text", "column": "Region"}],
+            )
             self.assertEqual(
                 [row["Region"] for row in session._preview_candidate.rows],
                 ["East", "West"],
@@ -1013,7 +1028,7 @@ in
         self.assertEqual(source_record["transform_steps"], [
             {"op": "trim_text", "column": "Region"},
         ])
-        self.assertEqual(source_record["m_script"], script)
+        self.assertEqual(source_record["m_script"], shown_script["text"])
         self.assertEqual(
             controller._loaded_candidates[regions_id].rows,
             [{"Region": "East", "Revenue": "12"}, {"Region": "West", "Revenue": "20"}],
@@ -1029,11 +1044,11 @@ in
         dirty_before = controller._dirty
 
         def edit_then_break_query(dialog: PowerQueryMEditorDialog) -> QDialog.DialogCode:
-            dialog.editor.setPlainText('''let
+            dialog.editor.setPlainText(script_on_import_steps(dialog.editor.toPlainText(), '''let
     Source = #"regions",
     Trimmed = Table.TransformColumns(Source, {{"Region", Text.Trim, type text}})
 in
-    Trimmed''')
+    Trimmed'''))  # UX2.4b: import steps are listed first
             dialog._preview_query()
             self.assertTrue(dialog.apply_button.isEnabled())
             dialog.editor.setPlainText('''let
@@ -2790,7 +2805,8 @@ in
         ))
 
         def edit_filter_settings(dialog: TransformDataDialog) -> QDialog.DialogCode:
-            dialog.step_list.setCurrentRow(0)
+            # UX2.4b: import steps are listed first
+            dialog.step_list.setCurrentRow(user_step_row(dialog, controller, source_id))
 
             def save_settings(settings: QDialog) -> QDialog.DialogCode:
                 self.assertEqual(dialog.value_edit.text(), "East")
@@ -2804,7 +2820,7 @@ in
 
             with patch.object(QDialog, "exec", new=save_settings):
                 dialog._edit_selected_step_settings()
-            self.assertEqual(dialog._steps[0]["value"], "West")
+            self.assertEqual(dialog._steps[user_step_index(controller, source_id)]["value"], "West")
             self.assertEqual(dialog._preview_candidate.rows, [{"Region": "West"}])
             dialog._accept_candidate()
             return QDialog.DialogCode.Accepted

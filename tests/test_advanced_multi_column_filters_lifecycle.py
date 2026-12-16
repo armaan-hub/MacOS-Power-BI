@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from typing import Any
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -27,6 +28,7 @@ from analytics_studio.file_import import parse_file
 from analytics_studio.local_table_dialogs import TransformDataDialog
 from analytics_studio.power_query_m import parse_m_script, steps_to_m_script
 from analytics_studio.transformations import MAX_FILTER_CLAUSES, apply_transformations
+from tests.ux2_4b_support import import_steps_shown
 
 
 class AdvancedMultiColumnFiltersLifecycleTests(unittest.TestCase):
@@ -141,7 +143,7 @@ class AdvancedMultiColumnFiltersLifecycleTests(unittest.TestCase):
         self.assertTrue(controller._commit_transform_steps(
             source_id, base_steps, initial_candidate, previewed_source=raw
         ))
-        modal_state: dict[str, TransformDataDialog] = {}
+        modal_state: dict[str, Any] = {}
         callback_errors: list[Exception] = []
         # Unchecking only South is the shorter "does not equal" condition, exactly
         # what Power BI writes; it keeps East and North.
@@ -258,13 +260,18 @@ class AdvancedMultiColumnFiltersLifecycleTests(unittest.TestCase):
             modal_state["session"] = session
             session.show()
             self.app.processEvents()
+            # UX2.4b: import steps are listed first
+            imports = import_steps_shown(controller, source_id)
+            modal_state["imports"] = imports
+            offset = len(imports)
+            source_rows = session.step_list.count() - len(session._steps)  # the Source and Navigation rows
             for index, metadata in enumerate(original_metadata):
                 session._edit_selected_step_metadata(
-                    index,
+                    index + offset,
                     name=metadata["name"],
                     description=metadata["description"],
                 )
-            session.step_list.setCurrentRow(0)
+            session.step_list.setCurrentRow(source_rows + offset)
             self.app.processEvents()
             self.assertEqual(
                 [row["Id"] for row in session._selected_preview_candidate().rows],
@@ -287,9 +294,9 @@ class AdvancedMultiColumnFiltersLifecycleTests(unittest.TestCase):
             if callback_errors or not session.isVisible():
                 return
             self.assertTrue(session._steps)
-            self.assertEqual(session._steps, expected_steps)
-            self.assertEqual(session._step_metadata, expected_metadata)
-            self.assertEqual(session.step_list.currentRow(), 1)
+            self.assertEqual(session._steps, [*imports, *expected_steps])
+            self.assertEqual(session._step_metadata, [{}] * offset + expected_metadata)
+            self.assertEqual(session.step_list.currentRow(), source_rows + offset + 1)
             self.assertEqual(
                 [row["Id"] for row in session._preview_candidate.rows],
                 ["1"],
@@ -359,7 +366,7 @@ class AdvancedMultiColumnFiltersLifecycleTests(unittest.TestCase):
         self.assertEqual(callback_errors, [])
         self.assertTrue(accepted, controller.statusMessage)
         session = modal_state["session"]
-        self.assertEqual(session.steps, expected_steps)
+        self.assertEqual(session.steps, [*modal_state["imports"], *expected_steps])
         source_record = next(
             item for item in controller._project["data_sources"]
             if item.get("id") == source_id

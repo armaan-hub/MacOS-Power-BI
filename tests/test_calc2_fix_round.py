@@ -25,6 +25,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from analytics_studio.calculated_column_dialog import CalculatedColumnDialog
 from analytics_studio.controller import StudioController
+from tests.ux2_4b_support import with_import_steps
 from analytics_studio.file_import import parse_file
 from analytics_studio.local_table_dialogs import CalculatedTableDialog, TransformDataDialog
 from analytics_studio.file_import import ImportCandidate, without_calculated_columns
@@ -387,7 +388,7 @@ class CalculatedTableModelInputTests(Calc2FixHelpers):
         seen: list[list[object]] = []
 
         def stage_and_refresh(dialog: TransformDataDialog) -> QDialog.DialogCode:
-            dialog._query_states[sales]["steps"] = list(FILTER_STEPS)
+            dialog._query_states[sales]["steps"] = with_import_steps(controller, sales, list(FILTER_STEPS))  # UX2.4b: import steps are listed first
             candidate, _types, _refreshed = controller._refresh_transform_query_preview(
                 extras, dialog._query_states, dialog._parameter_values(),
             )
@@ -409,7 +410,7 @@ class CalculatedTableModelInputTests(Calc2FixHelpers):
         seen: list[list[object]] = []
 
         def stage_and_refresh(dialog: TransformDataDialog) -> QDialog.DialogCode:
-            dialog._query_states[sales]["steps"] = list(FILTER_STEPS)
+            dialog._query_states[sales]["steps"] = with_import_steps(controller, sales, list(FILTER_STEPS))  # UX2.4b: import steps are listed first
             candidate, _types, _refreshed = controller._refresh_transform_query_preview(
                 again, dialog._query_states, dialog._parameter_values(),
             )

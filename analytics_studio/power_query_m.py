@@ -4846,9 +4846,12 @@ class PowerQueryMEditorDialog(QDialog):
         reference_preview: Callable[[str], tuple[Any, str | None]] | None = None,
         reference_applies: Callable[[str], bool] | None = None,
         source_preamble: list[tuple[str, str]] | None = None,
+        import_step_count: int = 0,
     ) -> None:
         super().__init__(parent)
         apply_light_dialog_theme(self)
+        # UX2.4b: how many of the steps are the import steps a Load source is shown with (Promoted Headers, Changed Type)
+        self._import_step_count = max(0, int(import_step_count)) if source_preamble else 0
         self._source_preamble = list(source_preamble) if source_preamble else None  # UX2.3: Excel/CSV import source
         # Whole-query mode (REF1a): the project's parameter records (staged values in a session) and the other query
         # names, which every preview and Done of a script binds and checks.
@@ -5194,6 +5197,9 @@ class PowerQueryMEditorDialog(QDialog):
             self._parsed_bindings = [SCRIPT_STEP_BINDING]
             return None, steps
         try:
+            on_import = self._parse_on_import_steps()
+            if on_import is not None:
+                return on_import
             return parse_m_query_script(
                 self.editor.toPlainText(), self._query_name,
                 parameter_names=self._parameter_names,
@@ -5212,6 +5218,74 @@ class PowerQueryMEditorDialog(QDialog):
             self._set_status(_error_text(exc), ok=False)
             self.done_button.setEnabled(False)
             return None
+
+    def _parse_on_import_steps(self) -> tuple[list[str] | None, list[dict[str, Any]]] | None:
+        """UX2.4b: a script that still starts with the import steps the editor listed (Source, Promoted Headers, Changed
+        Type) is read as the same script on the query itself (``Source = #"query"``) with the types those steps give,
+        so the user's own steps translate (or fall back to one script step) exactly as they do on a source with no
+        import steps. None when the text does not start with those lines (the normal translation then runs)."""
+        count = self._import_step_count
+        if not count or self._source_query_names is not None or self._script_only:
+            return None
+        import_steps = self._applied_steps[:count]
+        if not import_steps or import_steps[0].get("op") != "promote_headers" or any(
+            step.get("op") not in {"promote_headers", "transform_column_types"} for step in import_steps
+        ):
+            return None
+        names: list[str | None] = [None] * count
+        try:
+            head = steps_to_m_script(
+                import_steps, self._query_name, parameter_names=self._parameter_names,
+                query_functions=self._query_functions, initial_column_types=self._source_column_types,
+                step_names=names, source_preamble=self._source_preamble,
+            )
+            head_body, separator, tail = head.partition("\nin\n")
+        except (PowerQueryMScriptError, TransformationError):
+            return None
+        if not separator or not head_body.startswith("let\n"):
+            return None
+        last = tail.strip()
+        head_lines = [line.rstrip() for line in head_body[len("let\n"):].split("\n")]
+        text_lines = self.editor.toPlainText().replace("\r\n", "\n").split("\n")
+        start = 0  # comments and blank lines may come before ``let``
+        while start < len(text_lines) and (not text_lines[start].strip() or text_lines[start].lstrip().startswith("//")):
+            start += 1
+        if start >= len(text_lines) or text_lines[start].strip() != "let":
+            return None
+        shown = [line.rstrip() for line in text_lines[start + 1:start + 1 + len(head_lines)]]
+        if len(shown) != len(head_lines) or [line.rstrip(",") for line in shown] != [line.rstrip(",") for line in head_lines]:
+            return None
+        comments = "".join(f"{line}\n" for line in text_lines[:start])
+        rest = "\n".join(text_lines[start + 1 + len(head_lines):])
+        rest = re.sub(re.escape(last) + r"(?![\w.])", "Source", rest) if last.startswith("#") else re.sub(
+            r"(?<![\w.#])" + re.escape(last) + r"(?![\w.])", "Source", rest
+        )
+        comma = "" if re.match(r"\s*in\b", rest) else ","
+        script = f"{comments}let\n    Source = {_m_quoted_name(self._query_name)}{comma}\n{rest}"
+        types = _m_column_types_after_steps(import_steps, self._source_column_types)
+        head_bindings: list[str] = []
+        try:
+            parse_m_query_script(
+                head_body + "\nin\n" + tail, self._query_name, parameter_names=self._parameter_names,
+                query_functions=self._query_functions, initial_column_types=self._source_column_types,
+                step_bindings=head_bindings, script_fallback="never", source_preamble=self._source_preamble,
+            )
+        except (PowerQueryMScriptError, TransformationError):
+            return None
+        user_bindings: list[str] = []
+        headers, steps = parse_m_query_script(
+            script, self._query_name,
+            parameter_names=self._parameter_names,
+            query_functions=self._query_functions,
+            initial_column_types=types,
+            step_bindings=user_bindings,
+            script_fallback="widened",
+            applied_steps=self._applied_steps[count:],
+            script_fallback_error=self._fallback_errors,
+            typed_row_literals=bool(self._applied_steps[count:]),
+        )
+        self._parsed_bindings = [*head_bindings, *user_bindings] if len(user_bindings) == len(steps) else []
+        return headers, [*[dict(step) for step in import_steps], *steps]
 
     def _refusal_text(self, exc: Exception, text: str) -> str:
         """The refusal for the editor's text. A script step's offset counts the stored text, which is stripped."""

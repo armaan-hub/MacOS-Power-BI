@@ -5139,6 +5139,7 @@ class TransformDataDialog(QDialog):
                     ),
                     "is_script_changed": bool(query.get("is_script_changed", False)),
                     "source_record": deepcopy(query.get("source_record")),
+                    "import_step_count": int(query.get("import_step_count", 0)),  # UX2.4b: import steps listed first
                     "preview_refreshed": False,
                     "is_unavailable": unavailable,
                     "preview_error": str(query.get("preview_error", "")),
@@ -14405,6 +14406,7 @@ class TransformDataDialog(QDialog):
                 script_only=script_only_query(self._steps),
                 script_source_name=self._reference_parent_name(self._active_query_id),
                 source_preamble=self._import_preamble(),
+                import_step_count=int(active_state.get("import_step_count", 0)),
             )
         except (PowerQueryMScriptError, TransformationError) as exc:
             self._show_error(str(exc))
