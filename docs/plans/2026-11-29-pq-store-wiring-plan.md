@@ -1313,3 +1313,7 @@ Gate: pytest 116,863 passed, journeys 162 PASS / 4 XFAIL / 0 FAIL, replay DIFF 0
 
 ## 13.199 UX2.4 partial: j01 Costs follows Power BI (2026-12-16, iteration 519)
 Merged: j01 Costs expectations (title row promoted, 6 rows, expect_fail lines removed), gate pass (pytest 116863 passed, journeys 166 PASS). Open: Load steps (branch ux2-4-import-load, switched off), 8 gate failures to fix, CSV with number/date columns; see HANDOFF.md.
+
+## 13.200 UX2.4b Load shows the import steps (2026-12-17, iteration 520)
+Merged: Load stores the plain form, the query presents Source, Navigation, Promoted Headers, Changed Type on top; Close & Apply and the Advanced Editor keep the plain form while the import steps are unchanged (commits 3b11db3d, 154a953f, 0c93bd0f, d5fbd780). Thinker round 4 PASS; gate pytest 116890 passed, journeys 166 PASS 0 FAIL, DIFF 0 CRASH 0.
+Open: deleting an import step is refused by the column-name guard (reworded message); see HANDOFF.md.
