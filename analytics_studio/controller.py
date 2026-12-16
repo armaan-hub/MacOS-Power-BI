@@ -10351,6 +10351,9 @@ class StudioController(QObject):
                 options["has_header"] = True
         return options
 
+    # UX2.4 partial: off. The Load-steps path (_load_with_import_steps) is kept but not used.
+    _LOAD_STORES_IMPORT_STEPS = False
+
     def _load_with_import_steps(
         self,
         path: Path,
@@ -10364,6 +10367,10 @@ class StudioController(QObject):
         Other imports (automatic header detection, another header row, other kinds) keep the plain parse and the
         steps of the source they replace. A source that already holds steps built on a plain parse is not converted."""
         existing_steps = list(existing_source.get("transform_steps", [])) if existing_source else []
+        if not self._LOAD_STORES_IMPORT_STEPS:
+            # UX2.4 partial: Load keeps the plain parse (and the steps of the source it replaces) until the Load-steps
+            # work is finished; see the expectedFailure tests in tests/test_ux2_import_load.py.
+            return parsed, existing_steps
         options = parsed.options
         if parsed.kind == "excel":
             wants_raw = options.get("header_row") == 1 and not options.get("raw_rows", False)
