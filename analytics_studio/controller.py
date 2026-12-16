@@ -17629,12 +17629,14 @@ class StudioController(QObject):
                 fresh_raw = self._raw_candidate_for_source(
                     {**plain_record, "parser_options": dict(info["raw_options"]), "transform_steps": []}
                 )
+                plain = self._session_raw_candidate_for_source(plain_record)
+                # The session's raw copy carries the plain parse's notices (_present_load_import); build the fresh copy the same way.
+                fresh_raw.notices = list(plain.notices)
                 if not _candidate_snapshot_matches(fresh_raw, result.get("source_candidate")):
                     self._set_status(
                         f"The source for {plain_record.get('name', query_id)!r} changed during the Power Query session. Reopen it and preview again."
                     )
                     return None
-                plain = self._session_raw_candidate_for_source(plain_record)
                 user_steps = validate_steps(steps[count:])
                 transformed = apply_transformations(
                     plain, user_steps, parameters=parameters, initial_types=source_types_of_candidate(plain),

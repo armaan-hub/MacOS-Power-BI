@@ -271,12 +271,110 @@ class ImportLoadStepsTests(unittest.TestCase):
             return QDialog.DialogCode.Accepted if dialog.accepted_queries is not None else QDialog.DialogCode.Rejected
 
         with patch.object(TransformDataDialog, "exec", new=close_and_apply):
-            reopened.transform_data_dialog()
+            applied = reopened.transform_data_dialog()
+        self.assertTrue(applied, reopened.statusMessage)  # UX2.4b r3: the apply itself must succeed
         self.assertEqual(self._tables(reopened), before)
         for source in reopened._project["data_sources"]:
             self.assertEqual(source["transform_steps"], [])  # the plain form again: the import steps were unchanged
             self.assertNotIn("raw_rows", source["parser_options"])
         self.assertEqual(len(reopened._project["data_sources"]), 4)
+
+
+    # UX2.4b round 3: Close & Apply of an unchanged Excel query must succeed
+    def _close_and_apply(self, controller: StudioController, renames: dict[str, tuple[str, str]] | None = None) -> bool:
+        """Open Transform data, optionally rename ``{source_id: (old, new)}`` after the import steps, Close & Apply.
+        Returns the apply result (transform_data_dialog's)."""
+        renames = renames or {}
+
+        def run(dialog: TransformDataDialog) -> int:
+            for source_id in renames:  # switch to each query first, so no later switch re-saves it from the UI
+                dialog.query_list.setCurrentRow(dialog._query_order.index(source_id))
+            dialog._save_active_query_state = lambda: None
+            for source_id, (old, new) in renames.items():
+                state = dialog._query_states[source_id]
+                imports = list(controller._presented_imports[source_id]["import_steps"])
+                self.assertEqual(state["steps"], imports)
+                state["steps"] = [*imports, {"op": "rename_column", "column": old, "new_name": new}]
+                state["preview_candidate"] = apply_transformations(
+                    state["source_candidate"], state["steps"], initial_types=state.get("source_column_types") or None,
+                )
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted if dialog.accepted_queries is not None else QDialog.DialogCode.Rejected
+
+        with patch.object(TransformDataDialog, "exec", new=run):
+            return controller.transform_data_dialog()
+
+    def _load_everything(self, controller: StudioController) -> None:
+        self._load_book(controller, lambda sheet: {"sheet_name": sheet, "header_row": 1})
+        self.assertTrue(controller._commit_import(self.numbers_csv, parse_file(self.numbers_csv)))
+
+    def _source_id(self, controller: StudioController, *, sheet: str | None = None, kind: str = "excel") -> str:
+        return next(
+            s["id"] for s in controller._project["data_sources"]
+            if s["kind"] == kind and (sheet is None or s["parser_options"].get("sheet_name") == sheet)
+        )
+
+    def test_close_and_apply_with_no_edit_succeeds_for_three_sheets_and_a_csv(self) -> None:
+        controller = StudioController()
+        self._load_everything(controller)
+        before = self._tables(controller)
+        applied = self._close_and_apply(controller)
+        self.assertTrue(applied, controller.statusMessage)
+        self.assertNotIn("changed during the Power Query session", controller.statusMessage)
+        self.assertEqual(self._tables(controller), before)
+        for source in controller._project["data_sources"]:
+            self.assertEqual(source["transform_steps"], [])
+            self.assertNotIn("raw_rows", source["parser_options"])
+
+    def test_renames_in_an_excel_query_and_a_csv_query_survive_apply_save_and_reopen(self) -> None:
+        controller = StudioController()
+        self._load_everything(controller)
+        sales_id = self._source_id(controller, sheet="Sales")
+        csv_id = self._source_id(controller, kind="csv")
+        before = self._tables(controller)
+        sales_first = before["Sales"][0][0] if "Sales" in before else controller._loaded_candidates[sales_id].headers[0]
+        applied = self._close_and_apply(
+            controller, {sales_id: (sales_first, "SalesKey"), csv_id: ("Amount", "Total")},
+        )
+        self.assertTrue(applied, controller.statusMessage)
+        sales_headers = list(controller._loaded_candidates[sales_id].headers)
+        csv_headers = list(controller._loaded_candidates[csv_id].headers)
+        self.assertEqual(sales_headers[0], "SalesKey")
+        self.assertEqual(csv_headers, ["Name", "Total", "Day"])
+        project_path = self.root / "both_renamed.npa"
+        self.assertTrue(controller._save_to(project_path))
+        reopened = StudioController()
+        with patch.object(StudioController, "_confirm_replace_project", return_value=True):
+            self.assertTrue(reopened.open_project_path(project_path))
+        reopened_sales = self._source_id(reopened, sheet="Sales")
+        reopened_csv = self._source_id(reopened, kind="csv")
+        self.assertEqual(list(reopened._loaded_candidates[reopened_sales].headers), sales_headers)
+        self.assertEqual(list(reopened._loaded_candidates[reopened_csv].headers), csv_headers)
+        # the other sheets are unchanged
+        after = self._tables(reopened)
+        for name in ("Costs", "Targets"):
+            self.assertEqual(after[name], before[name])
+        # numbers and dates are still numbers and dates
+        csv_table = next(t for t in reopened._project["model"]["tables"] if t["source_id"] == reopened_csv)
+        self.assertEqual(csv_table["column_types"], {"Name": "text", "Total": "whole_number", "Day": "date"})
+        _headers, rows = _reference(self.numbers_csv, {})
+        self.assertEqual(
+            reopened._loaded_candidates[reopened_csv].rows,
+            [{"Name": r["Name"], "Total": r["Amount"], "Day": r["Day"]} for r in rows],
+        )
+
+    def test_a_reopened_project_with_excel_load_sources_closes_and_applies_with_no_edit(self) -> None:
+        controller = StudioController()
+        self._load_everything(controller)
+        before = self._tables(controller)
+        target = self.root / "excel_load.npa"
+        self.assertTrue(controller._save_to(target))
+        reopened = StudioController()
+        with patch.object(StudioController, "_confirm_replace_project", return_value=True):
+            self.assertTrue(reopened.open_project_path(target))
+        applied = self._close_and_apply(reopened)
+        self.assertTrue(applied, reopened.statusMessage)
+        self.assertEqual(self._tables(reopened), before)
 
 
 if __name__ == "__main__":

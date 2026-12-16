@@ -81,7 +81,7 @@ def _session_steps(controller: StudioController, steps: list[dict[str, Any]]) ->
     def stage_and_accept(dialog: TransformDataDialog) -> QDialog.DialogCode:
         dialog.query_list.setCurrentRow(dialog._query_order.index(source_id))
         state = dialog._query_states[source_id]
-        state["steps"] = validate_steps(with_import_steps(controller, source_id, steps))  # UX2.4b: import steps are listed first
+        state["steps"] = validate_steps(with_import_steps(controller, source_id, steps, expect=False))  # UX2.4b: import steps are listed first
         state["preview_candidate"] = apply_transformations(
             state["source_candidate"], state["steps"],
             parameters=parameter_values(controller._project.get("query_parameters", []), controller._project.get("query_functions", [])),
