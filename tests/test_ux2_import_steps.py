@@ -370,6 +370,7 @@ class ImportStepsTests(unittest.TestCase):
     # 5
     def test_old_project_with_no_steps_opens_with_no_added_steps(self) -> None:
         load = StudioController()
+        load._load_with_import_steps = lambda _path, parsed, existing: (parsed, [])  # UX2.4: how an old project was written
         self.assertTrue(load._commit_import(self.book, parse_file(self.book, options={"sheet_name": "Sales", "header_row": 1})))
         target = self.root / "old.npa"
         self.assertTrue(load._save_to(target))

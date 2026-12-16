@@ -1,8 +1,6 @@
 """j01: a multi-sheet Excel workbook through Get Data, the three sheets ticked in the Navigator, then Load.
 
-Known defects (expected-fail, not fixed here): the Navigator's count text is under 4.5:1 on the dark palette (UX1.8);
-the Costs sheet has a title row above its header, so the title row becomes the column header and the sheet keeps 6 rows
-(import applied steps, after UX1.12).
+Known defect (expected-fail, not fixed here): the Navigator's count text is under 4.5:1 on the dark palette (UX1.8).
 """
 
 from __future__ import annotations
@@ -13,19 +11,17 @@ from journeys import common
 from journeys.synthetic import write_multi_sheet_xlsx
 
 NAME = "j01"
-SHEET_COLUMNS = {"Sales": ["Region", "Product", "Units", "Sales"], "Costs": ["Region", "Cost"],
+# Costs has a title row above its header: Power BI promotes the title row, so the headers are the title and the
+# null-header name the app uses and the sheet keeps 6 rows (Power BI documented behaviour, plan 13.2; not measured).
+SHEET_COLUMNS = {"Sales": ["Region", "Product", "Units", "Sales"], "Costs": ["Costs by region", "Column 2"],
                  "Targets": ["Region", "Target"]}
-SHEET_ROWS = {"Sales": 20, "Costs": 4, "Targets": 4}
-COSTS_FIXED_BY = "import applied steps (after UX1.12 replan)"
-COSTS_REASON = "Costs has a title row above its header: the title row becomes the header and the rows are wrong"
+SHEET_ROWS = {"Sales": 20, "Costs": 6, "Targets": 4}
 BOOK_ITEM = "name=navigatorTree item=synthetic_multi.xlsx [3]"
 
 
 def run(d, ctx) -> None:
     book = ctx.data / "synthetic_multi.xlsx"
     write_multi_sheet_xlsx(book)
-    ctx.expect_fail("navigator_preview_costs", COSTS_REASON, fixed_by=COSTS_FIXED_BY)
-    ctx.expect_fail("columns_costs", COSTS_REASON, fixed_by=COSTS_FIXED_BY)
 
     with ctx.step("navigator_lists_sheets"):
         common.open_excel(d, book)

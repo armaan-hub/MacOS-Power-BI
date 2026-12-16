@@ -7786,7 +7786,7 @@ class StudioController(QObject):
                     else None
                 )
                 self._active_source_kind = str(next_source.get("kind")) if next_source else None
-                self._active_parser_options = dict(next_source.get("parser_options", {})) if next_source else {}
+                self._active_parser_options = self._shown_parser_options(next_source) if next_source else {}
 
         self._source_warning = self._compose_source_warning()
         self._dirty = True
@@ -9586,7 +9586,7 @@ class StudioController(QObject):
         )
         active_source_path = source_paths.get(active_source_id) if active_source_id else None
         active_source_kind = str(linked_source.get("kind", "")) if linked_source else None
-        active_parser_options = dict(linked_source.get("parser_options", {})) if linked_source else {}
+        active_parser_options = StudioController._shown_parser_options(linked_source) if linked_source else {}
 
         # Swap store state
         self._close_store_requests()  # the requests belong to the store this window is leaving
@@ -10206,7 +10206,7 @@ class StudioController(QObject):
                 None,
             )
             if existing_source is not None:
-                initial_options = dict(existing_source.get("parser_options", {}))
+                initial_options = self._shown_parser_options(existing_source)
 
         dialog = FileImportPreviewDialog(
             path,
@@ -10292,6 +10292,87 @@ class StudioController(QObject):
             return success
         return self._commit_import(path, dialog.candidate)
 
+    @staticmethod
+    def _steps_matching_plain_parse(
+        raw: ImportCandidate,
+        parsed: ImportCandidate,
+        steps: list[dict[str, Any]],
+    ) -> list[dict[str, Any]] | None:
+        """``steps`` when the raw rows run through them give exactly the plain parse's headers, rows and column
+        types; None otherwise (a Changed Type that would turn a text into a number or a number into a text changes
+        the table Load builds today, so such a sheet keeps the plain parse and no steps)."""
+        raw_types = source_types_of_candidate(raw)
+        checked = apply_transformations(raw, steps, initial_types=raw_types)
+        types = column_types_after_steps(
+            raw.headers, steps, output_headers=checked.headers,
+            initial_types=raw_types, source_candidate=raw,
+        )
+        if (
+            checked.headers != parsed.headers
+            or checked.rows != parsed.rows
+            or types != infer_column_types(parsed.headers, parsed.rows)
+        ):
+            return None
+        return steps
+
+    @staticmethod
+    def _shown_parser_options(source: dict[str, Any]) -> dict[str, Any]:
+        """The parser options the import dialog shows for a source: a source Load stored as raw rows plus Promoted
+        Headers (UX2.4) shows the header row 1 it was loaded with; every other source shows its stored options."""
+        options = dict(source.get("parser_options", {}))
+        if source.get("stored_by_load") is True:
+            if source.get("kind") == "excel" and options.get("raw_rows") is True:
+                options.pop("raw_rows")
+                options["header_row"] = 1
+            elif source.get("kind") == "csv" and options.get("has_header") is False:
+                options["has_header"] = True
+        return options
+
+    def _load_with_import_steps(
+        self,
+        path: Path,
+        parsed: ImportCandidate,
+        existing_source: dict[str, Any] | None,
+    ) -> tuple[ImportCandidate, list[dict[str, Any]]]:
+        """UX2.4: the candidate and steps Load stores, so its query shows what Transform Data shows.
+
+        An Excel sheet with header row 1 and a CSV file with a header row are stored as the raw rows plus
+        Promoted Headers and Changed Type (UX2.3); the model table is the same as the plain parse gives.
+        Other imports (automatic header detection, another header row, other kinds) keep the plain parse and the
+        steps of the source they replace. A source that already holds steps built on a plain parse is not converted."""
+        existing_steps = list(existing_source.get("transform_steps", [])) if existing_source else []
+        options = parsed.options
+        if parsed.kind == "excel":
+            wants_raw = options.get("header_row") == 1 and not options.get("raw_rows", False)
+            stored_raw = bool(existing_source and existing_source.get("parser_options", {}).get("raw_rows") is True)
+            raw_options = {"sheet_name": options.get("sheet_name"), "raw_rows": True, "header_row": None}
+        elif parsed.kind == "csv":
+            wants_raw = options.get("has_header") is True
+            stored_raw = bool(existing_source and existing_source.get("parser_options", {}).get("has_header") is False)
+            raw_options = {**options, "has_header": False}
+        else:
+            return parsed, existing_steps
+        if not wants_raw or (existing_source is not None and not stored_raw):
+            return parsed, existing_steps
+        try:
+            raw = parse_file(path, options=raw_options)
+            steps = existing_steps if existing_source is not None else default_import_steps(raw)
+            if not steps:
+                return parsed, existing_steps
+            check = apply_transformations(raw, steps, initial_types=source_types_of_candidate(raw))
+        except Exception:
+            return parsed, existing_steps
+        # The model table must be what the plain parse gives, values and types; if the steps change it, keep the plain parse.
+        if existing_source is None:
+            try:
+                steps = self._steps_matching_plain_parse(raw, parsed, steps)
+            except Exception:
+                return parsed, existing_steps
+            if steps is None:
+                return parsed, existing_steps
+        raw.notices = list(parsed.notices)
+        return raw, steps
+
     def _commit_import(self, path: Path, parsed: ImportCandidate) -> bool:
         path = Path(path).expanduser().resolve()
         existing_sources = list(self._project.get("data_sources", []))
@@ -10301,12 +10382,17 @@ class StudioController(QObject):
             parser_options=parsed.options,
             header_row_used=parsed.header_row_used,
         ) or str(uuid4())
-        parsed.set_source_identity(source_id, preserve_origins=parsed.kind == "folder")
         existing_source = next(
             (source for source in existing_sources if source.get("id") == source_id),
             None,
         )
-        transform_steps = list(existing_source.get("transform_steps", [])) if existing_source else []
+        requested_options = dict(parsed.options)
+        parsed, transform_steps = self._load_with_import_steps(path, parsed, existing_source)
+        # UX2.4: Load turned a plain header-row import into raw rows plus steps (or the source was stored so before).
+        stored_by_load = parsed.options != requested_options and (
+            existing_source is None or existing_source.get("stored_by_load") is True
+        )
+        parsed.set_source_identity(source_id, preserve_origins=parsed.kind == "folder")
         existing_table = next(
             (table for table in self._project.get("model", {}).get("tables", [])
              if table.get("id") == source_id or table.get("source_id") == source_id),
@@ -10331,11 +10417,16 @@ class StudioController(QObject):
             "parser_options": dict(parsed.options),
             "transform_steps": transform_steps,
         }
+        if stored_by_load:
+            source_record["stored_by_load"] = True
         updated_sources = []
         source_replaced = False
         for source in existing_sources:
             if source.get("id") == source_id:
-                updated_sources.append({**source, **source_record})
+                merged = {**source, **source_record}
+                if not stored_by_load:
+                    merged.pop("stored_by_load", None)
+                updated_sources.append(merged)
                 source_replaced = True
             else:
                 updated_sources.append(source)
@@ -10426,7 +10517,7 @@ class StudioController(QObject):
         self._active_source_id = source_id
         self._active_source_path = path
         self._active_source_kind = parsed.kind
-        self._active_parser_options = dict(parsed.options)
+        self._active_parser_options = self._shown_parser_options(source_record)
         self._source_load_errors.pop(source_id, None)
         self._source_load_errors.pop("__active_selection__", None)
         self._loaded_candidates.update(dependent_candidates)
@@ -18847,7 +18938,20 @@ class StudioController(QObject):
                 item for item in self._project["data_sources"]
                 if item.get("id") == source_id
             )
-            raw_candidate = self._raw_candidate_for_edit(source)
+            plain_source = None
+            if (
+                source.get("stored_by_load") is True
+                and previewed_source is not None
+                and previewed_source.options == self._shown_parser_options(source)
+            ):
+                # UX2.4: the steps were built on the plain parse Load stores as raw rows plus steps: they replace those
+                # steps on the plain parse, which gives the same table.
+                plain_source = {
+                    key: value for key, value in source.items() if key != "stored_by_load"
+                }
+                plain_source["parser_options"] = self._shown_parser_options(source)
+                plain_source["transform_steps"] = []
+            raw_candidate = self._raw_candidate_for_edit(plain_source or source)
             if previewed_source is not None and not _candidate_snapshot_matches(
                 raw_candidate, previewed_source
             ):
@@ -18880,6 +18984,9 @@ class StudioController(QObject):
                 if item.get("id") == source_id
             )
             previous_steps = validate_steps(target.get("transform_steps", []))
+            if plain_source is not None:
+                target.pop("stored_by_load", None)
+                target["parser_options"] = dict(plain_source["parser_options"])
             target["transform_steps"] = validated_steps
             table_name = self._active_model_table_name() if source_id == self._active_source_id else str(
                 target.get("query_name", target.get("name", "Table"))
@@ -20711,7 +20818,14 @@ class StudioController(QObject):
                 if bool(existing_options.get("raw_rows", False)) != bool(
                     parser_options.get("raw_rows", False)
                 ):
-                    continue
+                    # UX2.4: Load stores a header-row-1 sheet as raw rows plus Promoted Headers, so a
+                    # header-row-1 import of the same sheet is that source again.
+                    if not (
+                        existing_options.get("raw_rows") is True
+                        and parser_options.get("header_row") == 1
+                    ):
+                        continue
+                    return str(source["id"])
                 saved_header_row = existing_options.get("header_row")
                 requested_header_row = parser_options.get("header_row")
                 if saved_header_row == requested_header_row:
@@ -22521,6 +22635,8 @@ class StudioController(QObject):
             source_replaced = False
             for index, source in enumerate(document.get("data_sources", [])):
                 if source.get("id") == active_id:
+                    if source.get("stored_by_load") is True and self._shown_parser_options(source) == self._active_parser_options:
+                        source_record["parser_options"] = dict(source.get("parser_options", {}))  # UX2.4: keep the raw-row options
                     document["data_sources"][index] = {**source, **source_record}
                     source_replaced = True
                 elif source.get("kind") not in PATHLESS_SOURCE_KINDS:
@@ -22682,7 +22798,14 @@ class StudioController(QObject):
         self._active_source_id = source_id
         self._active_source_path = path
         self._active_source_kind = parsed.kind
-        self._active_parser_options = dict(parsed.options)
+        installed_source = next(
+            (item for item in self._project.get("data_sources", []) if item.get("id") == source_id), None
+        )
+        self._active_parser_options = (
+            self._shown_parser_options(installed_source)
+            if installed_source is not None and installed_source.get("parser_options") == parsed.options
+            else dict(parsed.options)
+        )
         self._headers = list(parsed.headers)
 
         if isinstance(parsed, StoreCandidate):
