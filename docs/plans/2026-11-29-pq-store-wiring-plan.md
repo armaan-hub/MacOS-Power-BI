@@ -1306,3 +1306,7 @@ Gate: pytest 116,838 passed (1 flaky passed alone), journeys 161 PASS / 5 XFAIL 
 ## 13.197 UX2.2 chart date axis, two measures without an axis, pie wells (2026-12-16, iteration 517)
 Branch ux2-2-axis merged into fix37 (df312df8, abdc63fe, 2dae7764, dfbfd84f, f2e7709b): Date axis grouped by Year in date order, two measures with no axis draw both, pie wells Legend/Details/Values/Tooltips, default title follows the type; rules from docs, not measured. j06 dark baselines re-accepted by user decision.
 Gate: pytest 116,851 passed, journeys 161 PASS / 5 XFAIL / 0 FAIL, replay DIFF 0 / CRASH 0, PARITY GATE PASSED. Open SHOULDs are in HANDOFF.md.
+
+## 13.198 UX2.3 import Applied Steps on Transform Data (2026-12-16, iteration 518)
+Branch ux2-3-import-steps merged into fix37 (d935886e, 60399078, 0a7a1348, 96ba79f2): new op transform_column_types (Changed Type) and promote_headers stored as steps; Source and Navigation are read-only rows from the source record; j02 applied_steps_import passes without expect_fail. Our own j04/j05 baselines re-accepted (dark under the standing OK, light with user approval); rules from the survey, not measured.
+Gate: pytest 116,863 passed, journeys 162 PASS / 4 XFAIL / 0 FAIL, replay DIFF 0 / CRASH 0, PARITY GATE PASSED. Open SHOULDs are in HANDOFF.md.
