@@ -1310,3 +1310,6 @@ Gate: pytest 116,851 passed, journeys 161 PASS / 5 XFAIL / 0 FAIL, replay DIFF 0
 ## 13.198 UX2.3 import Applied Steps on Transform Data (2026-12-16, iteration 518)
 Branch ux2-3-import-steps merged into fix37 (d935886e, 60399078, 0a7a1348, 96ba79f2): new op transform_column_types (Changed Type) and promote_headers stored as steps; Source and Navigation are read-only rows from the source record; j02 applied_steps_import passes without expect_fail. Our own j04/j05 baselines re-accepted (dark under the standing OK, light with user approval); rules from the survey, not measured.
 Gate: pytest 116,863 passed, journeys 162 PASS / 4 XFAIL / 0 FAIL, replay DIFF 0 / CRASH 0, PARITY GATE PASSED. Open SHOULDs are in HANDOFF.md.
+
+## 13.199 UX2.4 partial: j01 Costs follows Power BI (2026-12-16, iteration 519)
+Merged: j01 Costs expectations (title row promoted, 6 rows, expect_fail lines removed), gate pass (pytest 116863 passed, journeys 166 PASS). Open: Load steps (branch ux2-4-import-load, switched off), 8 gate failures to fix, CSV with number/date columns; see HANDOFF.md.
