@@ -490,7 +490,11 @@ class ImportLifecycleTests(unittest.TestCase):
                     loaded_expected = apply_transformations(expected_candidate, import_steps)
                 else:
                     # UX2.4: Load stores the raw rows plus the import steps; the model table stays the rows as parsed.
-                    import_steps = default_import_steps(expected_by_action["transform"])
+                    # The stored Changed Type is a retag (it labels the types, the cells stay as parsed).
+                    import_steps = [
+                        {**step, "retag": True} if step["op"] == "transform_column_types" else step
+                        for step in default_import_steps(expected_by_action["transform"])
+                    ]
                     loaded_expected = expected_candidate
                 self.assertEqual(controller.headers, loaded_expected.headers)
                 self.assertEqual(controller._rows, loaded_expected.rows)
@@ -500,7 +504,8 @@ class ImportLifecycleTests(unittest.TestCase):
                 )
                 self.assertEqual(len(controller._project["data_sources"]), 1)
                 source = controller._project["data_sources"][0]
-                self.assertEqual(source["parser_options"], expected_candidate.options)
+                # UX2.4: the stored form is raw rows; the options the dialog shows are the plain parse's
+                self.assertEqual(StudioController._shown_parser_options(source), expected_candidate.options)
                 self.assertEqual(source["transform_steps"], import_steps)
 
                 project_path = self.root / f"{action}-header-preamble.npa"
