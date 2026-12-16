@@ -26,6 +26,7 @@ _STEP_NAMES: dict[str, str] = {
     "conditional_column": "Added Conditional Column",
     "m_script": "Custom M Script",
     "convert_type": "Changed Type",
+    "transform_column_types": "Changed Type",
     "convert_type_using_locale": "Changed Type with Locale",
     "sort_rows": "Sorted Rows",
     "sort_rows_by_columns": "Sorted Rows",

@@ -100,6 +100,7 @@ def parse_m_script(
     initial_column_types: dict[str, str] | None = None,
     script_fallback: ScriptFallbackMode = "legacy",
     applied_steps: list[dict[str, Any]] | None = None,
+    source_preamble: list[tuple[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     """Translate a linear supported M query into replayable local steps."""
     return parse_m_query_script(
@@ -110,6 +111,7 @@ def parse_m_script(
         initial_column_types=initial_column_types,
         script_fallback=script_fallback,
         applied_steps=applied_steps,
+        source_preamble=source_preamble,
     )[1]
 
 
@@ -125,6 +127,7 @@ def parse_m_query_script(
     applied_steps: list[dict[str, Any]] | None = None,
     script_fallback_error: list[PowerQueryMScriptError] | None = None,
     typed_row_literals: bool = True,
+    source_preamble: list[tuple[str, str]] | None = None,
 ) -> tuple[list[str] | None, list[dict[str, Any]]]:
     """Parse a local query (errors carry ``line``/``column`` when locatable).
 
@@ -156,6 +159,7 @@ def parse_m_query_script(
             trace=trace,
             step_bindings=step_bindings,
             typed_row_literals=typed_row_literals,
+            source_preamble=source_preamble,
         )
     except PowerQueryMScriptError as exc:
         where = trace[0] if trace else None
@@ -395,8 +399,12 @@ def _parse_m_query_script(
     trace: list[tuple[Any, ...]] | None = None,
     step_bindings: list[str] | None = None,
     typed_row_literals: bool = True,
+    source_preamble: list[tuple[str, str]] | None = None,
 ) -> tuple[list[str] | None, list[dict[str, Any]]]:
     """Parse a local query and return optional Append source names plus its steps.
+
+    ``source_preamble`` (UX2.3) are the generated bindings an Excel or CSV import starts with, (name, M text) each:
+    the script must begin with exactly those, and the first step reads the last one.
 
     Ordinary table queries keep their project-managed source and return
     ``None`` for source names. An Append query may instead begin with the
@@ -458,6 +466,14 @@ def _parse_m_query_script(
         if key in seen_names:
             raise PowerQueryMScriptError(f"Step name {name!r} is defined more than once.")
         seen_names.add(key)
+        if source_preamble and index < len(source_preamble):
+            expected_name, expected_rhs = source_preamble[index]
+            if name.casefold() != expected_name.casefold() or _compact_m_whitespace(rhs) != _compact_m_whitespace(expected_rhs):
+                raise PowerQueryMScriptError(
+                    f"Step {index + 1} must stay {expected_name} = {expected_rhs} (the import source)."
+                )
+            previous_name = name
+            continue
         if index == 0:
             if name.casefold() != "source":
                 raise PowerQueryMScriptError("The first let binding must be named Source.")
@@ -598,8 +614,12 @@ def steps_to_m_script(
     source_query_names: list[str] | None = None,
     initial_column_types: dict[str, str] | None = None,
     step_names: list[str | None] | None = None,
+    source_preamble: list[tuple[str, str]] | None = None,
 ) -> str:
     """Render supported saved steps as editable linear M code.
+
+    ``source_preamble`` (UX2.3) replaces the ``Source = <query>`` line by the (name, M text) bindings of an Excel or
+    CSV import; the first step then reads the last of them.
 
     Each step is bound to a Power BI style name ("Removed Columns",
     "Removed Columns1", ...). ``step_names`` optionally supplies the names the
@@ -653,14 +673,18 @@ def steps_to_m_script(
             # measured round trip: the editor shows the script as it was typed, with the current query name
             only = script_steps[0]
             return script_with_source_name(only["script"], only["source_binding"], script_source_name or query_name)
-    if source_query_names is None:
-        source = _m_quoted_name(query_name)
+    use_preamble = bool(source_preamble) and source_query_names is None and not script_steps
+    if use_preamble:
+        bindings = [f"    {name} = {rhs}" for name, rhs in source_preamble]
     else:
-        source_names = _validate_append_source_names(source_query_names)
-        source = "Table.Combine({" + ", ".join(
-            _m_quoted_name(name) for name in source_names
-        ) + "})"
-    bindings = [f"    Source = {source}"]
+        if source_query_names is None:
+            source = _m_quoted_name(query_name)
+        else:
+            source_names = _validate_append_source_names(source_query_names)
+            source = "Table.Combine({" + ", ".join(
+                _m_quoted_name(name) for name in source_names
+            ) + "})"
+        bindings = [f"    Source = {source}"]
     for function in known_functions:
         if function["name"] in used_functions:
             bindings.append(f"    {function['name']} = {query_function_to_m(function)}")
@@ -671,6 +695,7 @@ def steps_to_m_script(
         "source",
         *(name.casefold() for name in functions_by_name),
         *(name.casefold() for name in (parameter_names or set())),
+        *(name.casefold() for name, _rhs in (source_preamble or ()) if use_preamble),
     }
     sparse_boundary_helper_name = (
         helper_steps[0]["name"] if helper_steps else "FilterNullAndWhitespace"
@@ -686,7 +711,7 @@ def steps_to_m_script(
             f"    {sparse_boundary_helper_name} = "
             + _sparse_boundary_helper_definition()
         )
-    previous = "Source"
+    previous = _m_reference(source_preamble[-1][0]) if use_preamble else "Source"
     table_steps = [
         (index, step) for index, step in enumerate(validated)
         if step["op"] != "m_sparse_boundary_helper"
@@ -759,6 +784,7 @@ def step_expression_to_m(
     query_functions: list[dict[str, Any]] | None = None,
     initial_column_types: dict[str, str] | None = None,
     step_names: list[str | None] | None = None,
+    source_preamble: list[tuple[str, str]] | None = None,
 ) -> str:
     """Return one generated table expression without assuming it fits on one line."""
     validated = validate_steps(
@@ -790,14 +816,16 @@ def step_expression_to_m(
         query_functions=query_functions,
         initial_column_types=initial_column_types,
         step_names=_prefix_step_names(validated, prefix, step_names),
+        source_preamble=source_preamble,
     )
+    preamble_extra = len(source_preamble) - 1 if source_preamble else 0
     bindings, _output_name = _generated_bindings(script)
     from analytics_studio.query_functions import function_references
     used_function_count = len(
         function_references(prefix, query_functions or [])
     )
     if selected["op"] == "m_sparse_boundary_helper":
-        binding_index = 1 + used_function_count
+        binding_index = 1 + preamble_extra + used_function_count
     else:
         actual_steps_before = sum(
             step["op"] != "m_sparse_boundary_helper" for step in prefix[:-1]
@@ -807,7 +835,7 @@ def step_expression_to_m(
             for step in prefix
         ))
         binding_index = (
-            1 + used_function_count + helper_binding_count + actual_steps_before
+            1 + preamble_extra + used_function_count + helper_binding_count + actual_steps_before
         )
     if not 0 <= binding_index < len(bindings):
         raise PowerQueryMScriptError("The selected step has no generated M binding.")
@@ -828,6 +856,7 @@ def replace_step_expression_in_m(
     query_functions: list[dict[str, Any]] | None = None,
     initial_column_types: dict[str, str] | None = None,
     step_names: list[str | None] | None = None,
+    source_preamble: list[tuple[str, str]] | None = None,
 ) -> str:
     """Render a generated query with one selected step expression replaced."""
     validated = validate_steps(
@@ -849,6 +878,7 @@ def replace_step_expression_in_m(
             query_functions=query_functions,
             initial_column_types=initial_column_types,
             step_names=step_names,
+            source_preamble=source_preamble,
         )
     prefix = validated[: index + 1]
     if (
@@ -867,6 +897,7 @@ def replace_step_expression_in_m(
         query_functions=query_functions,
         initial_column_types=initial_column_types,
         step_names=_prefix_step_names(validated, prefix, step_names),
+        source_preamble=source_preamble,
     )
     bindings, output_name = _generated_bindings(script)
     from analytics_studio.query_functions import function_references
@@ -880,7 +911,10 @@ def replace_step_expression_in_m(
         step["op"] in {"remove_sparse_top_rows", "remove_sparse_bottom_rows"}
         for step in prefix
     ))
-    binding_index = 1 + used_function_count + helper_binding_count + actual_steps_before
+    binding_index = (
+        1 + (len(source_preamble) - 1 if source_preamble else 0)
+        + used_function_count + helper_binding_count + actual_steps_before
+    )
     if not 0 <= binding_index < len(bindings):
         raise PowerQueryMScriptError("The selected step has no generated M binding.")
     binding = bindings[binding_index]
@@ -924,6 +958,7 @@ def replace_step_expression_in_m(
                 parameter_names=parameter_names,
                 query_functions=query_functions,
                 initial_column_types=initial_column_types,
+                source_preamble=source_preamble,
             )
         except PowerQueryMScriptError:
             pass
@@ -1146,6 +1181,13 @@ def _canonical_m_steps(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for source in validate_steps(steps):
         if source["op"] == "m_sparse_boundary_helper":
             continue
+        if source["op"] == "transform_column_types":
+            # UX2.3: M text reads back as one convert_type per column, so the one step compares as those.
+            canonical.extend(
+                {"op": "convert_type", "column": column, "type": canonical_column_type(type_name)}
+                for column, type_name in source["columns"]
+            )
+            continue
         step = dict(source)
         if step["op"] == "sort_rows":
             direction = {"asc": "asc", "desc": "desc"}[step["direction"]]
@@ -1236,6 +1278,7 @@ def m_script_matches_steps(
     query_functions: list[dict[str, Any]] | None = None,
     source_query_names: list[str] | None = None,
     initial_column_types: dict[str, str] | None = None,
+    source_preamble: list[tuple[str, str]] | None = None,
 ) -> bool:
     """Return whether saved M text safely represents the current local steps."""
     try:
@@ -1244,6 +1287,7 @@ def m_script_matches_steps(
             parameter_names=parameter_names,
             query_functions=query_functions,
             initial_column_types=initial_column_types,
+            source_preamble=source_preamble,
         )
         if source_query_names is None:
             sources_match = parsed_sources is None
@@ -3057,6 +3101,12 @@ def _step_to_m_call(
         return _m_conditional_column_call(
             previous, step, input_column_types or {}
         )
+    if op == "transform_column_types":
+        type_pairs = ", ".join(
+            f"{{{_m_string(column)}, {_m_type(type_name)}}}"
+            for column, type_name in step["columns"]
+        )
+        return f"Table.TransformColumnTypes({previous}, {{{type_pairs}}})"
     if op in {"convert_type", "convert_type_using_locale"}:
         type_list = f"{{{{{_m_string(step['column'])}, {_m_type(step['type'])}}}}}"
         culture = (
@@ -3923,14 +3973,18 @@ def _validate_m_text_inputs(
             nontext_unpivot_values.add(step["new_name"])
         elif op == "duplicate_column" and step["column"] in explicitly_text_columns:
             explicitly_text_columns.add(step["new_name"])
-        elif op in {"convert_type", "convert_type_using_locale"}:
-            if canonical_column_type(step["type"]) == "text":
-                nontext_unpivot_values.discard(step["column"])
-                if schema_uncertain:
-                    explicitly_text_columns.add(step["column"])
-            else:
-                nontext_unpivot_values.add(step["column"])
-                explicitly_text_columns.discard(step["column"])
+        elif op in {"convert_type", "convert_type_using_locale", "transform_column_types"}:
+            for typed_column, typed_name in (
+                step["columns"] if op == "transform_column_types"
+                else [(step["column"], step["type"])]
+            ):
+                if canonical_column_type(typed_name) == "text":
+                    nontext_unpivot_values.discard(typed_column)
+                    if schema_uncertain:
+                        explicitly_text_columns.add(typed_column)
+                else:
+                    nontext_unpivot_values.add(typed_column)
+                    explicitly_text_columns.discard(typed_column)
         elif op in {"split_column", "split_column_by_each_delimiter", "split_column_by_positions"}:
             nontext_unpivot_values.discard(step["column"])
             if schema_uncertain:
@@ -4784,9 +4838,11 @@ class PowerQueryMEditorDialog(QDialog):
         script_source_name: str | None = None,
         reference_preview: Callable[[str], tuple[Any, str | None]] | None = None,
         reference_applies: Callable[[str], bool] | None = None,
+        source_preamble: list[tuple[str, str]] | None = None,
     ) -> None:
         super().__init__(parent)
         apply_light_dialog_theme(self)
+        self._source_preamble = list(source_preamble) if source_preamble else None  # UX2.3: Excel/CSV import source
         # Whole-query mode (REF1a): the project's parameter records (staged values in a session) and the other query
         # names, which every preview and Done of a script binds and checks.
         self._script_parameters = list(script_parameters or [])
@@ -4937,6 +4993,7 @@ class PowerQueryMEditorDialog(QDialog):
                     source_query_names=self._source_query_names,
                     initial_column_types=self._source_column_types,
                     step_names=prefix_step_names,
+                    source_preamble=self._source_preamble,
                 )
             except Exception:
                 base_script = f"let\n    Source = {_m_reference(query_name)}\nin\n    Source"
@@ -4957,6 +5014,7 @@ class PowerQueryMEditorDialog(QDialog):
                     source_query_names=self._source_query_names,
                     initial_column_types=self._source_column_types,
                     step_names=step_names,
+                    source_preamble=self._source_preamble,
                 )
             except (PowerQueryMScriptError, TransformationError) as exc:
                 raise PowerQueryMScriptError(
@@ -4969,6 +5027,7 @@ class PowerQueryMEditorDialog(QDialog):
                 query_functions=self._query_functions,
                 source_query_names=self._source_query_names,
                 initial_column_types=self._source_column_types,
+                source_preamble=self._source_preamble,
             ):
                 initial_script = generated_script
         self._initial_text = initial_script
@@ -5140,6 +5199,7 @@ class PowerQueryMEditorDialog(QDialog):
                 script_fallback_error=self._fallback_errors,
                 # FB2a: a query with no applied steps runs a typed literal as a script step, as on main
                 typed_row_literals=bool(self._applied_steps),
+                source_preamble=self._source_preamble,
             )
         except (PowerQueryMScriptError, TransformationError) as exc:
             self._set_status(_error_text(exc), ok=False)

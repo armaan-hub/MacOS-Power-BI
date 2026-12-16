@@ -91,6 +91,7 @@ from analytics_studio.file_import import (
     MAX_DATA_ROWS, ImportCandidate, lineaged_row, without_calculated_columns,
 )
 from analytics_studio.import_preview_dialog import ImportPreviewTableModel
+from analytics_studio.import_steps import GENERATED_ROW_TOOLTIP, import_display_rows
 from analytics_studio.inline_data import parse_pasted_table, source_from_candidate
 from analytics_studio.power_query_step_names import (
     assign_step_names,
@@ -4733,6 +4734,7 @@ class TransformDataDialog(QDialog):
         "promote_headers", "demote_headers", "transpose_table", "remove_blank_rows",
         "remove_rows_with_errors", "keep_rows_with_errors", "remove_sparse_top_rows",
         "remove_sparse_bottom_rows", "m_sparse_boundary_helper", "count_rows", "m_script",
+        "transform_column_types",
     })
 
     def __init__(
@@ -5372,6 +5374,7 @@ class TransformDataDialog(QDialog):
         self.applied_steps_heading.setObjectName("powerQueryAppliedStepsHeading")
         step_column.addWidget(self.applied_steps_heading)
         self._step_rows: list[int | None] = []
+        self._generated_rows: dict[int, tuple[str, str]] = {}  # UX2.3: list row -> (name, M) of an import source row
         self._row_binding: dict[int, tuple[int, str]] = {}
         self._binding_display: ImportCandidate | None = None
         self._binding_types: dict[str, str] = {}
@@ -8946,6 +8949,7 @@ class TransformDataDialog(QDialog):
             if not isinstance(supplied_record, dict):
                 raise ValueError("The source details are invalid.")
             source_record = deepcopy(supplied_record)
+            seeded_steps = validate_steps(source_record.get("transform_steps", []))  # UX2.3: an import's own first steps
             source_id = str(source_record.get("id", "")).strip()
             source_path = str(source_record.get("path", "")).strip()
             source_kind = str(source_record.get("kind", ""))
@@ -9004,7 +9008,7 @@ class TransformDataDialog(QDialog):
                 ),
                 "query_name": query_name,
                 "kind": candidate.kind,
-                "transform_steps": [],
+                "transform_steps": deepcopy(seeded_steps),
             })
             if source_kind == "inline":
                 source_record.pop("parser_options", None)
@@ -9021,6 +9025,21 @@ class TransformDataDialog(QDialog):
             )
             source_types = source_types_of_candidate(candidate)
             query_id = source_id
+            seeded_preview = (
+                apply_transformations(
+                    candidate, seeded_steps,
+                    parameters=self._parameter_values(),
+                    initial_types=_step_input_types(source_types),
+                )
+                if seeded_steps else candidate
+            )
+            seeded_types = (
+                column_types_after_steps(
+                    candidate.headers, seeded_steps, output_headers=seeded_preview.headers,
+                    initial_types=dict(source_types), source_candidate=candidate,
+                )
+                if seeded_steps else dict(source_types)
+            )
             self._query_states[query_id] = {
                 "id": query_id,
                 "name": query_name,
@@ -9039,12 +9058,12 @@ class TransformDataDialog(QDialog):
                 "preview_refreshed": False,
                 "source_candidate": candidate,
                 "source_column_types": source_types,
-                "column_types": dict(source_types),
+                "column_types": seeded_types,
                 "original_steps": [],
-                "steps": [],
-                "step_metadata": [],
+                "steps": deepcopy(seeded_steps),
+                "step_metadata": validate_applied_step_metadata([], len(seeded_steps)),
                 "m_script": None,
-                "preview_candidate": candidate,
+                "preview_candidate": seeded_preview,
             }
             self._query_order.append(query_id)
             self._populate_queries()
@@ -9318,6 +9337,7 @@ class TransformDataDialog(QDialog):
             query_functions=self._query_functions,
             source_query_names=source_names,
             initial_column_types=initial_types,
+            source_preamble=import_display_rows(query.get("source_record")) or None,
         )
         if is_current:
             if source_names is not None:
@@ -11628,6 +11648,13 @@ class TransformDataDialog(QDialog):
             self._refresh_preview()
             return
         step = self._steps[index]
+        if step["op"] == "transform_column_types":
+            # UX2.3: the import's Changed Type has no editor form; it shows its M and can be deleted or moved.
+            self._configure_editor()
+            self._update_step_controls()
+            self._refresh_formula_bar()
+            self._refresh_preview()
+            return
         operation_index = self.operation_combo.findData(step["op"])
         previous_block_state = self.operation_combo.blockSignals(True)
         self.operation_combo.setCurrentIndex(operation_index)
@@ -13057,14 +13084,32 @@ class TransformDataDialog(QDialog):
         }
         return [by_identity.get(id(step)) for step in steps]
 
+    def _import_preamble(self) -> list[tuple[str, str]] | None:
+        """UX2.3: the (name, M) rows an Excel or CSV import shows before its stored steps, for the active query."""
+        state = self._query_states.get(self._active_query_id) or {}
+        if _is_m_query_source(state) or self._query_source_names(state) is not None:
+            return None
+        rows = import_display_rows(state.get("source_record"))
+        return rows or None
+
+    def _selected_generated_row(self) -> tuple[str, str] | None:
+        """The (name, M) of the selected Source or Navigation row; None when another row or none is selected."""
+        return self._generated_rows.get(self._current_row())
+
     def _render_steps(self) -> None:
         self.step_list.blockSignals(True)
         self.step_list.clear()
         self.step_list.blockSignals(False)
         self._step_rows = []
+        self._generated_rows = {}
         self._row_binding = {}
         self._on_step_row_changed(-1)
         applied_names = self._applied_step_names()
+        for generated_name, generated_m in self._import_preamble() or ():
+            generated_item = QListWidgetItem(generated_name)
+            generated_item.setToolTip(f"{GENERATED_ROW_TOOLTIP}\n\n{generated_m}")
+            self._generated_rows[len(self._step_rows)] = (generated_name, generated_m)
+            self._append_step_row(generated_item, None)
         for index, step in enumerate(self._steps):
             if step["op"] == "m_script" and shows_steps(step["script"], step["source_binding"]):
                 self._append_binding_rows(index, step)
@@ -13096,6 +13141,8 @@ class TransformDataDialog(QDialog):
                 if step["op"] == "remove_sparse_top_rows"
                 else "Remove Sparse Bottom Rows"
                 if step["op"] == "remove_sparse_bottom_rows"
+                else "Change Type"
+                if step["op"] == "transform_column_types"
                 else "Filter Null And Whitespace"
                 if step["op"] == "m_sparse_boundary_helper"
                 else step["op"].replace("_", " ").title()
@@ -13192,6 +13239,10 @@ class TransformDataDialog(QDialog):
                 detail = f"{len(step['clauses'])} clauses; AND before OR"
             elif step["op"] in {"fill_down", "fill_up"}:
                 detail = ", ".join(step["columns"])
+            elif step["op"] == "transform_column_types":
+                detail = ", ".join(f"{column} → {type_name}" for column, type_name in step["columns"])
+                if len(detail) > 80:
+                    detail = detail[:77] + "…"
             elif step["op"] == "pivot_column":
                 detail = (
                     f"{step['attribute_column']} → {step['value_column']}; "
@@ -13254,7 +13305,7 @@ class TransformDataDialog(QDialog):
                 f"{description}\n\n{default_label}" if description else default_label
             )
             self._append_step_row(item, index)
-        has_steps = bool(self._steps)
+        has_steps = bool(self._steps) or bool(self._generated_rows)
         self.step_list.setVisible(has_steps)
         self.steps_empty_label.setVisible(not has_steps)
         self._update_step_controls()
@@ -13333,8 +13384,11 @@ class TransformDataDialog(QDialog):
         model.set_candidate(candidate)
         selected_step = self._selected_step_index()
         binding = self._current_binding()
+        generated = self._selected_generated_row()
         stage = (
-            f"at step {binding[1]}"
+            f"at step {generated[0]}"
+            if generated is not None
+            else f"at step {binding[1]}"
             if binding is not None
             else f"after step {selected_step + 1}"
             if 0 <= selected_step < len(self._steps)
@@ -13448,6 +13502,8 @@ class TransformDataDialog(QDialog):
         return True
 
     def _selected_preview_candidate(self) -> ImportCandidate:
+        if self._selected_generated_row() is not None:
+            return self._source_candidate  # the raw rows, before Promoted Headers
         selected_step = self._selected_step_index()
         if 0 <= selected_step < len(self._steps):
             return apply_transformations(
@@ -13465,6 +13521,16 @@ class TransformDataDialog(QDialog):
         binding = self._current_binding()
         if binding is not None:
             self._show_binding_formula(*binding)
+            return
+        generated = self._selected_generated_row()
+        if generated is not None:
+            self.formula_bar.setReadOnly(True)
+            self.formula_edit_button.setEnabled(False)
+            self.apply_formula_button.setEnabled(False)
+            self.cancel_formula_button.setEnabled(False)
+            self.formula_bar.setPlaceholderText("Select an applied step to inspect its M expression")
+            self.formula_bar.setText(generated[1])
+            self.formula_bar.setEnabled(True)
             return
         if index < 0:
             state = self._query_states.get(self._active_query_id, {})
@@ -13549,6 +13615,7 @@ class TransformDataDialog(QDialog):
                     self._active_query_id, {}
                 ).get("source_column_types", {}),
                 step_names=self._step_names_for(current_steps),
+                source_preamble=self._import_preamble(),
             )
         except (IndexError, ValueError, PowerQueryMScriptError, TransformationError) as exc:
             self.formula_bar.clear()
@@ -13636,6 +13703,7 @@ class TransformDataDialog(QDialog):
                         self._active_query_id, {}
                     ).get("source_column_types", {}),
                     step_names=self._step_names_for(self._steps),
+                    source_preamble=self._import_preamble(),
                 )
                 parsed_prefix = parse_m_script(
                     edited_script, self._query_name,
@@ -13647,6 +13715,7 @@ class TransformDataDialog(QDialog):
                     # the query has applied steps here: a script fallback only when they are the one script step (FB1)
                     script_fallback="gated",
                     applied_steps=self._steps,
+                    source_preamble=self._import_preamble(),
                 )
                 selected_table_index = sum(
                     step["op"] != "m_sparse_boundary_helper"
@@ -14008,6 +14077,7 @@ class TransformDataDialog(QDialog):
                             initial_column_types=query.get(
                                 "source_column_types", {}
                             ),
+                            source_preamble=import_display_rows(query.get("source_record")) or None,
                         ))
                         else None
                     ),
@@ -14324,6 +14394,7 @@ class TransformDataDialog(QDialog):
                 read_only_issues=issues or None,
                 script_only=script_only_query(self._steps),
                 script_source_name=self._reference_parent_name(self._active_query_id),
+                source_preamble=self._import_preamble(),
             )
         except (PowerQueryMScriptError, TransformationError) as exc:
             self._show_error(str(exc))

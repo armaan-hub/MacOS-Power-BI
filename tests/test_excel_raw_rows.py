@@ -390,6 +390,17 @@ class ExcelRawRowsParityTests(unittest.TestCase):
                 if expected_headers is not None:
                     self.assertEqual(dialog._preview_candidate.headers, expected_headers)
 
+            # UX2.3: the import starts with Promoted Headers and Changed Type. This test builds its own steps from the
+            # raw rows, so it first deletes those two (through the Applied Steps delete button).
+            self.assertEqual(
+                [step["op"] for step in dialog._steps],
+                ["promote_headers", "transform_column_types"],
+            )
+            for step_index in (1, 0):  # last first: Changed Type needs the promoted names
+                dialog._select_step_row(step_index)
+                dialog.remove_button.click()
+            self.assertEqual(dialog._steps, [])
+            dialog._clear_step_selection()
             self.assertEqual(dialog._preview_candidate.row_count, 623)
             add_step(steps[0], expected_rows=585)
             add_step(steps[1], expected_rows=574)
@@ -420,7 +431,7 @@ class ExcelRawRowsParityTests(unittest.TestCase):
             self.assertEqual(script.count("FilterNullAndWhitespace ="), 1)
             self.assertIn('{"Date", type date}', script)
             self.assertTrue(m_script_matches_steps(script, m_query_name, steps))
-            self.assertEqual(dialog.step_list.count(), len(steps))
+            self.assertEqual(dialog.step_list.count(), len(steps) + 2)  # plus the Source and Navigation rows
             button = dialog.findChild(QToolButton, "powerQueryCloseApplyButton")
             self.assertIsNotNone(button)
             self.app.processEvents()

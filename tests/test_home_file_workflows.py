@@ -241,7 +241,8 @@ class HomeFileWorkflowTests(unittest.TestCase):
             self.assertTrue(controller._import_file_path(path))
 
         self.assertTrue(controller.sourceLoaded)
-        self.assertEqual(controller._rows, [{"Region": "Dubai", "Revenue": "10"}])
+        # UX2.3: a Transform Data import of a CSV starts with Promoted Headers and Changed Type, so Revenue is typed
+        self.assertEqual(controller._rows, [{"Region": "Dubai", "Revenue": 10}])
         self.assertEqual(len(controller._project["data_sources"]), 1)
         self.assertEqual(controller._project["data_sources"][0]["kind"], "csv")
 
@@ -298,7 +299,8 @@ class HomeFileWorkflowTests(unittest.TestCase):
 
         self.assertEqual(len(controller._project["data_sources"]), 2)
         self.assertNotEqual(controller._active_source_id, existing_id)
-        self.assertEqual(controller._rows, [{"Region": "Abu Dhabi", "Revenue": "20"}])
+        # UX2.3: the staged CSV import starts with Promoted Headers and Changed Type, so Revenue is typed
+        self.assertEqual(controller._rows, [{"Region": "Abu Dhabi", "Revenue": 20}])
 
     def test_non_file_importers_stage_transform_without_committing(self) -> None:
         controller = self.controller()

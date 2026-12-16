@@ -23,8 +23,10 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QToolButton
 
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import ImportCancelledError, parse_file
+from analytics_studio.import_steps import default_import_steps
 from analytics_studio.import_preview_dialog import FileImportPreviewDialog
 from analytics_studio.local_table_dialogs import TransformDataDialog
+from analytics_studio.transformations import apply_transformations
 
 
 class ImportLifecycleTests(unittest.TestCase):
@@ -477,8 +479,20 @@ class ImportLifecycleTests(unittest.TestCase):
 
                 candidate = accepted_preview["candidate"]
                 self.assertEqual(candidate.options, expected_candidate.options)
-                self.assertEqual(controller.headers, expected_candidate.headers)
-                self.assertEqual(controller._rows, expected_candidate.rows)
+                # UX2.3: a Transform Data import of raw rows starts with Promoted Headers and Changed Type, so the
+                # loaded table is the raw rows run through those two steps; Load keeps the rows as parsed.
+                if action == "transform":
+                    import_steps = default_import_steps(expected_candidate)
+                    self.assertEqual(
+                        [step["op"] for step in import_steps],
+                        ["promote_headers", "transform_column_types"],
+                    )
+                    loaded_expected = apply_transformations(expected_candidate, import_steps)
+                else:
+                    import_steps = []
+                    loaded_expected = expected_candidate
+                self.assertEqual(controller.headers, loaded_expected.headers)
+                self.assertEqual(controller._rows, loaded_expected.rows)
                 self.assertEqual(
                     controller._active_parser_options,
                     expected_candidate.options,
@@ -486,20 +500,21 @@ class ImportLifecycleTests(unittest.TestCase):
                 self.assertEqual(len(controller._project["data_sources"]), 1)
                 source = controller._project["data_sources"][0]
                 self.assertEqual(source["parser_options"], expected_candidate.options)
+                self.assertEqual(source["transform_steps"], import_steps)
 
                 project_path = self.root / f"{action}-header-preamble.npa"
                 self.assertTrue(controller._save_to(project_path))
                 reopened = self.new_controller()
                 self.assertTrue(reopened.open_project_path(project_path))
-                self.assertEqual(reopened.headers, expected_candidate.headers)
-                self.assertEqual(reopened._rows, expected_candidate.rows)
+                self.assertEqual(reopened.headers, loaded_expected.headers)
+                self.assertEqual(reopened._rows, loaded_expected.rows)
                 self.assertEqual(
                     reopened._active_parser_options,
                     expected_candidate.options,
                 )
                 reopened.refresh_source()
-                self.assertEqual(reopened.headers, expected_candidate.headers)
-                self.assertEqual(reopened._rows, expected_candidate.rows)
+                self.assertEqual(reopened.headers, loaded_expected.headers)
+                self.assertEqual(reopened._rows, loaded_expected.rows)
 
     def test_excel_header_modes_have_distinct_source_ids_and_refresh_independently(self) -> None:
         path = self.root / "two-header-modes.xlsx"

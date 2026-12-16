@@ -192,6 +192,7 @@ from analytics_studio.relationships import (
 )
 from analytics_studio.web_import import read_web_source
 from analytics_studio.web_import_dialog import WebImportDialog
+from analytics_studio.import_steps import default_import_steps
 from analytics_studio.transformations import (
     SUPPORTED_COLUMN_TYPES,
     SUPPORTED_MODEL_COLUMN_TYPES,
@@ -10125,6 +10126,26 @@ class StudioController(QObject):
             return False
         return self._import_file_path(path)
 
+    def _stage_transform_import(
+        self, path: Path, candidate: ImportCandidate
+    ) -> tuple[ImportCandidate, dict[str, Any]]:
+        """The preview and source record Transform Data starts a file import with.
+
+        UX2.3: an Excel sheet read as raw rows, and a CSV file (re-read without a header row), start with
+        Promoted Headers and one Changed Type step, as Power BI does. Other sources start with no steps."""
+        staged = candidate
+        if candidate.kind == "csv" and candidate.options.get("has_header", True):
+            try:
+                staged = parse_file(path, options={**candidate.options, "has_header": False})
+            except Exception:
+                staged = candidate  # keep the preview the user saw; no steps are added
+        record = self._staged_import_source(path, staged)
+        if (staged.kind == "csv" and staged.options.get("has_header") is False) or (
+            staged.kind == "excel" and staged.options.get("raw_rows") is True
+        ):
+            record["transform_steps"] = default_import_steps(staged)
+        return staged, record
+
     def _staged_import_source(self, path: Path, candidate: ImportCandidate) -> dict[str, Any]:
         desired_name = (
             str(candidate.options.get("table_name", "")).strip()
@@ -10229,15 +10250,16 @@ class StudioController(QObject):
                             cand = deepcopy(dialog.candidate)
                         else:
                             cand = parse_file(path, options={**dialog.candidate.options, "sheet_name": name})
-                        pending_sources.append((cand, self._staged_import_source(path, cand)))
+                        pending_sources.append(self._stage_transform_import(path, cand))
                     except Exception as exc:
                         errors.append(f"{name}: {exc}")
                 if errors:
                     QMessageBox.warning(None, "Some items were not loaded", "\n".join(errors))
                     return False
                 return self.transform_data_dialog(pending_sources=pending_sources)
-            candidate = deepcopy(dialog.candidate)
-            staged_source = self._staged_import_source(path, candidate)
+            candidate, staged_source = self._stage_transform_import(
+                path, deepcopy(dialog.candidate)
+            )
             return self.transform_data_dialog(
                 pending_source=(candidate, staged_source)
             )
@@ -13980,11 +14002,12 @@ class StudioController(QObject):
                 query_name = f"{base_name[:120 - len(suffix_text)].rstrip()}{suffix_text}"
                 suffix += 1
             used_names.add(query_name.casefold())
+            seeded_steps = validate_steps(supplied_record.get("transform_steps", []))
             source_record.update({
                 "id": source_id,
                 "query_name": query_name,
                 "parser_options": dict(candidate.options),
-                "transform_steps": [],
+                "transform_steps": deepcopy(seeded_steps),
             })
             if source_path:
                 source_record["path"] = str(Path(source_path).expanduser().resolve())
@@ -13996,8 +14019,13 @@ class StudioController(QObject):
                 "candidate": candidate,
                 "source_candidate": candidate,
                 "source_column_types": source_types,
-                "column_types": dict(source_types),
-                "steps": [],
+                "column_types": (
+                    column_types_after_steps(
+                        candidate.headers, seeded_steps, initial_types=dict(source_types),
+                        source_candidate=candidate,
+                    ) if seeded_steps else dict(source_types)
+                ),
+                "steps": seeded_steps,
                 "is_new_query": True,
                 "is_new_source": True,
                 "source_record": source_record,

@@ -19,6 +19,7 @@ Supported shapes::
         {"column": "Revenue", "direction": "desc"}
     ]}
     {"op": "convert_type", "column": "Amount", "type": "number"}
+    {"op": "transform_column_types", "columns": [["Region", "text"], ["Amount", "decimal_number"]]}
     {"op": "convert_type_using_locale", "column": "Amount",
         "type": "decimal_number", "culture": "de-DE"}
     {"op": "replace_value", "column": "Status", "value": "Open", "replacement": "Closed"}
@@ -358,6 +359,7 @@ _STEP_FIELDS: dict[str, set[str]] = {
     "sort_rows_by_columns": {"op", "sorts"},
     "convert_type": {"op", "column", "type"},
     "convert_type_using_locale": {"op", "column", "type", "culture"},
+    "transform_column_types": {"op", "columns"},
     "replace_value": {"op", "column", "value", "replacement"},
     "extract_text_by_delimiter": {"op", "column", "side", "delimiter", "occurrence"},
     "extract_text_between_delimiters": {
@@ -672,6 +674,34 @@ def validate_steps(
             if len(set(columns)) != len(columns):
                 raise TransformationError(f"Transformation step {index} contains a duplicate column name.")
             step = {**step, "columns": columns}
+        elif op == "transform_column_types":
+            pairs = step["columns"]
+            if not isinstance(pairs, list) or not pairs or len(pairs) > MAX_COLUMNS:
+                raise TransformationError(
+                    f"Transformation step {index} needs 1 to {MAX_COLUMNS} column and type pairs."
+                )
+            checked_pairs: list[list[str]] = []
+            seen_type_columns: set[str] = set()
+            for pair_index, pair in enumerate(pairs, 1):
+                if (
+                    not isinstance(pair, (list, tuple))
+                    or len(pair) != 2
+                    or not isinstance(pair[0], str)
+                    or not pair[0].strip()
+                    or not isinstance(pair[1], str)
+                ):
+                    raise TransformationError(
+                        f"Column type pair {pair_index} in step {index} needs a column name and a type."
+                    )
+                if pair[1] not in _CONVERT_TYPES:
+                    raise TransformationError(f"Transformation step {index} has an unsupported column type.")
+                if pair[0] in seen_type_columns:
+                    raise TransformationError(
+                        f"Transformation step {index} sets the type of column {pair[0]!r} more than once."
+                    )
+                seen_type_columns.add(pair[0])
+                checked_pairs.append([pair[0], pair[1]])
+            step = {**step, "columns": checked_pairs}
         elif op == "duplicate_column":
             column = step["column"]
             new_name = step["new_name"]
@@ -1680,6 +1710,13 @@ def apply_transformations(
             _check_candidate_limits(result.headers, result.rows)
             continue
 
+        if op == "transform_column_types":
+            for type_column, type_name in step["columns"]:
+                _column_index(result.headers, type_column)
+                _convert_column(result.rows, type_column, type_name)
+            _check_candidate_limits(result.headers, result.rows)
+            continue
+
         column = step["column"]
         column_index = _column_index(result.headers, column)
 
@@ -2078,6 +2115,8 @@ def column_types_after_steps(
         op = step["op"]
         if op == "convert_type":
             known_type_columns.add(step["column"])
+        elif op == "transform_column_types":
+            known_type_columns.update(column for column, _type in step["columns"])
         date_filter_columns: list[str] = []
         if op == "filter_rows" and step["operator"] in (
             _DATE_FILTER_OPERATORS | {"is_earliest", "is_latest"}
@@ -2137,6 +2176,9 @@ def column_types_after_steps(
             types = new_types
         elif op in {"convert_type", "convert_type_using_locale"}:
             types[step["column"]] = canonical_column_type(step["type"])
+        elif op == "transform_column_types":
+            for type_column, type_name in step["columns"]:
+                types[type_column] = canonical_column_type(type_name)
         elif op in {"clean_text", "lowercase_text", "uppercase_text", "proper_case_text", "reverse_text"} and types.get(step["column"], "text") != "text":
             operation = {
                 "clean_text": "Clean Text",
@@ -2234,7 +2276,7 @@ def column_types_after_steps(
                             "sort_rows", "sort_rows_by_columns", "keep_top_rows",
                             "keep_bottom_rows", "keep_range_rows", "remove_top_rows",
                             "remove_bottom_rows", "remove_alternate_rows", "convert_type",
-                            "convert_type_using_locale", "fill_down", "fill_up",
+                            "transform_column_types", "convert_type_using_locale", "fill_down", "fill_up",
                             "trim_text", "clean_text", "lowercase_text", "uppercase_text",
                             "proper_case_text", "reverse_text", "replace_value", "replace_error_values",
                             "extract_text_by_delimiter", "extract_text_between_delimiters",
