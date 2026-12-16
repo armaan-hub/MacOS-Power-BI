@@ -175,6 +175,8 @@ Item {
                 spacing: 1
                 Text {
                     objectName: "ribbonGetDataLabel"
+                    // Decorative copy of the primary button's name; the driver's text= locator skips it (UX2.5 fix r3).
+                    property bool driverDecorative: true
                     Layout.fillWidth: true
                     text: "Get data"
                     color: "#283a48"

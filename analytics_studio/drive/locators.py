@@ -226,6 +226,8 @@ def _node_matches(loc: Locator, kind: str, obj, top) -> bool:
         return False
     if loc.text is None and loc.contains is None:
         return True
+    if kind == "qml" and obj.property("driverDecorative") is True:
+        return False  # a visual duplicate of a control's name; the control itself is the match
     text = _text_of(kind, obj).strip()
     if loc.text is not None and text != loc.text.strip():
         return False
