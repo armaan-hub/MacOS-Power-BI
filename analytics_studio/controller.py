@@ -2473,6 +2473,7 @@ class StudioController(QObject):
         self._raw_candidates: dict[str, ImportCandidate] = {}
         # UX2.4b: the plain Excel/CSV Load sources the open Transform data session shows with their import steps
         self._presented_imports: dict[str, dict[str, Any]] = {}
+        self._import_step_edit_ids: set[str] = set()  # queries whose import steps the user changed in the open session
         self._source_load_errors: dict[str, str] = {}
         self._sql_server_passwords: dict[str, str] = {}
         self._source_warning = ""
@@ -17590,6 +17591,7 @@ class StudioController(QObject):
         when the user changed or removed an import step, the source is stored as raw rows plus the steps (a source
         settings change, as Transform Data imports are). None when the file changed during the session."""
         presented, self._presented_imports = self._presented_imports, {}
+        self._import_step_edit_ids = set()
         if not presented:
             return query_results
         results = dict(query_results)
@@ -17622,6 +17624,7 @@ class StudioController(QObject):
                 changed = dict(result)
                 if query_id in presented:
                     changed["is_source_settings_changed"] = True
+                    self._import_step_edit_ids.add(query_id)
                 changed["source_record"] = {
                     **plain_record, "parser_options": dict(info["raw_options"]),
                 }
@@ -20290,10 +20293,18 @@ class StudioController(QObject):
                         (old_headers is not None and transformed.headers != old_headers)
                         or (model_table is not None and result_types != old_type_map)
                     ):
-                        self._set_status(
-                            "Source settings must preserve existing column names or data types for "
-                            f"{source.get('name', source_id)!r} so model and report references remain valid."
-                        )
+                        if source_id in self._import_step_edit_ids:
+                            self._set_status(
+                                "Removing or changing this import step would change the table's column names or data types "
+                                f"for {source.get('name', source_id)!r}, which the model and reports use. "
+                                "Keep the import steps (Source, Navigation, Promoted Headers, Changed Type) as they are "
+                                "and add your own steps after them."
+                            )
+                        else:
+                            self._set_status(
+                                "Source settings must preserve existing column names or data types for "
+                                f"{source.get('name', source_id)!r} so model and report references remain valid."
+                            )
                         return False
                 session_type_maps[source_id] = result_types
                 staged_output, _calculated_types = self._apply_calculated_columns(

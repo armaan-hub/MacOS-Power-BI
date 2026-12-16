@@ -388,7 +388,7 @@ class ImportLoadStepsTests(unittest.TestCase):
         """Deleting an import step changes the Sales table's column names or types: the source-settings guard refuses it
         with its own message (the same guard as for a CSV), not the misleading "changed during the Power Query session"
         (UX2.4b round 4: the raw-copy notices no longer differ), and nothing is stored."""
-        self.assertIn("Source settings must preserve existing column names or data types", controller.statusMessage)
+        self.assertIn("would change the table's column names or data types", controller.statusMessage)
         self.assertNotIn("changed during the Power Query session", controller.statusMessage)
         self.assertNotIn("no longer matches its steps", controller.statusMessage)
         self.assertEqual(self._tables(controller), before)

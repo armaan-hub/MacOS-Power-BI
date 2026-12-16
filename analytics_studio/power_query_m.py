@@ -4637,6 +4637,40 @@ def _split_top_level(value: str, separator: str) -> list[str]:
     return pieces
 
 
+def _let_text_one_binding_per_line(text: str, head_inner: str) -> list[str] | None:
+    """``text`` (``let ... in result``, in any layout) as lines: ``let``, one binding per line (comma after all but the
+    last), ``in``, the result. The first bindings that read the same as ``head_inner``'s (compared without spacing
+    differences) keep ``head_inner``'s lines. None when the text is not a let expression."""
+    clean = _strip_line_comments(text).strip()
+    if clean[:3].casefold() != "let" or (len(clean) > 3 and (clean[3].isalnum() or clean[3] == "_")):
+        return None
+    body = clean[3:].strip()
+    in_position = _find_last_keyword(body, "in")
+    if in_position < 0:
+        return None
+    result = body[in_position + 2:].strip()
+    bindings = [item.strip() for item in _split_let_bindings(body[:in_position].strip().rstrip(",").strip())]
+    if not bindings or any(not item for item in bindings) or not result:
+        return None
+
+    def collapse(value: str) -> str:
+        return re.sub(r"\s+", " ", value).strip().rstrip(",").strip()
+
+    head_bindings = [item.strip() for item in _split_let_bindings(head_inner.strip())]
+    lines: list[str] = []
+    used = 0
+    if len(bindings) >= len(head_bindings) and all(
+        collapse(bindings[index]) == collapse(item) for index, item in enumerate(head_bindings)
+    ):
+        lines = [line.rstrip() for line in head_inner.rstrip().split("\n")]
+        used = len(head_bindings)
+        if len(bindings) > used:
+            lines[-1] = lines[-1].rstrip(",") + ","
+    for index in range(used, len(bindings)):
+        lines.append(f"    {bindings[index]}" + ("," if index < len(bindings) - 1 else ""))
+    return ["let", *lines, "in", f"    {result}"]
+
+
 def _split_let_bindings(value: str) -> list[str]:
     """Split let bindings while keeping commas inside nested let expressions."""
     return [value[start:end] for start, end in _let_binding_spans(value)]
@@ -5250,8 +5284,15 @@ class PowerQueryMEditorDialog(QDialog):
         start = 0  # comments and blank lines may come before ``let``
         while start < len(text_lines) and (not text_lines[start].strip() or text_lines[start].lstrip().startswith("//")):
             start += 1
-        if start >= len(text_lines) or text_lines[start].strip() != "let":
+        if start >= len(text_lines):
             return None
+        if text_lines[start].strip() != "let":
+            # ``let Source = ..., X = ... in X`` on one line (or ``let`` followed by a step on the same line): the same
+            # script, one binding per line, the import steps' own lines put back where the text has them.
+            relaid = _let_text_one_binding_per_line("\n".join(text_lines[start:]), head_body[len("let\n"):])
+            if relaid is None:
+                return None
+            text_lines = [*text_lines[:start], *relaid]
         shown = [line.rstrip() for line in text_lines[start + 1:start + 1 + len(head_lines)]]
         comments = "".join(f"{line}\n" for line in text_lines[:start])
         if len(shown) == len(head_lines) and [line.rstrip(",") for line in shown] == [line.rstrip(",") for line in head_lines]:
