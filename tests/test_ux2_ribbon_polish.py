@@ -232,14 +232,20 @@ class PowerQueryPolishTest(unittest.TestCase):
     # --- item 7
     def test_ribbon_labels_use_power_bi_wording(self) -> None:
         names = {_flat(b.text()) for _tab, b in self.buttons()}
-        for wanted in ("Using Locale", "Move Columns", "Text Before/After Delimiter", "Text Between Delimiters"):
+        for wanted in ("Using Locale", "Move", "Text Before/After Delimiter", "Text Between Delimiters"):
             self.assertIn(wanted, names)
-        for gone in ("Type w/ Locale", "Reorder"):
+        for gone in ("Type w/ Locale", "Reorder", "Move Columns", "Capitalize", "Extract Delim.", "Between Delims"):
             self.assertNotIn(gone, names)
-        # The Transform tab's Text Column group has no room for longer labels (it would collapse into a dropdown and
-        # hide Uppercase from the j03 chain), so Capitalize and Extract Delim. keep their short names there.
+        # The Transform tab's Text Column group shows the full Power BI wording, unclipped.
         transform = {_flat(b.text()) for tab, b in self.buttons() if tab == "Transform"}
-        self.assertIn("Capitalize", transform)
+        self.assertIn("Capitalize Each Word", transform)
+        self.assertIn("Text Before/After Delimiter", transform)
+        self.assertIn("Text Between Delimiters", transform)
+        self.assertIn("Move", transform)
+        for tab, button in self.buttons():
+            if tab == "Transform" and button.isVisible():
+                hint = button.sizeHint().width()
+                self.assertGreaterEqual(button.width(), hint, _flat(button.text()))
         self.assertIn("Uppercase", transform)
         for _tab, button in self.buttons():
             self.assertTrue(button.objectName(), "object names are kept")
