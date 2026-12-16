@@ -1604,9 +1604,9 @@ def test_ten_visuals_and_ten_cards_at_300k_touch_no_store_on_the_gui_thread(
     set_measures(controller, cards, refresh=False)
     page = controller._active_page()
     saved_visuals = list(page.get("visuals", []))
-    specs = [("bar", "region", 0), ("column", "product", 1), ("line", "order_date", 2), ("pie", "is_paid", 0),
+    specs = [("bar", "region", 0), ("column", "product", 1), ("line", "product", 2), ("pie", "is_paid", 0),
              ("bar", "region", 3), ("bar", "product", 0), ("column", "region", 1), ("bar", "is_paid", 2),
-             ("line", "order_date", 3), ("pie", "region", 0)]
+             ("line", "product", 3), ("pie", "region", 0)]
     try:
         for index, (vtype, column, which) in enumerate(specs):
             page.setdefault("visuals", []).append({

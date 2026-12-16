@@ -156,6 +156,19 @@ def test_wells_per_type(tmp_path: Path) -> None:
     for visual_type, wells in expected.items():
         controller.add_visual(visual_type, f"wells {visual_type}", 40, 40, 360, 240)
         assert [well["name"] for well in controller.activeVisualWells] == wells, visual_type
+    controller.selectVisual("wells pie")
+    shown = [well["label"] for well in controller.activeVisualWells]
+    assert shown == ["Legend", "Details", "Values", "Tooltips"]  # the Y-axis id shows as Values on a pie or donut
+    controller.selectVisual("wells lineClusteredColumn")
+    assert [well["label"] for well in controller.activeVisualWells] == expected["lineClusteredColumn"]
+
+
+def test_daily_labels_are_the_only_daily_axis() -> None:
+    from tools.ui_charts import date_axis_is_daily
+
+    assert date_axis_is_daily(["2024-01-05", "2024-01-06"])
+    assert not date_axis_is_daily(["2024", "2025"])
+    assert not date_axis_is_daily(["Jan", "Feb", "Dec"])
 
 
 def test_pie_legend_and_details_gives_one_slice_per_pair(tmp_path: Path) -> None:

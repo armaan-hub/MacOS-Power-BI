@@ -4265,7 +4265,7 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             spacing: 1.5
                                             Text {
-                                                text: String(modelData.name)
+                                                text: String(modelData.label || modelData.name)
                                                 color: "#202020"
                                                 font.pixelSize: 11
                                                 font.weight: Font.Medium
@@ -5358,7 +5358,7 @@ ApplicationWindow {
                                                 delegate: MenuItem {
                                                     required property var modelData
                                                     objectName: "reportFieldWell_" + String(modelData.name)
-                                                    text: "Add to " + String(modelData.name)
+                                                    text: "Add to " + String(modelData.label || modelData.name)
                                                     Accessible.name: text + " for " + reportNodeDelegate.displayName
                                                     onTriggered: {
                                                         mainWindow.selectedFieldBinding = reportNodeDelegate.bindingName

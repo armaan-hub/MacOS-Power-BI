@@ -816,6 +816,7 @@ def _visual_measure_binding(name: str) -> str:
     return f"{_VISUAL_MEASURE_PREFIX}{name}"
 
 
+_VISUAL_WELL_LABELS = {("pie", "Y-axis"): "Values", ("donut", "Y-axis"): "Values"}  # UX2.2: display only, ids stay for old projects
 _MONTH_ABBREVIATIONS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _DEFAULT_VISUAL_TITLES = {
     "bar": "Bar chart",
@@ -2984,6 +2985,9 @@ class StudioController(QObject):
             measure_name = _visual_measure_name(_visual_field_column(y_axis[0])) if y_axis else None
             if measure_name is None:
                 return None, f"{visual_name} needs a DAX measure in its value well on a large table."
+            if str(table.get("column_types", {}).get(column, "text")) in ("date", "datetime"):
+                # UX2.2: the store cannot group dates by year or month yet, so it does not draw daily points instead
+                return None, f"{visual_name} groups a Date axis by year or month, which large tables do not support yet."
         return {
             "visual_name": visual_name, "vtype": vtype, "value_well": value_well, "table_name": table_name,
             "column": column, "x_table_id": x_binding[0], "bound_table_id": bound_table_id, "context": context,
@@ -3860,6 +3864,7 @@ class StudioController(QObject):
         return [
             {
                 "name": well,
+                "label": _VISUAL_WELL_LABELS.get((v_type, well), well),
                 "fields": assigned_fields.get(well, []),
                 "aggregations": dict(visual.get("field_aggregations", {})),
             }
@@ -5540,7 +5545,10 @@ class StudioController(QObject):
         """MULTI2: an empty category axis of a measure-only chart may take a column of another table."""
         if str(visual.get("type", "")) not in _MEASURE_FIRST_AXIS_TYPES:
             return False
-        axis_well = "Trend axis" if visual.get("type") == "kpi" else "X-axis"
+        if visual.get("type") == "kpi":
+            axis_well = "Trend axis"
+        else:
+            axis_well = "Legend" if visual.get("type") in {"pie", "donut"} else "X-axis"  # UX2.2: a pie's category
         fields = visual.get("fields", {})
         if well_name != axis_well or fields.get(well_name):
             return False

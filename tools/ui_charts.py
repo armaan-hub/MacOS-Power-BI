@@ -145,12 +145,22 @@ def well_for(v_type: str, role: str) -> str | None:
         return {"category": "Fields", "value": "Fields", "tooltip": "Tooltips"}.get(role)
     if v_type == "card":
         return {"value": "Fields", "tooltip": "Tooltips"}.get(role)
+    if v_type in {"pie", "donut"}:  # UX2.2: a pie's category is its Legend well, its value well shows as Values
+        return {"category": "Legend", "value": "Y-axis", "legend": "Legend", "tooltip": "Tooltips", "details": "Details"}.get(role)
     if v_type == "lineClusteredColumn":
-        return {"category": "X-axis", "value": "Column Y-axis", "value2": "Line Y-axis", "tooltip": "Tooltips"}.get(role)
+        return {
+            "category": "X-axis", "value": "Column Y-axis", "value2": "Line Y-axis", "legend": "Column legend",
+            "tooltip": "Tooltips",
+        }.get(role)
     return {
         "category": "X-axis", "value": "Y-axis", "value2": "Y-axis", "legend": "Legend", "tooltip": "Tooltips",
         "details": "Details", "size": "Size", "small": "Small multiples",
     }.get(role)
+
+
+def date_axis_is_daily(labels) -> bool:
+    """UX2.2: a Date axis is daily when its labels are whole days (yyyy-mm-dd), not years or months."""
+    return any(re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(label)) for label in labels)
 
 
 def _field_name(item) -> str:
@@ -321,7 +331,9 @@ def _empty_state(card, v_type: str) -> str | None:
         return None
     if v_type == "scatter":
         empty = _length(card.property("scatterPoints")) == 0
-    elif v_type in ("lineClusteredColumn", "lineStackedColumn"):
+    elif v_type == "lineClusteredColumn":  # UX2.2: the line is optional, the columns alone draw
+        empty = _length(card.property("series")) == 0
+    elif v_type == "lineStackedColumn":
         empty = _length(card.property("series")) == 0 or _length(card.property("lineSeries")) == 0
     else:
         empty = _length(card.property("series")) == 0
@@ -540,7 +552,7 @@ class _Run:
                 plotted_count == 0 or colour["ink_fraction"] < 0.003):
             findings.append("empty_plot")
             detail["empty_plot"] = f"plotted items {plotted_count}, ink fraction {colour['ink_fraction']}"
-        daily_labels = [label for label in labels if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(label))]
+        daily_labels = [label for label in labels if date_axis_is_daily([label])]
         if any(role == "category" and field == "OrderDate" for role, field in roles) and daily_labels:
             findings.append("date_axis_daily")
             detail["date_axis_daily"] = (f"the Date axis plots one category per day ({len(daily_labels)} daily "

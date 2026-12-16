@@ -1966,7 +1966,7 @@ Rectangle {
                         ? !(root.shapeRegions || []).length
                         : root.chartType === "scatter" ? !(root.scatterPoints || []).length
                         : (root.chartType === "lineClusteredColumn" || root.chartType === "lineStackedColumn"
-                           ? !values.length || !lineValues.length
+                           ? !values.length || (root.chartType === "lineStackedColumn" && !lineValues.length)
                            : !values.length)) {
                     ctx.fillStyle = "#5d6975"
                     ctx.font = "12px sans-serif"
