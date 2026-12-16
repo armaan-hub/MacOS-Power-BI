@@ -54,7 +54,7 @@ def test_combo_chart_fields_interaction_render_and_lifecycle(tmp_path: Path) -> 
         assert visual["title"] == combo_title
         assert controller.selectedChartType == "lineClusteredColumn"
         assert [well["name"] for well in controller.activeVisualWells] == [
-            "X-axis", "Column Y-axis", "Line Y-axis", "Tooltips",
+            "X-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Tooltips",
         ]
 
         controller.add_field_to_well("X-axis", "Category")

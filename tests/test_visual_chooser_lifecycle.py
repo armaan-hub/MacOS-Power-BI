@@ -144,9 +144,9 @@ def test_insert_visual_chooser_creates_blank_chart_and_persists_field_bindings(
             assert chart_visual["title"] == title
             assert controller.selectedChartType == chart_type
             assert [well["name"] for well in controller.activeVisualWells] == [
-                "X-axis", "Y-axis", "Legend", "Tooltips",
+                "Legend", "Details", "Y-axis", "Tooltips",
             ]
-            controller.add_field_to_well("X-axis", "Category")
+            controller.add_field_to_well("Legend", "Category")
             controller.add_field_to_well("Y-axis", "Amount")
             controller.set_visual_property("show_legend", True)
             controller.set_visual_property("show_data_labels", True)
@@ -213,7 +213,7 @@ def test_insert_visual_chooser_creates_blank_chart_and_persists_field_bindings(
                 item for item in reopened_pie.activeVisualObjects if item["title"] == title
             )
             assert saved_chart["type"] == chart_type
-            assert saved_chart["fields"] == {"X-axis": ["Category"], "Y-axis": ["Amount"]}
+            assert saved_chart["fields"] == {"Legend": ["Category"], "Y-axis": ["Amount"]}
             assert saved_chart["show_legend"] is True
             assert saved_chart["show_data_labels"] is True
             assert reopened_pie.visualSeries(title) == [

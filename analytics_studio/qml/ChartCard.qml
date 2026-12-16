@@ -2452,7 +2452,9 @@ Rectangle {
                     for (let i = 0; i < values.length; ++i) {
                         const value = Math.max(0, Number(values[i].value) || 0)
                         if (value > 0) {
-                            slices.push({ label: String(values[i].label || ""), value: value })
+                            // UX2.2: a slice of a Legend and Details pie takes its colour from the Legend value
+                            const colour = values[i].colorIndex !== undefined ? Number(values[i].colorIndex) : slices.length
+                            slices.push({ label: String(values[i].label || ""), value: value, colour: colour })
                             total += value
                         }
                     }
@@ -2475,7 +2477,7 @@ Rectangle {
                         ctx.arc(geometry.centerX, geometry.centerY, geometry.radius, startAngle, endAngle, false)
                         ctx.closePath()
                         ctx.globalAlpha = hasHighlights && !highlighted ? 0.28 : 1
-                        ctx.fillStyle = root.pieColor(i)
+                        ctx.fillStyle = root.pieColor(slices[i].colour)
                         ctx.fill()
                         ctx.globalAlpha = 1
                         ctx.strokeStyle = "#ffffff"
@@ -2514,7 +2516,7 @@ Rectangle {
                         ctx.textBaseline = "middle"
                         for (let i = 0; i < Math.min(slices.length, maxRows); ++i) {
                             const y = 9 + i * rowHeight
-                            ctx.fillStyle = root.pieColor(i)
+                            ctx.fillStyle = root.pieColor(slices[i].colour)
                             ctx.fillRect(geometry.legendX, y + 2, 8, 8)
                             ctx.fillStyle = "#647382"
                             ctx.fillText(slices[i].label, geometry.legendX + 13, y + 6, Math.max(1, width - geometry.legendX - 15))

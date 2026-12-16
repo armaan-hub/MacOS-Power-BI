@@ -636,6 +636,20 @@ def _validate_store_derived(source: dict[str, Any], store: dict[str, Any], fail:
                     )
 
 
+def _move_pie_x_axis_to_legend(value: dict[str, Any]) -> None:
+    """UX2.2: a pie or donut has no X-axis well; its X-axis field moves to the Legend well it now draws from."""
+    report = value.get("report")
+    pages = report.get("pages", []) if isinstance(report, dict) else []
+    for page in pages if isinstance(pages, list) else []:
+        visuals = page.get("visuals", []) if isinstance(page, dict) else []
+        for visual in visuals if isinstance(visuals, list) else []:
+            if not isinstance(visual, dict) or visual.get("type") not in {"pie", "donut"}:
+                continue
+            fields = visual.get("fields")
+            if isinstance(fields, dict) and fields.get("X-axis") and not fields.get("Legend"):
+                fields["Legend"] = fields.pop("X-axis")
+
+
 def validate_project(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise ProjectFileError("The project root must be a JSON object.")
@@ -652,6 +666,7 @@ def validate_project(value: Any) -> dict[str, Any]:
     if version < 1:
         raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
     value = deepcopy(value)
+    _move_pie_x_axis_to_legend(value)
     raw_measures = value.get("model", {}).get("measures", []) if isinstance(value.get("model"), dict) else []
     # The measure-format guard stays at 96, the version that added it: a newer MAX_FORMAT_VERSION must not reject 96.
     if version < 96 and isinstance(raw_measures, list) and any(

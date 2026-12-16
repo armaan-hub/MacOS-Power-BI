@@ -139,8 +139,9 @@ class Multi2AxisOrderTests(unittest.TestCase):
         self.products_sales()
         for v_type in CHART_TYPES:
             with self.subTest(chart=v_type):
-                self.axis_first(v_type, f"A {v_type}", "Name")
-                self.measure_first(v_type, f"M {v_type}", "Name")
+                category_well = "Legend" if v_type in {"pie", "donut"} else "X-axis"  # UX2.2: a pie's category well
+                self.axis_first(v_type, f"A {v_type}", "Name", axis_well=category_well)
+                self.measure_first(v_type, f"M {v_type}", "Name", axis_well=category_well)
                 expected = self.series(f"A {v_type}")
                 self.assertEqual(self.series(f"M {v_type}"), expected)
                 self.assertTrue(expected)

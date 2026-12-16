@@ -1072,7 +1072,7 @@ def _quiet(controller: StudioController) -> Any:
 
 def _build_visual(controller: StudioController, vtype: str, title: str, column: str, measure: str) -> None:
     controller.add_visual(vtype, title, 0, 0, 300, 200)
-    controller.add_field_to_well("X-axis", column)
+    controller.add_field_to_well("Legend" if vtype in {"pie", "donut"} else "X-axis", column)
     controller.add_field_to_well("Y-axis", f"__dax_measure__:{measure}")
 
 

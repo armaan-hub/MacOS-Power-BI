@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import json
 import random
+import re
 import sys
 import tempfile
 import time
@@ -539,10 +540,11 @@ class _Run:
                 plotted_count == 0 or colour["ink_fraction"] < 0.003):
             findings.append("empty_plot")
             detail["empty_plot"] = f"plotted items {plotted_count}, ink fraction {colour['ink_fraction']}"
-        if any(role == "category" and field == "OrderDate" for role, field in roles):
+        daily_labels = [label for label in labels if re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(label))]
+        if any(role == "category" and field == "OrderDate" for role, field in roles) and daily_labels:
             findings.append("date_axis_daily")
-            detail["date_axis_daily"] = ("the X-axis has no date grouping option in the wells (only the fixed "
-                                         "Monthly revenue card groups by month), so the axis shows daily dates")
+            detail["date_axis_daily"] = (f"the Date axis plots one category per day ({len(daily_labels)} daily "
+                                         "labels on the axis), not grouped by year or month")
 
         clipped = _clipped_text(card)
         if clipped:

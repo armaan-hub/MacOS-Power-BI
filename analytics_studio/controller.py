@@ -599,6 +599,11 @@ _REPORT_FILTER_RELATIVE_TIME = "relative_time"
 _REPORT_FILTER_TOP_N = "top_n"
 # UX2.1: these chart types split by the Legend well, one bar, line or area per legend value (like the stacked types)
 _CLUSTERED_LEGEND_TYPES = frozenset({"column", "bar", "line", "area", "funnel"})
+# UX2.2: these types draw one value per Y-axis column when there is no axis (the stacked types too)
+_MULTI_VALUE_TYPES = frozenset({
+    "column", "bar", "line", "area", "funnel", "stackedColumn", "stackedBar", "bar100", "column100",
+    "stackedArea", "area100", "pie", "donut",
+})
 _VISUAL_FIELD_AGGREGATIONS = {
     "sum": "Sum",
     "count": "Count",
@@ -809,6 +814,84 @@ def _visual_well_binding(
 
 def _visual_measure_binding(name: str) -> str:
     return f"{_VISUAL_MEASURE_PREFIX}{name}"
+
+
+_MONTH_ABBREVIATIONS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_DEFAULT_VISUAL_TITLES = {
+    "bar": "Bar chart",
+    "column": "Column chart",
+    "stackedBar": "Stacked bar chart",
+    "stackedColumn": "Stacked column chart",
+    "bar100": "100% stacked bar chart",
+    "column100": "100% stacked column chart",
+    "stackedArea": "Stacked area chart",
+    "area100": "100% stacked area chart",
+    "waterfall": "Waterfall chart",
+    "treemap": "Treemap",
+    "ribbon": "Ribbon chart",
+    "matrix": "Matrix",
+    "scatter": "Scatter chart",
+    "line": "Line chart",
+    "lineStackedColumn": "Line and stacked column chart",
+    "lineClusteredColumn": "Line and clustered column chart",
+    "gauge": "Gauge",
+    "kpi": "KPI",
+    "map": "Map",
+    "filledMap": "Filled map",
+    "shapeMap": "Shape map",
+    "area": "Area chart",
+    "pie": "Pie chart",
+    "donut": "Donut chart",
+    "funnel": "Funnel chart",
+    "card": "Card",
+    "table": "Table",
+    "slicer": "Slicer",
+}
+
+
+def _iso_day(value: Any) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str) and len(value) >= 10:
+        try:
+            return date.fromisoformat(value[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def _date_axis_groups(
+    rows: list[dict[str, Any]], column: str,
+) -> tuple[list[dict[str, Any]], dict[tuple[Any, ...], set[Any]], dict[tuple[Any, ...], tuple[str, tuple]]] | None:
+    """UX2.2: a Date axis groups its days by year, or by month when every day is in one year (calendar order).
+
+    Returns the rows with the group label in the column, the raw values of each group (the measure filter), and the
+    sort order of the groups. None when a value is not a date, so the axis keeps its own values.
+    """
+    days: dict[Any, date] = {}
+    for row in rows:
+        raw = row.get(column)
+        if raw is None or raw in days:
+            continue
+        day = _iso_day(raw)
+        if day is None:
+            return None
+        days[raw] = day
+    multi_year = len({day.year for day in days.values()}) > 1
+    labels = {
+        raw: str(day.year) if multi_year else _MONTH_ABBREVIATIONS[day.month - 1]
+        for raw, day in days.items()
+    }
+    grouped_rows = [{**row, column: labels.get(row.get(column), row.get(column))} for row in rows]
+    members: dict[tuple[Any, ...], set[Any]] = {}
+    order: dict[tuple[Any, ...], tuple[str, tuple]] = {cell_key(None): ("~", ())}
+    for raw, label in labels.items():
+        key = cell_key(label)
+        members.setdefault(key, set()).add(raw)
+        order[key] = (str(days[raw].year) if multi_year else f"{days[raw].month:02d}", ())
+    return grouped_rows, members, order
 
 
 def _open_external_url(url: QUrl) -> bool:
@@ -2782,7 +2865,8 @@ class StudioController(QObject):
             return None
         fields = visual.get("fields", {})
         default_table_id = str(visual.get("table_id") or self._active_model_table_id())
-        for well in ("Fields", "X-axis"):
+        well_order = ("Legend", "X-axis") if visual.get("type") in {"pie", "donut"} else ("Fields", "X-axis")
+        for well in well_order:
             wells = fields.get(well, [])
             if isinstance(wells, list) and len(wells) == 1:
                 binding = _visual_well_binding(wells, default_table_id)
@@ -2862,14 +2946,21 @@ class StudioController(QObject):
         fields = visual.get("fields", {})
         if value_well is None:
             value_well = "Column Y-axis" if vtype == "lineClusteredColumn" else "Y-axis"
+        pie_category = vtype in {"pie", "donut"}  # UX2.2: a pie's category is its Legend well
         x_axis = fields.get("Fields", []) if vtype == "slicer" and not fields.get("X-axis") else fields.get("X-axis", [])
+        if pie_category:
+            x_axis = fields.get("Legend") or fields.get("X-axis", [])
         y_axis = fields.get(value_well, [])
         if vtype == "lineClusteredColumn" and not y_axis:
             return None, ""
         if not x_axis and not y_axis:
             return None, ""
         grouping = list(x_axis) if isinstance(x_axis, list) else []
-        grouping += [item for well in self._STORE_LEGEND_WELLS for item in (fields.get(well) or [])]
+        grouping += [
+            item for well in self._STORE_LEGEND_WELLS
+            if not (pie_category and well == "Legend")
+            for item in (fields.get(well) or [])
+        ]
         if len(grouping) > 1:
             return None, f"{visual_name} uses more than one grouping field, which large tables do not support yet."
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
@@ -3072,9 +3163,10 @@ class StudioController(QObject):
             return answer.message if isinstance(answer, route.RouteRefusal) else ""
         if well_name in self._STORE_VALUE_WELLS:
             return "A visual of a large table needs a DAX measure in its value well, not a column."
-        if well_name in self._STORE_LEGEND_WELLS:
+        pie_category = vtype in {"pie", "donut"} and well_name == "Legend"  # UX2.2: a pie's category is its Legend
+        if well_name in self._STORE_LEGEND_WELLS and not pie_category:
             return f"{title} uses more than one grouping field, which large tables do not support yet."
-        if well_name not in ("X-axis", "Fields"):
+        if well_name not in ("X-axis", "Fields") and not pie_category:
             return "This well cannot be used with a large table yet."
         table = self._store_table() or {}
         if str(table.get("column_types", {}).get(field_name, "text")) not in ("text", "date", "boolean"):
@@ -3740,7 +3832,9 @@ class StudioController(QObject):
         elif v_type == "matrix":
             wells = ["Rows", "Columns", "Values", "Tooltips"]
         elif v_type == "lineClusteredColumn":
-            wells = ["X-axis", "Column Y-axis", "Line Y-axis", "Tooltips"]
+            wells = ["X-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Tooltips"]
+        elif v_type in {"pie", "donut"}:
+            wells = ["Legend", "Details", "Y-axis", "Tooltips"]
         elif v_type == "lineStackedColumn":
             wells = ["X-axis", "Column Y-axis", "Column legend", "Line Y-axis", "Tooltips"]
         elif v_type == "gauge":
@@ -3754,7 +3848,7 @@ class StudioController(QObject):
         elif v_type in {
             "column", "bar", "stackedBar", "stackedColumn", "bar100", "column100",
             "stackedArea", "area100",
-            "line", "area", "pie", "donut", "funnel", "ribbon",
+            "line", "area", "funnel", "ribbon",
         }:
             wells = ["X-axis", "Y-axis", "Legend", "Tooltips"]
         elif v_type in {"shape", "text_box", "image"}:
@@ -21336,6 +21430,21 @@ class StudioController(QObject):
         page = self._project["report"]["pages"][self.activePageIndex]
         for visual in page.get("visuals", []):
             if isinstance(visual, dict) and visual.get("title") == title:
+                old_default = _DEFAULT_VISUAL_TITLES.get(str(visual.get("type", "")))
+                new_default = _DEFAULT_VISUAL_TITLES.get(v_type)
+                if old_default and new_default and title == old_default and new_default != old_default:
+                    # UX2.2: a default title follows the type; a title the user typed stays
+                    new_title = new_default
+                    suffix = 2
+                    taken = {str(item.get("title", "")) for item in page.get("visuals", []) if isinstance(item, dict)}
+                    while new_title in taken:
+                        new_title = f"{new_default} {suffix}"
+                        suffix += 1
+                    visual["title"] = new_title
+                    if self._selected_visual == title:
+                        self._selected_visual = new_title
+                    if title in self._cross_filters:
+                        self._cross_filters[new_title] = self._cross_filters.pop(title)
                 visual["type"] = v_type
                 dropped = self._drop_stale_cross_filters()  # XFILTER1: a type change clears the click
                 self._report_filter_context_cache.clear()
@@ -21356,37 +21465,7 @@ class StudioController(QObject):
 
     @Slot(str)
     def add_blank_visual(self, visual_type: str) -> None:
-        labels = {
-            "bar": "Bar chart",
-            "column": "Column chart",
-            "stackedBar": "Stacked bar chart",
-            "stackedColumn": "Stacked column chart",
-            "bar100": "100% stacked bar chart",
-            "column100": "100% stacked column chart",
-            "stackedArea": "Stacked area chart",
-            "area100": "100% stacked area chart",
-            "waterfall": "Waterfall chart",
-            "treemap": "Treemap",
-            "ribbon": "Ribbon chart",
-            "matrix": "Matrix",
-            "scatter": "Scatter chart",
-            "line": "Line chart",
-            "lineStackedColumn": "Line and stacked column chart",
-            "lineClusteredColumn": "Line and clustered column chart",
-            "gauge": "Gauge",
-            "kpi": "KPI",
-            "map": "Map",
-            "filledMap": "Filled map",
-            "shapeMap": "Shape map",
-            "area": "Area chart",
-            "pie": "Pie chart",
-            "donut": "Donut chart",
-            "funnel": "Funnel chart",
-            "card": "Card",
-            "table": "Table",
-            "slicer": "Slicer",
-        }
-        base_title = labels.get(visual_type)
+        base_title = _DEFAULT_VISUAL_TITLES.get(visual_type)
         if base_title is None:
             self._set_status("Choose a supported visual type.")
             return
@@ -23413,6 +23492,8 @@ class StudioController(QObject):
         legend_model_table_id: str,
         visual_axis_values: tuple[Any, ...] | None = None,
         clustered: bool = False,
+        category_members: dict[tuple[Any, ...], set[Any]] | None = None,
+        category_order: dict[tuple[Any, ...], tuple[str, tuple]] | None = None,
     ) -> list[dict[str, object]]:
         if not category_column:
             return []
@@ -23451,11 +23532,12 @@ class StudioController(QObject):
             tuple[tuple[Any, ...], tuple[Any, ...]], Decimal | None
         ] = {}
         for category_key, legend_key in groups:
-            filters = {
-                category_column: (
-                    _BLANK_MEMBER if category_key == BLANK_MEMBER_KEY else category_values[category_key]
-                ),
-            }
+            category_filter: Any = (
+                _BLANK_MEMBER if category_key == BLANK_MEMBER_KEY else category_values[category_key]
+            )
+            if category_members is not None and category_key in category_members:
+                category_filter = set(category_members[category_key])  # UX2.2: a date group is all its days
+            filters = {category_column: category_filter}
             if stacked and legend_column:
                 filters[legend_column] = (
                     _BLANK_MEMBER if legend_key == BLANK_MEMBER_KEY else legend_values[legend_key]
@@ -23465,9 +23547,10 @@ class StudioController(QObject):
                 group_table_id, blank_member_drawn,
             )
         category_keys = {category for category, _ in groups}
-        category_order = self._active_model_column_sort_order(
-            category_model_table_id, category_column, group_table_id, category_values,
-        )
+        if category_order is None:
+            category_order = self._active_model_column_sort_order(
+                category_model_table_id, category_column, group_table_id, category_values,
+            )
         categories = self._ordered_category_keys(
             category_keys - {BLANK_MEMBER_KEY}, category_order,
             lambda key: (
@@ -23602,9 +23685,9 @@ class StudioController(QObject):
         bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
         x_binding = _visual_well_binding(x_axis, bound_table_id)
         y_binding = _visual_well_binding(y_axis, bound_table_id)
-        legend_well_name = "Column legend" if visual.get("type") == "lineStackedColumn" else "Legend"
+        legend_well_name = "Column legend" if visual.get("type") in {"lineStackedColumn", "lineClusteredColumn"} else "Legend"
         legend_binding = _visual_well_binding(fields.get(legend_well_name, []), bound_table_id)
-        if visual.get("type") == "lineStackedColumn" and value_well == "Line Y-axis":
+        if visual.get("type") in {"lineStackedColumn", "lineClusteredColumn"} and value_well == "Line Y-axis":
             # The line is never split by the column legend.
             legend_binding = None
         x_col = x_binding[1] if x_binding else None
@@ -23613,6 +23696,8 @@ class StudioController(QObject):
         if visual.get("type") in {"pie", "donut"} and legend_col:
             # UX2.1: the legend gives the slices, as it gives the segments of a stacked chart; an axis is ignored
             x_binding, x_col, legend_binding, legend_col = legend_binding, legend_col, None, None
+        details_binding = _visual_well_binding(fields.get("Details", []), bound_table_id)
+        details_col = details_binding[1] if details_binding and details_binding[0] == bound_table_id else None
         aggregation = str(
             visual.get("field_aggregations", {}).get(y_col, "sum")
         ).casefold()
@@ -23659,13 +23744,43 @@ class StudioController(QObject):
             visual_name, visual_rows, bound_table_id
         )
 
+        date_members: dict[tuple[Any, ...], set[Any]] | None = None
+        date_order: dict[tuple[Any, ...], tuple[str, tuple]] | None = None
+        if (
+            x_col and x_binding and x_binding[0] == bound_table_id and not _visual_measure_name(x_col)
+            and self._model_column_type(bound_table_id, x_col) in {"date", "datetime"}
+        ):
+            grouped_dates = _date_axis_groups(visual_rows, x_col)
+            if grouped_dates is not None:  # UX2.2: a Date axis groups by year, or by month within one year
+                visual_rows, date_members, date_order = grouped_dates
+        y_bindings = [_visual_well_binding([item], bound_table_id) for item in y_axis]
+        if (
+            x_col is None and legend_col is None and value_well == "Y-axis"
+            and visual.get("type") in _MULTI_VALUE_TYPES and len(y_bindings) >= 2
+            and all(binding is not None and binding[0] == bound_table_id and not _visual_measure_name(binding[1])
+                    for binding in y_bindings)
+        ):
+            # UX2.2: two or more value columns and no axis: each column is one value, labelled by its name
+            return self._value_columns_series(visual, visual_rows, [binding[1] for binding in y_bindings])
+
         measure_name = _visual_measure_name(y_col)
+        if (
+            visual.get("type") in {"pie", "donut"} and measure_name is None and y_col
+            and details_col and details_col != y_col
+        ):
+            return self._pie_detail_series(
+                visual_rows, x_col, x_binding[0] if x_binding else "", details_col, y_col, aggregation, bound_table_id,
+            )
         is_stacked_chart = visual.get("type") in {
             "stackedBar", "stackedColumn", "bar100", "column100",
             "stackedArea", "area100", "ribbon",
         } or (visual.get("type") == "lineStackedColumn" and value_well != "Line Y-axis" and bool(legend_col))
         clustered = (
-            visual.get("type") in _CLUSTERED_LEGEND_TYPES and bool(legend_col) and not is_stacked_chart
+            (
+                visual.get("type") in _CLUSTERED_LEGEND_TYPES
+                or (visual.get("type") == "lineClusteredColumn" and value_well != "Line Y-axis")
+            )
+            and bool(legend_col) and not is_stacked_chart
         )
         is_legend_split = is_stacked_chart or clustered
         if measure_name:
@@ -23686,6 +23801,8 @@ class StudioController(QObject):
                     ),
                     visual_axis_values=visual_axis_values,
                     clustered=clustered,
+                    category_members=date_members,
+                    category_order=date_order,
                 )
             except LargeTableError as exc:
                 self._set_status(str(exc))
@@ -23743,7 +23860,7 @@ class StudioController(QObject):
                     },
                 )
 
-            category_order = self._active_model_column_sort_order(
+            category_order = date_order if date_order is not None else self._active_model_column_sort_order(
                 x_binding[0] if x_binding else "", x_col, bound_table_id,
                 category_values,
             )
@@ -23825,7 +23942,7 @@ class StudioController(QObject):
                 },
             )
 
-        model_order = self._active_model_column_sort_order(
+        model_order = date_order if date_order is not None else self._active_model_column_sort_order(
             x_binding[0] if x_binding else "", x_col or "", bound_table_id,
             category_values,
         )
@@ -23880,6 +23997,102 @@ class StudioController(QObject):
                 for key, value in sorted(aggregated.items(), key=lambda item: item[1], reverse=True)
             ]
 
+        return series
+
+    def _model_column_type(self, table_id: str, column: str) -> str:
+        table = next(
+            (item for item in self._project.get("model", {}).get("tables", []) if item.get("id") == table_id),
+            None,
+        )
+        return str((table or {}).get("column_types", {}).get(column, "text"))
+
+    def _value_columns_series(
+        self, visual: dict[str, Any], rows: list[dict[str, Any]], columns: list[str],
+    ) -> list[dict[str, object]]:
+        """UX2.2: one value per column, labelled by the column name, in the order of the Y-axis well."""
+        series: list[dict[str, object]] = []
+        for column in columns:
+            aggregation = str(visual.get("field_aggregations", {}).get(column, "sum")).casefold()
+            if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
+                aggregation = "sum"
+            total = Decimal(0)
+            count = 0
+            for row in rows:
+                raw = row.get(column)
+                if aggregation == "count":
+                    if raw is None or raw == "" or is_cell_error(raw):
+                        continue
+                    total += 1
+                else:
+                    amount = _report_number(raw)
+                    if amount is None:
+                        continue
+                    total += amount
+                count += 1
+            if aggregation == "average":
+                if not count:
+                    continue
+                total = total / count
+            series.append({"label": column, "value": float(total)})
+        return series
+
+    def _pie_detail_series(
+        self,
+        rows: list[dict[str, Any]],
+        category_column: str | None,
+        table_id: str,
+        detail_column: str,
+        value_column: str,
+        aggregation: str,
+        bound_table_id: str,
+    ) -> list[dict[str, object]]:
+        """UX2.2: a pie or donut with a Details well has one slice per (Legend, Details) pair, coloured by the Legend."""
+        amounts: dict[tuple[tuple[Any, ...], tuple[Any, ...]], Decimal] = {}
+        category_values: dict[tuple[Any, ...], Any] = {}
+        detail_values: dict[tuple[Any, ...], Any] = {}
+        for row in rows:
+            raw = row.get(value_column)
+            if aggregation == "count":
+                if raw is None or raw == "" or is_cell_error(raw):
+                    continue
+                amount = Decimal(1)
+            else:
+                amount = _report_number(raw)
+                if amount is None:
+                    continue
+            category = row.get(category_column) if category_column else ""
+            detail = row.get(detail_column)
+            category_key, detail_key = cell_key(category), cell_key(detail)
+            category_values.setdefault(category_key, category)
+            detail_values.setdefault(detail_key, detail)
+            key = (category_key, detail_key)
+            amounts[key] = amounts.get(key, Decimal(0)) + amount
+        category_order = self._active_model_column_sort_order(
+            table_id, category_column or "", bound_table_id, category_values,
+        )
+        categories = self._ordered_category_keys(
+            {category for category, _ in amounts}, category_order,
+            lambda key: (_report_cell_text(category_values[key]).casefold(), _report_cell_text(category_values[key]), repr(key)),
+        )
+        details = self._ordered_category_keys(
+            {detail for _, detail in amounts}, None,
+            lambda key: (_report_cell_text(detail_values[key]).casefold(), _report_cell_text(detail_values[key]), repr(key)),
+        )
+        series: list[dict[str, object]] = []
+        for index, category in enumerate(categories):
+            for detail_index, detail in enumerate(details):
+                if (category, detail) not in amounts:
+                    continue
+                detail_text = _report_cell_text(detail_values[detail])
+                label = (
+                    f"{_report_cell_text(category_values[category])} / {detail_text}"
+                    if category_column else detail_text
+                )
+                series.append({
+                    "label": label,
+                    "value": float(amounts[(category, detail)]),
+                    "colorIndex": index if category_column else detail_index,
+                })
         return series
 
     def _refresh_model_view(self) -> None:
@@ -24158,6 +24371,8 @@ class StudioController(QObject):
             well_order = ("Trend axis",)
         elif source_visual.get("type") in {"map", "filledMap", "shapeMap"}:
             well_order = ("Location",)
+        elif source_visual.get("type") in {"pie", "donut"}:
+            well_order = ("Legend", "X-axis")  # UX2.2: a pie's category is its Legend well
         else:
             well_order = ("Rows", "Fields", "Field", "X-axis", "Category")
         for well_name in well_order:

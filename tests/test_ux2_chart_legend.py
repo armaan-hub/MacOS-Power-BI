@@ -144,8 +144,10 @@ def test_no_legend_field_keeps_today_series(tmp_path: Path) -> None:
     controller = _controller(tmp_path, F1_CSV)
     for visual_type in CLUSTERED_TYPES + ["pie", "donut"]:
         for value_field, key in (("Sales", "Sales"), (MEASURE, "measure")):
+            # UX2.2: a pie or donut has no X-axis well; its category is the Legend well
+            category_well = "Legend" if visual_type in {"pie", "donut"} else "X-axis"
             series = _chart(controller, visual_type, f"plain {visual_type} {key}", [
-                ("X-axis", "Region"), ("Y-axis", value_field),
+                (category_well, "Region"), ("Y-axis", value_field),
             ])
             assert series == [
                 {"label": label, "value": value} for label, value in PLAIN[(visual_type, key)]

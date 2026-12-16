@@ -305,14 +305,14 @@ class ReportVisualTests(unittest.TestCase):
         self.controller.add_visual("bar", "Dated", 10, 10, 300, 200)
         self.controller.add_field_to_well("X-axis", "Date")
         self.controller.add_field_to_well("Y-axis", _visual_measure_binding("AllSelTotal"))
-        self.assertEqual(_pairs(self.controller._generate_dynamic_visual_series("Dated")), [("2025-06-01", 170.0)])
+        self.assertEqual(_pairs(self.controller._generate_dynamic_visual_series("Dated")), [("Jun", 170.0)])  # UX2.2: one year, by month
 
     def test_time_intelligence_on_date_axis_is_unchanged(self) -> None:
         self.controller.add_visual("bar", "YTD", 10, 10, 300, 200)
         self.controller.add_field_to_well("X-axis", "Date")
         self.controller.add_field_to_well("Y-axis", _visual_measure_binding("YTD"))
         self.assertEqual(_pairs(self.controller._generate_dynamic_visual_series("YTD")),
-                         [("2024-06-01", 145.0), ("2025-06-01", 170.0)])
+                         [("2024", 145.0), ("2025", 170.0)])  # UX2.2: two years, by year
 
     def test_blank_group_has_one_filter_stays_true(self) -> None:
         # the blank group holds the stored "" and BLANK as one value, so HASONEFILTER is TRUE there
