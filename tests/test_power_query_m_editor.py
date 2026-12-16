@@ -3549,7 +3549,7 @@ in
         dialog = TransformDataDialog(self.source)
         header = dialog.preview_header
 
-        self.assertEqual(header.height(), 148)
+        self.assertEqual(header.height(), 160)
         self.assertEqual(header._profiles[0]["name"], "Region")
         self.assertEqual(header._profiles[0]["distinct"], 2)
         self.assertEqual(header._profiles[0]["unique"], 2)
@@ -3559,9 +3559,9 @@ in
         dialog._show_profile_view(False)
         self.assertEqual(header.height(), 27)
         dialog._show_quality_view(True)
-        self.assertEqual(header.height(), 78)
+        self.assertEqual(header.height(), 84)
         dialog._show_profile_view(True)
-        self.assertEqual(header.height(), 148)
+        self.assertEqual(header.height(), 160)
         dialog.deleteLater()
 
     def test_preview_column_menu_sorts_rows(self) -> None:

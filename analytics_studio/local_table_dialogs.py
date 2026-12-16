@@ -727,7 +727,13 @@ class _PowerQueryProfileHeader(QHeaderView):
     typeIconClicked = Signal(int)
 
     _HEADER_ROW_HEIGHT = 27
-    _FULL_HEIGHT = 148
+    # Quality block: 3 text lines of _QUALITY_LINE_HEIGHT under the name row, then the bars (UX2.5, UI-016).
+    _QUALITY_LINE_HEIGHT = 16
+    _QUALITY_TOP_GAP = 5
+    _QUALITY_VALUE_WIDTH = 46
+    _BARS_HEIGHT = 50
+    _QUALITY_BLOCK_END = _HEADER_ROW_HEIGHT + _QUALITY_TOP_GAP + 3 * _QUALITY_LINE_HEIGHT
+    _FULL_HEIGHT = _QUALITY_BLOCK_END + 8 + _BARS_HEIGHT + 3 + 15 + 4
     _FILTER_BUTTON_SIZE = QSize(23, 21)
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -774,7 +780,7 @@ class _PowerQueryProfileHeader(QHeaderView):
         if self._show_quality and self._show_distribution:
             height = self._FULL_HEIGHT
         elif self._show_quality:
-            height = 78
+            height = self._QUALITY_BLOCK_END + 4
         elif self._show_distribution:
             height = 106
         else:
@@ -1066,7 +1072,7 @@ class _PowerQueryProfileHeader(QHeaderView):
             rect.top() + self._HEADER_ROW_HEIGHT,
         )
 
-        y = rect.top() + self._HEADER_ROW_HEIGHT + 5
+        y = rect.top() + self._HEADER_ROW_HEIGHT + self._QUALITY_TOP_GAP
         if self._show_quality:
             painter.setFont(self.font())
             painter.setPen(QColor("#4d555c"))
@@ -1077,30 +1083,32 @@ class _PowerQueryProfileHeader(QHeaderView):
             ):
                 painter.setPen(QPen(QColor(color), 1))
                 painter.setBrush(QColor(color))
-                painter.drawEllipse(rect.left() + 9, y + 3, 6, 6)
+                painter.drawEllipse(rect.left() + 9, y + 5, 6, 6)
                 painter.setPen(QColor("#4d555c"))
                 painter.drawText(
                     rect.left() + 21,
                     y,
-                    max(40, rect.width() - 56),
-                    13,
+                    max(40, rect.width() - 21 - self._QUALITY_VALUE_WIDTH - 12),
+                    self._QUALITY_LINE_HEIGHT,
                     Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                     label,
                 )
                 painter.drawText(
-                    rect.right() - 40,
+                    rect.right() - self._QUALITY_VALUE_WIDTH - 6,
                     y,
-                    34,
-                    13,
+                    self._QUALITY_VALUE_WIDTH,
+                    self._QUALITY_LINE_HEIGHT,
                     Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                     str(value),
                 )
-                y += 13
+                y += self._QUALITY_LINE_HEIGHT
 
         if self._show_distribution:
             counts = profile.get("frequencies", [])
-            chart_top = rect.top() + (76 if self._show_quality else 39)
-            chart_bottom = rect.top() + (126 if self._show_quality else 86)
+            chart_top = rect.top() + (self._QUALITY_BLOCK_END + 8 if self._show_quality else 39)
+            chart_bottom = rect.top() + (
+                self._QUALITY_BLOCK_END + 8 + self._BARS_HEIGHT if self._show_quality else 86
+            )
             chart_left = rect.left() + 7
             chart_right = rect.right() - 7
             painter.fillRect(
@@ -1303,13 +1311,18 @@ _RIBBON_ICON_PIXEL_SIZES = (16, 32, 64)
 
 def _fluent_ribbon_icon(name: str) -> QIcon | None:
     """A Fluent icon from qml/icons/fluent, drawn in the theme accent so every ribbon icon has one colour (UX1.11)."""
+    return _fluent_icon_in_colour(name, None)
+
+
+def _fluent_icon_in_colour(name: str, color: str | None) -> QIcon | None:
+    """The Fluent icon `name` drawn in `color` (the theme accent when None)."""
     folder = Path(__file__).resolve().parent / "qml" / "icons" / "fluent"
     path = folder / f"{name}_20_regular.svg"
     if not path.is_file():
         path = next(iter(sorted(folder.glob(f"{name}_*_20_regular.svg"))), None)
         if path is None:
             return None
-    accent = LIGHT_TOKENS["accent"]
+    accent = color or LIGHT_TOKENS["accent"]
     svg = re.sub(r'fill="#[0-9a-fA-F]{6}"', f'fill="{accent}"', path.read_text(encoding="utf-8"))
     if re.search(r"<(path|rect|circle|ellipse|polygon|polyline|line)\b(?![^>]*\bfill=)", svg):
         svg = re.sub(r"<svg\b(?![^>]*\bfill=)", f'<svg fill="{accent}"', svg, count=1)
@@ -5238,7 +5251,12 @@ class TransformDataDialog(QDialog):
         self.file_button = QToolButton(self.ribbon_tabs)
         self.file_button.setObjectName("powerQueryFileButton")
         self.file_button.setText("File")
-        self.file_button.setFixedSize(56, 29)
+        file_icon = _fluent_icon_in_colour("document", "#ffffff")
+        if file_icon is not None:
+            self.file_button.setIcon(file_icon)
+            self.file_button.setIconSize(QSize(16, 16))
+            self.file_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.file_button.setFixedSize(78, 29)
         self.file_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         self.file_menu = QMenu(self.file_button)
         self.file_button.setMenu(self.file_menu)
@@ -6246,6 +6264,7 @@ class TransformDataDialog(QDialog):
             menu_button_popup: bool = False,
             enabled: bool = True,
             menu_label: str | None = None,
+            max_width: int | None = None,
         ) -> dict[str, Any]:
             entry = {
                 "label": label,
@@ -6267,6 +6286,8 @@ class TransformDataDialog(QDialog):
                 entry["menu_button_popup"] = True
             if menu_label is not None:
                 entry["menu_label"] = menu_label
+            if max_width is not None:
+                entry["max_width"] = max_width
             return entry
 
         self.home_advanced_editor_button = QToolButton(self)
@@ -6369,15 +6390,16 @@ class TransformDataDialog(QDialog):
         ]
         home_groups = [
             ("Close", [action(
-                "Close &\nLoad",
+                "Close &&\nApply",
                 "Apply the staged query changes and return to the report.",
                 self.apply_button.click,
                 object_name="powerQueryCloseApplyButton",
                 size="large",
                 slot=(0, 0, 3, 1),
                 width=48,
+                max_width=65,
                 menu_items=[
-                    ("Close & Load", self.apply_button.click, True),
+                    ("Close && Apply", self.apply_button.click, True),
                     ("Close", self.request_close, True),
                 ],
                 menu_button_popup=True,
@@ -6594,9 +6616,9 @@ class TransformDataDialog(QDialog):
             ], "office"),
             ("Any Column", [
                 command("Change Type", "convert_type", "Convert values to a supported data type.", slot=(0, 0, 1, 1)),
-                command("Type w/ Locale", "convert_type_using_locale", "Convert values using an explicit culture.", slot=(1, 0, 1, 1)),
+                command("Using Locale", "convert_type_using_locale", "Convert values using an explicit culture.", slot=(1, 0, 1, 1)),
                 command("Rename", "rename_column", "Rename the selected column.", slot=(2, 0, 1, 1)),
-                command("Reorder", "reorder_columns", "Drag columns into the required order.", slot=(3, 0, 1, 1)),
+                command("Move Columns", "reorder_columns", "Drag columns into the required order.", slot=(3, 0, 1, 1)),
                 command("Fill Down", "fill_down", "Fill blank cells with the preceding value.", slot=(0, 1, 1, 1)),
                 command("Fill Up", "fill_up", "Fill blank cells with the following value.", slot=(1, 1, 1, 1)),
                 command("Pivot Column", "pivot_column", "Pivot distinct values into columns.", slot=(2, 1, 1, 1)),
@@ -6649,8 +6671,8 @@ class TransformDataDialog(QDialog):
             ], "office"),
             ("From Text", [
                 command("Merge Columns", "merge_columns", "Combine selected columns in their displayed order.", size="medium", slot=(0, 0, 3, 1)),
-                command("Extract Delim.", "extract_text_by_delimiter", "Extract text around a selected delimiter occurrence.", slot=(0, 1, 1, 1)),
-                command("Between Delims", "extract_text_between_delimiters", "Extract text between matching delimiters.", slot=(1, 1, 1, 1)),
+                command("Text Before/After Delimiter", "extract_text_by_delimiter", "Extract text around a selected delimiter occurrence.", slot=(0, 1, 1, 1)),
+                command("Text Between Delimiters", "extract_text_between_delimiters", "Extract text between matching delimiters.", slot=(1, 1, 1, 1)),
             ], "office"),
         ]
 
@@ -6767,6 +6789,8 @@ class TransformDataDialog(QDialog):
                 ),
             ], "office"),
         ]
+
+        # The View tab keeps the Tools and Help groups too; the Tools and Help tabs are shown as well (UX2.5, UI-017).
         view_groups.extend(tools_groups)
         view_groups.extend(help_groups)
 
@@ -6803,8 +6827,6 @@ class TransformDataDialog(QDialog):
                 font-weight: 600;
             }}
         """)
-        tab_bar.setTabVisible(4, False)
-        tab_bar.setTabVisible(5, False)
         self.ribbon_tabs.setStyleSheet(
             "QToolButton[powerQueryRibbonSize=\"large\"]::menu-indicator,"
             "QToolButton[powerQueryRibbonSize=\"medium\"]::menu-indicator {"
@@ -6965,7 +6987,12 @@ class TransformDataDialog(QDialog):
                 button.setIconSize(icon_size)
                 button.setProperty("powerQueryRibbonSize", size)
                 # Never smaller than the text, icon and menu arrow need.
-                button.setFixedSize(self._fit_ribbon_button_size(button, button_size))
+                fitted = self._fit_ribbon_button_size(button, button_size)
+                if entry.get("max_width"):
+                    # "Close && Apply" draws "Close &"; an unpolished size hint measures the "&&" much wider, which
+                    # would push the Close group into a dropdown, so its width is capped (UX2.5).
+                    fitted = QSize(min(fitted.width(), int(entry["max_width"])), fitted.height())
+                button.setFixedSize(fitted)
                 button.setEnabled(bool(entry.get("enabled", True)))
                 button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
                 button.setAutoRaise(True)
@@ -7149,7 +7176,8 @@ class TransformDataDialog(QDialog):
         line = ""
         for word in text.split():
             candidate = f"{line} {word}".strip()
-            if line and len(candidate) > 7:
+            # "&&" is drawn as one "&" and stays on the line of the word before it (UX2.5).
+            if line and len(candidate.replace("&&", "&")) > 7 and word not in ("&", "&&"):
                 wrapped.append(line)
                 line = word
             else:
@@ -7211,12 +7239,12 @@ class TransformDataDialog(QDialog):
             "remove_sparse_top_rows": "table_edit_c65911",
             "remove_sparse_bottom_rows": "table_edit_c65911",
             "remove_alternate_rows": "table_edit_c65911",
-            "sort_rows": "data_bar_vertical_ascending",
-            "sort_rows_by_columns": "data_bar_vertical_ascending",
+            "sort_rows": "arrow_sort",
+            "sort_rows_by_columns": "text_sort_ascending",
             "group_by": "table_multiple_107c71",
             "remove_duplicates": "dismiss_c65911",
             "keep_duplicates": "table_multiple_107c71",
-            "count_rows": "data_bar_vertical",
+            "count_rows": "number_row",
             "convert_type": "table_edit",
             "convert_type_using_locale": "document",
             "trim_text": "text_align_left",
@@ -7233,8 +7261,8 @@ class TransformDataDialog(QDialog):
             "extract_text_by_delimiter": "text_add",
             "extract_text_between_delimiters": "text_add",
             "merge_columns": "table_multiple_107c71",
-            "fill_down": "data_bar_vertical",
-            "fill_up": "data_bar_vertical_ascending",
+            "fill_down": "arrow_down",
+            "fill_up": "arrow_up",
             "pivot_column": "table_multiple_107c71",
             "unpivot_columns": "table_multiple_107c71",
             "unpivot_other_columns": "table_multiple_107c71",
@@ -7291,7 +7319,7 @@ class TransformDataDialog(QDialog):
             "delete query": "dismiss",
             "applied steps": "checkmark",
             "data preview": "table",
-            "column quality": "data_bar_vertical",
+            "column quality": "shield_checkmark",
             "column profile": "data_histogram",
             "schema view": "table_edit",
             "query settings": "settings",
@@ -7299,12 +7327,12 @@ class TransformDataDialog(QDialog):
             "manage parameters": "math_symbols",
             "query dependencies": "flowchart",
             "diagram view": "flowchart",
-            "count rows": "data_bar_vertical",
+            "count rows": "number_row",
             "add step": "add",
             "update step": "checkmark",
             "remove step": "dismiss",
-            "move step up": "data_bar_vertical_ascending",
-            "move step down": "data_bar_vertical",
+            "move step up": "arrow_circle_up",
+            "move step down": "arrow_circle_down",
             "feature guide": "question",
         }
         operation = str(entry.get("operation", "")).casefold()

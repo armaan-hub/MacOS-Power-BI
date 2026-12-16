@@ -434,7 +434,7 @@ class ImportLifecycleTests(unittest.TestCase):
                     )
 
                     # A first-import Transform stays staged until the visible
-                    # Home ribbon Close & Load command accepts the session.
+                    # Home ribbon Close & Apply command accepts the session.
                     self.assertEqual(controller._project, project_before)
                     self.assertEqual(controller._loaded_candidates, candidates_before)
                     self.assertEqual(controller.headers, headers_before)
@@ -456,7 +456,7 @@ class ImportLifecycleTests(unittest.TestCase):
                         "Home",
                     )
                     self.assertEqual(
-                        " ".join(close_load_button.text().split()), "Close & Load"
+                        " ".join(close_load_button.text().split()), "Close && Apply"
                     )
                     self.assertFalse(dialog.buttons.isVisible())
                     self.assertTrue(close_load_button.isVisible())

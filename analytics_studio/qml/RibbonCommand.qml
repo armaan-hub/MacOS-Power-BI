@@ -43,13 +43,19 @@ Item {
     }
 
     HoverHandler { id: hover }
-    ToolTip.visible: hover.hovered
-    ToolTip.text: (root.label.length > 0 ? root.label : root.visibleLabel)
-                  + (root.description.length > 0 ? "\n" + root.description : "")
-                  + (root.unavailableReason.length > 0 ? "\n" + root.unavailableReason
-                     : (!root.available && root.description.length === 0
-                        ? "\nThis command is not available in this release." : ""))
-    ToolTip.delay: 450
+    // Opens below the button so it stays inside the window under the top ribbon row (UX2.5, UI-025).
+    ToolTip {
+        id: commandToolTip
+        objectName: "ribbonCommandToolTip"
+        visible: hover.hovered
+        delay: 450
+        y: root.height + 2
+        text: (root.label.length > 0 ? root.label : root.visibleLabel)
+              + (root.description.length > 0 ? "\n" + root.description : "")
+              + (root.unavailableReason.length > 0 ? "\n" + root.unavailableReason
+                 : (!root.available && root.description.length === 0
+                    ? "\nThis command is not available in this release." : ""))
+    }
 
     Button {
         id: button
@@ -168,14 +174,15 @@ Item {
             contentItem: RowLayout {
                 spacing: 1
                 Text {
+                    objectName: "ribbonGetDataLabel"
                     Layout.fillWidth: true
-                    text: "Get\ndata"
+                    text: "Get data"
                     color: "#283a48"
                     font.pixelSize: 9
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
-                    wrapMode: Text.WordWrap
-                    maximumLineCount: 2
+                    wrapMode: Text.NoWrap
+                    maximumLineCount: 1
                 }
                 Text {
                     text: "⌄"

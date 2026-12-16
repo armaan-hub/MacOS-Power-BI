@@ -5,3 +5,5 @@ This directory contains a curated set of 20 px regular SVG assets from Microsoft
 Upstream: https://github.com/microsoft/fluentui-system-icons
 
 The upstream package is MIT licensed. See [LICENSE.txt](LICENSE.txt).
+
+Added in UX2.5 from the same package (`@fluentui/svg-icons` 1.1.343, MIT, unchanged, plain 20 px regular only): `arrow_down`, `arrow_up`, `arrow_sort`, `arrow_circle_up`, `arrow_circle_down`, `number_row`, `text_sort_ascending`.

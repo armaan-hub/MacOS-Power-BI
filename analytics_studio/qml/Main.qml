@@ -506,7 +506,7 @@ ApplicationWindow {
     }
     readonly property var dataHomeGroups: [
         { title: "Data", actions: [
-            { label: "Get data", visibleLabel: "Get data", width: 48, iconName: "getData", commandId: "data.openPicker", splitGetData: true, description: "Choose a connector from the full data source picker." },
+            { label: "Get data", visibleLabel: "Get data", width: 56, iconName: "getData", commandId: "data.openPicker", splitGetData: true, description: "Choose a connector from the full data source picker." },
             { label: "Excel workbook", visibleLabel: "Excel\nworkbook", width: 50, iconName: "excel", commandId: "data.importExcel", description: "Import a workbook from an Excel file." },
             { label: "OneLake catalog", visibleLabel: "OneLake\ncatalog", width: 50, iconName: "databaseLink", commandId: "disabled.oneLake", available: false, description: "OneLake connections require an external service and are not available in this local release." },
             { label: "SQL Server", visibleLabel: "SQL Server", width: 44, iconName: "database", commandId: "data.sqlServer", description: "Connect to SQL Server over ODBC, preview a table or view, and import it locally." },
@@ -540,10 +540,12 @@ ApplicationWindow {
                 { label: "Open project", visibleLabel: "Open", iconName: "open", commandId: "project.open", description: "Open a saved Analytics Studio project." },
                 { label: "Save", visibleLabel: "Save", iconName: "save", commandId: "project.save", description: "Save the current project." },
                 { label: "Save as", visibleLabel: "Save as", iconName: "saveAs", commandId: "project.saveAs", description: "Save a copy to another location." },
-                { label: "Export report (PDF)", visibleLabel: "Export PDF", iconName: "pdf", commandId: "report.exportPdf", description: "Export visible report pages as an A4 landscape PDF." }
+                { label: "Export report (PDF)", visibleLabel: "Export PDF", iconName: "pdf", commandId: "report.exportPdf", description: "Export visible report pages as an A4 landscape PDF." },
+                { label: "Quit Analytics Studio", visibleLabel: "Quit", iconName: "close", commandId: "app.quit", description: "Close Analytics Studio." }
             ]},
             { title: "Data", actions: [
-                { label: "Get data", visibleLabel: "Get data", width: 48, iconName: "getData", commandId: "data.openPicker", splitGetData: true, description: "Choose a connector from the full data source picker." },
+                { label: "Get data", visibleLabel: "Get data", width: 56, iconName: "getData", commandId: "data.openPicker", splitGetData: true, description: "Choose a connector from the full data source picker." },
+                { label: "Import data", visibleLabel: "Import\ndata", iconName: "table", commandId: "data.importFile", description: "Import a CSV, Excel, or JSON file." },
                 { label: "Export data", visibleLabel: "Export", iconName: "share", commandId: "project.exportData", description: "Export the active table to a CSV file." }
             ]}
         ]},
@@ -555,7 +557,7 @@ ApplicationWindow {
                 { label: "Format painter", visibleLabel: "Format\npainter", width: 40, iconName: "formatPainter", commandId: "format.painter", description: "Copy format of the selected report visual." }
             ]},
             { title: "Data", actions: [
-                { label: "Get data", visibleLabel: "Get data", width: 48, iconName: "getData", commandId: "data.openPicker", splitGetData: true, description: "Choose a connector from the full data source picker." },
+                { label: "Get data", visibleLabel: "Get data", width: 56, iconName: "getData", commandId: "data.openPicker", splitGetData: true, description: "Choose a connector from the full data source picker." },
                 { label: "Excel workbook", visibleLabel: "Excel\nworkbook", width: 50, iconName: "excel", commandId: "data.importExcel", description: "Import a workbook from an Excel file." },
                 { label: "OneLake catalog", visibleLabel: "OneLake\ncatalog", width: 50, iconName: "databaseLink", commandId: "disabled.oneLake", available: false, description: "OneLake connections require an external service and are not available in this local release." },
                 { label: "SQL Server", visibleLabel: "SQL Server", width: 44, iconName: "database", commandId: "data.sqlServer", description: "Connect to SQL Server over ODBC, preview a table or view, and import it locally." },
@@ -962,6 +964,7 @@ ApplicationWindow {
         case "project.saveAs": mainWindow.studioController.executeCommand("saveProjectAs"); break
         case "project.exportData": mainWindow.studioController.executeCommand("exportData"); break
         case "report.exportPdf": mainWindow.openReportPdfDialog(); break
+        case "app.quit": mainWindow.studioController.executeCommand("quit"); break
         case "data.openPicker": openGetDataPicker(null); break
         case "data.sqlServer": clearFieldSearch(); mainWindow.studioController.connectDataSource("microsoft_sql_server"); break
         case "data.importCsv": clearFieldSearch(); mainWindow.studioController.executeCommand("importCsv"); break
@@ -1394,19 +1397,8 @@ ApplicationWindow {
         }
     }
 
+    // The menu bar has no File menu: the ribbon File tab is the one File entry (UX2.5, UI-024).
     menuBar: MenuBar {
-        Menu {
-            title: "File"
-            MenuItem { text: "New Project"; onTriggered: mainWindow.runCommand("project.new") }
-            MenuItem { text: "Open Project…"; onTriggered: mainWindow.runCommand("project.open") }
-            MenuSeparator {}
-            MenuItem { text: "Save"; onTriggered: mainWindow.runCommand("project.save") }
-            MenuItem { text: "Save As…"; onTriggered: mainWindow.runCommand("project.saveAs") }
-            MenuSeparator {}
-            MenuItem { text: "Import data…"; onTriggered: mainWindow.runCommand("data.importFile") }
-            MenuSeparator {}
-            MenuItem { text: "Quit Analytics Studio"; onTriggered: mainWindow.studioController.executeCommand("quit") }
-        }
         Menu {
             title: "View"
             MenuItem { text: "Report"; onTriggered: mainWindow.runCommand("view.report") }
@@ -2989,7 +2981,7 @@ ApplicationWindow {
                                     Layout.preferredHeight: 29
                                     Layout.leftMargin: 7
                                     Icon { name: "filter"; color: "#61798b"; implicitWidth: 14; implicitHeight: 14 }
-                                    Text { Layout.fillWidth: true; text: "Filters"; color: "#354755"; font.pixelSize: 9; font.weight: Font.DemiBold }
+                                    Text { Layout.fillWidth: true; text: "Filters"; color: "#354755"; font.pixelSize: ThemeTokens.paneHeaderSize; font.weight: Font.DemiBold }
                                     ToolButton {
                                         objectName: "collapseReportFiltersPaneButton"
                                         onClicked: mainWindow.filtersExpanded = false
@@ -3968,7 +3960,7 @@ ApplicationWindow {
                                     Layout.leftMargin: 8
                                     Layout.rightMargin: 2
                                     transform: Translate { y: 2 }
-                                    Text { Layout.fillWidth: true; text: "Visualizations"; color: "#202020"; font.pixelSize: 14; font.weight: Font.DemiBold }
+                                    Text { Layout.fillWidth: true; text: "Visualizations"; color: "#202020"; font.pixelSize: ThemeTokens.paneHeaderSize; font.weight: Font.DemiBold }
                                     ToolButton {
                                         padding: 0
                                         implicitWidth: 24
@@ -5007,7 +4999,7 @@ ApplicationWindow {
                                     Layout.preferredHeight: 29
                                     Layout.leftMargin: 7
                                     Icon { name: "data"; color: "#60798b"; implicitWidth: 14; implicitHeight: 14 }
-                                    Text { Layout.fillWidth: true; text: "Data"; color: "#354755"; font.pixelSize: 9; font.weight: Font.DemiBold }
+                                    Text { Layout.fillWidth: true; text: "Data"; color: "#354755"; font.pixelSize: ThemeTokens.paneHeaderSize; font.weight: Font.DemiBold }
                                     ToolButton {
                                         padding: 0
                                         implicitWidth: 22
