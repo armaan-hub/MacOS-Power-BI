@@ -403,11 +403,15 @@ class QueryParameterTests(unittest.TestCase):
 
                 with patch.object(ManageQueryParametersDialog, "exec", new=stage_manager):
                     dialog._manage_query_parameters()
-                dialog._steps = [self.numeric_filter]
-                dialog._step_metadata = [{}]
+                # UX2.4b: the step follows the import steps the freshly loaded CSV lists first
+                state = dialog._query_states[dialog._active_query_id]
+                imports = list(state.get("steps", []))[:int(state.get("import_step_count", 0))]
+                dialog._steps = [*imports, self.numeric_filter]
+                dialog._step_metadata = [{} for _ in dialog._steps]
                 dialog._preview_candidate = apply_transformations(
                     dialog._source_candidate, dialog._steps,
                     parameters=dialog._parameter_values(),
+                    initial_types=dialog._active_source_types(),
                 )
                 dialog._render_steps()
                 dialog._refresh_preview()

@@ -5253,15 +5253,26 @@ class PowerQueryMEditorDialog(QDialog):
         if start >= len(text_lines) or text_lines[start].strip() != "let":
             return None
         shown = [line.rstrip() for line in text_lines[start + 1:start + 1 + len(head_lines)]]
-        if len(shown) != len(head_lines) or [line.rstrip(",") for line in shown] != [line.rstrip(",") for line in head_lines]:
-            return None
         comments = "".join(f"{line}\n" for line in text_lines[:start])
-        rest = "\n".join(text_lines[start + 1 + len(head_lines):])
-        rest = re.sub(re.escape(last) + r"(?![\w.])", "Source", rest) if last.startswith("#") else re.sub(
-            r"(?<![\w.#])" + re.escape(last) + r"(?![\w.])", "Source", rest
-        )
-        comma = "" if re.match(r"\s*in\b", rest) else ","
-        script = f"{comments}let\n    Source = {_m_quoted_name(self._query_name)}{comma}\n{rest}"
+        if len(shown) == len(head_lines) and [line.rstrip(",") for line in shown] == [line.rstrip(",") for line in head_lines]:
+            rest = "\n".join(text_lines[start + 1 + len(head_lines):])
+            rest = re.sub(re.escape(last) + r"(?![\w.])", "Source", rest) if last.startswith("#") else re.sub(
+                r"(?<![\w.#])" + re.escape(last) + r"(?![\w.])", "Source", rest
+            )
+            comma = "" if re.match(r"\s*in\b", rest) else ","
+            script = f"{comments}let\n    Source = {_m_quoted_name(self._query_name)}{comma}\n{rest}"
+        else:
+            # A script that starts from the query itself (``Source = #"query"``), as on a source with no import steps:
+            # the same script shapes stay accepted on a Load source; the import steps are then put in front of its steps.
+            body = [line for line in text_lines[start + 1:] if line.strip()]
+            first = re.match(r"\s*Source\s*=\s*(.+?)\s*,?\s*$", body[0]) if body else None
+            try:
+                same_query = first is not None and _parse_query_reference(first.group(1)).casefold() == self._query_name.strip().casefold()
+            except PowerQueryMScriptError:
+                same_query = False
+            if not same_query:
+                return None
+            script = self.editor.toPlainText().replace("\r\n", "\n")
         types = _m_column_types_after_steps(import_steps, self._source_column_types)
         head_bindings: list[str] = []
         try:

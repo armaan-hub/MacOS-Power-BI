@@ -17,6 +17,7 @@ from analytics_studio.controller import StudioController
 from analytics_studio.file_import import parse_file
 from analytics_studio.local_table_dialogs import TransformDataDialog
 from analytics_studio.transformations import apply_transformations
+from tests.ux2_4b_support import import_steps_shown, user_step_row  # UX2.4b
 
 
 class AppliedStepEditTests(unittest.TestCase):
@@ -54,27 +55,32 @@ class AppliedStepEditTests(unittest.TestCase):
             source_id, initial_steps, apply_transformations(raw, initial_steps)
         ))
 
-        dialog = TransformDataDialog(raw, initial_steps)
-        dialog.step_list.setCurrentRow(0)
-        self.assertEqual(dialog.replacement_edit.text(), "Eastern")
-        dialog.replacement_edit.setText("East area")
-        dialog._update_selected_step()
-        self.assertEqual(dialog._steps[0]["replacement"], "East area")
-        self.assertEqual(dialog._preview_candidate.rows[0]["Region"], "East")
-        dialog.step_list.setCurrentRow(1)
-        dialog._move_step(-1)
-        self.assertEqual([step["op"] for step in dialog._steps], [
-            "trim_text", "replace_value",
-        ])
-        self.assertEqual(dialog._preview_candidate.rows[0]["Region"], "East area")
-        dialog._accept_candidate()
-        self.assertEqual(dialog.result(), QDialog.DialogCode.Accepted)
+        # UX2.4b: the Load source is shown with its import steps first; the real dialog is driven (never a stand-in built on the
+        # plain table), and the user's steps are the ones after the import steps.
+        seen: dict = {}
 
-        with (
-            patch("analytics_studio.controller.TransformDataDialog", return_value=dialog),
-            patch.object(dialog, "exec", return_value=QDialog.DialogCode.Accepted),
-        ):
-            self.assertTrue(controller.transform_data_dialog())
+        def edit_and_accept(dialog: TransformDataDialog) -> QDialog.DialogCode:
+            count = len(import_steps_shown(controller, source_id))
+            first = user_step_row(dialog, controller, source_id, 0)
+            dialog.step_list.setCurrentRow(first)
+            self.assertEqual(dialog.replacement_edit.text(), "Eastern")
+            dialog.replacement_edit.setText("East area")
+            dialog._update_selected_step()
+            self.assertEqual(dialog._steps[count]["replacement"], "East area")
+            self.assertEqual(dialog._preview_candidate.rows[0]["Region"], "East")
+            dialog.step_list.setCurrentRow(first + 1)
+            dialog._move_step(-1)
+            self.assertEqual([step["op"] for step in dialog._steps[count:]], [
+                "trim_text", "replace_value",
+            ])
+            self.assertEqual(dialog._preview_candidate.rows[0]["Region"], "East area")
+            dialog._accept_candidate()
+            seen["result"] = dialog.result()
+            return QDialog.DialogCode.Accepted
+
+        with patch.object(TransformDataDialog, "exec", new=edit_and_accept):
+            self.assertTrue(controller.transform_data_dialog(), controller.statusMessage)
+        self.assertEqual(seen["result"], QDialog.DialogCode.Accepted)
         saved_source = next(
             item for item in controller._project["data_sources"]
             if item["id"] == source_id
@@ -101,7 +107,6 @@ class AppliedStepEditTests(unittest.TestCase):
             {"Region": "East area", "Revenue": "12"},
             {"Region": "South", "Revenue": "40"},
         ])
-        dialog.deleteLater()
 
 
 if __name__ == "__main__":

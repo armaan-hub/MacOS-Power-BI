@@ -17536,6 +17536,8 @@ class StudioController(QObject):
         if raw_options is None:
             return None
         try:
+            if script_only_query(validate_steps(source.get("transform_steps", []))):
+                return None  # a query that is one script step stays a script-only query (shown plain), as before
             raw_record = {**source, "parser_options": raw_options, "transform_steps": []}
             raw = self._raw_candidate_for_source(raw_record)
             steps = default_import_steps(raw)
@@ -17623,6 +17625,36 @@ class StudioController(QObject):
                 changed["source_record"] = {
                     **plain_record, "parser_options": dict(info["raw_options"]),
                 }
+                try:
+                    fresh_raw = self._raw_candidate_for_source(
+                        {**plain_record, "parser_options": dict(info["raw_options"]), "transform_steps": []}
+                    )
+                    session_raw = result.get("source_candidate")
+                    if isinstance(session_raw, ImportCandidate):
+                        # The session's raw copy carries the plain parse's notices (_present_load_import); the saved raw
+                        # source carries its own. The rows must be the same; the saved copy is what Apply then compares.
+                        shown_raw = deepcopy(fresh_raw)
+                        shown_raw.notices = list(session_raw.notices)
+                        if not _candidate_snapshot_matches(shown_raw, session_raw):
+                            self._set_status(
+                                f"The source for {plain_record.get('name', query_id)!r} changed during the Power Query session. Reopen it and preview again."
+                            )
+                            return None
+                        changed["source_candidate"] = fresh_raw
+                        shown_table = result.get("candidate")
+                        if isinstance(shown_table, ImportCandidate):
+                            # The table the user built carries the session raw copy's notices; the saved one the raw source's.
+                            rebuilt = apply_transformations(
+                                fresh_raw, validate_steps(steps), parameters=parameters,
+                                initial_types=source_types_of_candidate(fresh_raw),
+                            )
+                            shown_copy = deepcopy(shown_table)
+                            shown_copy.notices = list(rebuilt.notices)
+                            if _candidate_snapshot_matches(rebuilt, shown_copy):
+                                changed["candidate"] = rebuilt
+                except (OSError, ProjectFileError, QueryError, TransformationError, TypeError, ValueError) as exc:
+                    self._set_status(f"Could not apply the steps of {plain_record.get('name', query_id)!r}: {exc}")
+                    return None
                 results[query_id] = changed
                 continue
             try:

@@ -101,10 +101,14 @@ class Param3SessionTests(unittest.TestCase):
 
     def set_steps(self, dialog: TransformDataDialog, query_id: str, steps: list[dict]) -> None:
         dialog.query_list.setCurrentRow(dialog._query_order.index(query_id))
-        dialog._steps = copy.deepcopy(steps)
-        dialog._step_metadata = [{} for _ in steps]
+        # UX2.4b: a freshly loaded CSV lists its import steps first; the test's steps follow them (never replace them)
+        state = dialog._query_states[query_id]
+        imports = copy.deepcopy(list(state.get("steps", []))[:int(state.get("import_step_count", 0))])
+        dialog._steps = [*imports, *copy.deepcopy(steps)]
+        dialog._step_metadata = [{} for _ in dialog._steps]
         dialog._preview_candidate = apply_transformations(
             dialog._source_candidate, dialog._steps, parameters=dialog._parameter_values(),
+            initial_types=dialog._active_source_types(),
         )
         dialog._render_steps()
         dialog._refresh_preview()

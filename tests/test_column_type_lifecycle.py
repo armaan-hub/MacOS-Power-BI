@@ -157,7 +157,9 @@ class ColumnTypeLifecycleTests(unittest.TestCase):
 
         def accept_with_unrelated_edit(dialog: TransformDataDialog) -> QDialog.DialogCode:
             root_state = dialog._query_states[source_id]
-            self.assertEqual(root_state["source_column_types"]["Revenue"], "decimal_number")
+            # UX2.4b: the source of a freshly loaded CSV is its raw rows; the detected type is given by the import steps
+            # listed first (Changed Type), which the query's column types carry.
+            self.assertTrue(root_state.get("import_step_count", 0) > 0)
             self.assertEqual(root_state["column_types"]["Revenue"], "decimal_number")
 
             dialog.operation_combo.setCurrentIndex(

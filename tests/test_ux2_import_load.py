@@ -363,6 +363,63 @@ class ImportLoadStepsTests(unittest.TestCase):
             [{"Name": r["Name"], "Total": r["Amount"], "Day": r["Day"]} for r in rows],
         )
 
+    def _apply_with_import_steps_removed(self, controller: StudioController, source_id: str, removed: set[str]):
+        """Close & Apply after the user deleted the import steps whose op is in ``removed`` (UX2.4b round 4).
+        Returns (applied, the steps the dialog then listed, the preview table the user built)."""
+        built: dict = {}
+
+        def run(dialog: TransformDataDialog) -> int:
+            dialog.query_list.setCurrentRow(dialog._query_order.index(source_id))
+            # the real dialog's own Remove, last import step first (as the user deletes them)
+            for index in reversed(range(len(dialog._steps))):
+                if dialog._steps[index]["op"] in removed:
+                    dialog._select_step_row(index)
+                    dialog._remove_step()
+            built["steps"] = list(dialog._steps)
+            built["table"] = dialog._preview_candidate
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted if dialog.accepted_queries is not None else QDialog.DialogCode.Rejected
+
+        with patch.object(TransformDataDialog, "exec", new=run):
+            applied = controller.transform_data_dialog()
+        return applied, built["steps"], built["table"]
+
+    def _assert_refused_by_the_source_settings_guard(self, controller: StudioController, before, sales_id: str) -> None:
+        """Deleting an import step changes the Sales table's column names or types: the source-settings guard refuses it
+        with its own message (the same guard as for a CSV), not the misleading "changed during the Power Query session"
+        (UX2.4b round 4: the raw-copy notices no longer differ), and nothing is stored."""
+        self.assertIn("Source settings must preserve existing column names or data types", controller.statusMessage)
+        self.assertNotIn("changed during the Power Query session", controller.statusMessage)
+        self.assertNotIn("no longer matches its steps", controller.statusMessage)
+        self.assertEqual(self._tables(controller), before)
+        stored = next(s for s in controller._project["data_sources"] if s["id"] == sales_id)
+        self.assertEqual(stored["transform_steps"], [])
+        self.assertNotIn("raw_rows", stored["parser_options"])
+
+    def test_deleting_changed_type_from_an_excel_query_reaches_the_source_settings_guard(self) -> None:
+        controller = StudioController()
+        self._load_everything(controller)
+        sales_id = self._source_id(controller, sheet="Sales")
+        before = self._tables(controller)
+        applied, steps, built = self._apply_with_import_steps_removed(controller, sales_id, {"transform_column_types"})
+        self.assertEqual([s["op"] for s in steps], ["promote_headers"])
+        self.assertEqual(list(built.headers), ["Region", "Product", "Units", "Sales"])  # promoted headers, no type conversion
+        self.assertFalse(applied)
+        self._assert_refused_by_the_source_settings_guard(controller, before, sales_id)
+
+    def test_deleting_changed_type_and_promoted_headers_from_an_excel_query_reaches_the_source_settings_guard(self) -> None:
+        controller = StudioController()
+        self._load_everything(controller)
+        sales_id = self._source_id(controller, sheet="Sales")
+        before = self._tables(controller)
+        applied, steps, built = self._apply_with_import_steps_removed(
+            controller, sales_id, {"transform_column_types", "promote_headers"},
+        )
+        self.assertEqual(steps, [])
+        self.assertEqual(list(built.headers), ["Column1", "Column2", "Column3", "Column4"])  # the raw rows
+        self.assertFalse(applied)
+        self._assert_refused_by_the_source_settings_guard(controller, before, sales_id)
+
     def test_a_reopened_project_with_excel_load_sources_closes_and_applies_with_no_edit(self) -> None:
         controller = StudioController()
         self._load_everything(controller)
