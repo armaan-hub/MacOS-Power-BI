@@ -489,7 +489,8 @@ class ImportLifecycleTests(unittest.TestCase):
                     )
                     loaded_expected = apply_transformations(expected_candidate, import_steps)
                 else:
-                    import_steps = []
+                    # UX2.4: Load stores the raw rows plus the import steps; the model table stays the rows as parsed.
+                    import_steps = default_import_steps(expected_by_action["transform"])
                     loaded_expected = expected_candidate
                 self.assertEqual(controller.headers, loaded_expected.headers)
                 self.assertEqual(controller._rows, loaded_expected.rows)

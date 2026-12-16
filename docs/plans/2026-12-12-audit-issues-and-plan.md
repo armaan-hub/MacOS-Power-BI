@@ -546,3 +546,5 @@ and stylesheet/label fixes. If UX2.1 overruns, the head should cut UX2.7 first (
 ### 13.5 Open list carried (not planned in UX2)
 CH-002 drill levels, CH-008 Small multiples and scatter Size, CH-010/011/012/013/014/016/017/018 renderer fidelity, UI-018 missing Power BI menus,
 UI-029 category list, Power BI answer check of import types (VM parked), store-path import steps, driver Split Column / undo / preview-first-column.
+
+Non-Power-BI options kept: Detect header row automatically (opt-in, keeps Load without steps)

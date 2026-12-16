@@ -10298,22 +10298,45 @@ class StudioController(QObject):
         parsed: ImportCandidate,
         steps: list[dict[str, Any]],
     ) -> list[dict[str, Any]] | None:
-        """``steps`` when the raw rows run through them give exactly the plain parse's headers, rows and column
-        types; None otherwise (a Changed Type that would turn a text into a number or a number into a text changes
-        the table Load builds today, so such a sheet keeps the plain parse and no steps)."""
-        raw_types = source_types_of_candidate(raw)
-        checked = apply_transformations(raw, steps, initial_types=raw_types)
-        types = column_types_after_steps(
-            raw.headers, steps, output_headers=checked.headers,
-            initial_types=raw_types, source_candidate=raw,
-        )
-        if (
-            checked.headers != parsed.headers
-            or checked.rows != parsed.rows
-            or types != infer_column_types(parsed.headers, parsed.rows)
-        ):
+        """The steps Load stores for ``raw``: when they run to exactly the plain parse's headers, rows and column
+        types, ``steps`` as given. Where a Changed Type would change a cell (a text "12" read as a number) the
+        Changed Type is stored as a retag (``"retag": True``), which labels the column types the plain parse has and
+        leaves the cells as parsed, so the model table is the one Load always built. None when even that differs."""
+        wanted_types = infer_column_types(parsed.headers, parsed.rows)
+
+        def run(candidate_steps: list[dict[str, Any]]) -> bool:
+            raw_types = source_types_of_candidate(raw)
+            checked = apply_transformations(raw, candidate_steps, initial_types=raw_types)
+            types = column_types_after_steps(
+                raw.headers, candidate_steps, output_headers=checked.headers,
+                initial_types=raw_types, source_candidate=raw,
+            )
+            return (
+                checked.headers == parsed.headers
+                and checked.rows == parsed.rows
+                and types == wanted_types
+            )
+
+        if run(steps):
+            return steps
+        if raw.kind != "excel":
+            # A CSV whose Changed Type would change the cells keeps the plain path (open: many tests read the plain rows).
             return None
-        return steps
+        retagged = [
+            {**step, "retag": True} if step.get("op") == "transform_column_types" else step
+            for step in steps
+        ]
+        if retagged != steps and run(retagged):
+            return retagged
+        # The Changed Type lists the types of the plain parse (the types the model table has).
+        by_plain_types = [
+            {**step, "columns": [[name, wanted_types.get(name, kind)] for name, kind in step["columns"]], "retag": True}
+            if step.get("op") == "transform_column_types" else step
+            for step in steps
+        ]
+        if by_plain_types != retagged and run(by_plain_types):
+            return by_plain_types
+        return None
 
     @staticmethod
     def _shown_parser_options(source: dict[str, Any]) -> dict[str, Any]:
