@@ -21452,6 +21452,8 @@ class StudioController(QObject):
                         self._selected_visual = new_title
                     if title in self._cross_filters:
                         self._cross_filters[new_title] = self._cross_filters.pop(title)
+                    if title in self._cross_filter_sources:  # keep the recorded source so the type change still drops the click
+                        self._cross_filter_sources[new_title] = self._cross_filter_sources.pop(title)
                 visual["type"] = v_type
                 dropped = self._drop_stale_cross_filters()  # XFILTER1: a type change clears the click
                 self._report_filter_context_cache.clear()
