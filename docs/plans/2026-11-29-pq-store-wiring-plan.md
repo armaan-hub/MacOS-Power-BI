@@ -1298,3 +1298,7 @@ Built `Analytics-Studio-0.1.0-arm64.dmg` (outside the repo); frozen-app journeys
 ## 13.195 Stage UX2 plan: fix what UX1 left open, with deadlines (2026-12-16, Team-Planner, no iteration)
 Plan: docs/plans/2026-12-12-audit-issues-and-plan.md section 13 (chart Legend, chart axis/wells, import steps on Transform Data and on Load, ribbon polish, disabled-with-reason, layout leftovers, close-out with .dmg); 8 tasks, 32 h of budget, deadlines in briefs/DEADLINES.md.
 Queue: /Users/armaan/pbi_scratch/briefs/queue_ux2.txt; import type rules are from the UX1.7 survey, not measured (VM parked; Q_UX1_P_measure_types.md kept).
+
+## 13.196 UX2.1 chart Legend works on all splitting chart types (2026-12-16, iteration 516)
+Branch ux2-1-legend merged into fix37 (55d51910, c02e9d27, d2c9f610, 69015f65): the Legend well splits clustered column/bar, line, area, funnel, pie and donut in the data path; j06 chart_column_series, chart_line_series, chart_area_series pass without expect_fail; j07 dark baselines re-accepted by user decision.
+Gate: pytest 116,838 passed (1 flaky passed alone), journeys 161 PASS / 5 XFAIL / 0 FAIL, 0 DIFF, PARITY GATE PASSED. Open SHOULDs are in HANDOFF.md.
