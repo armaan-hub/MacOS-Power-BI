@@ -1018,6 +1018,7 @@ VISUAL_MEASURES: list[tuple[str, str]] = [
 RATIO = ("Ratio", "DIVIDE([Sum Amount], [Sum Qty])")  # allowed since C4b (arithmetic over totals)
 REFUSED_MEASURE = ("Rounded", "ROUND([Sum Amount], 2)")  # ROUND is not on the large-table whitelist
 # (visual title, visual type, category column, measure)
+DATE_AXIS_VISUALS = {"V3 qty by day", "V14 net by day"}  # UX2.2: the twin groups a Date axis; the store draws daily points
 VISUALS: list[tuple[str, str, str, str]] = [
     ("V1 amount by region", "bar", "region", "Sum Amount"),
     ("V2 rows by product", "column", "product", "Row Count"),
@@ -1034,7 +1035,6 @@ VISUALS: list[tuple[str, str, str, str]] = [
     ("V14 net by day", "line", "order_date", "Net"),
     ("V15 zero div by region", "bar", "region", "Zero Div"),
 ]
-DATE_AXIS_VISUALS = {"V3 qty by day", "V14 net by day"}  # UX2.2: a Date axis, refused on the store, grouped in memory
 NAN_VISUAL = ("V16 nan by region", "bar", "region", "Nan Div")  # NaN per group: drawn as the twin draws it (not in VISUALS:
 # a NaN is not equal to itself, so the list comparisons of the other tests cannot hold it)
 SLICER = "Region slicer"
@@ -1230,9 +1230,11 @@ def test_fourteen_visuals_are_identical_to_the_in_memory_twin(
 
     def check(title: str) -> None:
         got, want = _read(visual_store, title), _read(visual_twin, title)
-        if title in DATE_AXIS_VISUALS:  # UX2.2: the store refuses a Date axis; the in-memory path groups it by year or month
-            results.append((title, got == [] and bool(want), len(want)))
-            if got != [] or not want:
+        if title in DATE_AXIS_VISUALS:  # UX2.2: daily points on the store, grouped on the twin: same total, not same points
+            ok = bool(got) and bool(want) and len(got) > len(want) and abs(
+                sum(float(p["value"]) for p in got) - sum(float(p["value"]) for p in want)) < 0.01
+            results.append((title, ok, len(got)))
+            if not ok:
                 differences.append((title, got[:3], want[:3]))
             return
         same = repr(got) == repr(want)  # repr: a NaN is not equal to itself, its text is
@@ -1527,9 +1529,6 @@ def test_store_visuals_never_read_candidate_rows_or_the_in_memory_engine(
     tid = visual_store._active_model_table_id()
     with patch("analytics_studio.store.dax_route.refresh_deadline", lambda seconds=0.0: time.monotonic() + 600.0):
         for title, *_ in VISUALS + [("Region slicer",)]:
-            if title in DATE_AXIS_VISUALS:  # UX2.2: refused on the store, and the refusal reads no rows either
-                assert visual_store.visualSeries(title) == [], title
-                continue
             assert visual_store.visualSeries(title), title
         assert visual_store.regions[0] == "All regions" and len(visual_store.regions) == 9
         assert visual_store.pageFilterValues(tid, "region") and visual_store.searchPageFilterValues(tid, "region", "e")
@@ -1567,7 +1566,7 @@ def test_visual_refresh_stops_at_the_shared_deadline_and_says_so(
     assert first == [] and second == []  # the slow plan would run for minutes if the deadline did not stop it
     assert "took longer than" in first_message, first_message
     visual_store._reset_silent_refusal_notice()
-    visual_store.visualSeries("V4 amount by paid")
+    visual_store.visualSeries("V3 qty by day")
     assert visual_store.statusMessage == dax_route.DEADLINE_MESSAGE  # started after the deadline: not run at all
 
 
@@ -1617,9 +1616,9 @@ def test_ten_visuals_and_ten_cards_gui_thread_time_at_300k(
     assert len(chosen) == 4
     ten = (chosen + [m for m in full if m not in chosen])[:10]
     assert len(ten) == 10
-    specs = [("bar", "region", 0), ("column", "product", 1), ("line", "product", 2), ("pie", "is_paid", 0),
+    specs = [("bar", "region", 0), ("column", "product", 1), ("line", "order_date", 2), ("pie", "is_paid", 0),
              ("bar", "region", 3), ("bar", "product", 0), ("column", "region", 1), ("bar", "is_paid", 2),
-             ("line", "product", 3), ("pie", "region", 0)]
+             ("line", "order_date", 3), ("pie", "region", 0)]
     page = controller._active_page()
     old_visuals = list(page.get("visuals", []))
     controller._project["model"]["measures"] = ten

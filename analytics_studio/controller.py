@@ -2985,9 +2985,8 @@ class StudioController(QObject):
             measure_name = _visual_measure_name(_visual_field_column(y_axis[0])) if y_axis else None
             if measure_name is None:
                 return None, f"{visual_name} needs a DAX measure in its value well on a large table."
-            if str(table.get("column_types", {}).get(column, "text")) in ("date", "datetime"):
-                # UX2.2: the store cannot group dates by year or month yet, so it does not draw daily points instead
-                return None, f"{visual_name} groups a Date axis by year or month, which large tables do not support yet."
+            # Open (UX2.2): large-table date grouping by Year/Month needs a planner change (from docs, not measured).
+            # Until then a Date axis on a large table draws daily points, as before UX2.2.
         return {
             "visual_name": visual_name, "vtype": vtype, "value_well": value_well, "table_name": table_name,
             "column": column, "x_table_id": x_binding[0], "bound_table_id": bound_table_id, "context": context,
