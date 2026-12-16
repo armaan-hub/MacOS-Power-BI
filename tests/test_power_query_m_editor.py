@@ -925,7 +925,13 @@ in
     Added'''
 
                     self.assertEqual(m_compatibility_issues(steps), [])
-                    self.assertEqual(parse_m_script(script, "Sales Data"), steps)
+                    # UX2.3: one Table.TransformColumnTypes with two columns reads back as ONE transform_column_types
+                    # step (it used to split into two convert_type steps); the two steps still mean the same thing.
+                    one_type_step = {
+                        "op": "transform_column_types",
+                        "columns": [["Revenue", "decimal_number"], ["Region", "decimal_number"]],
+                    }
+                    self.assertEqual(parse_m_script(script, "Sales Data"), [one_type_step, step])
                     self.assertEqual(
                         parse_m_script(steps_to_m_script(steps, "Sales Data"), "Sales Data"),
                         steps,

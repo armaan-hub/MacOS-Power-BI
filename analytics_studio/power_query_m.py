@@ -1815,7 +1815,14 @@ def _parse_table_call(
             raise PowerQueryMScriptError("Table.TransformColumnTypes accepts a type list and optional locale.")
         steps = []
         culture = _parse_string(args[1]) if len(args) == 2 else None
-        for column, type_expr in _parse_typed_columns(args[0]):
+        typed_columns = _parse_typed_columns(args[0])
+        if culture is None and len(typed_columns) >= 2:
+            # UX2.3: one Changed Type with several columns stays one step (it is how the app writes it).
+            return [{
+                "op": "transform_column_types",
+                "columns": [[column, _parse_type(type_expr)] for column, type_expr in typed_columns],
+            }]
+        for column, type_expr in typed_columns:
             target_type = _parse_type(type_expr)
             if culture is None:
                 steps.append({"op": "convert_type", "column": column, "type": target_type})

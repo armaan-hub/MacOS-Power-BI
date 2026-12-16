@@ -211,7 +211,11 @@ class Runner:
         if root.exists():
             shutil.rmtree(root)
         root.mkdir(parents=True)
-        data = Path(tempfile.mkdtemp(prefix=f"ux1_{journey}_"))
+        # UX2.3: a fixed folder name, so a path an import shows in a picture (the Advanced Editor's Source line)
+        # is the same on every machine. Journeys run one at a time; the folder is emptied before and removed after.
+        data = Path("/tmp/studio_journey_data")
+        shutil.rmtree(data, ignore_errors=True)
+        data.mkdir(parents=True)
         driver = StudioDriver(palette=palette, app=self.app, out=root / "driver", session=root / "driver" / "session.json")
         started = time.monotonic()
         ctx = Ctx(self, journey, palette, driver, data)

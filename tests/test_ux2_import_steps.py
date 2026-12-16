@@ -203,6 +203,29 @@ class ImportStepsTests(unittest.TestCase):
         editor.step_list.setCurrentRow(3)
         self.assertIn("Table.TransformColumnTypes(", editor.formula_bar.text())
 
+    def test_right_click_on_a_generated_row_shows_a_disabled_reason_not_an_empty_menu(self) -> None:
+        from PySide6.QtCore import QTimer
+        from PySide6.QtWidgets import QMenu
+
+        _controller, seen, _result = self._transform(self.book, kind="excel", sheet="Sales")
+        editor = seen["editor"]
+        editor.show()
+        for row in (0, 1):
+            shown: list[tuple[str, bool]] = []
+
+            def read_and_close() -> None:
+                menu = QApplication.activePopupWidget()
+                if isinstance(menu, QMenu):
+                    shown.extend((action.text(), action.isEnabled()) for action in menu.actions())
+                    menu.close()
+
+            rect = editor.step_list.visualItemRect(editor.step_list.item(row))
+            QTimer.singleShot(200, read_and_close)
+            editor._show_step_context_menu(rect.center())
+            self.assertEqual(len(shown), 1, shown)
+            self.assertTrue(shown[0][0].startswith("Cannot delete:"))
+            self.assertFalse(shown[0][1])
+
     def test_advanced_editor_text_has_the_import_source_and_round_trips(self) -> None:
         from analytics_studio.import_steps import import_display_rows
 
@@ -220,10 +243,9 @@ class ImportStepsTests(unittest.TestCase):
         self.assertEqual(script.count("Table.TransformColumnTypes("), 1)
         self.assertTrue(m_script_matches_steps(script, "Sales", seen["steps"], source_preamble=rows))
         parsed = parse_m_script(script, "Sales", source_preamble=rows)
-        # M text reads back as one convert_type per column; the one stored step compares equal to them
-        self.assertEqual(
-            [step["op"] for step in parsed], ["promote_headers", *["convert_type"] * len(SALES_HEADER)]
-        )
+        # UX2.3 round 2: the one Changed Type reads back as ONE transform_column_types step
+        self.assertEqual([step["op"] for step in parsed], ["promote_headers", "transform_column_types"])
+        self.assertEqual(parsed[1:], seen["steps"][1:])
         with self.assertRaises(PowerQueryMScriptError):  # without the preamble the import source is not a query reference
             parse_m_script(script, "Sales")
         edited = script.replace('Navigation = Source{[Item="Sales"', 'Navigation = Source{[Item="Other"')
@@ -242,6 +264,37 @@ class ImportStepsTests(unittest.TestCase):
             editor._open_advanced_editor()
         self.assertEqual(shown["text"], script)
         self.assertFalse(shown["edited"])
+
+    def test_an_advanced_editor_edit_keeps_one_changed_type_step(self) -> None:
+        _controller, seen, _result = self._transform(self.book, kind="excel", sheet="Sales")
+        editor = seen["editor"]
+        shown: dict[str, str] = {}
+
+        def edit_and_done(dialog) -> int:
+            shown["before"] = dialog.editor.toPlainText()
+            lines = shown["before"].splitlines()
+            last_step = next(
+                line.split("=")[0].strip() for line in reversed(lines[:-2]) if "=" in line
+            )
+            body = [line for line in lines[:-2]]
+            body[-1] = body[-1].rstrip(",") + ","
+            body.append(f'    #"Removed Columns" = Table.RemoveColumns({last_step}, {{"Flag"}})')
+            body.extend(["in", '    #"Removed Columns"'])
+            dialog.editor.setPlainText("\n".join(body))
+            self.assertTrue(dialog.done_button.isEnabled())
+            dialog.done_button.click()
+            return dialog.result()
+
+        with patch.object(PowerQueryMEditorDialog, "exec", new=edit_and_done):
+            editor._open_advanced_editor()
+        self.assertIn("Table.TransformColumnTypes(", shown["before"])
+        self.assertEqual(
+            [step["op"] for step in editor._steps], ["promote_headers", "transform_column_types", "remove_column"]
+        )
+        self.assertEqual(editor._steps[1]["columns"][0][0], "Name")
+        self.assertEqual(len(editor._steps[1]["columns"]), len(SALES_HEADER))
+        labels = [editor.step_list.item(i).text() for i in range(editor.step_list.count())]
+        self.assertEqual(sum(1 for label in labels if label.startswith("Changed Type")), 1)
 
     # 4
     def test_transform_column_types_op(self) -> None:
@@ -270,10 +323,14 @@ class ImportStepsTests(unittest.TestCase):
         ):
             with self.assertRaises(TransformationError):
                 validate_steps([bad])
-        # M text reads back as one convert_type per column; the one stored step compares equal to them
+        # UX2.3 round 2: a Changed Type with two or more columns reads back as one step; a single pair stays convert_type
         self.assertEqual(
             parse_m_script(script, "Q"),
-            [{"op": "convert_type", "column": c, "type": t} for c, t in (("Name", "text"), ("Amount", "whole_number"), ("Price", "any"))],
+            [{"op": "transform_column_types", "columns": [["Name", "text"], ["Amount", "whole_number"], ["Price", "any"]]}],
+        )
+        self.assertEqual(
+            parse_m_script('let Source = #"Q", T = Table.TransformColumnTypes(Source, {{"Name", type text}}) in T', "Q"),
+            [{"op": "convert_type", "column": "Name", "type": "text"}],
         )
         self.assertTrue(m_script_matches_steps(script, "Q", validated))
 

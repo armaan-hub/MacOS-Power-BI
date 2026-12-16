@@ -13,6 +13,7 @@ from analytics_studio.transformations import (
     TransformationError,
     apply_transformations,
     infer_column_types,
+    source_column_types,
 )
 
 SOURCE_ROW_NAME = "Source"
@@ -37,7 +38,9 @@ def default_import_steps(raw: ImportCandidate) -> list[dict[str, Any]]:
     The types come from ``infer_column_types`` on the promoted rows; a column with no value gets ``any``.
     A table that cannot be promoted (no data row, or an error in the first row) gets no steps."""
     try:
-        promoted = apply_transformations(raw, [{"op": "promote_headers"}])
+        promoted = apply_transformations(
+            raw, [{"op": "promote_headers"}], initial_types=source_column_types(raw)
+        )
     except TransformationError:
         return []
     steps: list[dict[str, Any]] = [{"op": "promote_headers"}]

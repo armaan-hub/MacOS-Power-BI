@@ -12878,6 +12878,16 @@ class TransformDataDialog(QDialog):
         if item is None:
             return
         self.step_list.setCurrentItem(item)
+        if self._selected_generated_row() is not None:
+            # UX2.3: Source and Navigation are generated from the data source; say why nothing can be changed.
+            menu = QMenu(self.step_list)
+            menu.setToolTipsVisible(True)
+            blocked = menu.addAction("Cannot delete: generated from the data source")
+            blocked.setObjectName("generatedStepBlockedAction")
+            blocked.setEnabled(False)
+            blocked.setToolTip(GENERATED_ROW_TOOLTIP)
+            menu.exec(self.step_list.mapToGlobal(position))
+            return
         binding = self._selected_binding()
         if binding is not None:
             index = binding[0]

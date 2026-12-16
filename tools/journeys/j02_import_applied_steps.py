@@ -36,7 +36,11 @@ def run(d, ctx) -> None:
         d.click("name=openPowerQueryMEditorHomeButton")
         d.wait("visible", "window=Advanced Editor", timeout=30)
         text = common.text_of(d, "window=Advanced Editor")
-        ctx.check("let" in text.lower() and "Source" in text, f"the Advanced Editor shows no M text: {text[:300]}")
+        for fragment in ("Excel.Workbook(File.Contents(", '[Item="Costs",Kind="Sheet"]', "Table.PromoteHeaders("):
+            ctx.check(fragment in text, f"the Advanced Editor M text has no {fragment}: {text[:300]}")
+        ctx.check(text.count("Table.TransformColumnTypes(") == 1,
+                  f"the Advanced Editor M text has {text.count('Table.TransformColumnTypes(')} Changed Type steps, expected 1")
+        ctx.check("/tmp/studio_journey_data/" in text, f"the Source line does not show the fixed journey folder: {text[:300]}")
         ctx.shot("window=Advanced Editor")
         d.key("escape")
         d.wait("gone", "window=Advanced Editor", timeout=10)

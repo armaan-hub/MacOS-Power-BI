@@ -128,7 +128,8 @@ class _Builder:
             "fg": None, "bg": None, "contrast": None, "children": [],
         }
         if isinstance(widget, _editable_widget_types()):
-            node["value"] = " ".join(text.split())[:400]
+            # UX2.3: a multi-line editor (the Advanced Editor's M text) is longer once an import has its steps.
+            node["value"] = " ".join(text.split())[: 4000 if hasattr(widget, "toPlainText") else 400]
             node["text"] = node["value"][:60]
         here = f"{path} > {node['class']}" + (f"#{widget.objectName()}" if widget.objectName() else "")
         node["path"] = here
