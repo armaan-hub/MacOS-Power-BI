@@ -308,7 +308,10 @@ class _Builder:
             content_h = float(qml_prop(item, "contentHeight", 0) or 0)
             one_line_overflow = content_w > item.width() + 1 and content_h <= item.height() + 1
             if truncated or one_line_overflow:
-                clipped = {"needed_px": content_w, "available_px": item.width(), "truncated": truncated}
+                # UX3.6 NEW-7: name what is clipped (objectName and text are on the finding; the path names the
+                # nearest named ancestor) and give the width the text needs against the width it is shown in.
+                clipped = {"needed_px": content_w, "available_px": item.width(), "visible_px": item.width(),
+                           "truncated": truncated}
         node["clipped"] = clipped
         colour = None
         if text and item.isVisible() and not rect.isEmpty() and not _clipped_out(item) and rect.intersects(top.contentItem().mapRectToScene(top.contentItem().boundingRect()).toRect()):

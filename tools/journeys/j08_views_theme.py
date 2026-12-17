@@ -32,12 +32,25 @@ PQ_TABS = ["Home", "Transform", "Add Column", "View", "Tools", "Help"]
 def counts_of(d) -> dict[str, int]:
     result = d.snapshot()
     counts = {kind: int(result["counts"].get(kind, 0)) for kind in THEME_KINDS + ("clipped_text",)}
+    counts["clipped_names"] = [clipped_name(row) for row in result["findings"] if row["kind"] == "clipped_text"]
     return counts
+
+
+def clipped_name(row) -> str:
+    """UX3.6 NEW-7: what a clipped_text finding is: its objectName (or its path tail), its text and needed against visible px."""
+    evidence = row.get("evidence") or {}
+    name = row.get("objectName")
+    if not name:  # an unnamed QML Text: the nearest named ancestor in the path locates it
+        named = [part.split("#", 1)[1] for part in row.get("path", "").split(" > ") if "#" in part]
+        name = f"{row.get('class', '')} in {named[-1]}" if named else row.get("class", "")
+    return (f"{name} \"{row.get('text', '')}\" needs {evidence.get('needed_px', 0):.0f} px, "
+            f"visible {evidence.get('visible_px', evidence.get('available_px', 0)):.0f} px")
 
 
 def check_clean(ctx, counts: dict[str, int], where: str) -> None:
     bad = {kind: counts[kind] for kind in THEME_KINDS if counts[kind]}
-    ctx.note(f"{where}: clipped_text {counts['clipped_text']} (layout, not a theme check)")
+    names = "; ".join(counts.get("clipped_names", []))
+    ctx.note(f"{where}: clipped_text {counts['clipped_text']} (layout, not a theme check)" + (f": {names}" if names else ""))
     ctx.check(not bad, f"{where}: theme findings {bad} (need none)")
 
 
