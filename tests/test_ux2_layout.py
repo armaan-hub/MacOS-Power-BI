@@ -76,5 +76,58 @@ class LoadedAppTest(unittest.TestCase):
         self.assertIsNotNone(pane)
 
 
+def _tab_stops(dialog) -> list[str]:
+    """objectNames of the visible, tab-focusable widgets in the dialog's focus chain, starting at the first stop."""
+    from PySide6.QtCore import Qt
+
+    start = dialog.name_edit
+    stops, widget = [], start
+    while True:
+        if widget.isVisible() and widget.isEnabled() and widget.focusPolicy() & Qt.FocusPolicy.TabFocus:
+            stops.append(widget.objectName() or widget.metaObject().className())
+        widget = widget.nextInFocusChain()
+        if widget is start:
+            return stops
+
+
+class ConditionalColumnTabOrderTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _dialog(self):
+        from analytics_studio.conditional_column_dialog import ConditionalColumnDialog
+
+        dialog = ConditionalColumnDialog(["Region", "Product", "Sales"])
+        dialog.show()
+        self.app.processEvents()
+        self.addCleanup(lambda: (dialog.hide(), dialog.deleteLater(), self.app.processEvents()))
+        return dialog
+
+    def test_tab_goes_through_the_clause_fields_before_add_clause_else_ok_cancel(self) -> None:
+        dialog = self._dialog()
+        stops = _tab_stops(dialog)
+        row = ["conditionalClauseColumn", "conditionalClauseOperator", "conditionalClauseTestKind",
+               "conditionalClauseTestValue", "conditionalClauseOutputKind", "conditionalClauseOutputValue"]
+        tail = ["addConditionalClauseButton", "conditionalElseKind", "conditionalElseValue",
+                "conditionalColumnOkButton", "conditionalColumnCancelButton"]
+        self.assertEqual(stops, ["conditionalColumnNameEdit", *row, *tail])
+        dialog.add_clause()
+        self.app.processEvents()
+        stops = _tab_stops(dialog)
+        self.assertEqual(stops, ["conditionalColumnNameEdit", *row, *row, "removeConditionalClauseRow", *tail])
+        dialog._remove_clause(dialog.clause_rows[1])
+        self.app.processEvents()
+        self.assertEqual(_tab_stops(dialog), ["conditionalColumnNameEdit", *row, *tail])
+
+    def test_no_empty_gap_between_the_clause_row_and_add_clause(self) -> None:
+        dialog = self._dialog()
+        row = dialog.clause_rows[0]
+        gap = dialog.add_clause_button.geometry().top() - dialog.rows_scroll.mapTo(dialog, row.geometry().bottomLeft()).y()
+        self.assertLess(gap, 24, f"{gap}px of empty space above Add Clause")
+
+
 if __name__ == "__main__":
     unittest.main()

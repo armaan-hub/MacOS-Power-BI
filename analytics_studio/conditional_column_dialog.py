@@ -143,6 +143,10 @@ class ValueOrColumnField(QWidget):
         return None
 
 
+def _field_widgets(field: "ValueOrColumnField") -> list[QWidget]:
+    return [field.kind_combo, field.edit, field.column_combo]
+
+
 class ConditionalClauseRow(QWidget):
     """One ``If`` / ``Else If`` row: column, operator, value, then output."""
 
@@ -278,11 +282,12 @@ class ConditionalColumnDialog(QDialog):
         self.rows_layout.setSpacing(2)
         self.rows_layout.addStretch(1)
         scroll = QScrollArea(self)
+        self.rows_scroll = scroll
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setMinimumHeight(110)
+        scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # UX2.7 (UI-008): Tab goes to the fields, not to the scroll area
         scroll.setWidget(self.rows_container)
-        layout.addWidget(scroll, 1)
+        layout.addWidget(scroll)  # UX2.7 (NEW-3): as tall as its rows (see _fit_rows), no empty gap above Add Clause
 
         self.add_clause_button = QPushButton("Add Clause", self)
         self.add_clause_button.setObjectName("addConditionalClauseButton")
@@ -301,6 +306,7 @@ class ConditionalColumnDialog(QDialog):
         else_row.addWidget(else_label)
         else_row.addWidget(self.else_output, 1)
         layout.addLayout(else_row)
+        layout.addStretch(1)  # spare height goes below the Else row
 
         self.error_label = QLabel(self)
         self.error_label.setWordWrap(True)
@@ -349,8 +355,31 @@ class ConditionalColumnDialog(QDialog):
         row.changed.connect(self._refresh_state)
         self.rows_layout.insertWidget(self.rows_layout.count() - 1, row)
         self.clause_rows.append(row)
+        self._after_rows_changed()
         self._refresh_state()
         return row
+
+    def _fit_rows(self) -> None:
+        """The scroll area is as tall as its clause rows (up to 4 rows, then it scrolls)."""
+        content = self.rows_layout.sizeHint().height()
+        height = min(content, 4 * 40) + 2
+        self.rows_scroll.setMinimumHeight(height)
+        self.rows_scroll.setMaximumHeight(height)
+
+    def _set_tab_order(self) -> None:
+        """Tab walks the name, every clause row left to right, Add Clause, Else, OK, Cancel (rows are made after the
+        buttons, so the creation order alone would put them after OK and Cancel)."""
+        chain: list[QWidget] = [self.name_edit]
+        for row in self.clause_rows:
+            chain += [row.column_combo, row.operator_combo, *_field_widgets(row.test_value), *_field_widgets(row.output),
+                      row.remove_button]
+        chain += [self.add_clause_button, *_field_widgets(self.else_output), self.ok_button, self.cancel_button]
+        for first, second in zip(chain, chain[1:]):
+            QWidget.setTabOrder(first, second)
+
+    def _after_rows_changed(self) -> None:
+        self._fit_rows()
+        self._set_tab_order()
 
     def _remove_clause(self, row: ConditionalClauseRow) -> None:
         if row not in self.clause_rows or len(self.clause_rows) == 1:
@@ -361,6 +390,7 @@ class ConditionalColumnDialog(QDialog):
         row.deleteLater()
         for index, remaining in enumerate(self.clause_rows):
             remaining.set_first(index == 0)
+        self._after_rows_changed()
         self._refresh_state()
 
     def missing_columns(self) -> list[str]:
