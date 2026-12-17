@@ -312,6 +312,12 @@ class _Builder:
                 # nearest named ancestor) and give the width the text needs against the width it is shown in.
                 clipped = {"needed_px": content_w, "available_px": item.width(), "visible_px": item.width(),
                            "truncated": truncated}
+        if clipped is None and class_name == "QQuickText" and text and item.isVisible():
+            # UX3.6: a text cut at its side by a clipping ancestor (a ribbon label at the window edge) is clipped text too.
+            full, shown = _drawn_rect(item), _visible_rect(item)
+            if shown is not None and 0 < shown.width() < full.width() - 1:
+                clipped = {"needed_px": full.width(), "available_px": shown.width(), "visible_px": shown.width(),
+                           "truncated": False, "cut_by_ancestor": True}
         node["clipped"] = clipped
         colour = None
         if text and item.isVisible() and not rect.isEmpty() and not _clipped_out(item) and rect.intersects(top.contentItem().mapRectToScene(top.contentItem().boundingRect()).toRect()):
@@ -321,9 +327,14 @@ class _Builder:
         self._check_findings(node, here, enabled, qml_prop(item, "font"), clipped, colour)
         if self.findings_on and icon_present is False:
             self._finding("button_without_icon", here, node, {"iconName": icon_name or ""})
-        if (self.findings_on and not enabled and item.isVisible() and QML_BUTTON.search(class_name)
-                and not _clean(str(qml_prop(item, "disabledReason", "") or "")).strip()):
-            self._finding("disabled_without_reason", here, node, {"toolTip": "", "visibleLabelInLayout": False})
+        if self.findings_on and not enabled and item.isVisible() and QML_BUTTON.search(class_name):
+            reason = _clean(str(qml_prop(item, "disabledReason", "") or "")).strip()
+            if not reason:
+                self._finding("disabled_without_reason", here, node, {"toolTip": "", "visibleLabelInLayout": False})
+            elif not reason_reachable(item, reason):  # UX3.6: a reason nobody can see is no reason
+                self._finding("disabled_without_reason", here, node,
+                              {"toolTip": qml_tooltip_text(item), "visibleLabelInLayout": False, "reason": reason,
+                               "unreachable": True})
         if QML_INTERACTIVE.search(class_name) and enabled and not item.objectName():
             self.unnamed_control += 1
         for child in _qml_children(item, self.include_hidden):
@@ -355,17 +366,15 @@ def _drawn_rect(item):
     return item.mapRectToScene(box)
 
 
-def _clipped_out(item) -> bool:
-    """True when the item is transparent, or less than half of its height is inside what its clipping or scrolling
-    ancestors show (the rest is scrolled or clipped out of view, so the user does not see its text)."""
+def _visible_rect(item):
+    """The part of the item's drawn rectangle that its clipping or scrolling ancestors show (None when none is shown)."""
     from PySide6.QtCore import QRectF
 
     rect = _drawn_rect(item)
-    full_height = rect.height()
     node = item
     while node is not None:
         if node.opacity() <= 0:
-            return True
+            return None
         node = node.parentItem()
     parent = item.parentItem()
     while parent is not None:
@@ -373,10 +382,21 @@ def _clipped_out(item) -> bool:
         if parent.clip() or scroller:
             area = parent.mapRectToScene(parent.boundingRect())
             if not area.intersects(rect):
-                return True
+                return None
             rect = rect.intersected(area) if isinstance(rect, QRectF) else rect
         parent = parent.parentItem()
-    return rect.height() < 0.5 * full_height
+    return rect
+
+
+def _clipped_out(item) -> bool:
+    """True when the item is transparent, or less than half of its height or of its width is inside what its clipping or
+    scrolling ancestors show (the rest is scrolled or clipped out of view, so the user does not see its text; UX3.6: the
+    width counts too, a ribbon label cut by the window edge is not a text whose colour can be measured)."""
+    full = _drawn_rect(item)
+    rect = _visible_rect(item)
+    if rect is None:
+        return True
+    return rect.height() < 0.5 * full.height() or rect.width() < 0.5 * full.width()
 
 
 def _int(value: Any) -> int:
@@ -418,6 +438,54 @@ def widget_ink(widget, rect, text: str):
     inner = widget.contentsRect().translated(rect.topLeft())
     box = metrics.boundingRect(inner, flags, shown)
     return box.intersected(rect) if not box.isEmpty() else rect
+
+
+def qml_tooltip_text(item) -> str:
+    """The text of the item's own ToolTip (the attached ToolTip or a ToolTip child; "" when none): what a user sees on hover."""
+    try:
+        for child in item.children():
+            if "ToolTip" in child.metaObject().className():
+                text = child.property("text")
+                if text:
+                    return str(text)
+    except (RuntimeError, TypeError):
+        pass
+    return ""
+
+
+def _norm(text: str) -> str:
+    return " ".join(_clean(text).split())
+
+
+def reason_reachable(item, reason: str) -> bool:
+    """UX3.6: a QML control's disabledReason counts only when the user can reach it: a ToolTip on the control or on one of
+    its parents (the ribbon command and the chart tile carry the tip for the button inside them) says it as a whole text
+    or as one line of it, or a visible text next to the control says it."""
+    want = _norm(reason)
+    if not want:
+        return False
+    holder = item
+    for _ in range(6):
+        if holder is None:
+            break
+        tip = qml_tooltip_text(holder)
+        if tip and (_norm(tip) == want or want in {_norm(line) for line in tip.splitlines()}):
+            return True
+        holder = holder.parentItem()
+    parent = item.parentItem()
+    seen = 0
+    stack = list(parent.childItems()) if parent is not None else []
+    while stack and seen < 400:
+        other = stack.pop()
+        seen += 1
+        if other is item or not other.isVisible():
+            continue
+        if other.metaObject().className() == "QQuickText":
+            text = qml_prop(other, "text", "")
+            if isinstance(text, str) and _norm(text) == want:
+                return True
+        stack.extend(other.childItems())
+    return False
 
 
 def _qml_children(item, include_hidden: bool) -> list[Any]:
