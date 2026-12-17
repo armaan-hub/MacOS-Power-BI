@@ -100,7 +100,7 @@ TWIN_OF = {"stackedColumn": "column", "column100": "column", "stackedBar": "bar"
            "stackedArea": "area", "area100": "area"}
 TWIN_INK_RATIO = 0.25  # (guess) a stacked plot with under a quarter of its twin's ink is blank
 # UX3.3: column and bar families draw a value axis; the card records its tick texts in valueTickTexts
-VALUE_AXIS_TYPES = {"column", "stackedColumn", "column100", "bar", "stackedBar", "bar100"}
+VALUE_AXIS_TYPES = {"column", "stackedColumn", "column100", "bar", "stackedBar", "bar100", "waterfall"}
 COLOUR_MERGE_DISTANCE = 30
 CELL = (640, 400)
 MESSAGES: list[str] = []

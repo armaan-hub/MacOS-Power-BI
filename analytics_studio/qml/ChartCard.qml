@@ -176,7 +176,7 @@ Rectangle {
         const lineVals = lineSeriesData || []
         for (let i = 0; i < (seriesData || []).length; ++i) {
             // UX2.1: a clustered chart is scaled by its own legend values, not by the category totals
-            const pieces = root.isClusteredLegend() ? (seriesData[i].segments || []) : [seriesData[i]]
+            const pieces = (root.isClusteredLegend() || root.isClusteredColumnLine()) ? (seriesData[i].segments || []) : [seriesData[i]]
             for (let j = 0; j < pieces.length; ++j)
                 vals.push(pieces[j])
         }
@@ -588,11 +588,17 @@ Rectangle {
     }
     function hasMultiSeriesLegend() {
         return root.isStacked() || root.chartType === "ribbon" || root.isClusteredLegend() || root.isSegmentedFunnel()
+            || root.isClusteredColumnLine()
     }
     // UX2.1: column, bar, line and area charts split by the Legend well: one series per legend value
     function isClusteredLegend() {
         return (root.chartType === "column" || root.chartType === "bar" || root.chartType === "line"
                 || root.chartType === "area") && (root.series || []).length > 0
+                && Boolean((root.series[0] || {}).segments)
+    }
+    // UX3.4: a line and clustered column chart with a Column legend: one column per legend value in each category
+    function isClusteredColumnLine() {
+        return root.chartType === "lineClusteredColumn" && (root.series || []).length > 0
                 && Boolean((root.series[0] || {}).segments)
     }
     // UX2.1: a funnel tier is split left to right into one band per legend value, by the value's share of the tier
@@ -840,7 +846,8 @@ Rectangle {
             ctx.fillText(label, legendX + 12, legendY, maxWidth)
             legendX += textWidth + 25
         }
-        if (root.chartType === "lineStackedColumn" && (root.lineSeries || []).length > 0) {
+        if ((root.chartType === "lineStackedColumn" || root.chartType === "lineClusteredColumn")
+                && (root.lineSeries || []).length > 0) {
             const lineLabel = root.lineSeriesLabel || "Line"
             const available = Math.max(12, canvasWidth - legendX - 18)
             let textWidth = Math.min(ctx.measureText(lineLabel).width, 74)
@@ -1269,6 +1276,29 @@ Rectangle {
         const step = ticks.length > 1 ? ticks[1] - ticks[0] : 1
         const texts = ticks.map(function(tick) { return root.axisValueLabel(tick, unit, step) + (hundred ? "%" : "") })
         return { ticks: ticks, min: ticks[0], max: ticks[ticks.length - 1], texts: texts }
+    }
+    // UX3.4: the waterfall's bars (start and end of each delta, then one Total bar from zero) and its nice value axis;
+    // the paint and the click test share it.
+    function waterfallModel(values) {
+        let running = 0
+        let low = 0
+        let high = 0
+        const starts = []
+        const ends = []
+        for (let i = 0; i < (values || []).length; ++i) {
+            starts.push(running)
+            running += Number(values[i].value) || 0
+            ends.push(running)
+            low = Math.min(low, running)
+            high = Math.max(high, running)
+        }
+        starts.push(0)
+        ends.push(running)
+        return { starts: starts, ends: ends, total: running, axis: root.stackedAxis(high, low, false) }
+    }
+    // UX3.4: increase green, decrease red, total blue-grey (Power BI defaults, from docs)
+    function waterfallColour(delta, isTotal) {
+        return isTotal ? "#5B7C99" : (delta >= 0 ? "#3FA34D" : "#D64550")
     }
     function stackedScaleMax(values) {
         const extent = root.stackedExtent(values)
@@ -1733,11 +1763,17 @@ Rectangle {
         let minY = Infinity
         let maxY = -Infinity
         const groups = []
+        let minSize = Infinity
+        let maxSize = -Infinity
         for (let i = 0; i < points.length; ++i) {
             const x = Number(points[i].x)
             const y = Number(points[i].y)
             if (!isFinite(x) || !isFinite(y))
                 continue
+            if (points[i].size !== undefined && isFinite(Number(points[i].size))) {
+                minSize = Math.min(minSize, Number(points[i].size))
+                maxSize = Math.max(maxSize, Number(points[i].size))
+            }
             minX = Math.min(minX, x)
             maxX = Math.max(maxX, x)
             minY = Math.min(minY, y)
@@ -1791,6 +1827,11 @@ Rectangle {
                 x: padLeft + plotWidth * (x - minX) / (maxX - minX),
                 y: padTop + plotHeight - plotHeight * (y - minY) / (maxY - minY),
                 colorIndex: groups.indexOf(group),
+                // UX3.4: the Size well sets the radius, 3 to 12 px by the square root of the value's place between the
+                // smallest and the largest size (area follows the value); no Size value is the plain 4.5 px marker
+                radius: (point.size !== undefined && isFinite(Number(point.size)))
+                        ? 3 + 9 * (maxSize > minSize ? Math.sqrt((Number(point.size) - minSize) / (maxSize - minSize)) : 0.5)
+                        : 4.5,
             })
         }
         return {
@@ -2514,7 +2555,7 @@ Rectangle {
                         ctx.globalAlpha = hasScatterHighlights && !highlighted ? 0.28 : 1
                         // UX3.4: one filled circle with a thin border in a darker tone of its own colour (no white halo ring)
                         ctx.fillStyle = root.pieColor(point.colorIndex)
-                        ctx.beginPath(); ctx.arc(point.x, point.y, 4.5, 0, Math.PI * 2); ctx.fill()
+                        ctx.beginPath(); ctx.arc(point.x, point.y, point.radius, 0, Math.PI * 2); ctx.fill()
                         ctx.strokeStyle = String(Qt.darker(root.pieColor(point.colorIndex), 1.35))
                         ctx.lineWidth = 0.75
                         ctx.stroke()
@@ -2522,7 +2563,7 @@ Rectangle {
                         if (highlighted) {
                             ctx.strokeStyle = root.pieColor(point.colorIndex)
                             ctx.lineWidth = 2
-                            ctx.beginPath(); ctx.arc(point.x, point.y, 6.2, 0, Math.PI * 2); ctx.stroke()
+                            ctx.beginPath(); ctx.arc(point.x, point.y, point.radius + 1.7, 0, Math.PI * 2); ctx.stroke()
                         }
                         if (root.showDataLabels) {
                             ctx.fillStyle = "#425466"
@@ -2769,35 +2810,39 @@ Rectangle {
                         }
                     }
 
+                    // UX3.4: ranked ribbons between opaque stacked columns: each category is a column of opaque segments and a
+                    // translucent band of the same colour joins a segment's right edge to its left edge in the next category.
+                    const columnW = Math.max(6, step * 0.46)
                     for (let j = 0; j < segmentLabels.length; ++j) {
                         const topPoints = topBySegment[j]
                         const bottomPoints = bottomBySegment[j]
-                        if (!topPoints.length || !bottomPoints.length)
-                            continue
-                        ctx.beginPath()
-                        ctx.moveTo(topPoints[0].x, topPoints[0].y)
-                        for (let i = 1; i < topPoints.length; ++i)
-                            ctx.lineTo(topPoints[i].x, topPoints[i].y)
-                        for (let i = bottomPoints.length - 1; i >= 0; --i)
-                            ctx.lineTo(bottomPoints[i].x, bottomPoints[i].y)
-                        ctx.closePath()
-                        ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
-                        ctx.globalAlpha = 0.9
-                        ctx.fill()
-                        ctx.globalAlpha = 1
-
-                        if (hasHighlights) {
-                            const highlightTop = highlightTopBySegment[j]
-                            const highlightBottom = highlightBottomBySegment[j]
+                        const highlightTop = highlightTopBySegment[j]
+                        const highlightBottom = highlightBottomBySegment[j]
+                        for (let i = 0; i + 1 < values.length; ++i) {
+                            if (!topPoints[i] || !topPoints[i + 1])
+                                continue
                             ctx.beginPath()
-                            ctx.moveTo(highlightTop[0].x, highlightTop[0].y)
-                            for (let i = 1; i < highlightTop.length; ++i)
-                                ctx.lineTo(highlightTop[i].x, highlightTop[i].y)
-                            for (let i = highlightBottom.length - 1; i >= 0; --i)
-                                ctx.lineTo(highlightBottom[i].x, highlightBottom[i].y)
+                            ctx.moveTo(topPoints[i].x + columnW / 2, topPoints[i].y)
+                            ctx.lineTo(topPoints[i + 1].x - columnW / 2, topPoints[i + 1].y)
+                            ctx.lineTo(bottomPoints[i + 1].x - columnW / 2, bottomPoints[i + 1].y)
+                            ctx.lineTo(bottomPoints[i].x + columnW / 2, bottomPoints[i].y)
                             ctx.closePath()
-                            ctx.fillStyle = root.pieColor(j)
+                            ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
+                            ctx.globalAlpha = hasHighlights ? 0.6 : 0.4
                             ctx.fill()
+                            ctx.globalAlpha = 1
+                        }
+                        for (let i = 0; i < values.length; ++i) {
+                            if (!topPoints[i])
+                                continue
+                            const columnX = topPoints[i].x - columnW / 2
+                            const columnHeight = Math.max(0, bottomPoints[i].y - topPoints[i].y)
+                            ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
+                            ctx.fillRect(columnX, topPoints[i].y, columnW, columnHeight)
+                            if (hasHighlights && highlightTop[i] && bottomPoints[i].y > highlightTop[i].y) {
+                                ctx.fillStyle = root.pieColor(j)
+                                ctx.fillRect(columnX, highlightTop[i].y, columnW, bottomPoints[i].y - highlightTop[i].y)
+                            }
                         }
 
                         if (root.showDataLabels) {
@@ -2807,7 +2852,7 @@ Rectangle {
                             ctx.textBaseline = "middle"
                             for (let i = 0; i < labelBySegment[j].length; ++i) {
                                 const labelPoint = labelBySegment[j][i]
-                                if (labelPoint.height >= 18)
+                                if (labelPoint && labelPoint.height >= 18)
                                     ctx.fillText(root.noteLabel(root.labelFor(labelPoint.value, labelPoint.item)), labelPoint.x, labelPoint.y)
                             }
                         }
@@ -2819,46 +2864,40 @@ Rectangle {
                     for (let k = 0; k < bottomLabels.length; ++k)
                         root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                 } else if (root.chartType === "waterfall") {
-                    let running = 0
-                    let minTotal = 0
-                    let maxTotal = 0
-                    const starts = []
-                    const ends = []
-                    for (let i = 0; i < values.length; ++i) {
-                        starts.push(running)
-                        running += Number(values[i].value) || 0
-                        ends.push(running)
-                        minTotal = Math.min(minTotal, running)
-                        maxTotal = Math.max(maxTotal, running)
-                    }
-                    const range = maxTotal - minTotal || 1
+                    // UX3.4: increase / decrease / total colours, a nice value axis and a Total bar after the deltas
+                    const model = root.waterfallModel(values)
+                    const axis = model.axis
+                    const span = axis.max - axis.min > 0 ? axis.max - axis.min : 1
                     const yFor = function(value) {
-                        return padTop + plotH * (maxTotal - value) / range
+                        return padTop + plotH * (axis.max - value) / span
                     }
+                    root.drawStackedAxis(ctx, { padLeft: padLeft, padTop: padTop, plotW: plotW, plotH: plotH }, axis, false)
                     const zeroY = yFor(0)
                     ctx.strokeStyle = "#83909b"
                     ctx.lineWidth = 1.2
                     ctx.beginPath(); ctx.moveTo(padLeft, zeroY); ctx.lineTo(width - padRight, zeroY); ctx.stroke()
-                    const step = plotW / values.length
+                    const barCount = values.length + 1
+                    const step = plotW / barCount
                     const barW = Math.max(5, step * 0.56)
-                    for (let i = 0; i < values.length; ++i) {
+                    for (let i = 0; i < barCount; ++i) {
+                        const isTotal = i === values.length
                         const x = padLeft + i * step + (step - barW) / 2
-                        const delta = Number(values[i].value) || 0
-                        const end = ends[i]
-                        const top = yFor(Math.max(starts[i], end))
-                        const bottom = yFor(Math.min(starts[i], end))
+                        const delta = isTotal ? model.total : (Number(values[i].value) || 0)
+                        const end = model.ends[i]
+                        const top = yFor(Math.max(model.starts[i], end))
+                        const bottom = yFor(Math.min(model.starts[i], end))
                         const height = Math.max(1, bottom - top)
-                        ctx.fillStyle = hasHighlights ? "#d4dce3" : (delta >= 0 ? root.seriesColor : "#C65911")
+                        ctx.fillStyle = hasHighlights ? "#d4dce3" : root.waterfallColour(delta, isTotal)
                         ctx.fillRect(x, top, barW, height)
-                        const highlighted = root.highlightedValue(values[i].label)
+                        const highlighted = isTotal ? null : root.highlightedValue(values[i].label)
                         if (highlighted !== null) {
-                            const highlightedEnd = starts[i] + highlighted
-                            const highlightTop = yFor(Math.max(starts[i], highlightedEnd))
-                            const highlightBottom = yFor(Math.min(starts[i], highlightedEnd))
-                            ctx.fillStyle = highlighted >= 0 ? root.seriesColor : "#C65911"
+                            const highlightedEnd = model.starts[i] + highlighted
+                            const highlightTop = yFor(Math.max(model.starts[i], highlightedEnd))
+                            const highlightBottom = yFor(Math.min(model.starts[i], highlightedEnd))
+                            ctx.fillStyle = root.waterfallColour(highlighted, false)
                             ctx.fillRect(x, highlightTop, barW, Math.max(1, highlightBottom - highlightTop))
                         }
-                        if (i + 1 < values.length) {
+                        if (i + 1 < barCount) {
                             const connectorY = yFor(end)
                             ctx.strokeStyle = "#9da8b1"
                             ctx.lineWidth = 1
@@ -2867,19 +2906,21 @@ Rectangle {
                             ctx.lineTo(padLeft + (i + 1) * step + (step - barW) / 2, connectorY)
                             ctx.stroke()
                         }
-                        if (root.showDataLabels) {
+                        // the Total bar has no number label: a formatted number (FMT2) has no text for the sum, so it is read on the axis
+                        if (root.showDataLabels && !isTotal) {
                             ctx.fillStyle = "#425466"
                             ctx.font = "10px sans-serif"
                             ctx.textAlign = "center"
                             ctx.textBaseline = delta >= 0 ? "bottom" : "top"
-                            ctx.fillText(root.noteLabel(root.labelFor(delta, values[i])), x + barW / 2,
-                                delta >= 0 ? Math.max(10, top - 3) : bottom + 3)
+                            ctx.fillText(root.noteLabel(root.labelFor(delta, values[i])),
+                                x + barW / 2, delta >= 0 ? Math.max(10, top - 3) : bottom + 3)
                         }
                     }
 
                     ctx.fillStyle = "#647382"
-                    const bottomLabels = root.layoutBottomAxisLabels(ctx, values,
-                        values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
+                    const axisValues = values.concat([{ label: "Total", value: model.total }])
+                    const bottomLabels = root.layoutBottomAxisLabels(ctx, axisValues,
+                        axisValues.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                     for (let k = 0; k < bottomLabels.length; ++k)
                         root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                 } else if (root.isStackedArea()) {
@@ -2941,7 +2982,7 @@ Rectangle {
                             ctx.lineTo(bottomPoints[i].x, bottomPoints[i].y)
                         ctx.closePath()
                         ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
-                        ctx.globalAlpha = hasHighlights ? 0.9 : 0.5
+                        ctx.globalAlpha = 0.9  // UX3.4: stacked areas do not overlap, so the fill keeps the legend colour (was 0.5)
                         ctx.fill()
                         ctx.globalAlpha = 1
 
@@ -3323,7 +3364,45 @@ Rectangle {
                         values.map(function(value, i) { return padLeft + step * (i + 0.5) }), plotW, width)
                     for (let k = 0; k < columnLabels.length; ++k)
                         showLabel[columnLabels[k].index] = columnLabels[k]
+                    if (root.isClusteredColumnLine())
+                        root.drawStackLegend(ctx, width, values, padLeft)  // UX3.4: the columns are coloured by the Column legend
                     for (let i = 0; i < values.length; ++i) {
+                        if (root.isClusteredColumnLine()) {
+                            // UX3.4: one column per legend value, side by side, in the legend colours
+                            const segments = values[i].segments || []
+                            const baseY = padTop + plotH - plotH * zeroFrac
+                            const groupW = Math.max(5, step * 0.7)
+                            const subW = groupW / Math.max(1, segments.length)
+                            const subBarW = Math.max(2, subW - 2)
+                            for (let j = 0; j < segments.length; ++j) {
+                                const segmentValue = Number(segments[j].value) || 0
+                                const segmentH = plotH * segmentValue / maxValue
+                                const segmentX = padLeft + i * step + (step - groupW) / 2 + j * subW + (subW - subBarW) / 2
+                                const segmentTop = Math.min(baseY, baseY - segmentH)
+                                if (!segments[j].empty) {
+                                    ctx.fillStyle = hasHighlights ? "#d4dce3" : root.pieColor(j)
+                                    ctx.fillRect(segmentX, segmentTop, subBarW, Math.abs(segmentH))
+                                    const selectedSegment = root.highlightedSegmentValue(values[i].label, segments[j].label)
+                                    if (selectedSegment !== null) {
+                                        const selectedH = plotH * Math.min(Math.max(0, selectedSegment), segmentValue) / maxValue
+                                        ctx.fillStyle = root.pieColor(j)
+                                        ctx.fillRect(segmentX, Math.min(baseY, baseY - selectedH), subBarW, Math.abs(selectedH))
+                                    }
+                                    if (root.showDataLabels) {
+                                        ctx.fillStyle = root.dataLabelColor
+                                        ctx.textAlign = "center"
+                                        ctx.textBaseline = "bottom"
+                                        ctx.fillText(root.noteLabel(root.labelFor(segmentValue, segments[j])), segmentX + subBarW / 2,
+                                            Math.max(10, segmentTop - 3))
+                                    }
+                                }
+                            }
+                            if (root.showXAxis && showLabel[i]) {
+                                ctx.fillStyle = "#647382"
+                                root.drawAxisText(ctx, showLabel[i].text, showLabel[i].x, padTop + plotH + 5)
+                            }
+                            continue
+                        }
                         const v = Number(values[i].value) || 0
                         const barH = plotH * v / maxValue
                         const barBaseY = padTop + plotH - plotH * zeroFrac
@@ -3587,30 +3666,19 @@ Rectangle {
                 const plotHeight = Math.max(12, chart.height - plotTop - 25)
                 if (point.x >= plotLeft && point.x < plotLeft + plotWidth
                         && point.y >= plotTop && point.y < plotTop + plotHeight) {
-                    const step = plotWidth / values.length
+                    const step = plotWidth / (values.length + 1)  // UX3.4: the Total bar takes the last slot
                     const candidate = Math.floor((point.x - plotLeft) / step)
                     const barWidth = Math.max(5, step * 0.56)
                     const x = plotLeft + candidate * step + (step - barWidth) / 2
-                    let running = 0
-                    let minTotal = 0
-                    let maxTotal = 0
-                    const starts = []
-                    const ends = []
-                    for (let i = 0; i < values.length; ++i) {
-                        starts.push(running)
-                        running += Number(values[i].value) || 0
-                        ends.push(running)
-                        minTotal = Math.min(minTotal, running)
-                        maxTotal = Math.max(maxTotal, running)
-                    }
-                    const range = maxTotal - minTotal || 1
+                    const model = root.waterfallModel(values)
+                    const span = model.axis.max - model.axis.min > 0 ? model.axis.max - model.axis.min : 1
                     const yFor = function(value) {
-                        return plotTop + plotHeight * (maxTotal - value) / range
+                        return plotTop + plotHeight * (model.axis.max - value) / span
                     }
                     if (candidate >= 0 && candidate < values.length
                             && point.x >= x && point.x <= x + barWidth) {
-                        const top = yFor(Math.max(starts[candidate], ends[candidate]))
-                        const bottom = yFor(Math.min(starts[candidate], ends[candidate]))
+                        const top = yFor(Math.max(model.starts[candidate], model.ends[candidate]))
+                        const bottom = yFor(Math.min(model.starts[candidate], model.ends[candidate]))
                         if (point.y >= top && point.y <= bottom)
                             index = candidate
                     }

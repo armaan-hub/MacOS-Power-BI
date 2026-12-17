@@ -3841,7 +3841,7 @@ class StudioController(QObject):
             
         v_type = visual.get("type", "card")
         if v_type == "scatter":
-            wells = ["X-axis", "Y-axis", "Legend", "Details", "Tooltips"]
+            wells = ["X-axis", "Y-axis", "Legend", "Size", "Details", "Tooltips"]  # UX3.4: Size sets the marker radius
         elif v_type == "waterfall":
             wells = ["X-axis", "Y-axis", "Tooltips"]
         elif v_type == "treemap":
@@ -4869,7 +4869,7 @@ class StudioController(QObject):
             "map": ("Location", "Latitude", "Longitude", "Size", "Legend"),
             "filledMap": ("Location", "Legend", "Values"),
             "shapeMap": ("Location", "Legend", "Values"),
-            "scatter": ("X-axis", "Y-axis", "Legend", "Details"),
+            "scatter": ("X-axis", "Y-axis", "Legend", "Size", "Details"),
             "gauge": ("Value", "Minimum", "Maximum", "Target"),
             "kpi": ("Indicator", "Trend axis", "Target goals"),
             "slicer": ("Fields", "X-axis"),
@@ -5450,6 +5450,7 @@ class StudioController(QObject):
         y_field = field_name("Y-axis")
         legend_field = field_name("Legend")
         details_field = field_name("Details")
+        size_field = field_name("Size")  # UX3.4: the marker radius follows this column
         if not x_field or not y_field:
             return []
 
@@ -5473,13 +5474,18 @@ class StudioController(QObject):
             )
             label = _report_cell_text(category_value)
             x_number, y_number = float(x_value), float(y_value)
-            points.append({
+            point: dict[str, object] = {
                 "id": f"{label}|{group}|{x_number}|{y_number}",
                 "label": label,
                 "group": group,
                 "x": x_number,
                 "y": y_number,
-            })
+            }
+            if size_field:
+                size_value = _report_number(row.get(size_field))
+                if size_value is not None:
+                    point["size"] = float(size_value)
+            points.append(point)
         return points
 
     def _measure_reference_table_id(
@@ -21640,8 +21646,8 @@ class StudioController(QObject):
         if visual.get("type") == "matrix" and well_name in {"Rows", "Columns", "Values"} and well_fields:
             self._set_status("This Matrix visual supports one field in each row, column, and value well.")
             return
-        if visual.get("type") == "scatter" and well_name in {"X-axis", "Y-axis", "Legend", "Details"} and well_fields:
-            self._set_status("This Scatter chart supports one field in each axis, legend, and details well.")
+        if visual.get("type") == "scatter" and well_name in {"X-axis", "Y-axis", "Legend", "Size", "Details"} and well_fields:
+            self._set_status("This Scatter chart supports one field in each axis, legend, size, and details well.")
             return
         if visual.get("type") in {"lineClusteredColumn", "lineStackedColumn"} and well_name in {"Column Y-axis", "Line Y-axis", "Column legend"} and well_fields:
             self._set_status("This Combo chart supports one field in each value well.")
