@@ -1348,3 +1348,7 @@ DT-004 parked on ux3-2-dt004-parked (changes saved projects: open re-types from 
 ## 13.208 UX3.3 stacked charts + chart tool pixel check (2026-12-18, iteration 527)
 Branch ux3-3-charts-stacked merged into fix37 (6 commits, coder = Sonnet fixer, 2 rounds, Thinker round 2 PASS, gate PASS: pytest 116968 passed, journeys 166 PASS, replay DIFF 0). NEW-4, NEW-5, NEW-6, CH-006, CH-012, CH-016 addressed; dark j06 baselines re-accepted for 5 charts.
 Open: category plus two values on a stacked type draws only the first value; store-path date axis not touched.
+
+## 13.209 UX3.4 chart wells, canvas legends, renderer fidelity (2026-12-18, iteration 528)
+ChartCard.legendEntries plus tools/ui_charts.py reading it (legend_unknown 29 -> 0); scatter sorted legend, one-ring markers, Size well; pie/donut two measures give two slices and a legend; waterfall colours/axis/Total bar; ribbon opaque columns with bands; line-clustered column Column legend; stacked area alpha 0.9. Thinker PASS round 1; gate: pytest, real app and replay green, journey step green after re-accepting 5 own dark j06 baselines.
+Open: Small multiples not offered (no renderer); pie with Legend plus two Values drops the second; waterfall legend chip colour; Total bar has no number label.
