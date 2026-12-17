@@ -386,3 +386,33 @@ def test_line_clustered_column_columns_take_the_column_legend_colours(studio) ->
     record = _render(studio, "line_clustered_column", "lineClusteredColumn", "C", kind="combo", legend_on=True)
     assert "one_colour_for_many_series" not in record["findings"], record["finding_detail"]
     assert [entry["text"] for entry in record["legend"]["legend_entries"]][:6] == [f"P{i}" for i in range(1, 7)]
+
+
+def test_a_split_funnel_with_data_labels_draws_each_band_number(qapp) -> None:
+    series = [
+        {"label": "B", "value": 90.0, "segments": [{"label": "C1", "value": 40.0}, {"label": "C2", "value": 30.0},
+                                                    {"label": "C3", "value": 20.0}]},
+        {"label": "D", "value": 100.0, "segments": [{"label": "C1", "value": 30.0}, {"label": "C2", "value": 50.0},
+                                                     {"label": "C3", "value": 20.0}]},
+    ]
+    view, root = _bare_card("funnel", {"series": series, "showLegend": True, "showDataLabels": True}, height=420)
+    try:
+        drawn = [str(text) for text in _list_property(root, "lastDrawnValueLabels")]
+        for number in ("40", "30", "20", "50"):
+            assert number in drawn, drawn
+        assert [entry["text"] for entry in _list_property(root, "legendEntries")] == ["C1", "C2", "C3"]
+    finally:
+        view.close()
+
+
+def test_ribbon_segments_stack_inside_the_plot(qapp) -> None:
+    """The second segment of a column was drawn above the plot (the running total was kept in pixels, not values)."""
+    view, root = _bare_card("ribbon", {"series": RIBBON, "showLegend": False})
+    try:
+        image = view.grabWindow()
+        x = int(38 + (640 - 46) / 3 * 0.5)
+        colours = {_rgb(image, x, y) for y in range(10, 330)}
+        assert any(all(abs(a - b) <= 2 for a, b in zip(colour, _hex("#70AD47"))) for colour in colours)  # q on top of p
+        assert any(all(abs(a - b) <= 2 for a, b in zip(colour, _hex("#0078d4"))) for colour in colours)
+    finally:
+        view.close()

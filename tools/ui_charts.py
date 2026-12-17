@@ -91,7 +91,7 @@ LEGEND_OBJECTS = ("chartLegendTop", "chartLegendBottom")
 QML_LEGEND_TYPES = {"column", "bar", "line", "area", "lineClusteredColumn"}
 # With a Legend field these types split by it and draw the legend on the canvas (ChartCard.hasMultiSeriesLegend),
 # so the hidden QML legend item is not the drawn legend, the same as for the stacked types
-SPLIT_CANVAS_TYPES = {"column", "bar", "line", "area"}
+SPLIT_CANVAS_TYPES = {"column", "bar", "line", "area", "lineClusteredColumn"}  # UX3.4: line and clustered column too
 CANVAS_TYPES = {"column", "stackedColumn", "column100", "bar", "stackedBar", "bar100", "line", "area",
                 "stackedArea", "lineClusteredColumn", "pie", "donut", "funnel", "scatter"}
 PIE_TYPES = {"pie", "donut"}
@@ -581,7 +581,9 @@ class _Run:
                 detail["legend_unknown"] = (f"{v_type} draws its legend on the canvas and exposes no legend item; "
                                             f"series exposed={series_n}")
         legend_values = self.facts["values"].get(legend_field, []) if legend_field else []
-        if legend_filled and labels and v_type not in PIE_TYPES and not any(value in labels for value in legend_values):
+        entry_texts = {str(entry.get("text")) for entry in legend_entries}
+        if legend_filled and labels and v_type not in PIE_TYPES and not any(value in labels for value in legend_values) \
+                and not any(value in entry_texts for value in legend_values):  # UX3.4: a drawn legend entry is a split
             findings.append("legend_not_split")
             detail["legend_not_split"] = (f"no {legend_field} value appears in the plotted labels "
                                           f"(first: {', '.join(labels[:3])})")

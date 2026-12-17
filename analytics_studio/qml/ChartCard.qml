@@ -627,6 +627,19 @@ Rectangle {
             ctx.strokeStyle = "#ffffff"
             ctx.lineWidth = 1.5
             ctx.stroke()
+            if (root.showDataLabels) {
+                // UX3.4: the band's own number in its band (lower half), when it fits; the tier name stays in the upper half
+                const bandText = root.noteLabel(root.labelFor(Number(pieces[j].value) || 0, pieces[j]))
+                const bandWidth = ((topWidth + bottomWidth) / 2) * (to - from)
+                ctx.font = "10px sans-serif"
+                if (segmentHeight >= 28 && ctx.measureText(bandText).width + 6 <= bandWidth) {
+                    const centreX = (leftTop + leftBottom) / 2 + ((topWidth + bottomWidth) / 2) * (from + to) / 2
+                    ctx.fillStyle = "#ffffff"
+                    ctx.textAlign = "center"
+                    ctx.textBaseline = "middle"
+                    ctx.fillText(bandText, centreX, top + segmentHeight * 0.74)
+                }
+            }
         }
     }
     // UX2.1: bars side by side in each category (column, bar), a line per legend value, an area per legend value drawn
@@ -2730,6 +2743,9 @@ Rectangle {
                         const measureSegment = function(text) { return ctx.measureText(text).width }
                         const midWidth = (topWidth + bottomWidth) / 2
                         const centreX = padLeft + plotW / 2
+                        // UX3.4: a tall split tier keeps its name in the upper part and the band numbers in the lower part
+                        const labelY = root.isSegmentedFunnel() && root.showDataLabels && segmentHeight >= 28
+                                ? top + segmentHeight * 0.3 : top + segmentHeight / 2
                         const numberText = root.showDataLabels ? root.labelFor(value, values[i]) : ""
                         if (root.showDataLabels && root.isFormattedItem(values[i])) {
                             // FMT2 whole-number rule: a formatted number is drawn only when all of it is inside the
@@ -2745,13 +2761,13 @@ Rectangle {
                             } else {
                                 line = root.fitText(root.axisLabel(values[i].label), midWidth, measureSegment)
                             }
-                            ctx.fillText(line, centreX, top + segmentHeight / 2)
+                            ctx.fillText(line, centreX, labelY)
                             root.lastDrawnFunnelLabels = root.lastDrawnFunnelLabels.concat([line])
                         } else {
                             const tail = root.showDataLabels ? "  " + root.noteLabel(numberText) : ""
                             const name = root.fitText(root.axisLabel(values[i].label),
                                 Math.max(0, midWidth - measureSegment(tail)), measureSegment)
-                            ctx.fillText(name + tail, centreX, top + segmentHeight / 2)
+                            ctx.fillText(name + tail, centreX, labelY)
                             root.lastDrawnFunnelLabels = root.lastDrawnFunnelLabels.concat([name + tail])
                         }
                     }
@@ -2806,7 +2822,7 @@ Rectangle {
                                 x: x, y: bottomY - highlightedHeight,
                             }
                             highlightBottomBySegment[segmentIndex][i] = { x: x, y: bottomY }
-                            cumulative += height
+                            cumulative += rawValue  // UX3.4: value units (it was pixels, so the second segment of a column was drawn off the plot)
                         }
                     }
 
