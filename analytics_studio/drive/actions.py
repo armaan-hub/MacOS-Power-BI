@@ -438,8 +438,28 @@ def cmd_stop(ctx, args: dict, finish: Callable) -> None:
     QTimer.singleShot(100, quit_app)
 
 
+def cmd_resize(ctx, args: dict, finish: Callable) -> None:
+    """Resize the main window, or the window named by a `window=<title>` locator. Drive mode only."""
+    width = int(args["width"])
+    height = int(args["height"])
+    if width < 100 or height < 100:
+        raise ValueError(f"a window cannot be smaller than 100x100 (asked for {width}x{height})")
+    locator = args.get("target")
+
+    def action() -> dict:
+        if locator:
+            target = locators.resolve(locator)
+            window, label = target.window, target.label
+        else:
+            window, label = ctx.main_window(), "main window"
+        window.resize(width, height)
+        return {"target": label, "width": width, "height": height, "via": "resize"}
+
+    when_idle(ctx, finish, action, "resize")
+
+
 COMMANDS: dict[str, Callable[..., None]] = {
     "snapshot": cmd_snapshot, "click": cmd_click, "type": cmd_type, "key": cmd_key, "drag": cmd_drag,
     "scroll": cmd_scroll, "shot": cmd_shot, "wait": cmd_wait, "logs": cmd_logs, "files": cmd_files,
-    "call": cmd_call, "stop": cmd_stop,
+    "call": cmd_call, "stop": cmd_stop, "resize": cmd_resize,
 }

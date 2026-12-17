@@ -106,17 +106,20 @@ def _clean(text: str) -> str:
 
 
 def widget_text(widget) -> str:
+    """The text a person sees. Only buttons, labels and group titles carry `&` mnemonics; typed text keeps its `&`."""
     from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QComboBox, QGroupBox, QLabel, QLineEdit,
                                    QPlainTextEdit, QTextEdit)
 
     if isinstance(widget, (QPlainTextEdit, QTextEdit)):
-        return _clean(widget.toPlainText())
-    if isinstance(widget, (QAbstractButton, QLabel, QLineEdit)):
+        return str(widget.toPlainText() or "")
+    if isinstance(widget, QLineEdit):
+        return str(widget.text() or "")
+    if isinstance(widget, (QAbstractButton, QLabel)):
         return _clean(widget.text())
     if isinstance(widget, QAbstractSpinBox):
-        return _clean(widget.lineEdit().text()) if widget.lineEdit() is not None else ""
+        return str(widget.lineEdit().text() or "") if widget.lineEdit() is not None else ""
     if isinstance(widget, QComboBox):
-        return _clean(widget.currentText())
+        return str(widget.currentText() or "")
     if isinstance(widget, QGroupBox):
         return _clean(widget.title())
     return ""

@@ -189,6 +189,9 @@ class StudioDriver:
     def scroll(self, locator: str, dy: int = -120, dx: int = 0) -> dict[str, Any]:
         return self.request("scroll", locator=locator, dy=dy, dx=dx)
 
+    def resize(self, width: int, height: int, target: str | None = None) -> dict[str, Any]:
+        return self.request("resize", width=width, height=height, target=target)
+
     def shot(self, path: str | Path, target: str | None = None) -> dict[str, Any]:
         return self.request("shot", path=str(Path(path).resolve()), target=target)
 
@@ -280,6 +283,11 @@ def main(argv: list[str] | None = None) -> int:
     scroll.add_argument("--dy", type=int, default=-120)
     scroll.add_argument("--dx", type=int, default=0)
 
+    resize = sub.add_parser("resize")
+    resize.add_argument("width", type=int)
+    resize.add_argument("height", type=int)
+    resize.add_argument("--target", help="a window=<title> locator; default is the main window")
+
     shot = sub.add_parser("shot")
     shot.add_argument("file")
     shot.add_argument("--target")
@@ -342,6 +350,8 @@ def main(argv: list[str] | None = None) -> int:
             result = driver.drag(ns.source, ns.destination)
         elif ns.command == "scroll":
             result = driver.scroll(ns.locator, dy=ns.dy, dx=ns.dx)
+        elif ns.command == "resize":
+            result = driver.resize(ns.width, ns.height, target=ns.target)
         elif ns.command == "shot":
             result = driver.shot(ns.file, target=ns.target)
         elif ns.command == "logs":

@@ -445,6 +445,50 @@ def _run_action(app, command: str, args: dict) -> dict:
     return replies[0]
 
 
+class ResizeAndAmpersandTest(unittest.TestCase):
+    """UX2.7: `resize` sets a window size; typed text keeps its `&` in the readout (mnemonics are cleaned on buttons only)."""
+
+    def test_resize_changes_a_named_window_and_rejects_tiny_sizes(self) -> None:
+        from PySide6.QtWidgets import QApplication, QWidget
+
+        app = QApplication.instance() or QApplication(["Studio driver tests"])
+        window = QWidget()
+        window.setWindowTitle("Resize probe")
+        window.resize(400, 300)
+        window.show()
+        app.processEvents()
+        try:
+            reply = _run_action(app, "resize", {"width": 640, "height": 480, "target": "window=Resize probe"})
+            self.assertTrue(reply["ok"], reply)
+            app.processEvents()
+            self.assertEqual((window.width(), window.height()), (640, 480))
+            with self.assertRaises(ValueError):
+                _run_action(app, "resize", {"width": 10, "height": 10, "target": "window=Resize probe"})
+        finally:
+            window.close()
+            window.deleteLater()
+            app.processEvents()
+
+    def test_ampersand_typed_into_the_formula_editor_is_kept_and_read_back(self) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        from analytics_studio.local_table_dialogs import CustomColumnDialog
+
+        app = QApplication.instance() or QApplication(["Studio driver tests"])
+        dialog = CustomColumnDialog(["A", "B"])
+        dialog.show()
+        app.processEvents()
+        try:
+            reply = _run_action(app, "type", {"locator": "name=customColumnFormulaEdit", "text": "[A] & [B]", "clear": True})
+            self.assertTrue(reply["ok"], reply)
+            self.assertEqual(dialog.expression_edit.toPlainText(), "[A] & [B]")
+            self.assertIn("[A] & [B]", reply["result"]["focus"])
+        finally:
+            dialog.hide()
+            dialog.deleteLater()
+            app.processEvents()
+
+
 class ItemViewSnapshotTest(unittest.TestCase):
     """Regression: snapshot called hasChildren(), a private Qt method, and crashed on any visible item view."""
 
