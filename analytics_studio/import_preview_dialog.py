@@ -44,6 +44,7 @@ from analytics_studio.file_import import (
     ImportCandidate,
     ImportLimitError,
     default_options,
+    detect_csv_delimiter,
     inspect_excel_options,
     kind_for_path,
     list_sqlite_tables,
@@ -616,6 +617,9 @@ class FileImportPreviewDialog(QDialog):
                 # Match the observed Power BI direct worksheet-import path for
                 # new imports without changing parser or legacy-project defaults.
                 options["header_row"] = 1
+            if self._kind == "csv" and "delimiter" not in self.initial_options:
+                # UX3.1: a new CSV import starts with the delimiter its first lines use (a semicolon file was one column).
+                options["delimiter"] = detect_csv_delimiter(self.path, str(options.get("encoding", "utf-8-sig")))
             self._base_options = normalize_options(self._kind, options)
         except Exception as exc:
             self._show_error(str(exc) or "This file cannot be imported.")

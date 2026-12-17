@@ -188,6 +188,42 @@ class TransferTests(unittest.TestCase):
                 _table, _headers, rows = self._table(controller)
                 self.assertEqual([int(r["Units"]) for r in rows], [6, 5, 4, 3, 2, 1])
 
+    # ------------------------------------------------------------------ B3: delimiter of a new CSV import
+    def test_a_semicolon_csv_loads_with_its_columns_and_the_choice_is_kept(self) -> None:
+        path = self._csv("semi.csv", "Region;Product;Amount\nNorth;P1;12,50\nSouth;P2;7,25\n")
+        controller = self.harness.controller()
+        seen = self.harness.run(controller, path, kind="csv", action="load")
+        self.assertEqual(seen["nav_delimiter"], ";")
+        _table, headers, rows = self._table(controller)
+        self.assertEqual(headers, ["Region", "Product", "Amount"])
+        self.assertEqual(len(rows), 2)
+        source = controller._project["data_sources"][0]
+        self.assertEqual(source["parser_options"]["delimiter"], ";")  # stored, so Refresh reads it the same way
+        path.write_text("Region;Product;Amount\nNorth;P1;12,50\nSouth;P2;7,25\nEast;P3;1,00\n", encoding="utf-8")
+        controller.refresh_all_sources()
+        for _ in range(40):
+            self.app.processEvents()
+        self.assertEqual(len(controller._rows), 3)
+
+    def test_detect_csv_delimiter(self) -> None:
+        from analytics_studio.file_import import detect_csv_delimiter
+
+        cases = {
+            "comma": ("a,b,c\n1,2,3\n4,5,6\n", ","),
+            "semicolon": ("a;b;c\n1;2;3\n", ";"),
+            "tab": ("a\tb\n1\t2\n", "\t"),
+            "pipe": ("a|b|c|d\n1|2|3|4\n", "|"),
+            "semicolon with commas in quoted text": ('name;note\nAda;"x, y, z"\nLin;"p, q"\n', ";"),
+            "comma with a semicolon inside text": ('name,note\nAda,"x; y"\nLin,"p; q"\n', ","),
+            "one column": ("name\nAda\nLin\n", ","),
+            "blank lines ignored": ("a;b\n\n1;2\n\n", ";"),
+            "uneven counts fall back to comma": ("a;b\n1;2;3\n", ","),
+        }
+        for name, (text, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(detect_csv_delimiter(self._csv("sniff.csv", text)), expected)
+        self.assertEqual(detect_csv_delimiter(self.root / "missing.csv"), ",")
+
     # ------------------------------------------------------------------ B2: header names of an import
     def test_blank_header_cell_is_column2_in_load_and_transform_excel_and_csv(self) -> None:
         cases = {

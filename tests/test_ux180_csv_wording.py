@@ -75,7 +75,7 @@ class CsvWordingTests(unittest.TestCase):
         dialog.reject()
 
     def test_semicolon_selection_splits_preview_into_two_columns(self) -> None:
-        dialog = FileImportPreviewDialog(self.path, replacing=False)
+        dialog = FileImportPreviewDialog(self.path, replacing=False, initial_options={"delimiter": ","})  # UX3.1: a new import detects ';'; an explicit comma (a stored or chosen option) keeps this test on the delimiter-change path
         self.addCleanup(dialog.deleteLater)
         self.wait_for_preview(dialog)
 

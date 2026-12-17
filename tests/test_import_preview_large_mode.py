@@ -108,7 +108,8 @@ def test_large_mode_reruns_only_the_head_when_the_delimiter_changes(qapp, tmp_pa
         return original(*args, **kwargs)
 
     monkeypatch.setattr(dialog_module, "parse_file", counting_parse_file)
-    dialog = FileImportPreviewDialog(path, replacing=False, large_mode_enabled=True)
+    dialog = FileImportPreviewDialog(path, replacing=False, large_mode_enabled=True,
+                                     initial_options={"delimiter": ","})  # UX3.1: a new import detects ';'; an explicit comma (a stored or chosen option) keeps this test on the delimiter-change path
     try:
         _wait(qapp, lambda: dialog.import_button.isEnabled())
         assert len(dialog._preview_candidate.headers) == 1
@@ -235,7 +236,8 @@ def test_stale_head_result_is_dropped(qapp, tmp_path, small_limit, monkeypatch) 
         return real_parse_head(path_, options, rows=rows)
 
     monkeypatch.setattr(dialog_module, "parse_head", blocking_parse_head)
-    dialog = FileImportPreviewDialog(path, replacing=False, large_mode_enabled=True)
+    dialog = FileImportPreviewDialog(path, replacing=False, large_mode_enabled=True,
+                                     initial_options={"delimiter": ","})  # UX3.1: a new import detects ';'; an explicit comma (a stored or chosen option) keeps this test on the delimiter-change path
     try:
         _wait(qapp, first_started.is_set)
         # The first head request (comma delimiter) is still blocked; a second request starts.

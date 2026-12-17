@@ -283,6 +283,39 @@ def default_options(kind: str) -> dict[str, Any]:
     raise FileImportError(f"Unsupported file import kind {kind!r}.")
 
 
+_CSV_DELIMITER_CANDIDATES = (",", ";", "\t", "|")
+_CSV_SNIFF_BYTES = 64 * 1024
+_CSV_SNIFF_RECORDS = 25
+
+
+def detect_csv_delimiter(path: str | Path, encoding: str = "utf-8-sig") -> str:
+    """Delimiter a new CSV import starts with (UX3.1): the candidate (comma, semicolon, tab, pipe) that splits the first records
+    into the same number of fields, two or more, with the most fields; comma when none does. The From Text/CSV dialog of Power BI
+    infers the delimiter the same way (from docs, not measured). Quotes are respected; blank records are ignored."""
+    try:
+        with Path(path).expanduser().open("rb") as handle:
+            blob = handle.read(_CSV_SNIFF_BYTES)
+        truncated = len(blob) == _CSV_SNIFF_BYTES
+        text = blob.decode(encoding or "utf-8-sig", errors="replace")
+    except (OSError, LookupError):
+        return ","
+    best: tuple[int, str] | None = None
+    for delimiter in _CSV_DELIMITER_CANDIDATES:
+        try:
+            records = [r for r in csv.reader(io.StringIO(text, newline=""), delimiter=delimiter) if r]
+        except csv.Error:
+            continue
+        if truncated and len(records) > 1:
+            records = records[:-1]  # the last record of a cut sample may be short
+        records = records[:_CSV_SNIFF_RECORDS]
+        counts = {len(r) for r in records}
+        if len(counts) == 1 and records and next(iter(counts)) >= 2:
+            width = next(iter(counts))
+            if best is None or width > best[0]:
+                best = (width, delimiter)
+    return best[1] if best is not None else ","
+
+
 def normalize_options(kind: str, options: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Validate options and return canonical values suitable for persistence."""
     if kind not in {"csv", "excel", "json", "xml", "parquet", "sqlite"}:

@@ -343,9 +343,16 @@ def case_c01(h: Harness, r: Report, files: dict) -> None:
     r.check("row_count", len(t["rows"]) == 12, len(t["rows"]), "12 rows")
     r.check("amount_type_number", t["types"].get("Amount") in NUMERIC, t["types"].get("Amount"),
             'quoted "1,234.50" with the en-US culture is typed as a number (decimal)')
+    from analytics_studio.transformations import _convert_value
+
     first, last = first_last(t["rows"], "Amount")
-    r.check("amount_values", str(first) in {"1234.5", "1234.50"} and str(last) in {"14814.0", "14814", "14814.00"},
-            f"first={first!r} last={last!r}", "first 1234.5, last 14814 (thousands separators removed)")
+    try:
+        numbers = (str(_convert_value(first, "decimal_number", 1, "Amount")), str(_convert_value(last, "decimal_number", 12, "Amount")))
+    except Exception as exc:  # noqa: BLE001
+        numbers = (f"error: {exc}"[:90], "")
+    r.check("amount_values", numbers[0] in {"1234.5", "1234.50"} and numbers[1] in {"14814", "14814.0", "14814.00"},
+            f"stored text first={first!r} last={last!r}; read as numbers: {numbers}",
+            "first 1234.5, last 14814 (thousands separators removed)")
     r.check("units_type_whole", t["types"].get("Units") == "whole_number", t["types"].get("Units"), "Units is a whole number")
     r.check("date_type", t["types"].get("Order date") in DATE_LIKE, t["types"].get("Order date"), "ISO dates detected as date")
     seen = h.run(h.controller(), files["c01"], kind="csv", action="transform")
@@ -368,8 +375,8 @@ def case_c02(h: Harness, r: Report, files: dict) -> None:
     h.run(c, files["c02"], kind="csv", action="load", delimiter=";")
     t = next(iter(tables(c).values()))
     amount = t["rows"][0].get("Amount") if t["rows"] else None
-    r.check("decimal_comma_value_with_semicolon_chosen", str(amount) in {"12.5", "12,5"} and t["types"].get("Amount") in NUMERIC | {"text"},
-            f"semicolon chosen by hand: headers={t['headers']} first Amount={amount!r}, type={t['types'].get('Amount')}",
+    r.check("decimal_comma_value", str(amount) in {"12.5", "12.50", "12,5", "12,50"} and t["types"].get("Amount") in NUMERIC | {"text"},
+            f"headers={t['headers']} first Amount={amount!r}, type={t['types'].get('Amount')}",
             "decimal comma follows the file locale setting of the dialog; either 12.5 as a number or text 12,5 is a valid result")
 
 

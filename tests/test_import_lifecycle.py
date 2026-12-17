@@ -159,7 +159,7 @@ class ImportLifecycleTests(unittest.TestCase):
         path = self.root / "sales.csv"
         path.write_text("name;amount\nAda;12\n", encoding="utf-8")
 
-        dialog = FileImportPreviewDialog(path, replacing=False)
+        dialog = FileImportPreviewDialog(path, replacing=False, initial_options={"delimiter": ","})  # UX3.1: a new import detects ';'; an explicit comma (a stored or chosen option) keeps this test on the delimiter-change path
 
         self.assertIsNone(dialog.candidate)
         self.assertEqual(dialog.table.model().columnCount(), 1)
