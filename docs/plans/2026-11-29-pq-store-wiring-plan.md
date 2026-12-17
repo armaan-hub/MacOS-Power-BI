@@ -1317,3 +1317,7 @@ Merged: j01 Costs expectations (title row promoted, 6 rows, expect_fail lines re
 ## 13.200 UX2.4b Load shows the import steps (2026-12-17, iteration 520)
 Merged: Load stores the plain form, the query presents Source, Navigation, Promoted Headers, Changed Type on top; Close & Apply and the Advanced Editor keep the plain form while the import steps are unchanged (commits 3b11db3d, 154a953f, 0c93bd0f, d5fbd780). Thinker round 4 PASS; gate pytest 116890 passed, journeys 166 PASS 0 FAIL, DIFF 0 CRASH 0.
 Open: deleting an import step is refused by the column-name guard (reworded message); see HANDOFF.md.
+
+## 13.201 UX2.5 Ribbon and chrome polish (2026-12-17, iteration 521)
+Merged: Get data on one line with its tooltip inside the window, one File entry (the menu-bar File is removed; the ribbon File tab is kept), pane headers one size, "Close & Apply" shown with the `&`, Tools and Help tabs with width and ribbons, 9 commands with their own glyph, profile header "Valid 100%" unclipped, labels Using Locale / Move / Capitalize Each Word (Power BI wording from docs, not measured). Coder = Sonnet fixer by user decision 2026-12-16; Thinker PASS; dark and light journey baselines j01, j02, j03, j04, j05, j07, j08 re-accepted after the Thinker read old/new/diff (light with the user's OK 2026-12-17).
+Open: Get data tooltip not seen rendered (no hover in studio_drive); Visualizations header about 5 px higher than Filters/Data; Get data focus ring in j01; Rows group collapses at 800 px.
