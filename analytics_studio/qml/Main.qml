@@ -1262,6 +1262,21 @@ ApplicationWindow {
                                      (reportViewport.height - 48) / 720))
     }
 
+    // UX2.7: one small down chevron for the Filters pane combos (the platform style draws an up/down pair).
+    component FilterChevron: Item {
+        implicitWidth: 16
+        implicitHeight: 24
+        x: parent ? parent.width - width - 3 : 0
+        y: parent ? (parent.height - height) / 2 : 0
+        Text {
+            anchors.centerIn: parent
+            text: "⌄"
+            color: parent.parent && parent.parent.enabled ? "#39434a" : "#66737c"
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+        }
+    }
+
     component RibbonGroup: Item {
         id: ribbonGroup
         property string caption: ""
@@ -2957,7 +2972,7 @@ ApplicationWindow {
             Rectangle {
                 id: reportDock
                 visible: mainWindow.studioController.currentView === "Report" && mainWindow.inspectorVisible
-                Layout.preferredWidth: visible ? ((mainWindow.filtersExpanded ? 145 : 32)
+                Layout.preferredWidth: visible ? ((mainWindow.filtersExpanded ? 176 : 32)
                                                   + (mainWindow.visualizationsVisible ? 172 : 24)
                                                   + (mainWindow.dataPaneExpanded ? 160 : 33)) : 0
                 Layout.fillHeight: true
@@ -2967,7 +2982,7 @@ ApplicationWindow {
                     anchors.fill: parent
                     spacing: 0
                     Item {
-                        Layout.preferredWidth: mainWindow.filtersExpanded ? 145 : 32
+                        Layout.preferredWidth: mainWindow.filtersExpanded ? 176 : 32
                         Layout.fillHeight: true
                         objectName: "reportFiltersPane"
                         Rectangle {
@@ -2997,13 +3012,13 @@ ApplicationWindow {
                                 ColumnLayout {
                                     visible: mainWindow.filtersExpanded
                                     Layout.fillWidth: true
-                                    Layout.margins: 10
+                                    Layout.margins: 8
                                     spacing: 7
                                     Text { text: "Report filters"; color: "#475158"; font.pixelSize: 9; font.weight: Font.DemiBold }
                                     Rectangle {
                                         objectName: "reportRegionFilterCard"
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 86
+                                        Layout.preferredHeight: 66
                                         visible: mainWindow.studioController.regions.length > 1
                                         color: "#ffffff"
                                         border.color: "#d9dfe3"
@@ -3025,11 +3040,12 @@ ApplicationWindow {
                                                     color: "#ffffff"
                                                     border.color: regionCombo.activeFocus ? "#718da1" : "#ccd4da"
                                                 }
+                                                indicator: FilterChevron { }
                                                 contentItem: Text {
                                                     leftPadding: 8
-                                                    rightPadding: 4
+                                                    rightPadding: 16
                                                     text: regionCombo.displayText
-                                                    color: regionCombo.enabled ? "#455661" : "#86919a"
+                                                    color: regionCombo.enabled ? "#455661" : "#66737c"
                                                     clip: true
                                                     font.pixelSize: 10
                                                     verticalAlignment: Text.AlignVCenter
@@ -3063,13 +3079,16 @@ ApplicationWindow {
                                     }
                                     Rectangle {
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 450
+                                        Layout.preferredHeight: filterCardColumn.implicitHeight + 12  // UX2.7: as tall as its controls, not a fixed 450
                                         color: "#ffffff"
                                         border.color: "#d9dfe3"
                                         ColumnLayout {
-                                            anchors.fill: parent
-                                            anchors.margins: 8
-                                            spacing: 6
+                                            id: filterCardColumn
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            anchors.margins: 6
+                                            spacing: 5
                                             Text {
                                                 objectName: "filterCardTitle"
                                                 Layout.fillWidth: true  // VIEW2: a long visual title never widens the pane
@@ -3092,9 +3111,10 @@ ApplicationWindow {
                                                 model: ["Report", "Page", "Selected visual"]
                                                 currentIndex: 1
                                                 background: Rectangle { radius: 3; color: "#ffffff"; border.color: filterScopeCombo.activeFocus ? "#718da1" : "#ccd4da" }
+                                                indicator: FilterChevron { }
                                                 contentItem: Text {
                                                     leftPadding: 8
-                                                    rightPadding: 4
+                                                    rightPadding: 16
                                                     text: filterScopeCombo.displayText
                                                     color: "#42525c"
                                                     clip: true
@@ -3121,12 +3141,13 @@ ApplicationWindow {
                                                     mainWindow.studioController.selectVisual(String(model[index]))
                                                 }
                                                 background: Rectangle { radius: 3; color: "#ffffff"; border.color: visualFilterTargetCombo.activeFocus ? "#718da1" : "#ccd4da" }
+                                                indicator: FilterChevron { }
                                                 contentItem: Text {
                                                     leftPadding: 8
-                                                    rightPadding: 4
+                                                    rightPadding: 16
                                                     text: visualFilterTargetCombo.displayText || "Choose a visual"
                                                     clip: true
-                                                    color: visualFilterTargetCombo.enabled ? "#455661" : "#86919a"
+                                                    color: visualFilterTargetCombo.enabled ? "#455661" : "#66737c"
                                                     font.pixelSize: 9
                                                     verticalAlignment: Text.AlignVCenter
                                                     elide: Text.ElideRight
@@ -3152,7 +3173,14 @@ ApplicationWindow {
                                             ScrollView {
                                                 id: pageFilterList
                                                 Layout.fillWidth: true
-                                                Layout.preferredHeight: 56
+                                                // UX2.7: no empty 56 px box while nothing is set; up to three rows, then it scrolls
+                                                readonly property int activeCount: filterScopeCombo.currentIndex === 0
+                                                                                   ? mainWindow.studioController.activeReportFilters.length
+                                                                                   : (filterScopeCombo.currentIndex === 1
+                                                                                      ? mainWindow.studioController.activePageFilters.length
+                                                                                      : mainWindow.studioController.activeVisualFilters.length)
+                                                visible: activeCount > 0
+                                                Layout.preferredHeight: Math.min(activeCount, 3) * 22
                                                 clip: true
                                                     ColumnLayout {
                                                         width: pageFilterList.availableWidth
@@ -3236,12 +3264,13 @@ ApplicationWindow {
                                                     relativeDateIncludeToday.checked = true
                                                 }
                                                 background: Rectangle { radius: 3; color: "#ffffff"; border.color: pageFilterFieldCombo.activeFocus ? "#718da1" : "#ccd4da" }
+                                                indicator: FilterChevron { }
                                                 contentItem: Text {
                                                     leftPadding: 8
-                                                    rightPadding: 4
-                                                    text: pageFilterFieldCombo.displayText || "Choose a table field"
+                                                    rightPadding: 16
+                                                    text: pageFilterFieldCombo.displayText || "Field"
                                                     clip: true
-                                                    color: pageFilterFieldCombo.enabled ? "#455661" : "#86919a"
+                                                    color: pageFilterFieldCombo.enabled ? "#455661" : "#66737c"
                                                     font.pixelSize: 9
                                                     verticalAlignment: Text.AlignVCenter
                                                     elide: Text.ElideRight
@@ -3258,7 +3287,7 @@ ApplicationWindow {
                                                 id: filterFieldDropTarget
                                                 objectName: "filterFieldDropTarget"
                                                 Layout.fillWidth: true
-                                                Layout.preferredHeight: 34
+                                                Layout.preferredHeight: 24
                                                 color: mainWindow.fieldDragOverItem(filterFieldDropTarget) ? "#e6f2f0" : "#f8fafb"
                                                 border.color: mainWindow.fieldDragOverItem(filterFieldDropTarget) ? "#107c71" : "#cbd5dc"
                                                 Text {
@@ -3267,7 +3296,7 @@ ApplicationWindow {
                                                     anchors.rightMargin: 6
                                                     verticalAlignment: Text.AlignVCenter
                                                     horizontalAlignment: Text.AlignHCenter
-                                                    text: "Drop a column here, then set a condition"
+                                                    text: "Drop a field here"
                                                     color: "#3f535f"
                                                     font.pixelSize: 8
                                                     wrapMode: Text.Wrap
@@ -3321,12 +3350,13 @@ ApplicationWindow {
                                                     }
                                                 }
                                                 background: Rectangle { radius: 3; color: "#ffffff"; border.color: pageFilterOperatorCombo.activeFocus ? "#718da1" : "#ccd4da" }
+                                                indicator: FilterChevron { }
                                                 contentItem: Text {
                                                     leftPadding: 8
-                                                    rightPadding: 4
-                                                    text: pageFilterOperatorCombo.displayText || "Choose a filter condition"
+                                                    rightPadding: 16
+                                                    text: pageFilterOperatorCombo.displayText || "Condition"
                                                     clip: true
-                                                    color: pageFilterOperatorCombo.enabled ? "#455661" : "#86919a"
+                                                    color: pageFilterOperatorCombo.enabled ? "#455661" : "#66737c"
                                                     font.pixelSize: 9
                                                     verticalAlignment: Text.AlignVCenter
                                                     elide: Text.ElideRight
@@ -3351,6 +3381,7 @@ ApplicationWindow {
                                                     model: ["Last", "This", "Next"]
                                                     currentIndex: 0
                                                     background: Rectangle { radius: 3; color: "#ffffff"; border.color: relativeDateDirectionCombo.activeFocus ? "#718da1" : "#ccd4da" }
+                                                    indicator: FilterChevron { }
                                                     contentItem: Text {
                                                         leftPadding: 6
                                                         rightPadding: 4
@@ -3398,6 +3429,7 @@ ApplicationWindow {
                                                     valueRole: "value"
                                                     currentIndex: 0
                                                     background: Rectangle { radius: 3; color: "#ffffff"; border.color: relativeDateUnitCombo.activeFocus ? "#718da1" : "#ccd4da" }
+                                                    indicator: FilterChevron { }
                                                     contentItem: Text {
                                                         leftPadding: 6
                                                         rightPadding: 4
@@ -3441,6 +3473,7 @@ ApplicationWindow {
                                                     valueRole: "value"
                                                     currentIndex: 0
                                                     background: Rectangle { radius: 3; color: "#ffffff"; border.color: topNDirectionCombo.activeFocus ? "#718da1" : "#ccd4da" }
+                                                    indicator: FilterChevron { }
                                                     contentItem: Text {
                                                         leftPadding: 6
                                                         rightPadding: 4
@@ -3476,12 +3509,13 @@ ApplicationWindow {
                                                     currentIndex: count > 0 ? 0 : -1
                                                     enabled: count > 0
                                                     background: Rectangle { radius: 3; color: "#ffffff"; border.color: topNOrderByCombo.activeFocus ? "#718da1" : "#ccd4da" }
+                                                    indicator: FilterChevron { }
                                                     contentItem: Text {
                                                         leftPadding: 6
                                                         rightPadding: 4
                                                         text: topNOrderByCombo.displayText || "By"
                                                         clip: true
-                                                        color: topNOrderByCombo.enabled ? "#455661" : "#86919a"
+                                                        color: topNOrderByCombo.enabled ? "#455661" : "#66737c"
                                                         font.pixelSize: 9
                                                         verticalAlignment: Text.AlignVCenter
                                                         elide: Text.ElideRight
@@ -3527,7 +3561,8 @@ ApplicationWindow {
                                             ComboBox {
                                                 id: pageFilterValueCombo
                                                 objectName: "pageFilterValueCombo"
-                                                visible: String(pageFilterOperatorCombo.currentValue) !== "is_any_of"
+                                                visible: pageFilterFieldCombo.currentIndex >= 0  // UX2.7: no empty twin of the condition box before a field is chosen
+                  && String(pageFilterOperatorCombo.currentValue) !== "is_any_of"
                                                          && String(pageFilterOperatorCombo.currentValue) !== "is_none_of"
                                                          && String(pageFilterOperatorCombo.currentValue) !== "relative_date"
                                                          && String(pageFilterOperatorCombo.currentValue) !== "relative_time"
@@ -3550,15 +3585,16 @@ ApplicationWindow {
                                                          && String(pageFilterOperatorCombo.currentValue) !== "relative_time"
                                                          && String(pageFilterOperatorCombo.currentValue) !== "top_n"
                                                 background: Rectangle { radius: 3; color: "#ffffff"; border.color: pageFilterValueCombo.activeFocus ? "#718da1" : "#ccd4da" }
+                                                indicator: FilterChevron { }
                                                 onActivated: contentItem.cursorPosition = 0  // VIEW2: a picked value shows from its start
                                                 contentItem: TextInput {
                                                     leftPadding: 8
-                                                    rightPadding: 4
+                                                    rightPadding: 16
                                                     text: pageFilterValueCombo.editable ? pageFilterValueCombo.editText : pageFilterValueCombo.displayText
                                                     clip: true
                                                     autoScroll: activeFocus  // VIEW2: a long value scrolls only while it is being typed in
                                                     onActiveFocusChanged: if (!activeFocus) cursorPosition = 0  // and starts at its beginning otherwise
-                                                    color: pageFilterValueCombo.enabled ? "#455661" : "#86919a"
+                                                    color: pageFilterValueCombo.enabled ? "#455661" : "#66737c"
                                                     font.pixelSize: 9
                                                     verticalAlignment: TextInput.AlignVCenter
                                                     readOnly: !pageFilterValueCombo.editable
@@ -3638,15 +3674,35 @@ ApplicationWindow {
                                             CheckBox {
                                                 id: secondConditionCheck
                                                 objectName: "pageFilterSecondConditionCheck"
-                                                visible: String(pageFilterOperatorCombo.currentValue) !== "is_any_of"
+                                                visible: pageFilterFieldCombo.currentIndex >= 0
+                  && String(pageFilterOperatorCombo.currentValue) !== "is_any_of"
                                                          && String(pageFilterOperatorCombo.currentValue) !== "is_none_of"
                                                          && String(pageFilterOperatorCombo.currentValue) !== "relative_date"
                                                          && String(pageFilterOperatorCombo.currentValue) !== "relative_time"
                                                          && String(pageFilterOperatorCombo.currentValue) !== "top_n"
                                                 Layout.fillWidth: true
                                                 implicitHeight: 18
+                                                padding: 0
+                                                spacing: 0
                                                 text: "Add a second condition"
                                                 Accessible.name: text
+                                                indicator: Rectangle {  // UX2.7: a 13 px box like the field list, not the platform's 28 px square
+                                                    x: 0
+                                                    y: (parent.height - height) / 2
+                                                    width: 13
+                                                    height: 13
+                                                    radius: 3
+                                                    color: secondConditionCheck.checked ? "#107c71" : "#ffffff"
+                                                    border.color: secondConditionCheck.checked || secondConditionCheck.hovered ? "#107c71" : "#8a9aa5"
+                                                    Text {
+                                                        visible: secondConditionCheck.checked
+                                                        anchors.centerIn: parent
+                                                        text: "✓"
+                                                        color: "#ffffff"
+                                                        font.pixelSize: 9
+                                                        font.weight: Font.Bold
+                                                    }
+                                                }
                                                 contentItem: Text {
                                                     text: secondConditionCheck.text
                                                     leftPadding: secondConditionCheck.indicator.width + 5
@@ -3669,6 +3725,7 @@ ApplicationWindow {
                                                     model: ["AND", "OR"]
                                                     currentIndex: 0
                                                     background: Rectangle { radius: 3; color: "#ffffff"; border.color: filterLogicCombo.activeFocus ? "#718da1" : "#ccd4da" }
+                                                    indicator: FilterChevron { }
                                                     contentItem: Text {
                                                         leftPadding: 6
                                                         rightPadding: 4
@@ -3709,9 +3766,10 @@ ApplicationWindow {
                                                             secondFilterValue.text = ""
                                                     }
                                                     background: Rectangle { radius: 3; color: "#ffffff"; border.color: secondFilterOperatorCombo.activeFocus ? "#718da1" : "#ccd4da" }
+                                                    indicator: FilterChevron { }
                                                     contentItem: Text {
                                                         leftPadding: 8
-                                                        rightPadding: 4
+                                                        rightPadding: 16
                                                         text: secondFilterOperatorCombo.displayText
                                                         color: "#42525c"
                                                         clip: true
