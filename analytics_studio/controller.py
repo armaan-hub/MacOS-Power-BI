@@ -21745,9 +21745,19 @@ class StudioController(QObject):
                 )
         if well_name == "Legend" and not visual.get("show_legend_user_set"):
             visual["show_legend"] = True  # UX2.1: a legend split needs its legend shown
+        self._sync_pie_values_legend(visual)
         self._dirty = True
         self._refresh_report()
         self.stateChanged.emit()
+
+    @staticmethod
+    def _sync_pie_values_legend(visual: dict[str, Any]) -> None:
+        """UX3.4: a pie or donut that draws one slice per value (two or more Values fields, no Legend field) shows its
+        legend by default, since the slice names are the value names; the user's own toggle always wins."""
+        if visual.get("type") not in {"pie", "donut"} or visual.get("show_legend_user_set"):
+            return
+        fields = visual.get("fields", {})
+        visual["show_legend"] = bool(fields.get("Legend")) or len(fields.get("Y-axis") or []) >= 2
 
     @Slot(str, "QVariant")
     def remove_field_from_well(self, well_name: str, field_binding: Any) -> None:
@@ -21767,6 +21777,7 @@ class StudioController(QObject):
         well_fields.remove(field_binding)
         if well_name == "Legend" and not well_fields and not visual.get("show_legend_user_set"):
             visual["show_legend"] = False  # UX2.1: back to the default, unless the user chose the toggle
+        self._sync_pie_values_legend(visual)
         if well_name in {
             "Y-axis", "Column Y-axis", "Line Y-axis", "Value", "Minimum",
             "Maximum", "Target", "Indicator", "Target goals",

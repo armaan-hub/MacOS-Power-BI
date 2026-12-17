@@ -153,7 +153,7 @@ def well_for(v_type: str, role: str) -> str | None:
     if v_type == "card":
         return {"value": "Fields", "tooltip": "Tooltips"}.get(role)
     if v_type in {"pie", "donut"}:  # UX2.2: a pie's category is its Legend well, its value well shows as Values
-        return {"category": "Legend", "value": "Y-axis", "legend": "Legend", "tooltip": "Tooltips", "details": "Details"}.get(role)
+        return {"category": "Legend", "value": "Y-axis", "value2": "Y-axis", "legend": "Legend", "tooltip": "Tooltips", "details": "Details"}.get(role)
     if v_type == "lineClusteredColumn":
         return {
             "category": "X-axis", "value": "Column Y-axis", "value2": "Line Y-axis", "legend": "Column legend",
@@ -498,6 +498,12 @@ class _Run:
         else:
             legend_drawn = None
             legend_source = "canvas_when_split" if legend_filled and v_type in SPLIT_CANVAS_TYPES else "not_exposed_by_qml"
+        # UX3.4: a canvas-drawn legend is read from the card's legendEntries (text and colour of each item the paint drew)
+        legend_entries = [dict(entry) for entry in _list_property(card, "legendEntries") if isinstance(entry, dict)]
+        if legend_drawn is None and show_legend and card.property("legendEntries") is not None and (
+                legend_entries or v_type in CANVAS_TYPES):
+            legend_drawn = bool(legend_entries)
+            legend_source = "canvas_legend_entries"
 
         plotted_total = 0.0
         plotted_count = 0
@@ -548,6 +554,7 @@ class _Run:
             "show_legend": show_legend, "legend_on": legend_on, "legend_position": position,
             "legend_drawn": legend_drawn, "legend_source": legend_source,
             "series_labels": labels[:12], "series_exposed": series_n, "expected_legend_values": expected_legend,
+            "legend_entries": legend_entries[:12],
         }
         if v_type in PIE_TYPES:
             record["legend"]["note"] = ("pie/donut slices follow the Legend well when one is set, else the category "

@@ -646,8 +646,14 @@ def _move_pie_x_axis_to_legend(value: dict[str, Any]) -> None:
             if not isinstance(visual, dict) or visual.get("type") not in {"pie", "donut"}:
                 continue
             fields = visual.get("fields")
-            if isinstance(fields, dict) and fields.get("X-axis") and not fields.get("Legend"):
+            if not isinstance(fields, dict) or not fields.get("X-axis"):
+                continue
+            if not fields.get("Legend"):
                 fields["Legend"] = fields.pop("X-axis")
+            elif not fields.get("Details"):
+                # UX3.4: an old pie with an X-axis and a Legend sliced by the X-axis and coloured by the Legend: that is
+                # now Details (slices) and Legend (colours), so no X-axis field is left orphaned in a well the pie hides
+                fields["Details"] = fields.pop("X-axis")
 
 
 def validate_project(value: Any) -> dict[str, Any]:

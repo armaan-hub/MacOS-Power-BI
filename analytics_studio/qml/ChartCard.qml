@@ -51,6 +51,7 @@ Rectangle {
     property bool lastCategoryBaseDistinct: true  // VIEW2: false when base's own cut texts would repeat for different names
     property var lastDrawnAxisLabelWidths: []  // AXIS2 KPI: canvas width of each trend label drawn (same order)
     property var lastDrawnTickLabels: []  // AXIS2: bottom value tick labels drawn (ticks skipped for overlap are absent)
+    property var legendEntries: []  // UX3.4: {text, colour} of each legend item the last paint drew (read-only, read by tools/ui_charts.py)
     property var valueTickTexts: []  // UX3.3: value-axis tick texts drawn in the last paint (read by tools/ui_charts.py)
     property var lastDrawnTickCentres: []  // VALUE1 fix: scatter X tick centres drawn, in the order of lastDrawnTickLabels
     property int sideFitCalls: 0  // AXIS2: side label fits in the last paint (one per drawn row only)
@@ -804,6 +805,9 @@ Rectangle {
         for (let k = 0; k < bottomLabels.length; ++k)
             root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, y)
     }
+    function noteLegend(text, colour) {  // UX3.4: records one drawn legend item
+        root.legendEntries = root.legendEntries.concat([{ text: String(text), colour: String(colour) }])
+    }
     function drawStackLegend(ctx, canvasWidth, values, padLeft) {
         const segments = values.length ? (values[0].segments || []) : []
         if (!root.showLegend || !segments.length)
@@ -831,6 +835,7 @@ Rectangle {
             textWidth = Math.min(textWidth, maxWidth)
             ctx.fillStyle = root.pieColor(i)
             ctx.fillRect(legendX, legendY - 4, 8, 8)
+            root.noteLegend(label, root.pieColor(i))
             ctx.fillStyle = "#647382"
             ctx.fillText(label, legendX + 12, legendY, maxWidth)
             legendX += textWidth + 25
@@ -853,6 +858,7 @@ Rectangle {
             textWidth = Math.min(textWidth, maxWidth)
             ctx.fillStyle = "#C65911"
             ctx.fillRect(legendX, legendY - 1, 9, 2)
+            root.noteLegend(lineLabel, "#C65911")
             ctx.fillStyle = "#647382"
             ctx.fillText(lineLabel, legendX + 13, legendY, maxWidth)
         }
@@ -1740,6 +1746,8 @@ Rectangle {
             if (groups.indexOf(group) === -1)
                 groups.push(group)
         }
+        // UX3.4: the legend and the colours follow the sorted group names (A, B, C, D), not the order the points arrive in
+        groups.sort(function(left, right) { return left.localeCompare(right) })
         if (!isFinite(minX)) {
             minX = 0; maxX = 1; minY = 0; maxY = 1
         }
@@ -1940,6 +1948,7 @@ Rectangle {
                 root.lastDrawnAxisLabelWidths = []  // AXIS2: KPI trend label widths as laid out
                 root.lastDrawnTickLabels = []  // AXIS2: bottom value ticks drawn
                 root.valueTickTexts = []  // UX3.3: value-axis tick texts drawn (left or bottom)
+                root.legendEntries = []  // UX3.4: legend items drawn in this paint
                 root.lastDrawnTickCentres = []  // VALUE1 fix: scatter X tick centres drawn
                 root.sideFitCalls = 0  // AXIS2: side label fits in this paint
                 root.barPadRightCalls = 0  // VALUE1 fix: counts the barPadRight calls of this paint
@@ -2359,6 +2368,7 @@ Rectangle {
                         for (let i = 0; i < Math.min(groupNames.length, 6); ++i) {
                             ctx.fillStyle = root.pieColor(i)
                             ctx.fillRect(layout.plotLeft + 5, legendY, 8, 8)
+                            root.noteLegend(groupNames[i], root.pieColor(i))
                             ctx.fillStyle = "#354452"
                             ctx.fillText(groupNames[i], layout.plotLeft + 17, legendY + 4, Math.max(24, layout.plotWidth * 0.35))
                             legendY += 13
@@ -2422,6 +2432,7 @@ Rectangle {
                             if (legendX > width - 60) break
                             ctx.fillStyle = root.pieColor(i)
                             ctx.beginPath(); ctx.arc(legendX + 4, 16, 4, 0, Math.PI * 2); ctx.fill()
+                            root.noteLegend(groupNames[i], root.pieColor(i))
                             ctx.fillStyle = "#647382"
                             ctx.fillText(groupNames[i], legendX + 11, 11, 58)
                             legendX += Math.min(82, ctx.measureText(groupNames[i]).width + 21)
@@ -2490,6 +2501,7 @@ Rectangle {
                                 break
                             ctx.fillStyle = root.pieColor(i)
                             ctx.beginPath(); ctx.arc(legendX + 4, 14, 3.5, 0, Math.PI * 2); ctx.fill()
+                            root.noteLegend(label, root.pieColor(i))
                             ctx.fillStyle = "#647382"
                             ctx.fillText(label, legendX + 11, 14, 78)
                             legendX += itemWidth
@@ -2500,12 +2512,13 @@ Rectangle {
                         const point = layout.points[i]
                         const highlighted = highlightedIds.indexOf(point.id) !== -1
                         ctx.globalAlpha = hasScatterHighlights && !highlighted ? 0.28 : 1
+                        // UX3.4: one filled circle with a thin border in a darker tone of its own colour (no white halo ring)
                         ctx.fillStyle = root.pieColor(point.colorIndex)
                         ctx.beginPath(); ctx.arc(point.x, point.y, 4.5, 0, Math.PI * 2); ctx.fill()
-                        ctx.globalAlpha = 1
-                        ctx.strokeStyle = "#ffffff"
-                        ctx.lineWidth = 1.2
+                        ctx.strokeStyle = String(Qt.darker(root.pieColor(point.colorIndex), 1.35))
+                        ctx.lineWidth = 0.75
                         ctx.stroke()
+                        ctx.globalAlpha = 1
                         if (highlighted) {
                             ctx.strokeStyle = root.pieColor(point.colorIndex)
                             ctx.lineWidth = 2
@@ -2627,6 +2640,7 @@ Rectangle {
                             const y = 9 + i * rowHeight
                             ctx.fillStyle = root.pieColor(slices[i].colour)
                             ctx.fillRect(geometry.legendX, y + 2, 8, 8)
+                            root.noteLegend(slices[i].label, root.pieColor(slices[i].colour))
                             ctx.fillStyle = "#647382"
                             ctx.fillText(slices[i].label, geometry.legendX + 13, y + 6, Math.max(1, width - geometry.legendX - 15))
                         }
