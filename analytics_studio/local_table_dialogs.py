@@ -30,6 +30,7 @@ from PySide6.QtGui import (
     QAction,
     QColor,
     QContextMenuEvent,
+    QFontMetrics,
     QIntValidator,
     QIcon,
     QKeySequence,
@@ -760,6 +761,69 @@ class CustomColumnDialog(QDialog):
                 return
         self._accepted_value = (name, expression)
         super().accept()
+
+
+class _RibbonDefaultButton(QPushButton):
+    """The large ribbon "Close & Apply" button as a real QPushButton, so it can be the visible default (UX3.5, UI-031).
+
+    A QPushButton cannot put its icon above the text, so the face is painted here the way the large ribbon
+    QToolButtons look: the icon on top, the label in short lines below it, and the default button's accent border.
+    """
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFlat(True)
+        self._lines: list[str] = []
+        self.setProperty("powerQueryRibbonSize", "large")
+
+    def set_lines(self, lines: list[str]) -> None:
+        self._lines = list(lines)
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        font = self.font()
+        font.setPixelSize(10)
+        metrics = QFontMetrics(font)
+        widest = max((metrics.horizontalAdvance(line) for line in self._lines or [self.text()]), default=0)
+        return QSize(max(48, widest + 12), 72)
+
+    def paintEvent(self, event: Any) -> None:  # noqa: N802
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        palette = self.palette()
+        enabled = self.isEnabled()
+        accent = palette.color(QPalette.ColorRole.Highlight)
+        rect = self.rect().adjusted(0, 0, -1, -1)
+        if enabled and (self.underMouse() or self.hasFocus() or self.isDown()):
+            fill = QColor(accent)
+            fill.setAlpha(46)
+            painter.setBrush(fill)
+        else:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+        border = QColor(accent)
+        if not (enabled and (self.isDefault() or self.underMouse() or self.hasFocus() or self.isDown())):
+            border.setAlpha(0)
+        painter.setPen(QPen(border, 1))
+        painter.drawRoundedRect(rect, 2, 2)
+        mode = QIcon.Mode.Normal if enabled else QIcon.Mode.Disabled
+        icon_size = self.iconSize()
+        icon_rect = QRect(
+            (self.width() - icon_size.width()) // 2, 4, icon_size.width(), icon_size.height()
+        )
+        self.icon().paint(painter, icon_rect, Qt.AlignmentFlag.AlignCenter, mode)
+        font = self.font()
+        font.setPixelSize(10)
+        painter.setFont(font)
+        color = palette.color(
+            QPalette.ColorGroup.Normal if enabled else QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText
+        )
+        painter.setPen(color)
+        text_rect = QRect(2, icon_rect.bottom() + 3, self.width() - 4, self.height() - icon_rect.bottom() - 5)
+        painter.drawText(
+            text_rect,
+            int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop),
+            "\n".join(self._lines or [self.text()]),
+        )
+        painter.end()
 
 
 class _RibbonScrollArea(QScrollArea):
@@ -6187,18 +6251,20 @@ class TransformDataDialog(QDialog):
         self.preview_stale_note.setStyleSheet("color: #8a5a00;")
         self.preview_stale_note.setVisible(False)
         layout.addWidget(self.preview_stale_note)
+        # UX3.5 (UI-031): the visible Home "Close & Apply" control is the editor's default QPushButton (it used to be a
+        # QToolButton, with the default on a hidden QDialogButtonBox button). The hidden box keeps only Cancel.
+        # keyPressEvent below keeps Enter in a text field from reaching the default, so Enter in the formula bar or a
+        # dialog edit never closes the editor.
         self.buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok,
+            QDialogButtonBox.StandardButton.Cancel,
             parent=self,
         )
-        self.apply_button = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        self.apply_button = _RibbonDefaultButton(self)
+        self.apply_button.setObjectName("powerQueryCloseApplyButton")
         self.apply_button.setText("Close & Apply")
-        # UX2.6 (UI-031): Close & Apply is the editor's default button. The button box stays hidden (the ribbon button
-        # clicks it), so Qt does not fire it on Enter; keyPressEvent below also keeps Enter in a text field from
-        # reaching it, so Enter in the formula bar or a dialog edit never closes the editor.
         self.apply_button.setAutoDefault(True)
         self.apply_button.setDefault(True)
-        self.buttons.accepted.connect(self._accept_candidate)
+        self.apply_button.clicked.connect(lambda _checked=False: self._accept_candidate())
         self.buttons.rejected.connect(self.reject)
         self.buttons.setVisible(False)
         layout.addWidget(self.buttons)
@@ -6467,21 +6533,15 @@ class TransformDataDialog(QDialog):
             ("By Non-Digit to Digit", lambda: None, False, "Not supported yet", None, None),
         ]
         home_groups = [
-            ("Close", [action(
-                "Close &&\nApply",
-                "Apply the staged query changes and return to the report.",
-                self.apply_button.click,
-                object_name="powerQueryCloseApplyButton",
-                size="large",
-                slot=(0, 0, 3, 1),
-                width=48,
-                max_width=65,
-                menu_items=[
-                    ("Close && Apply", self.apply_button.click, True),
-                    ("Close", self.request_close, True),
-                ],
-                menu_button_popup=True,
-            )], "office"),
+            ("Close", [{
+                "label": "Close & Apply",
+                "tooltip": "Apply the staged query changes and return to the report.",
+                "widget": self.apply_button,
+                "size": "large",
+                "slot": (0, 0, 3, 1),
+                "width": 48,
+                "max_width": 65,
+            }], "office"),
             ("Query", [
                 action(
                     "Refresh\nPreview",
@@ -7030,6 +7090,7 @@ class TransformDataDialog(QDialog):
                             if entry.get("menu_button_popup")
                             else QToolButton.ToolButtonPopupMode.InstantPopup
                         )
+                is_push_button = isinstance(button, _RibbonDefaultButton)
                 if "widget" in entry:
                     if size != "small":
                         # Parent first: the size fit must see the group's stylesheet, as the other large buttons do (UX1.11 r2).
@@ -7037,13 +7098,16 @@ class TransformDataDialog(QDialog):
                     button.setText(text)
                 icon = self._ribbon_icon(entry)
                 button.setIcon(icon)
-                if icon.isNull():
+                if is_push_button:
+                    # The QPushButton paints its own icon-over-text face; its text stays the plain "Close & Apply" (UX3.5).
+                    button.set_lines(self._wrap_ribbon_text(text).split("\n"))
+                elif icon.isNull():
                     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
                 elif size == "small":
                     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
                 else:
                     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-                if size != "small":
+                if size != "small" and not is_push_button:
                     text = self._wrap_ribbon_text(text)
                     # Blank lines above a shorter label keep the last line of every label on one baseline (UX1.11).
                     text = "\n" * (group_lines - text.count("\n") - 1) + text
@@ -7073,7 +7137,8 @@ class TransformDataDialog(QDialog):
                 button.setFixedSize(fitted)
                 button.setEnabled(bool(entry.get("enabled", True)))
                 button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-                button.setAutoRaise(True)
+                if not is_push_button:
+                    button.setAutoRaise(True)
                 slot = entry.get("slot")
                 if slot is None:
                     if presentation == "tiles":
@@ -14783,9 +14848,10 @@ class TransformDataDialog(QDialog):
             event.accept()
             self.request_close()
             return
-        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and isinstance(
-            self.focusWidget(), (QLineEdit, QPlainTextEdit, QTextEdit, QAbstractSpinBox, QComboBox)
-        ):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier:
+            # UX3.5: Close & Apply is now a visible default button, but Enter that reaches the dialog (from a text field,
+            # the preview, the tab bar) never fires it: closing the editor and applying every staged change is only done by
+            # clicking the button, or pressing Enter while the button itself has focus (it handles its own key then).
             event.accept()
             return
         super().keyPressEvent(event)

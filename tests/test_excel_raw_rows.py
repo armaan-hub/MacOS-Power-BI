@@ -13,7 +13,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication, QDialog, QToolButton
+from PySide6.QtWidgets import QAbstractButton, QApplication, QDialog, QToolButton
 
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import FileImportError, normalize_options, parse_file
@@ -432,7 +432,7 @@ class ExcelRawRowsParityTests(unittest.TestCase):
             self.assertIn('{"Date", type date}', script)
             self.assertTrue(m_script_matches_steps(script, m_query_name, steps))
             self.assertEqual(dialog.step_list.count(), len(steps) + 2)  # plus the Source and Navigation rows
-            button = dialog.findChild(QToolButton, "powerQueryCloseApplyButton")
+            button = dialog.findChild(QAbstractButton, "powerQueryCloseApplyButton")
             self.assertIsNotNone(button)
             self.app.processEvents()
             assert button is not None

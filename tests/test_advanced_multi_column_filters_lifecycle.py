@@ -323,7 +323,7 @@ class AdvancedMultiColumnFiltersLifecycleTests(unittest.TestCase):
             ]
             self.assertEqual(visible_ids, ["1", "4"])
             close_and_load = session.findChild(
-                QToolButton, "powerQueryCloseApplyButton"
+                QAbstractButton, "powerQueryCloseApplyButton"
             )
             self.assertIsNotNone(close_and_load)
             assert close_and_load is not None

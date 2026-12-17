@@ -444,7 +444,7 @@ class ImportLifecycleTests(unittest.TestCase):
                     self.assertFalse(controller.dirty)
 
                     close_load_button = dialog.findChild(
-                        QToolButton, "powerQueryCloseApplyButton"
+                        QAbstractButton, "powerQueryCloseApplyButton"
                     )
                     self.assertIsNotNone(close_load_button)
                     dialog.show()

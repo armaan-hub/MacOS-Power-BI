@@ -26,7 +26,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 from PySide6.QtCore import QPoint, QSize, Qt
 from PySide6.QtGui import QFontMetrics, QImage
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QToolButton
+from PySide6.QtWidgets import QAbstractButton, QApplication, QToolButton
 
 from analytics_studio import local_table_dialogs
 from analytics_studio.file_import import ImportCandidate
@@ -159,12 +159,10 @@ class PowerQueryPolishTest(unittest.TestCase):
 
     # --- item 3
     def test_close_and_apply_is_drawn_with_the_ampersand(self) -> None:
-        button = self.dialog.findChild(QToolButton, "powerQueryCloseApplyButton")
-        self.assertEqual(_flat(button.text()), "Close && Apply")
-        # Qt turns "&&" into one "&" and keeps no mnemonic: the drawn text has the ampersand and the word Apply.
-        for action in button.menu().actions():
-            self.assertNotRegex(action.text(), r"(?<!&)&(?!&)", action.text())
-        self.assertEqual([a.text() for a in button.menu().actions()][0], "Close && Apply")
+        # UX3.5: Close & Apply is a QPushButton that paints its own face, so its text is the plain "Close & Apply".
+        button = self.dialog.findChild(QAbstractButton, "powerQueryCloseApplyButton")
+        self.assertEqual(_flat(button.text()), "Close & Apply")
+        self.assertIsNone(button.menu())
         for _tab, other in self.buttons():
             self.assertNotRegex(other.text(), r"(?<!&)&(?!&)", other.text())
 
