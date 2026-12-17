@@ -1285,7 +1285,7 @@ ApplicationWindow {
         property string kind: ""
         signal invoked(string commandId, var sourceItem)
         signal dropdownInvoked(string commandId, var sourceItem)
-        implicitWidth: groupRow.implicitWidth + (compact ? 4 : 10)
+        implicitWidth: groupRow.implicitWidth + (compact ? 4 : 6)
         implicitHeight: 84
         width: implicitWidth
         height: implicitHeight
@@ -1293,11 +1293,11 @@ ApplicationWindow {
         RowLayout {
             id: groupRow
             anchors.fill: parent
-            anchors.leftMargin: 5
-            anchors.rightMargin: 5
+            anchors.leftMargin: 3
+            anchors.rightMargin: 3
             anchors.topMargin: 2
             anchors.bottomMargin: 14
-            spacing: ribbonGroup.compact ? 1 : 2
+            spacing: 1
             ToolsRibbonControls {
                 kind: ribbonGroup.kind
                 studio: mainWindow.studioController
@@ -1316,7 +1316,7 @@ ApplicationWindow {
                     visibleLabel: String(modelData.visibleLabel || modelData.label || "")
                     iconName: String(modelData.iconName || "report")
                     iconColor: mainWindow.accentForIcon(String(modelData.iconName || "report"))
-                    commandWidth: Math.max(ribbonGroup.compact ? 42 : 54, Math.round(Number(modelData.width || 34) * 1.08))
+                    commandWidth: Math.max(ribbonGroup.compact ? 42 : 40, Math.round(Number(modelData.width || 34) * 1.08))
                     iconSize: ribbonGroup.compact ? 25 : 22
                     appearanceAvailable: modelData.appearanceAvailable === true
                     hasDropdown: modelData.hasDropdown === true
@@ -1569,7 +1569,7 @@ ApplicationWindow {
                         RowLayout {
                             id: ribbonRow
                             height: parent.height
-                            spacing: 2
+                            spacing: 0
                             Repeater {
                                 model: mainWindow.groupsForRibbonTab(tabDefinition, tabName)
                                 delegate: RibbonGroup {

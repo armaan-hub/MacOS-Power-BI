@@ -35,7 +35,7 @@ Item {
     }
     signal triggered(string commandId, var sourceItem)
     signal dropdownTriggered(var sourceItem)
-    implicitWidth: Math.max(commandWidth, Math.ceil(labelMetrics.advanceWidth) + 12)
+    implicitWidth: Math.max(commandWidth, Math.ceil(labelMetrics.advanceWidth) + 8)
     implicitHeight: 68
     width: implicitWidth
     height: implicitHeight
