@@ -172,6 +172,20 @@ class CustomColumnDialogTest(unittest.TestCase):
         none = self._dialog([]).expression_edit.placeholderText()
         self.assertNotIn("[", none)
 
+    def test_placeholder_puts_text_clean_on_a_text_column_only(self) -> None:
+        from analytics_studio.local_table_dialogs import CustomColumnDialog, _formula_placeholder
+
+        types = {"Region": "text", "Amount": "decimal_number", "Date": "date"}
+        text = _formula_placeholder(["Amount", "Region", "Date"], types)
+        self.assertIn("Text.Clean([Region])", text)
+        numeric = _formula_placeholder(["Amount", "Date"], {"Amount": "whole_number", "Date": "date"})
+        self.assertNotIn("Text.Clean", numeric)
+        self.assertIn("[Amount]", numeric)
+        self.assertNotIn("Text.Clean", _formula_placeholder(["Amount"], {"Amount": "decimal_number"}))
+        dialog = CustomColumnDialog(["Amount", "Region"], column_types={"Amount": "decimal_number", "Region": "text"})
+        self.addCleanup(dialog.deleteLater)
+        self.assertIn("Text.Clean([Region])", dialog.expression_edit.placeholderText())
+
     def test_function_list_shows_whole_rows_and_a_light_scrollbar(self) -> None:
         dialog = self._dialog()
         functions = dialog.function_list
@@ -301,6 +315,36 @@ class ConditionalColumnTabOrderTest(unittest.TestCase):
         row = dialog.clause_rows[0]
         gap = dialog.add_clause_button.geometry().top() - dialog.rows_scroll.mapTo(dialog, row.geometry().bottomLeft()).y()
         self.assertLess(gap, 24, f"{gap}px of empty space above Add Clause")
+
+    def test_scroll_area_fits_one_to_four_rows_without_a_horizontal_bar(self) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        dialog = self._dialog()
+        for count in (1, 2, 3, 4):
+            while len(dialog.clause_rows) < count:
+                dialog.add_clause()
+            self.app.processEvents()
+            self.assertEqual(len(dialog.clause_rows), count)
+            for index, row in enumerate(dialog.clause_rows):
+                self.assertGreaterEqual(row.height(), row.sizeHint().height(), f"row {index + 1} of {count} is cut")
+                top = row.mapTo(dialog.rows_scroll.viewport(), row.rect().topLeft()).y()
+                self.assertGreaterEqual(top, 0, f"row {index + 1} of {count} starts above the view")
+                self.assertLessEqual(top + row.height(), dialog.rows_scroll.viewport().height(),
+                                     f"row {index + 1} of {count} is cut at the bottom")
+            self.assertFalse(dialog.rows_scroll.horizontalScrollBar().isVisible(), f"h-scrollbar with {count} rows")
+            self.assertFalse(dialog.rows_scroll.verticalScrollBar().isVisible(), f"v-scrollbar with {count} rows")
+            last = dialog.clause_rows[-1]
+            gap = dialog.add_clause_button.geometry().top() - dialog.rows_scroll.mapTo(
+                dialog, last.geometry().bottomLeft()).y()
+            self.assertLess(gap, 24, f"{gap}px of empty space above Add Clause with {count} rows")
+        row = ["conditionalClauseColumn", "conditionalClauseOperator", "conditionalClauseTestKind",
+               "conditionalClauseTestValue", "conditionalClauseOutputKind", "conditionalClauseOutputValue"]
+        tail = ["addConditionalClauseButton", "conditionalElseKind", "conditionalElseValue",
+                "conditionalColumnOkButton", "conditionalColumnCancelButton"]
+        self.assertEqual(_tab_stops(dialog), ["conditionalColumnNameEdit", *row, *row, "removeConditionalClauseRow",
+                                              *row, "removeConditionalClauseRow", *row, "removeConditionalClauseRow",
+                                              *tail])
 
 
 if __name__ == "__main__":

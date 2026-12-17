@@ -360,11 +360,22 @@ class ConditionalColumnDialog(QDialog):
         return row
 
     def _fit_rows(self) -> None:
-        """The scroll area is as tall as its clause rows (up to 4 rows, then it scrolls)."""
-        content = self.rows_layout.sizeHint().height()
-        height = min(content, 4 * 40) + 2
+        """The scroll area is as tall as its clause rows (up to 4 rows, then it scrolls).
+
+        Measured from the row widgets' own size hints (not the container layout, whose cached hint is one row stale
+        right after a row is added or removed)."""
+        spacing = self.rows_layout.spacing()
+        heights = [row.sizeHint().height() for row in self.clause_rows]
+        shown = heights[:4]
+        height = sum(shown) + spacing * max(len(shown) - 1, 0) + 2
         self.rows_scroll.setMinimumHeight(height)
         self.rows_scroll.setMaximumHeight(height)
+        self.rows_container.updateGeometry()
+        self.rows_scroll.updateGeometry()
+        layout = self.layout()
+        if layout is not None:
+            layout.invalidate()
+            layout.activate()
 
     def _set_tab_order(self) -> None:
         """Tab walks the name, every clause row left to right, Add Clause, Else, OK, Cancel (rows are made after the

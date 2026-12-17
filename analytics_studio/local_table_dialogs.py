@@ -210,15 +210,27 @@ def _m_field_reference(name: str) -> str:
 _AUTO_CLOSE_PAIRS = {'"': '"', "(": ")", "[": "]", "{": "}"}
 
 
-def _formula_placeholder(columns: Sequence[str]) -> str:
-    """An example formula that uses columns the table really has (UX2.7, UI-012); generic when it has none."""
+def _formula_placeholder(columns: Sequence[str], column_types: dict[str, str] | None = None) -> str:
+    """An example formula that uses columns the table really has (UX2.7, UI-012); generic when it has none.
+
+    Text.Clean goes on a text column; when the types are known and no column is text, the example is arithmetic on a
+    number column instead (Text.Clean on a number would suggest a wrong formula)."""
     usable = [name for name in columns if name and "]" not in name and "[" not in name]
     if not usable:
         return 'if 1 > 0 then "Yes" else "No"'
+    types = {name: canonical_column_type(kind) for name, kind in (column_types or {}).items()}
     first = usable[0]
-    second = usable[1] if len(usable) > 1 else first
     label = "No " + first.replace('"', '""')
-    return f'if [{first}] <> null then Text.Clean([{second}]) else "{label}"'
+    if not types:
+        second = usable[1] if len(usable) > 1 else first
+        return f'if [{first}] <> null then Text.Clean([{second}]) else "{label}"'
+    texts = [name for name in usable if types.get(name, "text") == "text"]
+    if texts:
+        return f'if [{first}] <> null then Text.Clean([{texts[0]}]) else "{label}"'
+    numbers = [name for name in usable if types.get(name) in ("whole_number", "decimal_number", "currency", "percentage")]
+    if numbers:
+        return f'if [{numbers[0]}] <> null then [{numbers[0]}] * 2 else 0'
+    return f'if [{first}] <> null then [{first}] else "{label}"'
 
 
 def _default_column_name(columns: Sequence[str]) -> str:
@@ -242,6 +254,7 @@ class CustomColumnDialog(QDialog):
         initial_expression: str = "",
         functions: list[dict[str, str]] | None = None,
         parameters: list[dict[str, str]] | None = None,
+        column_types: dict[str, str] | None = None,
         validate_callback: Callable[[str, str], str | None] | None = None,
         parent: QWidget | None = None,
     ) -> None:
@@ -293,7 +306,7 @@ class CustomColumnDialog(QDialog):
         formula_layout.addWidget(formula_heading)
         self.expression_edit = QPlainTextEdit()
         self.expression_edit.setObjectName("customColumnFormulaEdit")
-        self.expression_edit.setPlaceholderText(_formula_placeholder(self._columns))
+        self.expression_edit.setPlaceholderText(_formula_placeholder(self._columns, column_types))
         self.expression_edit.setPlainText(initial_expression)
         self.expression_edit.setMinimumHeight(150)
         formula_layout.addWidget(self.expression_edit, 1)
@@ -8860,6 +8873,7 @@ class TransformDataDialog(QDialog):
             initial_expression=str(existing.get("expression", initial_expression)),
             functions=self._query_functions,
             parameters=self._query_parameters,
+            column_types=dict(base.column_types) if base.column_types else None,
             validate_callback=lambda name, expression: self._validate_custom_column_draft(
                 name, expression, editing_index
             ),
