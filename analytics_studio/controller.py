@@ -764,6 +764,8 @@ _MODEL_SORT_COLUMN_TYPES = {
     "text", "whole_number", "decimal_number", "boolean", "date", "datetime", "time", "any",
 }
 _VISUAL_MEASURE_PREFIX = "__dax_measure__:"
+# UX3.6: the one text for "Manage relationships needs two tables" (the controller status, the Modeling ribbon and the Model view read it).
+MANAGE_RELATIONSHIPS_NEEDS_TABLES = "Load at least two tables before managing relationships."
 # MULTI2: chart types whose category axis may be opened by a related-table column after measures.
 _MEASURE_FIRST_AXIS_TYPES = {
     "column", "bar", "stackedBar", "stackedColumn", "bar100", "column100",
@@ -6995,6 +6997,10 @@ class StudioController(QObject):
         relationships = self._project.get("model", {}).get("relationships", [])
         return [dict(relationship) for relationship in relationships if isinstance(relationship, dict)]
 
+    @Property(str, constant=True)
+    def manageRelationshipsDisabledReason(self) -> str:  # noqa: N802
+        return MANAGE_RELATIONSHIPS_NEEDS_TABLES
+
     @Property(bool, notify=stateChanged)
     def canManageRelationships(self) -> bool:  # noqa: N802
         has_two_loaded_tables = sum(
@@ -7134,7 +7140,7 @@ class StudioController(QObject):
         ]
         existing_relationships = self._project.get("model", {}).get("relationships", [])
         if len(eligible_tables) < 2 and not existing_relationships:
-            self._set_status("Load at least two tables before managing relationships.")
+            self._set_status(MANAGE_RELATIONSHIPS_NEEDS_TABLES)
             return False
         detection_tables = []
         model_tables_by_id = {

@@ -1778,11 +1778,21 @@ Item {
                                         enabled: root.appController.canManageRelationships
                                         // UX2.6 (UI-028): same rule and words as the Modeling ribbon (commandUnavailableReason).
                                         property string disabledReason: enabled ? ""
-                                            : "Load at least two tables before managing relationships."
+                                            : root.appController.manageRelationshipsDisabledReason
                                         ToolTip.visible: hovered && !enabled
                                         ToolTip.text: disabledReason
                                         Accessible.name: "Manage model relationships"
                                         onClicked: root.appController.executeCommand("manageRelationships")
+                                    }
+                                    Text {
+                                        // UX3.6 UI-028: the reason is on the screen, not only in a hover tooltip.
+                                        objectName: "modelManageRelationshipsReason"
+                                        visible: !root.appController.canManageRelationships
+                                        Layout.fillWidth: true
+                                        text: root.appController.manageRelationshipsDisabledReason
+                                        color: "#44515d"
+                                        font.pixelSize: 10
+                                        wrapMode: Text.Wrap
                                     }
                                 }
 
@@ -2501,6 +2511,16 @@ Item {
                                     Accessible.name: text
                                 }
                             }
+                        }
+
+                        // UX3.6 UI-028: a window taller than the content gave the spare height to the gaps between the
+                        // blocks (120 px above "Model diagram"); this spacer takes it, so it sits below the last block.
+                        Item {
+                            objectName: "modelCanvasSpacer"
+                            visible: root.appController.sourceLoaded || root.tables.length > 0
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.preferredHeight: 0
                         }
                     }
                 }
