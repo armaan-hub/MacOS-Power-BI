@@ -767,24 +767,23 @@ class _RibbonDefaultButton(QPushButton):
     """The large ribbon "Close & Apply" button as a real QPushButton, so it can be the visible default (UX3.5, UI-031).
 
     A QPushButton cannot put its icon above the text, so the face is painted here the way the large ribbon
-    QToolButtons look: the icon on top, the label in short lines below it, and the default button's accent border.
-    """
+    QToolButtons look: the 32 px icon on top, the label on one line below it (10 px, like the other ribbon labels),
+    and the default button's accent border. Qt's own iconSize stays 0 because the icon is painted here, not by Qt, so
+    a layout or a clip check that reserves room beside the text for it does not."""
+
+    ICON_PX = 32
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setFlat(True)
-        self._lines: list[str] = []
-        self.setProperty("powerQueryRibbonSize", "large")
-
-    def set_lines(self, lines: list[str]) -> None:
-        self._lines = list(lines)
-
-    def sizeHint(self) -> QSize:  # noqa: N802
         font = self.font()
         font.setPixelSize(10)
-        metrics = QFontMetrics(font)
-        widest = max((metrics.horizontalAdvance(line) for line in self._lines or [self.text()]), default=0)
-        return QSize(max(48, widest + 12), 72)
+        self.setFont(font)
+        self.setIconSize(QSize(0, 0))
+        self.setProperty("powerQueryRibbonSize", "large")
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        return QSize(max(48, QFontMetrics(self.font()).horizontalAdvance(self.text()) + 12), 72)
 
     def paintEvent(self, event: Any) -> None:  # noqa: N802
         painter = QPainter(self)
@@ -805,24 +804,14 @@ class _RibbonDefaultButton(QPushButton):
         painter.setPen(QPen(border, 1))
         painter.drawRoundedRect(rect, 2, 2)
         mode = QIcon.Mode.Normal if enabled else QIcon.Mode.Disabled
-        icon_size = self.iconSize()
-        icon_rect = QRect(
-            (self.width() - icon_size.width()) // 2, 4, icon_size.width(), icon_size.height()
-        )
+        icon_rect = QRect((self.width() - self.ICON_PX) // 2, 8, self.ICON_PX, self.ICON_PX)
         self.icon().paint(painter, icon_rect, Qt.AlignmentFlag.AlignCenter, mode)
-        font = self.font()
-        font.setPixelSize(10)
-        painter.setFont(font)
-        color = palette.color(
+        painter.setFont(self.font())
+        painter.setPen(palette.color(
             QPalette.ColorGroup.Normal if enabled else QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText
-        )
-        painter.setPen(color)
-        text_rect = QRect(2, icon_rect.bottom() + 3, self.width() - 4, self.height() - icon_rect.bottom() - 5)
-        painter.drawText(
-            text_rect,
-            int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop),
-            "\n".join(self._lines or [self.text()]),
-        )
+        ))
+        text_rect = QRect(0, icon_rect.bottom() + 4, self.width(), self.height() - icon_rect.bottom() - 6)
+        painter.drawText(text_rect, int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop), self.text())
         painter.end()
 
 
@@ -5132,6 +5121,13 @@ class TransformDataDialog(QDialog):
                 color: $text;
                 font-weight: 500;
             }
+            QPushButton#powerQueryAllPropertiesButton {
+                border: 0;
+                background: transparent;
+                color: $accent;
+                text-align: left;
+                padding: 0;
+            }
             QToolButton#powerQueryAllPropertiesButton {
                 color: $accent;
                 text-align: left;
@@ -5437,7 +5433,9 @@ class TransformDataDialog(QDialog):
         settings_heading_row.addWidget(settings_title, 1)
         self.settings_close_button = QToolButton(self.query_settings_panel)
         self.settings_close_button.setObjectName("powerQuerySettingsCloseButton")
-        self.settings_close_button.setText("×")
+        # UX3.5 (UI-014): the close button shows the Fluent dismiss icon instead of a "×" character.
+        self.settings_close_button.setIcon(_fluent_ribbon_icon("dismiss") or QIcon())
+        self.settings_close_button.setIconSize(QSize(12, 12))
         self.settings_close_button.setFixedSize(22, 22)
         self.settings_close_button.setToolTip("Hide Query Settings")
         settings_heading_row.addWidget(self.settings_close_button)
@@ -5451,13 +5449,13 @@ class TransformDataDialog(QDialog):
         self.query_name_edit.setMaxLength(120)
         self.query_name_edit.setPlaceholderText("Query name")
         query_settings_layout.addWidget(self.query_name_edit)
-        self.all_properties_button = QToolButton(self.query_settings_panel)
+        # UX3.5 (UI-014): "All Properties" is a text link (Power BI shows it as text only, from the docs, not measured), so
+        # it is a flat QPushButton, not an icon-less tool button.
+        self.all_properties_button = QPushButton("All Properties", self.query_settings_panel)
         self.all_properties_button.setObjectName("powerQueryAllPropertiesButton")
-        self.all_properties_button.setText("All Properties")
-        self.all_properties_button.setToolButtonStyle(
-            Qt.ToolButtonStyle.ToolButtonTextOnly
-        )
-        self.all_properties_button.setAutoRaise(True)
+        self.all_properties_button.setFlat(True)
+        self.all_properties_button.setAutoDefault(False)
+        self.all_properties_button.setCursor(Qt.CursorShape.PointingHandCursor)
         query_settings_layout.addWidget(
             self.all_properties_button, 0, Qt.AlignmentFlag.AlignLeft
         )
@@ -6539,8 +6537,7 @@ class TransformDataDialog(QDialog):
                 "widget": self.apply_button,
                 "size": "large",
                 "slot": (0, 0, 3, 1),
-                "width": 48,
-                "max_width": 65,
+                "width": 74,
             }], "office"),
             ("Query", [
                 action(
@@ -7100,7 +7097,7 @@ class TransformDataDialog(QDialog):
                 button.setIcon(icon)
                 if is_push_button:
                     # The QPushButton paints its own icon-over-text face; its text stays the plain "Close & Apply" (UX3.5).
-                    button.set_lines(self._wrap_ribbon_text(text).split("\n"))
+                    pass
                 elif icon.isNull():
                     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
                 elif size == "small":
@@ -7126,7 +7123,8 @@ class TransformDataDialog(QDialog):
                         small_width = 0
                     button_size = QSize(small_width, 23)
                     icon_size = QSize(16, 16)
-                button.setIconSize(icon_size)
+                if not is_push_button:
+                    button.setIconSize(icon_size)
                 button.setProperty("powerQueryRibbonSize", size)
                 # Never smaller than the text, icon and menu arrow need.
                 fitted = self._fit_ribbon_button_size(button, button_size)
@@ -8868,6 +8866,29 @@ class TransformDataDialog(QDialog):
             initial_types=self._active_source_types(),
         )
 
+    def _custom_column_types(
+        self, base: ImportCandidate, editing_index: int | None
+    ) -> dict[str, str] | None:
+        """The column types the Custom Column dialog sees: the types the open query's steps give each column (UX3.5).
+
+        The candidate a query session builds carries no types of its own, so the dialog used to get none and its example
+        formula put Text.Clean on a number column. The query's known source types, carried through the steps before the
+        new column, are what the preview header shows; the candidate's own types stay the fallback."""
+        if base.column_types:
+            return dict(base.column_types)
+        steps = self._steps[:editing_index] if editing_index is not None else self._steps[:self._insert_position()]
+        try:
+            types = column_types_after_steps(
+                self._source_candidate.headers,
+                steps,
+                output_headers=base.headers,
+                initial_types=self._active_source_types(),
+                source_candidate=self._source_candidate,
+            )
+        except Exception:
+            return None
+        return {header: types[header] for header in base.headers if header in types} or None
+
     def _validate_custom_column_draft(
         self,
         name: str,
@@ -8942,7 +8963,7 @@ class TransformDataDialog(QDialog):
             initial_expression=str(existing.get("expression", initial_expression)),
             functions=self._query_functions,
             parameters=self._query_parameters,
-            column_types=dict(base.column_types) if base.column_types else None,
+            column_types=self._custom_column_types(base, editing_index),
             validate_callback=lambda name, expression: self._validate_custom_column_draft(
                 name, expression, editing_index
             ),
