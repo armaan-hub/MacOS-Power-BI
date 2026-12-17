@@ -383,6 +383,53 @@ class TransferTests(unittest.TestCase):
         self.assertIsNone(seen["after_fix"])
         self.assertEqual(seen["fixed_ops"], ["promote_headers", "transform_column_types"])
 
+    def test_the_red_error_label_follows_the_errored_step(self) -> None:
+        """From docs, not measured: the label shows while a step is in error and is empty and hidden once no step is."""
+        controller = self._load(self._sales("csv"), "csv")
+
+        def label(dialog: TransformDataDialog) -> tuple[str, bool]:
+            return dialog.error_label.text(), dialog.error_label.isVisibleTo(dialog)
+
+        def mutate(dialog: TransformDataDialog, seen: dict) -> None:
+            self._delete("promote_headers")(dialog)
+            seen["shown"] = label(dialog)
+            dialog._select_step_row(0)  # (c) selecting another step while the error remains keeps the error on screen
+            dialog._select_step_row(dialog._row_of_step(len(dialog._steps) - 1))
+            seen["after_select"] = label(dialog)
+            self._delete("transform_column_types")(dialog)  # (a) deleting the errored step clears the label
+            seen["after_delete"] = label(dialog)
+            seen["error"] = dialog._step_error
+            dialog._accept_candidate()  # (d) Close & Apply works again
+
+        seen = self._in_editor(controller, mutate)
+        self.assertIn("Changed Type", seen["shown"][0])
+        self.assertTrue(seen["shown"][1])
+        self.assertIn("Changed Type", seen["after_select"][0])
+        self.assertTrue(seen["after_select"][1])
+        self.assertEqual(seen["after_delete"], ("", False))
+        self.assertIsNone(seen["error"])
+        self.assertTrue(seen["applied"], controller.statusMessage)
+        self.assertEqual(seen["boxes"], [])
+
+    def test_the_red_error_label_goes_when_a_move_fixes_the_errored_step(self) -> None:
+        controller = self._load(self._sales("csv"), "csv")
+
+        def mutate(dialog: TransformDataDialog, seen: dict) -> None:
+            dialog._select_step_row(next(i for i, s in enumerate(dialog._steps) if s["op"] == "promote_headers"))
+            dialog._move_step(1)
+            seen["shown"] = (dialog.error_label.text(), dialog.error_label.isVisibleTo(dialog))
+            dialog._move_step(-1)  # (b) the move makes every step work again
+            seen["after_fix"] = (dialog.error_label.text(), dialog.error_label.isVisibleTo(dialog))
+            seen["error"] = dialog._step_error
+            dialog._accept_candidate()
+
+        seen = self._in_editor(controller, mutate)
+        self.assertIn("has an error", seen["shown"][0])
+        self.assertTrue(seen["shown"][1])
+        self.assertEqual(seen["after_fix"], ("", False))
+        self.assertIsNone(seen["error"])
+        self.assertTrue(seen["applied"], controller.statusMessage)
+
     def test_a_new_step_that_fails_when_added_is_still_refused_and_not_kept(self) -> None:
         controller = self._load(self._sales("csv"), "csv")
 

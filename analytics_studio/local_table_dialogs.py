@@ -5293,6 +5293,7 @@ class TransformDataDialog(QDialog):
         # UX3.2 (DT-002): (index, message) of the first step that fails after the user deleted or moved a step it
         # depended on. The step list is kept, the step shows its error, Close & Apply refuses by step name.
         self._step_error: tuple[int, str] | None = active_query.get("step_error")
+        self._step_error_label_shown = False
         self.setObjectName("powerQueryEditorDialog")
         self.setWindowTitle(f"{fallback_name} - Power Query Editor")
         screen = self.screen() or QApplication.primaryScreen()
@@ -13515,10 +13516,13 @@ class TransformDataDialog(QDialog):
             )
             if self._step_error is not None and index >= self._step_error[0]:
                 if index == self._step_error[0]:
-                    item.setForeground(QColor("#a4262c"))
+                    item.setForeground(QColor(LIGHT_TOKENS["error"]))
                     item.setToolTip(f"{self._step_error_text()}\n\n{item.toolTip()}")
                 else:
-                    item.setForeground(QColor("#8a8a8a"))
+                    item.setForeground(QColor(LIGHT_TOKENS["text_secondary"]))
+                    not_evaluated_font = item.font()
+                    not_evaluated_font.setItalic(True)
+                    item.setFont(not_evaluated_font)
                     item.setToolTip(f"Not evaluated: an earlier step has an error.\n\n{item.toolTip()}")
             self._append_step_row(item, index)
         has_steps = bool(self._steps) or bool(self._generated_rows)
@@ -13617,6 +13621,10 @@ class TransformDataDialog(QDialog):
         if self._step_error is not None:
             self.count_label.setText(f"Error at step '{self._step_error_name(self._step_error[0])}'")
             self._show_error(self._step_error_text())
+            self._step_error_label_shown = True
+        elif self._step_error_label_shown:  # the step that failed was deleted, moved or fixed: its red label goes too
+            self._step_error_label_shown = False
+            self._clear_error()
         self._refresh_column_profiles()
 
     def _refresh_source_preview(
@@ -14210,13 +14218,16 @@ class TransformDataDialog(QDialog):
         self.add_button.setEnabled(self._selected_binding() is None)
 
     def _show_error(self, message: str) -> None:
-        self.error_label.setStyleSheet("color: #a4262c;")
+        self.error_label.setStyleSheet(f"color: {LIGHT_TOKENS['error']};")
         self.error_label.setText(message)
         self.error_label.setVisible(True)
 
     def _clear_error(self) -> None:
         self.error_label.clear()
         self.error_label.setVisible(False)
+        if self._step_error is not None:  # an errored step keeps its message on screen until the step works again
+            self.error_label.setText(self._step_error_text())
+            self.error_label.setVisible(True)
 
     def _accept_candidate(self) -> None:
         try:
