@@ -268,7 +268,7 @@ class PowerQueryDefaultButtonTest(unittest.TestCase):
         dialog.show()
         self.app.processEvents()
         self.assertTrue(dialog.apply_button.isDefault())
-        self.assertEqual(dialog.apply_button.text(), "Close & Apply")
+        self.assertEqual(" ".join(dialog.apply_button.text().split()).replace("&&", "&"), "Close & Apply")
         self.assertEqual(dialog.result(), 0)
         for field in (dialog.formula_bar,):
             field.setFocus()

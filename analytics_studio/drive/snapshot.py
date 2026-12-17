@@ -149,7 +149,8 @@ class _Builder:
             node["icon"] = icon_present
             beside = not (isinstance(widget, QToolButton)
                           and widget.toolButtonStyle() in (Qt.ToolButtonStyle.ToolButtonIconOnly,
-                                                           Qt.ToolButtonStyle.ToolButtonTextUnderIcon))
+                                                           Qt.ToolButtonStyle.ToolButtonTextUnderIcon)) \
+                and not widget.property("iconOverText")  # a custom-painted button (UX3.5 Close & Apply)
             if icon_present and beside:
                 icon_width = widget.iconSize().width() + 4
         clipped = None
@@ -397,8 +398,9 @@ def widget_ink(widget, rect, text: str):
         flags = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap)
     elif isinstance(widget, QAbstractButton):
         flags = int(Qt.AlignmentFlag.AlignCenter)
-        if (isinstance(widget, QToolButton) and not widget.icon().isNull()
-                and widget.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextUnderIcon):
+        if not widget.icon().isNull() and (
+                (isinstance(widget, QToolButton) and widget.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+                or bool(widget.property("iconOverText"))):
             # Icon over text: the label is centred in the area below the icon, not in the whole button.
             inner = widget.contentsRect().translated(rect.topLeft())
             inner.setTop(inner.top() + widget.iconSize().height() + 2)

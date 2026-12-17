@@ -87,7 +87,7 @@ class TestUX35CloseAndApplyDefault(unittest.TestCase):
         self.assertIsNotNone(button)
         self.assertTrue(button.isVisible())
         self.assertTrue(button.isDefault())
-        self.assertEqual(button.text(), "Close & Apply")
+        self.assertEqual(" ".join(button.text().split()).replace("&&", "&"), "Close & Apply")
         self.assertFalse(button.icon().isNull())
         self.assertIs(button, self.editor.apply_button)
         # the one default is this visible button; the hidden button box keeps no Ok/default button

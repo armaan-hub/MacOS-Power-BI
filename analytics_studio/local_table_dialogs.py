@@ -767,9 +767,9 @@ class _RibbonDefaultButton(QPushButton):
     """The large ribbon "Close & Apply" button as a real QPushButton, so it can be the visible default (UX3.5, UI-031).
 
     A QPushButton cannot put its icon above the text, so the face is painted here the way the large ribbon
-    QToolButtons look: the 32 px icon on top, the label on one line below it (10 px, like the other ribbon labels),
-    and the default button's accent border. Qt's own iconSize stays 0 because the icon is painted here, not by Qt, so
-    a layout or a clip check that reserves room beside the text for it does not."""
+    QToolButtons look: the 32 px icon on top, the label in short lines below it (10 px, like the other ribbon labels; the text is "Close &&\nApply" as the tool button's was),
+    and the default button's accent border. The "iconOverText" property tells the UI checks (clipped text, text
+    contrast) that the icon is above the text, as they already know for a QToolButton with TextUnderIcon."""
 
     ICON_PX = 32
 
@@ -779,11 +779,13 @@ class _RibbonDefaultButton(QPushButton):
         font = self.font()
         font.setPixelSize(10)
         self.setFont(font)
-        self.setIconSize(QSize(0, 0))
         self.setProperty("powerQueryRibbonSize", "large")
+        self.setProperty("iconOverText", True)  # tells the UI checks the icon is above the text, not beside it
 
     def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(max(48, QFontMetrics(self.font()).horizontalAdvance(self.text()) + 12), 72)
+        metrics = QFontMetrics(self.font())
+        shown = self.text().replace("&&", "&")
+        return QSize(max(48, max((metrics.horizontalAdvance(line) for line in shown.splitlines()), default=0) + 12), 72)
 
     def paintEvent(self, event: Any) -> None:  # noqa: N802
         painter = QPainter(self)
@@ -811,7 +813,11 @@ class _RibbonDefaultButton(QPushButton):
             QPalette.ColorGroup.Normal if enabled else QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText
         ))
         text_rect = QRect(0, icon_rect.bottom() + 4, self.width(), self.height() - icon_rect.bottom() - 6)
-        painter.drawText(text_rect, int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop), self.text())
+        painter.drawText(
+            text_rect,
+            int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextShowMnemonic),
+            self.text(),
+        )
         painter.end()
 
 
@@ -6259,7 +6265,7 @@ class TransformDataDialog(QDialog):
         )
         self.apply_button = _RibbonDefaultButton(self)
         self.apply_button.setObjectName("powerQueryCloseApplyButton")
-        self.apply_button.setText("Close & Apply")
+        self.apply_button.setText("Close &&\nApply")
         self.apply_button.setAutoDefault(True)
         self.apply_button.setDefault(True)
         self.apply_button.clicked.connect(lambda _checked=False: self._accept_candidate())
@@ -6532,12 +6538,13 @@ class TransformDataDialog(QDialog):
         ]
         home_groups = [
             ("Close", [{
-                "label": "Close & Apply",
+                "label": "Close &&\nApply",
                 "tooltip": "Apply the staged query changes and return to the report.",
                 "widget": self.apply_button,
                 "size": "large",
                 "slot": (0, 0, 3, 1),
-                "width": 74,
+                "width": 48,
+                "max_width": 65,
             }], "office"),
             ("Query", [
                 action(
@@ -7096,15 +7103,14 @@ class TransformDataDialog(QDialog):
                 icon = self._ribbon_icon(entry)
                 button.setIcon(icon)
                 if is_push_button:
-                    # The QPushButton paints its own icon-over-text face; its text stays the plain "Close & Apply" (UX3.5).
-                    pass
+                    pass  # the QPushButton paints its own icon-over-text face (UX3.5)
                 elif icon.isNull():
                     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
                 elif size == "small":
                     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
                 else:
                     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-                if size != "small" and not is_push_button:
+                if size != "small":
                     text = self._wrap_ribbon_text(text)
                     # Blank lines above a shorter label keep the last line of every label on one baseline (UX1.11).
                     text = "\n" * (group_lines - text.count("\n") - 1) + text
@@ -7123,8 +7129,7 @@ class TransformDataDialog(QDialog):
                         small_width = 0
                     button_size = QSize(small_width, 23)
                     icon_size = QSize(16, 16)
-                if not is_push_button:
-                    button.setIconSize(icon_size)
+                button.setIconSize(icon_size)
                 button.setProperty("powerQueryRibbonSize", size)
                 # Never smaller than the text, icon and menu arrow need.
                 fitted = self._fit_ribbon_button_size(button, button_size)

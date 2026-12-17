@@ -4317,7 +4317,7 @@ in
             ],
             active_query_id="customers",
         )
-        self.assertEqual(dialog.apply_button.text(), "Close & Apply")
+        self.assertEqual(" ".join(dialog.apply_button.text().split()).replace("&&", "&"), "Close & Apply")
         self.assertFalse(dialog.query_panel.isHidden())
         self.assertEqual(dialog._query_name, "Customers")
         dialog.operation_combo.setCurrentIndex(dialog.operation_combo.findData("trim_text"))

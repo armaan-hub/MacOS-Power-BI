@@ -266,11 +266,14 @@ def analyse(root, img) -> dict:
             text = widget.text()
             icon = widget.icon()
             beside = not (isinstance(widget, QToolButton)
-                          and widget.toolButtonStyle() != Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+                          and widget.toolButtonStyle() != Qt.ToolButtonStyle.ToolButtonTextBesideIcon) \
+                and not widget.property("iconOverText")  # a custom-painted button (UX3.5 Close & Apply)
             icon_width = 0 if icon.isNull() or not beside else widget.iconSize().width() + 4
             if text:
-                under_icon = isinstance(widget, QToolButton) and \
-                    widget.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextUnderIcon and not icon.isNull()
+                under_icon = not icon.isNull() and (
+                    (isinstance(widget, QToolButton)
+                     and widget.toolButtonStyle() == Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+                    or bool(widget.property("iconOverText")))
                 align = Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom if under_icon \
                     else Qt.AlignmentFlag.AlignCenter
                 text_box = QFontMetrics(widget.font()).boundingRect(widget.contentsRect(), int(align), text)

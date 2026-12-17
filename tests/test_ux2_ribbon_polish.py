@@ -159,9 +159,9 @@ class PowerQueryPolishTest(unittest.TestCase):
 
     # --- item 3
     def test_close_and_apply_is_drawn_with_the_ampersand(self) -> None:
-        # UX3.5: Close & Apply is a QPushButton that paints its own face, so its text is the plain "Close & Apply".
+        # UX3.5: Close & Apply is a QPushButton that paints its own face; "&&" is one drawn ampersand, no mnemonic.
         button = self.dialog.findChild(QAbstractButton, "powerQueryCloseApplyButton")
-        self.assertEqual(_flat(button.text()), "Close & Apply")
+        self.assertEqual(_flat(button.text()), "Close && Apply")
         self.assertIsNone(button.menu())
         for _tab, other in self.buttons():
             self.assertNotRegex(other.text(), r"(?<!&)&(?!&)", other.text())

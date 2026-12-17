@@ -259,7 +259,8 @@ class RibbonIconTests(unittest.TestCase):
                         self.assertGreaterEqual(arrow.left(), text.right() + 1, "arrow overlaps text")
                     else:
                         self.assertGreaterEqual(arrow.top(), text.bottom() + 1, "arrow overlaps text")
-        self.assertGreaterEqual(checked, 14)
+        # 13 since UX3.5: Close & Apply is a plain QPushButton with no dropdown (Close stays in File and Esc)
+        self.assertGreaterEqual(checked, 13)
 
     def test_no_label_is_clipped_at_default_size_or_1280x800(self) -> None:
         for name, size in (("default", None), ("1280x800", DEFAULT_SIZE)):
