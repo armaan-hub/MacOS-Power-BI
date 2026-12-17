@@ -1344,3 +1344,7 @@ Branch ux3-1-transfer merged into fix37 (6 commits, coder = Sonnet fixer, 2 roun
 ## 13.207 UX3.2 transfer gaps (2026-12-17, iteration 526)
 Branch ux3-2-transfer-gaps merged into fix37 (DT-002 fixed; coder = Sonnet fixer, 3 short rounds; Thinker round 2 PASS; gate PASS: pytest 116950 passed, journeys 166 PASS, replay DIFF 0). Sweep 100/9/0 to 106/7/0.
 DT-004 parked on ux3-2-dt004-parked (changes saved projects: open re-types from the raw file); DT-006/008/009/010 need a Power BI answer check.
+
+## 13.208 UX3.3 stacked charts + chart tool pixel check (2026-12-18, iteration 527)
+Branch ux3-3-charts-stacked merged into fix37 (6 commits, coder = Sonnet fixer, 2 rounds, Thinker round 2 PASS, gate PASS: pytest 116968 passed, journeys 166 PASS, replay DIFF 0). NEW-4, NEW-5, NEW-6, CH-006, CH-012, CH-016 addressed; dark j06 baselines re-accepted for 5 charts.
+Open: category plus two values on a stacked type draws only the first value; store-path date axis not touched.
