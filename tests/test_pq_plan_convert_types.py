@@ -249,8 +249,8 @@ def test_a_cell_outside_the_safe_form_that_the_engine_converts_is_an_unusual_for
     ("date", ["x", "2026-02-30", "0000-01-01", "2026-13-01", "12/31/2026", "2026-01-05 25:00", "N/A", "5",
               "2026-01-05t10:00:00"]),
     ("datetime", ["x", "2026-02-30 10:00", "2026-01-05 10:60", "2026-1-5", "TRUE", "-"]),
-    ("whole_number", ["9223372036854775808", "-9223372036854775809", "1 2", "1,000", "NaN", "Infinity", "--5", "+"]),
-    ("decimal_number", ["1,5", "1.2.3", "NaN", "Infinity", "12abc", "--1", "1e", "$5", ".", "+"]),
+    ("whole_number", ["9223372036854775808", "-9223372036854775809", "1 2", "1.000,50", "NaN", "Infinity", "--5", "+"]),
+    ("decimal_number", ["1.000,50", "1.2.3", "NaN", "Infinity", "12abc", "--1", "1e", "$5", ".", "+"]),
     ("boolean", ["yes", "1", "0", "T", "tru", "truee", "no", "TRUE1", "N/A"]),
 ])
 def test_every_engine_error_cell_is_null_in_the_store_and_the_rest_equal_the_engine(tmp_path, type_name, bad):
@@ -398,8 +398,9 @@ def test_the_sql_decides_inside_one_case_with_the_safe_test_and_never_uses_try_c
 
 
 def test_the_safe_patterns_are_the_plans_and_are_matched_as_a_whole_cell():
-    assert pq_plan._CONVERT_WHOLE_PATTERN == r"^[ ]*[+-]?[0-9]{1,18}[ ]*$"
-    assert pq_plan._CONVERT_DECIMAL_PATTERN == r"^[ ]*[+-]?[0-9]{1,30}(\.[0-9]{1,30})?[ ]*$"
+    # UX3.2 (DT-004): en-US thousands groups in the whole part ("1,000" is a number in Power BI: tests/pq_convert_answers.json)
+    assert pq_plan._CONVERT_WHOLE_PATTERN == r"^[ ]*[+-]?([0-9]{1,18}|[0-9]{1,3}(,[0-9]{3}){1,5})[ ]*$"
+    assert pq_plan._CONVERT_DECIMAL_PATTERN == r"^[ ]*[+-]?([0-9]{1,30}|[0-9]{1,3}(,[0-9]{3}){1,9})(\.[0-9]{1,30})?[ ]*$"
     assert pq_plan._CONVERT_BOOLEAN_PATTERN == r"^[ ]*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee])[ ]*$"
     assert "regexp_full_match" in pq_plan.convert_safe_sql("whole_number", '"c"')
     assert "regexp_full_match" in pq_plan.convert_safe_sql("decimal_number", '"c"')

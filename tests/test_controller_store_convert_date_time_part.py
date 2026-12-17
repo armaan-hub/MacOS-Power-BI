@@ -68,7 +68,7 @@ def _refused_in_the_job(controller: StudioController, sid: str, column: str, typ
 
 STATUS_WITH_NULLS = (
     "Changed the type of 'day' to Date; {lost} of {total} values could not be converted and are now empty "
-    "(forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet); {rows} left."
+    "(forms that depend on a regional setting, such as 1.000,50 or 05/01/2026, are not converted yet); {rows} left."
 )
 
 

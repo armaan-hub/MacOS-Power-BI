@@ -12069,7 +12069,7 @@ class StudioController(QObject):
     # P2: the regional hint, built once for the success note and the all-fail refusal. Only the types where culture
     # forms matter get it (True/False has none).
     REGIONAL_CLAUSE = (
-        " (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet)"
+        " (forms that depend on a regional setting, such as 1.000,50 or 05/01/2026, are not converted yet)"
     )
     REGIONAL_TYPES = ("whole_number", "decimal_number", "date", "datetime")
 

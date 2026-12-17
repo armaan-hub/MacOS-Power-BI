@@ -87,11 +87,11 @@ REAL = {
         "unusual": ["2026-01-05 24:00:00", "2026-01-05 10:00:30.5"], "again": ["Error: Cannot convert value 'x' in row 1 of column 'v' to datetime."],
     },
     "whole_number": {
-        "clean": ["5", " -94"], "errors": ["x", "9223372036854775808", "1,000"], "unusual": ["5.0", "\t5", "٣"],
+        "clean": ["5", " -94"], "errors": ["x", "9223372036854775808", "1.000,50"], "unusual": ["5.0", "\t5", "٣"],
         "again": ["Error: Cannot convert value 'x' in row 1 of column 'v' to whole_number."],
     },
     "decimal_number": {
-        "clean": [" -3.14", "0.00"], "errors": ["x", "1,5", "."], "unusual": [".5", "\t-7", "1e3"],
+        "clean": [" -3.14", "0.00"], "errors": ["x", "1.000,50", "."], "unusual": [".5", "\t-7", "1e3"],
         "again": ["Error: Cannot convert value 'x' in row 1 of column 'v' to decimal_number."],
     },
     "boolean": {

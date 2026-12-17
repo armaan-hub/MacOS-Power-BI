@@ -25,9 +25,11 @@ HEAD_RESULTS = [
     ("1/1/50", "type datetime", ERROR),
     ("1/1/50", "Int64.Type", ERROR),
     ("1,234.5", "type date", ERROR),
-    ("1,234.5", "type number", ERROR),
+    # UX3.2 (DT-004): Power BI reads "1,234.5" as 1234.5 (measured, tests/pq_audit1_answers.json key 275 and
+    # tests/pq_convert_answers.json "1,000" / "1,000.50"); the old HEAD result was an error from our own code.
+    ("1,234.5", "type number", Decimal("1234.5")),
     ("1,234.5", "type datetime", ERROR),
-    ("1,234.5", "Int64.Type", ERROR),
+    ("1,234.5", "Int64.Type", 1234),  # 1234.5 rounds half to even, as the measured whole-number answers do
     ("2024-01-31T10:20:30Z", "type date", ERROR),
     ("2024-01-31T10:20:30Z", "type number", ERROR),
     ("2024-01-31T10:20:30Z", "type datetime", datetime(2024, 1, 31, 10, 20, 30, tzinfo=timezone.utc)),
