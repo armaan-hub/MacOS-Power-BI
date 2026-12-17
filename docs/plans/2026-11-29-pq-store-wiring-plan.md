@@ -1340,3 +1340,7 @@ Queue: /Users/armaan/pbi_scratch/briefs/queue_ux3.txt; Q_UX3_7b (27 new light ba
 
 ## 13.206 UX3.1 data transfer sweep + first fixes (2026-12-17, iteration 525)
 Branch ux3-1-transfer merged into fix37 (6 commits, coder = Sonnet fixer, 2 rounds, Thinker round 2 PASS, gate PASS: pytest 116944 passed, journeys 166 PASS, replay DIFF 0). Sweep 88/21/0 to 100/9/0; delete/edit/move of import steps on a Load query, CSV delimiter detection, Column2/Column1 header names fixed; DT-002, DT-004, DT-006, DT-008, DT-009, DT-010 open in docs/audits/ux3-data-transfer-gaps.md.
+
+## 13.207 UX3.2 transfer gaps (2026-12-17, iteration 526)
+Branch ux3-2-transfer-gaps merged into fix37 (DT-002 fixed; coder = Sonnet fixer, 3 short rounds; Thinker round 2 PASS; gate PASS: pytest 116950 passed, journeys 166 PASS, replay DIFF 0). Sweep 100/9/0 to 106/7/0.
+DT-004 parked on ux3-2-dt004-parked (changes saved projects: open re-types from the raw file); DT-006/008/009/010 need a Power BI answer check.
