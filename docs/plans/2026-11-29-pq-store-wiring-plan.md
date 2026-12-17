@@ -1329,3 +1329,7 @@ Open: UI-031 default-button metric still 6 (default is on the hidden button box)
 ## 13.203 UX2.7 Layout and leftovers (2026-12-17, iteration 523)
 Merged b9156f4e: driver resize, Filters pane 176 px with no duplicate combo, Conditional Column Tab order and row heights (1-4 clauses), Model view compact buttons and type icons, Calendar label and combos, table borders, Custom Column placeholder, auto-close and error-marker SHOULDs; j01, j04, j05, j06, j07, j08 baselines re-accepted. Gate PASS on the 4th run (pytest 116933, journeys 166 PASS).
 Open: journeys sensitive to load (j07, j08 light PQ tabs); placeholder still suggests Text.Clean on a numeric column; Model view gap above Model diagram; Share clipped and Quick measure contrast.
+
+## 13.204 UX2.8 Close-out: audit lists re-marked, fresh .dmg, user check list (2026-12-17, iteration 524)
+Commit cf61c9ca (docs only): `Status after UX2` column in docs/audits/ux1-ui-audit.md and ux1-chart-audit.md; UI 10 FIXED / 6 CHANGED / 3 OPEN, chart 7 FIXED / 5 CHANGED / 7 OPEN; NEW-4 to NEW-7 added. Journeys 255 PASS, 0 XFAIL, 27 FAIL (all missing light baselines); frozen app (dark) 141 PASS; .dmg /Users/armaan/pbi_scratch/pkgbuild/Analytics-Studio-0.1.0-arm64.dmg; check list /Users/armaan/pbi_scratch/UX2_USER_CHECKLIST.md.
+Open: see the HANDOFF status line for iteration 524.
