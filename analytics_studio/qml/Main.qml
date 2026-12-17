@@ -2912,6 +2912,7 @@ ApplicationWindow {
                                 })
                                 clip: true
                                 delegate: ColumnLayout {
+                                    id: modelDataEntry
                                     required property var modelData
                                     objectName: "modelDataTableEntry"
                                     property string tableSourceId: String(modelData.sourceId)
@@ -2949,7 +2950,12 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             Layout.preferredHeight: 24
                                             Layout.leftMargin: 26
-                                            Icon { name: "column"; color: "#85939c"; implicitWidth: 12; implicitHeight: 12 }
+                                            FieldIcon {  // UX2.7 (UI-028): the same type icons as the Report view
+                                                objectName: "modelDataTableFieldIcon"
+                                                kind: String((modelDataEntry.modelData.columnTypes || ({}))[String(modelData)] || "text")
+                                                Layout.preferredWidth: 20
+                                                Layout.preferredHeight: 18
+                                            }
                                             Text {
                                                 objectName: "modelDataTableField"
                                                 Layout.fillWidth: true

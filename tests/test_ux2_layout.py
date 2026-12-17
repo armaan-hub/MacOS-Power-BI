@@ -76,6 +76,29 @@ class LoadedAppTest(unittest.TestCase):
         self.assertIsNotNone(pane)
 
 
+    def test_model_view_buttons_are_small_and_fields_have_type_icons(self) -> None:
+        self.driver.click("name=workspaceNavigationButton_Model")
+        self.driver.wait("idle")
+        try:
+            lines = self.driver.snapshot()["text"].splitlines()
+            labels: dict[str, set[str]] = {}
+            for number, line in enumerate(lines):
+                found = re.search(r"#(modelDiagramFieldTypeIcon|modelDataTableFieldIcon)\b", line)
+                if found:
+                    label = next((re.search(r'QQuickText "([^"]*)"', later).group(1) for later in lines[number + 1:number + 4]
+                                  if re.search(r'QQuickText "', later)), "date")
+                    labels.setdefault(found.group(1), set()).add(label)
+            self.assertEqual(labels.get("modelDiagramFieldTypeIcon"), {"ABC", "123", "date"}, labels)
+            self.assertEqual(labels.get("modelDataTableFieldIcon"), {"ABC", "123", "date"}, labels)
+            for name in ("modelOpenDataViewButton", "toggleModelDiagramButton", "newDaxMeasureButton"):
+                line = common.line_with(self.driver.snapshot()["text"], f"#{name} ")
+                size = re.search(r"@-?\d+,-?\d+ (\d+)x(\d+)", line)
+                self.assertLessEqual(int(size.group(2)), 28, f"{name} is {size.group(2)} px high")
+        finally:
+            self.driver.click("name=workspaceNavigationButton_Report")
+            self.driver.wait("idle")
+
+
 def _tab_stops(dialog) -> list[str]:
     """objectNames of the visible, tab-focusable widgets in the dialog's focus chain, starting at the first stop."""
     from PySide6.QtCore import Qt

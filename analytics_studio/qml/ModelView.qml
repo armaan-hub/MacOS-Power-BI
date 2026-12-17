@@ -22,6 +22,29 @@ Item {
         }
         return false
     })
+    // UX2.7 (UI-028): the one button style of this view (the same size and colours as "Import data" and the Report
+    // view's Clear filters), instead of the platform's large default button.
+    component ModelButton: Button {
+        implicitHeight: 26
+        leftPadding: 10
+        rightPadding: 10
+        topPadding: 0
+        bottomPadding: 0
+        background: Rectangle {
+            radius: 4
+            color: !parent.enabled ? "#f7f8f9" : (parent.hovered ? "#edf2f5" : "#f7f9fa")
+            border.color: !parent.enabled ? "#d7dde1" : "#cfd9df"
+        }
+        contentItem: Text {
+            text: parent.text
+            color: parent.enabled ? "#3d5360" : "#5f6c75"
+            font.pixelSize: 11
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+        }
+    }
+
     signal importRequested()
     signal dataViewRequested(string sourceId)
 
@@ -809,7 +832,7 @@ Item {
                         font.pixelSize: 10
                     }
                 }
-                Button {
+                ModelButton {
                     objectName: "modelOpenDataViewButton"
                     visible: root.width >= 810
                     text: root.width < 960 ? "Data view" : "Open Data view"
@@ -824,7 +847,7 @@ Item {
                         String(root.appController.activeTableId)
                     )
                 }
-                Button {
+                ModelButton {
                     objectName: "toggleModelDiagramButton"
                     text: root.diagramMode ? "Table list" : "Diagram view"
                     Accessible.name: root.diagramMode ? "Show model table list" : "Show model relationship diagram"
@@ -833,7 +856,7 @@ Item {
                             : "Show model tables and their saved relationship links."
                     onClicked: root.diagramMode = !root.diagramMode
                 }
-                Button {
+                ModelButton {
                     objectName: "newDaxMeasureButton"
                     text: "New DAX measure"
                     enabled: root.appController.sourceLoaded
@@ -975,7 +998,7 @@ Item {
                                                              ? " measure; definition is available in Table list"
                                                              : " measures; definitions are available in Table list")
                                 }
-                                Button {
+                                ModelButton {
                                     objectName: "showModelMeasureDefinitionsButton"
                                     text: "Table list"
                                     Accessible.name: "Show measure definitions in the table list"
@@ -1042,7 +1065,7 @@ Item {
                                                 font.pixelSize: 11
                                                 font.weight: Font.DemiBold
                                             }
-                                            Button {
+                                            ModelButton {
                                                 objectName: "editDaxMeasureButton"
                                                 text: "Edit"
                                                 Accessible.name: "Edit DAX measure " + String(modelData.name)
@@ -1051,7 +1074,7 @@ Item {
                                                 Layout.preferredHeight: 24
                                                 onClicked: root.appController.formulaBar.beginEditMeasure(String(modelData.name))
                                             }
-                                            Button {
+                                            ModelButton {
                                                 objectName: "deleteDaxMeasureButton"
                                                 text: "Delete"
                                                 Accessible.name: "Delete DAX measure " + String(modelData.name)
@@ -1348,7 +1371,7 @@ Item {
                                         }
                                     }
 
-                                    Button {
+                                    ModelButton {
                                         objectName: "clearModelTableSearchButton"
                                         visible: root.modelTableSearchText.length > 0
                                         text: "Clear"
@@ -1691,14 +1714,11 @@ Item {
                                                             border.color: fieldDropArea.isHovered ? "#107c71" : "transparent"
                                                         }
                                                         contentItem: RowLayout {
-                                                            Icon {
-                                                                name: "column"
-                                                                color: diagramTableData
-                                                                       && root.isRelationshipColumn(
-                                                                           String(diagramTableData.id), columnName
-                                                                       ) ? "#107c71" : "#718191"
-                                                                implicitWidth: 12
-                                                                implicitHeight: 12
+                                                            FieldIcon {  // UX2.7 (UI-028): type icon, as in the Report view
+                                                                objectName: "modelDiagramFieldTypeIcon"
+                                                                kind: diagramTableData ? String((diagramTableData.columnTypes || ({}))[columnName] || "text") : "text"
+                                                                Layout.preferredWidth: 20
+                                                                Layout.preferredHeight: 16
                                                             }
                                                             Text {
                                                                 Layout.fillWidth: true
@@ -1752,7 +1772,7 @@ Item {
                                         font.pixelSize: 9
                                         wrapMode: Text.Wrap
                                     }
-                                    Button {
+                                    ModelButton {
                                         objectName: "modelManageRelationshipsButton"
                                         text: "Manage relationships"
                                         enabled: root.appController.canManageRelationships
@@ -1847,7 +1867,7 @@ Item {
                                                 color: ThemeTokens.tealText
                                                 font.pixelSize: 9
                                             }
-                                            Button {
+                                            ModelButton {
                                                 objectName: "openModelTableDataButton"
                                                 property string tableSourceId: String(modelData.sourceId)
                                                 text: "Open data"
@@ -1925,7 +1945,12 @@ Item {
                                                     anchors.fill: parent
                                                     anchors.leftMargin: 7
                                                     anchors.rightMargin: 7
-                                                    Icon { name: "column"; color: "#718191"; implicitWidth: 13; implicitHeight: 13 }
+                                                    FieldIcon {  // UX2.7 (UI-028): type icon, as in the Report view
+                                                        objectName: "modelFieldTypeIcon"
+                                                        kind: parent.parent.columnType
+                                                        Layout.preferredWidth: 20
+                                                        Layout.preferredHeight: 16
+                                                    }
                                                     Text {
                                                         Layout.fillWidth: true
                                                         text: parent.parent.columnName
@@ -2205,7 +2230,7 @@ Item {
                                                                 : root.selectedModelTableId)
                                             Accessible.description: text
                                         }
-                                        Button {
+                                        ModelButton {
                                             objectName: "modelColumnSortClearSelected"
                                             text: "Clear"
                                             visible: root.selectedModelColumnHasSortRule
@@ -2254,7 +2279,7 @@ Item {
                                         Accessible.name: "Group by columns for "
                                                          + (root.selectedModelColumn || "selected column")
                                     }
-                                    Button {
+                                    ModelButton {
                                         objectName: "modelColumnGroupByEdit"
                                         text: "Edit group by columns…"
                                         enabled: root.canEditSelectedModelGroupBy
@@ -2276,9 +2301,9 @@ Item {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 200
                             Layout.preferredWidth: 320
-                            Layout.minimumHeight: 132
-                            implicitHeight: 44 + Math.max(1, root.savedModelSortRules.length) * 56
-                            Layout.preferredHeight: 44 + Math.max(1, root.savedModelSortRules.length) * 56
+                            Layout.minimumHeight: 80
+                            implicitHeight: 44 + (root.savedModelSortRules.length === 0 ? 20 : root.savedModelSortRules.length * 56)
+                            Layout.preferredHeight: 44 + (root.savedModelSortRules.length === 0 ? 20 : root.savedModelSortRules.length * 56)
                             radius: 6
                             color: "#f8f9fa"
                             border.color: "#d3d8dc"
@@ -2368,7 +2393,7 @@ Item {
                                                 }
                                             }
 
-                                            Button {
+                                            ModelButton {
                                                 id: savedSortRuleClearButton
                                                 objectName: "modelSavedSortRuleClear_"
                                                              + String(modelData.tableId) + "_"
