@@ -114,6 +114,80 @@ class TransferTests(unittest.TestCase):
             self.assertTrue(reopened.open_project_path(target))
         return reopened
 
+    # ------------------------------------------------------------------ B1: import steps of a Load query
+    def test_delete_changed_type_after_load_applies_and_types_follow_excel_and_csv(self) -> None:
+        for kind in ("excel", "csv"):
+            with self.subTest(kind=kind):
+                controller = self._load(self._sales(kind), kind)
+                _table, headers, rows = self._table(controller)
+                applied, ops = self._edit_and_apply(controller, self._delete("transform_column_types"))
+                self.assertTrue(applied, controller.statusMessage)
+                self.assertEqual(ops, ["promote_headers"])
+                table, new_headers, new_rows = self._table(controller)
+                self.assertEqual(new_headers, headers)  # names stay: Promoted Headers is still there
+                self.assertEqual(set(table["column_types"].values()), {"text"})  # no Changed Type step: text
+                self.assertEqual(len(new_rows), len(rows))
+                source = controller._project["data_sources"][0]
+                self.assertEqual([s["op"] for s in source["transform_steps"]], ["promote_headers"])
+                self.assertTrue(source["parser_options"].get("raw_rows") or source["parser_options"].get("has_header") is False)
+                reopened = self._reopen(controller)
+                reopened_table, reopened_headers, _rows = self._table(reopened)
+                self.assertEqual(reopened_headers, headers)
+                self.assertEqual(reopened_table["column_types"], table["column_types"])
+
+    def test_delete_changed_type_then_promoted_headers_gives_column_n_names(self) -> None:
+        for kind in ("excel", "csv"):
+            with self.subTest(kind=kind):
+                controller = self._load(self._sales(kind), kind)
+
+                def mutate(dialog: TransformDataDialog) -> None:
+                    self._delete("transform_column_types")(dialog)
+                    self._delete("promote_headers")(dialog)
+
+                applied, ops = self._edit_and_apply(controller, mutate)
+                self.assertTrue(applied, controller.statusMessage)
+                self.assertEqual(ops, [])
+                _table, headers, rows = self._table(controller)
+                self.assertEqual(headers, ["Column1", "Column2", "Column3"])  # the raw rows (from docs, not measured)
+                self.assertEqual(len(rows), 7)  # the header row is now a data row
+
+    def test_edit_changed_type_after_load_applies_and_the_model_column_follows(self) -> None:
+        for kind in ("excel", "csv"):
+            with self.subTest(kind=kind):
+                controller = self._load(self._sales(kind), kind)
+
+                def mutate(dialog: TransformDataDialog) -> None:
+                    index = next(i for i, s in enumerate(dialog._steps) if s["op"] == "transform_column_types")
+                    edited = copy.deepcopy(dialog._steps[index])
+                    edited["columns"] = [[n, "text" if n == "Units" else t] for n, t in edited["columns"]]
+                    dialog._steps[index] = edited
+                    dialog._preview_candidate = apply_transformations(
+                        dialog._source_candidate, dialog._steps, parameters=dialog._parameter_values(),
+                        initial_types=dialog._active_source_types(),
+                    )
+
+                applied, _ops = self._edit_and_apply(controller, mutate)
+                self.assertTrue(applied, controller.statusMessage)
+                table, _headers, _rows = self._table(controller)
+                self.assertEqual(table["column_types"]["Units"], "text")
+                self.assertEqual(table["column_types"]["Amount"], "whole_number")
+
+    def test_move_a_user_step_above_changed_type_after_load_applies(self) -> None:
+        for kind in ("excel", "csv"):
+            with self.subTest(kind=kind):
+                controller = self._load(self._sales(kind), kind)
+
+                def mutate(dialog: TransformDataDialog) -> None:
+                    self.assertTrue(dialog._add_step({"op": "sort_rows", "column": "Units", "direction": "desc"}))
+                    dialog._select_step_row(len(dialog._steps) - 1)
+                    dialog._move_step(-1)
+
+                applied, ops = self._edit_and_apply(controller, mutate)
+                self.assertTrue(applied, controller.statusMessage)
+                self.assertEqual(ops, ["promote_headers", "sort_rows", "transform_column_types"])
+                _table, _headers, rows = self._table(controller)
+                self.assertEqual([int(r["Units"]) for r in rows], [6, 5, 4, 3, 2, 1])
+
     # ------------------------------------------------------------------ B2: header names of an import
     def test_blank_header_cell_is_column2_in_load_and_transform_excel_and_csv(self) -> None:
         cases = {

@@ -384,19 +384,15 @@ class ImportLoadStepsTests(unittest.TestCase):
             applied = controller.transform_data_dialog()
         return applied, built["steps"], built["table"]
 
-    def _assert_refused_by_the_source_settings_guard(self, controller: StudioController, before, sales_id: str) -> None:
-        """Deleting an import step changes the Sales table's column names or types: the source-settings guard refuses it
-        with its own message (the same guard as for a CSV), not the misleading "changed during the Power Query session"
-        (UX2.4b round 4: the raw-copy notices no longer differ), and nothing is stored."""
-        self.assertIn("would change the table's column names or data types", controller.statusMessage)
-        self.assertNotIn("changed during the Power Query session", controller.statusMessage)
-        self.assertNotIn("no longer matches its steps", controller.statusMessage)
-        self.assertEqual(self._tables(controller), before)
+    def _assert_applied_as_raw_rows_plus_steps(self, controller: StudioController, sales_id: str, steps: list[str]) -> None:
+        """UX3.1: deleting an import step is no longer refused. The query is stored as the raw rows plus the steps the user
+        left (Power BI allows deleting Changed Type or Promoted Headers; from docs, not measured), and the table follows."""
+        self.assertNotIn("would change the table's column names or data types", controller.statusMessage)
         stored = next(s for s in controller._project["data_sources"] if s["id"] == sales_id)
-        self.assertEqual(stored["transform_steps"], [])
-        self.assertNotIn("raw_rows", stored["parser_options"])
+        self.assertEqual([step["op"] for step in stored["transform_steps"]], steps)
+        self.assertTrue(stored["parser_options"].get("raw_rows"))
 
-    def test_deleting_changed_type_from_an_excel_query_reaches_the_source_settings_guard(self) -> None:
+    def test_deleting_changed_type_from_an_excel_query_applies_and_the_table_follows(self) -> None:
         controller = StudioController()
         self._load_everything(controller)
         sales_id = self._source_id(controller, sheet="Sales")
@@ -404,21 +400,26 @@ class ImportLoadStepsTests(unittest.TestCase):
         applied, steps, built = self._apply_with_import_steps_removed(controller, sales_id, {"transform_column_types"})
         self.assertEqual([s["op"] for s in steps], ["promote_headers"])
         self.assertEqual(list(built.headers), ["Region", "Product", "Units", "Sales"])  # promoted headers, no type conversion
-        self.assertFalse(applied)
-        self._assert_refused_by_the_source_settings_guard(controller, before, sales_id)
+        self.assertTrue(applied)
+        self._assert_applied_as_raw_rows_plus_steps(controller, sales_id, ["promote_headers"])
+        after = self._tables(controller)
+        self.assertEqual(after["Sales"][0], before["Sales"][0])  # same column names
+        model_table = controller._model_table_for_source(controller._project, sales_id)
+        self.assertEqual(set(model_table["column_types"].values()), {"text"})  # no Changed Type: every column is text
+        self.assertEqual(self._tables(controller)["Costs"], before["Costs"])  # the other queries are untouched
 
-    def test_deleting_changed_type_and_promoted_headers_from_an_excel_query_reaches_the_source_settings_guard(self) -> None:
+    def test_deleting_changed_type_and_promoted_headers_from_an_excel_query_applies_with_column_n_names(self) -> None:
         controller = StudioController()
         self._load_everything(controller)
         sales_id = self._source_id(controller, sheet="Sales")
-        before = self._tables(controller)
         applied, steps, built = self._apply_with_import_steps_removed(
             controller, sales_id, {"transform_column_types", "promote_headers"},
         )
         self.assertEqual(steps, [])
         self.assertEqual(list(built.headers), ["Column1", "Column2", "Column3", "Column4"])  # the raw rows
-        self.assertFalse(applied)
-        self._assert_refused_by_the_source_settings_guard(controller, before, sales_id)
+        self.assertTrue(applied)
+        self._assert_applied_as_raw_rows_plus_steps(controller, sales_id, [])
+        self.assertEqual(self._tables(controller)["Sales"][0], ["Column1", "Column2", "Column3", "Column4"])
 
     def test_a_reopened_project_with_excel_load_sources_closes_and_applies_with_no_edit(self) -> None:
         controller = StudioController()

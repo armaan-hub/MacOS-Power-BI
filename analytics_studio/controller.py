@@ -20271,7 +20271,10 @@ class StudioController(QObject):
                     initial_types=initial_types,
                     source_candidate=raw_candidate,
                 )
-                if source_id in source_settings_affected_ids:
+                if source_id in source_settings_affected_ids and source_id not in self._import_step_edit_ids:
+                    # UX3.1: a query whose own import step the user deleted, moved or edited is stored as raw rows plus its
+                    # steps and its table follows them at Apply, as it does for any step the user adds (Power BI allows it;
+                    # from docs, not measured). Only a changed source setting, or a query that reads one, keeps this guard.
                     old_output = self._loaded_candidates.get(source_id)
                     model_table = self._model_table_for_source(self._project, source_id)
                     calculated_names = {
@@ -20293,18 +20296,10 @@ class StudioController(QObject):
                         (old_headers is not None and transformed.headers != old_headers)
                         or (model_table is not None and result_types != old_type_map)
                     ):
-                        if source_id in self._import_step_edit_ids:
-                            self._set_status(
-                                "Removing or changing this import step would change the table's column names or data types "
-                                f"for {source.get('name', source_id)!r}, which the model and reports use. "
-                                "Keep the import steps (Source, Navigation, Promoted Headers, Changed Type) as they are "
-                                "and add your own steps after them."
-                            )
-                        else:
-                            self._set_status(
-                                "Source settings must preserve existing column names or data types for "
-                                f"{source.get('name', source_id)!r} so model and report references remain valid."
-                            )
+                        self._set_status(
+                            "Source settings must preserve existing column names or data types for "
+                            f"{source.get('name', source_id)!r} so model and report references remain valid."
+                        )
                         return False
                 session_type_maps[source_id] = result_types
                 staged_output, _calculated_types = self._apply_calculated_columns(
