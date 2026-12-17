@@ -13,7 +13,7 @@ from journeys.synthetic import write_multi_sheet_xlsx
 NAME = "j01"
 # Costs has a title row above its header: Power BI promotes the title row, so the headers are the title and the
 # null-header name the app uses and the sheet keeps 6 rows (Power BI documented behaviour, plan 13.2; not measured).
-SHEET_COLUMNS = {"Sales": ["Region", "Product", "Units", "Sales"], "Costs": ["Costs by region", "Column 2"],
+SHEET_COLUMNS = {"Sales": ["Region", "Product", "Units", "Sales"], "Costs": ["Costs by region", "Column2"],
                  "Targets": ["Region", "Target"]}
 SHEET_ROWS = {"Sales": 20, "Costs": 6, "Targets": 4}
 BOOK_ITEM = "name=navigatorTree item=synthetic_multi.xlsx [3]"

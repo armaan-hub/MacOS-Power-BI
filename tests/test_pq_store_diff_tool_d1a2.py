@@ -154,7 +154,8 @@ def test_promote_with_a_null_first_cell_names_it_column_one() -> None:
     t = {**_tab(["h1", "h2"], [["x", "b"], ["1", "2"]]), "nulls": [[0, "h1"]]}
     item = {"id": "pnull", "step": {"op": "promote_headers"}}
     headers, rows = _engine_result(t, item)
-    assert headers == ["Column 1", "b"] and rows == [["1", "2"]]
+    # UX3.1: Power BI names a null promoted header "Column1" (measured: tests/pq_promote_headers_answers.json)
+    assert headers == ["Column1", "b"] and rows == [["1", "2"]]
     data = run_pq_step_diff_many(0, 0, [{}], items=[item], dataset=t)[0]
     assert _by_id(data, "pnull")["status"] == "same"
 
@@ -197,7 +198,7 @@ def test_sequence_transpose_then_promote_with_a_null_cell() -> None:
     t = {**_tab(["h1", "h2"], [["x", "b"], ["1", "2"]]), "nulls": [[0, "h1"]]}
     item = {"id": "seq_null", "step": {"op": "sequence"}, "sequence": [{"op": "transpose_table"}, {"op": "promote_headers"}]}
     headers, rows = _engine_result(t, item)
-    assert headers == ["Column 1", "1"] and rows == [["b", "2"]], (headers, rows)
+    assert headers == ["Column1", "1"] and rows == [["b", "2"]], (headers, rows)  # UX3.1: Column1, as measured in pq_promote_headers_answers.json
     data = run_pq_step_diff_many(0, 0, [{}], items=[item], dataset=t)[0]
     assert _by_id(data, "seq_null")["status"] == "same", _by_id(data, "seq_null")
 

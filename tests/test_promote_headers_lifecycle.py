@@ -46,6 +46,7 @@ class PromoteHeadersLifecycleTests(unittest.TestCase):
         )
 
     def test_promote_headers_normalizes_names_and_replays_after_refresh(self) -> None:
+        # UX3.1: a blank promoted name is "Column2" (Table.PromoteHeaders; user's Power BI screens, from docs, not measured).
         raw = parse_file(self.source_path, options={"has_header": False})
         controller = self.controller("settings.ini")
         self.assertTrue(controller._commit_import(self.source_path, raw))
@@ -57,10 +58,10 @@ class PromoteHeadersLifecycleTests(unittest.TestCase):
         )
         dialog._add_step()
         self.assertEqual(dialog._preview_candidate.headers, [
-            "Name", "Column 2", "Name.1",
+            "Name", "Column2", "Name.1",
         ])
         self.assertEqual(dialog._preview_candidate.rows[0], {
-            "Name": "Amount", "Column 2": "01", "Name.1": "Region",
+            "Name": "Amount", "Column2": "01", "Name.1": "Region",
         })
 
         # The promoted names are available to later steps in the same query.
@@ -68,18 +69,18 @@ class PromoteHeadersLifecycleTests(unittest.TestCase):
         dialog.operation_combo.setCurrentIndex(
             dialog.operation_combo.findData("convert_type")
         )
-        dialog.column_combo.setCurrentText("Column 2")
+        dialog.column_combo.setCurrentText("Column2")
         dialog.option_combo.setCurrentIndex(
             dialog.option_combo.findData("whole_number")
         )
         dialog._add_step()
-        self.assertEqual(dialog._preview_candidate.rows[0]["Column 2"], 1)
+        self.assertEqual(dialog._preview_candidate.rows[0]["Column2"], 1)
         dialog._accept_candidate()
         self.assertTrue(controller._commit_transform_steps(
             source_id, dialog.steps, dialog.candidate, previewed_source=raw
         ))
         self.assertEqual(
-            self.table_for(controller, source_id)["column_types"]["Column 2"],
+            self.table_for(controller, source_id)["column_types"]["Column2"],
             "whole_number",
         )
         dialog.deleteLater()
@@ -93,11 +94,11 @@ class PromoteHeadersLifecycleTests(unittest.TestCase):
         reopened = self.controller("reopened-settings.ini")
         self.assertTrue(reopened.open_project_path(project_path))
         self.assertEqual(reopened._rows, [
-            {"Name": "Count", "Column 2": 4, "Name.1": "Zone"},
-            {"Name": "Cara", "Column 2": 8, "Name.1": "South"},
+            {"Name": "Count", "Column2": 4, "Name.1": "Zone"},
+            {"Name": "Cara", "Column2": 8, "Name.1": "South"},
         ])
         self.assertEqual(
-            self.table_for(reopened, source_id)["column_types"]["Column 2"],
+            self.table_for(reopened, source_id)["column_types"]["Column2"],
             "whole_number",
         )
 
@@ -107,8 +108,8 @@ class PromoteHeadersLifecycleTests(unittest.TestCase):
         )
         reopened.refresh_source()
         self.assertEqual(reopened._rows, [
-            {"Name": "Count", "Column 2": 7, "Name.1": "Zone"},
-            {"Name": "Dana", "Column 2": 9, "Name.1": "North"},
+            {"Name": "Count", "Column2": 7, "Name.1": "Zone"},
+            {"Name": "Dana", "Column2": 9, "Name.1": "North"},
         ])
 
     def test_promote_headers_reports_an_empty_table(self) -> None:

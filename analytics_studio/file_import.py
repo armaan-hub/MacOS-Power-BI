@@ -1493,7 +1493,9 @@ def _parse_csv_text(
     else:
         width = widest_record
     _check_column_limit(width)
-    headers = _normalize_headers(raw_headers, width)
+    # UX3.1: Power BI names (Column1, Column2 for a missing or blank header; Name.1 for a repeated one), also for a CSV read
+    # without a header row (Csv.Document names its columns Column1..; from docs, not measured).
+    headers = _normalize_headers(raw_headers, width, power_bi_names=True)
     if max_rows is None:
         _check_cell_limit(len(data_records), len(headers))
 
@@ -2201,7 +2203,7 @@ def _parse_excel(
     headers = (
         [f"Column{index}" for index in range(1, width + 1)]
         if raw_rows
-        else _normalize_headers([cell_to_text(value) for value in raw_headers], width)
+        else _normalize_headers([cell_to_text(value) for value in raw_headers], width, power_bi_names=True)
     )
     rows = []
     for row_number, record in enumerate(data_records, 1):
@@ -2381,7 +2383,7 @@ def _parse_legacy_excel(
         headers = (
             [f"Column{index}" for index in range(1, width + 1)]
             if raw_rows
-            else _normalize_headers([cell_to_text(value) for value in raw_headers], width)
+            else _normalize_headers([cell_to_text(value) for value in raw_headers], width, power_bi_names=True)
         )
         rows = []
         for row_number, record in enumerate(data_records, 1):
@@ -2674,17 +2676,20 @@ def _excel_cell_value(
         return number
 
 
-def _normalize_headers(raw_headers: list[str], width: int) -> list[str]:
+def _normalize_headers(raw_headers: list[str], width: int, *, power_bi_names: bool = False) -> list[str]:
+    """Header names of a parsed file. ``power_bi_names`` (CSV and Excel imports, UX3.1): a blank header is ``Column2`` and a
+    repeated one ``Name.1``, as Table.PromoteHeaders names them (user's Power BI screens, briefs/UX1_7_import_steps_survey.md:
+    "the nulls became Column2.."; from docs, not measured). The other file kinds keep ``Column 2`` and ``Name_2``."""
     _check_column_limit(width)
     headers: list[str] = []
     used: set[str] = set()
     for index in range(width):
         value = raw_headers[index] if index < len(raw_headers) else ""
-        base = value.strip() or f"Column {index + 1}"
+        base = value.strip() or (f"Column{index + 1}" if power_bi_names else f"Column {index + 1}")
         name = base
-        suffix = 2
+        suffix = 1 if power_bi_names else 2
         while name in used:
-            name = f"{base}_{suffix}"
+            name = f"{base}.{suffix}" if power_bi_names else f"{base}_{suffix}"
             suffix += 1
         used.add(name)
         headers.append(name)
@@ -2695,14 +2700,15 @@ def normalize_promoted_headers(raw_headers: list[str], width: int) -> list[str]:
     """Normalize names promoted from the first data row.
 
     Power Query disambiguates duplicate promoted names with a dot and a
-    one-based suffix. Blank names use this app's normal ``Column N`` fallback.
+    one-based suffix. A blank (null) name is ``Column`` plus its position with
+    no space, ``Column2`` (UX3.1; user's Power BI screens, from docs, not measured).
     """
     _check_column_limit(width)
     headers: list[str] = []
     used: set[str] = set()
     for index in range(width):
         value = raw_headers[index] if index < len(raw_headers) else ""
-        base = value.strip() or f"Column {index + 1}"
+        base = value.strip() or f"Column{index + 1}"
         name = base
         suffix = 1
         while name in used:

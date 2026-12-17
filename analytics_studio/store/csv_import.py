@@ -906,7 +906,8 @@ def import_csv_to_store(
 
             _check_column_limit(max_w)
 
-            headers = _normalize_headers(raw_headers, max_w)
+            # UX3.1: same names as the in-memory parser (file_import._parse_csv): Column3 / Name.1 when a header row exists.
+            headers = _normalize_headers(raw_headers, max_w, power_bi_names=True)
             _validate_headers_for_store(headers)
             table_col_defs = [(h, "text") for h in headers]
 

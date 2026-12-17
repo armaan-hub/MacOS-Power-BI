@@ -179,7 +179,7 @@ def test_case_long_ragged_at_end_of_120k_file(tmp_path):
     store = DuckStore(str(db_path))
     try:
         summary = import_csv_to_store(store, "t_wide_late", file_path, fi.normalize_options("csv", {}))
-        assert summary.headers == ["a", "b", "Column 3", "Column 4", "Column 5"]
+        assert summary.headers == ["a", "b", "Column3", "Column4", "Column5"]
         assert summary.row_count == 120_001
         # Read last page to verify widest row
         last_rows = store.read_page("t_wide_late", 120_000, 10)

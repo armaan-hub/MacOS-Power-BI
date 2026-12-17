@@ -153,11 +153,12 @@ class ImportStepsTests(unittest.TestCase):
         _controller, seen, _result = self._transform(self.book, kind="excel", sheet="Costs")
         self.assertEqual(seen["labels"], ["Source", "Navigation", "Promoted Headers", "Changed Type"])
         preview = seen["preview"]
-        # Power BI names the blank header "Column2" (docs, not measured); this app's rule is "Column 2", kept here.
-        self.assertEqual(preview.headers, ["Costs by region", "Column 2"])
+        # UX3.1: Power BI names the blank (null) header "Column2" (user's Power BI screens, briefs/UX1_7_import_steps_survey.md;
+        # from docs, not measured).
+        self.assertEqual(preview.headers, ["Costs by region", "Column2"])
         self.assertEqual(preview.row_count, 6)
         pairs = dict(map(tuple, seen["steps"][1]["columns"]))
-        self.assertEqual(pairs, {"Costs by region": "text", "Column 2": "text"})
+        self.assertEqual(pairs, {"Costs by region": "text", "Column2": "text"})
 
     def test_all_null_column_gets_type_any(self) -> None:
         path = self.root / "nulls.xlsx"

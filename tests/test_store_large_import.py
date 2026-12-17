@@ -470,7 +470,7 @@ def test_wide_late_csv_import(tmp_path: Path) -> None:
             res = run_large_import(store, wide_csv, "csv", {}, source_id="src_wide", max_rows=1_000_000)
             assert res.table == ProjectStore.table_name(res.source_id, 1)
             assert res.source_id == "src_wide"
-            assert res.headers == ["a", "b", "Column 3"]
+            assert res.headers == ["a", "b", "Column3"]
             assert res.row_count == 550001
             assert store.has_table(res.table)
     finally:
