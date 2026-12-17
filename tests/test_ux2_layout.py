@@ -99,6 +99,34 @@ class LoadedAppTest(unittest.TestCase):
             self.driver.wait("idle")
 
 
+class CalendarDialogTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_date_columns_label_only_shows_with_its_summary_and_date_boxes_match(self) -> None:
+        from analytics_studio.calendar_table_dialog import CalendarTableDialog
+
+        dialog = CalendarTableDialog([], {})
+        dialog.show()
+        self.app.processEvents()
+        self.addCleanup(lambda: (dialog.hide(), dialog.deleteLater(), self.app.processEvents()))
+        label = dialog.form.labelForField(dialog.date_column_summary)
+        self.assertEqual(label.text(), "Date columns included")
+        self.assertEqual(dialog.range_mode_combo.currentData(), "calendar")
+        self.assertFalse(label.isVisible(), "fixed range: the label must not sit above the CALENDAR formula")
+        self.assertEqual(dialog.start_date_edit.width(), dialog.end_date_edit.width())
+        dialog.range_mode_combo.setCurrentIndex(dialog.range_mode_combo.findData("calendar_auto"))
+        self.app.processEvents()
+        self.assertTrue(label.isVisible())
+        self.assertTrue(dialog.date_column_summary.isVisible())
+        dialog.range_mode_combo.setCurrentIndex(dialog.range_mode_combo.findData("calendar"))
+        self.app.processEvents()
+        self.assertFalse(label.isVisible())
+
+
 def _tab_stops(dialog) -> list[str]:
     """objectNames of the visible, tab-focusable widgets in the dialog's focus chain, starting at the first stop."""
     from PySide6.QtCore import Qt

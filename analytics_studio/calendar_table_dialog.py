@@ -88,6 +88,9 @@ class CalendarTableDialog(QDialog):
         range_layout.addWidget(self.start_date_edit)
         range_layout.addWidget(QLabel("through"))
         range_layout.addWidget(self.end_date_edit)
+        range_layout.addStretch(1)  # UX2.7 (NEW-1): both date boxes keep the same width, the spare room stays at the right
+        self.end_date_edit.setFixedWidth(self.start_date_edit.sizeHint().width())
+        self.start_date_edit.setFixedWidth(self.start_date_edit.sizeHint().width())
 
         self.fiscal_month_combo = QComboBox()
         for month in range(1, 13):
@@ -232,6 +235,8 @@ class CalendarTableDialog(QDialog):
         self.fiscal_month_combo.setVisible(not fixed_range)
         self.form.labelForField(self.fiscal_month_combo).setVisible(not fixed_range)
         self.date_column_summary.setVisible(not fixed_range)
+        # UX2.7 (UI-022): its label goes with it; left alone it sat above the CALENDAR formula in the fixed-range mode.
+        self.form.labelForField(self.date_column_summary).setVisible(not fixed_range)
 
         name = self.query_name
         if not name or "\x00" in name:
