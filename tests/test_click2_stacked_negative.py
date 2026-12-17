@@ -147,6 +147,18 @@ def _geometry(root: QObject, chart_type: str, width: int, height: int, labels: b
     return pad_left, pad_top, plot_w, plot_h
 
 
+def _nice_top(top: float) -> float:
+    """UX3.3: the last tick of ChartCard.niceTicks(0, top, 5), written out again for the check."""
+    if top <= 0:
+        return 1.0
+    raw_step = top / 5
+    power = 10 ** math.floor(math.log10(raw_step))
+    fraction = raw_step / power
+    nice = 1 if fraction <= 1 else 2 if fraction <= 2 else 2.5 if fraction <= 2.5 else 5 if fraction <= 5 else 10
+    step = nice * power
+    return round(math.ceil(top / step) * step, 8)
+
+
 def _model(chart_type: str, data, line=None):
     """Rectangles, scale and line points as the rules give them. data: segment lists, or totals for lineStackedColumn."""
     hundred = chart_type in HUNDRED
@@ -184,6 +196,8 @@ def _model(chart_type: str, data, line=None):
     else:
         top = max([0.0] + totals + line)
         bottom = 0.0
+        if chart_type != "lineStackedColumn":  # UX3.3: no negative number, so the scale is the nice tick range
+            top = _nice_top(top)
     span = top - bottom if top - bottom > 0 else 1.0
     return {"cats": cats, "top": top, "bottom": bottom, "span": span, "line": line, "horizontal": horizontal,
             "negative": negative}

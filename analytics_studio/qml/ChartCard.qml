@@ -1425,10 +1425,23 @@ Rectangle {
             }
         }
         let axis = null
-        if (root.stackedAxisType()) {  // UX3.3: the scale is the nice tick range, so the longest stack ends inside the plot
-            axis = root.stackedAxis(top, bottom, hundred)
-            top = axis.max
-            bottom = axis.min
+        if (root.stackedAxisType()) {
+            // UX3.3: with no negative number the scale is the nice tick range, so the longest stack ends inside the
+            // plot. A chart with a negative number keeps the CLICK2 scale (its own extent) and shows the ticks inside it.
+            const nice = root.stackedAxis(top, bottom, hundred)
+            if (bottom >= 0) {
+                axis = nice
+                top = axis.max
+                bottom = axis.min
+            } else {
+                const keep = []
+                for (let t = 0; t < nice.ticks.length; ++t) {
+                    if (nice.ticks[t] >= bottom - 1e-9 && nice.ticks[t] <= top + 1e-9)
+                        keep.push(t)
+                }
+                axis = { ticks: keep.map(function(t) { return nice.ticks[t] }),
+                         texts: keep.map(function(t) { return nice.texts[t] }), min: bottom, max: top }
+            }
         }
         const span = top - bottom > 0 ? top - bottom : 1
         const horizontal = geom.horizontal
