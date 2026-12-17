@@ -182,12 +182,14 @@ class RealAppTest(unittest.TestCase):
         found = [n for n in self._nodes() if n["class"] == "QQuickText" and n["text"] == "Quick\nmeasure"]
         self.assertTrue(found)
         self.assertGreaterEqual(found[0]["contrast"], 4.5)
-        # The Home tab is wider than 1280 px: Quick measure is cut by the window edge there. It is reported as
-        # clipped text, never as a low-contrast one (the cut glyph measured 1.9:1).
+        # The Home tab fits 1280 px (UX3.6 r2): Quick measure is fully visible, measured at 4.5:1 or more.
         self.driver.click("name=ribbonTab_Home")
         self.driver.wait("idle", timeout=10)
         findings = self.driver.snapshot()["findings"]
         self.assertFalse([row for row in findings if row["kind"] == "low_contrast"], findings)
+        found = [n for n in self._nodes() if n["class"] == "QQuickText" and n["text"] == "Quick\nmeasure"]
+        self.assertTrue(found)
+        self.assertGreaterEqual(found[0]["contrast"], 4.5)
         self.driver.resize(1440, 900)
         self.driver.wait("idle", timeout=10)
         try:
@@ -197,6 +199,33 @@ class RealAppTest(unittest.TestCase):
         finally:
             self.driver.resize(1280, 800)
             self.driver.wait("idle", timeout=10)
+
+    def test_b2_report_home_fits_1280x800(self) -> None:
+        """Quick measure, Sensitivity and Publish (the Share group) are fully inside the 1280x800 window on Home, and
+        the Report view has no clipped_text (a ribbon cut at the edge with nothing showing more was the round 1 defect)."""
+        self._view("Report")
+        self.driver.click("name=ribbonTab_Home")
+        self.driver.wait("idle", timeout=10)
+        tree = self.driver.snapshot(json=True)["tree"]
+        window = next(node for node in tree if node.get("geometry"))["geometry"]
+        nodes = [node for root in tree for node in _walk(root)]
+        for name in ("data.quickMeasure", "disabled.sensitivity", "service.publish"):
+            found = [n for n in nodes if n["objectName"] == f"ribbonCommand_{name}"]
+            self.assertEqual(len(found), 1, name)
+            x, y, w, h = found[0]["geometry"]
+            self.assertGreaterEqual(x, 0, name)
+            self.assertLessEqual(x + w, window[2], f"{name} right edge {x + w} outside the {window[2]} px window")
+        share = [n for n in nodes if n["objectName"] == "shareReportButton"]
+        self.assertEqual(len(share), 1)
+        sx, sy, sw, sh = share[0]["geometry"]
+        self.assertLessEqual(sx + sw, window[2])
+        findings = self.driver.snapshot()["findings"]
+        clipped = [row for row in findings if row["kind"] == "clipped_text"]
+        self.assertEqual(clipped, [], clipped)
+        quick = [n for n in nodes if n["class"] == "QQuickText" and n["text"] == "Quick\nmeasure"]
+        self.assertEqual(len(quick), 1)
+        self.assertIsNone(quick[0]["clipped"])
+        self.assertGreaterEqual(quick[0]["contrast"], 4.5)
 
     def test_c_model_view_no_gap_above_diagram(self) -> None:
         self._view("Model")

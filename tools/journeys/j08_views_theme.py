@@ -29,6 +29,12 @@ THEME_KINDS = ("low_contrast", "hardcoded_colour")
 PQ_TABS = ["Home", "Transform", "Add Column", "View", "Tools", "Help"]
 
 
+def _walk(node):
+    yield node
+    for child in node.get("children", []) or []:
+        yield from _walk(child)
+
+
 def counts_of(d) -> dict[str, int]:
     result = d.snapshot()
     counts = {kind: int(result["counts"].get(kind, 0)) for kind in THEME_KINDS + ("clipped_text",)}
@@ -107,6 +113,37 @@ def run(d, ctx) -> None:
             d.wait("idle")
             check_clean(ctx, counts_of(d), f"ribbon {tab}")
             ctx.shot()
+
+    # UX3.6 round 2: the steps above run at the journey's large window, where a too-wide Home ribbon fits. At 1280x800
+    # (the smallest supported size) Quick measure, Sensitivity and Publish must be on screen, with no clipped text and
+    # Quick measure at >= 4.5:1. Notes only: no screenshot, so no baseline is added to this journey.
+    with ctx.step("report_home_1280x800"):
+        main = next(node for node in d.snapshot(json=True)["tree"] if node.get("geometry"))
+        width, height = main["geometry"][2], main["geometry"][3]
+        d.resize(1280, 800)
+        d.wait("idle")
+        d.click("name=ribbonTab_Home")
+        d.wait("idle")
+        counts = counts_of(d)
+        check_clean(ctx, counts, "Report Home at 1280x800")
+        ctx.check(counts["clipped_text"] == 0, f"Report Home at 1280x800: clipped_text {counts['clipped_names']} (need none)")
+        tree = [node for root in d.snapshot(json=True)["tree"] for node in _walk(root)]
+        window = next(node for node in d.snapshot(json=True)["tree"] if node.get("geometry"))["geometry"]
+        for name in ("data.quickMeasure", "disabled.sensitivity", "service.publish"):
+            found = [n for n in tree if n.get("objectName") == f"ribbonCommand_{name}"]
+            ctx.check(bool(found), f"Report Home at 1280x800: ribbonCommand_{name} exists")
+            if found:
+                x, y, w, h = found[0]["geometry"]
+                ctx.note(f"Report Home at 1280x800: {name} at x={x} right={x + w} of window width {window[2]}")
+                ctx.check(x >= 0 and x + w <= window[2], f"ribbonCommand_{name} is not fully inside the 1280 px window (right edge {x + w})")
+        quick = [n for n in tree if n.get("class") == "QQuickText" and n.get("text") == "Quick\nmeasure"]
+        ctx.check(bool(quick), "Report Home at 1280x800: Quick measure label exists")
+        if quick:
+            ratio = quick[0].get("contrast")
+            ctx.note(f"Report Home at 1280x800: Quick measure contrast {ratio}")
+            ctx.check(ratio is not None and ratio >= 4.5, f"Quick measure contrast {ratio} at 1280x800 (need >= 4.5)")
+        d.resize(width, height)
+        d.wait("idle")
 
     with ctx.step("power_query_editor_tabs"):
         d.click("name=ribbonTab_Home")
