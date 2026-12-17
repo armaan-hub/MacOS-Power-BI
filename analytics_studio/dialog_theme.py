@@ -100,6 +100,15 @@ QToolTip {{
 """
 
 
+# A light scroll bar for lists inside a light dialog (the platform draws a dark one under a dark system palette).
+LIGHT_SCROLLBAR_STYLE = f"""
+QScrollBar:vertical {{ background: {T["surface"]}; width: 12px; margin: 0; border: 0; }}
+QScrollBar::handle:vertical {{ background: {T["border"]}; min-height: 24px; border-radius: 4px; margin: 2px; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; width: 0; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
+"""
+
+
 def apply_light_dialog_theme(dialog: object) -> None:
     """Keep authoring controls readable whatever the macOS appearance is."""
     set_style_sheet = getattr(dialog, "setStyleSheet", None)

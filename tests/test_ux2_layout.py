@@ -127,6 +127,80 @@ class CalendarDialogTest(unittest.TestCase):
         self.assertFalse(label.isVisible())
 
 
+class CustomColumnDialogTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        cls.app = QApplication.instance() or QApplication([])
+
+    def _dialog(self, columns=("Region", "Product", "Amount", "Date")):
+        from analytics_studio.local_table_dialogs import CustomColumnDialog
+
+        dialog = CustomColumnDialog(list(columns))
+        dialog.show()
+        self.app.processEvents()
+        self.addCleanup(lambda: (dialog.hide(), dialog.deleteLater(), self.app.processEvents()))
+        return dialog
+
+    def _type(self, dialog, text: str, start: str = "", cursor: int | None = None) -> str:
+        from PySide6.QtGui import QTextCursor
+        from PySide6.QtTest import QTest
+
+        edit = dialog.expression_edit
+        edit.setPlainText(start)
+        moved = edit.textCursor()
+        moved.setPosition(len(start) if cursor is None else cursor)
+        edit.setTextCursor(moved)
+        edit.setFocus()
+        QTest.keyClicks(edit, text)
+        self.app.processEvents()
+        return edit.toPlainText()
+
+    def test_placeholder_uses_columns_the_table_has(self) -> None:
+        import re
+
+        dialog = self._dialog()
+        placeholder = dialog.expression_edit.placeholderText()
+        self.assertNotIn("Quantity", placeholder)
+        names = re.findall(r"\[([^\]]+)\]", placeholder)
+        self.assertTrue(names)
+        for name in names:
+            self.assertIn(name, ["Region", "Product", "Amount", "Date"])
+        one = self._dialog(["Only"]).expression_edit.placeholderText()
+        self.assertEqual(set(re.findall(r"\[([^\]]+)\]", one)), {"Only"})
+        none = self._dialog([]).expression_edit.placeholderText()
+        self.assertNotIn("[", none)
+
+    def test_function_list_shows_whole_rows_and_a_light_scrollbar(self) -> None:
+        dialog = self._dialog()
+        functions = dialog.function_list
+        row = functions.sizeHintForRow(0)
+        inner = functions.viewport().height()
+        self.assertEqual(inner % row, 0, f"viewport {inner}px is not a whole number of {row}px rows")
+        self.assertIn("QScrollBar", functions.styleSheet())
+
+    def test_auto_close_only_before_whitespace_end_of_line_or_a_closer(self) -> None:
+        dialog = self._dialog()
+        self.assertEqual(self._type(dialog, "(", start="foo", cursor=0), "(foo")        # was "()foo"
+        self.assertEqual(self._type(dialog, '"', start="abc"), 'abc"')                  # was 'abc""'
+        self.assertEqual(self._type(dialog, '"', start='"abcd"', cursor=3), '"ab"cd"')   # was '"ab""cd"'
+        self.assertEqual(self._type(dialog, "("), "()")                                 # end of line still closes
+        self.assertEqual(self._type(dialog, "Text.Upper(\""), 'Text.Upper("")')         # inside a closer still closes
+        self.assertEqual(self._type(dialog, '[A] = "x'), '[A] = "x"')                   # the journey's own case
+
+    def test_syntax_error_marker_covers_the_word_and_is_tinted(self) -> None:
+        dialog = self._dialog()
+        self._type(dialog, "")
+        dialog.expression_edit.setPlainText("[Region] = foo bar")
+        self.app.processEvents()
+        dialog._syntax_error = type("E", (), {"position": 11})()
+        dialog._mark_syntax_error()
+        selection = dialog.expression_edit.extraSelections()[0]
+        self.assertEqual(selection.cursor.selectedText(), "foo")
+        self.assertGreater(selection.format.background().color().alpha(), 0)
+
+
 def _item_named(item, name):
     if item.objectName() == name:
         return item

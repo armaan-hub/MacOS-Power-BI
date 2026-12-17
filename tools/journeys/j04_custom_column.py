@@ -59,8 +59,8 @@ def run(d, ctx) -> None:
     with ctx.step("bad_formula_typed"):
         d.type("name=customColumnFormulaEdit", BAD_FORMULA, clear=True)
         d.key("delete", on="name=customColumnFormulaEdit")
-        ctx.check(common.text_of(d, "name=customColumnFormulaEdit").find(BAD_FORMULA) >= 0,
-                  f"the formula editor does not hold {BAD_FORMULA!r} after the closing quote was removed")
+        ctx.check(f'value="{BAD_FORMULA}"' in common.text_of(d, "name=customColumnFormulaEdit"),
+                  f"the formula editor does not hold exactly {BAD_FORMULA!r} after the closing quote was removed")
         d.click("name=customColumnDialogTitle")
         d.wait("idle")
         line = status_line(d)

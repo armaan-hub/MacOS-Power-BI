@@ -87,7 +87,12 @@ from PySide6.QtWidgets import (
 
 from analytics_studio.app_theme import LIGHT_TOKENS
 from analytics_studio.conditional_column_dialog import ConditionalColumnDialog
-from analytics_studio.dialog_theme import apply_light_dialog_theme, make_reason_label, set_disabled_reason
+from analytics_studio.dialog_theme import (
+    LIGHT_SCROLLBAR_STYLE,
+    apply_light_dialog_theme,
+    make_reason_label,
+    set_disabled_reason,
+)
 from analytics_studio.file_import import (
     MAX_DATA_ROWS, ImportCandidate, lineaged_row, without_calculated_columns,
 )
@@ -205,6 +210,17 @@ def _m_field_reference(name: str) -> str:
 _AUTO_CLOSE_PAIRS = {'"': '"', "(": ")", "[": "]", "{": "}"}
 
 
+def _formula_placeholder(columns: Sequence[str]) -> str:
+    """An example formula that uses columns the table really has (UX2.7, UI-012); generic when it has none."""
+    usable = [name for name in columns if name and "]" not in name and "[" not in name]
+    if not usable:
+        return 'if 1 > 0 then "Yes" else "No"'
+    first = usable[0]
+    second = usable[1] if len(usable) > 1 else first
+    label = "No " + first.replace('"', '""')
+    return f'if [{first}] <> null then Text.Clean([{second}]) else "{label}"'
+
+
 def _default_column_name(columns: Sequence[str]) -> str:
     """Power BI's default name for a new custom column: "Custom", then "Custom.1", "Custom.2", ... when taken."""
     if "Custom" not in columns:
@@ -277,9 +293,7 @@ class CustomColumnDialog(QDialog):
         formula_layout.addWidget(formula_heading)
         self.expression_edit = QPlainTextEdit()
         self.expression_edit.setObjectName("customColumnFormulaEdit")
-        self.expression_edit.setPlaceholderText(
-            'if [Quantity] > 0 then Text.Clean([Name]) else "No quantity"'
-        )
+        self.expression_edit.setPlaceholderText(_formula_placeholder(self._columns))
         self.expression_edit.setPlainText(initial_expression)
         self.expression_edit.setMinimumHeight(150)
         formula_layout.addWidget(self.expression_edit, 1)
@@ -369,7 +383,9 @@ class CustomColumnDialog(QDialog):
         reference_layout.addWidget(function_heading)
         self.function_list = QListWidget()
         self.function_list.setObjectName("customColumnSupportedFunctions")
-        self.function_list.setMaximumHeight(132)
+        self.function_list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerItem)
+        self.function_list.setStyleSheet(LIGHT_SCROLLBAR_STYLE)
+        self.column_list.setStyleSheet(LIGHT_SCROLLBAR_STYLE)
         for function, (syntax, insertion) in _CUSTOM_COLUMN_FUNCTIONS.items():
             item = QListWidgetItem(function)
             item.setData(Qt.ItemDataRole.UserRole, (function, syntax, insertion))
@@ -387,6 +403,9 @@ class CustomColumnDialog(QDialog):
                 f"→ {function['return_type'].replace('_', ' ')}"
             )
             self.function_list.addItem(item)
+        # UX2.7 (UI-012): the list is a whole number of rows high, so the last visible row is never cut in half.
+        row_height = max(self.function_list.sizeHintForRow(0), 18)
+        self.function_list.setFixedHeight(5 * row_height + 2 * self.function_list.frameWidth())
         self.function_list.currentItemChanged.connect(self._show_function_help)
         self.function_list.itemDoubleClicked.connect(self._insert_selected_function)
         reference_layout.addWidget(self.function_list)
@@ -537,12 +556,25 @@ class CustomColumnDialog(QDialog):
             cursor.removeSelectedText()
         elif len(typed) == 1 and typed in _AUTO_CLOSE_PAIRS.values() and after == typed:
             cursor.movePosition(QTextCursor.MoveOperation.Right)
-        elif len(typed) == 1 and typed in _AUTO_CLOSE_PAIRS:
+        elif len(typed) == 1 and typed in _AUTO_CLOSE_PAIRS and self._may_auto_close(typed, before, after):
             cursor.insertText(typed + _AUTO_CLOSE_PAIRS[typed])
             cursor.movePosition(QTextCursor.MoveOperation.Left)
         else:
             return False
         self.expression_edit.setTextCursor(cursor)
+        return True
+
+    @staticmethod
+    def _may_auto_close(typed: str, before: str, after: str) -> bool:
+        """UX2.7: `(` and `"` close themselves only before whitespace, the end of the line or a closer, so typing in
+        front of a word gives `(foo`, not `()foo`; a quote straight after a word or another quote is typed alone
+        (`abc"`), and a quote typed inside a text stays single."""
+        if typed not in '("':
+            return True
+        if after and not after.isspace() and after not in ")]}":
+            return False
+        if typed == '"' and before and (before.isalnum() or before in ("_", '"')):
+            return False
         return True
 
     def _accept_completion(self, *_args: object) -> None:
@@ -649,14 +681,23 @@ class CustomColumnDialog(QDialog):
         selections: list[QTextEdit.ExtraSelection] = []
         error = self._syntax_error
         if error is not None and error.position is not None:
-            length = len(self.expression_edit.toPlainText())
+            text = self.expression_edit.toPlainText()
+            length = len(text)
             start = min(error.position, max(length - 1, 0))
+            # UX2.7: mark the whole word (at least three characters, at most 24) and tint it, so it is easy to see.
+            end = start + 1
+            while end < length and end - start < 24 and not text[end].isspace():
+                end += 1
+            end = min(max(end, start + 3), length)
             cursor = QTextCursor(self.expression_edit.document())
             cursor.setPosition(start)
-            cursor.setPosition(min(start + 1, length), QTextCursor.MoveMode.KeepAnchor)
+            cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
             wave = QTextCharFormat()
             wave.setUnderlineStyle(QTextCharFormat.UnderlineStyle.WaveUnderline)
             wave.setUnderlineColor(QColor(LIGHT_TOKENS["error"]))
+            tint = QColor(LIGHT_TOKENS["error"])
+            tint.setAlpha(45)
+            wave.setBackground(tint)
             selection = QTextEdit.ExtraSelection()
             selection.cursor = cursor
             selection.format = wave
