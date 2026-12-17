@@ -97,10 +97,11 @@ def test_waterfall_running_totals_interaction_and_persistence(tmp_path: Path) ->
         plot_top = 9
         plot_width = canvas.width() - 46
         plot_height = canvas.height() - 34
-        step = plot_width / 3
+        step = plot_width / 4  # UX3.4: three delta bars and the Total bar
         x = plot_left + step * 1.5
-        y_top = plot_top + plot_height * (120 - 100) / 140
-        y_bottom = plot_top + plot_height * (120 - 60) / 140
+        # UX3.4: the value axis is the nice tick range 0..125 of the running totals (100, 60, 110)
+        y_top = plot_top + plot_height * (125 - 100) / 125
+        y_bottom = plot_top + plot_height * (125 - 60) / 125
         scene_point = canvas.mapToScene(QPointF(x, (y_top + y_bottom) / 2))
         click_point = QPoint(round(scene_point.x()), round(scene_point.y()))
         QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, click_point)

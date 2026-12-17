@@ -63,7 +63,7 @@ def test_scatter_points_selection_highlighting_and_persistence(tmp_path: Path) -
         assert visual["type"] == "scatter"
         assert visual["title"] == "Scatter chart"
         assert [well["name"] for well in controller.activeVisualWells] == [
-            "X-axis", "Y-axis", "Legend", "Details", "Tooltips",
+            "X-axis", "Y-axis", "Legend", "Size", "Details", "Tooltips",  # UX3.4: Size well
         ]
         controller.add_field_to_well("X-axis", "Spend")
         controller.add_field_to_well("Y-axis", "Revenue")
