@@ -160,6 +160,9 @@ Item {
             objectName: "ribbonCommandMenu_" + root.commandId
             width: parent.width
             height: parent.height - getDataPrimaryButton.height
+            padding: 0
+            leftPadding: 0
+            rightPadding: 0
             enabled: root.available
             hoverEnabled: true
             focusPolicy: Qt.StrongFocus
@@ -183,7 +186,7 @@ Item {
                     Layout.fillWidth: true
                     text: "Get data"
                     color: "#283a48"
-                    font.pixelSize: 9
+                    font.pixelSize: 11  // UX3.6 UI-025: the same size as the other ribbon labels (11 px)
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     wrapMode: Text.NoWrap
@@ -192,9 +195,9 @@ Item {
                 Text {
                     text: "⌄"
                     color: ThemeTokens.text
-                    font.pixelSize: 10
+                    font.pixelSize: 9
                     verticalAlignment: Text.AlignVCenter
-                    rightPadding: 2
+                    rightPadding: 1
                 }
             }
         }

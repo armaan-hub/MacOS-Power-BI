@@ -1240,7 +1240,7 @@ ApplicationWindow {
         if (commandId === "data.refreshAll" && !mainWindow.studioController.canRefreshAllSources)
             return "Import or connect at least one linked source before refreshing all."
         if (commandId === "model.manageRelationships" && !mainWindow.studioController.canManageRelationships)
-            return "Load at least two tables before managing relationships."
+            return mainWindow.studioController.manageRelationshipsDisabledReason
         if (commandId === "model.markDateTable"
                 && !mainWindow.studioController.tableCatalog.some(function(table) { return Boolean(table.loaded) }))
             return "Load a model table before marking a date table."
@@ -1512,14 +1512,14 @@ ApplicationWindow {
                     objectName: "shareReportButton"
                     text: "Share"
                     enabled: false
-                    Layout.preferredWidth: 54
+                    Layout.preferredWidth: 66
                     Layout.preferredHeight: 22
                     padding: 4
-                    property string disabledReason: "Sharing is not available in this release."
+                    property string disabledReason: "Not available in Analytics Studio."
                     Accessible.name: "Share report"
-                    Accessible.description: "Sharing is not available in this release."
+                    Accessible.description: "Not available in Analytics Studio."
                     ToolTip.visible: hovered
-                    ToolTip.text: "Sharing is not available in this release."
+                    ToolTip.text: "Not available in Analytics Studio."
                     background: Rectangle {
                         radius: 3
                         color: parent.enabled ? (parent.hovered ? "#006f65" : "#107c71") : "#eef0f1"
