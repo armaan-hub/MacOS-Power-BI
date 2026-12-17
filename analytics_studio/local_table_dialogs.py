@@ -5290,6 +5290,9 @@ class TransformDataDialog(QDialog):
         self._accepted_steps: list[dict[str, Any]] | None = None
         self._accepted_queries: dict[str, dict[str, Any]] | None = None
         self._preview_candidate = active_query["preview_candidate"]
+        # UX3.2 (DT-002): (index, message) of the first step that fails after the user deleted or moved a step it
+        # depended on. The step list is kept, the step shows its error, Close & Apply refuses by step name.
+        self._step_error: tuple[int, str] | None = active_query.get("step_error")
         self.setObjectName("powerQueryEditorDialog")
         self.setWindowTitle(f"{fallback_name} - Power Query Editor")
         screen = self.screen() or QApplication.primaryScreen()
@@ -9390,6 +9393,7 @@ class TransformDataDialog(QDialog):
         state["steps"] = deepcopy(self._steps)
         state["step_metadata"] = deepcopy(self._step_metadata)
         state["preview_candidate"] = self._preview_candidate
+        state["step_error"] = self._step_error
         self._rebind_m_script_source_names(state)
         state["query_group"] = self.query_group_edit.text()
         state["load_enabled"] = self.query_load_enabled_checkbox.isChecked()
@@ -9761,6 +9765,7 @@ class TransformDataDialog(QDialog):
         self._steps = deepcopy(query["steps"])
         self._step_metadata = deepcopy(query["step_metadata"])
         self._preview_candidate = query["preview_candidate"]
+        self._step_error = query.get("step_error")
         blockers = [
             QSignalBlocker(widget)
             for widget in (
@@ -12732,15 +12737,97 @@ class TransformDataDialog(QDialog):
                 initial_types=self._active_source_types(),
             )
         except TransformationError as exc:
-            self._steps = original_steps
-            self._step_metadata = original_metadata
-            self._show_error(str(exc))
+            # UX3.2 (DT-002): deleting a step an existing later step depends on is allowed; the later step shows the error.
+            errored = self._find_step_error(self._steps)
+            if errored is None:
+                self._steps = original_steps
+                self._step_metadata = original_metadata
+                self._show_error(str(exc))
+                return
+            self._step_error = errored
+            self._preview_candidate = self._last_good_preview(errored[0])
+            self._render_steps()
+            self._refresh_preview()
+            self._configure_editor()
+            self._select_step_row(min(index, len(self._steps) - 1))
             return
+        self._step_error = None
         self._preview_candidate = transformed
         self._render_steps()
         self._refresh_preview()
         self._configure_editor()
         self._select_step_row(min(index, len(self._steps) - 1))
+
+    def _find_step_error(self, steps: list[dict[str, Any]]) -> tuple[int, str] | None:
+        """(index, message) of the first step whose result fails, or None when every step works.
+
+        A prefix fails exactly when a step at or before its end fails, so a bisection finds the first one."""
+        def failure(count: int) -> str | None:
+            try:
+                apply_transformations(
+                    self._source_candidate, steps[:count],
+                    parameters=self._parameter_values(),
+                    initial_types=self._active_source_types(),
+                )
+            except TransformationError as exc:
+                return str(exc)
+            return None
+
+        if not steps or failure(len(steps)) is None:
+            return None
+        low, high = 1, len(steps)  # the smallest failing prefix length lies in [low, high]
+        while low < high:
+            middle = (low + high) // 2
+            if failure(middle) is None:
+                low = middle + 1
+            else:
+                high = middle
+        return low - 1, failure(low) or ""
+
+    def _last_good_preview(self, error_index: int) -> ImportCandidate:
+        """The result of the steps before the errored one (the source rows when the first step fails)."""
+        if error_index <= 0:
+            return self._source_candidate
+        try:
+            return apply_transformations(
+                self._source_candidate, self._steps[:error_index],
+                parameters=self._parameter_values(),
+                initial_types=self._active_source_types(),
+            )
+        except TransformationError:
+            return self._source_candidate
+
+    def _step_error_name(self, index: int) -> str:
+        names = self._applied_step_names()
+        step = self._steps[index] if 0 <= index < len(self._steps) else {}
+        return names.get(index) or str(step.get("op", "step")).replace("_", " ").title()
+
+    def _step_name_in_state(self, query: dict[str, Any], index: int) -> str:
+        if query is self._query_states.get(self._active_query_id):
+            return self._step_error_name(index)
+        steps = query.get("steps", [])
+        step = steps[index] if 0 <= index < len(steps) else {}
+        return str(step.get("op", "step")).replace("_", " ").title()
+
+    def _step_error_text(self) -> str:
+        """The one sentence the editor shows and Close & Apply refuses with, naming the step."""
+        if self._step_error is None:
+            return ""
+        index, message = self._step_error
+        return f"Step '{self._step_error_name(index)}' has an error: {message}"
+
+    def _step_error_candidate(self) -> ImportCandidate:
+        """What the preview shows for an errored step (and the steps after it): the error text, no rows."""
+        assert self._step_error is not None
+        return ImportCandidate(
+            kind="query", headers=["Error"], rows=[{"Error": self._step_error_text()}],
+            options={}, notices=[],
+        )
+
+    def _recheck_step_error(self) -> None:
+        """After any change to the step list: the error state follows the steps (cleared once every step works)."""
+        if self._step_error is not None:
+            self._step_error = self._find_step_error(self._steps)
 
     def _move_step(self, offset: int) -> None:
         if self._selected_script_row():
@@ -12760,12 +12847,19 @@ class TransformDataDialog(QDialog):
                 initial_types=self._active_source_types(),
             )
         except TransformationError as exc:
-            self._steps[index], self._steps[target] = self._steps[target], self._steps[index]
-            self._step_metadata[index], self._step_metadata[target] = (
-                self._step_metadata[target], self._step_metadata[index]
-            )
-            self._show_error(str(exc))
-            return
+            # UX3.2 (DT-002): moving a step above one it needs is allowed; the step then shows the error.
+            errored = self._find_step_error(self._steps)
+            if errored is None:
+                self._steps[index], self._steps[target] = self._steps[target], self._steps[index]
+                self._step_metadata[index], self._step_metadata[target] = (
+                    self._step_metadata[target], self._step_metadata[index]
+                )
+                self._show_error(str(exc))
+                return
+            self._step_error = errored
+            self._preview_candidate = self._last_good_preview(errored[0])
+        else:
+            self._step_error = None
         self._render_steps()
         self._refresh_preview()
         self._select_step_row(target)
@@ -13211,6 +13305,7 @@ class TransformDataDialog(QDialog):
         return self._generated_rows.get(self._current_row())
 
     def _render_steps(self) -> None:
+        self._recheck_step_error()
         self.step_list.blockSignals(True)
         self.step_list.clear()
         self.step_list.blockSignals(False)
@@ -13418,6 +13513,13 @@ class TransformDataDialog(QDialog):
             item.setToolTip(
                 f"{description}\n\n{default_label}" if description else default_label
             )
+            if self._step_error is not None and index >= self._step_error[0]:
+                if index == self._step_error[0]:
+                    item.setForeground(QColor("#a4262c"))
+                    item.setToolTip(f"{self._step_error_text()}\n\n{item.toolTip()}")
+                else:
+                    item.setForeground(QColor("#8a8a8a"))
+                    item.setToolTip(f"Not evaluated: an earlier step has an error.\n\n{item.toolTip()}")
             self._append_step_row(item, index)
         has_steps = bool(self._steps) or bool(self._generated_rows)
         self.step_list.setVisible(has_steps)
@@ -13512,6 +13614,9 @@ class TransformDataDialog(QDialog):
             f"{len(candidate.headers):,} columns · "
             f"{candidate.row_count:,} rows {stage}"
         )
+        if self._step_error is not None:
+            self.count_label.setText(f"Error at step '{self._step_error_name(self._step_error[0])}'")
+            self._show_error(self._step_error_text())
         self._refresh_column_profiles()
 
     def _refresh_source_preview(
@@ -13619,6 +13724,10 @@ class TransformDataDialog(QDialog):
         if self._selected_generated_row() is not None:
             return self._source_candidate  # the raw rows, before Promoted Headers
         selected_step = self._selected_step_index()
+        if self._step_error is not None and (
+            selected_step < 0 or selected_step >= self._step_error[0]
+        ):
+            return self._step_error_candidate()
         if 0 <= selected_step < len(self._steps):
             return apply_transformations(
                 self._source_candidate, self._steps[: selected_step + 1],
@@ -14123,6 +14232,13 @@ class TransformDataDialog(QDialog):
                 query = self._query_states[query_id]
                 if query.get("is_unavailable"):
                     continue
+                if query.get("step_error"):  # UX3.2 (DT-002): an errored step is fixed or deleted before Close & Apply
+                    error_index, error_message = query["step_error"]
+                    raise TransformationError(
+                        f"Cannot apply {query.get('name', 'query')!r}: step "
+                        f"'{self._step_name_in_state(query, error_index)}' has an error: {error_message} "
+                        "Fix or delete that step, then apply again. Nothing was changed."
+                    )
                 if query.get("preview_error"):
                     raise TransformationError(
                         f"Cannot apply {query.get('name', 'query')!r}: "

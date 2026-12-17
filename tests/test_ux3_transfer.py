@@ -279,6 +279,123 @@ class TransferTests(unittest.TestCase):
                 self.assertEqual(source["transform_steps"], [])  # unchanged import steps store the plain form again
                 self.assertFalse(source["parser_options"].get("raw_rows"))
 
+    # ------------------------------------------------------------------ UX3.2: DT-002 an errored step is kept, not refused
+    def _in_editor(self, controller: StudioController, mutate) -> dict:
+        """Open Transform Data on the one loaded query and run mutate(dialog, seen); a Close & Apply refusal box is captured."""
+        source_id = controller._project["data_sources"][0]["id"]
+        seen: dict = {"boxes": []}
+
+        def run(dialog: TransformDataDialog) -> int:
+            dialog.query_list.setCurrentRow(dialog._query_order.index(source_id))
+            self.app.processEvents()
+            mutate(dialog, seen)
+            return QDialog.DialogCode.Accepted if dialog.accepted_queries is not None else QDialog.DialogCode.Rejected
+
+        def box(_parent, title, text, *args, **kwargs):
+            seen["boxes"].append(text)
+
+        with (
+            patch.object(TransformDataDialog, "exec", new=run),
+            patch("analytics_studio.local_table_dialogs.QMessageBox.warning", new=box),  # the same class the controller uses
+            patch("analytics_studio.controller.QMessageBox.critical", new=self._no_box),
+        ):
+            seen["applied"] = bool(controller.transform_data_dialog())
+        return seen
+
+    def test_delete_promoted_headers_keeps_the_later_step_as_an_errored_step_and_close_and_apply_refuses(self) -> None:
+        """From docs, not measured: Power BI lets the user delete a step a later step needs; the later step then shows the error."""
+        for kind in ("excel", "csv"):
+            with self.subTest(kind=kind):
+                controller = self._load(self._sales(kind), kind)
+                before_table, before_headers, before_rows = self._table(controller)
+                before_steps = copy.deepcopy(controller._project["data_sources"][0]["transform_steps"])
+
+                def mutate(dialog: TransformDataDialog, seen: dict) -> None:
+                    self._delete("promote_headers")(dialog)
+                    seen["ops"] = [step["op"] for step in dialog._steps]
+                    seen["error"] = dialog._step_error
+                    seen["label"] = dialog.error_label.text()
+                    seen["label_visible"] = dialog.error_label.isVisibleTo(dialog)
+                    dialog._select_step_row(0)
+                    seen["preview_headers"] = list(dialog._selected_preview_candidate().headers)
+                    seen["preview_text"] = str(dialog._selected_preview_candidate().rows[0]["Error"])
+                    seen["row_tip"] = dialog.step_list.item(dialog._row_of_step(0)).toolTip()
+                    dialog._accept_candidate()
+                    seen["accepted"] = dialog.accepted_queries is not None
+
+                seen = self._in_editor(controller, mutate)
+                self.assertEqual(seen["ops"], ["transform_column_types"])  # the delete was not refused
+                self.assertEqual(seen["error"][0], 0)
+                self.assertIn("Region", seen["error"][1])
+                self.assertIn("does not exist", seen["label"])
+                self.assertTrue(seen["label_visible"])
+                self.assertEqual(seen["preview_headers"], ["Error"])  # the error text, not rows
+                self.assertIn("Region", seen["preview_text"])
+                self.assertIn("Region", seen["row_tip"])
+                self.assertFalse(seen["accepted"])
+                self.assertFalse(seen["applied"])
+                self.assertEqual(len(seen["boxes"]), 1)
+                self.assertIn("Changed Type", seen["boxes"][0])  # names the step
+                self.assertIn("Nothing was changed", seen["boxes"][0])
+                after_table, after_headers, after_rows = self._table(controller)  # nothing stored
+                self.assertEqual(after_headers, before_headers)
+                self.assertEqual(after_rows, before_rows)
+                self.assertEqual(after_table["column_types"], before_table["column_types"])
+                self.assertEqual(controller._project["data_sources"][0]["transform_steps"], before_steps)
+
+    def test_deleting_the_errored_step_makes_the_query_apply_again(self) -> None:
+        for kind in ("excel", "csv"):
+            with self.subTest(kind=kind):
+                controller = self._load(self._sales(kind), kind)
+
+                def mutate(dialog: TransformDataDialog, seen: dict) -> None:
+                    self._delete("promote_headers")(dialog)
+                    self.assertIsNotNone(dialog._step_error)
+                    self._delete("transform_column_types")(dialog)
+                    seen["error"] = dialog._step_error
+                    seen["ops"] = [step["op"] for step in dialog._steps]
+                    dialog._accept_candidate()
+
+                seen = self._in_editor(controller, mutate)
+                self.assertIsNone(seen["error"])
+                self.assertEqual(seen["ops"], [])
+                self.assertTrue(seen["applied"], controller.statusMessage)
+                self.assertEqual(seen["boxes"], [])
+                _table, headers, rows = self._table(controller)
+                self.assertEqual(headers, ["Column1", "Column2", "Column3"])
+                self.assertEqual(len(rows), 7)
+
+    def test_moving_promoted_headers_below_the_step_that_needs_it_shows_the_error_and_moving_back_fixes_it(self) -> None:
+        controller = self._load(self._sales("csv"), "csv")
+
+        def mutate(dialog: TransformDataDialog, seen: dict) -> None:
+            dialog._select_step_row(next(i for i, s in enumerate(dialog._steps) if s["op"] == "promote_headers"))
+            dialog._move_step(1)
+            seen["ops"] = [step["op"] for step in dialog._steps]
+            seen["error"] = dialog._step_error
+            dialog._move_step(-1)
+            seen["after_fix"] = dialog._step_error
+            seen["fixed_ops"] = [step["op"] for step in dialog._steps]
+
+        seen = self._in_editor(controller, mutate)
+        self.assertEqual(seen["ops"], ["transform_column_types", "promote_headers"])  # the move was not refused
+        self.assertEqual(seen["error"][0], 0)
+        self.assertIsNone(seen["after_fix"])
+        self.assertEqual(seen["fixed_ops"], ["promote_headers", "transform_column_types"])
+
+    def test_a_new_step_that_fails_when_added_is_still_refused_and_not_kept(self) -> None:
+        controller = self._load(self._sales("csv"), "csv")
+
+        def mutate(dialog: TransformDataDialog, seen: dict) -> None:
+            seen["added"] = dialog._add_step({"op": "sort_rows", "column": "Nope", "direction": "asc"})
+            seen["error"] = dialog._step_error
+            seen["ops"] = [step["op"] for step in dialog._steps]
+
+        seen = self._in_editor(controller, mutate)
+        self.assertFalse(seen["added"])
+        self.assertIsNone(seen["error"])
+        self.assertEqual(seen["ops"], ["promote_headers", "transform_column_types"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -356,13 +356,15 @@ class ImportStepsTests(unittest.TestCase):
         editor._select_step_row(0)
         self.assertTrue(editor.remove_button.isEnabled())
         editor.remove_button.click()
-        self.assertEqual([step["op"] for step in editor._steps], ["promote_headers", "transform_column_types"])
-        self.assertTrue(editor.error_label.text(), "the refused delete shows the step error")
-        # deleting the later step first is allowed; then Promoted Headers can go too
-        editor._select_step_row(1)
-        editor.remove_button.click()
+        # UX3.2 (DT-002): the delete is not refused (from docs, not measured); the later step is the one in error
+        self.assertEqual([step["op"] for step in editor._steps], ["transform_column_types"])
+        self.assertIsNotNone(editor._step_error)
+        self.assertIn("Changed Type", editor.error_label.text())
+        self.assertIn("does not exist", editor.error_label.text())
+        # deleting the errored step makes every step work again
         editor._select_step_row(0)
         editor.remove_button.click()
+        self.assertIsNone(editor._step_error)
         self.assertEqual(editor._steps, [])
         self.assertEqual(
             [editor.step_list.item(i).text() for i in range(editor.step_list.count())], ["Source", "Navigation"]
