@@ -127,6 +127,55 @@ class CalendarDialogTest(unittest.TestCase):
         self.assertFalse(label.isVisible())
 
 
+def _item_named(item, name):
+    if item.objectName() == name:
+        return item
+    for child in item.childItems():
+        found = _item_named(child, name)
+        if found is not None:
+            return found
+    return None
+
+
+class TableCardBorderTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        from PySide6.QtWidgets import QApplication
+
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_cell_borders_span_every_column_to_the_right_edge(self) -> None:
+        from PySide6.QtCore import QPointF, QUrl
+        from PySide6.QtQuick import QQuickView
+
+        view = QQuickView()
+        view.setResizeMode(QQuickView.ResizeMode.SizeRootObjectToView)
+        view.setSource(QUrl.fromLocalFile(str(ROOT / "analytics_studio" / "qml" / "TableCard.qml")))
+        root = view.rootObject()
+        self.assertIsNotNone(root, [str(e) for e in view.errors()])
+        root.setProperty("visualName", "T")
+        root.setProperty("tableData", {"columns": ["Region", "Sales"], "total_rows": 3, "rows": [
+            {"values": ["A", "10"], "category": "A"}, {"values": ["B", "20"], "category": "B"},
+            {"values": ["C", "30"], "category": "C"}]})
+        view.resize(420, 270)
+        view.show()
+        self.addCleanup(view.close)
+        for _ in range(5):
+            self.app.processEvents()
+        row = _item_named(root, "tableRow_T_0")
+        self.assertIsNotNone(row)
+        strip = next(child for child in row.childItems() if child.metaObject().className() == "QQuickRow")
+        right_edge = max(c.x() + c.width() for c in strip.childItems() if c.width() > 0)
+        self.assertGreaterEqual(right_edge, row.width() - 1, f"cells end at {right_edge}, the row at {row.width()}")
+        # pixels: the horizontal cell border on the row's top edge is drawn out to the right edge too
+        image = view.grabWindow()
+        top = int(row.mapToScene(QPointF(0, 0)).y())
+        far = int(row.width()) - 20
+        self.assertNotEqual(image.pixelColor(far, top).rgb(), image.pixelColor(far, top + 10).rgb(),
+                            "no cell border at the right of the first data row")
+        self.assertEqual(image.pixelColor(far, top).rgb(), image.pixelColor(100, top).rgb())
+
+
 def _tab_stops(dialog) -> list[str]:
     """objectNames of the visible, tab-focusable widgets in the dialog's focus chain, starting at the first stop."""
     from PySide6.QtCore import Qt

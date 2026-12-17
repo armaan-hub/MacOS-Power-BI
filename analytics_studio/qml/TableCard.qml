@@ -92,7 +92,14 @@ Rectangle {
             Layout.fillHeight: true
             visible: root.tableError.length === 0
             clip: true
-            contentWidth: Math.max(width, root.columns.length * 130)
+            // UX2.7 (NEW-2): columns share the full width when they are fewer than the card is wide, so the cell
+            // borders reach the right edge like the row striping does (130 px each once they no longer fit).
+            readonly property real columnWidth: root.columns.length > 0
+                                                ? Math.max(130, Math.floor(width / root.columns.length)) : 130
+            contentWidth: Math.max(width, root.columns.length * columnWidth)
+            function widthOf(index) {
+                return index === root.columns.length - 1 ? contentWidth - index * columnWidth : columnWidth
+            }
             contentHeight: 28 + root.rows.length * 26
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
@@ -111,8 +118,9 @@ Rectangle {
                         Repeater {
                             model: root.columns
                             delegate: Rectangle {
+                                required property int index
                                 required property var modelData
-                                width: 130
+                                width: tableView.widthOf(index)
                                 height: 28
                                 color: "transparent"
                                 Text {
@@ -156,7 +164,7 @@ Rectangle {
                                 model: root.columns
                                 delegate: Rectangle {
                                     required property int index
-                                    width: 130
+                                    width: tableView.widthOf(index)
                                     height: 26
                                     color: "transparent"
                                     border.width: 0.5
@@ -226,7 +234,7 @@ Rectangle {
                         model: root.columns
                         delegate: Rectangle {
                             required property int index
-                            width: 130
+                            width: tableView.widthOf(index)
                             height: 26
                             color: "transparent"
                             Text {
