@@ -1321,3 +1321,7 @@ Open: deleting an import step is refused by the column-name guard (reworded mess
 ## 13.201 UX2.5 Ribbon and chrome polish (2026-12-17, iteration 521)
 Merged: Get data on one line with its tooltip inside the window, one File entry (the menu-bar File is removed; the ribbon File tab is kept), pane headers one size, "Close & Apply" shown with the `&`, Tools and Help tabs with width and ribbons, 9 commands with their own glyph, profile header "Valid 100%" unclipped, labels Using Locale / Move / Capitalize Each Word (Power BI wording from docs, not measured). Coder = Sonnet fixer by user decision 2026-12-16; Thinker PASS; dark and light journey baselines j01, j02, j03, j04, j05, j07, j08 re-accepted after the Thinker read old/new/diff (light with the user's OK 2026-12-17).
 Open: Get data tooltip not seen rendered (no hover in studio_drive); Visualizations header about 5 px higher than Filters/Data; Get data focus ring in j01; Rows group collapses at 800 px.
+
+## 13.202 UX2.6 Every disabled control says why (2026-12-17, iteration 522)
+Merged d8446332: shared reason helpers for dialogs and QML, tooltips plus visible lines on Get Data Connect and dialog OK buttons, placeholders "Not available in Analytics Studio."; disabled_without_reason 16 -> 0 (ui_screenshots) and 0 in the driver on Report, Data and Model views (empty and two tables). Gate PASS (pytest 116917).
+Open: UI-031 default-button metric still 6 (default is on the hidden button box); Share wording; QML check needs a visible reason; duplicate text in Main.qml and ModelView.qml.
