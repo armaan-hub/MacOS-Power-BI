@@ -1333,3 +1333,7 @@ Open: journeys sensitive to load (j07, j08 light PQ tabs); placeholder still sug
 ## 13.204 UX2.8 Close-out: audit lists re-marked, fresh .dmg, user check list (2026-12-17, iteration 524)
 Commit cf61c9ca (docs only): `Status after UX2` column in docs/audits/ux1-ui-audit.md and ux1-chart-audit.md; UI 10 FIXED / 6 CHANGED / 3 OPEN, chart 7 FIXED / 5 CHANGED / 7 OPEN; NEW-4 to NEW-7 added. Journeys 255 PASS, 0 XFAIL, 27 FAIL (all missing light baselines); frozen app (dark) 141 PASS; .dmg /Users/armaan/pbi_scratch/pkgbuild/Analytics-Studio-0.1.0-arm64.dmg; check list /Users/armaan/pbi_scratch/UX2_USER_CHECKLIST.md.
 Open: see the HANDOFF status line for iteration 524.
+
+## 13.205 Stage UX3 plan: data transfer first, then what UX2 left open (2026-12-17, Team-Planner, no iteration)
+Plan: docs/plans/2026-12-12-audit-issues-and-plan.md section 14 (data transfer sweep + fixes, transfer gaps, stacked charts + chart tool pixel check, chart wells/renderers, Power Query editor leftovers, Report/Model leftovers, journey stability + light candidates, close-out with .dmg); 8 queued tasks, 33 h of budget, deadlines in briefs/DEADLINES.md.
+Queue: /Users/armaan/pbi_scratch/briefs/queue_ux3.txt; Q_UX3_7b (27 new light baselines) is not queued and needs the user's OK; coder = Sonnet fixer from round 1 (assumed continuation of the 2026-12-16 decision).

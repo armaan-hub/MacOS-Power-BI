@@ -548,3 +548,60 @@ CH-002 drill levels, CH-008 Small multiples and scatter Size, CH-010/011/012/013
 UI-029 category list, Power BI answer check of import types (VM parked), store-path import steps, driver Split Column / undo / preview-first-column.
 
 Non-Power-BI options kept: Detect header row automatically (opt-in, keeps Load without steps)
+
+## 14. Stage UX3: fix what UX2 left open, data transfer first (plan 13.205, Team-Planner, 2026-12-17)
+Input: UX2.8 close-out (`docs/audits/ux1-ui-audit.md` and `ux1-chart-audit.md`, column `Status after UX2`: UI 3 OPEN + 6 CHANGED, charts 7 OPEN + 5 CHANGED;
+NEW-4..7 in `briefs/UX2_8_review.log`), `UX2_USER_CHECKLIST.md`, the open lists in HANDOFF.md iterations 516-524. The user said the tool "is lacking too much
+things inside of the functionality while transferring the data", has not yet run the UX2 .dmg and has not sent a list of missing import items, so UX3
+starts with a sweep that FINDS the transfer gaps by driving the real app, then fixes them. Queue: `briefs/queue_ux3.txt` (one fresh Sonnet Runner per task).
+
+### 14.1 Budgets and deadlines (if the queue starts 2026-12-17 13:30 +04 and each task uses its full budget)
+| Task | What the user will see | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|
+| UX3.1 Data transfer sweep + first fixes | delete/move/edit an import step after Load works; blank header named like Power BI; a written list of every transfer gap | 5 h | Dec 17 13:30 | 18:30 | more High rows (to UX3.2), Column2 rename |
+| UX3.2 Transfer gaps, next rows | the High/Med gaps from the list fixed (CSV delimiters, separators, merged headers, dates, refresh ...) | 4 h | 18:30 | 22:30 | Med rows |
+| UX3.3 Stacked charts and chart tool | stacked/100% charts with two measures drawn, value-axis numbers, date-axis bar inside the card, table rows whole | 5 h | 22:30 | Dec 18 03:30 | store-path date axis, CH-016 |
+| UX3.4 Chart wells and renderers | pie with two measures, scatter legend order and Size, waterfall colours/axis, ribbon, markers | 5 h | 03:30 | 08:30 | Small multiples, UX2 SHOULDs |
+| UX3.5 Power Query editor leftovers | visible default Close & Apply, Query Settings icons, placeholder never Text.Clean on a number, text size measured | 4 h | 08:30 | 12:30 | UI-024 |
+| UX3.6 Report and Model leftovers | nothing clipped (tool names the control), Quick measure readable, Model view gaps gone, visible reasons | 3 h | 12:30 | 15:30 | UX2.5 SHOULDs, Share wording |
+| UX3.7 Journeys stable + light candidates | gate journeys no longer flaky, failing step named; 27 light pictures ready for the user's OK | 4 h | 15:30 | 19:30 | proof runs 3 -> 1 |
+| UX3.8 Close-out | fresh .dmg, re-marked audit lists + gaps list, `UX3_USER_CHECKLIST.md`; `RESULT: REPLAN` on purpose | 3 h | 19:30 | 22:30 | frozen-app journeys |
+| UX3.7b Light baselines (NOT queued) | 27 light baselines for j02/j06/j07 created | 2 h | after the user's OK | - | - |
+Total 33 h in the queue (UX2 used about 31 h for 8 tasks). A late start shifts every row; a task never extends (briefs/RUNNER_PROCEDURE.md DEADLINE RULE).
+
+### 14.2 Code facts checked for this plan (fix37 3651d8e4)
+- Blank header names differ by path: Load `analytics_studio/file_import.py:1658, 2683, 2705` `f"Column {n}"` (with space); `_promote_headers`
+  `transformations.py` ~3486 `f"Column{index + 1}"`. j01 expects "Column 2" (`tools/journeys/j01_excel_multi_sheet.py:16`); about 5 test files assert
+  `"Column 2"`. Plan 13.2 says Power BI gives `Column2` (from docs, not measured). UX3.1 checks the docs and changes only imported blank headers.
+- The delete-import-step refusal is the column-name guard at `controller.py:20298`; the raw-rows store for changed import steps exists (:17591).
+- Chart tool: `tools/ui_charts.py` already measures `ink_fraction` (:253) but flags `empty_plot` only below 0.003 (:552), so a blank stacked plot (0.019)
+  passes; NEW-6 adds a comparison with the clustered twin. Stacked drawing is the signed-stack path in `ChartCard.qml` (:1231-1564).
+- Journeys share the fixed folder `/tmp/studio_journey_data` (`tools/studio_journeys.py:216`) on purpose: the path shows in baseline pictures and j02 checks
+  it (:43). The gate runs journeys beside the suite (`tools/parity_check.py:411-416`; light only for some journeys).
+- QML disabled check reads only `disabledReason` (`analytics_studio/drive/snapshot.py:297, 321`); QML clipped_text finding at `snapshot.py:111` has no
+  control name (NEW-7). Share text `Main.qml:1518-1522`; two-tables text in `Main.qml:1243`, `ModelView.qml:1781`, `controller.py:7129`.
+- PQ editor: default sits on a hidden button, visible Close & Apply is a QToolButton (`local_table_dialogs.py`, HANDOFF iteration 522); ui_screenshots
+  counts `no_default_button` (:886) and `missing_icon` only for powerQuery* tool buttons (:290-295).
+
+### 14.3 Decisions taken in this plan (the user may overrule)
+- Coder: the Sonnet fixer writes code from round 1 for all UX3 tasks (assumed continuation of the 2026-12-16 speed decision; each brief says "assumed,
+  user may revert" and keeps the old coder order as the fallback if the head notes a revert).
+- Baselines: re-accepting EXISTING baselines of the journeys a brief names, dark and light, after the Thinker says intended, is assumed covered by the
+  2026-12-16/17 OK. CREATING the 27 missing light baselines is not: UX3.7 only produces candidates; Q_UX3_7b (not queued) creates them after the head
+  asks the user. Nothing in the queue waits for that answer.
+- Journey stability: an exclusive lock on the shared data folder, not a per-run folder (the brief asked for "own data dir per run"; that would change
+  every picture that shows the Source path and break j02's path check). Plus longer waits under --gate and named failing steps.
+- UI-031: make the visible Close & Apply a real default QPushButton rather than change the metric (changing the metric would loosen a check).
+- Small multiples only if it renders in the time box; an offered well that does nothing is worse than no well.
+- The sweep checks values (columns, types, rows, step names) and saves PNGs, with no new pixel baselines, so it needs no user OK and can be re-run in close-out.
+
+### 14.4 Strongest objection and answer
+33 h again, and the sweep is open-ended: UX2.1 took 7.5 h of a 5 h budget. Answer: the sweep has a fixed list of 15 cases and splits finding (Part A,
+1.5 h) from fixing; whatever is not fixed lands in a written list with root causes, which is exactly what the user asked for ("what is lacking").
+If UX3.1 overruns, the head cuts UX3.6 first (least visible), never extends UX3.1.
+
+### 14.5 Open list carried (not planned in UX3)
+Power BI answer check of import types and header names (VM parked), CH-002 drill levels, CH-017/019 (theme decision: one light theme since UX1.8),
+UI-018 missing Power BI menus, UI-026 placeholders that stay greyed (OneLake, Dataverse, Sensitivity), Conditional Column white in the dark palette
+(one light theme), hover tooltips not screenshotted (no hover in studio_drive), studio_drive `type` crashes on newline, UX2.4b test helper
+`tests/ux2_4b_support.py` builds expected rows from the import steps, adding j02/j06/j07 light to the gate's journey list after UX3.7b.
