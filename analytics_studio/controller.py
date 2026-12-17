@@ -605,6 +605,8 @@ _MULTI_VALUE_TYPES = frozenset({
     "column", "bar", "line", "area", "funnel", "stackedColumn", "stackedBar", "bar100", "column100",
     "stackedArea", "area100", "pie", "donut",
 })
+# UX3.3: the stacked and 100% types draw one stack (a segment per value) when values have no axis
+_STACKED_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100"})
 _VISUAL_FIELD_AGGREGATIONS = {
     "sum": "Sum",
     "count": "Count",
@@ -24158,11 +24160,20 @@ class StudioController(QObject):
         if (
             x_col is None and legend_col is None and value_well == "Y-axis"
             and visual.get("type") in _MULTI_VALUE_TYPES and len(y_bindings) >= 2
-            and all(binding is not None and binding[0] == bound_table_id and not _visual_measure_name(binding[1])
-                    for binding in y_bindings)
+            and all(binding is not None and binding[0] == bound_table_id for binding in y_bindings)
         ):
             # UX2.2: two or more value columns and no axis: each column is one value, labelled by its name
-            return self._value_columns_series(visual, visual_rows, [binding[1] for binding in y_bindings])
+            # UX3.3: measures count too, and a stacked or 100% chart gets one stack with a segment per value
+            try:
+                return self._value_columns_series(
+                    visual, visual_rows, [binding[1] for binding in y_bindings],
+                    measure_context=(visual_measure_context, visual_filter_table_ids, bound_table_id),
+                )
+            except LargeTableError as exc:
+                self._set_status(str(exc))
+                return []
+            except (MeasureError, KeyError, TypeError, ValueError):
+                return []
 
         measure_name = _visual_measure_name(y_col)
         if (
@@ -24409,10 +24420,29 @@ class StudioController(QObject):
 
     def _value_columns_series(
         self, visual: dict[str, Any], rows: list[dict[str, Any]], columns: list[str],
+        measure_context: tuple[list[dict[str, Any]], set[str], str] | None = None,
     ) -> list[dict[str, object]]:
-        """UX2.2: one value per column, labelled by the column name, in the order of the Y-axis well."""
+        """UX2.2: one value per column, labelled by the column name, in the order of the Y-axis well.
+
+        UX3.3: a measure gives its value in the visual's filter context; a stacked or 100% type returns one row
+        with a segment per value (one stack), like Power BI, so the signed-stack paint has parts to draw."""
         series: list[dict[str, object]] = []
         for column in columns:
+            measure_name = _visual_measure_name(column)
+            if measure_name is not None:
+                if measure_context is None:
+                    continue
+                context, filter_table_ids, table_id = measure_context
+                value = self._measure_value_for_visual_group(
+                    measure_name, context, set(filter_table_ids), {}, table_id, False,
+                )
+                if value is not None:
+                    point: dict[str, object] = {"label": measure_name, "value": float(value)}
+                    text = _chart_value_text(value, self._measure_format(measure_name))
+                    if text is not None:
+                        point["text"] = text
+                    series.append(point)
+                continue
             aggregation = str(visual.get("field_aggregations", {}).get(column, "sum")).casefold()
             if aggregation not in _VISUAL_FIELD_AGGREGATIONS:
                 aggregation = "sum"
@@ -24435,6 +24465,12 @@ class StudioController(QObject):
                     continue
                 total = total / count
             series.append({"label": column, "value": float(total)})
+        if visual.get("type") in _STACKED_VALUE_TYPES and series:
+            return [{
+                "label": "",
+                "value": float(sum(Decimal(str(point["value"])) for point in series)),
+                "segments": [dict(point) for point in series],
+            }]
         return series
 
     def _pie_detail_series(

@@ -51,6 +51,7 @@ Rectangle {
     property bool lastCategoryBaseDistinct: true  // VIEW2: false when base's own cut texts would repeat for different names
     property var lastDrawnAxisLabelWidths: []  // AXIS2 KPI: canvas width of each trend label drawn (same order)
     property var lastDrawnTickLabels: []  // AXIS2: bottom value tick labels drawn (ticks skipped for overlap are absent)
+    property var valueTickTexts: []  // UX3.3: value-axis tick texts drawn in the last paint (read by tools/ui_charts.py)
     property var lastDrawnTickCentres: []  // VALUE1 fix: scatter X tick centres drawn, in the order of lastDrawnTickLabels
     property int sideFitCalls: 0  // AXIS2: side label fits in the last paint (one per drawn row only)
     property int barPadRightCalls: 0  // VALUE1 fix: barPadRight calls in the last paint (one per paint)
@@ -1233,10 +1234,89 @@ Rectangle {
         return type === "stackedBar" || type === "bar100" || type === "stackedColumn" || type === "column100"
                 || type === "lineStackedColumn"
     }
+    // UX3.3: the four stacked and 100% types that draw a value axis (stacked area has none)
+    function stackedAxisType() {
+        const type = root.chartType
+        return type === "stackedBar" || type === "bar100" || type === "stackedColumn" || type === "column100"
+    }
+    // UX3.3: the largest stack of positive parts (top) and of negative parts (bottom) over all categories; a 100% part
+    // is a share, so a 100% stack reaches 100.
+    function stackedExtent(values) {
+        const hundred = root.isHundredPercent()
+        let top = 0
+        let bottom = 0
+        for (let i = 0; i < (values || []).length; ++i) {
+            const category = root.signedParts(values[i], hundred)
+            top = Math.max(top, category.pos)
+            bottom = Math.min(bottom, category.neg)
+        }
+        return { top: top, bottom: bottom }
+    }
+    // UX3.3: nice value-axis ticks around [bottom, top]; a 100% chart labels them as percentages.
+    function stackedAxis(top, bottom, hundred) {
+        const ticks = root.niceTicks(Math.min(0, bottom), Math.max(0, top), 5)
+        const unit = root.chooseAxisUnit(ticks)
+        const step = ticks.length > 1 ? ticks[1] - ticks[0] : 1
+        const texts = ticks.map(function(tick) { return root.axisValueLabel(tick, unit, step) + (hundred ? "%" : "") })
+        return { ticks: ticks, min: ticks[0], max: ticks[ticks.length - 1], texts: texts }
+    }
+    function stackedScaleMax(values) {
+        const extent = root.stackedExtent(values)
+        return root.stackedAxis(extent.top, extent.bottom, root.isHundredPercent()).max
+    }
+    // UX3.3: gridlines at the ticks and the tick texts of a stacked column (left) or bar (bottom) chart.
+    function drawStackedAxis(ctx, geom, axis, horizontal) {
+        const span = axis.max - axis.min > 0 ? axis.max - axis.min : 1
+        const posOf = function(tick) {
+            return horizontal ? geom.padLeft + geom.plotW * (tick - axis.min) / span
+                : geom.padTop + geom.plotH * (axis.max - tick) / span
+        }
+        if (root.showGridlines) {
+            ctx.strokeStyle = "#e7ebef"
+            ctx.lineWidth = 1
+            for (let g = 0; g < axis.ticks.length; ++g) {
+                const at = posOf(axis.ticks[g])
+                ctx.beginPath()
+                if (horizontal) { ctx.moveTo(at, geom.padTop); ctx.lineTo(at, geom.padTop + geom.plotH) }
+                else { ctx.moveTo(geom.padLeft, at); ctx.lineTo(geom.padLeft + geom.plotW, at) }
+                ctx.stroke()
+            }
+        }
+        if (horizontal ? !root.showXAxis : !root.showYAxis)
+            return
+        ctx.fillStyle = "#647382"
+        ctx.font = "10px sans-serif"
+        ctx.textAlign = horizontal ? "center" : "right"
+        ctx.textBaseline = horizontal ? "top" : "middle"
+        let lastRight = -Infinity
+        for (let g = 0; g < axis.ticks.length; ++g) {
+            const at = posOf(axis.ticks[g])
+            const text = axis.texts[g]
+            if (horizontal) {
+                const half = ctx.measureText(text).width / 2
+                // the last tick sits on the plot's right end: keep its text inside the card
+                const centre = Math.min(at, geom.padLeft + geom.plotW + 8 - half - 2)
+                if (centre - half < lastRight)
+                    continue
+                ctx.fillText(text, centre, geom.padTop + geom.plotH + 5)
+                lastRight = centre + half
+            } else {
+                ctx.fillText(text, geom.padLeft - 6, at)
+            }
+            root.valueTickTexts = root.valueTickTexts.concat([text])
+        }
+    }
     function signedStackPath() {
         if (!root.signedStackTypes())
             return false
         const rows = root.series || []
+        // UX3.3: rows without segments (a measure by category with no Legend) only the signed layout can draw
+        if (root.stackedAxisType()) {
+            for (let f = 0; f < rows.length; ++f) {
+                if (!(rows[f].segments || []).length)
+                    return true
+            }
+        }
         for (let i = 0; i < rows.length; ++i) {
             if (Number(rows[i].value) < 0)
                 return true
@@ -1340,6 +1420,12 @@ Rectangle {
                 bottom = Math.min(bottom, selected)
             }
         }
+        let axis = null
+        if (root.stackedAxisType()) {  // UX3.3: the scale is the nice tick range, so the longest stack ends inside the plot
+            axis = root.stackedAxis(top, bottom, hundred)
+            top = axis.max
+            bottom = axis.min
+        }
         const span = top - bottom > 0 ? top - bottom : 1
         const horizontal = geom.horizontal
         const step = (horizontal ? geom.plotH : geom.plotW) / Math.max(1, rows.length)
@@ -1373,7 +1459,7 @@ Rectangle {
             slots.push({ start: start, rects: rects })
         }
         return { horizontal: horizontal, step: step, thick: thick, slots: slots, zeroPx: toPx(0), toPx: toPx,
-                 lineRows: lineRows }
+                 lineRows: lineRows, axis: axis }
     }
     // CLICK2 fix: WCAG contrast ratio of two colours (1 = same, 21 = black on white).
     function contrastRatio(a, b) {
@@ -1398,6 +1484,8 @@ Rectangle {
         const plotRight = geom.padLeft + geom.plotW
         root.lastDrawnPlainLabels = []  // CLICK2 fix: reset per paint
         root.drawStackLegend(ctx, width, values, horizontal ? 38 + root.axisTitleLeftPad : geom.padLeft)
+        if (lay.axis)
+            root.drawStackedAxis(ctx, geom, lay.axis, horizontal)  // UX3.3
         ctx.font = "10px sans-serif"
         const labelStride = horizontal ? Math.max(1, Math.ceil(12 / lay.step)) : 1
         const showLabel = []
@@ -1834,6 +1922,7 @@ Rectangle {
                 root.lastDrawnAxisLabelXs = []  // AXIS2: KPI trend label centres
                 root.lastDrawnAxisLabelWidths = []  // AXIS2: KPI trend label widths as laid out
                 root.lastDrawnTickLabels = []  // AXIS2: bottom value ticks drawn
+                root.valueTickTexts = []  // UX3.3: value-axis tick texts drawn (left or bottom)
                 root.lastDrawnTickCentres = []  // VALUE1 fix: scatter X tick centres drawn
                 root.sideFitCalls = 0  // AXIS2: side label fits in this paint
                 root.barPadRightCalls = 0  // VALUE1 fix: counts the barPadRight calls of this paint
@@ -1900,7 +1989,8 @@ Rectangle {
                         && root.chartType !== "gauge"
                         && root.chartType !== "kpi"
                         && root.chartType !== "map"
-                        && root.chartType !== "funnel" && root.chartType !== "treemap") {
+                        && root.chartType !== "funnel" && root.chartType !== "treemap"
+                        && !root.stackedAxisType()) {  // UX3.3: stacked column and bar draw their gridlines at the ticks
                     ctx.strokeStyle = "#e7ebef"
                     ctx.lineWidth = 1
                     if (isValueAxisFamily && valueTicks.length > 0) {
@@ -1938,6 +2028,7 @@ Rectangle {
                         const gy = padTop + plotH - plotH * frac
                         const lbl = root.axisValueLabel(valueTicks[g], valueAxisUnit, valueAxisStep)
                         ctx.fillText(lbl, padLeft - 6, gy)
+                        root.valueTickTexts = root.valueTickTexts.concat([lbl])
                     }
                 } else if (root.hasBottomValueAxis && valueTicks.length > 0) {
                     ctx.fillStyle = "#647382"
@@ -1955,6 +2046,7 @@ Rectangle {
                             continue
                         ctx.fillText(lbl, gx, padTop + plotH + 5)
                         root.lastDrawnTickLabels = root.lastDrawnTickLabels.concat([lbl])
+                        root.valueTickTexts = root.valueTickTexts.concat([lbl])
                         lastTickRight = gx + halfTick
                     }
                 }
@@ -2803,6 +2895,13 @@ Rectangle {
                             })
                         }
 
+                        if (topPoints.length === 1) {
+                            // UX3.3: one category (values with no axis) is a band across the whole plot, not a zero-width area
+                            topPoints[0].x = padLeft
+                            bottomPoints[0].x = padLeft
+                            topPoints.push({ x: padLeft + plotW, y: topPoints[0].y })
+                            bottomPoints.push({ x: padLeft + plotW, y: bottomPoints[0].y })
+                        }
                         ctx.beginPath()
                         ctx.moveTo(topPoints[0].x, topPoints[0].y)
                         for (let i = 1; i < topPoints.length; ++i)
@@ -2861,9 +2960,15 @@ Rectangle {
                 } else if (root.isStacked()) {
                     const horizontal = root.chartType === "stackedBar" || root.chartType === "bar100"
                     const hundredPercent = root.isHundredPercent()
-                    const scaleValue = hundredPercent ? 100 : maxValue
+                    // UX3.3: the scale is the nice tick range of the largest stack, so the longest stack ends inside the plot
+                    const stackAxis = root.stackedAxisType()
+                            ? root.stackedAxis(root.stackedExtent(values).top, 0, hundredPercent) : null
+                    const scaleValue = stackAxis ? stackAxis.max : (hundredPercent ? 100 : maxValue)
                     // AXIS2: the legend stays at the base 38 when the side labels widen the plot
                     root.drawStackLegend(ctx, width, values, horizontal ? 38 + root.axisTitleLeftPad : padLeft)
+                    if (stackAxis)
+                        root.drawStackedAxis(ctx, { padLeft: padLeft, padTop: padTop, plotW: plotW, plotH: plotH },
+                                             stackAxis, horizontal)
 
                     if (horizontal) {
                         const step = plotH / values.length
@@ -3513,9 +3618,7 @@ Rectangle {
                         const segments = values[candidate].segments || []
                         for (let i = 0; i < segments.length; ++i)
                             total += Math.max(0, Number(segments[i].value) || 0)
-                        let maxValue = 0
-                        for (let i = 0; i < values.length; ++i)
-                            maxValue = Math.max(maxValue, Number(values[i].value) || 0)
+                        const maxValue = root.stackedScaleMax(values)  // UX3.3: the paint's nice scale
                         const barWidth = plotWidth * (root.isHundredPercent() ? 1 : total / (maxValue || 1))
                         if (point.y >= y && point.y <= y + barHeight
                                 && point.x >= plotLeft && point.x <= plotLeft + barWidth)
@@ -3537,6 +3640,8 @@ Rectangle {
                         let maxValue = 0
                         for (let i = 0; i < values.length; ++i)
                             maxValue = Math.max(maxValue, Number(values[i].value) || 0)
+                        if (root.stackedAxisType())
+                            maxValue = root.stackedScaleMax(values)  // UX3.3: the paint's nice scale
                         const barHeight = plotHeight * (root.isHundredPercent()
                                 ? 1
                                 : (Number(values[candidate].value) || 0) / (maxValue || 1))

@@ -84,6 +84,7 @@ FLAGS = (
     "legend_ignored", "legend_unknown", "legend_off_by_default", "legend_not_split", "well_missing", "well_refused",
     "qml_warning", "empty_plot", "empty_state_shown", "one_colour_for_many_series", "values_not_matching",
     "clipped_text", "card_missing", "date_axis_daily", "fewer_colours_than_legend_values",
+    "plot_blank_vs_twin", "value_axis_missing",
 )
 INFO_FLAGS = ("legend_off_by_default", "fewer_colours_than_legend_values")
 LEGEND_OBJECTS = ("chartLegendTop", "chartLegendBottom")
@@ -94,6 +95,12 @@ SPLIT_CANVAS_TYPES = {"column", "bar", "line", "area"}
 CANVAS_TYPES = {"column", "stackedColumn", "column100", "bar", "stackedBar", "bar100", "line", "area",
                 "stackedArea", "lineClusteredColumn", "pie", "donut", "funnel", "scatter"}
 PIE_TYPES = {"pie", "donut"}
+# UX3.3: a stacked or 100% chart is compared with the clustered chart of the same data (same combo)
+TWIN_OF = {"stackedColumn": "column", "column100": "column", "stackedBar": "bar", "bar100": "bar",
+           "stackedArea": "area", "area100": "area"}
+TWIN_INK_RATIO = 0.25  # (guess) a stacked plot with under a quarter of its twin's ink is blank
+# UX3.3: column and bar families draw a value axis; the card records its tick texts in valueTickTexts
+VALUE_AXIS_TYPES = {"column", "stackedColumn", "column100", "bar", "stackedBar", "bar100"}
 COLOUR_MERGE_DISTANCE = 30
 CELL = (640, 400)
 MESSAGES: list[str] = []
@@ -251,6 +258,39 @@ def _colour_stats(image, plot, floor_share: float = 0.005) -> dict:
     floor = floor_share * total
     coloured = sum(1 for _, count in clusters if count >= floor)
     return {"distinct_series_colours": coloured, "ink_fraction": round(ink, 4), "plot_pixels": total}
+
+
+def _list_property(item, name: str) -> list:
+    value = item.property(name)
+    if value is None:
+        return []
+    if hasattr(value, "toVariant"):
+        value = value.toVariant()
+    try:
+        return list(value)
+    except TypeError:
+        return []
+
+
+def twin_findings(renders: list[dict]) -> int:
+    """UX3.3 plot_blank_vs_twin: a stacked or 100% render whose ink is under TWIN_INK_RATIO of the clustered twin's."""
+    by_key = {(record["type_id"], record["combo"]): record for record in renders}
+    flagged = 0
+    for record in renders:
+        twin_type = TWIN_OF.get(record["type_id"])
+        twin = by_key.get((twin_type, record["combo"])) if twin_type else None
+        if twin is None or "colours" not in record or "colours" not in twin:
+            continue
+        if record.get("rendered") is False or "empty_state_shown" in record["findings"]:
+            continue
+        ink, twin_ink = record["colours"]["ink_fraction"], twin["colours"]["ink_fraction"]
+        if twin_ink > 0 and ink < TWIN_INK_RATIO * twin_ink:
+            record["findings"].append("plot_blank_vs_twin")
+            record["finding_detail"]["plot_blank_vs_twin"] = (
+                f"ink fraction {ink} vs {twin_ink} for the clustered twin ({twin_type}, same data): "
+                f"{round(100 * ink / twin_ink)}% of it, below {round(100 * TWIN_INK_RATIO)}%")
+            flagged += 1
+    return flagged
 
 
 def _grab_item(item, window_image, scale):
@@ -552,6 +592,12 @@ class _Run:
                 plotted_count == 0 or colour["ink_fraction"] < 0.003):
             findings.append("empty_plot")
             detail["empty_plot"] = f"plotted items {plotted_count}, ink fraction {colour['ink_fraction']}"
+        tick_texts = [str(text) for text in _list_property(card, "valueTickTexts")]
+        record["value_tick_texts"] = tick_texts
+        if v_type in VALUE_AXIS_TYPES and empty_message is None and plotted_count > 0 and not tick_texts:
+            findings.append("value_axis_missing")
+            detail["value_axis_missing"] = (f"{v_type} draws no value-axis tick text "
+                                            f"(valueTickTexts is empty, plotted items {plotted_count})")
         daily_labels = [label for label in labels if date_axis_is_daily([label])]
         if any(role == "category" and field == "OrderDate" for role, field in roles) and daily_labels:
             findings.append("date_axis_daily")
@@ -701,6 +747,7 @@ def run(out: Path, only_types: str = "") -> int:
         window.hide()
 
     renders = run_state.renders
+    twin_findings(renders)
     sheets = _contact_sheets(charts_dir, renders)
     counts = {flag: sum(1 for record in renders if flag in record["findings"]) for flag in FLAGS}
     report = {
