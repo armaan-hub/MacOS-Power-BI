@@ -1526,7 +1526,7 @@ def _parse_csv_text(
     else:
         width = widest_record
     _check_column_limit(width)
-    # UX3.1: Power BI names (Column1, Column2 for a missing or blank header; Name.1 for a repeated one), also for a CSV read
+    # UX3.1: Power BI names (Column1, Column2 for a missing or blank header; a repeated one stays Name_2), also for a CSV read
     # without a header row (Csv.Document names its columns Column1..; from docs, not measured).
     headers = _normalize_headers(raw_headers, width, power_bi_names=True)
     if max_rows is None:
@@ -2710,9 +2710,10 @@ def _excel_cell_value(
 
 
 def _normalize_headers(raw_headers: list[str], width: int, *, power_bi_names: bool = False) -> list[str]:
-    """Header names of a parsed file. ``power_bi_names`` (CSV and Excel imports, UX3.1): a blank header is ``Column2`` and a
-    repeated one ``Name.1``, as Table.PromoteHeaders names them (user's Power BI screens, briefs/UX1_7_import_steps_survey.md:
-    "the nulls became Column2.."; from docs, not measured). The other file kinds keep ``Column 2`` and ``Name_2``."""
+    """Header names of a parsed file. ``power_bi_names`` (CSV and Excel imports, UX3.1): a blank header is ``Column2``
+    (user's Power BI screens, briefs/UX1_7_import_steps_survey.md: "the nulls became Column2.."; from docs, not measured).
+    The other file kinds keep ``Column 2``. A repeated header is ``Name_2`` for every file kind (fix37 behaviour; the
+    Power BI name of a repeated import header is not measured, see docs/audits/ux3-data-transfer-gaps.md DT-006)."""
     _check_column_limit(width)
     headers: list[str] = []
     used: set[str] = set()
@@ -2720,9 +2721,9 @@ def _normalize_headers(raw_headers: list[str], width: int, *, power_bi_names: bo
         value = raw_headers[index] if index < len(raw_headers) else ""
         base = value.strip() or (f"Column{index + 1}" if power_bi_names else f"Column {index + 1}")
         name = base
-        suffix = 1 if power_bi_names else 2
+        suffix = 2
         while name in used:
-            name = f"{base}.{suffix}" if power_bi_names else f"{base}_{suffix}"
+            name = f"{base}_{suffix}"
             suffix += 1
         used.add(name)
         headers.append(name)

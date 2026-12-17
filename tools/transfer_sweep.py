@@ -627,10 +627,10 @@ def case_c14(h: Harness, r: Report, files: dict) -> None:
         t = next(iter(tables(c).values()))
         seen = h.run(h.controller(), files[key], kind=kind, action="transform")
         q = next(iter(seen["queries"].values()))
-        r.check(f"{kind}_load_duplicate_name", t["headers"] == ["Name", "Name.1", "Units"], t["headers"],
-                "Table.PromoteHeaders renames a repeated header Name.1 (docs wording for duplicates; not measured)")
+        r.check(f"{kind}_load_duplicate_name", t["headers"] == ["Name", "Name_2", "Units"], t["headers"],
+                "UNMEASURED (DT-006): the import keeps its fix37 name Name_2; the saved answer h0128 says a_1, the d0h test says s_2")
         r.check(f"{kind}_load_equals_transform", t["headers"] == q["headers"], f"load={t['headers']} transform={q['headers']}",
-                "Load and Transform Data show the same column names")
+                "Load and Transform Data show the same column names (DT-006: open, needs a Power BI answer)")
 
 
 def case_c15(h: Harness, r: Report, files: dict) -> None:
