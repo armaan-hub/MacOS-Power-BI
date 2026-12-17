@@ -49,6 +49,7 @@ DATETIME_YEAR_SALES = [("2024", 30.0), ("2025", 7.0)]
 # Two value columns and no category: each column is one value, labelled by its name. Sales 15, Cost 6, total 21.
 VALUES_CSV = "Region,Sales,Cost\nA,10,4\nB,5,2\n"
 TWO_VALUES = [("Sales", 15.0), ("Cost", 6.0)]
+STACKED_VALUE_TYPES = {"stackedColumn", "stackedBar", "stackedArea"}
 VALUE_TYPES = [
     "column", "stackedColumn", "bar", "stackedBar", "area", "stackedArea", "pie", "donut", "funnel",
 ]
@@ -132,7 +133,11 @@ def test_two_value_columns_with_no_axis_are_both_drawn(tmp_path: Path) -> None:
     controller = _controller(tmp_path, VALUES_CSV)
     for visual_type in VALUE_TYPES:
         series = _chart(controller, visual_type, f"{visual_type} values", [("Y-axis", "Sales"), ("Y-axis", "Cost")])
-        assert _pairs(series) == TWO_VALUES, visual_type
+        if visual_type in STACKED_VALUE_TYPES:  # UX3.3: one stack with a segment per value
+            assert [(s["label"], s["value"]) for s in series[0]["segments"]] == TWO_VALUES, visual_type
+            series = series[0]["segments"]
+        else:
+            assert _pairs(series) == TWO_VALUES, visual_type
         assert sum(value for _, value in _pairs(series)) == 21.0, visual_type
 
 

@@ -1254,6 +1254,10 @@ Rectangle {
     }
     // UX3.3: nice value-axis ticks around [bottom, top]; a 100% chart labels them as percentages.
     function stackedAxis(top, bottom, hundred) {
+        if (hundred) {  // shares add up to 100 up to rounding noise (100.00000000000001 would give a 125% tick)
+            top = Math.min(100, Math.round(top * 1e6) / 1e6)
+            bottom = Math.max(-100, Math.round(bottom * 1e6) / 1e6)
+        }
         const ticks = root.niceTicks(Math.min(0, bottom), Math.max(0, top), 5)
         const unit = root.chooseAxisUnit(ticks)
         const step = ticks.length > 1 ? ticks[1] - ticks[0] : 1
