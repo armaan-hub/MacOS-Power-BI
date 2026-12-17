@@ -532,7 +532,8 @@ def _import_edit_case(h: Harness, r: Report, files: dict, key: str, kind: str, l
     def op_index(dialog, op: str) -> int:
         return next((i for i, s in enumerate(dialog._steps) if s["op"] == op), -1)
 
-    def scenario(name: str, mutate: Callable, want_ops: list[str], pbi: str) -> None:
+    def scenario(name: str, mutate: Callable, want_ops: list[str], pbi: str, *, refused_step: str | None = None,
+                 fix: Callable | None = None, fix_ops: list[str] | None = None) -> None:
         c = h.controller()
         h.run(c, path, kind=kind, action="load")
         before = next(iter(tables(c).values()))
@@ -547,6 +548,14 @@ def _import_edit_case(h: Harness, r: Report, files: dict, key: str, kind: str, l
             shown["ops_after"] = [s["op"] for s in dialog._steps]
             shown["editor_error"] = dialog.error_label.text()
             dialog._accept_candidate()
+            if refused_step is not None:  # DT-002: Close & Apply refuses while a step errors; then fix it and apply again
+                shown["refusal"] = dialog.error_label.text()
+                shown["refused"] = dialog.accepted_queries is None
+                shown["mid_table"] = copy.deepcopy(next(iter(tables(c).values())))
+                if shown["refused"] and fix is not None:
+                    fix(dialog, shown)
+                    shown["ops_fixed"] = [s["op"] for s in dialog._steps]
+                    dialog._accept_candidate()
             return QDialog.DialogCode.Accepted if dialog.accepted_queries is not None else QDialog.DialogCode.Rejected
 
         h.messages.clear()
@@ -563,6 +572,22 @@ def _import_edit_case(h: Harness, r: Report, files: dict, key: str, kind: str, l
             return
         after = next(iter(tables(c).values()))
         applied = bool(seen.get("result"))
+        if refused_step is not None:
+            mid = shown.get("mid_table", {})
+            refused = bool(shown.get("refused")) and refused_step in str(shown.get("refusal"))
+            unchanged = mid.get("headers") == before["headers"] and mid.get("types") == before["types"]
+            r.check(f"{label}_{name}__apply", refused and unchanged,
+                    f"refused={shown.get('refused')}; refusal={shown.get('refusal')!r}; table after the refusal "
+                    f"{mid.get('headers')} (before {before['headers']})",
+                    f"Close & Apply refuses, names the step {refused_step!r}, the model table is unchanged (docs, not measured): "
+                    f"{pbi}")
+            fixed = (applied and shown.get("ops_fixed") == fix_ops
+                     and after["headers"] == ["Column1", "Column2", "Column3"][:len(after["headers"])]
+                     and after["headers"] != before["headers"])
+            r.check(f"{label}_{name}__apply_after_fix", fixed,
+                    f"steps {shown.get('ops_fixed')}; applied={applied}; table columns {after['headers']}, types {after['types']}",
+                    "after the errored step is deleted Close & Apply applies and the table follows (columns Column1..)")
+            return
         r.check(f"{label}_{name}__apply", applied,
                 f"applied={applied}; status={c.statusMessage!r}; table columns {after['headers']}, types {after['types']}",
                 f"Close & Apply loads the edited query, the table follows. {pbi}")
@@ -577,7 +602,8 @@ def _import_edit_case(h: Harness, r: Report, files: dict, key: str, kind: str, l
     scenario("delete_changed_type", delete("transform_column_types"), ["promote_headers"],
              "types become any, the preview follows")
     scenario("delete_promoted_headers", delete("promote_headers"), ["transform_column_types"],
-             "columns become Column1..; Changed Type then shows 'column Region of the table was not found' as a step error")
+             "columns become Column1..; Changed Type then shows 'column Region of the table was not found' as a step error",
+             refused_step="Changed Type", fix=delete("transform_column_types"), fix_ops=[])
 
     def reorder(dialog, shown):
         dialog._add_step({"op": "sort_rows", "column": "Units", "direction": "asc"})
