@@ -317,3 +317,59 @@ def test_table_last_row_is_reachable_and_the_scrollbar_is_visible(studio) -> Non
     bottom = last.mapToItem(flick, 0, last.height()).y()
     assert bottom <= flick.height() + 0.5, (bottom, flick.height())  # fully visible after scrolling to the end
     run.clear()
+
+
+def _table_card(run, title: str, fields: list[str]):
+    run.clear()
+    run.controller.add_visual("table", title, 40, 40, CELL[0], CELL[1])
+    _settle(run.app, 0.2)
+    for field in fields:
+        run.controller.add_field_to_well("Fields", field)
+    _settle(run.app, 0.6)
+    card = _find_card(run.window, title)
+    assert card is not None
+    items = list(_items(card))
+    pick = lambda name: next(item for item in items if item.objectName() == name + title)  # noqa: E731
+    return card, pick("tableScroll_"), pick("tableVScroll_"), pick("tableHScroll_")
+
+
+def _rect_in(item, flick):
+    top_left = item.mapToItem(flick, 0, 0)
+    return top_left.x(), top_left.y(), top_left.x() + item.width(), top_left.y() + item.height()
+
+
+def _overlap(a, b) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def test_table_few_columns_shows_only_the_vertical_bar(studio) -> None:
+    run, _ = studio
+    card, flick, vbar, hbar = _table_card(run, "UX33 narrow", ["Region", "Sales"])
+    assert flick.property("contentHeight") > flick.height()
+    assert flick.property("contentWidth") <= flick.width() + 0.5
+    assert vbar.isVisible() and vbar.property("opacity") > 0.99
+    assert not hbar.isVisible()  # no horizontal overflow, so no strip across the last row
+    run.clear()
+
+
+def test_table_many_columns_shows_the_horizontal_bar_without_covering_a_row(studio) -> None:
+    run, _ = studio
+    title = "UX33 wide"
+    card, flick, vbar, hbar = _table_card(
+        run, title, ["Region", "Product", "Channel", "OrderDate", "Units", "Sales", "Cost"])
+    assert flick.property("contentWidth") > flick.width() + 0.5
+    assert hbar.isVisible() and hbar.property("opacity") > 0.99
+    assert vbar.isVisible()
+    flick.setProperty("contentY", flick.property("contentHeight") - flick.height())
+    _settle(run.app, 0.3)
+    last = next(item for item in _items(card) if item.objectName() == f"tableRow_{title}_49")
+    last_rect = _rect_in(last, flick)
+    assert not _overlap(last_rect, _rect_in(hbar, flick)), (last_rect, _rect_in(hbar, flick))
+    # the last column's text stops before the vertical bar
+    texts = [item for item in _items(last) if item.metaObject().className().startswith("QQuickText")]
+    assert texts
+    vbar_rect = _rect_in(vbar, flick)
+    right_most = max(texts, key=lambda t: _rect_in(t, flick)[0])
+    assert _rect_in(right_most, flick)[2] <= vbar_rect[0] + 0.5 or not _overlap(
+        _rect_in(right_most, flick), vbar_rect), (_rect_in(right_most, flick), vbar_rect)
+    run.clear()

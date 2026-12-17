@@ -100,17 +100,25 @@ Rectangle {
             function widthOf(index) {
                 return index === root.columns.length - 1 ? contentWidth - index * columnWidth : columnWidth
             }
-            contentHeight: 28 + root.rows.length * 26
+            // UX3.3 r2: the bars are drawn over the Flickable, so the room they take is reserved here and in the last
+            // column's text margin (a bar must never cover a row's text)
+            readonly property bool hOverflow: contentWidth > width + 0.5
+            readonly property bool vOverflow: contentHeight > height + 0.5
+            readonly property real hBarRoom: hOverflow ? 10 : 0
+            readonly property real vBarRoom: vOverflow ? 10 : 0
+            contentHeight: 28 + root.rows.length * 26 + hBarRoom
             boundsBehavior: Flickable.StopAtBounds
             // UX3.3 (CH-016): a partly cut last row must show that the table scrolls, so the bars stay visible
             // whenever the content is larger than the view (the default policy hides them until a flick)
             ScrollBar.vertical: ScrollBar {
                 objectName: "tableVScroll_" + root.visualName
-                policy: tableView.contentHeight > tableView.height + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                visible: tableView.vOverflow
+                policy: tableView.vOverflow ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
             }
             ScrollBar.horizontal: ScrollBar {
                 objectName: "tableHScroll_" + root.visualName
-                policy: tableView.contentWidth > tableView.width + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                visible: tableView.hOverflow
+                policy: tableView.hOverflow ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
             }
 
             Column {
@@ -134,7 +142,7 @@ Rectangle {
                                 Text {
                                     anchors.fill: parent
                                     anchors.leftMargin: 8
-                                    anchors.rightMargin: 6
+                                    anchors.rightMargin: 6 + (index === root.columns.length - 1 ? tableView.vBarRoom : 0)
                                     verticalAlignment: Text.AlignVCenter
                                     text: String(modelData)
                                     color: "#344251"
@@ -180,7 +188,7 @@ Rectangle {
                                     Text {
                                         anchors.fill: parent
                                         anchors.leftMargin: 8
-                                        anchors.rightMargin: 6
+                                        anchors.rightMargin: 6 + (index === root.columns.length - 1 ? tableView.vBarRoom : 0)
                                         verticalAlignment: Text.AlignVCenter
                                         text: String(tableRow.rowData.values[index] || "")
                                         color: "#344251"
