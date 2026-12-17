@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QComboBox,
@@ -285,6 +285,7 @@ class ConditionalColumnDialog(QDialog):
         self.rows_scroll = scroll
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # UX2.7 (UI-008): Tab goes to the fields, not to the scroll area
         scroll.setWidget(self.rows_container)
         layout.addWidget(scroll)  # UX2.7 (NEW-3): as tall as its rows (see _fit_rows), no empty gap above Add Clause
@@ -365,11 +366,24 @@ class ConditionalColumnDialog(QDialog):
         Measured from the row widgets' own size hints (not the container layout, whose cached hint is one row stale
         right after a row is added or removed)."""
         spacing = self.rows_layout.spacing()
-        heights = [row.sizeHint().height() for row in self.clause_rows]
+        heights = []
+        for row in self.clause_rows:
+            # The app stylesheet changes the hints of combos and buttons once polished; a new row is not polished yet.
+            row.ensurePolished()
+            for child in row.findChildren(QWidget):
+                child.ensurePolished()
+            row.layout().activate()
+            heights.append(row.sizeHint().height())
         shown = heights[:4]
         height = sum(shown) + spacing * max(len(shown) - 1, 0) + 2
         self.rows_scroll.setMinimumHeight(height)
         self.rows_scroll.setMaximumHeight(height)
+        # The widest row (real fonts make it wider than 820 px) plus the dialog margins and a vertical scrollbar:
+        # the dialog is never narrower, so there is no horizontal scrollbar to eat into the rows' height.
+        widest = max((row.minimumSizeHint().width() for row in self.clause_rows), default=0)
+        margins = self.layout().contentsMargins()
+        scrollbar = self.rows_scroll.verticalScrollBar().sizeHint().width()
+        self.setMinimumWidth(max(820, widest + margins.left() + margins.right() + scrollbar + 4))
         self.rows_container.updateGeometry()
         self.rows_scroll.updateGeometry()
         layout = self.layout()
@@ -390,6 +404,7 @@ class ConditionalColumnDialog(QDialog):
 
     def _after_rows_changed(self) -> None:
         self._fit_rows()
+        QTimer.singleShot(0, self._fit_rows)  # once more when the new row has been laid out and styled
         self._set_tab_order()
 
     def _remove_clause(self, row: ConditionalClauseRow) -> None:

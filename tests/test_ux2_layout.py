@@ -317,10 +317,30 @@ class ConditionalColumnTabOrderTest(unittest.TestCase):
         self.assertLess(gap, 24, f"{gap}px of empty space above Add Clause")
 
     def test_scroll_area_fits_one_to_four_rows_without_a_horizontal_bar(self) -> None:
-        from PySide6.QtCore import Qt
-        from PySide6.QtTest import QTest
+        self._check_rows_fit(0)
 
-        dialog = self._dialog()
+    def test_scroll_area_fits_rows_wider_than_the_dialog_minimum(self) -> None:
+        # Real fonts made a row wider than the dialog's 820 px minimum (the journey app did); the dialog must grow.
+        self._check_rows_fit(120)
+
+    def _check_rows_fit(self, extra_width: int) -> None:
+        from unittest import mock
+
+        from analytics_studio import conditional_column_dialog as module
+
+        original = module.ConditionalClauseRow.__init__
+
+        def wide_row(row, *args, **kwargs):
+            original(row, *args, **kwargs)
+            row.column_combo.setMinimumWidth(120 + extra_width)
+
+        patcher = mock.patch.object(module.ConditionalClauseRow, "__init__", wide_row)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        dialog = module.ConditionalColumnDialog(["Region", "Product", "Sales"])
+        dialog.show()
+        self.app.processEvents()
+        self.addCleanup(lambda: (dialog.hide(), dialog.deleteLater(), self.app.processEvents()))
         for count in (1, 2, 3, 4):
             while len(dialog.clause_rows) < count:
                 dialog.add_clause()
