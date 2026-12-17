@@ -19,7 +19,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QSettings, QTimer
 from PySide6.QtGui import QFont, QFontDatabase
-from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QToolButton
+from PySide6.QtWidgets import QAbstractButton, QApplication, QDialog, QMessageBox
 
 from analytics_studio.controller import StudioController
 from analytics_studio.file_import import ImportCancelledError, parse_file
