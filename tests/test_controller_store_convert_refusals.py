@@ -173,7 +173,7 @@ def test_an_aware_datetime_is_refused_by_the_plans_unusual_form_text_and_the_eng
             assert out[4][3] == "2026-01-06"
             assert convert(controller, sid, "aware", type_name) is True, controller.statusMessage
             assert controller.statusMessage == (
-                "Changed the type of 'aware' to Date; 4 of 5 values could not be converted and are now empty (forms that depend on a regional setting, such as 1.000,50 or 05/01/2026, are not converted yet); "
+                "Changed the type of 'aware' to Date; 4 of 5 values could not be converted and are now empty (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet); "
                 "5 rows left."
             )
             assert _store_column_with_nulls(controller, "aware") == [None, None, None, None, "2026-01-06"]
@@ -426,7 +426,7 @@ def test_a_text_column_asked_to_become_text_is_refused_but_a_text_column_may_bec
         wait_for_job(controller)
         assert controller.statusMessage == (
             f"Changed the type of 'id' to Date; {rows - 1} of {rows} values could not be converted and are now empty "
-            f"(forms that depend on a regional setting, such as 1.000,50 or 05/01/2026, are not converted yet); {rows} rows left."
+            f"(forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet); {rows} rows left."
         ), controller.statusMessage
     finally:
         controller._close_project_store()
@@ -435,5 +435,5 @@ def test_a_text_column_asked_to_become_text_is_refused_but_a_text_column_may_bec
 def _clause(type_name: str) -> str:
     """P2: the regional hint of the success note and the all-fail refusal (not for True/False)."""
     if type_name in ("whole_number", "decimal_number", "date", "datetime"):
-        return " (forms that depend on a regional setting, such as 1.000,50 or 05/01/2026, are not converted yet)"
+        return " (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet)"
     return ""

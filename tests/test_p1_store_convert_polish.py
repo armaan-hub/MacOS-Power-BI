@@ -34,7 +34,7 @@ from tests.test_controller_store_remove_column_menu import Window
 USED_FIXTURES = (qapp, no_blocking_dialogs)
 
 CULTURE = (
-    "(forms that depend on a regional setting, such as 1.000,50 or 05/01/2026, are not converted yet)"
+    "(forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet)"
 )
 
 
@@ -216,5 +216,5 @@ def _click(window: Window, name: str) -> None:
 def _clause(type_name: str) -> str:
     """P2: the regional hint of the success note and the all-fail refusal (not for True/False)."""
     if type_name in ("whole_number", "decimal_number", "date", "datetime"):
-        return " (forms that depend on a regional setting, such as 1.000,50 or 05/01/2026, are not converted yet)"
+        return " (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet)"
     return ""

@@ -185,15 +185,6 @@ def engine_number(text: Any) -> Decimal | None:
     return number if number.is_finite() else None
 
 
-def engine_convert_number(text: Any) -> Decimal | None:
-    """Mirror of the number text a convert_type reads (UX3.2, DT-004): Power BI drops commas between digits of the
-    integer part ("1,000", "12,34", "5,5,5"; measured, tests/pq_convert_answers.json), then it is `engine_number`."""
-    raw = str(text).strip()
-    if re.fullmatch(r"([+-]?)([0-9]+(?:,[0-9]+)+)(\.[0-9]+)?", raw):
-        raw = raw.replace(",", "")
-    return engine_number(raw)
-
-
 def engine_date(text: Any) -> tuple[str, datetime] | None:
     """Mirror of the engine's `_parse_row_date_or_datetime`: (kind, comparable datetime) or None.
 
@@ -3115,7 +3106,7 @@ def _convert_column_facts(store: DuckStore, table_name: str, column: str) -> dic
     """Facts about one column's cells that decide the convert_type mapping (read from the store, load order)."""
     values = [r[0] for r in store.execute(f'SELECT "{column}" FROM "{table_name}" ORDER BY {_RN}')]
     nonblank = [v for v in values if v not in (None, "")]
-    numbers = [engine_convert_number(v) for v in nonblank]
+    numbers = [engine_number(v) for v in nonblank]
     nonzero = [n for n in numbers if n is not None and n != 0]
     return {
         "blank": any(v == "" for v in values),
@@ -3241,9 +3232,7 @@ def _map_convert_type(
             return Refusal("Exponent number text (1e3): the engine keeps the Decimal exponent form (1E+3); not mirrored.")
         if not col_meta[column]["num_cast_agrees"]:
             return Refusal("A value does not fit DECIMAL(38,18) exactly (engine precision); not mirrored.")
-        # UX3.2 (DT-004): commas between digits of the integer part are dropped first (the engine's `_without_grouping_commas`).
-        grouped = f"CASE WHEN regexp_matches({s}, '^[+-]?[0-9]+(,[0-9]+)+(\\.[0-9]+)?$') THEN replace({s}, ',', '') ELSE {s} END"
-        n = grouped if overrides.get("mutant_convert_no_underscore") else f"replace({grouped}, '_', '')"
+        n = s if overrides.get("mutant_convert_no_underscore") else f"replace({s}, '_', '')"
         number = f"TRY_CAST({n} AS {SQL_DECIMAL})"
         if target == "decimal_number":
             if facts["min_adjusted"] is not None and facts["min_adjusted"] < CONVERT_DECIMAL_MIN_ADJUSTED:

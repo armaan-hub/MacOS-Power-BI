@@ -3369,8 +3369,8 @@ CONVERT_NEW_REFUSAL_KINDS = {
 CONVERT_NEW_REQUIRED_SAME_EXAMPLES = {
     "date": ["2026-13-45"],
     "boolean": ["yes"],
-    "whole_number": ["1.000,50"],  # UX3.2: "1,000" is a number now (Power BI measured); this one is still an error
-    "decimal_number": ["1.000,50"],
+    "whole_number": ["1,000"],
+    "decimal_number": ["1,000"],
 }
 CONVERT_NEW_CAP = 5  # the facts run cap of the cap cases (the real cap, a million, cannot be met by a generator)
 # The tool's own safe forms (Python's re, written apart from the plan's patterns).
@@ -3379,9 +3379,8 @@ _TOOL_CONV_DATE_ONLY = re.compile(r"[ ]*[0-9]{4}-[0-9]{2}-[0-9]{2}[ ]*")
 # F2-3: text with a time of day (one space or an uppercase T, HH:MM, optional seconds and a fraction of 3 or 6
 # digits); for a convert to date these are error cells, counted by the same-with-time-part floor.
 _TOOL_CONV_TIME_PART = re.compile(r"[ ]*[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{3}|\.[0-9]{6})?)?[ ]*")
-# UX3.2 (DT-004): the whole part may carry en-US thousands groups ("1,234.50"; measured: "1,000" is a number in Power BI).
-_TOOL_CONV_WHOLE = re.compile(r"[ ]*[+-]?(?:[0-9]{1,18}|[0-9]{1,3}(?:,[0-9]{3}){1,5})[ ]*")
-_TOOL_CONV_DECIMAL = re.compile(r"[ ]*[+-]?(?:[0-9]{1,30}|[0-9]{1,3}(?:,[0-9]{3}){1,9})(?:\.[0-9]{1,30})?[ ]*")
+_TOOL_CONV_WHOLE = re.compile(r"[ ]*[+-]?[0-9]{1,18}[ ]*")
+_TOOL_CONV_DECIMAL = re.compile(r"[ ]*[+-]?[0-9]{1,30}(?:\.[0-9]{1,30})?[ ]*")
 _TOOL_CONV_BOOLEAN = re.compile(r"[ ]*(?:true|false)[ ]*", re.I | re.A)
 # F2-3: the tool's own null-cell rule for the five types, written out here (the engine's helper is not imported):
 # text of only U+0020 spaces (or nothing), and null in any letter case with U+0020 spaces around it.
@@ -3436,13 +3435,13 @@ CONV_POOLS: dict[str, dict[str, list[str]]] = {
     },
     "whole_number": {
         "safe": ["5", "-3", "+4", "007", "0", "-0", "+0", "999999999999999999", "-999999999999999999", " 12 ",
-                 "123456789012345678", "000000000000000001", "10", "5", "5", "1,000", "-1,234,567"],
-        "odd": ["12,34", "1,5", "5.0", "1e3", "1.5", "2.5", "0.5", "1_000", "٣", "\t5", "5 ", "+.5", "1E+2",
+                 "123456789012345678", "000000000000000001", "10", "5", "5"],
+        "odd": ["5.0", "1e3", "1.5", "2.5", "0.5", "1_000", "٣", "\t5", "5 ", "+.5", "1E+2",
                 "9223372036854775807.4", "1234567890123456789", "00000000000000000001", "-0.0", "9223372036854775807",
                 "-9223372036854775808"],
         # F2-3: blank, spaces-only and null text, and the measured whitespace-only text, are null for whole numbers
         "null": ["", " ", "  ", "null", "NULL", " Null ", "\t", "\u3000", "\u2028", " \t "],
-        "fail": ["9223372036854775808", "-9223372036854775809", "x", "1 2", "1.000,50", "12abc", "NaN", "Infinity",
+        "fail": ["9223372036854775808", "-9223372036854775809", "x", "1 2", "1,000", "12abc", "NaN", "Infinity",
                  "--5", "1.2.3", "9999999999999999999999", "-", "+", "null\t", "\u200b", "\x1c"],
         "complex": ["5é", "it's", "a\\b", "9" * 121, "日本", "tab\there"],
     },
@@ -3450,13 +3449,13 @@ CONV_POOLS: dict[str, dict[str, list[str]]] = {
         "safe": ["1.5", "1.50", "2", "2.0", "0.10", "0.1", "-0", "0", "0.00", "-0.0", "000", "007", "+5", "-007.50",
                  "0.000001", "123456789012345678901234567890", "0.123456789012345678901234567890", " 3.14 ",
                  "0.0000000000000000000000000000", "-0.000000", "00.5", "1.0000001", "1.5", "2",
-                 " -3.14", "  -0.5 ", " +2 ", " -94", "1,234.50", "1,000"],  # spaces before a minus or a plus sign
-        "odd": ["12,34", "1,5", "\t-7", ".5", "5.", "1e3", "1E-5", "1_000", "0.0000001", "-0.00000012", "+.5", "00.0000001", "٣.٥", "\t5",
+                 " -3.14", "  -0.5 ", " +2 ", " -94"],  # spaces before a minus or a plus sign
+        "odd": ["\t-7", ".5", "5.", "1e3", "1E-5", "1_000", "0.0000001", "-0.00000012", "+.5", "00.0000001", "٣.٥", "\t5",
                 "1234567890123456789012345678901", "1e400", "0.0000010000000000000000000000001", "9" * 300,
                 "0." + "0" * 340 + "1"],
         # F2-3: as for whole numbers (the measured whitespace-only text is null)
         "null": ["", " ", "  ", "null", " NULL ", "\t", "\u3000", "\u2028"],
-        "fail": ["x", "1.000,50", "1.2.3", "NaN", "Infinity", "12abc", "--1", "1e", "$5", "-", "+", ".", "null\t", "\x1c"],
+        "fail": ["x", "1,5", "1,000", "1.2.3", "NaN", "Infinity", "12abc", "--1", "1e", "$5", "-", "+", ".", "null\t", "\x1c"],
         "complex": ["5é", "it's", "a\\b", "9" * 120 + "x", "日本", "tab\there", "9" * 310],
     },
     "boolean": {
@@ -3542,7 +3541,7 @@ def _tool_convert_class(cell: Any, typ: str) -> str:
     elif typ == "decimal_number":
         safe = _TOOL_CONV_DECIMAL.fullmatch(cell) is not None
         if safe:
-            value = transformations._parse_number(transformations._without_grouping_commas(cell))
+            value = transformations._parse_number(cell)
             safe = not (value != 0 and abs(value) < Decimal("0.000001"))
     elif typ == "boolean":
         safe = _TOOL_CONV_BOOLEAN.fullmatch(cell) is not None

@@ -36,9 +36,8 @@ ANSWERS = Path(__file__).with_name("pq_convert_answers.json")
 #   trailing or spaced zone, fractions of 7+ digits, Z forms (read in the VM's +05:30 zone), week dates and
 #   time-only text (dated on the measurement day), and the engine accepts ISO week dates and date-times that
 #   Power BI rejects.
-# whole_number and decimal_number: Power BI accepts currency, percent, parentheses,
-#   trailing signs and NaN; the engine rejects those (thousands separators, commas between digits of the integer part,
-#   moved out of this list in UX3.2 / DT-004: the engine reads them now and every such row equals Power BI). Power BI rejects underscores and non-ASCII digits that
+# whole_number and decimal_number: Power BI accepts thousands separators, currency, percent, parentheses,
+#   trailing signs and NaN; the engine rejects those. Power BI rejects underscores and non-ASCII digits that
 #   the engine accepts; Power BI gives 0 for -0 where the engine keeps -0.
 # boolean: Power BI rejects the long s spelling of false that Python casefold accepts.
 KNOWN_DIFFERENT: frozenset[tuple[str, str]] = frozenset({
@@ -174,6 +173,13 @@ KNOWN_DIFFERENT: frozenset[tuple[str, str]] = frozenset({
     ('decimal_number', '-$5'),
     ('decimal_number', '-0'),
     ('decimal_number', '-0.0'),
+    ('decimal_number', '1,00'),
+    ('decimal_number', '1,000'),
+    ('decimal_number', '1,000,000'),
+    ('decimal_number', '1,000.50'),
+    ('decimal_number', '1,2,3'),
+    ('decimal_number', '1,5'),
+    ('decimal_number', '12,34'),
     ('decimal_number', '1_000'),
     ('decimal_number', '2026_01_05'),
     ('decimal_number', '5 %'),
@@ -181,6 +187,7 @@ KNOWN_DIFFERENT: frozenset[tuple[str, str]] = frozenset({
     ('decimal_number', '5$'),
     ('decimal_number', '5%'),
     ('decimal_number', '5+'),
+    ('decimal_number', '5,5,5'),
     ('decimal_number', '5-'),
     ('decimal_number', 'NaN'),
     ('decimal_number', '١٢'),
@@ -196,6 +203,13 @@ KNOWN_DIFFERENT: frozenset[tuple[str, str]] = frozenset({
     ('whole_number', '(1.5)'),
     ('whole_number', '(5)'),
     ('whole_number', '-$5'),
+    ('whole_number', '1,00'),
+    ('whole_number', '1,000'),
+    ('whole_number', '1,000,000'),
+    ('whole_number', '1,000.50'),
+    ('whole_number', '1,2,3'),
+    ('whole_number', '1,5'),
+    ('whole_number', '12,34'),
     ('whole_number', '1_000'),
     ('whole_number', '2026_01_05'),
     ('whole_number', '5 %'),
@@ -203,6 +217,7 @@ KNOWN_DIFFERENT: frozenset[tuple[str, str]] = frozenset({
     ('whole_number', '5$'),
     ('whole_number', '5%'),
     ('whole_number', '5+'),
+    ('whole_number', '5,5,5'),
     ('whole_number', '5-'),
     ('whole_number', '١٢'),
     ('whole_number', '٥'),

@@ -147,13 +147,10 @@ NUMERIC_FILTER_CONVERTED_TEXT = (
 # The start of every error cell text the engine writes ("Error: Cannot convert value 'x' in row 3 of column 'c' to date.").
 CONVERT_ERROR_PREFIX = "Error: Cannot convert value"
 # The safe grammars, used with regexp_full_match (never a "$"-style test).
-# UX3.2 (DT-004): the whole part may be written with en-US thousands groups ("1,234.50"); Power BI converts it
-# (measured: tests/pq_convert_answers.json "1,000"). Odd comma forms ("12,34") are not safe: the engine converts them,
-# so the facts count them as unusual and the plan refuses by name.
-_CONVERT_WHOLE_PATTERN = r"^[ ]*[+-]?([0-9]{1,18}|[0-9]{1,3}(,[0-9]{3}){1,5})[ ]*$"
-_CONVERT_DECIMAL_PATTERN = r"^[ ]*[+-]?([0-9]{1,30}|[0-9]{1,3}(,[0-9]{3}){1,9})(\.[0-9]{1,30})?[ ]*$"
+_CONVERT_WHOLE_PATTERN = r"^[ ]*[+-]?[0-9]{1,18}[ ]*$"
+_CONVERT_DECIMAL_PATTERN = r"^[ ]*[+-]?[0-9]{1,30}(\.[0-9]{1,30})?[ ]*$"
 # A non-zero decimal below 0.000001: Python's Decimal writes it in scientific form ("1E-7"), the store would not.
-_CONVERT_DECIMAL_TINY_PATTERN = r"^[ ]*[+-]?(0+|0{1,3}(,0{3})+)\.0{6}[0-9]*[1-9][0-9]*[ ]*$"
+_CONVERT_DECIMAL_TINY_PATTERN = r"^[ ]*[+-]?0+\.0{6}[0-9]*[1-9][0-9]*[ ]*$"
 _CONVERT_BOOLEAN_PATTERN = r"^[ ]*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee])[ ]*$"
 
 
@@ -782,8 +779,6 @@ def _convert_value_sql(target: str, column_q: str) -> str:
     """The SQL text of a safe cell after the conversion to ``target``: exactly the text the engine's converted value
     has under ``cell_to_text``. Only evaluated for cells that pass ``convert_safe_sql`` (inside one CASE)."""
     t = f"trim({column_q})"
-    if target in ("whole_number", "decimal_number"):
-        t = f"replace({t}, ',', '')"  # the safe form has commas only as thousands groups
     if target == "date":
         return f"substr({t}, 1, 10)"
     if target == "datetime":

@@ -532,7 +532,7 @@ def _import_edit_case(h: Harness, r: Report, files: dict, key: str, kind: str, l
     def op_index(dialog, op: str) -> int:
         return next((i for i, s in enumerate(dialog._steps) if s["op"] == op), -1)
 
-    def scenario(name: str, mutate: Callable, want_ops: list[str], pbi: str, refused_by: str = "") -> None:
+    def scenario(name: str, mutate: Callable, want_ops: list[str], pbi: str) -> None:
         c = h.controller()
         h.run(c, path, kind=kind, action="load")
         before = next(iter(tables(c).values()))
@@ -563,14 +563,6 @@ def _import_edit_case(h: Harness, r: Report, files: dict, key: str, kind: str, l
             return
         after = next(iter(tables(c).values()))
         applied = bool(seen.get("result"))
-        if refused_by:
-            # UX3.2 (DT-002): the later step is kept as a step in error; Close & Apply refuses by step name and stores nothing.
-            named = any(refused_by in message for message in h.messages)
-            same = after["headers"] == before["headers"] and after["types"] == before["types"]
-            r.check(f"{label}_{name}__apply", (not applied) and named and same,
-                    f"applied={applied}; messages={h.messages!r}; table columns {after['headers']}",
-                    f"Close & Apply refuses naming the errored step ({refused_by}) and stores nothing. {pbi}")
-            return
         r.check(f"{label}_{name}__apply", applied,
                 f"applied={applied}; status={c.statusMessage!r}; table columns {after['headers']}, types {after['types']}",
                 f"Close & Apply loads the edited query, the table follows. {pbi}")
@@ -585,8 +577,7 @@ def _import_edit_case(h: Harness, r: Report, files: dict, key: str, kind: str, l
     scenario("delete_changed_type", delete("transform_column_types"), ["promote_headers"],
              "types become any, the preview follows")
     scenario("delete_promoted_headers", delete("promote_headers"), ["transform_column_types"],
-             "columns become Column1..; Changed Type then shows 'column Region of the table was not found' as a step error",
-             refused_by="Changed Type")
+             "columns become Column1..; Changed Type then shows 'column Region of the table was not found' as a step error")
 
     def reorder(dialog, shown):
         dialog._add_step({"op": "sort_rows", "column": "Units", "direction": "asc"})

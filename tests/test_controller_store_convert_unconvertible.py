@@ -60,8 +60,8 @@ SAFE: dict[str, list[str]] = {
 # DATE, a tab-only cell (an error cell for the three non-numbers; null for the numbers).
 TAB = "\t"
 BAD: dict[str, list[str]] = {
-    "whole_number": ["abc", "1.000,50", "2026-13-45"],
-    "decimal_number": ["abc", "1.000,50", "2026-13-45"],
+    "whole_number": ["abc", "1,000", "2026-13-45"],
+    "decimal_number": ["abc", "1,000", "2026-13-45"],
     "date": ["abc", "2026-13-45", "2026-01-05 10:00", TAB],
     "datetime": ["abc", "2026-13-45", TAB],
     "boolean": ["abc", "yes", TAB],
@@ -371,7 +371,7 @@ def test_an_unusual_datetime_form_is_refused_by_name_even_beside_an_unconvertibl
 def test_a_table_over_the_run_cap_is_refused_by_name_even_with_unconvertible_cells(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    controller, sid = _make(tmp_path, "v", ["abc", "1.000,50", "2026-13-45", "x1", "x2", "3"])
+    controller, sid = _make(tmp_path, "v", ["abc", "1,000", "2026-13-45", "x1", "x2", "3"])
     try:
         monkeypatch.setattr(pq_facts, "CONVERT_RUN_CAP", 2)
         _refused_in_the_job(controller, sid, "v", "whole_number", pq_plan.CONVERT_RUN_CAP_TEXT)
@@ -478,5 +478,5 @@ def test_measures_over_the_converted_store_column_equal_the_small_table_twin(
 def _clause(type_name: str) -> str:
     """P2: the regional hint of the success note and the all-fail refusal (not for True/False)."""
     if type_name in ("whole_number", "decimal_number", "date", "datetime"):
-        return " (forms that depend on a regional setting, such as 1.000,50 or 05/01/2026, are not converted yet)"
+        return " (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet)"
     return ""

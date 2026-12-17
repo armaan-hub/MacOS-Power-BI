@@ -119,7 +119,7 @@ def test_the_sweep_fails_when_the_decimal_sign_test_runs_on_the_untrimmed_cell(m
 
     def mutant(target, column_q):
         text = real(target, column_q)
-        return text.replace(f"CASE WHEN replace(trim({column_q}), ',', '') LIKE '-%'", f"CASE WHEN replace({column_q}, ',', '') LIKE '-%'") \
+        return text.replace(f"CASE WHEN trim({column_q}) LIKE '-%'", f"CASE WHEN {column_q} LIKE '-%'") \
             if target == "decimal_number" else text
 
     assert mutant("decimal_number", '"v"') != real("decimal_number", '"v"')

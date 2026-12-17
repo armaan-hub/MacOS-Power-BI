@@ -93,7 +93,7 @@ def test_a_cell_the_engine_converts_outside_the_safe_form_is_an_unusual_form(tmp
     ("date", "x"), ("date", "2026-02-30"), ("date", "0000-01-01"), ("date", "2026-01-05T23:00:00-05:00"),
     ("date", "2026-01-05T10:00:00Z"), ("datetime", "2026-01-05 25:00"),
     ("whole_number", "9223372036854775808"), ("whole_number", "-9223372036854775809"), ("whole_number", "1 2"),
-    ("whole_number", "NaN"), ("decimal_number", "1.000,50"), ("decimal_number", "Infinity"), ("decimal_number", "1e"),
+    ("whole_number", "NaN"), ("decimal_number", "1,5"), ("decimal_number", "Infinity"), ("decimal_number", "1e"),
     ("boolean", "yes"), ("boolean", "1"), ("boolean", "tru"),
 ])
 def test_a_cell_the_engine_cannot_convert_is_a_failing_cell_and_not_unusual(tmp_path, target, cell):

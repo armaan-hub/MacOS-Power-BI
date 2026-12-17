@@ -12,7 +12,6 @@ import os
 import sys
 import tempfile
 import unittest
-from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
@@ -24,9 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from PySide6.QtWidgets import QApplication, QDialog
 
 from analytics_studio.controller import StudioController
-from analytics_studio.file_import import ImportCandidate, parse_file
+from analytics_studio.file_import import parse_file
 from analytics_studio.local_table_dialogs import TransformDataDialog
-from analytics_studio.power_query_values import is_cell_error
 from analytics_studio.transformations import apply_transformations
 from transfer_sweep import Harness
 
@@ -397,62 +395,6 @@ class TransferTests(unittest.TestCase):
         self.assertFalse(seen["added"])
         self.assertIsNone(seen["error"])
         self.assertEqual(seen["ops"], ["promote_headers", "transform_column_types"])
-
-    # ------------------------------------------------------------------ UX3.2: DT-004 thousands separators
-    def _grouped_csv(self) -> Path:
-        return self._csv(
-            "grouped.csv",
-            'Region,Units,Amount\nNorth,"1,000","1,234.50"\nSouth,"2,500","12,000"\nEast,3,"99.25"\nWest,"4,000","-1,500.75"\n',
-        )
-
-    def test_a_quoted_thousands_separator_column_loads_as_a_number(self) -> None:
-        """Measured: Number.FromText("1,234.5") = 1234.5 (tests/pq_audit1_answers.json key 275); "1,000" is a number
-        for the Change type step (tests/pq_convert_answers.json). Typing a column on Load is from docs, not measured."""
-        controller = self._load(self._grouped_csv(), "csv")
-        table, headers, rows = self._table(controller)
-        self.assertEqual(headers, ["Region", "Units", "Amount"])
-        self.assertEqual(table["column_types"]["Units"], "whole_number")
-        self.assertEqual(table["column_types"]["Amount"], "decimal_number")
-        self.assertEqual([r["Amount"] for r in rows], ["1,234.50", "12,000", "99.25", "-1,500.75"])  # the model keeps the cell text
-        self.assertTrue(controller.create_measure("Total", "SUM(grouped[Amount])"), controller.statusMessage)
-        self.assertEqual(controller._measure_values["Total"], "11,833")  # 1234.50 + 12000 + 99.25 - 1500.75
-
-    def test_a_decimal_comma_column_is_not_read_as_thousands_on_load(self) -> None:
-        """"12,50" stays text on Load (a European decimal would silently become 1250); from docs, not measured."""
-        controller = self._load(self._csv("eu.csv", 'Region,Amount\nNorth,"12,50"\nSouth,"7,25"\n'), "csv")
-        table, _headers, rows = self._table(controller)
-        self.assertEqual(table["column_types"]["Amount"], "text")
-        self.assertEqual([r["Amount"] for r in rows], ["12,50", "7,25"])
-
-    def test_changed_type_converts_thousands_text_and_keeps_european_decimals_per_the_measured_answers(self) -> None:
-        """Change type of text to number (tests/pq_convert_answers.json, measured): "1,000" 1000, "1,000.50" 1000.5,
-        "12,34" 1234, "1.000,50" error."""
-        cells = ["1,000", "1,000.50", "12,34", "1.000,50", "5"]
-        candidate = ImportCandidate(kind="csv", headers=["v"], rows=[{"v": c} for c in cells], options={}, notices=[])
-        step = {"op": "convert_type", "column": "v", "type": "decimal_number"}
-        result = apply_transformations(candidate, [step], initial_types={"v": "text"})
-        values = [row["v"] for row in result.rows]
-        self.assertEqual(values[:3], [Decimal("1000"), Decimal("1000.50"), Decimal("1234")])
-        self.assertTrue(is_cell_error(values[3]))
-        self.assertEqual(values[4], Decimal("5"))
-
-    def test_the_editor_changed_type_to_number_works_on_a_thousands_text_column(self) -> None:
-        path = self._csv("raw.csv", 'Region,Amount\nNorth,"1,234.50"\nSouth,"12,000"\n')
-        controller = self.harness.controller()
-        self.harness.run(controller, path, kind="csv", action="load")
-
-        def mutate(dialog: TransformDataDialog, seen: dict) -> None:
-            self._delete("transform_column_types")(dialog)  # the Load type is gone: Amount is text again
-            self.assertTrue(dialog._add_step({"op": "convert_type", "column": "Amount", "type": "decimal_number"}))
-            seen["preview"] = [row["Amount"] for row in dialog._preview_candidate.rows]
-            dialog._accept_candidate()
-
-        seen = self._in_editor(controller, mutate)
-        self.assertEqual(seen["preview"], [Decimal("1234.50"), Decimal("12000")])
-        self.assertTrue(seen["applied"], controller.statusMessage)
-        table, _headers, rows = self._table(controller)
-        self.assertEqual(table["column_types"]["Amount"], "decimal_number")
-        self.assertEqual([Decimal(str(r["Amount"])) for r in rows], [Decimal("1234.50"), Decimal("12000")])
 
 
 if __name__ == "__main__":

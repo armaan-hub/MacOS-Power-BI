@@ -80,11 +80,11 @@ NUMBER_TEXT_OUT = _col_out(["12", "1000", "5", "7", "-0", "1.50", "1", "0.5", "-
 WHOLE_TEXT = _col(["2.5", "3.5", "-2.5", "-0.5", "0.5", "1.5", "9223372036854775807", "-9223372036854775808"])
 WHOLE_TEXT_OUT = _col_out(["2", "4", "-2", "0", "0", "2", "9223372036854775807", "-9223372036854775808"])
 
-ERROR_NUMBERS = _col(["1", "", "NaN", "1.000,50", "12abc", " 2 ", "3"])
+ERROR_NUMBERS = _col(["1", "", "NaN", "1,000", "12abc", " 2 ", "3"])
 # F2-3: a blank cell is null for whole and decimal numbers (a real NULL in the store and None in the engine)
 ERROR_NUMBERS_OUT = _col_out([
     "1", None, _err("NaN", 3, "n", "decimal_number"),
-    _err("1.000,50", 4, "n", "decimal_number"), _err("12abc", 5, "n", "decimal_number"), "2", "3",
+    _err("1,000", 4, "n", "decimal_number"), _err("12abc", 5, "n", "decimal_number"), "2", "3",
 ])
 
 BIG_WHOLE = _col(["9223372036854775808", "-9223372036854775809", "7", "1.0", "-0.0", "0"])
