@@ -102,8 +102,16 @@ Rectangle {
             }
             contentHeight: 28 + root.rows.length * 26
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
-            ScrollBar.horizontal: ScrollBar {}
+            // UX3.3 (CH-016): a partly cut last row must show that the table scrolls, so the bars stay visible
+            // whenever the content is larger than the view (the default policy hides them until a flick)
+            ScrollBar.vertical: ScrollBar {
+                objectName: "tableVScroll_" + root.visualName
+                policy: tableView.contentHeight > tableView.height + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+            }
+            ScrollBar.horizontal: ScrollBar {
+                objectName: "tableHScroll_" + root.visualName
+                policy: tableView.contentWidth > tableView.width + 0.5 ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+            }
 
             Column {
                 id: tableContents
