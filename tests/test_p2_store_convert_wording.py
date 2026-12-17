@@ -29,7 +29,7 @@ from tests.test_controller_store_remove_column_menu import Window
 
 USED_FIXTURES = (qapp, no_blocking_dialogs)
 
-REGIONAL = " (forms that depend on a regional setting, such as 1,000 or 05/01/2026, are not converted yet)"
+REGIONAL = " (forms that depend on a regional setting, such as 1.000,50 or 05/01/2026, are not converted yet)"
 REGIONAL_TYPES = {"whole_number": "Whole number", "decimal_number": "Decimal number", "date": "Date", "datetime": "Date/time"}
 
 

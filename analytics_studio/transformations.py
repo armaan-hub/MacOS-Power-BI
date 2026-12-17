@@ -2009,7 +2009,7 @@ def infer_column_types(
                 if all(value is not None for value in numeric_values):
                     whole_numbers = all(
                         value == value.to_integral_value()
-                        and _WHOLE_NUMBER_TEXT.fullmatch(source) is not None
+                        and _WHOLE_NUMBER_TEXT.fullmatch(_without_grouping_commas(source, thousands_only=True)) is not None
                         for value, source in zip(numeric_values, sample_values)
                     )
                     all_numeric_values = [_parse_number_for_inference(value) for value in all_values]
@@ -2017,7 +2017,7 @@ def infer_column_types(
                         candidate_type = None
                     elif whole_numbers and all(
                         value == value.to_integral_value()
-                        and _WHOLE_NUMBER_TEXT.fullmatch(source) is not None
+                        and _WHOLE_NUMBER_TEXT.fullmatch(_without_grouping_commas(source, thousands_only=True)) is not None
                         for value, source in zip(all_numeric_values, all_values)
                     ):
                         candidate_type = "whole_number"
@@ -2094,9 +2094,29 @@ def _infer_iso_temporal_type(values: list[str]) -> str | None:
         return None
 
 
+_GROUPED_NUMBER_TEXT = re.compile(r"([+-]?)([0-9]+(?:,[0-9]+)+)(\.[0-9]+)?")
+_THOUSANDS_NUMBER_TEXT = re.compile(r"([+-]?)([0-9]{1,3}(?:,[0-9]{3})+)(\.[0-9]+)?")
+
+
+def _without_grouping_commas(text: str, *, thousands_only: bool = False) -> str:
+    """Text for a number conversion with the commas of the integer part taken out (UX3.2, DT-004).
+
+    Power BI (en-US) reads "1,000", "1,000.50", "12,34", "1,5" and "5,5,5" as numbers and "1.000,50" and "," as errors
+    (measured: tests/pq_convert_answers.json). Only commas between digits of the integer part are dropped; every other
+    text is returned as it is. ``thousands_only`` (the type guess on Load) takes only the en-US form, groups of three
+    ("1,234.50"), so a column of "12,50" stays text and is not read as 1250."""
+    stripped = text.strip()
+    if "," not in stripped:
+        return text
+    match = (_THOUSANDS_NUMBER_TEXT if thousands_only else _GROUPED_NUMBER_TEXT).fullmatch(stripped)
+    if match is None:
+        return text
+    return match.group(1) + match.group(2).replace(",", "") + (match.group(3) or "")
+
+
 def _parse_number_for_inference(value: str) -> Decimal | None:
     try:
-        number = Decimal(value)
+        number = Decimal(_without_grouping_commas(value, thousands_only=True))
     except (DecimalException, ValueError):
         return None
     return number if number.is_finite() else None
@@ -4624,9 +4644,9 @@ def _convert_value(value: Any, target_type: str, row_index: int, column: str) ->
     source = cell_to_text(value)
     try:
         if target_type == "decimal_number":
-            return Decimal(_decimal_number_text(_parse_number(source)))
+            return Decimal(_decimal_number_text(_parse_number(_without_grouping_commas(source))))
         if target_type == "whole_number":
-            return int(_int64_number_text(_parse_number(source)))
+            return int(_int64_number_text(_parse_number(_without_grouping_commas(source))))
         if target_type == "boolean":
             lowered = source.strip().casefold()
             if lowered not in {"true", "false"}:
