@@ -47,6 +47,7 @@ from PySide6.QtGui import (
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QAbstractSpinBox,
     QApplication,
     QButtonGroup,
     QCheckBox,
@@ -86,7 +87,7 @@ from PySide6.QtWidgets import (
 
 from analytics_studio.app_theme import LIGHT_TOKENS
 from analytics_studio.conditional_column_dialog import ConditionalColumnDialog
-from analytics_studio.dialog_theme import apply_light_dialog_theme
+from analytics_studio.dialog_theme import apply_light_dialog_theme, make_reason_label, set_disabled_reason
 from analytics_studio.file_import import (
     MAX_DATA_ROWS, ImportCandidate, lineaged_row, without_calculated_columns,
 )
@@ -1452,6 +1453,8 @@ class _PowerQueryConditionDialog(QDialog):
             form.addRow(caption, edit)
             self.edits.append(edit)
         layout.addLayout(form)
+        self.ok_reason_label = make_reason_label("powerQueryConditionReason")
+        layout.addWidget(self.ok_reason_label)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok
             | QDialogButtonBox.StandardButton.Cancel,
@@ -1474,8 +1477,17 @@ class _PowerQueryConditionDialog(QDialog):
         except Exception:  # noqa: BLE001 - any parse failure means "not a number"
             return False
 
+    def _ok_blocked_reason(self) -> str | None:
+        for edit, caption in zip(self.edits, ["Value"] if len(self.edits) == 1 else ["From", "To"]):
+            if self._valid(edit.text()):
+                continue
+            if not edit.text().strip():
+                return f"Enter a value in {caption!r} to enable OK." if len(self.edits) > 1 else "Enter a value to enable OK."
+            return f"{caption!r} must be a number to enable OK." if len(self.edits) > 1 else "Enter a number to enable OK."
+        return None
+
     def _refresh_ok(self, *_args: Any) -> None:
-        self.ok_button.setEnabled(all(self._valid(edit.text()) for edit in self.edits))
+        set_disabled_reason(self.ok_button, self._ok_blocked_reason(), self.ok_reason_label)
 
     def values(self) -> list[str]:
         return [edit.text().strip() if self._numeric else edit.text() for edit in self.edits]
@@ -2229,6 +2241,8 @@ class SplitColumnByDelimiterDialog(QDialog):
         self.splitError.setStyleSheet("color: #b00020; font-size: 11px;")
         self.splitError.setVisible(False)
         layout.addWidget(self.splitError)
+        self.ok_reason_label = make_reason_label("splitOkReason")
+        layout.addWidget(self.ok_reason_label)
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
@@ -2319,7 +2333,7 @@ class SplitColumnByDelimiterDialog(QDialog):
 
     def _update_ok_state(self) -> None:
         delim = self.delimiter()
-        self.ok_button.setEnabled(bool(delim))
+        set_disabled_reason(self.ok_button, None if delim else "Enter a delimiter to enable OK.", self.ok_reason_label)
 
     def delimiter(self) -> str:
         data = self.splitDelimiterCombo.currentData()
@@ -3617,7 +3631,7 @@ class AppendQueriesDialog(QDialog):
             f"{len(candidate.headers):,} columns · {candidate.row_count:,} rows after append; previewing the first 100 rows"
             + (f" · {note}" if note else "")
         )
-        self.create_button.setEnabled(True)
+        set_disabled_reason(self.create_button, None)
 
     def _calculated_left_out(self, first_id: str, second_id: str) -> list[str]:
         """Calculated columns that one side has and the other side has no column of that name (CALC1)."""
@@ -3634,6 +3648,7 @@ class AppendQueriesDialog(QDialog):
     def _show_error(self, message: str) -> None:
         self.error_label.setText(message)
         self.error_label.setVisible(True)
+        self.create_button.setToolTip(message)
 
     def _accept_query(self) -> None:
         self._refresh_preview()
@@ -6120,6 +6135,11 @@ class TransformDataDialog(QDialog):
         )
         self.apply_button = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         self.apply_button.setText("Close & Apply")
+        # UX2.6 (UI-031): Close & Apply is the editor's default button. The button box stays hidden (the ribbon button
+        # clicks it), so Qt does not fire it on Enter; keyPressEvent below also keeps Enter in a text field from
+        # reaching it, so Enter in the formula bar or a dialog edit never closes the editor.
+        self.apply_button.setAutoDefault(True)
+        self.apply_button.setDefault(True)
         self.buttons.accepted.connect(self._accept_candidate)
         self.buttons.rejected.connect(self.reject)
         self.buttons.setVisible(False)
@@ -14580,5 +14600,10 @@ class TransformDataDialog(QDialog):
         if event.key() == Qt.Key.Key_Escape and not event.modifiers():
             event.accept()
             self.request_close()
+            return
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and isinstance(
+            self.focusWidget(), (QLineEdit, QPlainTextEdit, QTextEdit, QAbstractSpinBox, QComboBox)
+        ):
+            event.accept()
             return
         super().keyPressEvent(event)

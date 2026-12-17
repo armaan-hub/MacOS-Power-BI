@@ -105,3 +105,26 @@ def apply_light_dialog_theme(dialog: object) -> None:
     set_style_sheet = getattr(dialog, "setStyleSheet", None)
     if callable(set_style_sheet):
         set_style_sheet(LIGHT_DIALOG_STYLESHEET)
+
+
+def make_reason_label(object_name: str) -> object:
+    """A small word-wrapped label that says why a dialog button is disabled (UX2.6, UI-027). Hidden until needed."""
+    from PySide6.QtWidgets import QLabel
+
+    label = QLabel()
+    label.setObjectName(object_name)
+    label.setWordWrap(True)
+    label.setStyleSheet(f"color: {T['text_secondary']};")
+    label.setVisible(False)
+    return label
+
+
+def set_disabled_reason(button: object, reason: str | None, label: object | None = None) -> None:
+    """Enable `button` when `reason` is empty or None; otherwise disable it and say why: tooltip on the button and,
+    when `label` is given, the same text in the visible label. One call per enable rule."""
+    text = reason or ""
+    button.setEnabled(not text)
+    button.setToolTip(text)
+    if label is not None:
+        label.setText(text)
+        label.setVisible(bool(text))

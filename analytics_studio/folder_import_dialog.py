@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from analytics_studio.dialog_theme import make_reason_label, set_disabled_reason
 from analytics_studio.file_import import (
     ImportCancelledError,
     ImportCandidate,
@@ -292,6 +293,8 @@ class FolderImportDialog(QDialog):
         self.progress_widget.setVisible(False)
         layout.addWidget(self.progress_widget)
 
+        self.action_reason_label = make_reason_label("importActionReason")
+        layout.addWidget(self.action_reason_label)
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Cancel | QDialogButtonBox.StandardButton.Ok,
             parent=self,
@@ -300,14 +303,13 @@ class FolderImportDialog(QDialog):
         self.import_button.setText(
             "Apply settings" if source_editing else "Load"
         )
-        self.import_button.setEnabled(False)
         self.buttons.accepted.connect(self._accept_candidate)
         self.buttons.rejected.connect(self.reject)
         self.transform_button = self.buttons.addButton(
             "Transform data", QDialogButtonBox.ButtonRole.ActionRole
         )
         self.transform_button.setVisible(self.allow_transform)
-        self.transform_button.setEnabled(False)
+        self._set_action_buttons_enabled(False)
         self.transform_button.clicked.connect(
             lambda: self._accept_candidate("transform")
         )
@@ -334,9 +336,18 @@ class FolderImportDialog(QDialog):
             else None
         )
 
+    def _action_blocked_reason(self) -> str:
+        if self._active_parse_id is not None or self._active_discovery_id is not None:
+            return "Wait for the current scan to finish."
+        return "Choose a folder and click 'Preview combined data' to enable Load."
+
     def _set_action_buttons_enabled(self, enabled: bool) -> None:
-        self.import_button.setEnabled(enabled)
-        self.transform_button.setEnabled(enabled and self.allow_transform)
+        reason = None if enabled else self._action_blocked_reason()
+        set_disabled_reason(self.import_button, reason, self.action_reason_label)
+        set_disabled_reason(
+            self.transform_button,
+            reason if self.allow_transform else "Transform data is not offered when editing this source.",
+        )
 
     def _current_options(self) -> dict[str, Any]:
         return normalize_folder_options({

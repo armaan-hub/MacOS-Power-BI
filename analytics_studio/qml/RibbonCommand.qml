@@ -13,6 +13,10 @@ Item {
     property string description: ""
     property string unavailableReason: ""
     property bool available: true
+    // UX2.6 (UI-026): why the command is greyed. The rule lives in Main.qml (commandAvailable /
+    // commandUnavailableReason); a command greyed with no named rule is a permanent placeholder.
+    readonly property string disabledReason: available ? ""
+        : (unavailableReason.length > 0 ? unavailableReason : "Not available in Analytics Studio.")
     property bool appearanceAvailable: false
     property bool hasDropdown: false
     property bool splitGetData: false
@@ -52,9 +56,7 @@ Item {
         y: root.height + 2
         text: (root.label.length > 0 ? root.label : root.visibleLabel)
               + (root.description.length > 0 ? "\n" + root.description : "")
-              + (root.unavailableReason.length > 0 ? "\n" + root.unavailableReason
-                 : (!root.available && root.description.length === 0
-                    ? "\nThis command is not available in this release." : ""))
+              + (root.disabledReason.length > 0 ? "\n" + root.disabledReason : "")
     }
 
     Button {
@@ -68,9 +70,8 @@ Item {
         focusPolicy: Qt.StrongFocus
         Accessible.name: root.accessibleLabel.length > 0 ? root.accessibleLabel : root.label
         Accessible.description: root.description
-                                + (root.unavailableReason.length > 0 ? " " + root.unavailableReason
-                                   : (!root.available && root.description.length === 0
-                                      ? " This command is not available in this release." : ""))
+                                + (root.disabledReason.length > 0 ? " " + root.disabledReason : "")
+        property string disabledReason: root.disabledReason
         onClicked: {
             if (root.available)
                 root.triggered(root.commandId, button)
@@ -135,6 +136,7 @@ Item {
             enabled: root.available
             hoverEnabled: true
             focusPolicy: Qt.StrongFocus
+            property string disabledReason: root.disabledReason
             Accessible.name: "Get data"
             Accessible.description: "Open the full Get Data connector picker."
             onClicked: if (root.available) root.triggered(root.commandId, getDataPrimaryButton)
@@ -161,6 +163,7 @@ Item {
             enabled: root.available
             hoverEnabled: true
             focusPolicy: Qt.StrongFocus
+            property string disabledReason: root.disabledReason
             Accessible.name: "Common data sources"
             Accessible.description: "Open the common data sources menu."
             onClicked: if (root.available) root.dropdownTriggered(getDataMenuButton)

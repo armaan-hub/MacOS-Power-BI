@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from analytics_studio.dialog_theme import set_disabled_reason
 from analytics_studio.measures import MeasureError, normalize_calculated_column
 
 
@@ -81,7 +82,7 @@ class CalculatedColumnDialog(QDialog):
         self.delete_button = self.buttons.addButton(
             "Delete column", QDialogButtonBox.ButtonRole.ActionRole
         )
-        self.delete_button.setEnabled(False)
+        set_disabled_reason(self.delete_button, "Pick an existing calculated column in 'Column' to delete it.")
         self.buttons.accepted.connect(self._accept_column)
         self.buttons.rejected.connect(self.reject)
         self.delete_button.clicked.connect(self._delete_column)
@@ -112,7 +113,10 @@ class CalculatedColumnDialog(QDialog):
         self._original_name = selected_name
         self.name_edit.setText(definition["name"] if definition else "")
         self.expression_edit.setPlainText(definition["expression"] if definition else "")
-        self.delete_button.setEnabled(definition is not None)
+        set_disabled_reason(
+            self.delete_button,
+            None if definition is not None else "Pick an existing calculated column in 'Column' to delete it.",
+        )
         self._refresh_error()
 
     def _current_column(self) -> dict[str, str]:
@@ -134,11 +138,11 @@ class CalculatedColumnDialog(QDialog):
         except MeasureError as exc:
             self.error_label.setText(str(exc))
             self.error_label.setVisible(True)
-            self.save_button.setEnabled(False)
+            set_disabled_reason(self.save_button, str(exc))
             return
         self.error_label.clear()
         self.error_label.setVisible(False)
-        self.save_button.setEnabled(True)
+        set_disabled_reason(self.save_button, None)
 
     def _accept_column(self) -> None:
         try:

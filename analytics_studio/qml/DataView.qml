@@ -1016,14 +1016,16 @@ Item {
                     objectName: "dataRefreshButton"
                     text: "Refresh"
                     enabled: root.appController.canRefreshSource
-                    Accessible.name: "Refresh active local source"
-                    Accessible.description: root.appController.canRefreshSource
-                            ? "Reload the active linked source or saved query and refresh included dependent queries. Excluded queries keep their last evaluated result."
+                    property string disabledReason: enabled ? ""
                             : (root.appController.activeSourceExcludedFromRefresh
                                ? "This saved query is excluded from report refresh."
                             : (root.appController.sourceLoaded
                                ? "Inline tables are stored in the project and do not have a linked source to refresh."
                                : "Import a linked file or folder before refreshing."))
+                    Accessible.name: "Refresh active local source"
+                    Accessible.description: enabled
+                            ? "Reload the active linked source or saved query and refresh included dependent queries. Excluded queries keep their last evaluated result."
+                            : disabledReason
                     ToolTip.visible: hovered && !enabled
                     ToolTip.text: Accessible.description
                     background: Rectangle { radius: 4; color: parent.enabled ? (parent.hovered ? "#edf5fb" : "#f7fafc") : "#f6f7f8"; border.color: parent.enabled ? "#c4dcec" : "#d5dce1" }
@@ -1034,10 +1036,11 @@ Item {
                     objectName: "dataRefreshAllButton"
                     text: "Refresh all"
                     enabled: root.appController.canRefreshAllSources
+                    property string disabledReason: enabled ? "" : "Import or connect at least one linked source before refreshing all."
                     Accessible.name: "Refresh all linked sources"
-                    Accessible.description: root.appController.canRefreshAllSources
+                    Accessible.description: enabled
                             ? "Reload every supported linked source and rebuild included saved queries. Excluded queries keep their last evaluated result."
-                            : "Import or connect at least one linked source before refreshing all."
+                            : disabledReason
                     ToolTip.visible: hovered && !enabled
                     ToolTip.text: Accessible.description
                     background: Rectangle { radius: 4; color: parent.enabled ? (parent.hovered ? "#edf5fb" : "#f7fafc") : "#f6f7f8"; border.color: parent.enabled ? "#c4dcec" : "#d5dce1" }
@@ -1653,6 +1656,9 @@ Item {
                             Layout.preferredHeight: 32
                             Layout.maximumHeight: 32
                             enabled: root.appController.dataModel.canGoPrevious
+                            property string disabledReason: enabled ? "" : "You are on the first page of the preview."
+                            ToolTip.visible: hovered && !enabled
+                            ToolTip.text: disabledReason
                             Accessible.name: "Previous preview page"
                             onClicked: root.appController.dataModel.previousPage()
                         }
@@ -1663,6 +1669,9 @@ Item {
                             Layout.preferredHeight: 32
                             Layout.maximumHeight: 32
                             enabled: root.appController.dataModel.canGoNext
+                            property string disabledReason: enabled ? "" : "You are on the last page of the preview."
+                            ToolTip.visible: hovered && !enabled
+                            ToolTip.text: disabledReason
                             Accessible.name: "Next preview page"
                             onClicked: root.appController.dataModel.nextPage()
                         }

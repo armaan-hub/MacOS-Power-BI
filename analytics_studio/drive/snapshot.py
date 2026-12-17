@@ -21,6 +21,7 @@ def _hardcoded_colour(style_sheet: str) -> bool:
     tokens = {value.lower() for value in LIGHT_TOKENS.values()}
     return any(match.group(2).lower() not in tokens for match in HARDCODED.finditer(style_sheet))
 QML_INTERACTIVE = re.compile(r"(Button|TextField|TextArea|ComboBox|CheckBox|RadioButton|Switch|Slider|SpinBox|TabButton)")
+QML_BUTTON = re.compile(r"Button")  # UX2.6: a disabled QML button must carry a disabledReason property
 QML_RIBBON = re.compile(r"^RibbonCommand")
 CHECK_STATES = {0: "unchecked", 1: "partial", 2: "checked"}
 
@@ -292,7 +293,8 @@ class _Builder:
         node: dict[str, Any] = {
             "class": class_name, "objectName": item.objectName(), "accessibleName": "",
             "text": _clean(text)[:60], "enabled": enabled, "visible": item.isVisible(),
-            "geometry": [rect.x(), rect.y(), rect.width(), rect.height()], "toolTip": "",
+            "geometry": [rect.x(), rect.y(), rect.width(), rect.height()],
+            "toolTip": str(qml_prop(item, "disabledReason", "") or ""),
             "checked": checked if isinstance(checked, bool) else None, "checkState": None,
             "icon": icon_present, "clipped": None, "fg": None, "bg": None, "contrast": None, "children": [],
         }
@@ -315,6 +317,9 @@ class _Builder:
         self._check_findings(node, here, enabled, qml_prop(item, "font"), clipped, colour)
         if self.findings_on and icon_present is False:
             self._finding("button_without_icon", here, node, {"iconName": icon_name or ""})
+        if (self.findings_on and not enabled and item.isVisible() and QML_BUTTON.search(class_name)
+                and not _clean(str(qml_prop(item, "disabledReason", "") or "")).strip()):
+            self._finding("disabled_without_reason", here, node, {"toolTip": "", "visibleLabelInLayout": False})
         if QML_INTERACTIVE.search(class_name) and enabled and not item.objectName():
             self.unnamed_control += 1
         for child in _qml_children(item, self.include_hidden):

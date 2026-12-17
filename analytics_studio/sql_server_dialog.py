@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from analytics_studio.dialog_theme import make_reason_label, set_disabled_reason
 from analytics_studio.file_import import ImportCandidate
 from analytics_studio.import_preview_dialog import ImportPreviewTableModel, PREVIEW_ROW_LIMIT
 from analytics_studio.sql_server import (
@@ -142,15 +143,16 @@ class SQLServerImportDialog(QDialog):
         self.preview_table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.preview_table, 1)
 
+        self.action_reason_label = make_reason_label("importActionReason")
+        layout.addWidget(self.action_reason_label)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.import_button = QPushButton(
             "Apply settings" if source_editing else "Load"
         )
-        self.import_button.setEnabled(False)
         buttons.addButton(self.import_button, QDialogButtonBox.ButtonRole.AcceptRole)
         self.transform_button = QPushButton("Transform data")
         self.transform_button.setVisible(self.allow_transform)
-        self.transform_button.setEnabled(False)
+        self._set_action_buttons_enabled(False)
         buttons.addButton(self.transform_button, QDialogButtonBox.ButtonRole.ActionRole)
         buttons.rejected.connect(self.reject)
         self.import_button.clicked.connect(lambda: self._accept_import("load"))
@@ -189,9 +191,18 @@ class SQLServerImportDialog(QDialog):
             else None
         )
 
+    def _action_blocked_reason(self) -> str:
+        if getattr(self, '_busy', False):
+            return "Wait for the current request to finish."
+        return "Click Connect, choose a table or view and wait for the preview to enable Load."
+
     def _set_action_buttons_enabled(self, enabled: bool) -> None:
-        self.import_button.setEnabled(enabled)
-        self.transform_button.setEnabled(enabled and self.allow_transform)
+        reason = None if enabled else self._action_blocked_reason()
+        set_disabled_reason(self.import_button, reason, self.action_reason_label)
+        set_disabled_reason(
+            self.transform_button,
+            reason if self.allow_transform else "Transform data is not offered when editing this source.",
+        )
 
     def _settings(self) -> dict[str, Any]:
         return validate_connection_settings({

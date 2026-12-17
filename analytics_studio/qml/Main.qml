@@ -1245,7 +1245,7 @@ ApplicationWindow {
                 && !mainWindow.studioController.tableCatalog.some(function(table) { return Boolean(table.loaded) }))
             return "Load a model table before marking a date table."
         if (commandId === "filter.clear" && !mainWindow.studioController.filterActive)
-            return "There is no active Region filter to clear."
+            return "There is no active filter to clear."
         return ""
     }
 
@@ -1500,6 +1500,7 @@ ApplicationWindow {
                     Layout.preferredWidth: 54
                     Layout.preferredHeight: 22
                     padding: 4
+                    property string disabledReason: "Sharing is not available in this release."
                     Accessible.name: "Share report"
                     Accessible.description: "Sharing is not available in this release."
                     ToolTip.visible: hovered
@@ -1640,10 +1641,11 @@ ApplicationWindow {
                                      && (modelData.action !== "newMeasure" || mainWindow.studioController.sourceLoaded)
                             hoverEnabled: true
                             padding: 1
+                            property string disabledReason: enabled ? ""
+                                : (modelData.action === "newMeasure" ? "Import data before creating a DAX measure."
+                                   : String(modelData.name) + " view is not available in this release.")
                             ToolTip.visible: hovered && (!enabled || modelData.action === "newMeasure")
-                            ToolTip.text: modelData.action === "newMeasure"
-                                          ? (enabled ? "Create a local DAX measure." : "Import data before creating a DAX measure.")
-                                          : String(modelData.name) + " view is not available in this release."
+                            ToolTip.text: enabled ? "Create a local DAX measure." : disabledReason
                             Accessible.name: modelData.action === "newMeasure" ? "New DAX measure" : String(modelData.name) + " view"
                             Accessible.description: modelData.action === "newMeasure"
                                                     ? (enabled ? "Open the local DAX measure editor." : "Import data before creating a measure.")
@@ -3052,6 +3054,9 @@ ApplicationWindow {
                                         objectName: "clearFiltersButton"
                                         text: "Clear filters"
                                         enabled: mainWindow.studioController.filterActive
+                                        property string disabledReason: enabled ? "" : mainWindow.commandUnavailableReason("filter.clear")
+                                        ToolTip.visible: hovered && !enabled
+                                        ToolTip.text: disabledReason
                                         background: Rectangle { radius: 3; color: parent.enabled ? "#f3f5f6" : "#f7f8f9"; border.color: "#d7dde1" }
                                         contentItem: Text { text: parent.text; color: parent.enabled ? "#445762" : "#98a1a8"; font.pixelSize: 9; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                         onClicked: mainWindow.runCommand("filter.clear")
@@ -3744,39 +3749,49 @@ ApplicationWindow {
                                                       : (filterScopeCombo.currentIndex === 1
                                                          ? "Add page filter"
                                                          : "Add visual filter")
-                                                enabled: {
-                                                    if (pageFilterFieldCombo.currentIndex < 0
-                                                            || (filterScopeCombo.currentIndex === 2 && mainWindow.studioController.selectedVisual.length === 0))
-                                                        return false
+                                                // UX2.6 (UI-026): the one rule; empty means the filter can be added.
+                                                readonly property string disabledReason: {
+                                                    if (pageFilterFieldCombo.currentIndex < 0)
+                                                        return "Choose a field to filter."
+                                                    if (filterScopeCombo.currentIndex === 2 && mainWindow.studioController.selectedVisual.length === 0)
+                                                        return "Select a visual to add a visual filter."
                                                     const valueless = ["is_blank", "is_not_blank"]
                                                     const multiValueOperators = ["is_any_of", "is_none_of"]
                                                     const required = ["contains", "does_not_contain", "begins_with", "does_not_begin_with", "ends_with", "does_not_end_with", "greater_than", "greater_than_or_equal", "less_than", "less_than_or_equal"]
                                                     const firstOperator = String(pageFilterOperatorCombo.currentValue)
-                                                    if (firstOperator === "top_n")
-                                                        return filterScopeCombo.currentIndex === 2
-                                                               && topNOrderByCombo.currentIndex >= 0
-                                                               && topNCount.value >= 1
+                                                    if (firstOperator === "top_n") {
+                                                        if (filterScopeCombo.currentIndex !== 2)
+                                                            return "Top N filters apply to a visual; choose the visual scope."
+                                                        return topNOrderByCombo.currentIndex >= 0 && topNCount.value >= 1
+                                                               ? "" : "Choose a field to order by and a count of 1 or more."
+                                                    }
                                                     if (firstOperator === "relative_date" || firstOperator === "relative_time")
                                                         return relativeDateDirectionCombo.currentText === "This"
-                                                               || relativeDateCount.value >= 1
+                                                               || relativeDateCount.value >= 1 ? "" : "Enter a count of 1 or more."
                                                     if (multiValueOperators.indexOf(firstOperator) >= 0)
                                                         return !secondConditionCheck.checked && mainWindow.selectedReportFilterValues.length > 0
+                                                               ? "" : (secondConditionCheck.checked
+                                                                       ? "Turn off the second condition; this operator takes a value list."
+                                                                       : "Tick at least one value.")
                                                     const firstValue = pageFilterValueCombo.currentIndex >= 0 && pageFilterValueCombo.editText === pageFilterValueCombo.currentText
                                                                       ? String(pageFilterValueCombo.currentValue)
                                                                       : String(pageFilterValueCombo.editText)
                                                     if (required.indexOf(firstOperator) >= 0 && firstValue.trim().length === 0)
-                                                        return false
+                                                        return "Enter a value."
                                                     if (secondConditionCheck.checked) {
                                                         const secondOperator = String(secondFilterOperatorCombo.currentValue)
                                                         if (secondOperator.length === 0)
-                                                            return false
+                                                            return "Choose the second condition's operator."
                                                         if (required.indexOf(secondOperator) >= 0 && secondFilterValue.text.trim().length === 0)
-                                                            return false
+                                                            return "Enter a value for the second condition."
                                                         if (valueless.indexOf(secondOperator) >= 0 && secondFilterValue.text.length > 0)
-                                                            return false
+                                                            return "Clear the second value; that operator takes none."
                                                     }
-                                                    return true
+                                                    return ""
                                                 }
+                                                enabled: disabledReason.length === 0
+                                                ToolTip.visible: hovered && !enabled
+                                                ToolTip.text: disabledReason
                                                 background: Rectangle { radius: 3; color: parent.enabled ? "#e8f2f0" : "#f7f8f9"; border.color: parent.enabled ? "#c0d9d4" : "#d7dde1" }
                                                 contentItem: Text { text: parent.text; color: parent.enabled ? "#17665d" : "#98a1a8"; font.pixelSize: 9; font.weight: Font.DemiBold; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                                                 onClicked: {
@@ -4022,10 +4037,11 @@ ApplicationWindow {
                                                 enabled: Boolean(modelData.active)
                                                 hoverEnabled: true
                                                 padding: 1
+                                                property string disabledReason: enabled ? "" : String(modelData.label) + " settings are not available in this release."
                                                 Accessible.name: String(modelData.label) + " visualization pane"
-                                                Accessible.description: enabled ? "Build visual is available." : String(modelData.label) + " settings are not available in this release."
+                                                Accessible.description: enabled ? "Build visual is available." : disabledReason
                                                 ToolTip.visible: hovered && !enabled
-                                                ToolTip.text: String(modelData.label) + " settings are not available in this release."
+                                                ToolTip.text: disabledReason
                                                 onClicked: {
                                                     if (enabled) {
                                                         mainWindow.activeVisualTab = String(modelData.tabId)
@@ -4213,6 +4229,8 @@ ApplicationWindow {
                                                     anchors.fill: parent
                                                     visible: visualTypeTile.modelData.type !== "removed"
                                                     enabled: Boolean(visualTypeTile.modelData.active)
+                                                    property string disabledReason: enabled ? ""
+                                                        : String(visualTypeTile.modelData.name) + " is not available in this release."
                                                     padding: 1
                                                     hoverEnabled: true
                                                     Accessible.name: String(visualTypeTile.modelData.name) + " visual"
@@ -5316,6 +5334,10 @@ ApplicationWindow {
                                                 objectName: !reportNodeDelegate.isTableNode ? (reportNodeDelegate.isCurrentTable || reportNodeDelegate.tableId === "" || String(reportNodeDelegate.bindingName).indexOf("__dax_measure__:") === 0 ? ("reportFieldAdd_" + reportNodeDelegate.bindingName) : ("reportFieldAdd_" + reportNodeDelegate.tableId + "_" + reportNodeDelegate.bindingName)) : ""
                                                 text: "+"
                                                 enabled: mainWindow.fieldWellOptions(reportNodeDelegate.bindingName).length > 0
+                                                property string disabledReason: enabled ? ""
+                                                    : (mainWindow.studioController.selectedVisual
+                                                       ? "This visual has no available well for this field."
+                                                       : "Select a report visual first.")
                                                 Accessible.name: "Add " + reportNodeDelegate.displayName + " to selected visual"
                                                 Accessible.description: enabled
                                                         ? "Choose a field well on the selected visual."

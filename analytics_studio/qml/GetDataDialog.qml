@@ -434,7 +434,14 @@ Dialog {
                 anchors.leftMargin: 17
                 anchors.rightMargin: 18
                 spacing: 8
-                Item { Layout.fillWidth: true }
+                Text {
+                    objectName: "getDataConnectReason"
+                    Layout.fillWidth: true
+                    text: getDataConnectButton.disabledReason
+                    elide: Text.ElideRight
+                    color: "#52636f"
+                    font.pixelSize: 11
+                }
                 Button {
                     objectName: "getDataCancelButton"
                     text: "Cancel"
@@ -455,13 +462,22 @@ Dialog {
                     }
                 }
                 Button {
+                    id: getDataConnectButton
                     objectName: "getDataConnectButton"
                     text: "Connect"
                     implicitWidth: 100
                     implicitHeight: 31
                     enabled: Boolean(root.selectedSource()) && Boolean(root.selectedSource().implemented)
+                    // UX2.6 (UI-029): say why Connect is greyed, from the data-source catalog entry.
+                    property string disabledReason: enabled ? ""
+                        : (root.selectedSource()
+                           ? (String(root.selectedSource().unavailableReason || "")
+                              || "This connector is not available in Analytics Studio.")
+                           : "Select a data source to enable Connect.")
+                    ToolTip.visible: hovered && !enabled
+                    ToolTip.text: disabledReason
                     Accessible.name: "Connect to selected data source"
-                    Accessible.description: enabled ? "Open the selected local source workflow." : "Choose an implemented local source workflow."
+                    Accessible.description: enabled ? "Open the selected local source workflow." : disabledReason
                     onClicked: root.requestConnection()
                     background: Rectangle {
                         color: !parent.enabled ? "#e8ebed" : (parent.hovered ? "#006bb3" : "#0078d4")

@@ -40,7 +40,7 @@ from analytics_studio.measures import (
     _INFO_STORAGE_SCHEMAS,
     _INFO_UNAVAILABLE_FUNCTIONS,
 )
-from analytics_studio.dialog_theme import apply_light_dialog_theme
+from analytics_studio.dialog_theme import apply_light_dialog_theme, set_disabled_reason
 
 
 def _dax_lexical_state(expression: str, position: int) -> tuple[bool, list[list[Any]]]:
@@ -1516,11 +1516,11 @@ class MeasureDialog(QDialog):
         except MeasureError as exc:
             self.error_label.setText(str(exc))
             self.error_label.setVisible(True)
-            self.save_button.setEnabled(False)
+            set_disabled_reason(self.save_button, str(exc))
             return
         self.error_label.clear()
         self.error_label.setVisible(False)
-        self.save_button.setEnabled(True)
+        set_disabled_reason(self.save_button, None)
 
     def _accept_measure(self) -> None:
         self._accepted_measure = None

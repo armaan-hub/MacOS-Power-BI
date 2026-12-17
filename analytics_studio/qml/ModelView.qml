@@ -815,6 +815,9 @@ Item {
                     text: root.width < 960 ? "Data view" : "Open Data view"
                     enabled: root.appController.sourceLoaded
                              && String(root.appController.activeTableId || "") !== ""
+                    property string disabledReason: enabled ? "" : "Import a table to open it in Data view."
+                    ToolTip.visible: hovered && !enabled
+                    ToolTip.text: disabledReason
                     Accessible.name: "Open Data view"
                     Accessible.description: "Inspect the active table's rows and temporary preview filters. Use Transform data to save a row filter that changes the model."
                     onClicked: root.dataViewRequested(
@@ -834,10 +837,11 @@ Item {
                     objectName: "newDaxMeasureButton"
                     text: "New DAX measure"
                     enabled: root.appController.sourceLoaded
+                    property string disabledReason: enabled ? "" : "Import a table before creating a measure."
                     Accessible.name: "Create a DAX measure"
                     Accessible.description: enabled
                             ? "Open the local DAX measure editor. It supports the functions listed in the editor help."
-                            : "Import a table before creating a measure."
+                            : disabledReason
                     ToolTip.visible: hovered && !enabled
                     ToolTip.text: Accessible.description
                     onClicked: root.appController.executeCommand("newMeasure")
@@ -1749,8 +1753,14 @@ Item {
                                         wrapMode: Text.Wrap
                                     }
                                     Button {
+                                        objectName: "modelManageRelationshipsButton"
                                         text: "Manage relationships"
                                         enabled: root.appController.canManageRelationships
+                                        // UX2.6 (UI-028): same rule and words as the Modeling ribbon (commandUnavailableReason).
+                                        property string disabledReason: enabled ? ""
+                                            : "Load at least two tables before managing relationships."
+                                        ToolTip.visible: hovered && !enabled
+                                        ToolTip.text: disabledReason
                                         Accessible.name: "Manage model relationships"
                                         onClicked: root.appController.executeCommand("manageRelationships")
                                     }

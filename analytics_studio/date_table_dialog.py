@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from analytics_studio.dialog_theme import set_disabled_reason
 from analytics_studio.date_tables import DateTableError, validate_date_table_rows
 from analytics_studio.file_import import ImportCandidate
 
@@ -120,7 +121,10 @@ class DateTableDialog(QDialog):
         if previous in columns:
             self.column_combo.setCurrentText(previous)
         self.column_combo.blockSignals(False)
-        self.clear_button.setEnabled(bool((table or {}).get("dateColumn")))
+        set_disabled_reason(
+            self.clear_button,
+            None if (table or {}).get("dateColumn") else "This table is not marked as a date table, so there is no mark to clear.",
+        )
         self._refresh_validation()
 
     def _refresh_validation(self, *_args: Any) -> None:
@@ -130,12 +134,12 @@ class DateTableDialog(QDialog):
         self._accepted_source_id = ""
         self._accepted_column = ""
         self._action = ""
-        self.mark_button.setEnabled(False)
+        set_disabled_reason(self.mark_button, "Choose a table with a Date or DateTime column to enable marking.")
         if table is None or not source_id or not column:
-            self.error_label.setText(
-                "Set a loaded column's model type to Date or DateTime before marking it."
-            )
+            message = "Set a loaded column's model type to Date or DateTime before marking it."
+            self.error_label.setText(message)
             self.error_label.setVisible(True)
+            set_disabled_reason(self.mark_button, message)
             return
         candidate = self._candidates.get(source_id)
         column_type = str(table.get("columnTypes", {}).get(column, ""))
@@ -147,13 +151,14 @@ class DateTableDialog(QDialog):
             self.error_label.setText(str(exc))
             self.error_label.setStyleSheet("color: #a4262c;")
             self.error_label.setVisible(True)
+            set_disabled_reason(self.mark_button, str(exc))
             return
         self._accepted_source_id = source_id
         self._accepted_column = column
         self.error_label.setText(f"{count:,} dates are valid and continuous.")
         self.error_label.setStyleSheet("color: #107c41;")
         self.error_label.setVisible(True)
-        self.mark_button.setEnabled(True)
+        set_disabled_reason(self.mark_button, None)
 
     def _accept_mark(self) -> None:
         self._refresh_validation()
