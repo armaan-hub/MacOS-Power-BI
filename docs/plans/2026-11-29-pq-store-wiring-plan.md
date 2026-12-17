@@ -1325,3 +1325,7 @@ Open: Get data tooltip not seen rendered (no hover in studio_drive); Visualizati
 ## 13.202 UX2.6 Every disabled control says why (2026-12-17, iteration 522)
 Merged d8446332: shared reason helpers for dialogs and QML, tooltips plus visible lines on Get Data Connect and dialog OK buttons, placeholders "Not available in Analytics Studio."; disabled_without_reason 16 -> 0 (ui_screenshots) and 0 in the driver on Report, Data and Model views (empty and two tables). Gate PASS (pytest 116917).
 Open: UI-031 default-button metric still 6 (default is on the hidden button box); Share wording; QML check needs a visible reason; duplicate text in Main.qml and ModelView.qml.
+
+## 13.203 UX2.7 Layout and leftovers (2026-12-17, iteration 523)
+Merged b9156f4e: driver resize, Filters pane 176 px with no duplicate combo, Conditional Column Tab order and row heights (1-4 clauses), Model view compact buttons and type icons, Calendar label and combos, table borders, Custom Column placeholder, auto-close and error-marker SHOULDs; j01, j04, j05, j06, j07, j08 baselines re-accepted. Gate PASS on the 4th run (pytest 116933, journeys 166 PASS).
+Open: journeys sensitive to load (j07, j08 light PQ tabs); placeholder still suggests Text.Clean on a numeric column; Model view gap above Model diagram; Share clipped and Quick measure contrast.
