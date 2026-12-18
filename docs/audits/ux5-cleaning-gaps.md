@@ -12,6 +12,8 @@ Every DISABLED row in `report.json` carries the item name and its CL id (`cl_of_
 Inventory check (round 3, grep `command(` and the menu item lists of `analytics_studio/local_table_dialogs.py` again): every Home / Transform / Add Column / View ribbon item and every right-click column item has a row (PASS, GAP, DISABLED, MISSING or a smoke row). Advanced Filter has rows f09 and f10; query-management items (Properties, Manage x4, Advanced Editor, Manage Parameters, Enter Data, Manage Functions, Add/Update/Remove/Move Step, Feature Guide, New Source x5, Recent Sources, Refresh Preview, Data Source Settings) have smoke rows sm01-sm23 and smc01-smc08 (open or click, no exception).
 Root-cause lines are lines of the current branch. Classes: V wrong value, M missing or crashing, D chart, L looks. Sorted by class, then severity.
 
+UX5.3 run (`/Users/armaan/pbi_scratch/ux5_shots/ux5_3_sweep_after/`): PASS 577 / GAP 4 / CRASH 0 / MISSING 53 (DISABLED 38 inside) / UNCHECKED 16. Class V GAP rows: 3 before (x04 two rows, n06) -> 0. The 4 GAP rows left are p04 (CL-018), g01 (CL-006), e2e3 (CL-017), e2e4 (CL-016). New rows: x05 (Text After Delimiter, missing delimiter).
+
 This list is the input of UX5.2.
 
 | ID | commands | shape | what Power BI does (source) | what the app does | class | severity | root cause | Status |
