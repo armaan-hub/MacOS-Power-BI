@@ -68,7 +68,14 @@ ALL_TYPES = CAT_TYPES + PIE_TYPES + COMBO_TYPES + ["scatter", "card", "kpi", "ga
 S11_TYPES = ["column", "bar", "line", "pie", "donut", "treemap", "funnel", "table", "matrix", "slicer"]
 PERCENT_TYPES = {"column100", "bar100", "area100"}
 SORTED_TYPES = {"bar", "column", "stackedBar", "stackedColumn", "bar100", "column100", "line", "area", "stackedArea", "area100",
-                "funnel", "treemap", "pie", "donut"}  # Power BI sorts a text axis by value, descending (waterfall and ribbon excluded)
+                "funnel", "treemap", "pie", "donut"}  # a date axis is checked ascending on every one of these
+# Power BI sorts a TEXT axis by the first value field, descending, on these (from docs, not measured; ms learn "Change how a chart is sorted");
+# line and area charts keep the axis order (a planner decision, (guess): the docs do not say) so they are not checked on a text axis
+TEXT_SORT_TYPES = {"bar", "column", "stackedBar", "stackedColumn", "bar100", "column100", "funnel", "treemap", "pie", "donut"}
+# value fields per type (from docs, not measured): one series per field on clustered, line and area charts; one stack part per field on
+# stacked ones; a single value well on the rest (ribbon, waterfall, funnel, treemap: (guess), the extra fields would be refused or ignored)
+SERIES_PER_FIELD_TYPES = {"bar", "column", "line", "area"}
+STACK_PER_FIELD_TYPES = {"stackedBar", "stackedColumn", "bar100", "column100", "stackedArea", "area100"}
 VALUE_AXIS_TYPES = {"column", "stackedColumn", "column100", "bar", "stackedBar", "bar100", "waterfall", "line", "area", "stackedArea", "area100", "ribbon",
                     "lineClusteredColumn", "lineStackedColumn"}  # Power BI draws a value axis on every one of these by default (from docs, not measured)
 AXIS_TYPES = set(CAT_TYPES) - {"funnel", "treemap"} | set(COMBO_TYPES) | {"scatter"}
@@ -520,8 +527,22 @@ def expected_for(env: Env, case: Case, where=None) -> dict[str, float] | None:
     return dict(total)
 
 
+def first_field_totals(case: Case, raw: list[dict[str, Any]], totals: dict[str, float]) -> dict[str, float]:
+    """With several value fields the default sort uses the first one: read its segment (else the item total) per category."""
+    vals = case.expect.get("vals") or []
+    if len(vals) < 2:
+        return totals
+    out: dict[str, float] = {}
+    for item in raw or []:
+        if not isinstance(item, dict):
+            continue
+        segs = [x for x in (item.get("segments") or []) if str(x.get("label")) == vals[0]]
+        out[str(item.get("label", ""))] = float(segs[0].get("value", 0) or 0) if segs else float(item.get("value", 0) or 0)
+    return out or totals
+
+
 def sorted_ok(case: Case, labels: list[str], totals: dict[str, float]) -> tuple[bool, str]:
-    """Power BI default order: a date axis ascending, a text axis by value descending (from docs, not measured)."""
+    """Power BI default order: a date axis ascending, a text axis by the first value field descending (from docs, not measured)."""
     if case.expect.get("cat") == "OrderDate":
         return labels == sorted(labels), f"labels {labels[:6]}"
     values = [totals[label] for label in labels]
@@ -605,10 +626,13 @@ def check_case_inprocess(env: Env, case: Case, r: Report, messages: list[str], c
 
     # ---- values and order
     check_values(env, case, r, data, title)
-    if t in SORTED_TYPES and ex.get("cat") and data.get("totals") and not legend_fields:
+    if t in SORTED_TYPES and ex.get("cat") and data.get("totals") and not legend_fields \
+            and (ex.get("cat") == "OrderDate" or t in TEXT_SORT_TYPES):
         labels = list(data["totals"])
-        ok, text = sorted_ok(case, labels, data["totals"])
-        r.check("order", ok, text, "a text axis is sorted by value descending, a date axis ascending")
+        ok, text = sorted_ok(case, labels, first_field_totals(case, data.get("raw"), data["totals"]))
+        r.check("order", ok, text, "a text axis is sorted by the first value field descending, a date axis ascending")
+    elif t in SORTED_TYPES and ex.get("cat") and not legend_fields:
+        r.na("order", f"Power BI keeps the axis order of a {t} chart on a text axis ((guess): the docs do not say)")
     elif t in COMBO_TYPES or t in ("waterfall", "ribbon", "scatter", "slicer") or not ex.get("cat"):
         r.na("order", f"no default value sort measured for {t}")
     # percent types: the axis shows 100%
@@ -638,8 +662,36 @@ def check_values(env: Env, case: Case, r: Report, data: dict[str, Any], title: s
             ok_line = same_totals(data.get("line_totals", {}), want_line)
             r.check("values_line", ok_line, f"line {fmt_pairs(data.get('line_totals', {}))} vs expected {fmt_pairs(want_line)}",
                     "the line plots the sum of the line field per category")
-        r.check("values", same_totals(app, want), f"plotted {fmt_pairs(app)} vs expected {fmt_pairs(want)}",
-                "each category plots the sum of every value field")
+        vals = ex.get("vals") or []
+        if len(vals) >= 2 and not ex.get("legend") and t in SERIES_PER_FIELD_TYPES | STACK_PER_FIELD_TYPES:
+            # one series (clustered, line, area) or one stack part (stacked) per value field, each field with its own plain-Python total
+            want_f = {f"{label} / {name}": v for name in vals for label, v in group_totals(rows, ex["cat"], value_field(name)).items()}
+            app_f: dict[str, float] = {}
+            for item in data.get("raw") or []:
+                if not isinstance(item, dict):
+                    continue
+                label = str(item.get("label", ""))
+                label = "(Blank)" if label in ("", "(blank)") else label
+                segs = item.get("segments") or []
+                for seg in segs:
+                    app_f[f"{label} / {seg.get('label')}"] = app_f.get(f"{label} / {seg.get('label')}", 0.0) + float(seg.get("value", 0) or 0)
+                if not segs:  # one series, the first value field (the app draws no other series)
+                    app_f[f"{label} / {vals[0]}"] = float(item.get("value", 0) or 0)
+            ok_f = same_totals(app_f, want_f)
+            missing = [name for name in vals if not any(k.endswith(f" / {name}") for k in app_f)]
+            r.check("values", ok_f, f"series per field: {fmt_pairs(app_f, 4)}" + (f"; no series for {missing}" if missing else "") + f"; expected {fmt_pairs(want_f, 4)}",
+                    f"one {'series' if t in SERIES_PER_FIELD_TYPES else 'stack part'} per value field, each plots its own sum per category ({DOCS})")
+            if t in STACK_PER_FIELD_TYPES:
+                r.check("values_stack", same_totals(app, want), f"stack totals {fmt_pairs(app)} vs expected {fmt_pairs(want)}",
+                        "the stack of a category adds up the value fields")
+        elif len(vals) >= 2 and not ex.get("legend") and t not in COMBO_TYPES:
+            # ribbon, waterfall, funnel, treemap: a single value well (guess); only the first field is expected
+            first = group_totals(rows, ex["cat"], value_field(vals[0]))
+            r.check("values", same_totals(app, first), f"plotted {fmt_pairs(app)} vs expected first field {fmt_pairs(first)}",
+                    f"the {t} value well takes one field, the first is plotted ((guess), {DOCS})")
+        else:
+            r.check("values", same_totals(app, want), f"plotted {fmt_pairs(app)} vs expected {fmt_pairs(want)}",
+                    "each category plots the sum of its value field")
         if "(Blank)" in want and case.shape == "S05":
             r.check("blank_label", any(k in ("(Blank)",) for k in app), f"category labels {list(app)[:6]}",
                     "a blank category is labelled (Blank)")
