@@ -161,16 +161,17 @@ def disabled_reason(key: str, column_type: str | None, *, column_name: str | Non
     )
 
 
-def parse_transform_body(body: str) -> tuple[str, list[Any]] | None:
-    """Read the ``each`` body of a Table.TransformColumns entry back to (command key, arguments), or None.
+_FIELD_PATTERN = r'(?P<col>\[#"(?:[^"]|"")*"\]|\[[A-Za-z0-9_ ]+\])'
 
-    ``body`` is the text after ``each`` with ``_`` as the column, e.g. ``Text.Start(_, 3)``."""
-    text = body.strip()
+
+def _match_template(text: str, column_pattern: str) -> tuple[str, list[Any], re.Match[str]] | None:
+    """Match ``text`` against every command template; ``column_pattern`` stands for ``{c}``."""
+    text = text.strip()
     for key, command in COMMANDS.items():
         pattern = ""
         for part in re.split(r"(\{c\}|\{\d\})", command.template):
             if part == "{c}":
-                pattern += "_"
+                pattern += column_pattern
             elif re.fullmatch(r"\{\d\}", part):
                 pattern += f"(?P<a{part[1]}>.+?)"
             else:
@@ -191,5 +192,30 @@ def parse_transform_body(body: str) -> tuple[str, list[Any]] | None:
                     args.append(int(raw))
         except ValueError:
             continue
-        return key, args
+        return key, args, match
     return None
+
+
+def parse_transform_body(body: str) -> tuple[str, list[Any]] | None:
+    """Read the ``each`` body of a Table.TransformColumns entry back to (command key, arguments), or None.
+
+    ``body`` is the text after ``each`` with ``_`` as the column, e.g. ``Text.Start(_, 3)``."""
+    found = _match_template(body, "_")
+    return None if found is None else (found[0], found[1])
+
+
+def formula_output_type(expression: str, column_types: dict[str, str] | None) -> str | None:
+    """The app type an Add Column formula written by one of these commands gives (None when it is not one of them).
+
+    ``expression`` is the text after ``each`` with ``[Code]`` as the column; the type follows the command's own rule
+    (``resolved_output_type``), so the M check can type formulas the expression compiler does not know."""
+    found = _match_template(expression, _FIELD_PATTERN)
+    if found is None:
+        return None
+    key, args, match = found
+    field = match.group("col")
+    if field.startswith("[#"):
+        column = field[3:-2].replace('""', '"')
+    else:
+        column = field[1:-1]
+    return resolved_output_type(key, args, (column_types or {}).get(column))

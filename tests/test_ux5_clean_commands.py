@@ -295,3 +295,119 @@ def test_add_column_command_writes_a_new_column_and_split_items_are_enabled(app)
             assert actions and all(a.isEnabled() for a in actions), name
     finally:
         dialog.reject()
+
+
+# ---- every command through the editor: the formula bar and the Advanced Editor show the step's M
+COMMAND_ARGS = {
+    "first_characters": [3], "last_characters": [3], "text_range": [1, 2], "round": [1],
+    "add_prefix": ["ID-"], "add_suffix": ["!"],
+}
+ROUND_DIGITS = (2, 0, -1)  # digits > 0 gives a decimal column; 0 and below give whole numbers
+COLUMN_FOR_KIND = {"text": 0, "date": 1, "number": 2}
+EXPECTED_M_FRAGMENT = {  # the M function each command writes (plain text, not asked of the app)
+    "text_length": "Text.Length", "first_characters": "Text.Start", "last_characters": "Text.End", "text_range": "Text.Middle",
+    "date_year": "Date.Year", "date_month": "Date.Month", "date_month_name": "Date.MonthName", "date_quarter": "Date.QuarterOfYear",
+    "date_day": "Date.Day", "date_day_name": "Date.DayOfWeekName", "date_start_of_month": "Date.StartOfMonth",
+    "date_end_of_month": "Date.EndOfMonth", "round": "Number.Round", "round_up": "Number.RoundUp", "round_down": "Number.RoundDown",
+    "add_prefix": "&", "add_suffix": "&",
+}
+
+
+def _editor_m_text(dialog) -> str:
+    from analytics_studio.local_table_dialogs import PowerQueryMEditorDialog
+    editor = PowerQueryMEditorDialog(
+        dialog._source_candidate, dialog._steps, dialog._query_name, dialog,
+        step_names=dialog._step_names_for(dialog._steps),
+        source_column_types=dialog._query_states.get(dialog._active_query_id, {}).get("source_column_types", {}),
+    )
+    try:
+        return editor.editor.toPlainText()
+    finally:
+        editor.reject()
+
+
+def _command_cases():
+    cases = []
+    for key, command in pcc.COMMANDS.items():
+        cases.append((key, False))
+        if command.new_column_name is not None:
+            cases.append((key, True))
+    return cases
+
+
+@pytest.mark.parametrize("key,add_column", _command_cases())
+def test_every_command_shows_its_m_in_the_formula_bar_and_advanced_editor(app, key, add_column) -> None:
+    command = pcc.COMMANDS[key]
+    dialog = _dialog(app)
+    try:
+        assert dialog._add_step(dict(TYPED))
+        dialog.preview.selectColumn(COLUMN_FOR_KIND[command.input_kind])
+        assert dialog._run_column_command(key, add_column=add_column, args=list(COMMAND_ARGS.get(key, [])))
+        fragment = EXPECTED_M_FRAGMENT[key]
+        dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
+        app.processEvents()
+        assert dialog.formula_bar.isEnabled(), (key, dialog.formula_bar.placeholderText())
+        assert fragment in dialog.formula_bar.text(), (key, dialog.formula_bar.text())
+        text = _editor_m_text(dialog)
+        assert "Not shown in M yet" not in text and "unavailable" not in text.lower(), text
+        assert fragment in text, text
+        # the full list of steps appears: one M line per applied step (the typed step plus this one)
+        assert text.count("\n    #") + text.count("\n    ") >= 3
+        assert command.add_step_name if add_column else command.transform_step_name
+        step_name = command.add_step_name if add_column else command.transform_step_name
+        assert f"#\"{step_name}\"" in text or step_name in text, text
+    finally:
+        dialog.reject()
+
+
+def test_all_add_column_commands_together_keep_the_full_step_list(app) -> None:
+    dialog = _dialog(app)
+    try:
+        assert dialog._add_step(dict(TYPED))
+        keys = [key for key, add_column in _command_cases() if add_column]
+        assert len(keys) == len([c for c in pcc.COMMANDS.values() if c.new_column_name is not None])
+        for key in keys:
+            command = pcc.COMMANDS[key]
+            dialog.preview.selectColumn(COLUMN_FOR_KIND[command.input_kind])
+            assert dialog._run_column_command(key, add_column=True, args=list(COMMAND_ARGS.get(key, []))), key
+        text = _editor_m_text(dialog)
+        assert "Not shown in M yet" not in text, text
+        for key in keys:
+            assert EXPECTED_M_FRAGMENT[key] in text, (key, text)
+        dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
+        app.processEvents()
+        assert dialog.formula_bar.isEnabled() and "Table.AddColumn" in dialog.formula_bar.text()
+    finally:
+        dialog.reject()
+
+
+@pytest.mark.parametrize("digits", ROUND_DIGITS)
+def test_round_with_each_digits_shows_its_m_in_the_editor(app, digits) -> None:
+    dialog = _dialog(app)
+    try:
+        assert dialog._add_step(dict(TYPED))
+        dialog.preview.selectColumn(2)
+        assert dialog._run_column_command("round", add_column=True, args=[digits])
+        dialog.step_list.setCurrentRow(dialog.step_list.count() - 1)
+        app.processEvents()
+        assert dialog.formula_bar.isEnabled(), dialog.formula_bar.placeholderText()
+        assert f"Number.Round([Amount], {digits})" in dialog.formula_bar.text()
+        text = _editor_m_text(dialog)
+        assert "Not shown in M yet" not in text and f"Number.Round([Amount], {digits})" in text
+    finally:
+        dialog.reject()
+
+
+def test_date_commands_on_a_date_time_column_show_their_m(app) -> None:
+    dialog = _dialog(app)
+    try:
+        assert dialog._add_step({"op": "transform_column_types", "columns": [["When", "datetime"], ["Amount", "decimal_number"]]})
+        for key in ("date_quarter", "date_start_of_month", "date_year", "date_day_name"):  # End of Month on a date/time column: see the gaps list
+            dialog.preview.selectColumn(1)
+            assert dialog._run_column_command(key, add_column=True), key
+        text = _editor_m_text(dialog)
+        assert "Not shown in M yet" not in text, text
+        for fragment in ("Date.QuarterOfYear", "Date.StartOfMonth", "Date.Year", "Date.DayOfWeekName"):
+            assert fragment in text
+    finally:
+        dialog.reject()

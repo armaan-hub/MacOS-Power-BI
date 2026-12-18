@@ -4170,9 +4170,13 @@ def _validate_m_text_inputs(
             if op == "add_custom_column" and m_script_custom_types:
                 types = types_before(index)
                 if m_only_formula:
-                    # No static type for an M-only formula: only Text.From(...) is known to give text.
+                    # No static type for an M-only formula: Text.From(...) gives text, and the Extract / Date / Rounding
+                    # commands (UX5.4) know their own result type.
+                    from analytics_studio import pq_column_commands as pcc
+
                     inferred_type = (
-                        "text" if _unwrap_text_from(step["expression"]) != step["expression"] else None
+                        "text" if _unwrap_text_from(step["expression"]) != step["expression"]
+                        else pcc.formula_output_type(step["expression"], types)
                     )
                 else:
                     inferred_type = _m_expression_type(
@@ -4314,11 +4318,43 @@ def _m_expression_type(
                 # precision, though M's signature permits it; keep that shape blocked.
                 if has_known_type_mismatch(arguments, numeric_types, {0}):
                     return type_error
-                return null_type if arguments and arguments[0] is null_type else "decimal_number"
+                if arguments and arguments[0] is null_type:
+                    return null_type
+                digits = node[2][1] if len(node[2]) == 2 else None
+                if digits is not None and digits[0] == "unary" and digits[1] == "-" and digits[2][0] == "literal":
+                    digits = ("literal", -digits[2][1]) if isinstance(digits[2][1], Decimal) else None
+                if (
+                    digits is not None and digits[0] == "literal"
+                    and isinstance(digits[1], Decimal) and digits[1] <= 0
+                ):
+                    return "whole_number"  # the Round command gives whole numbers for digits <= 0 (UX5.4; from docs, not measured)
+                return "decimal_number"
+            if name in {"Number.RoundUp", "Number.RoundDown"}:
+                if has_known_type_mismatch(arguments, numeric_types, {0}):
+                    return type_error
+                return null_type if arguments and arguments[0] is null_type else "whole_number"
+            if name in {"Text.Start", "Text.End", "Text.Middle"}:
+                if has_known_type_mismatch(arguments[:1], {"text"}, {0}):
+                    return type_error
+                return null_type if arguments and arguments[0] is null_type else "text"
+            if name in {"Date.MonthName", "Date.DayOfWeekName"}:
+                if has_known_type_mismatch(arguments[:1], {"date", "datetime"}, {0}):
+                    return type_error
+                return null_type if arguments and arguments[0] is null_type else "text"
+            if name == "Date.QuarterOfYear":
+                if has_known_type_mismatch(arguments, {"date", "datetime"}, {0}):
+                    return type_error
+                return null_type if arguments and arguments[0] is null_type else "whole_number"
+            if name in {"Date.StartOfMonth", "Date.EndOfMonth"}:
+                if has_known_type_mismatch(arguments, {"date", "datetime"}, {0}):
+                    return type_error
+                if arguments and arguments[0] is null_type:
+                    return null_type
+                return arguments[0] if arguments and arguments[0] in {"date", "datetime"} else None
             if name == "Date.From":
                 return null_type if arguments and arguments[0] is null_type else "date"
             if name in {"Date.Year", "Date.Month", "Date.Day"}:
-                if has_known_type_mismatch(arguments, {"date"}, {0}):
+                if has_known_type_mismatch(arguments, {"date", "datetime"}, {0}):
                     return type_error
                 return null_type if arguments and arguments[0] is null_type else "whole_number"
             return None
