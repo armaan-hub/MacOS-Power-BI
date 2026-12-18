@@ -3037,10 +3037,13 @@ Rectangle {
                         root.drawAxisText(ctx, bottomLabels[k].text, bottomLabels[k].x, padTop + plotH + 5)
                 } else if (root.isStackedArea()) {
                     const hundredPercent = root.isHundredPercent()
-                    const scaleValue = hundredPercent ? 100 : maxValue
+                    // UX5.2 (CG-004): the nice tick range of the tallest stack, with tick texts (a 100% chart ends at 100%)
+                    const areaAxis = root.stackedAxis(root.stackedExtent(values).top, 0, hundredPercent)
+                    const scaleValue = areaAxis.max > 0 ? areaAxis.max : (hundredPercent ? 100 : maxValue)
                     const step = plotW / values.length
                     const areaSegments = values[0].segments || []
                     root.drawStackLegend(ctx, width, values, padLeft)
+                    root.drawStackedAxis(ctx, { padLeft: padLeft, padTop: padTop, plotW: plotW, plotH: plotH }, areaAxis, false)
                     for (let j = 0; j < areaSegments.length; ++j) {
                         const topPoints = []
                         const bottomPoints = []
