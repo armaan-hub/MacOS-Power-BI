@@ -69,7 +69,8 @@ S11_TYPES = ["column", "bar", "line", "pie", "donut", "treemap", "funnel", "tabl
 PERCENT_TYPES = {"column100", "bar100", "area100"}
 SORTED_TYPES = {"bar", "column", "stackedBar", "stackedColumn", "bar100", "column100", "line", "area", "stackedArea", "area100",
                 "funnel", "treemap", "pie", "donut"}  # Power BI sorts a text axis by value, descending (waterfall and ribbon excluded)
-VALUE_AXIS_TYPES = {"column", "stackedColumn", "column100", "bar", "stackedBar", "bar100", "waterfall"}
+VALUE_AXIS_TYPES = {"column", "stackedColumn", "column100", "bar", "stackedBar", "bar100", "waterfall", "line", "area", "stackedArea", "area100", "ribbon",
+                    "lineClusteredColumn", "lineStackedColumn"}  # Power BI draws a value axis on every one of these by default (from docs, not measured)
 AXIS_TYPES = set(CAT_TYPES) - {"funnel", "treemap"} | set(COMBO_TYPES) | {"scatter"}
 CLICK_TYPES = set(CAT_TYPES) | set(PIE_TYPES) | set(COMBO_TYPES) | {"scatter", "slicer"}
 # the type, then the legend-like role, has a Power BI well (from docs, not measured); the app lacks it when the type has no such well
