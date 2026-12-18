@@ -1968,6 +1968,174 @@ def shown_text(value: Any) -> str:
     return str(value)
 
 
+
+def run_e2e_combine(qt, data: Path, out: Path, report: Report, fams: set[str] | None, only: set[str] | None, ui: bool, palettes: list[str]) -> None:
+    """Part C, family 7 (e2e8): two loaded queries -> Merge Queries (left outer) and Append Queries -> Close & Apply -> Data view cells ->
+    clustered column chart totals -> save -> reopen -> same cells and totals; dark PNGs of the Data view and the chart."""
+    if (fams and "e2e" not in fams) or (only and "e2e8" not in only):
+        return
+    from unittest.mock import patch
+
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QDialog, QToolButton
+
+    import transfer_sweep as ts
+    from analytics_studio.controller import StudioController
+    from analytics_studio.local_table_dialogs import AppendQueriesDialog, MergeQueriesDialog, TransformDataDialog
+
+    cid = "e2e8"
+    spec_title = "combine: merge queries (left outer) + append queries"
+    report.case, report.family, report.command, report.shape = cid, "e2e", spec_title, "end to end"
+    report.title = spec_title
+    folder = out / "e2e"
+    folder.mkdir(parents=True, exist_ok=True)
+    cf = write_combine_data(data)
+    h = ts.Harness()
+    started = time.monotonic()
+    table = None
+    try:
+        c = h.controller()
+        for key in ("left", "right", "app1", "app2"):
+            h.run(c, cf[key], kind="csv", action="load")
+        tb = ts.tables(c)
+        ids = {name: tb[name]["source_id"] for name in ("cmb_sales", "cmb_managers", "cmb_first", "cmb_second")}
+
+        def merge_exec(dialog) -> int:
+            dialog.left_combo.setCurrentIndex(dialog.left_combo.findData(ids["cmb_sales"]))
+            dialog.right_combo.setCurrentIndex(dialog.right_combo.findData(ids["cmb_managers"]))
+            dialog.join_kind_combo.setCurrentIndex(dialog.join_kind_combo.findData("left_outer"))
+            pair = dialog._key_pair_rows[0]
+            pair["left"].setCurrentText("Region")
+            pair["right"].setCurrentText("Code")
+            dialog.query_name_edit.setText("Merged")
+            dialog._accept_query()
+            return QDialog.DialogCode.Accepted if dialog.candidate is not None else QDialog.DialogCode.Rejected
+
+        def append_exec(dialog) -> int:
+            dialog.first_combo.setCurrentIndex(dialog.first_combo.findData(ids["cmb_first"]))
+            dialog.second_combo.setCurrentIndex(dialog.second_combo.findData(ids["cmb_second"]))
+            dialog.query_name_edit.setText("Appended")
+            dialog._accept_query()
+            return QDialog.DialogCode.Accepted if dialog.candidate is not None else QDialog.DialogCode.Rejected
+
+        def editor(dialog) -> int:
+            with patch.object(MergeQueriesDialog, "exec", new=merge_exec):
+                dialog.findChild(QToolButton, "powerQueryMergeQueriesButton").click()
+            h.spin()
+            with patch.object(AppendQueriesDialog, "exec", new=append_exec):
+                dialog.findChild(QToolButton, "powerQueryAppendQueriesButton").click()
+            h.spin()
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted if dialog.accepted_queries is not None else QDialog.DialogCode.Rejected
+
+        with patch.object(TransformDataDialog, "exec", new=editor), patch("analytics_studio.controller.QMessageBox.warning", new=h._box):
+            c.transform_data_dialog()
+        h.spin(10)
+        tables = ts.tables(c)
+        if "Merged" not in tables or "Appended" not in tables:
+            report.add("close_apply", "CRASH", f"Close & Apply did not load Merged and Appended; tables {sorted(tables)}; messages {h.messages[-1:]}"[:400],
+                       f"Close & Apply loads the merged and the appended query ({DOCS})", via="e2e")
+            return
+        report.add("close_apply", "PASS", f"applied; tables {sorted(tables)}", f"Close & Apply loads the merged and the appended query ({DOCS})", via="e2e")
+        merged, appended = tables["Merged"], tables["Appended"]
+        want = expected_join("left_outer")
+        manager_col = next((hd for hd in merged["headers"] if "Manager" in hd), "")
+        got = [(norm(r.get("Region")), norm(r.get("Units")), norm(r.get(manager_col))) for r in merged["rows"]]
+        # the model-load rules (VertiPaq, store/text_rules.py; the same rules the other families use): a text cell loses its trailing U+0000..U+0020,
+        # and a text column keeps the first-seen casing of values that differ only by case ("north" is read as "North")
+        first_case: dict[str, str] = {}
+        loaded = []
+        for a, b, m in want:
+            key = a.rstrip("".join(chr(i) for i in range(33)))
+            key = first_case.setdefault(key.casefold(), key)
+            loaded.append((key, b, m))
+        want = loaded
+        want_n = [(norm(a), norm(b), norm(m)) for a, b, m in want]
+        got = [(a, int(b) if b is not None else b, m if m != "" else None) for a, b, m in got]
+        want_n = [(a, int(b) if b is not None else b, m) for a, b, m in want_n]
+        diffs: list[str] = []
+        if got != want_n:
+            diffs.append(f"Merged rows {got} != expected {want_n}")
+        arows = [(norm(r.get("Region")), norm(r.get("Units")), norm(r.get("Extra"))) for r in appended["rows"]]
+        arows = [(a, int(b), x if x not in (None, "") else None) for a, b, x in arows]
+        awant = [("North", 1, None), ("South", 2, None), ("East", 3, "x"), ("West", 4, "y")]
+        if appended["headers"] != ["Region", "Units", "Extra"] or arows != awant:
+            diffs.append(f"Appended {appended['headers']} {arows} != expected {awant}")
+        report.add("data_view_cells", "PASS" if not diffs else "GAP", "; ".join(diffs)[:420] if diffs else f"Merged {len(got)} rows, Appended {len(arows)} rows",
+                   "Merged = the left outer join rows, Appended = the union of columns with null for the missing cell (Table.NestedJoin / Table.Combine)", via="e2e")
+        # clustered column chart on the merged table: Manager x sum of Units; the blank manager's total is read under whatever label the chart uses
+        want_tot: dict[str, float] = {}
+        blank_total = 0.0
+        for _, units, mgr in want:
+            if mgr is None:
+                blank_total += units
+            else:
+                want_tot[mgr] = want_tot.get(mgr, 0) + units
+        c.selectTable(merged["source_id"])
+        title = "chart e2e8"
+        c.add_visual("column", title, 40, 40, 480, 300)
+        c.add_field_to_well("X-axis", manager_col)
+        c.add_field_to_well("Y-axis", "Units")
+        series = {str(row["label"]): float(row["value"]) for row in c.visualSeries(title)}
+
+        def split_series(sr: dict[str, float]) -> tuple[dict[str, float], float]:
+            named = {k: v for k, v in sr.items() if k in want_tot}
+            return named, sum(v for k, v in sr.items() if k not in want_tot)
+
+        named, blank = split_series(series)
+        ok = named == {k: float(v) for k, v in want_tot.items()} and blank == blank_total
+        report.add("chart_totals", "PASS" if ok else "GAP", f"chart {manager_col} x sum of Units: {series}"[:400],
+                   f"totals computed in Python from the join rows: {want_tot}, blank manager {blank_total}", via="e2e")
+        project = folder / f"{cid}.npa"
+        saved = c._save_to(project)
+        c2 = StudioController(qt, QSettings(str(folder / f"{cid}.ini"), QSettings.Format.IniFormat))
+        opened = c2.open_project_path(project)
+        h.spin(10)
+        t2 = ts.tables(c2) if opened else {}
+        series2 = {str(row["label"]): float(row["value"]) for row in c2.visualSeries(title)} if opened else {}
+
+        def cells(t: dict[str, Any]) -> Any:
+            return [(name, t[name]["headers"], [{k: norm(v) for k, v in r.items()} for r in t[name]["rows"]], t[name]["types"]) for name in ("Merged", "Appended") if name in t]
+
+        same = opened and cells(t2) == cells(tables) and series2 == series
+        report.add("save_reopen", "PASS" if (saved and same) else "GAP", f"saved={saved} opened={opened}; same cells, types and chart totals: {same}; series {series2}"[:400],
+                   "the saved project reopens with the same cells, types and chart totals", via="e2e")
+        table = {"merged": merged, "appended": appended}
+    except Exception as exc:  # noqa: BLE001
+        last = traceback.extract_tb(exc.__traceback__)[-1]
+        report.add("e2e", "CRASH", f"{type(exc).__name__}: {str(exc)[:200]} at {Path(last.filename).name}:{last.lineno}", "no exception", via="e2e")
+    print(f"{cid} combine: {time.monotonic() - started:.1f}s", flush=True)
+    project = folder / f"{cid}.npa"
+    if not ui or table is None or not project.exists():
+        return
+    from studio_drive import StudioDriver
+
+    report.case, report.family, report.command, report.shape = cid, "e2e", spec_title, "end to end (real app)"
+    try:
+        with StudioDriver(palette=palettes[0], project=str(project), out=folder / "_app" / cid) as d:
+            d.wait("idle", timeout=60)
+            d.click("name=workspaceNavigationButton_Data")
+            d.wait("idle")
+            d.shot(folder / f"{cid}_data__{palettes[0]}.png")
+            grid = data_view_grid(d)  # the Data view opens on the first table of the model; compare it with that table's rows (computed in Python above)
+            d.click("name=workspaceNavigationButton_Report")
+            d.wait("idle")
+            d.shot(folder / f"{cid}_chart__{palettes[0]}.png")
+        problems: list[str] = []
+        if len(grid) != len(want_n):
+            problems.append(f"the Data view shows {len(grid)} rows, the join has {len(want_n)}")
+        else:
+            for (region, units, mgr), row in zip(want_n, grid):  # Region, Units, then the key Code and Manager; a null Manager is shown as '(null)' (CL, class L)
+                if row[:2] != [str(region), str(units)] or (mgr is not None and row[-1] != mgr):
+                    problems.append(f"row {row} != expected {(region, units, mgr)}")
+        report.add("ui_data_view", "UNCHECKED" if not grid else ("GAP" if problems else "PASS"),
+                   "; ".join(problems)[:420] if problems else f"the Data view shows the {len(grid)} Merged rows x {min((len(r) for r in grid), default=0)} columns; Region, Units and every non-null Manager compared cell by cell",
+                   "the Data view shows the merged table's cells (computed in Python from the join)", via="ui")
+    except Exception as exc:  # noqa: BLE001
+        last = traceback.extract_tb(exc.__traceback__)[-1]
+        report.add("ui_data_view", "CRASH", f"{type(exc).__name__}: {str(exc)[:200]} at {Path(last.filename).name}:{last.lineno}", "the app shows the Data view", via="ui")
+
+
 # ------------------------------------------------------------------ one case run
 
 def run_case(qt, c: Case, files: dict[str, Path], report: Report) -> dict[str, Any] | None:
@@ -2115,6 +2283,7 @@ def main(argv: list[str] | None = None) -> int:
     if not ns.no_ui and (not fams or "ui" in fams):
         ui_pass(files, ns.data, ns.out, [p for p in ns.palettes.split(",") if p], report, qt, only)
     run_e2e(qt, files, ns.data, ns.out, report, fams, only, not ns.no_ui, [p for p in ns.palettes.split(",") if p])
+    run_e2e_combine(qt, ns.data, ns.out, report, fams, only, not ns.no_ui, [p for p in ns.palettes.split(",") if p])
     menu_cases = run_menu_cases(qt, files, report, only, fams)
     run_combine_cases(report, files, ns.data, only, fams)
     if not only and (not fams or "inventory" in fams):
