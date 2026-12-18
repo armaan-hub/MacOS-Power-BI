@@ -1018,7 +1018,7 @@ VISUAL_MEASURES: list[tuple[str, str]] = [
 RATIO = ("Ratio", "DIVIDE([Sum Amount], [Sum Qty])")  # allowed since C4b (arithmetic over totals)
 REFUSED_MEASURE = ("Rounded", "ROUND([Sum Amount], 2)")  # ROUND is not on the large-table whitelist
 # (visual title, visual type, category column, measure)
-DATE_AXIS_VISUALS = {"V3 qty by day", "V14 net by day"}  # UX2.2: the twin groups a Date axis; the store draws daily points
+DATE_AXIS_VISUALS = {"V3 qty by day", "V14 net by day"}  # UX2.2: Date-axis visuals; since UX4.3 the store groups them like the twin
 VISUALS: list[tuple[str, str, str, str]] = [
     ("V1 amount by region", "bar", "region", "Sum Amount"),
     ("V2 rows by product", "column", "product", "Row Count"),
@@ -1230,13 +1230,8 @@ def test_fourteen_visuals_are_identical_to_the_in_memory_twin(
 
     def check(title: str) -> None:
         got, want = _read(visual_store, title), _read(visual_twin, title)
-        if title in DATE_AXIS_VISUALS:  # UX2.2: daily points on the store, grouped on the twin: same total, not same points
-            ok = bool(got) and bool(want) and len(got) > len(want) and abs(
-                sum(float(p["value"]) for p in got) - sum(float(p["value"]) for p in want)) < 0.01
-            results.append((title, ok, len(got)))
-            if not ok:
-                differences.append((title, got[:3], want[:3]))
-            return
+        # UX4.3: a Date axis on a large table groups by Year or Month like the in-memory twin: the same points
+        # (the grouping rule is from docs, not measured)
         same = repr(got) == repr(want)  # repr: a NaN is not equal to itself, its text is
         results.append((title, same and bool(got), len(got)))
         if not same or not got:

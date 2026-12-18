@@ -2939,7 +2939,7 @@ class StudioController(QObject):
     ) -> Any:
         """UX4.3: a Date axis on a large table groups by year, or by month when every day is in one year, as the
         in-memory path does (_date_axis_groups). Each group is the measure asked again for the group's days
-        (CALCULATE with a date range), so a non-additive measure is right too.
+        (the days join the filter context), so a non-additive measure is right too.
 
         Returns a StoreAnswer of kind "grouped_date" (rows in calendar order, labels "2024" or "Jan"), a canceled
         RouteRefusal, or None when the days cannot be grouped (no dates, or the store refuses a step): the caller then
@@ -2969,14 +2969,15 @@ class StudioController(QObject):
                  date(low.year + (month == 12), month % 12 + 1, 1))
                 for month in range(low.month, high.month + 1)
             ]
-        name = measure_name.replace("]", "]]")
         rows: list[tuple[str, Any]] = []
         for label, start, end in groups:
-            expression = (
-                f"CALCULATE([{name}], {col} >= DATE({start.year}, {start.month}, {start.day}), "
-                f"{col} < DATE({end.year}, {end.month}, {end.day}))"
+            # the group's days join the filter context (as a slicer does), so any measure the store answers works here
+            group_call = dict(call)
+            group_call["filter_context"] = tuple(call.get("filter_context", ())) + (
+                f"{col} >= DATE({start.year}, {start.month}, {start.day})",
+                f"{col} < DATE({end.year}, {end.month}, {end.day})",
             )
-            answer = route.route_measure(project, expression, **call)
+            answer = route.route_measure(project, measure_name, **group_call)
             if isinstance(answer, route.RouteRefusal):
                 return answer if answer.code == route.CODE_CANCELED else None
             rows.append((label, answer.value))
@@ -3143,7 +3144,7 @@ class StudioController(QObject):
             return []
         rows = [(route.label_for_key(key, spec["column_type"]), value) for key, value in answer.rows]
         return self._store_ordered_rows(
-            rows, spec["x_table_id"], column, spec["bound_table_id"], keep_order=answer.kind == "grouped_date",
+            rows, spec["x_table_id"], column, spec["bound_table_id"], keep_order=getattr(answer, "kind", "") == "grouped_date",
         )
 
     @staticmethod
@@ -3685,7 +3686,7 @@ class StudioController(QObject):
         else:
             rows = [(route.label_for_key(key, spec["column_type"]), value) for key, value in answer.rows]
         series = self._store_ordered_rows(
-            rows, spec["x_table_id"], column, spec["bound_table_id"], keep_order=answer.kind == "grouped_date",
+            rows, spec["x_table_id"], column, spec["bound_table_id"], keep_order=getattr(answer, "kind", "") == "grouped_date",
         )  # app key order: here, never on the worker
         return {"series": series, "text": "", "code": ""}
 

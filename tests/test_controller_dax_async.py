@@ -603,11 +603,8 @@ def test_async_results_equal_the_in_memory_engine(world: World) -> None:
     with _quiet(twin):
         for title, *_ in VISUALS[:5]:
             got, want = read_async(store, title), _read(twin, title)
-            if title in c2.DATE_AXIS_VISUALS:  # UX2.2: daily points on the store, grouped on the twin: same total
-                same = bool(got) and len(got) > len(want) and abs(
-                    sum(float(p["value"]) for p in got) - sum(float(p["value"]) for p in want)) < 0.01
-                results.append((title, same, len(got)))
-                continue
+            # UX4.3: a Date axis on a large table groups by Year or Month like the in-memory twin: the same points
+            # (the grouping rule is from docs, not measured)
             results.append((title, got == want and bool(got), len(got)))
         for label in ("East", "West"):
             store.toggle_cross_filter(SLICER, label)
@@ -636,11 +633,8 @@ def test_async_results_equal_the_in_memory_engine(world: World) -> None:
         # arithmetic measures (C4b): a ratio, a share with an own filter, a net over days
         for title in ("V5 ratio by region", "V13 share by product", "V14 net by day"):
             got, want = read_async(store, title), _read(twin, title)
-            if title in c2.DATE_AXIS_VISUALS:  # UX2.2: daily points on the store, grouped on the twin: same total
-                same = bool(got) and len(got) > len(want) and abs(
-                    sum(float(p["value"]) for p in got) - sum(float(p["value"]) for p in want)) < 0.01
-                results.append((title, same, len(got)))
-                continue
+            # UX4.3: a Date axis on a large table groups by Year or Month like the in-memory twin: the same points
+            # (the grouping rule is from docs, not measured)
             results.append((title, got == want and bool(got), len(got)))
     print(f"[measured] {sum(1 for _, ok, _n in results if ok)} of {len(results)} async visuals identical to the in-memory twin")
     assert all(ok for _, ok, _ in results), results
