@@ -409,7 +409,7 @@ def _start_pytest(env: dict) -> subprocess.Popen:
 
 
 def _start_journeys(env: dict, run_folder: Path) -> subprocess.Popen | None:
-    """The user journeys (dark for all, light for j01, j04, j05) in the background, beside the suite and the smoke."""
+    """The user journeys (dark for all, light for j01, j02, j04, j05, j06, j07) in the background, beside the suite and the smoke."""
     runner = ROOT / "tools" / "studio_journeys.py"
     if not runner.exists():
         return None

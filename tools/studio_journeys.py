@@ -2,7 +2,7 @@
 
     PYTHONPATH=. python3 tools/studio_journeys.py --out <dir> [--only j01,j03] [--palettes dark,light] [--app <.app>]
     PYTHONPATH=. python3 tools/studio_journeys.py --accept --out <dir> [--only ...]       (writes the baselines)
-    PYTHONPATH=. python3 tools/studio_journeys.py --gate --out <dir>                      (dark; j01,j04,j05 also light)
+    PYTHONPATH=. python3 tools/studio_journeys.py --gate --out <dir>                      (dark; j01,j02,j04,j05,j06,j07 also light)
 
 Each journey (tools/journeys/jNN_*.py, function run(d, ctx)) runs in a fresh app process per palette. Steps are named
 with ctx.step(name). A step passes when its checks pass and its screenshot matches the baseline (max channel difference
@@ -42,7 +42,7 @@ GATE_ENV = "STUDIO_JOURNEY_GATE"
 DATA_DIR = Path("/tmp/studio_journey_data")
 DATA_LOCK = Path("/tmp/studio_journey_data.lock")
 DATA_LOCK_WAIT_S = 20 * 60.0
-GATE_LIGHT = ("j01", "j04", "j05")
+GATE_LIGHT = ("j01", "j02", "j04", "j05", "j06", "j07")  # UX4.4: j02, j06, j07 added (their light baselines)
 JOURNEYS = [
     "j01_excel_multi_sheet", "j02_import_applied_steps", "j03_transform_tab", "j04_custom_column",
     "j05_conditional_column", "j06_chart_types_legend", "j07_save_reopen", "j08_views_theme",
@@ -315,10 +315,10 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", required=True, help="run folder (screens and diffs; never inside the repo)")
     parser.add_argument("--only", help="comma separated journey prefixes, e.g. j01,j03")
-    parser.add_argument("--palettes", help="comma separated; default: the gate set (dark for all, light for j01,j04,j05)")
+    parser.add_argument("--palettes", help="comma separated; default: the gate set (dark for all, light for j01,j02,j04,j05,j06,j07)")
     parser.add_argument("--app", help="path to a .app bundle or a python interpreter")
     parser.add_argument("--accept", action="store_true", help="write the baselines from this run")
-    parser.add_argument("--gate", action="store_true", help="the gate set: dark for all, light for j01,j04,j05")
+    parser.add_argument("--gate", action="store_true", help="the gate set: dark for all, light for j01,j02,j04,j05,j06,j07")
     return parser.parse_args(argv)
 
 
