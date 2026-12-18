@@ -26,6 +26,7 @@ import decimal
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import time
@@ -334,13 +335,16 @@ def compare(exp: Expect, headers: list[str], rows: list[dict[str, Any]], types: 
 class Editor:
     """One real Transform Data editor on a candidate. Drives it with the ribbon, the menus and the operation dialog."""
 
-    def __init__(self, qt, candidate) -> None:
+    def __init__(self, qt, candidate, dialog=None) -> None:
         from analytics_studio.local_table_dialogs import TransformDataDialog
 
         self.qt = qt
-        self.dialog = TransformDataDialog(candidate)
-        self.dialog.resize(1300, 800)
-        self.dialog.show()
+        if dialog is not None:  # the editor the controller opened (end-to-end cases)
+            self.dialog = dialog
+        else:
+            self.dialog = TransformDataDialog(candidate)
+            self.dialog.resize(1300, 800)
+            self.dialog.show()
         self.spin()
         self.messages: list[str] = []
         self.via = "ribbon"
@@ -362,10 +366,12 @@ class Editor:
         from analytics_studio.transformations import column_types_after_steps
 
         d = self.dialog
+        self.types_error = ""
         try:
             return column_types_after_steps(d._source_candidate.headers, d._steps, output_headers=self.headers,
                                             initial_types=d._active_source_types(), source_candidate=d._source_candidate)
-        except Exception:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - the controller runs this same function at Close & Apply and shows the message in a box
+            self.types_error = f"{type(exc).__name__}: {exc}"
             return {}
 
     def step_names(self) -> list[str]:
@@ -1085,6 +1091,22 @@ def _shape_cases() -> None:
         ("w17", "Count Rows (error column)", lambda e: (typed(e), e.ribbon("count_rows")), lambda: Expect(rows=1), "count_rows"),
         ("w18", "Add Index Column (error column)", lambda e: (typed(e), e.tool_menu("add_index_column", "From 1")), lambda: Expect(cells={"Index": [1, 2, 3, 4, 5]}, rows=5), "add_index_column"),
     ]
+    # text commands on a column that is not text: the editor shows a result, but Close & Apply (column_types_after_steps) refuses
+    for i, (op, label, rule) in enumerate(text_ops[1:] , start=1):  # clean, lower, upper, proper, reverse
+        case(f"q{i:02d}", "shapes", f"{label} on a whole-number column", "text command on a typed column", "messy",
+             lambda e, op=op: (e.select("Qty"), e.datatype("whole_number"), e.select("Qty"), e.ribbon(op)),
+             lambda: Expect(cells={"Qty": ["#ERROR"] * 12}, rows=12), op=op, rule="Text functions raise 'We cannot convert the value 1 to type Text' on a number (Power Query M Text.Lower/Upper/Proper/Clean pages, from docs, not measured)")
+    for i, (op, label, rule) in enumerate(text_ops[1:], start=6):
+        case(f"q{i:02d}", "shapes", f"{label} on a date column", "text command on a typed column", "messy",
+             lambda e, op=op: (e.select("Date ISO"), e.datatype("date"), e.select("Date ISO"), e.ribbon(op)),
+             lambda: Expect(cells={"Date ISO": ["#ERROR"] * 12}, rows=12), op=op, rule="Text functions raise 'We cannot convert the value #date(...) to type Text' on a date (Power Query M Text pages, from docs, not measured)")
+    case("q11", "shapes", "Text Before Delimiter on a date column", "text command on a typed column", "messy",
+         lambda e: (e.select("Date ISO"), e.datatype("date"), e.select("Date ISO"), e.form("extract_text_by_delimiter", option_combo="before", delimiter_edit="-", value_edit="0")),
+         lambda: Expect(cells={"Date ISO": ["#ERROR"] * 12}, rows=12), op="extract_text_by_delimiter", rule="Text.BeforeDelimiter on a date raises a conversion error (Power Query M Text pages, from docs, not measured)")
+    case("q12", "shapes", "Text Between Delimiters on a date column", "text command on a typed column", "messy",
+         lambda e: (e.select("Date ISO"), e.datatype("date"), e.select("Date ISO"),
+                    e.form("extract_text_between_delimiters", delimiter_edit="-", end_delimiter_edit="-", value_edit="0", end_occurrence_edit="0")),
+         lambda: Expect(cells={"Date ISO": ["#ERROR"] * 12}, rows=12), op="extract_text_between_delimiters", rule="Text.BetweenDelimiters on a date raises a conversion error (Power Query M Text pages, from docs, not measured)")
     for cid, label, drive, expect, op in err_ops:
         case(cid, "shapes", label, "an error cell (Changed Type makes 'x' an error)", "errors", drive, expect, op=op, rule="rows")
 
@@ -1537,6 +1559,331 @@ def run_inventory(report: Report, files: dict[str, Path], data: Path) -> dict[st
     return {"total": total, "disabled": len(seen_pairs), "items": items}
 
 
+# ------------------------------------------------------------------ UI pass: the real app process through tools/studio_drive.py
+
+# (case id, ribbon tab, button object name, in-process op for the editor, ribbon family)
+UI_COMMANDS: list[tuple[str, str, str, str, str]] = [
+    ("u01", "Transform", "powerQueryCommand_trim_text", "trim_text", "text"),
+    ("u02", "Transform", "powerQueryCommand_clean_text", "clean_text", "text"),
+    ("u03", "Transform", "powerQueryCommand_lowercase_text", "lowercase_text", "text"),
+    ("u04", "Transform", "powerQueryCommand_uppercase_text", "uppercase_text", "text"),
+    ("u05", "Transform", "powerQueryCommand_proper_case_text", "proper_case_text", "text"),
+    ("u06", "Transform", "powerQueryCommand_reverse_text", "reverse_text", "text"),
+    ("u07", "Transform", "powerQueryCommand_fill_down", "fill_down", "fill"),
+    ("u08", "Transform", "powerQueryCommand_fill_up", "fill_up", "fill"),
+    ("u09", "Add Column", "powerQueryCommand_duplicate_column", "duplicate_column", "newcol"),
+    ("u10", "Home", "powerQueryCommand_remove_column", "remove_column", "columns"),
+    ("u11", "Transform", "powerQueryCommand_transpose_table", "transpose_table", "pivot"),
+    ("u12", "Transform", "powerQueryCommand_demote_headers", "demote_headers", "rows"),
+    ("u13", "Transform", "powerQueryCommand_count_rows", "count_rows", "rows"),
+    ("u14", "Home", "powerQueryCommand_promote_headers", "promote_headers", "rows"),
+    ("u15", "Home", "powerQuerySortAscendingButton", "sort_asc", "sort"),
+    ("u16", "Home", "powerQuerySortDescendingButton", "sort_desc", "sort"),
+]
+UI_LIGHT = {"u01", "u07", "u09", "u10", "u15"}  # one command per family also in the light palette
+UI_NOT_DRIVEN = ("Commands that need typed dialog fields (Replace Values, Split Column, Filter Rows, Keep/Remove Rows counts, Group By, Pivot, Merge Columns, "
+                 "Extract, Index, Conditional/Custom Column, Using Locale): the driver cannot type into the dialogs' editable combo fields yet "
+                 "(open follow-up UX1.5-driver-followup, same note as journey j03); they are checked in-process only. Menu-only commands "
+                 "(Remove Duplicates, Remove Blank Rows, Unpivot, right-click items) need the collapsed-group menus: not driven here.")
+
+
+def ui_pass(files: dict[str, Path], data: Path, out: Path, palettes: list[str], report: Report, qt, only: set[str] | None) -> list[dict[str, Any]]:
+    """Each command once in the real app: Transform data on a CSV whose first column is the touched column; compare what the preview shows."""
+    from journeys import common
+    from studio_drive import DriveError, StudioDriver
+
+    rows = messy_rows()
+    ui_rows: list[dict[str, Any]] = []
+    for palette in palettes:
+        folder = out / "ui" / palette
+        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            driver = StudioDriver(palette=palette, out=out / "_app" / palette)
+            driver.__enter__()
+        except Exception as exc:  # noqa: BLE001
+            report.case, report.family, report.command, report.shape = "ui", "ui", "start the app", palette
+            report.add("ui_start", "CRASH", f"{type(exc).__name__}: {exc}", "the app starts")
+            continue
+        try:
+            for cid, tab, button, op, fam in UI_COMMANDS:
+                if palette == "light" and cid not in UI_LIGHT:
+                    continue
+                if only and cid not in only:
+                    continue
+                report.case, report.family, report.command, report.shape = cid, "ui", f"UI: {op} ({button})", f"palette {palette}"
+                report.title = report.command
+                started = time.monotonic()
+                try:
+                    for _ in range(2):  # a failed earlier case can leave the editor open: close it before importing the next file
+                        try:
+                            driver.click("name=powerQueryCloseApplyButton")
+                            driver.wait("idle", timeout=20)
+                        except Exception:  # noqa: BLE001
+                            break
+                    touched = "Name" if fam in ("text",) else ("Group" if fam == "fill" else "Name")
+                    if fam == "fill":
+                        headers, source_rows = ["Group", "Item"], fill_rows()
+                    elif op in ("sort_asc", "sort_desc"):
+                        headers, source_rows = ["Region", "Id", "Name"], rows
+                    else:
+                        headers, source_rows = ["Name", "Id", "Qty", "Region"], rows
+                    path = data / f"ui_{cid}.csv"
+                    _write_csv(path, headers, source_rows)
+                    # in-process answer for the same file
+                    e = Editor(qt, load_candidate({"t": path}, "t"))
+                    e.select(headers[0])
+                    if op == "sort_asc":
+                        e.ribbon_sort("asc")
+                    elif op == "sort_desc":
+                        e.ribbon_sort("desc")
+                    else:
+                        e.ribbon(op)
+                    want_first = [str(norm(r.get(e.headers[0]))).strip() for r in e.rows]
+                    want_first = [v for v in want_first if "\n" not in v]
+                    want_count, want_step = len(e.rows), (e.step_names() or [""])[-1]
+                    want_headers = list(e.headers)
+                    e.close()
+                    common.transform_csv(driver, path)
+                    driver.wait("idle")
+                    first = common.preview_first_column(driver)
+                    driver.click(f"name=powerQueryDataPreview item={first[0].strip()}")
+                    driver.wait("idle")
+                    common.click_tab(driver, tab)
+                    if button == "powerQueryCommand_remove_column":  # at this window width the Manage Columns group is collapsed into a menu
+                        driver.click("name=powerQueryRibbonCollapsedGroup text~=Manage")
+                        driver.wait("idle")
+                        driver.click("name=menu_action:Remove Columns")
+                    elif button == "powerQueryCommand_promote_headers":  # in the collapsed Transform group of the Home tab
+                        driver.click("name=powerQueryRibbonCollapsedGroup text=Transform")
+                        driver.wait("idle")
+                        driver.click("name=menu_action:Use First Row as Headers")
+                    else:
+                        driver.click(f"name={button}")
+                    driver.wait("idle")
+                    got_first = [v.strip() for v in common.preview_first_column(driver)]
+                    steps = common.row_labels(common.text_of(driver, "name=powerQueryAppliedStepsPane"))
+                    label = common.line_with(common.text_of(driver), "powerQueryCountLabel") or ""
+                    match = re.search(r"(\d+) columns\D+(\d+) rows", label)
+                    got_count = int(match.group(2)) if match else None
+                    driver.shot(folder / f"{cid}__{palette}.png", target="name=powerQueryEditorDialog")
+                    got_first = [v for v in got_first if v]  # a row with an empty first cell has an empty accessible name: not listed
+                    want_first = [v for v in want_first if v]
+                    ok_first = got_first == want_first[:len(got_first)] and len(got_first) >= min(len(want_first), 8)
+                    report.add("ui_values", "PASS" if ok_first else "GAP", f"UI first column {got_first}; in-process {want_first}"[:420],
+                               "the editor shows the same first column as the in-process run (check ui_values)", via="ui")
+                    report.add("ui_rows", "PASS" if got_count == want_count else "GAP", f"UI says {got_count} rows; in-process {want_count}",
+                               "same row count in the UI label and the in-process preview", via="ui")
+                    last = steps[-1] if steps else ""
+                    report.add("ui_step", "PASS" if last.rstrip("0123456789") == want_step.rstrip("0123456789") else "GAP", f"UI applied steps {steps}; in-process last step '{want_step}'",
+                               "same applied step name", via="ui")
+                    ui_rows.append({"case": cid, "palette": palette, "first": got_first, "steps": steps})
+                    common.click_tab(driver, "Home")
+                    driver.click("name=powerQueryCloseApplyButton")
+                    driver.wait("idle", timeout=30)
+                except (DriveError, Exception) as exc:  # noqa: BLE001 - a sweep reports, it does not stop
+                    last = traceback.extract_tb(exc.__traceback__)[-1]
+                    report.add("ui", "CRASH", f"{type(exc).__name__}: {str(exc)[:200]} at {Path(last.filename).name}:{last.lineno}", "the command works in the app", via="ui")
+                print(f"{cid} ui {palette}: {time.monotonic() - started:.1f}s", flush=True)
+        finally:
+            try:
+                driver.__exit__(None, None, None)
+            except Exception:  # noqa: BLE001
+                pass
+    return ui_rows
+
+
+# ------------------------------------------------------------------ end to end: steps -> Close & Apply -> Data view -> chart -> save -> reopen
+
+def e2e_cases() -> list[dict[str, Any]]:
+    """One case per family: the editor steps (functions of an Editor), the cleaned table expected in plain Python, the chart (category, number) and its totals."""
+    rows = messy_rows()
+    clean_name = lambda n: clean_text(ws_strip(n)).lower()  # noqa: E731
+    out: list[dict[str, Any]] = []
+
+    def totals(keys: list[Any], values: list[float]) -> dict[Any, float]:
+        acc: dict[Any, float] = {}
+        for k, v in zip(keys, values):
+            acc[k] = acc.get(k, 0) + v
+        return acc
+
+    # 1 text cleaning
+    out.append({
+        "family": "text", "title": "text cleaning: trim, clean, lowercase, replace", "source": "messy", "table": "messy",
+        "steps": lambda e: (e.select("Name"), e.ribbon("trim_text"), e.select("Name"), e.ribbon("clean_text"), e.select("Name"), e.ribbon("lowercase_text"),
+                            e.select("Name"), e.dedicated("replace_value", {"replaceValuesFind": "j", "replaceValuesWith": "J"}),
+                            e.select("Qty"), e.datatype("whole_number")),
+        "cells": {"Name": [clean_name(r["Name"]).replace("j", "J") for r in rows], "Qty": [int(r["Qty"]) for r in rows]}, "rows": 12,
+        "chart": ("Name", "Qty", totals([clean_name(r["Name"]).replace("j", "J") for r in rows], [int(r["Qty"]) for r in rows])),
+    })
+    # 2 rows
+    out.append({
+        "family": "rows", "title": "rows: demote, remove top rows, promote headers, remove blank rows, remove duplicates", "source": "title", "table": "title_block",
+        "steps": lambda e: (e.ribbon("demote_headers"), e.form("remove_top_rows", value_edit="2"), e.ribbon("promote_headers"), e.menu("remove_blank_rows"),
+                            e.menu("remove_duplicates"), e.select("Units"), e.datatype("whole_number")),
+        "cells": {"Region": ["North", "South", "East", "West"], "Units": [1, 2, 3, 4]}, "rows": 4, "headers": ["Region", "Product", "Units"],
+        "chart": ("Region", "Units", {"North": 1, "South": 2, "East": 3, "West": 4}),
+    })
+    # 3 types and dates
+    days = list(range(5, 17))
+    out.append({
+        "family": "types", "title": "types and dates: change type, using locale, date text, replace errors", "source": "messy", "table": "messy",
+        "steps": lambda e: (e.select("Qty"), e.datatype("whole_number"), e.select("Date ISO"), e.datatype("date"), e.select("Stamp"), e.datatype("datetime"),
+                            e.select("Date DMY"), e.form("convert_type_using_locale", option_combo="date", culture_edit="en-GB")),
+        "cells": {"Qty": [int(r["Qty"]) for r in rows], "Date ISO": [D(2024, 3, d) for d in days], "Date DMY": [D(2024, 3, d) for d in days],
+                  "Stamp": [DT(2024, 3, d, 14, 30, i) for i, d in enumerate(days)]}, "rows": 12,
+        "types": {"Qty": "whole_number", "Date ISO": "date", "Stamp": "datetime", "Date DMY": "date"},
+        "chart": ("Region", "Qty", totals([r["Region"] for r in rows], [int(r["Qty"]) for r in rows])),
+    })
+    # 4 split / merge / extract
+    codes = [r["Code"] for r in rows]
+    out.append({
+        "family": "split", "title": "split, merge, extract", "source": "messy", "table": "messy",
+        "steps": lambda e: (e.select("Code"), e.dedicated("split_column", {"splitDelimiterCombo": "--custom--", "splitCustomDelimiterEdit": "-", "splitAtEachRadio": True}),
+                            e.select("Date ISO"), e.form("extract_text_between_delimiters", delimiter_edit="-", end_delimiter_edit="-", value_edit="0", end_occurrence_edit="0"),
+                            e.select("Region", "Code.1"), e.form("merge_columns", checks=["Region", "Code.1"], delimiter_edit=" ", value_edit="RegionCode"),
+                            e.select("Qty"), e.datatype("whole_number")),
+        "cells": {"RegionCode": [f"{r['Region']} {c.split('-')[0]}" for r, c in zip(rows, codes)], "Code.2": [c.split("-")[1] if "-" in c else None for c in codes],
+                  "Date ISO": ["03"] * 12}, "rows": 12,
+        "chart": ("RegionCode", "Qty", totals([f"{r['Region']} {c.split('-')[0]}" for r, c in zip(rows, codes)], [int(r["Qty"]) for r in rows])),
+    })
+    # 5 reshape
+    wr = wide_rows()
+    out.append({
+        "family": "reshape", "title": "reshape: unpivot, change type, group by", "source": "wide", "table": "wide",
+        "steps": lambda e: (e.select("Region", "Product"), e.menu("unpivot_other_columns"), e.select("Value"), e.datatype("whole_number"),
+                            e.dedicated("group_by", {"groupByColumnCombo_0": "Attribute", "groupByOperation_0": "sum", "groupByAggColumn_0": "Value", "groupByNewName_0": "Total"})),
+        "cells": {"Attribute": ["Jan", "Feb", "Mar"], "Total": [sum(int(r["Jan"]) for r in wr), sum(int(r["Feb"]) for r in wr), sum(int(r["Mar"]) for r in wr)]}, "rows": 3,
+        "headers": ["Attribute", "Total"], "chart": ("Attribute", "Total", {"Jan": 100, "Feb": 200, "Mar": 300}),
+    })
+    # 6 new columns
+    out.append({
+        "family": "newcol", "title": "new columns: index, conditional, duplicate, custom", "source": "messy", "table": "messy",
+        "steps": lambda e: (e.select("Qty"), e.datatype("whole_number"), e.tool_menu("add_index_column", "From 1"),
+                            e.dedicated("conditional_column", {"conditionalColumnNameEdit": "Zone", "conditionalClauseColumn": "Region", "conditionalClauseOperator": "equals",
+                                                               "conditionalClauseTestValue": "North", "conditionalClauseOutputValue": "N", "conditionalElseValue": "S"}),
+                            e.select("Name"), e.ribbon("duplicate_column"), e.custom_column("Label", 'Text.Upper([Region]) & "-" & [Code]')),
+        "cells": {"Index": list(range(1, 13)), "Zone": ["N" if r["Region"] == "North" else "S" for r in rows], "Name - Copy": [r["Name"].rstrip("".join(chr(i) for i in range(33))) for r in rows],  # the model-load rule drops trailing U+0000..U+0020 (VertiPaq; store/text_rules.py)
+                  "Label": [f"{r['Region'].upper()}-{r['Code']}" for r in rows]}, "rows": 12,
+        "chart": ("Zone", "Qty", totals(["N" if r["Region"] == "North" else "S" for r in rows], [int(r["Qty"]) for r in rows])),
+    })
+    return out
+
+
+def run_e2e(qt, files: dict[str, Path], data: Path, out: Path, report: Report, fams: set[str] | None, only: set[str] | None, ui: bool, palettes: list[str]) -> None:
+    """Part C. Runs the families through the real controller (offscreen), then shows the saved project in the real app (dark PNGs)."""
+    if fams and "e2e" not in fams:
+        return
+    from unittest.mock import patch
+
+    from PySide6.QtCore import QSettings
+    from PySide6.QtWidgets import QDialog
+
+    import transfer_sweep as ts
+    from analytics_studio.controller import StudioController
+    from analytics_studio.local_table_dialogs import TransformDataDialog
+
+    h = ts.Harness()
+    cmb = write_combine_data(data)
+    folder = out / "e2e"
+    folder.mkdir(parents=True, exist_ok=True)
+    cases = e2e_cases()
+    for number, spec in enumerate(cases, start=1):
+        cid = f"e2e{number}"
+        if only and cid not in only:
+            continue
+        report.case, report.family, report.command, report.shape = cid, "e2e", spec["title"], "end to end"
+        report.title = spec["title"]
+        started = time.monotonic()
+        try:
+            c = h.controller()
+            h.run(c, files[spec["source"]], kind="csv", action="load")
+            tb = ts.tables(c)
+            name = next(iter(tb))
+            sid = tb[name]["source_id"]
+            seen: dict[str, Any] = {}
+
+            def editor(dialog, _seen) -> int:
+                dialog.query_list.setCurrentRow(dialog._query_order.index(sid))
+                h.spin()
+                e = Editor(qt, None, dialog=dialog)
+                spec["steps"](e)
+                seen["error"] = e.error_text()
+                seen["steps"] = e.step_names()
+                seen["headers"] = list(e.headers)
+                dialog._accept_candidate()
+                return QDialog.DialogCode.Accepted if dialog.accepted_queries is not None else QDialog.DialogCode.Rejected
+
+            res = h.open_editor(c, editor)
+            h.spin(10)
+            applied = bool(res.get("result"))
+            table = next(iter(ts.tables(c).values()))
+            if applied:
+                report.add("close_apply", "PASS", f"applied=True; steps {seen.get('steps')}", f"Close & Apply loads the cleaned table ({DOCS})", via="e2e")
+            else:
+                report.add("close_apply", "CRASH", f"Close & Apply refused with an error box: {h.messages[-1:] or seen.get('error')}; steps {seen.get('steps')}"[:480],
+                           f"Close & Apply loads the cleaned table ({DOCS})", via="e2e")
+                continue
+            exp = Expect(headers=spec.get("headers"), cells=spec["cells"], rows=spec["rows"], types=spec.get("types"))
+            diff, _ = compare(exp, table["headers"], table["rows"], table["types"])
+            report.add("data_view_cells", "PASS" if not diff else "GAP", "; ".join(diff)[:400] if diff else f"{len(table['rows'])} rows, columns {table['headers']}",
+                       "the model table holds the cleaned cells the editor showed (the Data view reads them)", via="e2e")
+            cx, cy, want = spec["chart"]
+            title = f"chart {cid}"
+            c.add_visual("column", title, 40, 40, 480, 300)
+            c.add_field_to_well("X-axis", cx)
+            c.add_field_to_well("Y-axis", cy)
+            series = {row["label"]: row["value"] for row in c.visualSeries(title)}
+            ok = {str(k): float(v) for k, v in want.items()} == {str(k): float(v) for k, v in series.items()}
+            report.add("chart_totals", "PASS" if ok else "GAP", f"chart {cx} x sum of {cy}: {series}"[:400], f"totals computed in Python from the cleaned rows: {want}", via="e2e")
+            project = folder / f"{cid}.npa"
+            saved = c._save_to(project)
+            c2 = StudioController(qt, QSettings(str(folder / f"{cid}.ini"), QSettings.Format.IniFormat))
+            opened = c2.open_project_path(project)
+            h.spin(10)
+            table2 = next(iter(ts.tables(c2).values())) if opened else {"headers": [], "rows": [], "types": {}}
+            series2 = {row["label"]: row["value"] for row in c2.visualSeries(title)} if opened else {}
+            same = (table2["headers"] == table["headers"] and [{k: norm(v) for k, v in r.items()} for r in table2["rows"]] == [{k: norm(v) for k, v in r.items()} for r in table["rows"]]
+                    and table2["types"] == table["types"] and series2 == series)
+            report.add("save_reopen", "PASS" if (saved and opened and same) else "GAP",
+                       f"saved={saved} opened={opened}; same cells and types: {table2['headers'] == table['headers'] and table2['types'] == table['types']}; series {series2}"[:400],
+                       "the saved project reopens with the same cells, types and chart totals", via="e2e")
+        except Exception as exc:  # noqa: BLE001
+            last = traceback.extract_tb(exc.__traceback__)[-1]
+            report.add("e2e", "CRASH", f"{type(exc).__name__}: {str(exc)[:200]} at {Path(last.filename).name}:{last.lineno}", "no exception", via="e2e")
+        print(f"{cid} {spec['family']}: {time.monotonic() - started:.1f}s", flush=True)
+    if not ui:
+        return
+    from journeys import common
+    from studio_drive import StudioDriver
+
+    for palette in palettes[:1]:  # the PNGs of the Data view and the chart are dark
+        for number, spec in enumerate(cases, start=1):
+            cid = f"e2e{number}"
+            project = folder / f"{cid}.npa"
+            if not project.exists() or (only and cid not in only):
+                continue
+            report.case, report.family, report.command, report.shape = cid, "e2e", spec["title"], "end to end (real app)"
+            try:
+                with StudioDriver(palette=palette, project=str(project), out=folder / "_app" / cid) as d:
+                    d.wait("idle", timeout=60)
+                    d.click("name=workspaceNavigationButton_Data")
+                    d.wait("idle")
+                    d.shot(folder / f"{cid}_data__{palette}.png")
+                    text = common.text_of(d)
+                    first = [v for v in common.row_labels(text)]
+                    d.click("name=workspaceNavigationButton_Report")
+                    d.wait("idle")
+                    d.shot(folder / f"{cid}_chart__{palette}.png")
+                    wanted = [str(norm(v)) for v in next(iter(spec["cells"].values()))]
+                    shown = [v.strip() for v in first]
+                    hit = sum(1 for v in wanted if v.strip() in shown)
+                    report.add("ui_data_view", "PASS" if hit >= min(len(wanted), 3) else "GAP",
+                               f"the Data view lists {len(shown)} text rows, {hit} of the {len(wanted)} cleaned first-column values found", "the Data view shows the cleaned cells", via="ui")
+            except Exception as exc:  # noqa: BLE001
+                last = traceback.extract_tb(exc.__traceback__)[-1]
+                report.add("ui_data_view", "CRASH", f"{type(exc).__name__}: {str(exc)[:200]} at {Path(last.filename).name}:{last.lineno}", "the app shows the Data view", via="ui")
+
+
 # ------------------------------------------------------------------ one case run
 
 def run_case(qt, c: Case, files: dict[str, Path], report: Report) -> dict[str, Any] | None:
@@ -1567,6 +1914,9 @@ def run_case(qt, c: Case, files: dict[str, Path], report: Report) -> dict[str, A
             return None
         expected = c.expect()
         headers, rows, types = editor.headers, editor.rows, editor.types()
+        if getattr(editor, "types_error", ""):
+            report.add("close_apply_check", "CRASH", f"the editor shows the result, but Close & Apply would show an error box: {editor.types_error}"[:420],
+                       "the editor and Close & Apply agree: a step that cannot be applied is refused when it is added", via=editor.via)
         diff, _ = compare(expected, headers, rows, types)
         rule = RULES.get(c.rule, c.rule)
         if expected.robust:
@@ -1660,6 +2010,7 @@ def main(argv: list[str] | None = None) -> int:
     only = {x.strip() for x in ns.only.split(",") if x.strip()} or None
     fams = {x.strip() for x in ns.families.split(",") if x.strip()} or None
     files = write_data(ns.data)
+    write_combine_data(ns.data)
     from PySide6.QtWidgets import QApplication
 
     qt = QApplication.instance() or QApplication(["clean sweep"])
@@ -1672,6 +2023,9 @@ def main(argv: list[str] | None = None) -> int:
         started = time.monotonic()
         results[c.cid] = run_case(qt, c, files, report)
         print(f"{c.cid} {c.command} / {c.shape}: {time.monotonic() - started:.1f}s", flush=True)
+    if not ns.no_ui and (not fams or "ui" in fams):
+        ui_pass(files, ns.data, ns.out, [p for p in ns.palettes.split(",") if p], report, qt, only)
+    run_e2e(qt, files, ns.data, ns.out, report, fams, only, not ns.no_ui, [p for p in ns.palettes.split(",") if p])
     menu_cases = run_menu_cases(qt, files, report, only, fams)
     run_combine_cases(report, files, ns.data, only, fams)
     if not only and (not fams or "inventory" in fams):

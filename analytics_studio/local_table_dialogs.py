@@ -12696,6 +12696,15 @@ class TransformDataDialog(QDialog):
             next_metadata = validate_applied_step_metadata(
                 deepcopy(self._step_metadata), len(self._steps)
             ) if at < len(self._steps) else list(self._step_metadata)
+            # UX5.1: the type tracker Close & Apply runs raises for a text command on a typed column (an import's retag Changed Type
+            # step keeps the cells as read, so the replay above accepts it); ask it now, so the step is refused when added and not
+            # with an error box at Close & Apply.
+            column_types_after_steps(
+                self._source_candidate.headers, next_steps,
+                output_headers=transformed.headers,
+                initial_types=self._active_source_types(),
+                source_candidate=self._source_candidate,
+            )
         except TransformationError as exc:
             self._show_error(str(exc))
             return False
