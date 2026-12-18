@@ -2051,6 +2051,12 @@ Rectangle {
                         Binding { target: panelLoader.item; property: "showBackground"; value: false; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "showBorder"; value: false; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "enabled"; value: false; when: panelLoader.item !== null }
+                        // the panels share one value axis: the card reports the first panel's tick texts (read by tools/ui_charts.py)
+                        Connections {
+                            target: panelLoader.item
+                            enabled: index === 0 && panelLoader.item !== null
+                            function onValueTickTextsChanged() { root.valueTickTexts = panelLoader.item.valueTickTexts }
+                        }
                     }
                 }
             }

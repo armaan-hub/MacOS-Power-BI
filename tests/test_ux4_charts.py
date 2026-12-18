@@ -190,6 +190,7 @@ def test_small_multiples_render_a_grid_with_one_shared_axis(studio, v_type) -> N
     ticks = [list(c.property("valueTickTexts").toVariant()) if hasattr(c.property("valueTickTexts"), "toVariant")
              else list(c.property("valueTickTexts")) for c in cards]
     assert ticks[0] and all(t == ticks[0] for t in ticks), ticks  # one shared value axis
+    assert list(_list_property(card, "valueTickTexts")) == ticks[0]  # the card reports the shared axis (chart tool)
     # the panels lie in 2 columns and 2 rows, inside the card
     xs = sorted({round(loader.mapToItem(card, 0, 0).x()) for loader in loaders})
     ys = sorted({round(loader.mapToItem(card, 0, 0).y()) for loader in loaders})
