@@ -216,23 +216,22 @@ class SplitColumnByDelimiterDialogTests(TestCase):
         actions = menu.actions()
         self.assertEqual(len(actions), 7)
 
-        # 2 enabled, 5 disabled
+        # UX5.4 (CL-011): all 7 items are enabled; Power BI offers them all (from docs, not measured: Microsoft 'Split columns by number of characters / character transition' pages)
         self.assertEqual(actions[0].text(), "By Delimiter...")
         self.assertTrue(actions[0].isEnabled())
         self.assertEqual(actions[1].text(), "By Positions...")
         self.assertTrue(actions[1].isEnabled())
 
-        expected_disabled = [
+        expected_enabled = [
             "By Number of Characters...",
             "By Lowercase to Uppercase",
             "By Uppercase to Lowercase",
             "By Digit to Non-Digit",
             "By Non-Digit to Digit",
         ]
-        for idx, text in enumerate(expected_disabled, start=2):
+        for idx, text in enumerate(expected_enabled, start=2):
             self.assertEqual(actions[idx].text(), text)
-            self.assertFalse(actions[idx].isEnabled())
-            self.assertEqual(actions[idx].toolTip(), "Not supported yet")
+            self.assertTrue(actions[idx].isEnabled())
 
         # Select column 1 ("Text")
         dialog.preview.selectColumn(1)

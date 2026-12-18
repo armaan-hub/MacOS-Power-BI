@@ -100,6 +100,7 @@ from analytics_studio.file_import import (
 from analytics_studio.import_preview_dialog import ImportPreviewTableModel
 from analytics_studio.import_steps import GENERATED_ROW_TOOLTIP, import_display_rows
 from analytics_studio.inline_data import parse_pasted_table, source_from_candidate
+from analytics_studio import pq_column_commands
 from analytics_studio.power_query_step_names import (
     assign_step_names,
     is_known_power_bi_step,
@@ -6429,6 +6430,7 @@ class TransformDataDialog(QDialog):
             enabled: bool = True,
             menu_label: str | None = None,
             max_width: int | None = None,
+            menu_state: Any = None,
         ) -> dict[str, Any]:
             entry = {
                 "label": label,
@@ -6452,6 +6454,8 @@ class TransformDataDialog(QDialog):
                 entry["menu_label"] = menu_label
             if max_width is not None:
                 entry["max_width"] = max_width
+            if menu_state is not None:
+                entry["menu_state"] = menu_state
             return entry
 
         self.home_advanced_editor_button = QToolButton(self)
@@ -6546,11 +6550,24 @@ class TransformDataDialog(QDialog):
                 "splitColumnByPositionsAction",
                 "split_column_by_positions",
             ),
-            ("By Number of Characters...", lambda: None, False, "Not supported yet", None, None),
-            ("By Lowercase to Uppercase", lambda: None, False, "Not supported yet", None, None),
-            ("By Uppercase to Lowercase", lambda: None, False, "Not supported yet", None, None),
-            ("By Digit to Non-Digit", lambda: None, False, "Not supported yet", None, None),
-            ("By Non-Digit to Digit", lambda: None, False, "Not supported yet", None, None),
+            (
+                "By Number of Characters...",
+                lambda: self._open_split_by_characters_dialog(),
+                True, None, "splitColumnByCharactersAction", None,
+            ),
+            *(
+                (
+                    label,
+                    lambda mode=mode: self._run_split_by_characters(mode, 0),
+                    True, None, f"splitColumn_{mode}_Action", None,
+                )
+                for label, mode in (
+                    ("By Lowercase to Uppercase", "lower_upper"),
+                    ("By Uppercase to Lowercase", "upper_lower"),
+                    ("By Digit to Non-Digit", "digit_nondigit"),
+                    ("By Non-Digit to Digit", "nondigit_digit"),
+                )
+            ),
         ]
         home_groups = [
             ("Close", [{
@@ -6799,6 +6816,50 @@ class TransformDataDialog(QDialog):
                 command("Text Before/After Delimiter", "extract_text_by_delimiter", "Extract text around a selected delimiter occurrence.", slot=(2, 1, 1, 1)),
                 command("Text Between Delimiters", "extract_text_between_delimiters", "Extract text between matching delimiters.", slot=(3, 1, 1, 1)),
             ], "office"),
+            ("Text Functions", [
+                action(
+                    "Extract",
+                    "Replace the column with its length, first or last characters, or a range of characters.",
+                    lambda: None,
+                    object_name="powerQueryTransformExtractButton",
+                    size="small",
+                    slot=(0, 0, 1, 1),
+                    menu_items=self._column_command_menu_items("extract", add_column=False),
+                    menu_state=self._column_command_menu_state,
+                ),
+                action(
+                    "Format",
+                    "Add a prefix or a suffix to every value of the column.",
+                    lambda: None,
+                    object_name="powerQueryTransformFormatButton",
+                    size="small",
+                    slot=(0, 1, 1, 1),
+                    menu_items=self._column_command_menu_items("format", add_column=False),
+                    menu_state=self._column_command_menu_state,
+                ),
+            ], "office"),
+            ("Date and Number Columns", [
+                action(
+                    "Date",
+                    "Replace a date column with its year, month, quarter, day or a start or end of month.",
+                    lambda: None,
+                    object_name="powerQueryTransformDateButton",
+                    size="small",
+                    slot=(0, 0, 1, 1),
+                    menu_items=self._column_command_menu_items("date", add_column=False),
+                    menu_state=self._column_command_menu_state,
+                ),
+                action(
+                    "Rounding",
+                    "Round the values of a number column.",
+                    lambda: None,
+                    object_name="powerQueryTransformRoundingButton",
+                    size="small",
+                    slot=(0, 1, 1, 1),
+                    menu_items=self._column_command_menu_items("rounding", add_column=False),
+                    menu_state=self._column_command_menu_state,
+                ),
+            ], "office"),
             ("Rows", [
                 command("Filter Rows", "filter_rows", "Filter one column with a supported comparison.", slot=(0, 0, 1, 1)),
                 command("Advanced Filter", "filter_rows_advanced", "Build an AND/OR filter across columns.", slot=(1, 0, 1, 1)),
@@ -6831,6 +6892,38 @@ class TransformDataDialog(QDialog):
                 command("Merge Columns", "merge_columns", "Combine selected columns in their displayed order.", size="medium", slot=(0, 0, 3, 1)),
                 command("Text Before/After Delimiter", "extract_text_by_delimiter", "Extract text around a selected delimiter occurrence.", slot=(0, 1, 1, 1)),
                 command("Text Between Delimiters", "extract_text_between_delimiters", "Extract text between matching delimiters.", slot=(1, 1, 1, 1)),
+                action(
+                    "Extract",
+                    "Add a column with the length, first or last characters, or a range of characters of the selected text column.",
+                    lambda: None,
+                    object_name="powerQueryAddExtractButton",
+                    size="small",
+                    slot=(0, 2, 1, 1),
+                    menu_items=self._column_command_menu_items("extract", add_column=True),
+                    menu_state=self._column_command_menu_state,
+                ),
+            ], "office"),
+            ("From Date and Number", [
+                action(
+                    "Date",
+                    "Add a column with the year, month, quarter, day or a start or end of month of the selected date column.",
+                    lambda: None,
+                    object_name="powerQueryAddDateButton",
+                    size="small",
+                    slot=(0, 0, 1, 1),
+                    menu_items=self._column_command_menu_items("date", add_column=True),
+                    menu_state=self._column_command_menu_state,
+                ),
+                action(
+                    "Rounding",
+                    "Add a column with the rounded values of the selected number column.",
+                    lambda: None,
+                    object_name="powerQueryAddRoundingButton",
+                    size="small",
+                    slot=(0, 1, 1, 1),
+                    menu_items=self._column_command_menu_items("rounding", add_column=True),
+                    menu_state=self._column_command_menu_state,
+                ),
             ], "office"),
         ]
 
@@ -7104,6 +7197,10 @@ class TransformDataDialog(QDialog):
                                         self.ribbon_menu_actions.setdefault(str(op_key), menu_action)
                                 else:
                                     self.ribbon_menu_actions.setdefault(str(op_keys), menu_action)
+                        if entry.get("menu_state"):
+                            menu.aboutToShow.connect(
+                                lambda target=menu, update=entry["menu_state"]: update(target)
+                            )
                         button.setMenu(menu)
                         button.setPopupMode(
                             QToolButton.ToolButtonPopupMode.MenuButtonPopup
@@ -7320,6 +7417,9 @@ class TransformDataDialog(QDialog):
             mirrors.append((action, member, member.isCheckable()))
 
         def sync_states() -> None:
+            for _member, entry in group_buttons:
+                if entry.get("menu_state") and _member.menu() is not None:
+                    entry["menu_state"](_member.menu())
             for action, member, checkable in mirrors:
                 action.setEnabled(member.isEnabled())
                 if checkable:
@@ -7462,6 +7562,14 @@ class TransformDataDialog(QDialog):
             "powerQueryMergeQueriesButton": "table_multiple",
             "powerQueryDetectDataTypesButton": "sparkle",
             "powerQueryDiagramViewButton": "flowchart",
+            # UX5.4: the Extract / Format / Date / Rounding menus of the Transform and Add Column tabs
+            "powerQueryTransformExtractButton": "text_add",
+            "powerQueryAddExtractButton": "text_add",
+            "powerQueryTransformFormatButton": "text_align_left",
+            "powerQueryTransformDateButton": "calendar",
+            "powerQueryAddDateButton": "calendar",
+            "powerQueryTransformRoundingButton": "math_symbols",
+            "powerQueryAddRoundingButton": "math_symbols",
         }
         label_icons = {
             "advanced editor": "code",
@@ -7965,6 +8073,177 @@ class TransformDataDialog(QDialog):
         before = len(self._steps)
         self._apply_direct_operation("keep_rows_with_errors", selected)
         self._finish_insert(len(self._steps) > before, prior_row)
+
+    # ---- UX5.4: Extract / Date / Rounding / Format commands (analytics_studio/pq_column_commands.py)
+    def _column_command_menu_items(self, group: str, *, add_column: bool) -> list[tuple[Any, ...]]:
+        """The menu entries of one command group for the Transform tab (in place) or the Add Column tab (new column)."""
+        mode = "add" if add_column else "transform"
+        items: list[tuple[Any, ...]] = []
+        for command in pq_column_commands.commands_in(group, add_column=add_column):
+            items.append((
+                command.label,
+                lambda key=command.key, adding=add_column: self._run_column_command(key, add_column=adding),
+                True,
+                None,
+                f"pqColumnCommand_{mode}_{command.key}",
+                None,  # not in ribbon_menu_actions: that map holds the operations of the step form (a test pins the two equal)
+            ))
+        return items
+
+    def _column_command_menu_state(self, menu: QMenu) -> None:
+        """Before a column-command menu opens: grey the items the selected column's type does not allow, say why in the tooltip."""
+        selected = self._selected_preview_columns()
+        column = selected[0] if selected else None
+        column_type = self._column_command_type(column) if column else None
+        for menu_action in menu.actions():
+            name = menu_action.objectName()
+            if not name.startswith("pqColumnCommand_"):
+                continue
+            key = name.split("_", 2)[2]
+            reason = (
+                "Select a column in the preview first." if column is None
+                else pq_column_commands.disabled_reason(key, column_type, column_name=column)
+            )
+            menu_action.setEnabled(reason is None)
+            menu_action.setToolTip(reason or "")
+
+    def _column_command_type(self, column: str) -> str | None:
+        try:
+            types = self._custom_column_types(self._editor_base_candidate(), None) or {}
+        except Exception:
+            return None
+        return types.get(column, "text")
+
+    def _ask_column_command_args(self, key: str) -> list[Any] | None:
+        """The values a command needs (a count, a start and a count, digits, a text). None = the user cancelled."""
+        command = pq_column_commands.COMMANDS[key]
+        title = command.label.rstrip(".")
+        args: list[Any] = []
+        for name in command.arg_names:
+            if name == "text":
+                value, accepted = QInputDialog.getText(self, title, "Text to add")
+            else:
+                prompt = {"count": "Number of characters", "start": "Start index (0 is the first character)",
+                          "digits": "Number of decimal places"}[name]
+                low = -100 if name == "digits" else 0
+                default = 1 if name == "count" else 0
+                value, accepted = QInputDialog.getInt(self, title, prompt, default, low, 10_000)
+            if not accepted:
+                return None
+            args.append(value)
+        return args
+
+    def _run_column_command(self, key: str, *, add_column: bool, args: list[Any] | None = None) -> bool:
+        """Add the step of one column command to the selected column(s). True when a step was added."""
+        command = pq_column_commands.COMMANDS[key]
+        if not self._confirm_insert_step():
+            return False
+        prior_row = self._selected_step_index()
+        selected = self._selected_preview_columns()
+        if not selected:
+            self._insert_at = None
+            self._show_error("Select a column in the preview first.")
+            return False
+        for column in selected[:1] if add_column else selected:
+            reason = pq_column_commands.disabled_reason(key, self._column_command_type(column), column_name=column)
+            if reason:
+                self._insert_at = None
+                self._show_error(reason)
+                return False
+        if args is None:
+            args = self._ask_column_command_args(key) if command.arg_names else []
+            if args is None:
+                self._insert_at = None
+                return False
+        try:
+            args = pq_column_commands.check_arguments(key, args)
+        except ValueError as exc:
+            self._insert_at = None
+            self._show_error(str(exc))
+            return False
+        self._clear_step_selection()
+        before = len(self._steps)
+        if add_column:
+            column = selected[0]
+            base_name = command.new_column_name or command.label
+            taken = set(self._editor_base_candidate().headers)
+            name, suffix = base_name, 0
+            while name in taken:  # (guess) Power BI's rule for a name that is taken is not measured here
+                suffix += 1
+                name = f"{base_name} {suffix}"
+            in_type = self._column_command_type(column)
+            self._add_step(
+                {
+                    "op": "add_custom_column", "name": name,
+                    "expression": pq_column_commands.expression(key, pq_column_commands.column_reference(column), args),
+                    **({} if pq_column_commands.resolved_output_type(key, args, in_type) == "text"
+                       else {"output_type": pq_column_commands.resolved_output_type(key, args, in_type)}),
+                },
+                step_name=command.add_step_name,
+            )
+        else:
+            for column in selected:
+                step = {"op": "transform_column_function", "column": column, "function": key, "args": list(args)}
+                if not self._add_step(step, power_bi_name=True):
+                    break
+        added = len(self._steps) > before
+        self._finish_insert(added, prior_row)
+        return added
+
+    def _open_split_by_characters_dialog(self) -> None:
+        """Split Column > By Number of Characters: how many characters, and once from the left, once from the right, or repeatedly."""
+        dialog = QDialog(self)
+        dialog.setObjectName("splitByCharactersDialog")
+        dialog.setWindowTitle("Split Column by Number of Characters")
+        layout = QFormLayout(dialog)
+        count_box = QSpinBox(dialog)
+        count_box.setObjectName("splitByCharactersCount")
+        count_box.setRange(1, 10_000)
+        count_box.setValue(1)
+        mode_box = QComboBox(dialog)
+        mode_box.setObjectName("splitByCharactersMode")
+        for label, mode in (
+            ("Once, as far left as possible", "left"),
+            ("Once, as far right as possible", "right"),
+            ("Repeatedly", "repeat"),
+        ):
+            mode_box.addItem(label, mode)
+        layout.addRow("Number of characters", count_box)
+        layout.addRow("Split", mode_box)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, dialog)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addRow(buttons)
+        self._split_by_characters_dialog = dialog
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._run_split_by_characters(str(mode_box.currentData()), count_box.value())
+
+    def _run_split_by_characters(self, mode: str, count: int) -> bool:
+        """Add the split step of the selected text column. ``left`` is a positional split {0, count}; the rest are their own step."""
+        if not self._confirm_insert_step():
+            return False
+        prior_row = self._selected_step_index()
+        selected = self._selected_preview_columns()
+        if not selected:
+            self._insert_at = None
+            self._show_error("Select a column in the preview first.")
+            return False
+        column = selected[0]
+        column_type = self._column_command_type(column) or "text"
+        if column_type != "text":
+            self._insert_at = None
+            self._show_error(f"Split Column needs a text column; column {column!r} is {column_type.replace('_', ' ')}.")
+            return False
+        self._clear_step_selection()
+        before = len(self._steps)
+        if mode == "left":
+            step = {"op": "split_column_by_positions", "column": column, "positions": [0, count]}
+        else:
+            step = {"op": "split_column_by_characters", "column": column, "mode": mode, "count": count}
+        self._add_step(step, power_bi_name=True)
+        added = len(self._steps) > before
+        self._finish_insert(added, prior_row)
+        return added
 
     def _select_ribbon_sort(self, direction: str) -> None:
         if not self._confirm_insert_step():
