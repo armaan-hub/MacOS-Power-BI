@@ -605,3 +605,73 @@ Power BI answer check of import types and header names (VM parked), CH-002 drill
 UI-018 missing Power BI menus, UI-026 placeholders that stay greyed (OneLake, Dataverse, Sensitivity), Conditional Column white in the dark palette
 (one light theme), hover tooltips not screenshotted (no hover in studio_drive), studio_drive `type` crashes on newline, UX2.4b test helper
 `tests/ux2_4b_support.py` builds expected rows from the import steps, adding j02/j06/j07 light to the gate's journey list after UX3.7b.
+
+## 15. Stage UX4: what UX3 left open, then the first feature gaps (plan 13.215, Team-Planner, 2026-12-18)
+Input: UX3.8 close-out (HANDOFF iteration 532: UI 24 FIXED / 5 CHANGED / 2 OPEN (UI-024, UI-031); charts 14 FIXED / 5 CHANGED / 0 OPEN; transfer gaps 5 FIXED /
+5 OPEN (DT-004, 006, 008, 009, 010); sweep 106 PASS / 7 GAP / 0 CRASH; NEW-8..NEW-11), UX3.7b (iteration 533: 23 of 27 light baselines created, 4 refused:
+j02 advanced_editor_text "Column 2" vs "Column2", j06 lineStackedColumn / lineClusteredColumn / matrix steps show the empty state), the UX3 RESULT lines
+(briefs/queue_run_ux3.log), `UX3_USER_CHECKLIST.md`, plan 11.2 (feature gaps). The user (2026-12-18): waiting for them is not good; keep working with the
+best option; no step may end in a question. They have not run the UX2/UX3 .dmg and sent no new lists, so UX4 finds more by driving the real app (sweep round 2).
+Queue: `briefs/queue_ux4.txt` (one fresh Sonnet Runner per task, after UX3.7b is merged). Parked, not queued: `briefs/Q_UX4_P_answer_check.md`.
+
+### 15.1 Budgets and deadlines (if the queue starts 2026-12-18 10:00 +04 and each task uses its full budget)
+| Task | What the user will see | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|
+| UX4.1 Number types + documented DT rows | "1,234.50" loads as a number in new imports; old projects open unchanged; `Name`, `Name_1`; blank column type any | 4 h | Dec 18 10:00 | 14:00 | DT-008, then DT-006 |
+| UX4.2 Transfer sweep round 2 | JSON / XML / Parquet / Folder / SQLite / Blank query, refresh after file changes, rename used column, merge / append: gaps listed and High ones fixed | 5 h | 14:00 | 19:00 | Web on localhost, named ranges / hidden sheets, Low rows |
+| UX4.3 Charts | stacked with category + two values, two-measure legend, large-table date axis by year, Small multiples, 3 j06 steps drawn | 5 h | 19:00 | Dec 19 00:00 | NEW-9, NEW-11, line small multiples, store date axis |
+| UX4.4 Power Query editor + Data view | visible default ring on Close & Apply, Power BI tab layout counted right, Data view hint whole at 1280, j02 Column2 | 3 h | 00:00 | 03:00 | light journeys in the gate |
+| UX4.5 Report chrome | readable text (>= 11 px), one File, equal pane headers, single chevrons, filter combos one per line, 800 px Rows group | 3 h | 03:00 | 06:00 | Model buttons, Get Data placeholder, 1000x700 checks |
+| UX4.6 Visual header (P5) | Focus mode, Show as table, Sort descending / ascending, saved | 4 h | 06:00 | 10:00 | Sort by another field, table under line charts |
+| UX4.7 Conditional formatting (P2) | table / matrix Background colour scale, Font colour, Data bars, saved | 4 h | 10:00 | 14:00 | Font colour, matrix, negative bars |
+| UX4.8 Close-out | fresh .dmg, re-marked audit lists + gaps list, `UX4_USER_CHECKLIST.md`; `RESULT: REPLAN` on purpose | 3 h | 14:00 | 17:00 | frozen-app journeys |
+| UX4.P Power BI answer check (PARKED) | the docs rules of UX4.1/4.2 measured | 3 h | after the user clears the VM | - | - |
+Total 31 h in the queue (UX3 used about 13 h of 33 h counted). A late start shifts every row; a task never extends (briefs/RUNNER_PROCEDURE.md DEADLINE RULE).
+
+### 15.2 Code facts checked for this plan (fix37 1f08f391)
+- DT-004 work exists as commit 72ce6b53 (branch ux3-2-dt004-parked); fix37 reverted it in f2d8840d because opening a saved project re-infers types from the
+  raw file (`infer_column_types`, controller.py:205 import, :7972 use; UX3.2 review cites controller.py:9475, transformations.py:1945).
+- Projects carry `format_version` (analytics_studio/project.py:18 FORMAT_VERSION 95 written, :19 MAX_FORMAT_VERSION 98 read, :668 refuses newer files with a message).
+- Measured answers decide two DT rows: h0128 `Table.PromoteHeaders({"a","a"})` = `a`, `a_1`; h0130 `{"",""}` = `""`, `_1` (tests/pq_promote_headers_answers.json:635-647);
+  key 275 `Number.FromText("1,234.5")` = 1234.5 (tests/pq_audit1_answers.json). Load today gives `Name_2`, the editor `Name.1`: both differ from h0128.
+- Connectors implemented (analytics_studio/data_sources.py `_entry`): Text/CSV, Excel, XML, JSON, Folder, Parquet, SQLite, SQL Server, OData Feed, Web, Blank Query.
+  `tools/transfer_sweep.py` (810 lines) covers c01..c15 for CSV/Excel only.
+- Charts: `ChartCard.qml` isStacked :576, signedStackTypes :1258, signedStackPath :1362; date grouping only in memory (`controller.py:871` `_date_axis_groups`, :24179);
+  Small multiples refused by every type (`well_missing` 13); store path already names the well (`controller.py:2822`).
+- Power Query editor: Close & Apply is the default QPushButton on Home (`local_table_dialogs.py:6266-6271`); `tools/ui_screenshots.py:291, :415, :889` count only
+  visible defaults, so the five other tabs count as no_default_button.
+- Data view hint: `DataView.qml:1692`, one 11 px line. In-window `menuBar: MenuBar` at `Main.qml:1416` (the second "File"); 81 literal 9/10 px sizes in Main.qml.
+- Gate journeys (`tools/parity_check.py:409-420`): dark for all, light for j01, j04, j05 only. Gate worker env: PARITY_WORKERS (:403), PARITY_REPLAY_WORKERS (:297-299).
+- No visual header, Show as table, sort axis or conditional formatting exists in analytics_studio (.py/.qml grep).
+
+### 15.3 Decisions taken in this plan (no question to the user; the user may overrule any)
+- Coder: the Sonnet fixer writes code from round 1 for every UX4 coding task (assumed continuation of the 2026-12-16 speed decision); fallback order kept in each brief.
+- DT-004 / DT-006 / DT-008: an `import_rules` version per imported table: tables imported by the UX4 build get rules 2 (grouped numbers typed number,
+  duplicate headers `_1` per h0128, all-null column type any); tables without the key keep today's behaviour forever (no migration on open). A project with
+  a rules-2 table is saved at MAX_FORMAT_VERSION + 1 so older builds refuse it cleanly. Changed Type to number converting "1,234.50" (measured key 275) applies
+  to all tables: it replaces error cells by the measured value and re-types nothing on open.
+- DT-009 (Excel ISO text typed date) and DT-010 (`12,50` stays text under en-US): KEPT, written as "(from docs, not measured)", measured in the parked UX4.P.
+- UI-031: keep Power BI's layout (Close & Apply on the Home tab only, from docs, not measured); make the ring visible; the tool counts the DIALOG's default
+  button with a named rule, and a new test keeps flagging a dialog that has no default at all (the per-dialog requirement stays; no threshold changes).
+- File: native macOS menu bar (or hide the in-window bar on macOS), ribbon File tab stays. Type scale: body 12 px, minimum 11 px in Report/Model chrome.
+- Baselines: re-accepting EXISTING baselines of the named journeys after the Thinker says intended (2026-12-16/17 OK, assumed). The 4 light baselines refused in
+  UX3.7b are part of the 27 the user OK'd on 2026-12-18: UX4.3 (3 j06 steps) and UX4.4 (j02 advanced_editor_text) create them once correct. No new journey or
+  journey step anywhere in UX4 (new features are proven by driven-app PNGs and value tests), so nothing needs a new OK.
+- Feature gaps (plan 11.2) by daily visibility: the visual header (Focus mode, Show as table, Sort; part of P5) and table/matrix conditional formatting
+  (part of P2). Not chosen now: bookmarks (P4), analytics lines (P3), drill (rest of P5), new slicers / cards (P1): less seen in a first session (guess).
+- Gate: always `PARITY_WORKERS=6 PARITY_REPLAY_WORKERS=4`, alone; no task runs two gates or a gate beside a journey run (the final Thinker reads the
+  fast-check journey folder instead of running journeys while the gate runs).
+
+### 15.4 Strongest objection and answer
+Objection: two feature tasks (UX4.6, UX4.7) before the user has tried the UX2/UX3 builds risk building on screens the user may still reject, and new saved keys
+(sort, conditional formats, import_rules) widen the project format. Answer: both features are additive (old projects open unchanged, tested in each brief),
+they are the controls a Power BI user reaches for first, and they come after the four fix tasks, so if the fix tasks overrun, the head cuts UX4.7 then UX4.6
+first, never a fix task. The format risk is contained by the version check that already exists (project.py:668).
+Second objection: DT rules "from docs" may be wrong. Answer: only DT-006 changes names, and it follows a measured answer (h0128); DT-004 follows key 275; DT-008 is
+the only pure-docs rule and is cut first; all three apply to new imports only, so a wrong rule never changes a saved project; UX4.P measures them later.
+
+### 15.5 Open list carried (not planned in UX4)
+UX4.P Power BI answer check (VM not cleared), CH-002 drill levels, CH-012 ribbon value axis, CH-013 ribbon bands, CH-018 scatter halo, CH-017/019 dark charts
+(one light theme by design), UI-018 missing Power BI menus, UI-026 placeholders that stay greyed (OneLake, Dataverse, Sensitivity, New visual calculation),
+hover tooltips not screenshotted (studio_drive has no hover), studio_drive `type` crash on newline, conditional formatting icons / rules / field value / URL,
+bookmarks, analytics lines, drill through, new slicers and cards (P1, P3, P4, rest of P5).
