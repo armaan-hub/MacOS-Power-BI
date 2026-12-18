@@ -43,6 +43,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 DEFAULT_DATA = Path("/Users/armaan/pbi_scratch/ux5_data/clean")
 DEFAULT_OUT = Path("/Users/armaan/pbi_scratch/ux5_shots/ux5_1_sweep")
 DOCS = "from docs, not measured"
+UNMEASURED_REFUSAL = "Power BI behaviour not measured (docs: Format/Extract greyed on non-text, from docs, not measured)"
 NBSP = "\u00a0"
 
 # ------------------------------------------------------------------ RULES: where each expected value comes from
@@ -295,10 +296,11 @@ class Expect:
 
     def __init__(self, headers: list[str] | None = None, cells: dict[str, list[Any]] | None = None, rows: int | None = None,
                  types: dict[str, str] | None = None, rule: str = "rows", full: list[dict[str, Any]] | None = None,
-                 unchecked: str | None = None, robust: bool = False, refused: str | None = None) -> None:
+                 unchecked: str | None = None, robust: bool = False, refused: str | None = None, refusal_measured: bool = False) -> None:
         self.headers, self.cells, self.rows, self.types, self.rule, self.full = headers, cells or {}, rows, types or {}, rule, full
         self.unchecked = unchecked
         self.robust = robust
+        self.refusal_measured = refusal_measured  # True only when Power BI's refusal itself was measured (w07: plan line 355)
         self.refused = refused  # the editor refuses the command: its error text holds this, the table stays as it was, no step is added
 
 
@@ -1080,7 +1082,7 @@ def _shape_cases() -> None:
         ("w04", "Fill Down (error column)", lambda e: (typed(e), e.ribbon("fill_down")), lambda: Expect(rows=5), "fill_down"),
         ("w05", "Duplicate Column (error column)", lambda e: (typed(e), e.ribbon("duplicate_column")), lambda: Expect(cells={"Value - Copy": [1, 2, "#ERROR", 4, 5]}, rows=5), "duplicate_column"),
         ("w06", "Change Type: Text (error column)", lambda e: (typed(e), e.datatype("text")), lambda: Expect(rows=5), "convert_type"),
-        ("w07", "Filter Rows: greater than (error column)", lambda e: (typed(e), e.form("filter_rows", option_combo="greater_than", value_edit="1")), lambda: Expect(rows=5, refused="Cannot evaluate row"), "filter_rows"),
+        ("w07", "Filter Rows: greater than (error column)", lambda e: (typed(e), e.form("filter_rows", option_combo="greater_than", value_edit="1")), lambda: Expect(rows=5, refused="Cannot evaluate row", refusal_measured=True), "filter_rows"),
         ("w08", "Replace Values (error column)", lambda e: (typed(e), e.dedicated("replace_value", {"replaceValuesFind": "1", "replaceValuesWith": "9"})),
          lambda: Expect(cells={"Value": [9, 2, "#ERROR", 4, 5]}, rows=5), "replace_value"),
         ("w09", "Remove Blank Rows (error column)", lambda e: (typed(e), e.menu("remove_blank_rows")), lambda: Expect(rows=5), "remove_blank_rows"),
@@ -1121,7 +1123,7 @@ def _shape_cases() -> None:
                     e.form("extract_text_between_delimiters", delimiter_edit="-", end_delimiter_edit="-", value_edit="0", end_occurrence_edit="0")),
          lambda: Expect(cells={"Date ISO": [r["Date ISO"] for r in M]}, rows=12, refused=REFUSED), op="extract_text_between_delimiters", step_name="Changed Type", rule=why)
     for cid, label, drive, expect, op in err_ops:
-        case(cid, "shapes", label, "an error cell (Changed Type makes 'x' an error)", "errors", drive, expect, op=op, step_name="Changed Type" if cid == "w07" else None,
+        case(cid, "shapes", label, "an error cell (Changed Type makes 'x' an error)", "errors", drive, expect, op=op, step_name=None,
              rule=("Power BI fails a filter step on a column that holds an error cell: measured, docs/plans/2026-11-29-pq-store-wiring-plan.md line 355 ('filters and sorts raise') and TASK 80 (line 406)"
                    if cid == "w07" else "rows"))
 
@@ -1755,11 +1757,13 @@ def e2e_cases() -> list[dict[str, Any]]:
         "family": "split", "title": "split, merge, extract", "source": "messy", "table": "messy",
         "steps": lambda e: (e.select("Code"), e.dedicated("split_column", {"splitDelimiterCombo": "--custom--", "splitCustomDelimiterEdit": "-", "splitAtEachRadio": True}),
                             e.select("Date Mon"), e.form("extract_text_between_delimiters", delimiter_edit="-", end_delimiter_edit="-", value_edit="0", end_occurrence_edit="0"),
-                            e.select("Code.1", "Region"), e.form("merge_columns", checks=["Code.1", "Region"], delimiter_edit=" ", value_edit="RegionCode"),  # displayed order: Power BI's order when the selection order differs from the displayed one is unmeasured (CL-009)
+                            e.select("Code.1", "Region"), e.form("merge_columns", checks=["Code.1", "Region"], delimiter_edit=" ", value_edit="RegionCode"),  # selected in displayed order: Power BI's order when the selection order differs from the displayed one is unmeasured (CL-003)
                             e.select("Qty"), e.datatype("whole_number")),
         "cells": {"RegionCode": [f"{c.split('-')[0]} {r['Region']}" for r, c in zip(rows, codes)], "Code.2": [c.split("-")[1] if "-" in c else None for c in codes],
                   "Date Mon": ["Mar"] * 12}, "rows": 12,
         "chart": ("RegionCode", "Qty", totals([f"{c.split('-')[0]} {r['Region']}" for r, c in zip(rows, codes)], [int(r["Qty"]) for r in rows])),
+        "unchecked": [("merge_order", "Merge Columns merges in the displayed (table) order, not the order the columns were selected in (app side from the code: local_table_dialogs.py:6820 and :11361, not driven here)",
+                       "CL-003: order of selection unmeasured (guess: Power BI merges in the order the columns were selected)")],
     })
     # 5 reshape
     wr = wide_rows()
@@ -1786,7 +1790,9 @@ def e2e_cases() -> list[dict[str, Any]]:
         "family": "typed", "title": "text command on an import-typed date column (refused), then Close & Apply", "source": "messy", "table": "messy",
         "steps": lambda e: (e.select("Date ISO"), e.form("extract_text_between_delimiters", delimiter_edit="-", end_delimiter_edit="-", value_edit="0", end_occurrence_edit="0"),
                             e.select("Qty"), e.datatype("whole_number")),
-        "cells": {"Date ISO": [r["Date ISO"] for r in rows], "Qty": [int(r["Qty"]) for r in rows]}, "rows": 12,  # the editor refuses the text command on the typed date column: the cells stay as they were
+        "cells": {"Qty": [int(r["Qty"]) for r in rows]}, "rows": 12,  # what is compared: Qty. The Date ISO cells staying as they were depend on the refusal (below)
+        "close_note": "the real result of the CRASH fix: no error box at Close & Apply, the saved steps replay (the Power BI side of the refusal is unmeasured, see the UNCHECKED row)",
+        "unchecked": [("text_command_refusal", "the editor refuses the text command on the import-typed date column; the Date ISO cells stay as they were", UNMEASURED_REFUSAL)],
         "chart": ("Region", "Qty", totals([r["Region"] for r in rows], [int(r["Qty"]) for r in rows])),
     })
     return out
@@ -1842,7 +1848,7 @@ def run_e2e(qt, files: dict[str, Path], data: Path, out: Path, report: Report, f
             applied = bool(res.get("result"))
             table = next(iter(ts.tables(c).values()))
             if applied:
-                report.add("close_apply", "PASS", f"applied=True; steps {seen.get('steps')}", f"Close & Apply loads the cleaned table ({DOCS})", via="e2e")
+                report.add("close_apply", "PASS", f"applied=True; steps {seen.get('steps')}", f"Close & Apply loads the cleaned table ({DOCS})" + (f"; {spec['close_note']}" if spec.get("close_note") else ""), via="e2e")
             else:
                 report.add("close_apply", "CRASH", f"Close & Apply refused with an error box: {h.messages[-1:] or seen.get('error')}; steps {seen.get('steps')}"[:480],
                            f"Close & Apply loads the cleaned table ({DOCS})", via="e2e")
@@ -1852,6 +1858,8 @@ def run_e2e(qt, files: dict[str, Path], data: Path, out: Path, report: Report, f
             diff, _ = compare(exp, table["headers"], table["rows"], table["types"])
             report.add("data_view_cells", "PASS" if not diff else "GAP", "; ".join(diff)[:400] if diff else f"{len(table['rows'])} rows, columns {table['headers']}",
                        "the model table holds the cleaned cells the editor showed (the Data view reads them)", via="e2e")
+            for check, app_text, reason in spec.get("unchecked", []):
+                report.add(check, "UNCHECKED", app_text, f"{reason} (UNCHECKED: no measured Power BI rule to compare with)", via="e2e")
             cx, cy, want = spec["chart"]
             title = f"chart {cid}"
             c.add_visual("column", title, 40, 40, 480, 300)
@@ -2185,10 +2193,19 @@ def run_case(qt, c: Case, files: dict[str, Path], report: Report) -> dict[str, A
         if unchecked:
             rule += f" [{unchecked} cell(s) have no Power BI rule (unmeasured, not in docs) and are not compared (UNCHECKED)]"
         if expected.refused is not None:
+            # UX5.1 round 3: "the app refuses" is the app's own behaviour; the Power BI side (greyed out) is a guess from the docs, never measured.
+            # A PASS on it would compare the app with itself, so the row is UNCHECKED (the reason is printed). Only a refusal that does NOT happen
+            # (no error text, or the table changed) is a finding, and that is a GAP.
             if expected.refused not in err:
                 diff.append(f"the editor did not refuse with '{expected.refused}' (error text: {err!r})")
-            report.add("table", "PASS" if not diff else "GAP", "; ".join(diff)[:500] if diff else f"refused as expected ('{err[:120]}'); {len(rows)} rows unchanged"[:300],
-                       rule, via=editor.via, error=err)
+            if diff:
+                report.add("table", "GAP", "; ".join(diff)[:500], rule, via=editor.via, error=err)
+            elif expected.refusal_measured:
+                report.add("table", "PASS", f"refused as expected ('{err[:120]}'); {len(rows)} rows unchanged"[:300], rule, via=editor.via, error=err)
+            else:
+                report.add("table", "UNCHECKED", f"the editor refused ('{err[:120]}'); {len(rows)} rows unchanged"[:300],
+                           UNMEASURED_REFUSAL + " (UNCHECKED: no measured Power BI rule to compare with)", via=editor.via, error=err)
+            return {"headers": headers, "rows": rows, "types": types, "steps": editor.step_names()}  # a refused step has no step name to compare (it would be the unchanged last step)
         elif err and not diff:
             report.add("table", "GAP", f"editor shows an error: {err}", f"no error. {rule}", via=editor.via)
         else:
