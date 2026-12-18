@@ -36,8 +36,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-DEFAULT_DATA = Path("/Users/armaan/pbi_scratch/ux3_data")
-DEFAULT_OUT = Path("/Users/armaan/pbi_scratch/ux3_shots/ux3_1_sweep")
+DEFAULT_DATA = Path("/Users/armaan/pbi_scratch/ux4_data")
+DEFAULT_OUT = Path("/Users/armaan/pbi_scratch/ux4_shots/ux4_2_sweep")
 DOCS = "from docs, not measured"
 
 # ------------------------------------------------------------------ data files
@@ -134,7 +134,107 @@ def write_cases(data: Path) -> dict[str, Path]:
     _xlsx(files["c15"], {"Sheet1": [["Region", "Units", "Ratio", "Formula"]] + [[regions[i % 4], i + 1, i + 1, f"=B{i + 2}*2"] for i in range(5)]},
           errors={"Sheet1": {"C3": "#DIV/0!"}})
     _cache_formula_values(files["c15"], {f"D{i + 2}": (i + 1) * 2 for i in range(5)})
+    write_cases2(data, files)
     return files
+
+
+# ------------------------------------------------------------------ UX4.2 data (c16..c35)
+
+def _refresh_book(path: Path, *, extra_rows: int = 0, extra_col: bool = False, renamed: bool = False, sheets: tuple = ("Sales", "Other")) -> None:
+    """The refresh-case workbook: sheet Sales (Region, Units[, Notes]) and sheet Other. The same path is rewritten to model a change on disk."""
+    head = ["Area" if renamed else "Region", "Units"] + (["Notes"] if extra_col else [])
+    regions = ["North", "South", "East", "West"]
+    rows = [head] + [[regions[i % 4], i + 1] + (["n"] if extra_col else []) for i in range(4 + extra_rows)]
+    book = {"Sales": rows, "Other": [["K", "V"], ["a", 1], ["b", 2]]}
+    _xlsx(path, {name: book[name] for name in sheets})
+
+
+def write_cases2(data: Path, files: dict[str, Path]) -> None:
+    import sqlite3
+
+    regions = ["North", "South", "East", "West"]
+    files["c16"] = data / "c16_records.json"
+    files["c16"].write_text(json.dumps([{"id": i + 1, "name": f"cust{i + 1}", "address": {"city": f"City{i + 1}", "zip": 1000 + i}}
+                                        for i in range(6)]), encoding="utf-8")
+    files["c16f"] = data / "c16_flat.json"
+    files["c16f"].write_text(json.dumps([{"id": i + 1, "name": f"cust{i + 1}", "amount": (i + 1) * 2.5, "active": i % 2 == 0}
+                                         for i in range(6)]), encoding="utf-8")
+    files["c17"] = data / "c17_orders.xml"
+    files["c17"].write_text("<orders>" + "".join(
+        f'<order id="{i + 1}"><customer>cust{i + 1}</customer><item>a{i + 1}</item><item>b{i + 1}</item></order>' for i in range(4))
+        + "</orders>", encoding="utf-8")
+    files["c17f"] = data / "c17_flat.xml"
+    files["c17f"].write_text("<rows>" + "".join(f"<row><name>n{i + 1}</name><qty>{i + 1}</qty></row>" for i in range(4)) + "</rows>",
+                             encoding="utf-8")
+    files["c18"] = data / "c18_units.parquet"
+    try:
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        pq.write_table(pa.table({"Region": [regions[i % 4] for i in range(8)], "Units": list(range(1, 9)),
+                                 "Price": [i * 1.5 for i in range(8)]}), files["c18"])
+    except ImportError:
+        files.pop("c18")
+    folder = files["c19"] = data / "c19_folder"
+    if folder.exists():
+        shutil.rmtree(folder)
+    folder.mkdir(parents=True)
+    for n in range(3):
+        (folder / f"part{n + 1}.csv").write_text("Region,Units\n" + "".join(f"{regions[i % 4]},{n * 10 + i + 1}\n" for i in range(4)), encoding="utf-8")
+    files["c20"] = data / "c20_two_tables.sqlite"
+    files["c20"].unlink(missing_ok=True)
+    con = sqlite3.connect(files["c20"])
+    con.execute("create table customers (id integer, name text)")
+    con.execute("create table orders (id integer, customer_id integer, amount real)")
+    con.executemany("insert into customers values (?, ?)", [(i + 1, f"cust{i + 1}") for i in range(5)])
+    con.executemany("insert into orders values (?, ?, ?)", [(i + 1, i % 5 + 1, (i + 1) * 4.5) for i in range(8)])
+    con.commit()
+    con.close()
+    files["c21"] = data / "c21_web.csv"
+    files["c21"].write_text("Region,Units\n" + "".join(f"{regions[i % 4]},{i + 1}\n" for i in range(5)), encoding="utf-8")
+    for key in ("c23", "c24", "c25", "c26", "c27"):
+        files[key] = data / f"{key}_refresh.xlsx"
+    files["c28"] = data / "c28_columns.csv"
+    files["c28"].write_text("Region,Units,Amount\n" + "".join(f"{regions[i % 4]},{i + 1},{(i + 1) * 10}\n" for i in range(6)), encoding="utf-8")
+    files["c29a"] = data / "c29_sales.csv"
+    files["c29a"].write_text("Region,Units\n" + "".join(f"{regions[i % 4]},{i + 1}\n" for i in range(6)), encoding="utf-8")
+    files["c29b"] = data / "c29_regions.csv"
+    files["c29b"].write_text("Code,Manager\nNorth,Ann\nSouth,Ben\nEast,Cy\n", encoding="utf-8")  # West has no manager: left outer gives null
+    files["c30a"] = data / "c30_first.csv"
+    files["c30a"].write_text("Region,Units\nNorth,1\nSouth,2\n", encoding="utf-8")
+    files["c30b"] = data / "c30_second.csv"
+    files["c30b"].write_text("Region,Units,Extra\nEast,3,x\nWest,4,y\n", encoding="utf-8")
+    files["c31"] = data / "c31_table_and_name.xlsx"
+    import openpyxl
+    from openpyxl.workbook.defined_name import DefinedName
+    from openpyxl.worksheet.table import Table
+
+    book = openpyxl.Workbook()
+    sheet = book.active
+    sheet.title = "Data"
+    for row in [["Region", "Units"]] + [[regions[i % 4], i + 1] for i in range(6)]:
+        sheet.append(row)
+    sheet.add_table(Table(displayName="SalesTable", ref="A1:B7"))
+    sheet["D1"], sheet["D2"], sheet["D3"] = "Code", "x", "y"
+    book.defined_names["CodeList"] = DefinedName("CodeList", attr_text="Data!$D$1:$D$3")
+    book.save(files["c31"])
+    files["c32"] = data / "c32_hidden_sheet.xlsx"
+    book = openpyxl.Workbook()
+    book.active.title = "Visible"
+    book.active.append(["Region", "Units"])
+    book.active.append(["North", 1])
+    hidden = book.create_sheet("Secret")
+    hidden.append(["Key", "Value"])
+    hidden.append(["a", 1])
+    hidden.sheet_state = "hidden"
+    book.save(files["c32"])
+    files["c33"] = data / "c33_datetime.xlsx"
+    _xlsx(files["c33"], {"Events": [["Name", "Stamp", "Day"]] + [
+        [f"e{i + 1}", datetime.datetime(2024, 3, i + 1, 9 + i, 30, 15), datetime.date(2024, 3, i + 1)] for i in range(6)]})
+    files["c34"] = data / "c34_cp1252.csv"
+    files["c34"].write_bytes("Name,City\nRené,Zürich\nJosé,Málaga\nAnaïs,Genève\n".encode("cp1252"))
+    files["c35"] = data / "c35_thousand_rows.csv"
+    files["c35"].write_text("Id,Region,Units\n" + "".join(f"{i + 1},{regions[i % 4]},{i % 9 + 1}\n" for i in range(1000)), encoding="utf-8")
 
 
 def _cache_formula_values(path: Path, values: dict[str, int]) -> None:
@@ -207,7 +307,8 @@ class Harness:
         return 0
 
     def run(self, controller, path: Path, *, kind: str, action: str, sheets: list[str] | None = None,
-            sheet: str | None = None, editor: Callable | None = None, delimiter: str | None = None) -> dict[str, Any]:
+            sheet: str | None = None, editor: Callable | None = None, delimiter: str | None = None,
+            encoding: str | None = None) -> dict[str, Any]:
         """Navigator -> Load or Transform Data (real dialogs). Returns what the Navigator and the editor showed."""
         from unittest.mock import patch
 
@@ -219,7 +320,7 @@ class Harness:
         seen: dict[str, Any] = {"messages": self.messages}
 
         def wait(dialog) -> None:
-            deadline = time.monotonic() + 20
+            deadline = time.monotonic() + 10
             while not dialog.import_button.isEnabled() and time.monotonic() < deadline:
                 self.qt.processEvents()
                 time.sleep(0.005)
@@ -241,14 +342,27 @@ class Harness:
             elif sheet is not None:
                 dialog.sheet_combo.setCurrentText(sheet)
                 wait(dialog)
+            if encoding is not None:
+                dialog.encoding_combo.setCurrentIndex(dialog.encoding_combo.findData(encoding))
+                wait(dialog)
             if delimiter is not None:
                 dialog.delimiter_combo.setCurrentIndex(dialog.delimiter_combo.findData(delimiter))
                 wait(dialog)
             cand = dialog._preview_candidate
+            seen["nav_error"] = dialog.error_label.text()
+            if not (dialog.import_button.isEnabled() if action == "load" else dialog.transform_button.isEnabled()):
+                seen["nav_blocked"] = True
+                return int(QDialog.DialogCode.Rejected)
             seen["nav_headers"] = list(cand.headers) if cand is not None else None
             seen["nav_rows"] = cand.row_count if cand is not None else None
             seen["nav_options"] = dict(cand.options) if cand is not None else None
             seen["nav_count_text"] = dialog.count_label.text()
+            seen["nav_tree"] = [dialog.navigator_tree.topLevelItem(0).child(i).text(0)
+                                for i in range(dialog.navigator_tree.topLevelItem(0).childCount())
+                                ] if dialog.navigator_tree.topLevelItemCount() else []
+            if hasattr(dialog, "table_combo"):
+                seen["nav_tables"] = [dialog.table_combo.itemText(i) for i in range(dialog.table_combo.count())]
+                seen["nav_multi_checkbox"] = bool(getattr(dialog, "navigator_select_multiple", None) and dialog.navigator_select_multiple.isVisible())
             seen["nav_delimiter"] = dialog.delimiter_combo.currentData() if kind == "csv" and hasattr(dialog, "delimiter_combo") else None
             (dialog.import_button if action == "load" else dialog.transform_button).click()
             deadline = time.monotonic() + 20
@@ -703,6 +817,463 @@ def case_c15(h: Harness, r: Report, files: dict) -> None:
             f"Formula column = {formula}", "a formula cell reads as the result Excel saved in the file: 2, 4, 6, 8, 10")
 
 
+# ------------------------------------------------------------------ UX4.2 cases c16..c35
+
+def _blocked(seen: dict, c) -> str:
+    return f"loaded={bool(seen.get('result'))}; navigator error={seen.get('nav_error')!r}; boxes={seen.get('messages')[-1:]}; status={c.statusMessage!r}"
+
+
+def case_c16(h: Harness, r: Report, files: dict) -> None:
+    c = h.controller()
+    seen = h.run(c, files["c16f"], kind="json", action="load")
+    t = next(iter(tables(c).values()), {"headers": [], "rows": [], "types": {}})
+    r.check("flat_headers", t["headers"] == ["id", "name", "amount", "active"], t["headers"], "4 columns, one per JSON field")
+    r.check("flat_rows", len(t["rows"]) == 6, len(t["rows"]), "6 rows")
+    r.check("flat_types", t["types"].get("id") in NUMERIC and t["types"].get("amount") in NUMERIC,
+            t["types"], "JSON numbers are typed as numbers")
+    c = h.controller()
+    seen = h.run(c, files["c16"], kind="json", action="load")
+    t = next(iter(tables(c).values()), {"headers": [], "rows": [], "types": {}})
+    r.check("nested_object_loads", bool(seen.get("result")) and len(t["rows"]) == 6, _blocked(seen, c),
+            "a JSON array of records with a nested object loads: the nested column is a Record column, expandable in Power Query")
+    r.check("nested_object_expandable_columns", {"address.city", "address.zip"} <= set(t["headers"]) or "address" in t["headers"],
+            t["headers"], "the nested object is kept: a Record column `address` (Expand gives address.city, address.zip)")
+
+
+def case_c17(h: Harness, r: Report, files: dict) -> None:
+    c = h.controller()
+    h.run(c, files["c17f"], kind="xml", action="load")
+    t = next(iter(tables(c).values()), {"headers": [], "rows": [], "types": {}})
+    r.check("flat_headers", t["headers"] == ["name", "qty"], t["headers"], "one column per child element")
+    r.check("flat_rows", len(t["rows"]) == 4, len(t["rows"]), "4 rows")
+    c = h.controller()
+    seen = h.run(c, files["c17"], kind="xml", action="load")
+    t = next(iter(tables(c).values()), {"headers": [], "rows": [], "types": {}})
+    r.check("attribute_and_repeated_elements_load", bool(seen.get("result")) and len(t["rows"]) == 4, _blocked(seen, c),
+            "Xml.Tables loads the order table: attribute columns (Attribute:id), customer, and a nested table for the repeated item elements")
+    r.check("attribute_column_kept", any("id" in x for x in t["headers"]), t["headers"], "the attribute id is a column")
+
+
+def case_c18(h: Harness, r: Report, files: dict) -> None:
+    if "c18" not in files:
+        r.add("parquet", "SKIP", "pyarrow is not installed", "n/a")
+        return
+    c = h.controller()
+    h.run(c, files["c18"], kind="parquet", action="load")
+    t = next(iter(tables(c).values()), {"headers": [], "rows": [], "types": {}})
+    r.check("columns_rows", t["headers"] == ["Region", "Units", "Price"] and len(t["rows"]) == 8, (t["headers"], len(t["rows"])),
+            "3 columns, 8 rows")
+    r.check("types_kept", t["types"].get("Units") in NUMERIC and t["types"].get("Price") in NUMERIC and t["types"].get("Region") == "text",
+            t["types"], "int64 is a whole number, double is a decimal number, string is text (Parquet carries its types)")
+    seen = h.run(h.controller(), files["c18"], kind="parquet", action="transform")
+    q = next(iter(seen.get("queries", {}).values()), {"labels": [], "headers": []})
+    r.check("transform_steps", bool(q["labels"]) and q["labels"][0] == "Source", q["labels"], "Source first, then Navigation")
+
+
+def case_c19(h: Harness, r: Report, files: dict) -> None:
+    from unittest.mock import patch
+
+    from PySide6.QtWidgets import QDialog
+
+    from analytics_studio.folder_import_dialog import FolderImportDialog
+
+    c = h.controller()
+    seen: dict[str, Any] = {}
+
+    def folder_exec(dialog) -> int:
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and not (dialog.preview_button.isEnabled() and dialog._files):
+            h.spin()
+            time.sleep(0.01)
+        seen["files"] = [f.name for f in dialog._files]
+        seen["source_name_default"] = dialog.source_name_checkbox.isChecked()
+        dialog.preview_button.click()
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and dialog._candidate is None and not dialog.error_label.text():
+            h.spin()
+            time.sleep(0.01)
+        seen["error"] = dialog.error_label.text()
+        cand = dialog._candidate
+        seen["headers"] = list(cand.headers) if cand else None
+        seen["rows"] = cand.row_count if cand else None
+        if cand is None:
+            return int(QDialog.DialogCode.Rejected)
+        dialog._accept_candidate("load")
+        return int(dialog.result())
+
+    with patch.object(FolderImportDialog, "exec", new=folder_exec), patch("analytics_studio.controller.QMessageBox.critical", new=h._box):
+        ok = c.import_folder_path(files["c19"])
+    h.spin()
+    r.check("lists_three_files", seen.get("files") == ["part1.csv", "part2.csv", "part3.csv"], seen.get("files"), "3 files listed")
+    r.check("source_name_column", bool(seen.get("headers")) and seen["headers"][0] == "Source.Name" or "Source.Name" in (seen.get("headers") or []),
+            f"default checkbox={seen.get('source_name_default')}; headers={seen.get('headers')}",
+            "Combine & Load adds a Source.Name column (the file name of each row)")
+    t = next(iter(tables(c).values()), {"headers": [], "rows": []})
+    r.check("combined_rows", bool(ok) and len(t["rows"]) == 12, f"loaded={ok}; rows={len(t['rows'])}; error={seen.get('error')!r}", "12 rows (3 files x 4)")
+    r.check("combined_columns", {"Region", "Units"} <= set(t["headers"]), t["headers"], "Region and Units present")
+
+
+def case_c20(h: Harness, r: Report, files: dict) -> None:
+    c = h.controller()
+    seen = h.run(c, files["c20"], kind="sqlite", action="load")
+    listed = sorted(seen.get("nav_tables") or seen.get("nav_tree") or [])
+    r.check("navigator_lists_both_tables", listed == ["customers", "orders"], f"{listed}; tree={seen.get('nav_tree')}",
+            "the Navigator lists both tables (customers, orders) as a tree with check boxes")
+    r.check("tick_both_tables", len(tables(c)) == 2, f"{len(tables(c))} table(s) loaded: {sorted(tables(c))}; tick boxes in the Navigator: {seen.get('nav_multi_checkbox')}",
+            "tick both tables and Load: two tables in the model")
+
+
+def case_c21(h: Harness, r: Report, files: dict) -> None:
+    import functools
+    import http.server
+    import threading
+
+    from analytics_studio.web_import import WebImportError, validate_web_url
+
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(files["c21"].parent))
+    handler.log_message = lambda *a, **k: None  # type: ignore[attr-defined]
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}/{files['c21'].name}"
+        try:
+            validate_web_url(url)
+            message = "accepted"
+        except WebImportError as exc:
+            message = str(exc)
+        r.check("http_url_accepted", message == "accepted", message,
+                "Web.Contents / From Web accepts an http:// URL (anonymous GET) and reads the CSV")
+    finally:
+        server.shutdown()
+
+
+def case_c22(h: Harness, r: Report, files: dict) -> None:
+    from unittest.mock import patch
+
+    from PySide6.QtWidgets import QDialog
+
+    from analytics_studio.power_query_m import PowerQueryMEditorDialog
+
+    c = h.controller()
+    seen: dict[str, Any] = {}
+    script = 'let Source = #table({"A", "B"}, {{1, "x"}, {2, "y"}, {3, "z"}}) in Source'
+
+    def fake_exec(dialog) -> int:
+        dialog.editor.setPlainText(script)
+        dialog._evaluation_timer.timeout.emit()
+        seen["done_enabled"] = dialog.done_button.isEnabled()
+        seen["status"] = dialog.status_label.text()
+        dialog.done_button.click()
+        return int(dialog.result())
+
+    with patch.object(PowerQueryMEditorDialog, "exec", fake_exec), patch("analytics_studio.power_query_m.QMessageBox.critical"), \
+            patch("analytics_studio.power_query_m.QMessageBox.warning"):
+        ok = c.blank_query_dialog()
+    h.spin()
+    t = next(iter(tables(c).values()), {"headers": [], "rows": [], "types": {}})
+    r.check("done_creates_table", bool(ok) and sorted(tables(c)) == ["Query1"], f"result={ok}; tables={sorted(tables(c))}; status={seen.get('status')!r}",
+            "Done creates the query Query1")
+    r.check("columns_rows", t["headers"] == ["A", "B"] and len(t["rows"]) == 3, (t["headers"], len(t["rows"])), "columns A, B; 3 rows")
+    r.check("untyped_columns_any", t["types"].get("A") in NUMERIC | {"any"}, t["types"],
+            "a #table without a type gives type any columns; the field list shows A as a number-or-any column")
+
+
+def _wait_rows(h: Harness, c, n: int | None = None, timeout: float = 15) -> dict:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        h.spin()
+        t = next(iter(tables(c).values()), None)
+        if n is not None and t and len(t["rows"]) == n:
+            break
+        time.sleep(0.02)
+    return next(iter(tables(c).values()), {"headers": [], "rows": [], "types": {}})
+
+
+def _refresh_case_load(h: Harness, files: dict, key: str, sheet: str = "Sales"):
+    _refresh_book(files[key])
+    c = h.controller()
+    h.run(c, files[key], kind="excel", action="load", sheets=[sheet])
+    return c
+
+
+def _refresh(h: Harness, c) -> None:
+    from unittest.mock import patch
+
+    h.messages.clear()
+    with patch("analytics_studio.controller.QMessageBox.critical", new=h._box), patch("analytics_studio.controller.QMessageBox.warning", new=h._box):
+        c.refresh_all_sources()
+        h.spin(30)
+        time.sleep(0.5)
+        h.spin(30)
+
+
+def case_c23(h: Harness, r: Report, files: dict) -> None:
+    c = _refresh_case_load(h, files, "c23")
+    before = next(iter(tables(c).values()))
+    r.check("before_rows", len(before["rows"]) == 4, len(before["rows"]), "4 rows")
+    _refresh_book(files["c23"], extra_rows=2)
+    _refresh(h, c)
+    t = _wait_rows(h, c, 6)
+    r.check("after_rows", len(t["rows"]) == 6, f"{len(t['rows'])} rows; status={c.statusMessage!r}", "6 rows after Refresh")
+    r.check("types_kept", t["types"].get("Units") == before["types"].get("Units"), t["types"], "column types unchanged")
+
+
+def case_c24(h: Harness, r: Report, files: dict) -> None:
+    c = _refresh_case_load(h, files, "c24")
+    _refresh_book(files["c24"], extra_col=True)
+    _refresh(h, c)
+    t = _wait_rows(h, c, None)
+    r.check("new_column_appears", "Notes" in t["headers"], f"headers={t['headers']}; status={c.statusMessage!r}",
+            "the new last column appears after Refresh (Changed Type lists only the old columns; Notes is type any)")
+    r.check("rows_kept", len(t["rows"]) == 4, len(t["rows"]), "4 rows")
+
+
+def case_c25(h: Harness, r: Report, files: dict) -> None:
+    c = _refresh_case_load(h, files, "c25")
+    before = copy.deepcopy(next(iter(tables(c).values())))
+    _refresh_book(files["c25"], renamed=True)
+    _refresh(h, c)
+    t = _wait_rows(h, c, None)
+    msg = " | ".join(h.messages + [c.statusMessage])
+    r.check("no_crash_error_named", ("Region" in msg or "Area" in msg or "column" in msg.lower()), msg[:300],
+            "the refresh fails with an error that names the missing column Region (Changed Type step: 'column Region of the table was not found'); nothing is silently changed")
+    r.check("old_data_kept", t["headers"] == before["headers"] and len(t["rows"]) == len(before["rows"]),
+            f"headers={t['headers']} rows={len(t['rows'])} (before {before['headers']}, {len(before['rows'])})",
+            "the model keeps its last good data and columns when the refresh fails")
+
+
+def case_c26(h: Harness, r: Report, files: dict) -> None:
+    c = _refresh_case_load(h, files, "c26")
+    before = copy.deepcopy(next(iter(tables(c).values())))
+    _refresh_book(files["c26"], sheets=("Other",))
+    _refresh(h, c)
+    t = _wait_rows(h, c, None)
+    msg = " | ".join(h.messages + [c.statusMessage])
+    r.check("no_crash_error_named", "Sales" in msg or "sheet" in msg.lower() or "worksheet" in msg.lower(), msg[:300],
+            "the refresh fails with a Navigation step error naming the missing sheet Sales (Key didn't match any rows)")
+    r.check("old_data_kept", t["headers"] == before["headers"] and len(t["rows"]) == len(before["rows"]),
+            f"headers={t['headers']} rows={len(t['rows'])}", "the model keeps its last good data when the refresh fails")
+
+
+def case_c27(h: Harness, r: Report, files: dict) -> None:
+    from PySide6.QtWidgets import QDialog
+
+    c = _refresh_case_load(h, files, "c27")
+    sid = next(iter(tables(c).values()))["source_id"]
+    vid = c.add_visual("table", "Sales table", 40, 40, 400, 300)
+    c.add_field_to_well("Fields", "Region")
+    c.add_field_to_well("Fields", "Units")
+    page = c._project["report"]["pages"][c.activePageIndex]
+    visual = next(v for v in page["visuals"] if v["id"] == vid)
+    before = copy.deepcopy(visual.get("fields"))
+    r.check("visual_has_fields", before == {"Fields": ["Region", "Units"]} or bool(before), before, "the table visual holds Region and Units")
+
+    def editor(dialog, seen) -> int:
+        dialog.query_list.setCurrentRow(dialog._query_order.index(sid))
+        h.spin()
+        dialog._add_step({"op": "rename_column", "column": "Region", "new_name": "Area"})
+        dialog._accept_candidate()
+        return QDialog.DialogCode.Accepted if dialog.accepted_queries is not None else QDialog.DialogCode.Rejected
+
+    h.messages.clear()
+    seen = h.open_editor(c, editor)
+    h.spin(20)
+    t = next(iter(tables(c).values()))
+    page = c._project["report"]["pages"][c.activePageIndex]
+    visual = next(v for v in page["visuals"] if v["id"] == vid)
+    after = copy.deepcopy(visual.get("fields"))
+    r.check("apply_succeeds_model_renamed", bool(seen.get("result")) and "Area" in t["headers"], f"applied={seen.get('result')}; headers={t['headers']}",
+            "Close & Apply succeeds and the table has Area")
+    flat = [str(x) for v in (after or {}).values() for x in (v if isinstance(v, list) else [v])]
+    kept_stale = "Region" in flat
+    followed = "Area" in flat
+    dropped = not kept_stale and not followed
+    note = f"visual fields after Close & Apply: {after}; status={c.statusMessage!r}; boxes={h.messages[-1:]}"
+    r.check("visual_keeps_missing_field_visible", kept_stale and not dropped, note,
+            "the visual keeps the field Region and shows it as an error / 'fix this' (the field is not silently removed, not silently re-pointed to Area)")
+
+
+def case_c28(h: Harness, r: Report, files: dict) -> None:
+    from PySide6.QtWidgets import QDialog
+
+    c = h.controller()
+    h.run(c, files["c28"], kind="csv", action="load")
+    sid = next(iter(tables(c).values()))["source_id"]
+
+    def editor(dialog, seen) -> int:
+        dialog.query_list.setCurrentRow(dialog._query_order.index(sid))
+        h.spin()
+        dialog._add_step({"op": "duplicate_column", "column": "Amount", "new_name": "Amount copy"})
+        dialog._add_step({"op": "transform_column_types", "columns": [["Amount copy", "text"]]})
+        dialog._add_step({"op": "remove_column", "column": "Units"})
+        seen["ops"] = [s["op"] for s in dialog._steps]
+        dialog._accept_candidate()
+        return QDialog.DialogCode.Accepted if dialog.accepted_queries is not None else QDialog.DialogCode.Rejected
+
+    seen = h.open_editor(c, editor)
+    t = next(iter(tables(c).values()))
+    r.check("apply_succeeds", bool(seen.get("result")), f"applied={seen.get('result')}; status={c.statusMessage!r}", "Close & Apply succeeds")
+    r.check("columns_follow", t["headers"] == ["Region", "Amount", "Amount copy"], t["headers"], "Region, Amount, Amount copy (Units removed)")
+    r.check("types_follow", t["types"].get("Amount copy") == "text" and "Units" not in t["types"], t["types"],
+            "Amount copy is text; the removed column has no type")
+    r.check("values_copied", [row.get("Amount copy") for row in t["rows"]][:2] in (["10", "20"], ["10.0", "20.0"]),
+            [row.get("Amount copy") for row in t["rows"]][:2], "the copy holds the same values as Amount, as text")
+
+
+def case_c29(h: Harness, r: Report, files: dict) -> None:
+    from unittest.mock import patch
+
+    from PySide6.QtWidgets import QDialog, QToolButton
+
+    from analytics_studio.local_table_dialogs import MergeQueriesDialog, TransformDataDialog
+
+    c = h.controller()
+    h.run(c, files["c29a"], kind="csv", action="load")
+    h.run(c, files["c29b"], kind="csv", action="load")
+    left = next(t["source_id"] for n, t in tables(c).items() if n == "c29_sales")
+    right = next(t["source_id"] for n, t in tables(c).items() if n == "c29_regions")
+    seen: dict[str, Any] = {}
+
+    def merge_exec(dialog) -> int:
+        dialog.left_combo.setCurrentIndex(dialog.left_combo.findData(left))
+        dialog.right_combo.setCurrentIndex(dialog.right_combo.findData(right))
+        dialog.join_kind_combo.setCurrentIndex(dialog.join_kind_combo.findData("left_outer"))
+        pair = dialog._key_pair_rows[0]
+        pair["left"].setCurrentText("Region")
+        pair["right"].setCurrentText("Code")
+        dialog.query_name_edit.setText("Merged")
+        dialog._refresh_preview() if hasattr(dialog, "_refresh_preview") else None
+        dialog._accept_query()
+        seen["candidate_headers"] = list(dialog.candidate.headers) if dialog.candidate else None
+        seen["error"] = dialog.error_label.text()
+        return QDialog.DialogCode.Accepted if dialog.candidate is not None else QDialog.DialogCode.Rejected
+
+    def editor(dialog) -> int:
+        button = dialog.findChild(QToolButton, "powerQueryMergeQueriesButton")
+        with patch.object(MergeQueriesDialog, "exec", new=merge_exec):
+            button.click()
+        seen["order"] = list(dialog._query_order)
+        merged = dialog._query_order[-1]
+        dialog.query_list.setCurrentRow(dialog._query_order.index(merged))
+        h.spin()
+        preview = dialog._preview_candidate
+        seen["preview_headers"] = list(preview.headers) if preview else None
+        seen["preview_rows"] = list(preview.rows) if preview else []
+        seen["labels"] = [dialog.step_list.item(i).text() for i in range(dialog.step_list.count())]
+        dialog._accept_candidate()
+        return QDialog.DialogCode.Accepted
+
+    with patch.object(TransformDataDialog, "exec", new=editor), patch("analytics_studio.controller.QMessageBox.warning", new=h._box):
+        ok = c.transform_data_dialog()
+    h.spin()
+    t = tables(c).get("Merged")
+    r.check("merge_creates_query", bool(ok) and t is not None, f"applied={ok}; tables={sorted(tables(c))}; dialog error={seen.get('error')!r}",
+            "Merge Queries creates the query Merged")
+    if t is None:
+        return
+    r.check("merge_columns", t["headers"][:2] == ["Region", "Units"] and len(t["headers"]) >= 3, t["headers"],
+            "Region, Units, then the right table as a column Code / Manager (Power BI: one nested table column, expanded to Manager here)")
+    r.check("left_outer_keeps_all_left_rows", len(t["rows"]) == 6, len(t["rows"]), "left outer join: all 6 left rows")
+    manager = next((hd for hd in t["headers"] if "Manager" in hd), None)
+    west = [row.get(manager) for row in t["rows"] if row.get("Region") == "West"] if manager else []
+    r.check("unmatched_is_null", bool(manager) and west and all(v in (None, "") for v in west), f"manager column={manager!r}; West rows={west}",
+            "West has no match: Manager is null (blank)")
+
+
+def case_c30(h: Harness, r: Report, files: dict) -> None:
+    from unittest.mock import patch
+
+    from PySide6.QtWidgets import QDialog, QToolButton
+
+    from analytics_studio.local_table_dialogs import AppendQueriesDialog, TransformDataDialog
+
+    c = h.controller()
+    h.run(c, files["c30a"], kind="csv", action="load")
+    h.run(c, files["c30b"], kind="csv", action="load")
+    first = next(t["source_id"] for n, t in tables(c).items() if n == "c30_first")
+    second = next(t["source_id"] for n, t in tables(c).items() if n == "c30_second")
+    seen: dict[str, Any] = {}
+
+    def append_exec(dialog) -> int:
+        dialog.first_combo.setCurrentIndex(dialog.first_combo.findData(first))
+        dialog.second_combo.setCurrentIndex(dialog.second_combo.findData(second))
+        dialog.query_name_edit.setText("Appended")
+        dialog._accept_query()
+        seen["error"] = dialog.error_label.text()
+        return QDialog.DialogCode.Accepted if dialog.candidate is not None else QDialog.DialogCode.Rejected
+
+    def editor(dialog) -> int:
+        button = dialog.findChild(QToolButton, "powerQueryAppendQueriesButton")
+        with patch.object(AppendQueriesDialog, "exec", new=append_exec):
+            button.click()
+        dialog._accept_candidate()
+        return QDialog.DialogCode.Accepted
+
+    with patch.object(TransformDataDialog, "exec", new=editor), patch("analytics_studio.controller.QMessageBox.warning", new=h._box):
+        ok = c.transform_data_dialog()
+    h.spin()
+    t = tables(c).get("Appended")
+    r.check("append_creates_query", bool(ok) and t is not None, f"applied={ok}; tables={sorted(tables(c))}; dialog error={seen.get('error')!r}",
+            "Append Queries creates the query Appended")
+    if t is None:
+        return
+    r.check("append_columns_union", t["headers"] == ["Region", "Units", "Extra"], t["headers"], "the union of the columns: Region, Units, Extra")
+    r.check("append_rows", len(t["rows"]) == 4, len(t["rows"]), "2 + 2 rows")
+    extra = [row.get("Extra") for row in t["rows"]]
+    r.check("missing_column_is_null", extra[:2] in ([None, None], ["", ""]) and extra[2:] == ["x", "y"], extra,
+            "rows of the first table have null in Extra")
+
+
+def case_c31(h: Harness, r: Report, files: dict) -> None:
+    c = h.controller()
+    seen = h.run(c, files["c31"], kind="excel", action="load")
+    names = seen.get("nav_tree") or []
+    r.check("navigator_lists_sheet", "Data" in names, names, "the sheet Data is listed")
+    r.check("navigator_lists_table_object", "SalesTable" in names, names, "the Excel Table object SalesTable is listed (as a table item, Kind = Table)")
+    r.check("navigator_lists_named_range", "CodeList" in names, names, "the named range CodeList is listed (Kind = DefinedName)")
+
+
+def case_c32(h: Harness, r: Report, files: dict) -> None:
+    c = h.controller()
+    seen = h.run(c, files["c32"], kind="excel", action="load")
+    names = seen.get("nav_tree") or []
+    r.check("hidden_sheet_listed", "Secret" in names, names, "a hidden sheet is listed in the Navigator (Excel.Workbook returns it with Hidden = true)")
+    r.check("visible_sheet_listed", "Visible" in names, names, "the visible sheet is listed")
+
+
+def case_c33(h: Harness, r: Report, files: dict) -> None:
+    c = h.controller()
+    h.run(c, files["c33"], kind="excel", action="load")
+    t = next(iter(tables(c).values()), {"headers": [], "rows": [], "types": {}})
+    r.check("stamp_type_datetime", t["types"].get("Stamp") == "datetime", t["types"].get("Stamp"), "a date-and-time cell is typed Date/Time (datetime)")
+    r.check("stamp_value_has_time", bool(t["rows"]) and "09:30" in str(t["rows"][0].get("Stamp")), t["rows"][0].get("Stamp") if t["rows"] else None,
+            "the time part is kept: 2024-03-01 09:30:15")
+    r.check("day_type_date", t["types"].get("Day") in DATE_LIKE, t["types"].get("Day"), "a date-only cell is typed date")
+
+
+def case_c34(h: Harness, r: Report, files: dict) -> None:
+    c = h.controller()
+    seen = h.run(c, files["c34"], kind="csv", action="load")
+    t = next(iter(tables(c).values()), {"headers": [], "rows": []})
+    first = t["rows"][0].get("Name") if t["rows"] else None
+    r.check("default_origin_reads_accents", first == "René", f"first Name={first!r}; Navigator error={seen.get('nav_error')!r}; blocked={seen.get('nav_blocked')}",
+            "File Origin is detected (1252: Western European) and René is read correctly")
+    c = h.controller()
+    h.run(c, files["c34"], kind="csv", action="load", encoding="cp1252")
+    t = next(iter(tables(c).values()), {"headers": [], "rows": []})
+    r.check("origin_1252_reads_accents", [row.get("City") for row in t["rows"]] == ["Zürich", "Málaga", "Genève"],
+            [row.get("City") for row in t["rows"]], "with File Origin 1252 the accents are right")
+
+
+def case_c35(h: Harness, r: Report, files: dict) -> None:
+    c = h.controller()
+    seen = h.run(c, files["c35"], kind="csv", action="load")
+    t = next(iter(tables(c).values()), {"rows": []})
+    r.check("navigator_preview_count_text", "1,000" in str(seen.get("nav_count_text")) or "1000" in str(seen.get("nav_count_text")),
+            f"nav rows={seen.get('nav_rows')}; text={seen.get('nav_count_text')!r}", "the Navigator says how many rows the file has or that it shows a part (Power BI previews the first 200 rows)")
+    r.check("load_all_rows", len(t["rows"]) == 1000, len(t["rows"]), "Load reads all 1000 rows, not the preview")
+
+
 CASES: list[tuple[str, str, Callable]] = [
     ("c01", "CSV comma, thousands separators in quotes", case_c01),
     ("c01old", "a project saved before import rules 2 (c01 data, old record)", case_c01old),
@@ -720,6 +1291,26 @@ CASES: list[tuple[str, str, Callable]] = [
     ("c13", "blank header cell naming", case_c13),
     ("c14", "duplicate header names", case_c14),
     ("c15", "formula and error cells", case_c15),
+    ("c16", "JSON records, nested object column", case_c16),
+    ("c17", "XML with repeated elements and an attribute", case_c17),
+    ("c18", "Parquet file", case_c18),
+    ("c19", "Folder of 3 CSVs, combine", case_c19),
+    ("c20", "SQLite with 2 tables, tick both", case_c20),
+    ("c21", "Web: a CSV served from 127.0.0.1", case_c21),
+    ("c22", "Blank Query with typed M", case_c22),
+    ("c23", "Excel refresh after 2 rows added", case_c23),
+    ("c24", "Excel refresh after a new column", case_c24),
+    ("c25", "Excel refresh after a header was renamed on disk", case_c25),
+    ("c26", "Excel refresh after the sheet was removed", case_c26),
+    ("c27", "rename a column used by a visual, Close & Apply", case_c27),
+    ("c28", "duplicate a column, change type, remove one, Close & Apply", case_c28),
+    ("c29", "Merge Queries, left outer, one key", case_c29),
+    ("c30", "Append Queries with one extra column", case_c30),
+    ("c31", "Excel Table object and a named range in the Navigator", case_c31),
+    ("c32", "hidden sheet in the Navigator", case_c32),
+    ("c33", "Excel datetime cells", case_c33),
+    ("c34", "CSV in Windows-1252 with accents", case_c34),
+    ("c35", "CSV with 1,000 rows against the Navigator preview", case_c35),
 ]
 
 
