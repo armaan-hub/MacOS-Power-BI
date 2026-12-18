@@ -6,6 +6,7 @@ After (this branch, round 2 final run): `/Users/armaan/pbi_scratch/ux5_shots/ux5
 
 "What Power BI does" is **from docs / the user's own Power BI screens / saved measured answers, not measured in this task** (the Power BI answer check on the VM is parked).
 Where a saved measured answer exists it is named (answer id or plan line). Anything marked "(from docs, not measured)" or "(guess)" must be measured before a fix relies on it.
+Counts: before PASS 516 / GAP 29 / CRASH 1 / MISSING 15 / DISABLED 37 / UNCHECKED 12; after PASS 564 / GAP 7 / CRASH 0 / MISSING 15 / DISABLED 37 / UNCHECKED 2. The 7 GAP rows left are CL-001 (x04, 2 rows), CL-002 (n06), CL-006 (g01), CL-016 (e2e4), CL-017 (e2e3), CL-018 (p04).
 Root-cause lines are lines of the current branch. Classes: V wrong value, M missing or crashing, D chart, L looks. Sorted by class, then severity.
 
 This list is the input of UX5.2.
