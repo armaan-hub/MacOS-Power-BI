@@ -163,15 +163,22 @@ def test_extract_text_by_delimiter_and_between_delimiters_hand_checked() -> None
     assert _engine_rows(t, item_a) == [["1", "banana-cherry"], ["2", "dog-fox"], ["3", "green-blue"]]
     _assert_mutant_differs_and_exits_1(t, item_a, "mutant_occurrence_off_by_one", [["1", "banana-cherry"], ["2", "dog-fox"], ["3", "green-blue"]])
 
-    # missing delimiter causes named refusal in clean, but mutant returns blank
+    # missing delimiter: Power BI keeps the whole text for Before and gives "" for After (measured: tests/pq_text2_answers.json tx2_84, tx2_83);
+    # the mutant returns blank for Before too
     t_miss = _tab(["id", "text"], [["1", "nodash"], ["2", "has-dash"]])
     item_miss = {
         "id": "ext_miss",
         "step": {"op": "extract_text_by_delimiter", "column": "text", "delimiter": "-", "side": "before", "occurrence": 0},
     }
+    assert _engine_rows(t_miss, item_miss) == [["1", "nodash"], ["2", "has"]]
+    item_miss_after = {
+        "id": "ext_miss_after",
+        "step": {"op": "extract_text_by_delimiter", "column": "text", "delimiter": "-", "side": "after", "occurrence": 0},
+    }
+    assert _engine_rows(t_miss, item_miss_after) == [["1", ""], ["2", "dash"]]
     clean_miss = _run_items(t_miss, [item_miss])
     assert _by_id(clean_miss, "ext_miss")["status"] == "same"
-    assert _by_id(clean_miss, "ext_miss")["refusal"] is not None
+    assert _by_id(clean_miss, "ext_miss")["refusal"] is None
     mut_miss = _run_items(t_miss, [item_miss], overrides={"mutant_missing_delimiter_returns_blank": True})
     assert _by_id(mut_miss, "ext_miss")["status"] == "differs"
     code, _ = evaluate_exit_policy(mut_miss, {"classes": []})

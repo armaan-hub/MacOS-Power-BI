@@ -328,14 +328,15 @@ def test_f3_type_error_comes_last_after_every_step_error() -> None:
     t = _tab(["a", "b"], [["12", "x"], ["34", "y"], ["56", "z"], ["78", "w"], ["90", "v"], ["13", "u"]])
     # a later step's own error (missing column)
     _assert_engine_error_matched(t, _seq("t_later_missing", [_convert("a", "whole_number"), lower, missing_rename]), "Column 'zz' does not exist.")
-    # the same step's data error (delimiter absent from every cell), for the two extract steps and two types
+    # the same step with the delimiter absent from every cell: Power BI gives the whole text / "" instead of an error (measured,
+    # tests/pq_text2_answers.json tx2_84, tx2_83, tx2_365), so the type error is what is left, for the two extract steps and two types
     by_delim = {"op": "extract_text_by_delimiter", "column": "a", "delimiter": "#", "side": "before", "occurrence": 0}
     between = {"op": "extract_text_between_delimiters", "column": "a", "start_delimiter": "(", "end_delimiter": ")", "start_occurrence": 0, "end_occurrence": 0}
     for kind in ("whole_number", "decimal_number"):
-        _assert_engine_error_matched(t, _seq(f"t_data_by_{kind}", [_convert("a", kind), by_delim]), "Could not find zero-based delimiter occurrence 0")
-        _assert_engine_error_matched(t, _seq(f"t_data_between_{kind}", [_convert("a", kind), between]), "Could not find start delimiter occurrence 0")
+        _assert_engine_error_matched(t, _seq(f"t_data_by_{kind}", [_convert("a", kind), by_delim]), "requires a text-typed column")
+        _assert_engine_error_matched(t, _seq(f"t_data_between_{kind}", [_convert("a", kind), between]), "requires a text-typed column")
     dates = _tab(["a", "b"], [["2024-01-02", "x"], ["2024-03-04", "y"], ["2024-05-06", "z"], ["2024-07-08", "w"], ["2024-09-10", "v"], ["2024-11-12", "u"]])
-    _assert_engine_error_matched(dates, _seq("t_data_date", [_convert("a", "date"), by_delim]), "Could not find zero-based delimiter occurrence 0")
+    _assert_engine_error_matched(dates, _seq("t_data_date", [_convert("a", "date"), by_delim]), "requires a text-typed column")
     # control: with no step error anywhere the type error is the engine's answer, also when a later step is refused by name
     _assert_engine_error_matched(t, _seq("t_plain", [_convert("a", "whole_number"), lower, {"op": "lowercase_text", "column": "b"}]), F3_TEXT_STEPS["lowercase_text"][1])
     # a later step that is refused by name (the store cannot mirror it) while the engine succeeds there: the type error

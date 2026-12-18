@@ -2314,8 +2314,9 @@ in
         self.assertEqual([row["Code"] for row in result.rows], ["", "a||b"])
 
         missing = ImportCandidate("inline", ["Code"], [{"Code": "plain text"}], {}, [],)
-        with self.assertRaisesRegex(TransformationError, "Could not find zero-based delimiter"):
-            apply_transformations(missing, parse_m_script(script, "Sales Data"))
+        # Power BI keeps the whole text when the occurrence is missing (measured: tests/pq_text_answers.json tx1_287, tx1_249)
+        missing_result = apply_transformations(missing, parse_m_script(script, "Sales Data"))
+        self.assertEqual([row["Code"] for row in missing_result.rows], ["plain text"])
 
         unguarded = '''let
     Source = #"Sales Data",

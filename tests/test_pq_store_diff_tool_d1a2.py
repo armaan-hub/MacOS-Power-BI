@@ -347,17 +347,21 @@ def test_between_end_occurrence_is_used() -> None:
     _assert_hand_rows(t, item, expected)
 
 
-def test_between_refuses_a_missing_end_delimiter() -> None:
+def test_between_gives_empty_text_for_a_missing_end_delimiter() -> None:
+    # measured: tests/pq_text_answers.json tx1_273, tx1_472; tests/pq_text2_answers.json tx2_365 (a missing delimiter gives "")
     t = _tab(["v"], [["(x"]])
     item = {"id": "bme", "step": {"op": "extract_text_between_delimiters", "column": "v", "start_delimiter": "(", "end_delimiter": ")", "start_occurrence": 0, "end_occurrence": 0}}
-    _assert_hand_refusal(t, item, "Could not find end delimiter occurrence 0 after start delimiter occurrence 0 in row 1 of column 'v'.")
-    _assert_hand_refusal(t, item, "Could not find end delimiter occurrence 0 after start delimiter occurrence 0 in row 1 of column 'v'.")
+    expected = [[""]]
+    assert _engine_rows(t, item) == expected
+    _assert_hand_rows(t, item, expected)
 
 
-def test_between_refuses_a_missing_start_delimiter() -> None:
+def test_between_gives_empty_text_for_a_missing_start_delimiter() -> None:
     t = _tab(["v"], [["abc"]])
     item = {"id": "bms", "step": {"op": "extract_text_between_delimiters", "column": "v", "start_delimiter": "(", "end_delimiter": ")", "start_occurrence": 0, "end_occurrence": 0}}
-    _assert_hand_refusal(t, item, "Could not find start delimiter occurrence 0 in row 1 of column 'v'.")
+    expected = [[""]]
+    assert _engine_rows(t, item) == expected
+    _assert_hand_rows(t, item, expected)
 
 
 # ------------------------------------------------------------------ conditional column (hand table COND_TABLE)

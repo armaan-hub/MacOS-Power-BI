@@ -2749,20 +2749,9 @@ def _map_extract_text_by_delimiter(
         return delim_sql
     c = f'"{column}"'
     occ = occurrence + 1 if overrides.get("mutant_occurrence_off_by_one") else occurrence
-    missing_check_sql = (
-        f'SELECT {_RN} FROM {t_q} '
-        f'WHERE {c} IS NOT NULL AND {c} != \'\' AND len(string_split({c}, {delim_sql})) <= {occ + 1} '
-        f'ORDER BY {_RN} LIMIT 1'
-    )
-    missing_rows = store.execute(missing_check_sql)
-    if missing_rows and not overrides.get("mutant_missing_delimiter_returns_blank"):
-        min_rn = missing_rows[0][0]
-        row_idx_rows = store.execute(
-            f'SELECT rn FROM (SELECT {_RN}, (row_number() OVER (ORDER BY {_RN})) AS rn FROM {t_q}) WHERE {_RN} = {min_rn}'
-        )
-        row_idx = row_idx_rows[0][0] if row_idx_rows else min_rn + 1
-        message = f"Could not find zero-based delimiter occurrence {occurrence} in row {row_idx} of column {column!r}."
-        return Refusal(message, expected_error=message)
+    # Power BI never refuses a missing occurrence (measured, tests/pq_text2_answers.json tx2_84, tx2_83, tx2_112): Before keeps the whole text, After gives "".
+    # The mutant returns "" for both sides.
+    missing_cond = f"len(string_split({c}, {delim_sql})) <= {occ + 1}"
     effective_side = "after" if (side == "before" and overrides.get("mutant_extract_side_swapped")) else "before" if (side == "after" and overrides.get("mutant_extract_side_swapped")) else side
     delim_len = f"length({delim_sql})"
     prefix_len = f"length(list_aggregate(list_slice(string_split({c}, {delim_sql}), 1, {occ + 1}), 'string_agg', {delim_sql}))"
@@ -2770,7 +2759,8 @@ def _map_extract_text_by_delimiter(
         extract_expr = f"list_aggregate(list_slice(string_split({c}, {delim_sql}), 1, {occ + 1}), 'string_agg', {delim_sql})"
     else:
         extract_expr = f"substr({c}, {prefix_len} + {delim_len} + 1)"
-    final_expr = f"CASE WHEN {c} IS NULL THEN NULL WHEN {c} = '' THEN '' ELSE {extract_expr} END"
+    missing_value = c if (effective_side == "before" and not overrides.get("mutant_missing_delimiter_returns_blank")) else "''"
+    final_expr = f"CASE WHEN {c} IS NULL THEN NULL WHEN {c} = '' THEN '' WHEN {missing_cond} THEN {missing_value} ELSE {extract_expr} END"
     select_items = [f'{final_expr} AS "{h}"' if h == column else f'"{h}"' for h in headers]
     col_list = ", ".join(select_items)
     order_clause = f"ORDER BY {_RN} DESC" if overrides.get("mutant_reverse_order") else f"ORDER BY {_RN}"
@@ -2820,38 +2810,16 @@ def _map_extract_text_between_delimiters(
     prefix_len = f"length(list_aggregate(list_slice(string_split({c}, {start_sql}), 1, {s_occ + 1}), 'string_agg', {start_sql}))"
     start_len = f"length({start_sql})"
     rem_expr = f"substr({c}, {prefix_len} + {start_len} + 1)"
-    check_query = (
-        f'SELECT {_RN}, '
-        f'CASE '
-        f'  WHEN {c} IS NOT NULL AND {c} != \'\' AND len(string_split({c}, {start_sql})) <= {s_occ + 1} THEN 1 '
-        f'  WHEN {c} IS NOT NULL AND {c} != \'\' AND len(string_split({rem_expr}, {end_sql})) <= {e_occ + 1} THEN 2 '
-        f'  ELSE 0 '
-        f'END AS err_type '
-        f'FROM {t_q} '
-        f'WHERE {c} IS NOT NULL AND {c} != \'\' '
-        f'ORDER BY {_RN}'
+    # A missing start or end delimiter gives "" (measured, tests/pq_text2_answers.json tx2_365; tests/pq_text_answers.json tx1_273, tx1_472).
+    missing_cond = (
+        f"len(string_split({c}, {start_sql})) <= {s_occ + 1} "
+        f"OR len(string_split({rem_expr}, {end_sql})) <= {e_occ + 1}"
     )
-    scanned = store.execute(check_query)
-    for rn_idx, (rn_val, err_type) in enumerate(scanned, 1):
-        if err_type == 1 and not overrides.get("mutant_missing_delimiter_returns_blank"):
-            row_idx_rows = store.execute(
-                f'SELECT rn FROM (SELECT {_RN}, (row_number() OVER (ORDER BY {_RN})) AS rn FROM {t_q}) WHERE {_RN} = {rn_val}'
-            )
-            row_idx = row_idx_rows[0][0] if row_idx_rows else rn_idx
-            message = f"Could not find start delimiter occurrence {start_occurrence} in row {row_idx} of column {column!r}."
-            return Refusal(message, expected_error=message)
-        elif err_type == 2 and not overrides.get("mutant_missing_delimiter_returns_blank"):
-            row_idx_rows = store.execute(
-                f'SELECT rn FROM (SELECT {_RN}, (row_number() OVER (ORDER BY {_RN})) AS rn FROM {t_q}) WHERE {_RN} = {rn_val}'
-            )
-            row_idx = row_idx_rows[0][0] if row_idx_rows else rn_idx
-            message = f"Could not find end delimiter occurrence {end_occurrence} after start delimiter occurrence {start_occurrence} in row {row_idx} of column {column!r}."
-            return Refusal(message, expected_error=message)
     if overrides.get("mutant_between_delimiters_inclusive"):
         between_expr = f"({start_sql} || list_aggregate(list_slice(string_split({rem_expr}, {end_sql}), 1, {e_occ + 1}), 'string_agg', {end_sql}) || {end_sql})"
     else:
         between_expr = f"list_aggregate(list_slice(string_split({rem_expr}, {end_sql}), 1, {e_occ + 1}), 'string_agg', {end_sql})"
-    final_expr = f"CASE WHEN {c} IS NULL THEN NULL WHEN {c} = '' THEN '' ELSE {between_expr} END"
+    final_expr = f"CASE WHEN {c} IS NULL THEN NULL WHEN {c} = '' THEN '' WHEN {missing_cond} THEN '' ELSE {between_expr} END"
     select_items = [f'{final_expr} AS "{h}"' if h == column else f'"{h}"' for h in headers]
     col_list = ", ".join(select_items)
     order_clause = f"ORDER BY {_RN} DESC" if overrides.get("mutant_reverse_order") else f"ORDER BY {_RN}"

@@ -55,3 +55,52 @@ def test_text_command_on_import_typed_date_is_refused_when_added_not_at_close_an
     with pytest.raises(TransformationError, match="requires a text-typed column"):
         column_types_after_steps(["Id", "When"], [*before, step], initial_types=dialog._active_source_types())
     dialog.reject()
+
+
+# ---------------------------------------------------------------- UX5.3 class V (wrong value)
+
+from analytics_studio.transformations import apply_transformations  # noqa: E402
+
+
+def _run(rows, steps):
+    candidate = ImportCandidate("inline", ["Code"], [{"Code": v} for v in rows], {}, [])
+    return [row["Code"] for row in apply_transformations(candidate, steps).rows]
+
+
+def test_text_before_delimiter_keeps_whole_text_when_delimiter_is_missing() -> None:
+    """CL-001. Measured Power BI answers: tests/pq_text2_answers.json tx2_84 (Text.BeforeDelimiter("hello","--") = "hello"),
+    tests/pq_text_answers.json tx1_287 (occurrence 1 of a missing delimiter = whole text). The row without a `-` keeps its text."""
+    rows = ["Code-123", "ABC123def", "X-Y-Z"]
+    step = {"op": "extract_text_by_delimiter", "column": "Code", "side": "before", "delimiter": "-", "occurrence": 0}
+    assert _run(rows, [step]) == ["Code", "ABC123def", "X"]
+    step1 = {**step, "occurrence": 1}
+    assert _run(rows, [step1]) == ["Code-123", "ABC123def", "X-Y"]
+
+
+def test_text_after_delimiter_gives_empty_text_when_delimiter_is_missing() -> None:
+    """CL-001. Measured: tests/pq_text2_answers.json tx2_83 and tx2_112 (Text.AfterDelimiter with a missing delimiter = ""), tx2_255 (occurrence 1 missing = "")."""
+    rows = ["Code-123", "ABC123def", "X-Y-Z"]
+    step = {"op": "extract_text_by_delimiter", "column": "Code", "side": "after", "delimiter": "-", "occurrence": 0}
+    assert _run(rows, [step]) == ["123", "", "Y-Z"]
+    step1 = {**step, "occurrence": 1}
+    assert _run(rows, [step1]) == ["", "", "Z"]
+
+
+def test_text_between_delimiters_gives_empty_text_when_a_delimiter_is_missing() -> None:
+    """CL-001 (Text Between Delimiters). Measured: tests/pq_text2_answers.json tx2_365 (start missing = ""), tests/pq_text_answers.json tx1_273, tx1_472."""
+    rows = ["a(1)b", "no brackets", "open (only", "(x)"]
+    step = {"op": "extract_text_between_delimiters", "column": "Code", "start_delimiter": "(", "end_delimiter": ")", "start_occurrence": 0, "end_occurrence": 0}
+    assert _run(rows, [step]) == ["1", "", "", "x"]
+
+
+def test_missing_delimiter_in_the_editor_adds_the_step(app) -> None:
+    """CL-001 in the real editor: the step is no longer refused, the column keeps the cells it can extract (sweep x04)."""
+    candidate = ImportCandidate("inline", ["Code"], [{"Code": "Code-123"}, {"Code": "ABC123def"}], {}, [])
+    dialog = TransformDataDialog(candidate)
+    dialog.resize(1200, 700)
+    dialog.show()
+    app.processEvents()
+    assert dialog._add_step({"op": "extract_text_by_delimiter", "column": "Code", "side": "before", "delimiter": "-", "occurrence": 0})
+    app.processEvents()
+    assert [s["op"] for s in dialog._steps] == ["extract_text_by_delimiter"]
+    dialog.reject()

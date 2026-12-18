@@ -991,8 +991,12 @@ def _split_cases() -> None:
          lambda: Expect(cells={"Date ISO": ["03"] * 12}, rows=12), op="extract_text_between_delimiters", m_has="Text.BetweenDelimiters", rule="extract")
     case("x04", "extract", "Text Before Delimiter ('-') where the delimiter is missing", "a 'Code-123 / ABC123def' column", "messy",
          lambda e: (e.select("Code"), e.form("extract_text_by_delimiter", option_combo="before", delimiter_edit="-", value_edit="0")),
-         lambda: Expect(cells={"Code": [c.split("-")[0] if "-" in c else UNK for c in codes]}, rows=12), op="extract_text_by_delimiter", rule="extract",
+         lambda: Expect(cells={"Code": [c.split("-")[0] for c in codes]}, rows=12), op="extract_text_by_delimiter", rule="extract",
          pbi_note="Power BI never refuses this step: measured pq_text2_answers tx2_84 BeforeDelimiter('hello','--') = 'hello', tx2_83/tx2_112 AfterDelimiter with a missing delimiter = ''")
+    case("x05", "extract", "Text After Delimiter ('-') where the delimiter is missing", "a 'Code-123 / ABC123def' column", "messy",
+         lambda e: (e.select("Code"), e.form("extract_text_by_delimiter", option_combo="after", delimiter_edit="-", value_edit="0")),
+         lambda: Expect(cells={"Code": [c.split("-", 1)[1] if "-" in c else "" for c in codes]}, rows=12), op="extract_text_by_delimiter", rule="extract",
+         pbi_note="measured pq_text2_answers tx2_83 / tx2_112: AfterDelimiter with a missing delimiter = ''", step_name="Extracted Text After Delimiter")
 
 
 def _fill_group_pivot_cases() -> None:

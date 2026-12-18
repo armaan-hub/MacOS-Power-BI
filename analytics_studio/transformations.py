@@ -2556,7 +2556,7 @@ def _extract_text_by_delimiter(
 ) -> None:
     """Keep text before or after one zero-based delimiter occurrence."""
     _column_index(candidate.headers, column)
-    for row_index, row in enumerate(candidate.rows, 1):
+    for row in candidate.rows:
         value = row[column]
         if value is None or value == "" or is_cell_error(value):
             continue
@@ -2564,10 +2564,10 @@ def _extract_text_by_delimiter(
 
         delimiter_index = _find_delimiter_occurrence(value, delimiter, occurrence)
         if delimiter_index < 0:
-            raise TransformationError(
-                f"Could not find zero-based delimiter occurrence {occurrence} "
-                f"in row {row_index} of column {column!r}."
-            )
+            # Power BI never refuses a missing occurrence (measured, tests/pq_text2_answers.json tx2_84, tx2_83, tx2_112;
+            # tests/pq_text_answers.json tx1_287, tx1_249): Text.BeforeDelimiter keeps the whole text, Text.AfterDelimiter gives "".
+            row[column] = value if side == "before" else ""
+            continue
 
         if side == "before":
             row[column] = value[:delimiter_index]
@@ -2585,7 +2585,7 @@ def _extract_text_between_delimiters(
 ) -> None:
     """Keep text between selected start and following end delimiter occurrences."""
     _column_index(candidate.headers, column)
-    for row_index, row in enumerate(candidate.rows, 1):
+    for row in candidate.rows:
         value = row[column]
         if value is None or value == "" or is_cell_error(value):
             continue
@@ -2595,20 +2595,17 @@ def _extract_text_between_delimiters(
             value, start_delimiter, start_occurrence
         )
         if start_index < 0:
-            raise TransformationError(
-                f"Could not find start delimiter occurrence {start_occurrence} "
-                f"in row {row_index} of column {column!r}."
-            )
+            # Text.BetweenDelimiters gives "" when a delimiter is missing (measured, tests/pq_text2_answers.json tx2_365,
+            # tests/pq_text_answers.json tx1_273, tx1_472).
+            row[column] = ""
+            continue
         content_start = start_index + len(start_delimiter)
         end_index = _find_delimiter_occurrence(
             value, end_delimiter, end_occurrence, content_start
         )
         if end_index < 0:
-            raise TransformationError(
-                f"Could not find end delimiter occurrence {end_occurrence} after "
-                f"start delimiter occurrence {start_occurrence} in row {row_index} "
-                f"of column {column!r}."
-            )
+            row[column] = ""
+            continue
         row[column] = value[content_start:end_index]
 
 
