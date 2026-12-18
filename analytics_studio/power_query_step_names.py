@@ -51,6 +51,7 @@ _STEP_NAMES: dict[str, str] = {
     "split_column_by_each_delimiter": "Split Column by Delimiter",
     "split_column_to_rows": "Split Column by Delimiter",
     "split_column_by_positions": "Split Column by Positions",
+    "split_column_by_characters": "Split Column by Position",
     "merge_columns": "Merged Columns",
     "trim_text": "Trimmed Text",
     "clean_text": "Cleaned Text",
@@ -58,6 +59,7 @@ _STEP_NAMES: dict[str, str] = {
     "uppercase_text": "Uppercased Text",
     "proper_case_text": "Capitalized Each Word",
     "reverse_text": "Reversed Text",
+    "transform_column_function": "Transformed Column",
     "reorder_columns": "Reordered Columns",
     "promote_headers": "Promoted Headers",
     "demote_headers": "Demoted Headers",
@@ -72,6 +74,14 @@ _STEP_NAMES: dict[str, str] = {
 def power_bi_step_name(step: dict[str, Any]) -> str:
     """Return the base Power BI name for one applied step."""
     op = str(step.get("op", ""))
+    if op == "split_column_by_characters" and step.get("mode") not in {"right", "repeat"}:
+        return "Split Column by Character Transition"  # from docs, not measured
+    if op == "transform_column_function":
+        from analytics_studio.pq_column_commands import COMMANDS
+
+        command = COMMANDS.get(str(step.get("function", "")))
+        if command is not None and command.transform_step_name:
+            return command.transform_step_name
     if op == "extract_text_by_delimiter":
         side = str(step.get("side", "")).casefold()
         if side == "before":

@@ -1992,6 +1992,10 @@ def _parse_table_call(
                     )
                 steps.append({"op": operation_map[operation_expression], "column": column})
                 continue
+            column_function = _parse_column_function_transform(column, operation_expression, transform[2:])
+            if column_function is not None:
+                steps.append(column_function)
+                continue
             steps.append(_parse_delimiter_transform(column, operation_expression, transform[2:]))
         return steps
     if function == "Table.ReorderColumns":
@@ -3252,6 +3256,24 @@ def _step_to_m_call(
             f"Table.SplitColumn({previous}, {_m_string(step['column'])}, "
             f"{splitter}, {names})"
         )
+    if op == "split_column_by_characters":
+        column = step["column"]
+        mode, count = step["mode"], step["count"]
+        if mode == "right":
+            # one split, the last `count` characters on the right; a text shorter than that goes whole to the right part
+            function = (
+                f"each if _ = null then {{null, null}} else {{Text.Start(_, List.Max({{0, Text.Length(_) - {count}}})), "
+                f"Text.End(_, {count})}}"
+            )
+            return (
+                f"Table.SplitColumn({previous}, {_m_string(column)}, {function}, "
+                f"{_m_string_list([f'{column}.1', f'{column}.2'])})"
+            )
+        splitter = _m_character_splitter(mode, count)
+        return (
+            f"Table.SplitColumn({previous}, {_m_string(column)}, {splitter}, "
+            f"{_m_dynamic_split_count_for(previous, column, splitter)})"
+        )
     if op == "split_column_by_each_delimiter":
         splitter = (
             f"Splitter.SplitTextByDelimiter({_m_string(step['delimiter'])}, QuoteStyle.None)"
@@ -3283,6 +3305,20 @@ def _step_to_m_call(
         return (
             f"Table.CombineColumns({previous}, {_m_string_list(step['columns'])}, "
             f"{combiner}, {_m_string(step['new_name'])})"
+        )
+    if op == "transform_column_function":
+        from analytics_studio import pq_column_commands as pcc
+
+        command = pcc.COMMANDS[step["function"]]
+        body = pcc.expression(step["function"], "_", step["args"])
+        bare = re.fullmatch(r"([A-Za-z]+\.[A-Za-z]+)\(_\)", body)
+        function_text = bare.group(1) if bare else f"each {body}"
+        out_type = pcc.resolved_output_type(
+            step["function"], step["args"], (input_column_types or {}).get(step["column"])
+        )
+        return (
+            f"Table.TransformColumns({previous}, {{{{{_m_string(step['column'])}, {function_text}, "
+            f"{_m_type(out_type)}}}}})"
         )
     text_function = {
         "trim_text": "Text.Trim", "clean_text": "Text.Clean",
@@ -3662,6 +3698,10 @@ def _parse_split_column(arguments: list[str], previous_name: str) -> dict[str, A
             return validate_steps([step])[0]
         except TransformationError as exc:
             raise PowerQueryMScriptError(str(exc)) from exc
+    if not legacy_blank_default:
+        character_step = _parse_character_split(column, arguments[1], arguments[2], previous_name)
+        if character_step is not None:
+            return character_step
     split_kind, delimiter, from_end = _parse_text_splitter(arguments[1])
     if split_kind == "first":
         names = _parse_string_list(arguments[2])
@@ -3689,6 +3729,57 @@ def _parse_split_column(arguments: list[str], previous_name: str) -> dict[str, A
     if legacy_blank_default:
         step["missing_part"] = ""
     return step
+
+
+_M_DIGITS = '{"0".."9"}'
+_M_TRANSITION_SPLITTERS = {
+    "lower_upper": 'Splitter.SplitTextByCharacterTransition({"a".."z"}, {"A".."Z"})',
+    "upper_lower": 'Splitter.SplitTextByCharacterTransition({"A".."Z"}, {"a".."z"})',
+    "digit_nondigit": f"Splitter.SplitTextByCharacterTransition({_M_DIGITS}, each not List.Contains({_M_DIGITS}, _))",
+    "nondigit_digit": f"Splitter.SplitTextByCharacterTransition(each not List.Contains({_M_DIGITS}, _), {_M_DIGITS})",
+}
+
+
+def _m_character_splitter(mode: str, count: int) -> str:
+    if mode == "repeat":
+        return f"Splitter.SplitTextByRepeatedLengths({count})"
+    return _M_TRANSITION_SPLITTERS[mode]
+
+
+def _m_dynamic_split_count_for(previous_name: str, column: str, splitter: str) -> str:
+    return (
+        "List.Max({2} & List.Transform("
+        f"Table.Column({previous_name}, {_m_string(column)}), "
+        f"each List.Count({splitter}(if _ = null then \"\" else _))))"
+    )
+
+
+def _parse_character_split(column: str, splitter_text: str, names_text: str, previous_name: str) -> dict[str, Any] | None:
+    """The step of a ``Table.SplitColumn`` made by Split Column by Number of Characters / Character Transition, else None."""
+    text = _compact_m_whitespace(splitter_text)
+    right_match = re.fullmatch(
+        r"each if _ = null then \{null, null\} else \{Text\.Start\(_, List\.Max\(\{0, Text\.Length\(_\) - (\d+)\}\)\), "
+        r"Text\.End\(_, (\d+)\)\}",
+        splitter_text.strip(),
+    )
+    if right_match is not None:
+        if right_match.group(1) != right_match.group(2):
+            return None
+        if _parse_string_list(names_text) != [f"{column}.1", f"{column}.2"]:
+            raise PowerQueryMScriptError("A split from the right must name exactly the local .1 and .2 output columns.")
+        return {"op": "split_column_by_characters", "column": column, "mode": "right", "count": int(right_match.group(1))}
+    repeated = re.fullmatch(r"Splitter\.SplitTextByRepeatedLengths\((\d+)\)", splitter_text.strip())
+    candidates = [("repeat", int(repeated.group(1)))] if repeated else []
+    candidates += [
+        (mode, 0) for mode, m_text in _M_TRANSITION_SPLITTERS.items()
+        if _compact_m_whitespace(m_text) == text
+    ]
+    for mode, count in candidates:
+        expected = _m_dynamic_split_count_for(_m_name_reference(previous_name), column, _m_character_splitter(mode, count))
+        if _compact_m_whitespace(expected) != _compact_m_whitespace(names_text):
+            raise PowerQueryMScriptError("A character split must derive its output width from the current table.")
+        return {"op": "split_column_by_characters", "column": column, "mode": mode, "count": count}
+    return None
 
 
 def _m_dynamic_split_count(previous_name: str, column: str, delimiter: str) -> str:
@@ -3748,6 +3839,43 @@ def _parse_split_to_rows(
         "column": column,
         "delimiter": _parse_string(split_arguments[1]),
     }
+
+
+def _parse_column_function_transform(
+    column: str, expression: str, type_arguments: tuple[str, ...]
+) -> dict[str, Any] | None:
+    """UX5.4: ``{"Code", Text.Length, Int64.Type}`` or ``{"Code", each Text.Start(_, 3), type text}`` back to its step."""
+    from analytics_studio import pq_column_commands as pcc
+
+    each_match = re.fullmatch(r"each\s+(.+)", expression, re.DOTALL)
+    if each_match is not None:
+        body = each_match.group(1)
+    elif re.fullmatch(r"[A-Za-z]+\.[A-Za-z]+", expression):
+        body = f"{expression}(_)"  # a bare function name is the call on the current cell
+    else:
+        return None
+    parsed = pcc.parse_transform_body(body)
+    if parsed is None:
+        return None
+    key, args = parsed
+    try:
+        args = pcc.check_arguments(key, args)
+    except ValueError as exc:
+        raise PowerQueryMScriptError(str(exc)) from exc
+    if type_arguments:
+        declared = _parse_type(type_arguments[0])
+        command = pcc.COMMANDS[key]
+        expected = pcc.resolved_output_type(key, args, None)
+        if command.output_type == "same":
+            ok = declared in {"date", "datetime"}
+        else:
+            ok = declared == expected
+        if not ok:
+            raise PowerQueryMScriptError(
+                f"{command.label.rstrip('.')} returns {expected.replace('_', ' ')}; the output type declaration "
+                "must match it."
+            )
+    return {"op": "transform_column_function", "column": column, "function": key, "args": args}
 
 
 def _parse_delimiter_transform(
@@ -4016,6 +4144,8 @@ def _validate_m_text_inputs(
             if schema_uncertain:
                 explicitly_text_columns.add(step["new_name"])
         elif op in {"trim_text", "clean_text", "lowercase_text", "uppercase_text", "proper_case_text", "reverse_text"}:
+            nontext_unpivot_values.discard(step["column"])
+        elif op == "transform_column_function":
             nontext_unpivot_values.discard(step["column"])
         elif op in {"add_custom_column", "conditional_column"}:
             name = step["name"]

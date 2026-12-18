@@ -371,6 +371,7 @@ _STEP_FIELDS: dict[str, set[str]] = {
     "split_column_by_each_delimiter": {"op", "column", "delimiter"},
     "split_column_to_rows": {"op", "column", "delimiter"},
     "split_column_by_positions": {"op", "column", "positions"},
+    "split_column_by_characters": {"op", "column", "mode", "count"},
     "merge_columns": {"op", "columns", "separator", "new_name"},
     "fill_down": {"op", "columns"},
     "fill_up": {"op", "columns"},
@@ -387,6 +388,7 @@ _STEP_FIELDS: dict[str, set[str]] = {
     "uppercase_text": {"op", "column"},
     "proper_case_text": {"op", "column"},
     "reverse_text": {"op", "column"},
+    "transform_column_function": {"op", "column", "function", "args"},
     "remove_duplicates": {"op"},
     "keep_duplicates": {"op", "columns"},
     "remove_blank_rows": {"op"},
@@ -488,6 +490,29 @@ def validate_steps(
                 raise TransformationError(f"Transformation step {index} has missing or unsupported fields.")
         elif set(step) != _STEP_FIELDS[op]:
             raise TransformationError(f"Transformation step {index} has missing or unsupported fields.")
+        if op == "split_column_by_characters":
+            mode, count = step["mode"], step["count"]
+            if not isinstance(step["column"], str) or not step["column"].strip():
+                raise TransformationError(f"Transformation step {index} needs a column name.")
+            if mode not in SPLIT_CHARACTER_MODES:
+                raise TransformationError(f"Transformation step {index} has an unsupported split mode.")
+            if isinstance(count, bool) or not isinstance(count, int):
+                raise TransformationError(f"Transformation step {index} needs a whole-number length.")
+            if mode in {"right", "repeat"} and not 1 <= count <= MAX_SPLIT_POSITION:
+                raise TransformationError(f"Transformation step {index} needs a length from 1 to {MAX_SPLIT_POSITION}.")
+            if mode not in {"right", "repeat"} and count != 0:
+                raise TransformationError(f"Transformation step {index}: a character-transition split has no length.")
+        if op == "transform_column_function":
+            from analytics_studio import pq_column_commands as _pcc
+
+            if not isinstance(step["column"], str) or not step["column"]:
+                raise TransformationError(f"Transformation step {index} needs a column.")
+            if step["function"] not in _pcc.COMMANDS or not isinstance(step["args"], list):
+                raise TransformationError(f"Transformation step {index} has an unsupported column function.")
+            try:
+                step = {**step, "args": _pcc.check_arguments(step["function"], list(step["args"]))}
+            except ValueError as exc:
+                raise TransformationError(f"Transformation step {index}: {exc}") from exc
         if op == "add_custom_column" and "output_type" in step:
             if not isinstance(step["output_type"], str) or step["output_type"] not in {
                 "text", "whole_number", "decimal_number", "boolean", "date", "datetime"
@@ -1194,7 +1219,7 @@ def validate_steps(
                 selected_columns.add(column)
                 validated_sorts.append({"column": column, "direction": direction})
             step = {**step, "sorts": validated_sorts}
-        elif op not in {"promote_headers", "table_pass_through", "replace_value", "replace_error_values"} and any(
+        elif op not in {"promote_headers", "table_pass_through", "replace_value", "replace_error_values", "transform_column_function", "split_column_by_characters"} and any(
             not isinstance(value, str) for key, value in step.items()
             if not (op == "split_column" and key == "from_end")
         ):
@@ -1713,6 +1738,12 @@ def _apply_transformations(
             )
             _check_candidate_limits(result.headers, result.rows)
             continue
+        if op == "transform_column_function":
+            result = _transform_column_function(
+                result, step, parameter_values, column_types_before(step_index),
+            )
+            _check_candidate_limits(result.headers, result.rows)
+            continue
         if op == "conditional_column":
             result = _add_conditional_column(
                 result,
@@ -1838,6 +1869,8 @@ def _apply_transformations(
             )
         elif op == "split_column_by_positions":
             _split_column_by_positions(result, column, step["positions"])
+        elif op == "split_column_by_characters":
+            _split_column_by_characters(result, column, step["mode"], step["count"])
         elif op == "split_column_to_rows":
             _split_column_to_rows(result, column, step["delimiter"])
         elif op == "trim_text":
@@ -2284,6 +2317,10 @@ def column_types_after_steps(
             types.pop(step["column"], None)
             types[f"{step['column']}.1"] = "text"
             types[f"{step['column']}.2"] = "text"
+        elif op == "split_column_by_characters":
+            types.pop(step["column"], None)
+            types[f"{step['column']}.1"] = "text"
+            types[f"{step['column']}.2"] = "text"
         elif op == "split_column_by_positions":
             source_column = step["column"]
             split_types: dict[str, str] = {}
@@ -2356,7 +2393,7 @@ def column_types_after_steps(
                             "trim_text", "clean_text", "lowercase_text", "uppercase_text",
                             "proper_case_text", "reverse_text", "replace_value", "replace_error_values",
                             "extract_text_by_delimiter", "extract_text_between_delimiters",
-                            "split_column_to_rows",
+                            "split_column_to_rows", "transform_column_function",
                         }
                         for following in validated_steps[step_index + 1:]
                     )
@@ -2370,6 +2407,13 @@ def column_types_after_steps(
                         types[header] = "whole_number"
         elif op == "add_custom_column":
             types[step["name"]] = step.get("output_type", "text")
+        elif op == "transform_column_function":
+            from analytics_studio import pq_column_commands as pcc
+
+            reason = pcc.disabled_reason(step["function"], types.get(step["column"], "text"), column_name=step["column"])
+            if reason:
+                raise TransformationError(reason)
+            types[step["column"]] = pcc.resolved_output_type(step["function"], step["args"], types.get(step["column"]))
         elif op == "conditional_column":
             types[step["name"]] = "text"
         elif op == "m_script":
@@ -2395,7 +2439,7 @@ def column_types_after_steps(
             header_count += 1
         elif op == "split_column_by_positions" and header_count is not None:
             header_count += len(step["positions"]) - 1
-        elif op == "split_column_by_each_delimiter":
+        elif op in {"split_column_by_each_delimiter", "split_column_by_characters"}:
             header_count = None
         elif op == "group_by":
             header_count = len(step["columns"]) + len(step["aggregations"])
@@ -2718,6 +2762,70 @@ def _split_column_by_positions(
                 rebuilt[header] = row[header]
         rows.append(lineaged_row(rebuilt, row))
 
+    candidate.headers = headers
+    candidate.rows = rows
+
+
+SPLIT_CHARACTER_MODES = ("right", "repeat", "lower_upper", "upper_lower", "digit_nondigit", "nondigit_digit")
+# Power BI's own M for the character-transition splits is written with these lists (from docs, not measured).
+_TRANSITION_TESTS: dict[str, tuple[Any, Any]] = {
+    "lower_upper": (lambda c: "a" <= c <= "z", lambda c: "A" <= c <= "Z"),
+    "upper_lower": (lambda c: "A" <= c <= "Z", lambda c: "a" <= c <= "z"),
+    "digit_nondigit": (lambda c: "0" <= c <= "9", lambda c: not "0" <= c <= "9"),
+    "nondigit_digit": (lambda c: not "0" <= c <= "9", lambda c: "0" <= c <= "9"),
+}
+
+
+def split_text_by_characters(text: str, mode: str, count: int) -> list[str]:
+    """The parts of one text for a "Split Column by Number of Characters / Character Transition" command."""
+    if mode == "right":
+        cut = max(0, len(text) - count)
+        return [text[:cut], text[cut:]]
+    if mode == "repeat":
+        return [text[i:i + count] for i in range(0, len(text), count)]
+    before, after = _TRANSITION_TESTS[mode]
+    cuts = [i + 1 for i in range(len(text) - 1) if before(text[i]) and after(text[i + 1])]
+    bounds = [0, *cuts, len(text)]
+    return [text[bounds[k]:bounds[k + 1]] for k in range(len(bounds) - 1)]
+
+
+def _split_column_by_characters(candidate: ImportCandidate, column: str, mode: str, count: int) -> None:
+    """Split into numbered text columns (Code.1, Code.2 ...) by length or by a character transition, replacing the source.
+
+    At least two outputs (as the delimiter split); a part a row does not have is null."""
+    column_index = _column_index(candidate.headers, column)
+    split_rows: list[list[str] | None] = []
+    for row in candidate.rows:
+        value = row[column]
+        split_rows.append(
+            None if value is None or is_cell_error(value)
+            else split_text_by_characters(cell_to_text(value), mode, count)
+        )
+    output_count = max(2, max((len(parts) for parts in split_rows if parts is not None), default=1))
+    if output_count > MAX_COLUMNS - len(candidate.headers) + 1:
+        raise TransformationError(f"Splitting {column!r} exceeds the {MAX_COLUMNS}-column import limit.")
+    if len(candidate.rows) * (len(candidate.headers) - 1 + output_count) > MAX_CELLS:
+        raise TransformationError(f"Splitting {column!r} exceeds the {MAX_CELLS:,}-cell import limit.")
+    output_names = [f"{column}.{index}" for index in range(1, output_count + 1)]
+    remaining = [header for header in candidate.headers if header != column]
+    collision = next((name for name in output_names if name in remaining), None)
+    if collision is not None:
+        raise TransformationError(f"Cannot split {column!r}: output column {collision!r} already exists.")
+    headers = list(candidate.headers)
+    headers[column_index:column_index + 1] = output_names
+    rows: list[dict[str, Any]] = []
+    for row, parts in zip(candidate.rows, split_rows):
+        if parts is None:
+            parts = [row[column]] * output_count
+        else:
+            parts = [*parts, *([None] * (output_count - len(parts)))]
+        rebuilt: dict[str, Any] = {}
+        for header in candidate.headers:
+            if header == column:
+                rebuilt.update(zip(output_names, parts))
+            else:
+                rebuilt[header] = row[header]
+        rows.append(lineaged_row(rebuilt, row))
     candidate.headers = headers
     candidate.rows = rows
 
@@ -3290,6 +3398,37 @@ def _add_custom_column(
         options=candidate.options,
         notices=candidate.notices,
         source_id=candidate.source_id,
+    )
+
+
+def _transform_column_function(
+    candidate: ImportCandidate,
+    step: dict[str, Any],
+    parameters: dict[str, Any] | None,
+    column_types: dict[str, str],
+) -> ImportCandidate:
+    """UX5.4: replace one column in place with a column command's result (Table.TransformColumns).
+
+    The formula is the one Add Column writes, run on the same M engine; only the place of the result differs."""
+    from analytics_studio import pq_column_commands as pcc
+
+    column = step["column"]
+    if column not in candidate.headers:
+        raise TransformationError(f"Column {column!r} does not exist.")
+    reason = pcc.disabled_reason(step["function"], column_types.get(column, "text"), column_name=column)
+    if reason:
+        raise TransformationError(reason)
+    out_type = pcc.resolved_output_type(step["function"], step["args"], column_types.get(column))
+    temp = "\u0001transform_column_function"
+    formula = pcc.expression(step["function"], pcc.column_reference(column), step["args"])
+    widened = _add_custom_column(
+        candidate, temp, formula, parameters, output_type=out_type, column_types=column_types,
+    )
+    for row in widened.rows:
+        row[column] = row.pop(temp)
+    return ImportCandidate(
+        kind=candidate.kind, headers=list(candidate.headers), rows=widened.rows, options=candidate.options,
+        notices=candidate.notices, source_id=candidate.source_id,
     )
 
 
