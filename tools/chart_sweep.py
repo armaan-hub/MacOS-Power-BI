@@ -1,0 +1,1213 @@
+"""UX5.2 chart sweep: every chart type x synthetic data shape through the field wells, one report row per case x check.
+
+    QT_QPA_PLATFORM=offscreen PYTHONPATH=. python3 tools/chart_sweep.py [--data DIR] [--out DIR] [--only id,id] [--no-ui]
+                                                                      [--types a,b] [--shapes S01,S02] [--palettes dark,light]
+                                                                      [--shard i/n]
+
+Two engines, both the real app code (offscreen), like tools/transfer_sweep.py:
+  * in-process: a real StudioController plus the real Main.qml window (the same way tools/ui_charts.py drives it). The wells are bound
+    through controller.add_field_to_well (the call the drop handlers make); the series, categories, totals and tick texts the card gets are read
+    back, and the card is grabbed for the pixel checks (ink fraction, empty state).
+  * UI pass: one app session per data file and palette through tools/studio_drive.py (Get data CSV -> Load -> click the gallery tile -> drag every
+    field from the Fields pane into its well -> wait idle -> snapshot + shot).
+Expected values are computed here in plain Python on the synthetic rows, never by asking the app. Power BI behaviour in the report is
+"from docs, not measured" (the Power BI answer check on the VM is parked). Synthetic data only, written into --data (never into the repo).
+Status per row: PASS, GAP (the app differs from the Power BI behaviour written in the row), CRASH (an exception, a QML TypeError or an error
+log line), N/A (the check does not apply to the type or shape), MISSING (Power BI has the well or visual, the app has not).
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+import traceback
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+sys.path.insert(0, str(ROOT))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+DEFAULT_DATA = Path("/Users/armaan/pbi_scratch/ux5_data/charts")
+DEFAULT_OUT = Path("/Users/armaan/pbi_scratch/ux5_shots/ux5_2_sweep")
+DOCS = "from docs, not measured"
+INK_MIN = 0.02  # the same floor as tools/journeys/j06_chart_types_legend.py; never loosened
+INK_TEXT_MIN = 0.003  # tools/ui_charts.py empty_plot floor, used for the visuals that are mostly text (card, KPI, gauge, slicer, maps)
+PNG_DIR: Path | None = None  # set by main: where a failing case keeps its card picture (outside the repo)
+THIN_TYPES = {"line"}  # a line is a thin stroke (tools/ui_charts.py uses a smaller floor for it too)
+TEXT_TYPES = {"card", "kpi", "gauge", "slicer", "map", "filledMap", "shapeMap"}
+
+
+def ink_floor(type_id: str) -> float:
+    if type_id in THIN_TYPES:
+        return INK_TEXT_MIN
+    return (0.001 if type_id == "slicer" else INK_TEXT_MIN) if type_id in TEXT_TYPES else INK_MIN
+TITLE_BAND = 40
+LEGEND_BAND = 40
+CARD_SIZE = (640, 400)
+SMALL_SIZE = (320, 220)
+LARGE_SIZE = (900, 560)
+
+# ------------------------------------------------------------------ types, wells, data shapes
+
+CAT_TYPES = ["bar", "column", "stackedBar", "stackedColumn", "bar100", "column100", "line", "area", "stackedArea", "area100",
+             "ribbon", "waterfall", "funnel", "treemap"]
+PIE_TYPES = ["pie", "donut"]
+COMBO_TYPES = ["lineStackedColumn", "lineClusteredColumn"]
+MAP_TYPES = ["map", "filledMap", "shapeMap"]
+ALL_TYPES = CAT_TYPES + PIE_TYPES + COMBO_TYPES + ["scatter", "card", "kpi", "gauge"] + MAP_TYPES + ["slicer", "table", "matrix"]
+S11_TYPES = ["column", "bar", "line", "pie", "donut", "treemap", "funnel", "table", "matrix", "slicer"]
+PERCENT_TYPES = {"column100", "bar100", "area100"}
+SORTED_TYPES = {"bar", "column", "stackedBar", "stackedColumn", "bar100", "column100", "line", "area", "stackedArea", "area100",
+                "funnel", "treemap", "pie", "donut"}  # Power BI sorts a text axis by value, descending (waterfall and ribbon excluded)
+VALUE_AXIS_TYPES = {"column", "stackedColumn", "column100", "bar", "stackedBar", "bar100", "waterfall"}
+AXIS_TYPES = set(CAT_TYPES) - {"funnel", "treemap"} | set(COMBO_TYPES) | {"scatter"}
+CLICK_TYPES = set(CAT_TYPES) | set(PIE_TYPES) | set(COMBO_TYPES) | {"scatter", "slicer"}
+# the type, then the legend-like role, has a Power BI well (from docs, not measured); the app lacks it when the type has no such well
+PBI_LEGEND_WELL = {"treemap": "Legend (Group)", "waterfall": "Breakdown"}
+
+REGIONS = ["North", "South", "East", "West"]
+CHANNELS = ["Online", "Store", "Partner"]
+COUNTRY_OF = {"North": ("Germany", 51.2, 10.4), "South": ("Spain", 40.4, -3.7), "East": ("Italy", 41.9, 12.6), "West": ("France", 46.2, 2.2)}
+COLUMNS = ["Region", "Product", "Channel", "OrderDate", "Country", "Latitude", "Longitude", "Sales", "Cost", "Units"]
+
+SHAPES = {
+    "S01": "text category + one number", "S02": "two or more numbers", "S03": "date axis over 2 years", "S04": "negative and zero values",
+    "S05": "blank category and blank value rows", "S06": "one row", "S07": "600 distinct categories", "S08": "labels of 60+ characters",
+    "S09": "a DAX measure instead of a column", "S10": "with a slicer and a visual-level filter", "S11": "after a cleaning step (Trim, Replace Values)",
+    "S12": "type switch from a clustered column", "S13": "with a Legend field (Channel, 3 values)",
+}
+FILE_OF = {"S01": "base", "S02": "base", "S03": "dates", "S04": "negatives", "S05": "blanks", "S06": "one_row", "S07": "many", "S08": "long",
+           "S09": "base", "S10": "base", "S12": "base", "S13": "base", "S11": "messy"}
+TABLE = "Orders"  # every file is Orders.csv in its own folder, so the table is Orders and DAX reads Orders[Sales]
+MEASURE = "Total Sales"
+
+
+def _row(i: int, region: str | None = None, product: str | None = None, date: datetime.date | None = None, sales: Any = None) -> dict[str, Any]:
+    region = REGIONS[i % 4] if region is None else region
+    country, lat, lon = COUNTRY_OF.get(region, ("", "", ""))
+    return {
+        "Region": region, "Product": product if product is not None else f"P{i % 6 + 1}", "Channel": CHANNELS[i % 3],
+        "OrderDate": (date or datetime.date(2024, 1, 15) + datetime.timedelta(days=30 * i)).isoformat(),
+        "Country": country, "Latitude": lat, "Longitude": lon,
+        "Sales": 50 + (i * 37) % 211 if sales is None else sales, "Cost": 20 + (i * 19) % 97, "Units": 1 + (i * 7) % 23,
+    }
+
+
+def file_rows(file_id: str) -> list[dict[str, Any]]:
+    if file_id == "base":
+        return [_row(i) for i in range(24)]
+    if file_id == "dates":  # S03: 2 years, 3 rows a month
+        return [_row(i, date=datetime.date(2024 + (i // 3) // 12, (i // 3) % 12 + 1, 5 + (i % 3) * 7)) for i in range(72)]
+    if file_id == "negatives":  # S04: negatives and zeros in Sales (the totals of North and East stay positive, South goes negative)
+        rows = [_row(i) for i in range(24)]
+        for i, row in enumerate(rows):
+            row["Sales"] = [120, -90, 0, 75][i % 4] + (i // 4) * 5
+        rows[1]["Sales"] = -250
+        return rows
+    if file_id == "blanks":  # S05: two blank Region rows, two blank Sales rows
+        rows = [_row(i) for i in range(24)]
+        rows[3]["Region"] = ""
+        rows[9]["Region"] = ""
+        rows[5]["Sales"] = ""
+        rows[14]["Sales"] = ""
+        for i in (3, 9):
+            rows[i].update(Country="", Latitude="", Longitude="")
+        return rows
+    if file_id == "one_row":
+        return [_row(0)]
+    if file_id == "many":  # S07: 600 distinct Product codes
+        return [_row(i, product=f"PRD-{i:04d}", sales=10 + (i * 53) % 997 + i / 1000) for i in range(600)]
+    if file_id == "long":  # S08: Region names of 60+ characters
+        longs = {"North": "North region of the synthetic company, northern trading area and its warehouses",
+                 "South": "South region of the synthetic company, southern trading area and its warehouses",
+                 "East": "East region of the synthetic company, eastern trading area and its warehouses",
+                 "West": "West region of the synthetic company, western trading area and its warehouses"}
+        rows = [_row(i) for i in range(24)]
+        for row in rows:
+            row["Region"] = longs[row["Region"]]
+            row["Country"] = ""
+        return rows
+    if file_id == "messy":  # S11: padded and misspelled Region values; Trim then Replace Values "Nrth" -> "North" cleans them
+        variants = ["North", "  North", "South ", "East", "Nrth", " West", "West", "South"]
+        return [_row(i, region=variants[i % 8]) for i in range(24)]
+    raise KeyError(file_id)
+
+
+def write_files(data: Path) -> dict[str, Path]:
+    files: dict[str, Path] = {}
+    for file_id in sorted(set(FILE_OF.values())):
+        folder = data / file_id
+        folder.mkdir(parents=True, exist_ok=True)
+        path = files[file_id] = folder / f"{TABLE}.csv"
+        with path.open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=COLUMNS)
+            writer.writeheader()
+            writer.writerows(file_rows(file_id))
+    return files
+
+
+class Case:
+    """One type x shape: the wells to fill, in order, and the expectation computed from the rows."""
+
+    def __init__(self, type_id: str, shape: str, binds: list[tuple[str, str]], variant: str = "", **expect: Any) -> None:
+        self.type_id, self.shape, self.binds, self.variant, self.expect = type_id, shape, binds, variant, expect
+        self.id = f"{type_id}_{shape}" + (f"_{variant}" if variant else "")
+
+    @property
+    def file_id(self) -> str:
+        return FILE_OF[self.shape]
+
+
+def _cat_for(shape: str) -> str:
+    return {"S03": "OrderDate", "S07": "Product"}.get(shape, "Region")
+
+
+def build_cases() -> list[Case]:
+    cases: list[Case] = []
+    plain = ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S09", "S10", "S11", "S13"]
+
+    def values(shape: str) -> list[str]:
+        return {"S02": ["Sales", "Cost", "Units"], "S09": [MEASURE]}.get(shape, ["Sales"])
+
+    def applies(t: str, shape: str) -> bool:
+        return shape != "S11" or t in S11_TYPES
+
+    for t in CAT_TYPES:
+        for shape in [p for p in plain if applies(t, p)]:
+            binds = [("X-axis", _cat_for(shape))] + [("Y-axis", v) for v in values(shape)]
+            if shape == "S13":
+                binds.append(("Legend", "Channel"))
+            cases.append(Case(t, shape, binds, cat=_cat_for(shape), vals=values(shape), legend="Channel" if shape == "S13" else None))
+    for t in PIE_TYPES:
+        for shape in [p for p in plain if applies(t, p)]:
+            if shape == "S02":
+                continue  # a pie takes one value; Power BI refuses more
+            binds = [("Legend", _cat_for(shape)), ("Y-axis", values(shape)[0])]
+            if shape == "S13":
+                binds.append(("Details", "Channel"))
+            cases.append(Case(t, shape, binds, cat=_cat_for(shape), vals=values(shape)[:1], legend=None))
+    for t in COMBO_TYPES:
+        for shape in [p for p in plain if applies(t, p)]:
+            col = values(shape)[0]
+            line = "Cost" if shape != "S02" else "Cost"
+            binds = [("X-axis", _cat_for(shape)), ("Column Y-axis", col), ("Line Y-axis", line)]
+            if shape == "S13":
+                binds.append(("Column legend", "Channel"))
+            cases.append(Case(t, shape, binds, cat=_cat_for(shape), vals=[col], line=line, legend="Channel" if shape == "S13" else None))
+    for shape in ["S02", "S04", "S05", "S06", "S07", "S13"]:
+        binds = [("X-axis", "Sales"), ("Y-axis", "Cost")]
+        if shape == "S02":
+            binds.append(("Size", "Units"))
+        if shape == "S07":
+            binds.append(("Details", "Product"))
+        if shape == "S13":
+            binds.append(("Legend", "Channel"))
+        cases.append(Case("scatter", shape, binds, details="Product" if shape == "S07" else None, legend="Channel" if shape == "S13" else None))
+    for shape in ["S01", "S04", "S05", "S06", "S09", "S10"]:
+        cases.append(Case("card", shape, [("Fields", MEASURE if shape == "S09" else "Sales")], vals=[MEASURE if shape == "S09" else "Sales"]))
+    for shape in ["S03", "S06", "S09"]:
+        cases.append(Case("kpi", shape, [("Indicator", MEASURE if shape == "S09" else "Sales"), ("Trend axis", "OrderDate")],
+                          vals=[MEASURE if shape == "S09" else "Sales"]))
+    cases.append(Case("kpi", "S03", [("Indicator", "Sales"), ("Trend axis", "OrderDate"), ("Target goals", "Cost")], variant="target",
+                      vals=["Sales"], target="Cost"))
+    for shape in ["S01", "S04", "S06", "S09"]:
+        cases.append(Case("gauge", shape, [("Value", MEASURE if shape == "S09" else "Sales"), ("Target", "Cost")],
+                          vals=[MEASURE if shape == "S09" else "Sales"], target="Cost"))
+    for shape in ["S01", "S05", "S06"]:
+        cases.append(Case("map", shape, [("Location", "Country"), ("Size", "Sales")], variant="location", geo="location"))
+        cases.append(Case("map", shape, [("Location", "Country"), ("Latitude", "Latitude"), ("Longitude", "Longitude"), ("Size", "Sales")],
+                          variant="latlong", geo="latlong"))
+        cases.append(Case("filledMap", shape, [("Location", "Country"), ("Values", "Sales")], geo="location"))
+        cases.append(Case("shapeMap", shape, [("Location", "Country"), ("Values", "Sales")], geo="location"))
+    for shape in ["S01", "S03", "S05", "S07", "S08", "S11"]:
+        cases.append(Case("slicer", shape, [("Fields", _cat_for(shape))], cat=_cat_for(shape)))
+    for shape in [p for p in plain if applies("table", p)]:
+        fields = {"S02": ["Region", "Sales", "Cost", "Units"], "S03": ["OrderDate", "Sales"], "S07": ["Product", "Sales"],
+                  "S09": ["Region", MEASURE], "S13": ["Region", "Channel", "Sales"]}.get(shape, ["Region", "Sales"])
+        cases.append(Case("table", shape, [("Fields", f) for f in fields], fields=fields))
+    for shape in [p for p in ["S01", "S02", "S03", "S05", "S06", "S07", "S08", "S09", "S11", "S13"] if applies("matrix", p)]:
+        binds = [("Rows", _cat_for(shape))] + [("Values", v) for v in values(shape)]
+        if shape in ("S13", "S11"):
+            binds.append(("Columns", "Channel"))
+        cases.append(Case("matrix", shape, binds, cat=_cat_for(shape), vals=values(shape), legend="Channel" if shape == "S13" else None))
+    for t in ALL_TYPES:  # S12: type switch from a clustered column of S01
+        cases.append(Case(t, "S12", [], variant="switch"))
+    return cases
+
+
+# ------------------------------------------------------------------ expected values (plain Python on the rows)
+
+def num(value: Any) -> float | None:
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        return float(str(value).replace(",", ""))
+    except ValueError:
+        return None
+
+
+def group_totals(rows: list[dict[str, Any]], cat: str, value: str, where=None) -> dict[str, float]:
+    """label -> sum of value; a blank category is labelled (Blank); a date category groups by year (the date hierarchy's first level)."""
+    out: dict[str, float] = defaultdict(float)
+    for row in rows:
+        if where and not where(row):
+            continue
+        label = str(row[cat]).strip() if cat != "Region" or not str(row[cat]).strip() else str(row[cat])
+        if cat == "OrderDate":
+            label = str(row[cat])[:4]
+        if cat == "Region" and label != "":
+            label = str(row[cat])
+        if label == "":
+            label = "(Blank)"
+        number = num(row.get(value))
+        out[label] += number if number is not None else 0.0
+    return dict(out)
+
+
+def measure_total(rows, where=None) -> float:
+    return sum(num(r["Sales"]) or 0.0 for r in rows if not where or where(r))
+
+
+def value_field(name: str) -> str:
+    return "Sales" if name == MEASURE else name
+
+
+def fmt_pairs(pairs: dict[str, float], limit: int = 6) -> str:
+    items = list(pairs.items())
+    text = ", ".join(f"{k or '(blank)'}={v:g}" for k, v in items[:limit])
+    return text + (f", ... ({len(items)} labels)" if len(items) > limit else "")
+
+
+# ------------------------------------------------------------------ report
+
+class Report:
+    def __init__(self) -> None:
+        self.rows: list[dict[str, Any]] = []
+        self.case: Case | None = None
+        self.engine = "in-process"
+        self.palette = ""
+
+    def add(self, check: str, status: str, app: Any, pbi: str = "") -> None:
+        c = self.case
+        self.rows.append({"case": c.id if c else "", "type": c.type_id if c else "", "shape": c.shape if c else "", "engine": self.engine,
+                          "palette": self.palette, "check": check, "status": status, "app": str(app)[:420], "power_bi": pbi})
+
+    def check(self, check: str, ok: bool, app: Any, pbi: str) -> None:
+        self.add(check, "PASS" if ok else "GAP", app, f"{pbi} ({DOCS})")
+
+    def na(self, check: str, why: str) -> None:
+        self.add(check, "N/A", why)
+
+    def missing(self, check: str, app: Any, pbi: str) -> None:
+        self.add(check, "MISSING", app, f"{pbi} ({DOCS})")
+
+    def crash(self, check: str, exc: BaseException | str) -> None:
+        if isinstance(exc, BaseException):
+            frame = traceback.extract_tb(exc.__traceback__)[-1]
+            text = f"{type(exc).__name__}: {exc} at {Path(frame.filename).name}:{frame.lineno}"
+        else:
+            text = exc
+        self.add(check, "CRASH", text, "no exception")
+
+    def counts(self, key: str | None = None) -> dict[str, Any]:
+        order = ["PASS", "GAP", "CRASH", "N/A", "MISSING"]
+        if key is None:
+            out = {s: 0 for s in order}
+            for row in self.rows:
+                out[row["status"]] = out.get(row["status"], 0) + 1
+            return out
+        out: dict[str, dict[str, int]] = {}
+        for row in self.rows:
+            bucket = out.setdefault(row[key], {s: 0 for s in order})
+            bucket[row["status"]] = bucket.get(row["status"], 0) + 1
+        return out
+
+
+# ------------------------------------------------------------------ in-process engine
+
+QML_ERROR = re.compile(r"TypeError|ReferenceError|is not a function|Cannot read|Cannot call method|is not defined")
+
+
+class Env:
+    """A real controller with one data file loaded and the real Main.qml window."""
+
+    def __init__(self, qt, tmp: Path, path: Path) -> None:
+        from PySide6.QtCore import QSettings, QUrl
+        from PySide6.QtQml import QQmlApplicationEngine, QQmlComponent
+
+        from analytics_studio.controller import StudioController
+        from analytics_studio.file_import import parse_file
+
+        self.qt = qt
+        self.status: list[str] = []
+        self.controller = StudioController(qt, QSettings(str(tmp / f"{path.parent.name}.ini"), QSettings.Format.IniFormat))
+        if not self.controller._commit_import(path, parse_file(path)):
+            raise RuntimeError(f"{path} could not be committed")
+        self.controller.statusChanged.connect(self.status.append)
+        self.engine = QQmlApplicationEngine(qt)
+        component = self.component = QQmlComponent(self.engine)  # the window dies with its component, so keep it
+        component.loadUrl(QUrl.fromLocalFile(str(ROOT / "analytics_studio/qml/Main.qml")))
+        if component.isError():
+            raise RuntimeError("; ".join(e.toString() for e in component.errors()))
+        self.window = component.createWithInitialProperties({"studioController": self.controller})
+        if self.window is None:
+            raise RuntimeError("Main.qml did not create a window")
+        self.window.resize(1600, 900)
+        self.window.show()
+        self.controller.setCurrentView("Report")
+        self.settle(0.4)
+        self.rows = list(csv.DictReader(path.open(encoding="utf-8")))
+        self.table_id = self.controller._active_model_table_id()
+        self.controller.create_measure(MEASURE, f"SUM({TABLE}[Sales])")
+
+    def settle(self, seconds: float = 0.35) -> None:
+        import ui_charts
+
+        ui_charts._settle(self.qt, seconds)
+
+    last_crop = None
+
+    def save_crop(self, name: str) -> str:
+        if self.last_crop is None or PNG_DIR is None:
+            return ""
+        PNG_DIR.mkdir(parents=True, exist_ok=True)
+        path = PNG_DIR / f"{name}.png"
+        self.last_crop.save(str(path))
+        return str(path)
+
+    def clear(self) -> None:
+        for visual in list(self.controller.activeVisualObjects):
+            self.controller.remove_visual(str(visual.get("id", "")))
+        self.settle(0.15)
+
+    def close(self) -> None:
+        self.clear()
+        self.window.hide()
+        self.settle(0.1)
+
+    def field(self, name: str) -> str:
+        from analytics_studio.controller import _visual_measure_binding
+
+        return _visual_measure_binding(name) if name == MEASURE else name
+
+    def add(self, case: Case, title: str | None = None, size: tuple[int, int] = CARD_SIZE) -> tuple[str, list[str], list[str]]:
+        """Add the visual and fill the wells. Returns (title, wells the type offers, wells that did not take their field)."""
+        c = self.controller
+        title = title or case.id
+        c.add_visual(case.type_id, title, 40, 40, size[0], size[1])
+        self.settle(0.15)
+        offered = [str(w["name"]) for w in c.activeVisualWells]
+        refused: list[str] = []
+        for well, name in case.binds:
+            if well not in offered:
+                refused.append(f"{well}: not offered")
+                continue
+            self.status.clear()
+            c.add_field_to_well(well, self.field(name))
+            held = [str(f) for w in c.activeVisualWells if w["name"] == well for f in w.get("fields") or []]
+            if not any(name in f for f in held):
+                refused.append(f"{well}: {name} refused ({' | '.join(self.status)[:100]})")
+        self.settle(0.5)
+        return title, offered, refused
+
+    def card(self, title: str):
+        import ui_charts
+
+        card = ui_charts._find_card(self.window, title)
+        if card is None:
+            self.settle(0.5)
+            card = ui_charts._find_card(self.window, title)
+        return card
+
+    def measure(self, card) -> dict[str, Any]:
+        """The pixel facts of a card: ink fraction of the plot, empty state, clipped text."""
+        import ui_charts
+        from analytics_studio.drive import pixels
+
+        image = self.window.grabWindow()
+        scale = image.width() / max(1, self.window.width())
+        crop = self.last_crop = ui_charts._trim_white(ui_charts._grab_item(card, image, scale))
+        rgb = pixels.to_rgb(crop)
+        height, width = rgb.shape[:2]
+        plot = rgb[TITLE_BAND:max(TITLE_BAND + 1, height - LEGEND_BAND), 6:max(7, width - 6)]
+        return {"ink": pixels.ink_fraction(plot), "size": (width, height), "clipped": ui_charts._clipped_text(card)}
+
+
+def series_totals(series: list[dict[str, Any]]) -> dict[str, float]:
+    """The label -> total of a controller series; an item with segments totals its segments."""
+    out: dict[str, float] = {}
+    for item in series or []:
+        if not isinstance(item, dict):
+            continue
+        label = str(item.get("label", ""))
+        if item.get("segments"):
+            total = sum(float(s.get("value", 0) or 0) for s in item["segments"])
+        else:
+            total = float(item.get("value", 0) or 0)
+        out[label] = out.get(label, 0.0) + total
+    return out
+
+
+def same_totals(app: dict[str, float], want: dict[str, float], tolerance: float = 0.01) -> bool:
+    blank = {"", "(Blank)", "(blank)"}
+    a = {("(Blank)" if k in blank else k): v for k, v in app.items()}
+    return set(a) == set(want) and all(abs(a[k] - want[k]) <= tolerance * max(1, abs(want[k]) / 1000) + 1e-6 for k in want)
+
+
+def read_data(env: Env, case: Case, title: str) -> dict[str, Any]:
+    """What the card was handed, by type: series/totals/points. Keys: totals, line_totals, points, text, value."""
+    c, t = env.controller, case.type_id
+    out: dict[str, Any] = {}
+    if t in ("card",):
+        data = c.visualCardData(title)
+        out["value"] = num(data.get("value"))
+        out["raw"] = data
+    elif t == "kpi":
+        out["raw"] = c.visualKpiData(title)
+    elif t == "gauge":
+        out["raw"] = c.visualGaugeData(title)
+    elif t == "scatter":
+        out["points"] = c.visualScatterData(title)
+    elif t == "map":
+        out["points"] = c.visualMapData(title)
+    elif t == "filledMap":
+        out["points"] = c.visualMapData(title) or c.visualShapeMapData(title)
+    elif t == "shapeMap":
+        out["points"] = c.visualShapeMapData(title)
+    elif t == "table":
+        out["raw"] = c.visualTableData(title)
+    elif t == "matrix":
+        out["raw"] = c.visualMatrixData(title)
+    elif t == "slicer":
+        out["raw"] = c.visualSeries(title)
+        out["totals"] = series_totals(out["raw"])
+    else:
+        out["raw"] = c.visualSeries(title)
+        out["totals"] = series_totals(out["raw"])
+        if t in COMBO_TYPES:
+            out["line_totals"] = series_totals(c.visualLineSeries(title))
+    return out
+
+
+def expected_for(env: Env, case: Case, where=None) -> dict[str, float] | None:
+    ex = case.expect
+    if "cat" not in ex or not ex.get("vals"):
+        return None
+    if any(w == "Details" for w, _f in case.binds):  # a pie with Details: one slice per category and detail value
+        detail = next(f for w, f in case.binds if w == "Details")
+        out: dict[str, float] = defaultdict(float)
+        for row in env.rows:
+            if where and not where(row):
+                continue
+            label = group_totals([row], ex["cat"], "Sales").popitem()[0]
+            out[f"{label} / {row[detail]}"] += sum(num(row.get(value_field(v))) or 0.0 for v in ex["vals"])
+        return dict(out)
+    total: dict[str, float] = defaultdict(float)
+    for name in ex["vals"]:
+        for label, value in group_totals(env.rows, ex["cat"], value_field(name), where).items():
+            total[label] += value
+    return dict(total)
+
+
+def sorted_ok(case: Case, labels: list[str], totals: dict[str, float]) -> tuple[bool, str]:
+    """Power BI default order: a date axis ascending, a text axis by value descending (from docs, not measured)."""
+    if case.expect.get("cat") == "OrderDate":
+        return labels == sorted(labels), f"labels {labels[:6]}"
+    values = [totals[label] for label in labels]
+    return all(values[i] >= values[i + 1] for i in range(len(values) - 1)), f"order {', '.join(labels[:5])} values {[round(v, 1) for v in values[:5]]}"
+
+
+def check_case_inprocess(env: Env, case: Case, r: Report, messages: list[str], cross: bool = True) -> None:
+    from analytics_studio.controller import _visual_measure_binding  # noqa: F401  (import check: the binding helper exists)
+    import ui_charts
+
+    c, t, ex = env.controller, case.type_id, case.expect
+    messages.clear()
+    env.clear()
+    title, offered, refused = env.add(case)
+    legend_role = next((w for w, _ in case.binds if w in ("Legend", "Column legend")), None)
+    problems = [p for p in refused if not p.startswith("Legend: not offered")]
+    for p in refused:
+        well = p.split(":")[0]
+        if p.endswith("not offered") and well in ("Legend", "Column legend"):
+            if t in PBI_LEGEND_WELL:
+                r.missing("legend_well", f"the {t} type offers no {well} well", f"Power BI has the {PBI_LEGEND_WELL[t]} well on this visual")
+            else:
+                r.na("legend_well", f"neither the app nor Power BI offers a {well} well on {t}")
+        elif p.endswith("not offered"):
+            r.missing("wells", f"the {t} type offers no {well} well", f"Power BI offers the {well} well")
+        else:
+            r.add("wells", "GAP", p, f"the field is accepted by the {well} well ({DOCS})")
+    card = env.card(title)
+    if card is None:
+        r.add("not_empty", "GAP", "no visible card object for this visual", f"the visual is drawn ({DOCS})")
+        return
+    try:
+        data = read_data(env, case, title)
+    except Exception as exc:  # noqa: BLE001
+        r.crash("no_exception", exc)
+        return
+    r.add("no_exception", "CRASH" if any(QML_ERROR.search(m) for m in messages) else "PASS",
+          "; ".join(m[:160] for m in messages if QML_ERROR.search(m))[:400] or "no exception, no QML TypeError", "no exception")
+    pix = env.measure(card)
+    shown_empty = ui_charts._empty_state(card, t)
+    skip_wells = bool(refused) and not [p for p in refused if not p.endswith("not offered")]
+    drawn_ok = shown_empty is None and pix["ink"] > ink_floor(t)
+    picture = "" if drawn_ok else env.save_crop(case.id)
+    r.check("not_empty", drawn_ok,
+            f"ink {pix['ink'] * 100:.2f} % (need more than {ink_floor(t) * 100:g} %)" + (f"; empty state shown: {shown_empty!r}" if shown_empty else "")
+            + (f"; picture {picture}" if picture else ""), "the visual draws its marks, no empty message")
+
+    # ---- axis labels, data labels, legend
+    labels_drawn = [str(x) for x in ui_charts._list_property(card, "lastDrawnAxisLabels")] or \
+                   [str(x.get("text", "")) for x in ui_charts._list_property(card, "lastCategoryLabels") if isinstance(x, dict)]
+    ticks = [str(x) for x in ui_charts._list_property(card, "valueTickTexts")]
+    if t == "scatter":
+        scatter_ticks = ui_charts._list_property(card, "lastDrawnTickLabels")
+        r.check("axis_labels", bool(scatter_ticks) or bool(ticks), f"x tick labels drawn {len(scatter_ticks)}; value tick texts {ticks[:5]}",
+                "both scatter axes show numeric tick labels by default")
+    elif t in AXIS_TYPES:
+        need_ticks = t in VALUE_AXIS_TYPES
+        ok = bool(labels_drawn) and (bool(ticks) or not need_ticks)
+        r.check("axis_labels", ok, f"category labels drawn {len(labels_drawn)}; value tick texts {ticks[:5]}",
+                "the category axis and the value axis show labels by default")
+    elif t == "funnel":
+        funnel = ui_charts._list_property(card, "lastDrawnFunnelLabels")
+        r.check("axis_labels", bool(funnel), f"funnel labels drawn {len(funnel)}", "a funnel shows its category labels")
+    else:
+        r.na("axis_labels", f"{t} has no axes")
+    r.check("data_labels_default", not bool(card.property("showDataLabels")), f"showDataLabels={card.property('showDataLabels')}",
+            "data labels are off by default")
+    legend_fields = ex.get("legend")
+    legend_missing = any(p.endswith("not offered") and p.split(":")[0] in ("Legend", "Column legend") for p in refused)
+    wants_legend = (bool(legend_fields) or t in PIE_TYPES) and not legend_missing
+    if wants_legend and t not in ("matrix",):
+        entries = [dict(e) for e in ui_charts._list_property(card, "legendEntries") if isinstance(e, dict)]
+        shown = bool(card.property("showLegend")) and bool(entries)
+        want = sorted({str(row["Channel"]) for row in env.rows}) if legend_fields else sorted(group_totals(env.rows, ex["cat"], "Sales"))
+        want = want if t not in PIE_TYPES or len(want) <= 12 else want[:12]
+        got = sorted(str(e.get("text")) for e in entries)
+        r.check("legend", shown and (not legend_fields or got == want or set(want) <= set(got)),
+                f"showLegend={card.property('showLegend')}; entries {got[:6]}", f"a legend field turns the legend on by default and lists {want[:4]}")
+    else:
+        r.na("legend", "no Legend field bound" if not legend_missing else "the type has no Legend well (see legend_well)")
+
+    # ---- values and order
+    check_values(env, case, r, data, title)
+    if t in SORTED_TYPES and ex.get("cat") and data.get("totals") and not legend_fields:
+        labels = list(data["totals"])
+        ok, text = sorted_ok(case, labels, data["totals"])
+        r.check("order", ok, text, "a text axis is sorted by value descending, a date axis ascending")
+    elif t in COMBO_TYPES or t in ("waterfall", "ribbon", "scatter", "slicer") or not ex.get("cat"):
+        r.na("order", f"no default value sort measured for {t}")
+    # percent types: the axis shows 100%
+    if t in PERCENT_TYPES:
+        r.check("percent_axis", any("100" in x for x in ticks), f"value tick texts {ticks[:6]}", "a 100% chart's axis ends at 100%")
+
+    # ---- interactions and rendering
+    if cross:
+        check_click(env, case, r, title, data)
+        check_data_labels_on(env, case, r, title)
+        check_resize(env, case, r, title)
+        check_theme(env, case, r, title)
+    # ---- the S10 slicer and filter
+    if case.shape == "S10":
+        check_slicer_filter(env, case, r, title)
+
+
+def check_values(env: Env, case: Case, r: Report, data: dict[str, Any], title: str) -> None:
+    t, ex, rows = case.type_id, case.expect, env.rows
+    if t in CAT_TYPES or t in PIE_TYPES or t in COMBO_TYPES:
+        want = expected_for(env, case)
+        if want is None:
+            return r.na("values", "no expectation")
+        app = data.get("totals", {})
+        if t in COMBO_TYPES:
+            want_line = group_totals(rows, ex["cat"], ex["line"])
+            ok_line = same_totals(data.get("line_totals", {}), want_line)
+            r.check("values_line", ok_line, f"line {fmt_pairs(data.get('line_totals', {}))} vs expected {fmt_pairs(want_line)}",
+                    "the line plots the sum of the line field per category")
+        r.check("values", same_totals(app, want), f"plotted {fmt_pairs(app)} vs expected {fmt_pairs(want)}",
+                "each category plots the sum of every value field")
+        if "(Blank)" in want and case.shape == "S05":
+            r.check("blank_label", any(k in ("(Blank)",) for k in app), f"category labels {list(app)[:6]}",
+                    "a blank category is labelled (Blank)")
+        if t in PERCENT_TYPES and ex.get("legend"):
+            segs = [sum(s["value"] for s in item.get("segments", [])) for item in data["raw"] if isinstance(item, dict)]
+            r.check("shares", bool(segs) and all(abs(s - a) < 0.01 for s, a in zip(segs, app.values())), f"segment sums {segs[:4]}",
+                    "the segments of a 100% category add up to the category total")
+        if t in PIE_TYPES:
+            r.check("slices_share", abs(sum(app.values()) - sum(want.values())) < 0.01 * max(1, len(app)),
+                    f"slices add to {sum(app.values()):g}, expected {sum(want.values()):g}", "pie slices are the shares of the total")
+        if ex.get("legend") and t not in ("treemap", "waterfall"):
+            labels = {str(s.get("label")) for item in data["raw"] for s in (item.get("segments") or []) if isinstance(item, dict)}
+            want_labels = {str(row["Channel"]) for row in rows}
+            r.check("legend_split", want_labels <= labels or bool(data.get("totals")) and len(data["totals"]) >= len(want_labels) * 0 + 1 and want_labels <= labels,
+                    f"series split by Channel: {sorted(labels)[:5]}", "a Legend field splits every category into one series per legend value")
+    elif t == "card":
+        want = measure_total(rows)
+        r.check("values", data["value"] is not None and abs(data["value"] - want) < 0.01 * max(1, abs(want) / 1000) + 1e-6,
+                f"card shows {data['raw'].get('value')!r}, expected {want:g}", "a card shows the sum of the field")
+    elif t == "kpi":
+        raw = data["raw"]
+        years = group_totals(rows, "OrderDate", "Sales")
+        last = years[sorted(years)[-1]] if years else None
+        r.check("values", bool(raw.get("has_value")) and last is not None and abs(float(raw.get("value") or 0) - last) < 0.01 * max(1, abs(last) / 1000),
+                f"value {raw.get('value')} trend {[(x.get('label'), x.get('value')) for x in raw.get('trend', [])][:4]}, last period expected {last}",
+                "the indicator shows the latest period's value (the app groups the trend axis by year; Power BI's own grouping is a guess)")
+        if case.variant == "target":
+            r.check("target", raw.get("target") is not None and abs(float(raw["target"]) - group_totals(rows, "OrderDate", "Cost")[sorted(years)[-1]]) < 0.01 * 100,
+                    f"target {raw.get('target')}", "the target goal is the latest period's value of the target field")
+    elif t == "gauge":
+        raw = data["raw"]
+        want = measure_total(rows)
+        r.check("values", bool(raw.get("has_value")) and abs(float(raw.get("value") or 0) - want) < 0.01 * max(1, abs(want) / 1000),
+                f"value {raw.get('value')}, expected {want:g}", "the gauge shows the sum of the value field")
+        wt = sum(num(row["Cost"]) or 0 for row in rows)
+        r.check("target", raw.get("target") is not None and abs(float(raw["target"]) - wt) < 0.01 * max(1, wt / 1000),
+                f"target {raw.get('target')}, expected {wt:g}", "the target is the sum of the target field")
+        r.check("default_max", float(raw.get("maximum") or 0) >= 2 * want - 0.01 if want > 0 else True,
+                f"minimum {raw.get('minimum')}, maximum {raw.get('maximum')}", "with no Max the gauge's maximum is twice the value")
+    elif t == "scatter":
+        points = data.get("points", [])
+        sums = {k: sum(num(row[k]) or 0 for row in rows) for k in ("Sales", "Cost")}
+        if ex.get("details"):
+            want_n = len({row[ex["details"]] for row in rows})
+        elif ex.get("legend"):
+            want_n = len({row[ex["legend"]] for row in rows})
+        else:
+            want_n = 1
+        r.check("values", len(points) == want_n and (want_n != 1 or abs(float(points[0]["x"]) - sums["Sales"]) < 0.01 * max(1, abs(sums["Sales"]) / 1000)),
+                f"{len(points)} point(s)" + (f", first {points[0]['x']}, {points[0]['y']}" if points else ""),
+                f"with sums as the default aggregation the scatter has {want_n} point(s) (one per Details/Legend value, one when neither is set)")
+    elif t in MAP_TYPES:
+        points = data.get("points", [])
+        if ex.get("geo") == "latlong":
+            want_n = len({(row["Latitude"], row["Longitude"], row["Country"]) for row in rows if row["Latitude"] != ""})
+            r.check("values", len(points) == want_n, f"{len(points)} bubble(s), expected {want_n}", "one bubble per location")
+        else:
+            r.check("values", bool(points) or bool(env.controller.visualErrorMessage(title)),
+                    f"{len(points)} point(s); message {env.controller.visualErrorMessage(title)!r}; empty text {env.card(title).property('emptyMessage')!r}" if env.card(title) else f"{len(points)} point(s)",
+                    "a location column is geocoded by the service; with no network the visual says it could not place the locations (no crash)")
+    elif t == "slicer":
+        want = set(group_totals(rows, ex["cat"], "Sales"))
+        got = {("(Blank)" if k == "" else k) for k in data.get("totals", {})}
+        pbi = ("a slicer on a date column is a between range slider (the date hierarchy years 2024 and 2025 are its range ends)" if ex["cat"] == "OrderDate"
+               else "a slicer lists each distinct value of the field once ((Blank) for blanks)")
+        r.check("values", got == want, f"slicer lists {len(got)} value(s) {sorted(got)[:5]}, expected {len(want)}", pbi)
+    elif t == "table":
+        raw = data["raw"]
+        table_rows = raw.get("rows", [])
+        cols = raw.get("columns", [])
+        r.check("columns", cols == case.expect["fields"] or [c.replace(MEASURE, MEASURE) for c in cols] == case.expect["fields"], f"columns {cols}",
+                "the table shows the fields in the order they were added")
+        sales = [i for i, c in enumerate(cols) if c in ("Sales", MEASURE)]
+        if sales:
+            total = sum(num(row["values"][sales[0]]) or 0 for row in table_rows)
+            want = measure_total(rows)
+            r.check("values", abs(total - want) < 0.01 * max(1, abs(want) / 1000) + 1e-6 or raw.get("total_rows", 0) > len(table_rows),
+                    f"{len(table_rows)} of {raw.get('total_rows')} rows add to {total:g}, expected {want:g}", "the Sales column adds up to the sum of Sales")
+        text_cols = [c for c in cols if c in ("Region", "Product", "Channel", "OrderDate")]
+        if text_cols and not any(c in ("Cost", "Units") for c in cols):
+            want_rows = len({tuple(str(row[c]) for c in text_cols) for row in rows})
+            r.check("grouping", raw.get("total_rows", len(table_rows)) == want_rows,
+                    f"{raw.get('total_rows')} rows for {len(rows)} source rows", f"a table with text columns and a summed number has one row per distinct text combination ({want_rows})")
+    elif t == "matrix":
+        raw = data["raw"]
+        want_rows = len({str(group_totals(rows, ex["cat"], "Sales") and k) for k in group_totals(rows, ex["cat"], "Sales")})
+        got_rows = raw.get("total_rows", len(raw.get("rows", [])))
+        r.check("values", got_rows == want_rows, f"{got_rows} matrix rows, expected {want_rows}", "one matrix row per distinct row-field value")
+        total = 0.0
+        for row in raw.get("rows", []):
+            for cell in row.get("values", [])[1:]:
+                total += num(cell) or 0.0
+        if case.expect["vals"] == ["Sales"] or case.expect["vals"] == [MEASURE]:
+            want = measure_total(rows)
+            r.check("totals", abs(total - want) < 0.01 * max(1, abs(want) / 1000) + 1e-6 or got_rows > len(raw.get("rows", [])),
+                    f"cells add to {total:g}, expected {want:g}", "the matrix cells add up to the sum of Sales")
+
+
+def click_label(case: Case, data: dict[str, Any]) -> str | None:
+    if case.type_id == "scatter":
+        points = data.get("points", [])
+        return str(points[0].get("label")) if points else None
+    totals = data.get("totals") or {}
+    return next(iter(totals), None)
+
+
+def check_click(env: Env, case: Case, r: Report, title: str, data: dict[str, Any]) -> None:
+    c, t = env.controller, case.type_id
+    if t not in CLICK_TYPES:
+        return r.na("click_selects", f"a click on a {t} does not select a point")
+    label = click_label(case, data)
+    if label is None:
+        return r.na("click_selects", "no point to click")
+    other_cat = "Channel" if case.expect.get("cat") == "Region" else "Region"
+    c.add_visual("column", "Other visual", 700, 40, 400, 300)
+    env.settle(0.1)
+    c.add_field_to_well("X-axis", other_cat)
+    c.add_field_to_well("Y-axis", "Sales")
+    env.settle(0.2)
+    before = c.visualSeries("Other visual")
+    c.selectVisual(title)
+    c.toggle_cross_filter(title, label)
+    env.settle(0.4)
+    selected = c._cross_filters.get(title) == [label]
+    after = c.visualSeries("Other visual")
+    highlight = c.visualHighlightSeries("Other visual")
+    changed = after != before or bool(highlight)
+    r.check("click_selects", selected and changed,
+            f"selection {c._cross_filters.get(title)}; second visual changed {changed} (highlight items {len(highlight)})",
+            "a click selects the point and the other visuals dim to it")
+    c.toggle_cross_filter(title, label)
+    env.settle(0.1)
+    c.remove_visual(next(str(v["id"]) for v in c.activeVisualObjects if v.get("title") == "Other visual"))
+    c.selectVisual(title)
+
+
+def check_data_labels_on(env: Env, case: Case, r: Report, title: str) -> None:
+    import ui_charts
+
+    t = case.type_id
+    if case.shape != "S01" or t not in (set(CAT_TYPES) | set(PIE_TYPES) | set(COMBO_TYPES)) - {"ribbon", "treemap"}:
+        return
+    env.controller.selectVisual(title)
+    env.controller.set_visual_property("show_data_labels", True)
+    env.settle(0.5)
+    card = env.card(title)  # the delegate may be rebuilt by the property change
+    env.window.grabWindow()  # force a paint, the labels are recorded by the canvas paint
+    env.settle(0.3)
+    drawn = ui_charts._list_property(card, "lastDrawnValueLabels") if card is not None else []
+    r.check("data_labels", bool(drawn) or t in ("funnel",), f"value labels drawn {len(drawn)} after the Data labels toggle", "the Data labels toggle draws a value label on every mark")
+    env.controller.set_visual_property("show_data_labels", False)
+    env.settle(0.2)
+
+
+def check_resize(env: Env, case: Case, r: Report, title: str) -> None:
+    if case.shape not in ("S01", "S13", "S08") or case.type_id in ("slicer",):
+        return
+    c = env.controller
+    vid = next((str(v["id"]) for v in c.activeVisualObjects if v.get("title") == title), None)
+    if vid is None:
+        return
+    result = []
+    for name, size in (("smaller", SMALL_SIZE), ("larger", LARGE_SIZE)):
+        c.resize_visual(vid, *size)
+        env.settle(0.5)
+        card = env.card(title)
+        if card is None:
+            result.append(f"{name}: no card")
+            continue
+        pix = env.measure(card)
+        result.append(f"{name}: ink {pix['ink'] * 100:.1f} %, clipped {pix['clipped'][:2]}")
+        if pix["ink"] <= ink_floor(case.type_id) or pix["clipped"]:
+            r.add("resize", "GAP", "; ".join(result), f"the visual stays drawn with no clipped labels after a resize ({DOCS})")
+            c.resize_visual(vid, *CARD_SIZE)
+            env.settle(0.2)
+            return
+    r.check("resize", True, "; ".join(result), "the visual stays drawn with no clipped labels after a resize")
+    c.resize_visual(vid, *CARD_SIZE)
+    env.settle(0.2)
+
+
+def check_theme(env: Env, case: Case, r: Report, title: str) -> None:
+    if case.shape not in ("S01", "S13"):
+        return
+    from analytics_studio.drive.palettes import apply_simulated_palette
+
+    outcome = []
+    ok = True
+    for palette in ("dark", "light"):
+        apply_simulated_palette(env.qt, palette)
+        env.settle(0.5)
+        card = env.card(title)
+        if card is None:
+            ok = False
+            outcome.append(f"{palette}: no card")
+            continue
+        ink = env.measure(card)["ink"]
+        ok = ok and ink > ink_floor(case.type_id)
+        outcome.append(f"{palette}: ink {ink * 100:.1f} %")
+    r.check("theme", ok, "; ".join(outcome), "the visual stays drawn when the theme changes from dark to light")
+
+
+def check_slicer_filter(env: Env, case: Case, r: Report, title: str) -> None:
+    c, t, ex = env.controller, case.type_id, case.expect
+    if t in ("slicer",) or not ex.get("cat"):
+        return r.na("slicer_filter", "needs a category chart")
+    c.add_visual("slicer", "Region slicer", 700, 40, 300, 300)
+    env.settle(0.1)
+    c.add_field_to_well("Fields", "Region")
+    env.settle(0.2)
+    c.toggle_cross_filter("Region slicer", "North")
+    env.settle(0.4)
+    app = series_totals(c.visualSeries(title)) if t not in ("pie", "donut") or True else {}
+    want = expected_for(env, case, where=lambda row: row["Region"] == "North")
+    r.check("slicer", same_totals(app, want or {}), f"after the slicer picks North: {fmt_pairs(app)}; expected {fmt_pairs(want or {})}",
+            "a slicer filters every other visual of the page to the picked value")
+    c.toggle_cross_filter("Region slicer", "North")
+    c.remove_visual(next(str(v["id"]) for v in c.activeVisualObjects if v.get("title") == "Region slicer"))
+    c.selectVisual(title)
+    ok = c.addVisualFilter(title, env.table_id, "Channel", "Online")
+    env.settle(0.4)
+    app = series_totals(c.visualSeries(title))
+    want = expected_for(env, case, where=lambda row: row["Channel"] == "Online")
+    r.check("visual_filter", bool(ok) and same_totals(app, want or {}), f"filter accepted {ok}; with Channel = Online: {fmt_pairs(app)}; expected {fmt_pairs(want or {})}",
+            "a visual-level filter limits only that visual to the matching rows")
+    for index in range(len(c.activeVisualFilters or [])):
+        c.removeVisualFilter(0)
+
+
+def case_switch(env: Env, r: Report, case: Case, messages: list[str]) -> None:
+    """S12: a clustered column of Region and Sales, then the gallery type is changed with the visual selected."""
+    import ui_charts
+
+    c, target = env.controller, case.type_id
+    if target == "column":
+        return r.na("type_switch", "the source type")
+    messages.clear()
+    env.clear()
+    title = "switch"
+    c.add_visual("column", title, 40, 40, *CARD_SIZE)
+    env.settle(0.15)
+    c.add_field_to_well("X-axis", "Region")
+    c.add_field_to_well("Y-axis", "Sales")
+    env.settle(0.3)
+    c.set_visual_type(title, target)
+    env.settle(0.6)
+    new_title = next((str(v.get("title")) for v in c.activeVisualObjects if str(v.get("type")) == target), None)
+    r.add("no_exception", "CRASH" if any(QML_ERROR.search(m) for m in messages) else "PASS",
+          "; ".join(m[:160] for m in messages if QML_ERROR.search(m)) or "no exception, no QML TypeError", "no exception")
+    if new_title is None:
+        return r.add("type_switch", "GAP", f"the visual is not of type {target} after the switch", f"the gallery changes the selected visual's type ({DOCS})")
+    card = env.card(new_title)
+    held = {str(w["name"]): [str(f) for f in w.get("fields") or []] for w in c.activeVisualWells if w.get("fields")}
+    if card is None:
+        return r.add("type_switch", "GAP", f"no card after the switch; wells {held}", f"the visual is drawn ({DOCS})")
+    pix = env.measure(card)
+    empty = ui_charts._empty_state(card, target)
+    keeps = bool(held)
+    needs_fields = target not in ("slicer",)
+    r.check("not_empty", empty is None and pix["ink"] > ink_floor(target), f"ink {pix['ink'] * 100:.2f} %; empty state {empty!r}; wells {held}",
+            "the switched visual draws with the fields Power BI keeps for the new type")
+    r.check("fields_kept", keeps if needs_fields else True, f"wells after the switch {held}",
+            "Power BI keeps the category and the value field when the type changes between related types")
+    try:
+        data = read_data(env, Case(target, "S12", [], variant="switch"), new_title)
+        r.add("data", "PASS", f"read {', '.join(k for k in data if k != 'raw')}", "")
+    except Exception as exc:  # noqa: BLE001
+        r.crash("data", exc)
+
+
+def run_inprocess(files: dict[str, Path], cases: list[Case], report: Report, tmp: Path) -> None:
+    from PySide6.QtCore import QSettings, qInstallMessageHandler  # noqa: F401
+    from PySide6.QtCore import Qt, qInstallMessageHandler
+    from PySide6.QtGui import QFont, QFontDatabase
+    from PySide6.QtQuickControls2 import QQuickStyle
+    from PySide6.QtWidgets import QApplication
+
+    import ui_charts
+    from analytics_studio.fonts import install_bundled_fonts, prepare_fontconfig
+
+    QQuickStyle.setStyle("Basic")
+    prepare_fontconfig()
+    app = QApplication.instance() or QApplication(["Analytics Studio chart sweep"])
+    install_bundled_fonts()
+    available = {name.casefold(): name for name in QFontDatabase.families()}
+    app.setFont(QFont(next((available[n.casefold()] for n in ("Segoe UI", "Arial", "Helvetica Neue") if n.casefold() in available), "Arial")))
+    app.setCursorFlashTime(0)
+    try:
+        app.styleHints().setColorScheme(Qt.ColorScheme.Light)
+    except Exception:  # noqa: BLE001
+        pass
+    qInstallMessageHandler(ui_charts._on_message)
+    for file_id in sorted({c.file_id for c in cases}):
+        file_cases = [c for c in cases if c.file_id == file_id]
+        started = time.monotonic()
+        try:
+            env = Env(app, tmp, files[file_id])
+        except Exception as exc:  # noqa: BLE001
+            for case in file_cases:
+                report.case = case
+                report.crash("environment", exc)
+            print(f"{file_id}: environment failed: {exc}", flush=True)
+            continue
+        for case in file_cases:
+            report.case = case
+            report.engine = "in-process"
+            if case.shape == "S11" and case is not file_cases[0]:  # every S11 case starts from the uncleaned table
+                env.close()
+                env = Env(app, tmp, files[file_id])
+            try:
+                if case.variant == "switch":
+                    case_switch(env, report, case, ui_charts.MESSAGES)
+                elif case.shape == "S11":
+                    case_s11(env, case, report)
+                else:
+                    check_case_inprocess(env, case, report, ui_charts.MESSAGES, cross=case.shape in ("S01", "S13", "S03", "S05", "S07") or case.type_id in ("slicer", "card"))
+            except Exception as exc:  # noqa: BLE001 - a sweep reports, it does not stop
+                report.crash("no_exception", exc)
+                print(f"  {case.id} raised: {type(exc).__name__}: {exc}", flush=True)
+        report.case = None
+        env.close()
+        print(f"{file_id}: {len(file_cases)} cases, {time.monotonic() - started:.0f}s", flush=True)
+
+
+# ------------------------------------------------------------------ S11: the cleaning step changes the table
+
+
+
+def case_s11(env: Env, case: Case, r: Report) -> None:
+    """Bind the chart to the messy Region, run Transform data (Trim, then Replace Values Nrth -> North), Close & Apply, read the chart again."""
+    import transfer_sweep
+
+    c = env.controller
+    env.clear()
+    title, _, refused = env.add(case)
+    before = read_data(env, case, title)
+    keys_before = _keys(case, before)
+    sid = transfer_sweep.source_id_of(c)
+
+    from PySide6.QtWidgets import QDialog
+
+    def editor(dialog, seen) -> int:
+        ids = list(dialog._query_order)
+        if sid in ids:
+            dialog.query_list.setCurrentRow(ids.index(sid))
+        env.settle(0.2)
+        dialog._add_step({"op": "trim_text", "column": "Region"})
+        dialog._add_step({"op": "replace_value", "column": "Region", "value": "Nrth", "replacement": "North", "replacer": "value"})
+        dialog._accept_candidate()
+        return QDialog.DialogCode.Accepted if dialog.accepted_queries is not None else QDialog.DialogCode.Rejected
+
+    harness = transfer_sweep.Harness()
+    seen = harness.open_editor(c, editor)
+    result = seen.get("result")
+    env.settle(0.8)
+    after = read_data(env, case, title)
+    keys_after = _keys(case, after)
+    clean = {"North", "South", "East", "West"}
+    r.add("no_exception", "PASS", f"Close & Apply returned {result}", "no exception")
+    r.check("follows_cleaning", result is not False and keys_after == clean and keys_before != clean,
+            f"before {sorted(keys_before)}; after {sorted(keys_after)}", "the chart follows the cleaned table: the padded and misspelled Region values merge into four")
+    card = env.card(title)
+    if card is not None:
+        pix = env.measure(card)
+        r.check("not_empty", pix["ink"] > ink_floor(case.type_id), f"ink {pix['ink'] * 100:.2f} % after the cleaning step", "the visual is still drawn after Close & Apply")
+
+
+def _keys(case: Case, data: dict[str, Any]) -> set[str]:
+    t = case.type_id
+    if t in ("table", "matrix"):
+        return {str(row["values"][0]) for row in data["raw"].get("rows", [])}
+    if t == "card":
+        return {"North", "South", "East", "West"} if data.get("value") is not None else set()
+    return set(data.get("totals", {}))
+
+
+# ------------------------------------------------------------------ UI pass (the real app process through studio_drive)
+
+UI_ONLY_TYPES_FOR = {"S07": ["column", "bar", "line", "pie", "table", "matrix"], "S08": ["column", "bar", "line", "pie", "table", "matrix"]}
+UI_SHAPES = ["S01", "S02", "S03", "S04", "S05", "S06", "S07", "S08", "S13"]  # the shapes whose fields are plain columns (no measure, no dialog)
+RESIZES = [(1100, 700), (1500, 900)]
+
+
+def well_locator(well: str) -> str:
+    return "visualFieldDrop_" + re.sub(r"[^A-Za-z0-9]", "_", well)
+
+
+def ui_cases(cases: list[Case], types: set[str] | None, shapes: set[str] | None) -> list[Case]:
+    out = []
+    for c in cases:
+        if c.variant == "switch" or c.shape not in UI_SHAPES or any(f == MEASURE for _w, f in c.binds):
+            continue
+        if c.shape in UI_ONLY_TYPES_FOR and c.type_id not in UI_ONLY_TYPES_FOR[c.shape]:
+            continue
+        out.append(c)
+    return out
+
+
+def ui_pass(files: dict[str, Path], cases: list[Case], out: Path, palettes: list[str], report: Report) -> None:
+    from journeys import common, j06_chart_types_legend as j06
+    from studio_drive import DriveError, StudioDriver
+
+    for palette in palettes:
+        for file_id in sorted({c.file_id for c in cases}):
+            file_cases = [c for c in cases if c.file_id == file_id]
+            folder = out / "ui" / palette
+            folder.mkdir(parents=True, exist_ok=True)
+            started = time.monotonic()
+            report.engine, report.palette = "ui", palette
+            try:
+                d = StudioDriver(palette=palette, out=out / "_app" / f"{file_id}_{palette}")
+                d.start()
+            except Exception as exc:  # noqa: BLE001
+                for c in file_cases:
+                    report.case = c
+                    report.crash("ui_session", exc)
+                continue
+            try:
+                common.open_csv(d, files[file_id])
+                d.click("name=navigatorLoadButton")
+                d.wait("idle", timeout=60)
+                d.click("name=workspaceNavigationButton_Report")
+                d.wait("idle")
+                enabled = set(j06.enabled_types(common.text_of(d)))
+                for case in file_cases:
+                    report.case = case
+                    ui_case(d, case, report, folder, enabled, common, j06, DriveError, palette)
+                try:
+                    d.stop()
+                except Exception:  # noqa: BLE001
+                    pass
+            except Exception as exc:  # noqa: BLE001
+                report.case = file_cases[0]
+                report.crash("ui_session", exc)
+                try:
+                    d.stop()
+                except Exception:  # noqa: BLE001
+                    pass
+            print(f"ui {palette} {file_id}: {len(file_cases)} cases, {time.monotonic() - started:.0f}s", flush=True)
+    report.case, report.engine, report.palette = None, "in-process", ""
+
+
+def ui_case(d, case: Case, r: Report, folder: Path, enabled: set[str], common, j06, DriveError, palette: str) -> None:
+    if case.type_id not in enabled:
+        return r.missing("ui_type_button", f"visualTypeButton_{case.type_id} is not offered or is disabled", "the visual is offered in the gallery")
+    started = time.time()
+    try:
+        d.click(f"name=visualTypeButton_{case.type_id}")
+        d.wait("idle")
+        j06.clear_wells(d)
+        wells = set(re.findall(r"#(visualFieldDrop_\w+)", common.text_of(d)))
+        for well, name in case.binds:
+            locator = well_locator(well)
+            if locator not in wells:
+                r.missing("ui_wells", f"no drop target {locator} in the {case.type_id} Build pane", f"Power BI offers the {well} well")
+                continue
+            d.drag(f"name=reportFieldName_{name}", f"name={locator}")
+        d.wait("idle", timeout=30)
+        card = j06.card_name(d)
+        if card is None:
+            return r.add("ui_not_empty", "GAP", "no card on the page after the drops", f"the visual is drawn ({DOCS})")
+        png = folder / f"{case.id}.png"
+        d.shot(png, target=f"name={card}")
+        card_text = d.snapshot(scope=f"name={card}")["text"]
+        measured = j06._measure(png, card_text, False)
+        empty_text = "No data is available yet" in card_text
+        errors = [e for e in d.logs(since=started, level="error")]
+        r.add("ui_no_exception", "CRASH" if errors else "PASS", "; ".join(str(e.get("text", e))[:200] for e in errors[:3]) or "no error in the log", "no exception")
+        r.check("ui_not_empty", measured["ink"] > ink_floor(case.type_id) and not empty_text,
+                f"ink {measured['ink'] * 100:.2f} %" + ("; the card says No data is available yet." if empty_text else ""), "the visual draws its marks")
+        clipped = common.findings(d, f"name={card}", "clipped_text")
+        r.check("ui_clipped", not clipped, f"{len(clipped)} clipped text item(s)", "no label is clipped at the card edge")
+        if case.shape == "S01" and palette == "dark":
+            ui_click_and_resize(d, case, r, folder, card, png, common, j06)
+    except DriveError as exc:
+        r.add("ui_drive", "GAP", f"{exc}"[:300], f"the field can be dragged into the well ({DOCS})")
+    except Exception as exc:  # noqa: BLE001
+        r.crash("ui_no_exception", exc)
+
+
+def ui_click_and_resize(d, case: Case, r: Report, folder: Path, card: str, png: Path, common, j06) -> None:
+    r.na("ui_click_selects", "studio_drive clicks the centre of an object and takes no coordinates, so a mark cannot be clicked from the UI pass; "
+                             "the in-process click_selects row calls toggle_cross_filter, the call Main.qml makes on a click")
+    results = []
+    ok = True
+    for width, height in RESIZES:
+        d.resize(width, height)
+        d.wait("idle")
+        name = j06.card_name(d) or card
+        shot = folder / f"{case.id}_{width}x{height}.png"
+        d.shot(shot, target=f"name={name}")
+        ink = j06._measure(shot, "", False)["ink"]
+        clipped = common.findings(d, f"name={name}", "clipped_text")
+        results.append(f"{width}x{height}: ink {ink * 100:.1f} %, clipped {len(clipped)}")
+        ok = ok and ink > ink_floor(case.type_id) and not clipped
+    r.check("ui_resize", ok, "; ".join(results), "the visual stays drawn with no clipped labels when the window is resized")
+    d.resize(1600, 900)
+    d.wait("idle")
+
+
+# ------------------------------------------------------------------ output
+
+def write_report(report: Report, out: Path, args: dict[str, Any], elapsed: float) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    counts = report.counts()
+    (out / "report.json").write_text(json.dumps({"counts": counts, "by_type": report.counts("type"), "by_shape": report.counts("shape"),
+                                                 "args": args, "elapsed_s": round(elapsed), "rows": report.rows}, indent=1), encoding="utf-8")
+    lines = ["# chart sweep", "", f"Counts: {counts}  (run time {elapsed / 60:.1f} min)", "",
+             f"Power BI column is {DOCS} (the Power BI answer check on the VM is parked). Expected values are plain Python on the synthetic rows.", ""]
+    for title, key in (("Counts per type", "type"), ("Counts per shape", "shape")):
+        lines += [f"## {title}", "", "| " + key + " | PASS | GAP | CRASH | N/A | MISSING |", "|---|---|---|---|---|---|"]
+        for name, bucket in sorted(report.counts(key).items()):
+            lines.append(f"| {name} | {bucket['PASS']} | {bucket['GAP']} | {bucket['CRASH']} | {bucket['N/A']} | {bucket['MISSING']} |")
+        lines.append("")
+    lines += ["## Rows that are not PASS or N/A", "", "| case | engine | check | status | what the app shows | what Power BI does |", "|---|---|---|---|---|---|"]
+    for row in report.rows:
+        if row["status"] in ("GAP", "CRASH", "MISSING"):
+            engine = row["engine"] + (f" {row['palette']}" if row["palette"] else "")
+            cells = [row["case"], engine, row["check"], row["status"], row["app"], row["power_bi"]]
+            lines.append("| " + " | ".join(str(c).replace("|", "\\|").replace("\n", " ") for c in cells) + " |")
+    (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--data", type=Path, default=DEFAULT_DATA)
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--only", default="", help="case ids, e.g. column_S01,pie_S13")
+    parser.add_argument("--types", default="")
+    parser.add_argument("--shapes", default="")
+    parser.add_argument("--no-ui", action="store_true")
+    parser.add_argument("--no-inprocess", action="store_true")
+    parser.add_argument("--palettes", default="dark,light")
+    parser.add_argument("--merge", action="store_true", help="keep the rows of the other engine from an existing report.json in --out")
+    parser.add_argument("--shard", default="", help="i/n: run the i-th of n slices of the case list (1-based)")
+    ns = parser.parse_args(argv)
+    for forbidden in (ROOT, Path.home() / "Desktop", Path.home() / "Downloads"):
+        for target in (ns.data.resolve(), ns.out.resolve()):
+            if target == forbidden.resolve() or forbidden.resolve() in target.parents:
+                print(f"refusing {target}: not inside the repo, Desktop or Downloads", file=sys.stderr)
+                return 2
+    only = {x.strip() for x in ns.only.split(",") if x.strip()}
+    types = {x.strip() for x in ns.types.split(",") if x.strip()}
+    shapes = {x.strip() for x in ns.shapes.split(",") if x.strip()}
+    cases = [c for c in build_cases() if (not only or c.id in only) and (not types or c.type_id in types) and (not shapes or c.shape in shapes)]
+    if ns.shard:
+        index, total = (int(x) for x in ns.shard.split("/"))
+        cases = [c for i, c in enumerate(cases) if i % total == index - 1]
+    global PNG_DIR
+    PNG_DIR = ns.out / "inproc"
+    files = write_files(ns.data)
+    report = Report()
+    started = time.monotonic()
+    ns.out.mkdir(parents=True, exist_ok=True)
+    print(f"{len(cases)} cases", flush=True)
+    if not ns.no_inprocess:
+        with tempfile.TemporaryDirectory(prefix="chart_sweep_") as tmp:
+            run_inprocess(files, cases, report, Path(tmp))
+    if not ns.no_ui:
+        ui_pass(files, ui_cases(cases, types or None, shapes or None), ns.out, [p for p in ns.palettes.split(",") if p], report)
+    if ns.merge and (ns.out / "report.json").exists():
+        old = json.loads((ns.out / "report.json").read_text(encoding="utf-8"))["rows"]
+        ran = {"ui"} if not ns.no_ui else set()
+        ran |= {"in-process"} if not ns.no_inprocess else set()
+        report.rows = [row for row in old if row["engine"] not in ran] + report.rows
+    write_report(report, ns.out, {"only": sorted(only), "types": sorted(types), "shapes": sorted(shapes), "shard": ns.shard}, time.monotonic() - started)
+    print(json.dumps(report.counts()))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
