@@ -298,6 +298,24 @@ _CSV_SNIFF_BYTES = 64 * 1024
 _CSV_SNIFF_RECORDS = 25
 
 
+def detect_csv_encoding(path: str | Path) -> str:
+    """File origin a new CSV import starts with (UX4.2 DT-015): UTF-16 for a UTF-16 byte-order mark, UTF-8 when the first 64 KiB
+    decode as UTF-8 (a multi-byte character cut at the end of the sample is allowed), else Windows-1252. The From Text/CSV
+    dialog of Power BI detects the file origin of a new file (from docs, not measured). A project keeps the origin it stored."""
+    try:
+        with Path(path).expanduser().open("rb") as handle:
+            blob = handle.read(_CSV_SNIFF_BYTES)
+    except OSError:
+        return "utf-8-sig"
+    if blob.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return "utf-16"
+    try:
+        codecs.getincrementaldecoder("utf-8")().decode(blob, final=False)
+        return "utf-8-sig"
+    except UnicodeDecodeError:
+        return "cp1252"
+
+
 def detect_csv_delimiter(path: str | Path, encoding: str = "utf-8-sig") -> str:
     """Delimiter a new CSV import starts with (UX3.1): the candidate (comma, semicolon, tab, pipe) that splits the first records
     into the same number of fields, two or more, with the most fields; comma when none does. The From Text/CSV dialog of Power BI

@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 from PySide6.QtWidgets import QApplication, QDialog, QToolButton
 
-from analytics_studio.file_import import IMPORT_RULES_CURRENT, ImportCandidate, parse_file
+from analytics_studio.file_import import IMPORT_RULES_CURRENT, ImportCandidate, detect_csv_encoding, parse_file
 from analytics_studio.local_table_dialogs import AppendQueriesDialog, TransformDataDialog
 from analytics_studio.query_engine import QueryError, append_candidates, append_output_type
 from transfer_sweep import Harness, tables
@@ -141,6 +141,38 @@ class AppendDifferentColumnsTests(TransferBase):
         controller.refresh_all_sources()
         self.app.processEvents()
         self.assertEqual(tables(controller)["Appended"]["headers"], ["Region", "Units", "Extra"])
+
+
+class CsvFileOriginTests(TransferBase):
+    def test_detect_csv_encoding(self) -> None:
+        cases = {
+            "ascii.csv": (b"A,B\n1,2\n", "utf-8-sig"),
+            "utf8.csv": ("Name\nRen\u00e9\n".encode("utf-8"), "utf-8-sig"),
+            "bom.csv": (b"\xef\xbb\xbfName\nx\n", "utf-8-sig"),
+            "cp1252.csv": ("Name\nRen\u00e9\n".encode("cp1252"), "cp1252"),
+            "utf16.csv": ("Name\nx\n".encode("utf-16"), "utf-16"),
+        }
+        for name, (blob, expected) in cases.items():
+            path = self.root / name
+            path.write_bytes(blob)
+            self.assertEqual(detect_csv_encoding(path), expected, name)
+
+    def test_a_windows_1252_file_loads_with_its_accents_and_the_origin_is_stored(self) -> None:
+        path = self.root / "latin.csv"
+        path.write_bytes("Name,City\nRen\u00e9,Z\u00fcrich\nJos\u00e9,M\u00e1laga\n".encode("cp1252"))
+        controller = self.harness.controller()
+        seen = self.harness.run(controller, path, kind="csv", action="load")
+        self.assertTrue(seen.get("result"), (seen.get("nav_error"), self.harness.messages))
+        table = next(iter(tables(controller).values()))
+        self.assertEqual([row["Name"] for row in table["rows"]], ["Ren\u00e9", "Jos\u00e9"])
+        self.assertEqual(controller._project["data_sources"][0]["parser_options"]["encoding"], "cp1252")
+
+    def test_a_utf8_file_still_starts_with_utf8(self) -> None:
+        path = self.root / "utf8.csv"
+        path.write_text("Name,City\nRen\u00e9,Z\u00fcrich\n", encoding="utf-8")
+        controller = self.harness.controller()
+        self.assertTrue(self.harness.run(controller, path, kind="csv", action="load").get("result"))
+        self.assertEqual(controller._project["data_sources"][0]["parser_options"]["encoding"], "utf-8-sig")
 
 
 if __name__ == "__main__":
