@@ -142,6 +142,23 @@ def run(d, ctx) -> None:
             ratio = quick[0].get("contrast")
             ctx.note(f"Report Home at 1280x800: Quick measure contrast {ratio}")
             ctx.check(ratio is not None and ratio >= 4.5, f"Quick measure contrast {ratio} at 1280x800 (need >= 4.5)")
+        # UX3.6 round 3: every Report ribbon tab at 1280x800 has no clipped_text and every command inside the window.
+        for tab in ("Home", "Insert", "Modeling", "View", "Optimize", "Help"):
+            d.click(f"name=ribbonTab_{tab}")
+            d.wait("idle")
+            tab_counts = counts_of(d)
+            ctx.check(tab_counts["clipped_text"] == 0,
+                      f"Report {tab} at 1280x800: clipped_text {tab_counts['clipped_names']} (need none)")
+            snap = d.snapshot(json=True)["tree"]
+            win = next(node for node in snap if node.get("geometry"))["geometry"]
+            for node in (n for root in snap for n in _walk(root)):
+                if not str(node.get("objectName") or "").startswith("ribbonCommand_") or not node.get("geometry"):
+                    continue
+                x, y, w, h = node["geometry"]
+                ctx.check(x >= 0 and x + w <= win[2] and y >= 0 and y + h <= win[3],
+                          f"Report {tab} at 1280x800: {node['objectName']} rect {node['geometry']} outside the window {win}")
+            ctx.note(f"Report {tab} at 1280x800: clipped_text {tab_counts['clipped_text']}")
+        d.click("name=ribbonTab_Home")
         d.resize(width, height)
         d.wait("idle")
 

@@ -620,7 +620,7 @@ ApplicationWindow {
                 { label: "Manage relationships", visibleLabel: "Manage\nrelationships", width: 72, iconName: "relationship", commandId: "model.manageRelationships", description: "Create, edit, or remove relationships between loaded model tables." }
             ]},
             { title: "Calculations", actions: [
-                { label: "New visual calculation", visibleLabel: "New visual\ncalculation", width: 56, iconName: "dataLine", commandId: "disabled.visualCalculation", available: false, description: "Visual calculations are not available in this release." },
+                { label: "New visual calculation", visibleLabel: "New visual\ncalculation", width: 62, iconName: "dataLine", commandId: "disabled.visualCalculation", available: false, description: "Visual calculations are not available in this release." },
                 { label: "New DAX measure", visibleLabel: "New\nmeasure", width: 46, iconName: "measure", commandId: "data.newMeasure", description: "Create a local DAX measure for the loaded table." },
                 { label: "Quick measure", visibleLabel: "Quick\nmeasure", width: 40, iconName: "quickMeasure", commandId: "data.quickMeasure", description: "Create a sum, average, or count measure for a selected field." },
                 { label: "New column", visibleLabel: "New\ncolumn", iconName: "column", commandId: "model.newCalculatedColumn", description: "Create, edit, or remove a local DAX calculated column on the active table." },
@@ -698,7 +698,7 @@ ApplicationWindow {
             ]},
             { title: "Support", actions: [
                 { label: "About", visibleLabel: "About", iconName: "about", commandId: "help.about", description: "About Analytics Studio." },
-                { label: "Keyboard shortcuts", visibleLabel: "Keyboard\nshortcuts", iconName: "shortcuts", commandId: "help.shortcuts", description: "Show available keyboard shortcuts." },
+                { label: "Keyboard shortcuts", visibleLabel: "Keyboard\nshortcuts", width: 52, iconName: "shortcuts", commandId: "help.shortcuts", description: "Show available keyboard shortcuts." },
                 { label: "Get support", visibleLabel: "Get\nsupport", iconName: "support", commandId: "disabled.support", available: false, description: "External support is not available in this release." }
             ]},
             { title: "Community", actions: [

@@ -227,6 +227,26 @@ class RealAppTest(unittest.TestCase):
         self.assertIsNone(quick[0]["clipped"])
         self.assertGreaterEqual(quick[0]["contrast"], 4.5)
 
+    def test_b3_every_report_ribbon_tab_fits_1280x800(self) -> None:
+        """UX3.6 r3: on EVERY Report ribbon tab at 1280x800 clipped_text is 0 and every ribbon command is inside the window."""
+        self._view("Report")
+        self.driver.resize(1280, 800)
+        self.driver.wait("idle", timeout=10)
+        for tab in ("Home", "Insert", "Modeling", "View", "Optimize", "Help"):
+            self.driver.click(f"name=ribbonTab_{tab}")
+            self.driver.wait("idle", timeout=10)
+            tree = self.driver.snapshot(json=True)["tree"]
+            window = next(node for node in tree if node.get("geometry"))["geometry"]
+            commands = [n for root in tree for n in _walk(root)
+                        if str(n["objectName"]).startswith("ribbonCommand_") and n["geometry"]]
+            self.assertTrue(commands, tab)
+            for node in commands:
+                x, y, w, h = node["geometry"]
+                self.assertTrue(x >= 0 and x + w <= window[2] and y >= 0 and y + h <= window[3],
+                                f"{tab}: {node['objectName']} rect {node['geometry']} outside the window {window}")
+            clipped = [row for row in self.driver.snapshot()["findings"] if row["kind"] == "clipped_text"]
+            self.assertEqual(clipped, [], f"{tab}: {clipped}")
+
     def test_c_model_view_no_gap_above_diagram(self) -> None:
         self._view("Model")
         for size in ((1280, 800), (1740, 1100)):
