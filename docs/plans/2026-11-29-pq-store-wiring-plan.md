@@ -1384,3 +1384,7 @@ Open: DT-011/012 nested JSON and XML (need Record/List/Table cells, planner deci
 ## 13.218 UX4.3 charts (2026-12-18, iteration 536)
 Stacked / 100% charts with a category and 2+ values (segments + default legend), Small multiples for column / bar / line, store-path Date axis by Year or Month, j06 combo and matrix steps draw; chart tool well_missing 13 -> 10, gate PASS (117084 passed, DIFF 0), Thinker PASS.
 Open: NEW-9 pie Legend date + text, NEW-11 scatter ticks, Small multiples on other types and large tables, stacked combo value axis (docs/plans UX4 section 15).
+
+## 13.219 UX4.4 Power Query editor default ring, Data view hint, j02 Column2 (2026-12-18, iteration 537)
+Close & Apply default ring 1.02:1 -> 4.7:1 (accent, 2 px); ui_screenshots no_default_button 5 -> 0 with the hidden-tab rule named (Power BI Close & Apply on Home only, from docs, not measured); Data view hint wraps (clipped_text 0 at 1280 and 1000); j02 advanced_editor_text dark re-accepted + light created; gate runs light j01, j02, j04, j05, j06, j07; gate PASS (117089 passed, DIFF 0; 4 MB baseline cap kept by lossless recompression); Thinker PASS.
+Open: restrict the hidden-tab rule to powerQueryCloseApplyButton (ui_screenshots.py:253); Data view header Refresh clipped at 1000 px; j02 preview header clipped 'osts by regio'.
