@@ -61,3 +61,11 @@ The Data view is a QML `TableView` (`objectName: dataViewTable`, `analytics_stud
 
 - D class (chart): none. All eight end-to-end families draw the clustered column chart with the totals computed in Python (e2e1-e2e8 `chart_totals` and `save_reopen` PASS after the round 2 fixes).
 - A text cell loses its trailing U+0000..U+0020 and a text column keeps the first-seen casing at model load (VertiPaq rules, `analytics_studio/store/text_rules.py`); the e2e expectations follow it (e2e6 Name, e2e8 Region `North ` / `north`).
+
+## UX5.4 open notes (round 2)
+
+- Split By Lowercase to Uppercase / Uppercase to Lowercase use ASCII `{"a".."z"}` / `{"A".."Z"}`; Power BI may use "not uppercase" instead, so `é日Ab` and `x1Y2z3` could split differently. Unchecked, not measured.
+- The right-click menu on a column has none of the new Extract / Date / Rounding / Format commands (ribbon only).
+- Undo (`ctrl+z`) after a new column command was not checked through the driver.
+- Add Column > End of Month on a date/time column is refused ("A time finer than a microsecond cannot be stored in a custom column"): `Date.EndOfMonth` on a date/time gives the last tick of the day. Date columns work. Not fixed.
+- Fixed in round 2: all 15 Add Column commands (the brief said 16; the table has 15) and all in-place commands show their M in the formula bar and the Advanced Editor (test: `test_every_command_shows_its_m_in_the_formula_bar_and_advanced_editor`). Add Column Extract / Date text commands write the bare call, no `Text.From` (from docs, not measured).
