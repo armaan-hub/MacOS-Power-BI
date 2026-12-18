@@ -675,3 +675,86 @@ UX4.P Power BI answer check (VM not cleared), CH-002 drill levels, CH-012 ribbon
 (one light theme by design), UI-018 missing Power BI menus, UI-026 placeholders that stay greyed (OneLake, Dataverse, Sensitivity, New visual calculation),
 hover tooltips not screenshotted (studio_drive has no hover), studio_drive `type` crash on newline, conditional formatting icons / rules / field value / URL,
 bookmarks, analytics lines, drill through, new slicers and cards (P1, P3, P4, rest of P5).
+
+## 16. Stage UX5: test every chart and every data-cleaning command, then fix what the user sees first (plan 13.220, Team-Planner, 2026-12-18)
+Input: the user (2026-12-18 ~15:00, after running the UX3 .dmg built 05:57): "when I tested chart it's was not working properly, cleaning the data still had
+issues, please make sure you are testing everything". No detail was given and the rule is not to ask. So UX5 FINDS the defects itself: two sweep tools drive
+the real app offscreen over every chart type the app offers and every Power Query command, on messy synthetic data, and the fix tasks take the gaps in the
+order the user meets them. "Errors first": the head runs this queue right after UX4.4 and before UX4.5-UX4.8 (UX4.8 then builds the .dmg that carries UX5).
+Queue: `briefs/queue_ux5.txt` (7 tasks, one fresh Sonnet Runner each). No question to the user anywhere; decisions are taken below and in each brief.
+
+### 16.1 Budgets and deadlines (if the queue starts 2026-12-18 21:00 +04, right after UX4.4, and each task uses its full budget)
+| Task | What the user will see | Budget | Start | Deadline | Cut first if late |
+|---|---|---|---|---|---|
+| UX5.1 Cleaning sweep `tools/clean_sweep.py` + CRASH fixes | every Power Query command x messy data counted PASS/GAP/CRASH/MISSING; 7 end-to-end runs; `docs/audits/ux5-cleaning-gaps.md`; crashes fixed | 5 h | Dec 18 21:00 | Dec 19 02:00 | light UI pass, e2e for combine, fixes after CRASH |
+| UX5.2 Chart sweep `tools/chart_sweep.py` + CRASH fixes | 28 chart types x 13 data shapes counted; PNGs; `docs/audits/ux5-chart-gaps.md`; crashes fixed | 5 h | 02:00 | 07:00 | 500-category and long-label shapes in the UI pass, light switch per case (keep one per type) |
+| UX5.3 Cleaning: wrong values | the cleaned table holds the Power BI value (class V rows: trim/clean/case/replace/types/dates/duplicates/nulls) | 4 h | 07:00 | 11:00 | Low rows, date formats beyond the 4 named |
+| UX5.4 Cleaning: missing / broken commands | Extract (Length, First, Last, Range), Date parts, Rounding, Format prefix/suffix, split by number of characters / case / digit; class M rows | 4 h | 11:00 | 15:00 | Format prefix/suffix, split by digit, Statistics |
+| UX5.5 Charts: drawn wrong or empty | class D rows (empty plot, wrong totals, lost series, type switch, filter/slicer, after a cleaning step) | 4 h | 15:00 | 19:00 | 500+ categories, long labels (to UX5.6) |
+| UX5.6 Charts: looks + end-to-end leftovers | class L rows (axis, labels, legend, resize, dark/light), e2e rows still GAP | 3 h | 19:00 | 22:00 | label overlap rows, matrix looks |
+| UX5.7 Close-out | both sweeps re-run, gaps lists re-marked, `UX5_USER_CHECKLIST.md`; `RESULT: DONE` (the head then chains UX4.5-UX4.8) | 3 h | 22:00 | Dec 20 01:00 | light UI pass of the sweeps |
+Total 28 h. A late start shifts every row; a task never extends (briefs/RUNNER_PROCEDURE.md DEADLINE RULE). If UX5.1 or UX5.2 overruns, cut UX5.6 first, then the
+Format/Statistics part of UX5.4; never cut UX5.3 (wrong values are what the user sees first).
+
+### 16.2 Code facts checked for this plan (fix37 118fd0b7, read only; UX4.3 is running on branch ux4-3-charts, re-find drifted lines)
+- Chart types offered: the Visualizations gallery model `analytics_studio/qml/Main.qml:4219-4258` has 28 active tiles (bar, column, stackedBar, stackedColumn,
+  bar100, column100, line, area, stackedArea, area100, lineStackedColumn, lineClusteredColumn, ribbon, waterfall, funnel, scatter, pie, donut, treemap, map,
+  filledMap, shapeMap, gauge, card, kpi, slicer, table, matrix) and 11 inactive placeholders (Azure Maps, R visual, Python visual, Key influencers,
+  Decomposition tree, Q&A, Scorecard, Paginated report, Visual filter, Quick visual, Smart visual). Titles `controller.py:830-857`; large-table (store) types
+  `controller.py:2830-2833` (no scatter, gauge, kpi, map, card, table, matrix, lineStackedColumn on the store path).
+- `tools/ui_charts.py:25-44` covers 17 of the 28 types with 6 combos (A-F) and `tools/journeys/j06_chart_types_legend.py:22-26` draws 22; nothing tests
+  ribbon/waterfall/treemap/gauge/kpi/maps/slicer with value checks, negative or zero values, blanks, one row, 500+ categories, long labels, a measure, a
+  filter or slicer, a cleaning step before the chart, or changing the type of an existing visual. That is the hole UX5.2 fills.
+- Power Query commands in the editor (`analytics_studio/local_table_dialogs.py`): ribbon `command(...)` ids keep_columns, remove_column, keep/remove top/bottom/
+  range/alternate/duplicates/blank/errors rows (:6483-6498 menus), sort_rows, sort_rows_by_columns, filter_rows, filter_rows_advanced, convert_type,
+  convert_type_using_locale, promote/demote headers, transpose_table, replace_value, replace_error_values (:6480-6481), split_column (+ by each delimiter,
+  to rows, by positions), merge_columns, fill_down/up, group_by, pivot_column, unpivot (3 kinds, :6750), trim/clean/lower/upper/proper/reverse text,
+  extract before/after/between delimiters, add_custom_column, conditional_column, add_index_column (0, 1, custom), duplicate_column, rename, reorder,
+  count_rows, Merge Queries, Append Queries, Combine Files; right-click menu :10298-10440 (Transform, Split Column, Fill, Move, Replace Values, Group By,
+  Rename). The op list of the Add Step box is :5596-5650; engine ops in `analytics_studio/transformations.py` (4741 lines).
+- Disabled today with "Not supported yet": split By Number of Characters, By Lowercase to Uppercase, By Uppercase to Lowercase, By Digit to Non-Digit,
+  By Non-Digit to Digit (:6534-6538); Date Filters Year/Quarter/Month/Week/Day (:10751); Extract Previous, View Native Query.
+- Absent vs Power BI Desktop's Transform / Add Column tabs (from docs, not measured): Extract (Length, First/Last Characters, Range), Format (Add Prefix /
+  Suffix), Parse, Statistics, Standard, Scientific, Trigonometry, Rounding, Information, Date / Time / Duration column groups (Year, Month, Quarter, Day,
+  Day of week, Age, ...), Column From Examples, Invoke Custom Function, Reverse Rows. The M engine already evaluates the functions these commands write:
+  Text.Start/End/Middle/Length, Date.Year/QuarterOfYear/MonthName/DayOfWeekName, Number.Round/RoundUp/Abs, Splitter.SplitTextByCharacterTransition /
+  SplitTextByRepeatedLengths, Table.ReverseRows (git grep in analytics_studio/m_engine), so a missing command is mostly a ribbon item that writes an M step.
+- Sweep pattern to copy: `tools/transfer_sweep.py` (1429 lines): in-process engine (real StudioController + real dialogs) for values, UI pass through
+  `tools/studio_drive.py` (start/click/type/drag/scroll/resize/shot/call) for PNGs, report.md + report.json, `Report.add(check, PASS|GAP, app, pbi)` and CRASH
+  on exception (:274-281). Audit row format: `docs/audits/ux3-data-transfer-gaps.md`.
+- Measured Power BI answers exist for many M text/number/date functions (tests/*answers*.json; briefs/pq_text*_answers.json, pq_round_answers.json,
+  pq_datetime_answers.json ...). Where one covers a sweep row it is the expected value (named by key); otherwise the row says "(from docs, not measured)".
+
+### 16.3 Decisions taken in this plan (no question to the user; the user may overrule any)
+- Coder: the Sonnet fixer writes code from round 1 for every UX5 coding task (CODER OVERRIDE, assumed continuation of the 2026-12-16 speed decision); the old
+  order (Antigravity, OpenCode `-m anthropic/claude-haiku-5-5` only, Haiku via team-run) stays written in each brief for when the head reverts it.
+- Sweep order: cleaning first (UX5.1), charts second (UX5.2); fix order by what the user sees first: V (a wrong value in a cleaned table) > M (a missing or
+  crashing command) > D (a chart that draws wrong or empty) > L (looks). Every gap row gets exactly one class letter and an id: CL-001... (cleaning),
+  CG-001... (charts). Fix tasks take whole root-cause groups, highest class first, and each fix turns at least one sweep row from GAP/CRASH to PASS plus a pytest.
+- Expected values are computed INDEPENDENTLY of the code under test (plain Python on the synthetic rows, or a measured answer key); a sweep that asks the app
+  for its own expected value is a Thinker MUST. Rules without a measured answer are marked "(from docs, not measured)"; the Power BI answer check stays parked.
+- Chart sweep runtime: one app session serves many cases (no restart per case); every applicable case is built through the field wells in the UI pass with
+  one dark PNG; the resize check and the dark->light switch run once per chart type (28 x 2), not per case; cases that do not apply to a type (for example a
+  date axis on a card) are N/A and not counted. 500+ categories and very long labels are in the in-process pass for all types and in the UI pass for 6 types.
+- Missing visuals (the 11 placeholders and Power BI's multi-row card, text/button/list slicers, Power Apps/Automate, smart narrative) are listed as MISSING in
+  the chart gaps file, not counted as GAP, and not built in UX5 (feature work; plan 11.2 order).
+- Missing Power Query commands are class M; UX5.4 builds the most used ones (Extract, Date parts, Rounding, split by number of characters / case / digit,
+  then Format prefix/suffix, Statistics); Column From Examples, Invoke Custom Function, Trigonometry, Scientific, Information stay MISSING (guess: rarely used).
+- Baselines: the Runner may re-accept our OWN existing journey baselines (dark and light) only for journeys a brief names, after the Thinker read old/new/diff
+  (STANDING OK, assumed for UX5): UX5.1/5.3/5.4: j02, j03, j04, j05; UX5.2/5.5/5.6: j06, j07. No new journey or journey step (sweeps and value tests prove the work).
+- Gate: always `PARITY_WORKERS=6 PARITY_REPLAY_WORKERS=4`, alone, once per task at the end; a sweep never runs beside the gate or beside journeys.
+- Screens and data go to /Users/armaan/pbi_scratch/ux5_shots and /Users/armaan/pbi_scratch/ux5_data (never into the repo).
+
+### 16.4 Strongest objection and answer
+Objection: the user named no defect, so a sweep written by us may test what we think matters and miss what they hit; and with expected values "from docs"
+we may mark our own wrong behaviour PASS. Answer: the sweeps are exhaustive by construction (every gallery tile, every ribbon/menu command, each crossed
+with the messy shapes a first-time user brings: spaces, text numbers, text dates, nulls, error cells, title rows), the expected values are computed outside
+the app code or come from measured answers, and the Thinker of each sweep task re-derives 10 random rows by hand. Second objection: a 400-case chart sweep
+plus a 700-case cleaning sweep may find more than four fix tasks can fix. Answer: the fix order puts wrong values and crashes first, each task fixes whole
+root-cause groups (one fix often clears dozens of rows), and the rest is logged with ids in the two gaps files and carried, not hidden; UX5.7 prints the counts.
+Third: the UX4.3 chart work runs now; the chart sweep could duplicate it. Answer: UX5.2 runs on fix37 after UX4.3/UX4.4 merged, so their fixes show as PASS rows;
+the sweep only adds cases they do not cover.
+
+### 16.5 Open list carried (not planned in UX5)
+The 11 placeholder visuals and other missing visuals (MISSING rows), Column From Examples, Invoke Custom Function, Trigonometry/Scientific/Information
+columns, the parked Power BI answer check (UX4.P), every CG/CL row UX5.7 still lists as OPEN, and the UX4.5-UX4.8 tasks that the head chains after this queue.
