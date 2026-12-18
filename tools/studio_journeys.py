@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import fcntl
 import importlib
+import os
 import json
 import shutil
 import sys
@@ -35,6 +37,11 @@ from studio_drive import DriveError, StudioDriver  # noqa: E402
 
 BASELINE_DIR = ROOT / "tests" / "journey_baselines"
 JOURNEY_TIMEOUT_S = 180.0
+GATE_JOURNEY_TIMEOUT_S = 900.0  # under --gate a wait may last up to GATE_WAIT_CAP_S (journeys/common.py), so the watchdog is longer
+GATE_ENV = "STUDIO_JOURNEY_GATE"
+DATA_DIR = Path("/tmp/studio_journey_data")
+DATA_LOCK = Path("/tmp/studio_journey_data.lock")
+DATA_LOCK_WAIT_S = 20 * 60.0
 GATE_LIGHT = ("j01", "j04", "j05")
 JOURNEYS = [
     "j01_excel_multi_sheet", "j02_import_applied_steps", "j03_transform_tab", "j04_custom_column",
@@ -212,17 +219,34 @@ class Runner:
             shutil.rmtree(root)
         root.mkdir(parents=True)
         # UX2.3: a fixed folder name, so a path an import shows in a picture (the Advanced Editor's Source line)
-        # is the same on every machine. Journeys run one at a time; the folder is emptied before and removed after.
-        data = Path("/tmp/studio_journey_data")
+        # is the same on every machine. UX3.7: the folder is exclusive (flock) for the whole run of one journey, so a
+        # second run (a Thinker's, beside the gate) waits instead of emptying the folder under the first one.
+        # The driver's session file and out folder are per run folder (root / "driver"), so they never collide.
+        started = time.monotonic()
+        ctx = Ctx(self, journey, palette, None, DATA_DIR)  # type: ignore[arg-type]
+        try:
+            with data_lock(DATA_LOCK, DATA_LOCK_WAIT_S, self.log):
+                self._run_locked(module, journey, palette, root, ctx, started)
+        except DataLockTimeout as exc:
+            ctx.record(f"{journey}.run", "FAIL", f"DataLockTimeout: {exc}", time.monotonic() - started)
+            self.log(f"  {journey} {palette} stopped: DataLockTimeout: {exc}")
+        seconds = time.monotonic() - started
+        self.timings.append({"journey": journey, "palette": palette, "seconds": round(seconds, 1)})
+        self.rows.extend({"journey": journey, "palette": palette, **row} for row in ctx.results)
+        counts = _count(ctx.results)
+        self.log(f"{journey} {palette}: {counts} ({seconds:.1f} s)")
+
+    def _run_locked(self, module, journey: str, palette: str, root: Path, ctx: Ctx, started: float) -> None:
+        data = DATA_DIR
         shutil.rmtree(data, ignore_errors=True)
         data.mkdir(parents=True)
         driver = StudioDriver(palette=palette, app=self.app, out=root / "driver", session=root / "driver" / "session.json")
-        started = time.monotonic()
-        ctx = Ctx(self, journey, palette, driver, data)
+        ctx.driver = driver
         watchdog = None
         try:
             driver.start()
-            watchdog = threading.Timer(JOURNEY_TIMEOUT_S, _kill_app, args=(driver,))
+            limit = GATE_JOURNEY_TIMEOUT_S if os.environ.get(GATE_ENV) else JOURNEY_TIMEOUT_S
+            watchdog = threading.Timer(limit, _kill_app, args=(driver,))
             watchdog.start()
             module.run(driver, ctx)
         except Exception as exc:
@@ -236,11 +260,37 @@ class Runner:
             except (DriveError, FileNotFoundError):
                 pass
             shutil.rmtree(data, ignore_errors=True)
-        seconds = time.monotonic() - started
-        self.timings.append({"journey": journey, "palette": palette, "seconds": round(seconds, 1)})
-        self.rows.extend({"journey": journey, "palette": palette, **row} for row in ctx.results)
-        counts = _count(ctx.results)
-        self.log(f"{journey} {palette}: {counts} ({seconds:.1f} s)")
+
+
+class DataLockTimeout(Exception):
+    """The journey data folder stayed locked by another run for the whole wait."""
+
+
+@contextlib.contextmanager
+def data_lock(lock_path: Path, wait_s: float, log, poll_s: float = 0.5) -> Iterator[None]:
+    """Exclusive flock on lock_path for the whole run of one journey; a second run waits (and says so), then gives up."""
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(lock_path, "a+")
+    try:
+        deadline = time.monotonic() + wait_s
+        announced = False
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if not announced:
+                    log("  waiting for the journey data lock")
+                    announced = True
+                if time.monotonic() >= deadline:
+                    raise DataLockTimeout(f"the journey data lock {lock_path} was held by another run for {wait_s:g} s")
+                time.sleep(poll_s)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+    finally:
+        handle.close()
 
 
 def _kill_app(driver: StudioDriver) -> None:
@@ -297,6 +347,8 @@ def main(argv: list[str] | None = None) -> int:
         print("the run folder may not be inside the repository", file=sys.stderr)
         return 2
     out.mkdir(parents=True, exist_ok=True)
+    if ns.gate:
+        os.environ[GATE_ENV] = "1"  # journeys/common.py wait_cap: the longer waits under load
     runner = Runner(out, ns.app, ns.accept)
     started = time.monotonic()
     for journey, palette in plan(ns):
