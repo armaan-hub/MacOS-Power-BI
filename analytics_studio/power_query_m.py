@@ -4246,6 +4246,36 @@ def _m_expression_type(
     return result
 
 
+def infer_custom_column_output_type(
+    expression: str,
+    column_types: dict[str, str] | None,
+    *,
+    parameter_names: set[str] | None = None,
+    functions: dict[str, dict[str, Any]] | None = None,
+) -> str:
+    """The output type a NEW custom column gets when the user did not pick one (UX5.3, CL-002).
+
+    Power BI's Custom Column does not turn the result into text: ``each [Qty] * 2`` holds the numbers 2, 4, 6 (no type is written;
+    Table.AddColumn page, from docs, not measured). The editor used to store such a step with no output type, which the engine reads as
+    text, so a chart that sums the column needed a Change Type first. The type is the one the M check in ``parse_m_script`` already
+    infers for the same formula, so the step stays valid there. A formula whose type cannot be known (unknown or mismatched branches,
+    unknown functions, an error) keeps "text", the old result."""
+    try:
+        tree = compile_expression(
+            expression,
+            allowed_symbols=set(parameter_names or ()),
+            function_names=set(functions or ()),
+        )
+    except ExpressionError:
+        return "text"
+    inferred = _m_expression_type(
+        tree, dict(column_types or {}), set(), False, set(), functions,
+    )
+    if inferred in {"whole_number", "decimal_number", "boolean", "date", "datetime"}:
+        return inferred
+    return "text"
+
+
 def _parse_braced_items(value: str) -> list[str]:
     text = value.strip()
     if not text.startswith("{") or not text.endswith("}"):

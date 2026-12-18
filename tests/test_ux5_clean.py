@@ -104,3 +104,51 @@ def test_missing_delimiter_in_the_editor_adds_the_step(app) -> None:
     app.processEvents()
     assert [s["op"] for s in dialog._steps] == ["extract_text_by_delimiter"]
     dialog.reject()
+
+
+def test_custom_column_number_formula_keeps_numbers_not_text(app, monkeypatch) -> None:
+    """CL-002 (sweep n06). Power BI: `each [Qty] * 2` on a whole-number column holds the numbers 2, 4, 6 (Table.AddColumn, no type written;
+    from docs, not measured). The editor stored the step as text ("2", "4", "6"). Expected cells are plain Python on the synthetic rows."""
+    from PySide6.QtWidgets import QDialog
+
+    import analytics_studio.local_table_dialogs as ltd
+
+    qty = [1, 2, 3, 12]
+
+    class FakeCustomColumnDialog:
+        def __init__(self, *args, **kwargs) -> None:
+            self.column = ("Double", "[Qty] * 2")
+
+        def exec(self):
+            return QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(ltd, "CustomColumnDialog", FakeCustomColumnDialog)
+    candidate = ImportCandidate("inline", ["Qty"], [{"Qty": str(q)} for q in qty], {}, [])
+    dialog = TransformDataDialog(candidate)
+    dialog.resize(1200, 700)
+    dialog.show()
+    app.processEvents()
+    assert dialog._add_step({"op": "transform_column_types", "columns": [["Qty", "whole_number"]]})
+    assert dialog._launch_custom_column_dialog()
+    app.processEvents()
+    step = dialog._steps[-1]
+    assert step["op"] == "add_custom_column" and step.get("output_type") in {"whole_number", "decimal_number"}
+    result = apply_transformations(candidate, dialog._steps)
+    cells = [row["Double"] for row in result.rows]
+    assert all(not isinstance(cell, str) for cell in cells), cells
+    assert [float(cell) for cell in cells] == [q * 2 for q in qty]
+    dialog.reject()
+
+
+def test_custom_column_output_type_inference_keeps_text_when_unknown() -> None:
+    """CL-002: only a formula whose type is known gets a non-text type; the rest (and every text formula) keeps text, the old result."""
+    from analytics_studio.power_query_m import infer_custom_column_output_type as infer
+
+    types = {"Qty": "whole_number", "Name": "text", "When": "date"}
+    assert infer("[Qty] * 2", types) == "decimal_number"
+    assert infer("[Qty] > 5", types) == "boolean"
+    assert infer("Date.Year([When])", types) == "whole_number"
+    assert infer('[Name] & "x"', types) == "text"
+    assert infer("[Name] * 2", types) == "text"      # text * number is invalid
+    assert infer("[Nope] * 2", {}) == "text"          # an untyped column is text
+    assert infer("[Qty] +", types) == "text"          # a syntax error

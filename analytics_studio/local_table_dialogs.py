@@ -114,6 +114,7 @@ from analytics_studio.power_query_m import (
     replace_step_expression_in_m,
     rewrite_m_append_source_names,
     carry_metadata_after_edit,
+    infer_custom_column_output_type,
     script_only_query,
     step_expression_to_m,
     steps_to_m_script,
@@ -8988,6 +8989,17 @@ class TransformDataDialog(QDialog):
         self.value_edit.setText(name)
         self.custom_expression_edit.setPlainText(expression)
         if editing_index is None:
+            # UX5.3 CL-002: a new column keeps the number / date / True-False the formula gives (Power BI does not make it text).
+            # Steps already saved keep their own output type (the edit branch below); only a step created here gets the inferred one.
+            self._set_combo_data(
+                self.custom_output_type_combo,
+                infer_custom_column_output_type(
+                    expression,
+                    self._custom_column_types(base, None),
+                    parameter_names=set(self._parameter_values()),
+                    functions={function["name"]: function for function in self._query_functions},
+                ),
+            )
             self._add_step(power_bi_name=True)
         else:
             self._set_combo_data(
