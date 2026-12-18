@@ -137,11 +137,12 @@ class RunnerArgumentsTest(unittest.TestCase):
     def test_run_folder_inside_the_repository_is_refused(self) -> None:
         self.assertEqual(studio_journeys.main(["--out", str(ROOT / "journeys_out")]), 2)
 
-    def test_gate_plan_is_dark_for_all_and_light_for_four(self) -> None:
+    def test_gate_plan_is_dark_for_all_and_light_for_six(self) -> None:
         args = studio_journeys.parse_args(["--gate", "--out", "x"])
         jobs = studio_journeys.plan(args)
         light = sorted({journey.split("_")[0] for journey, palette in jobs if palette == "light"})
-        self.assertEqual(light, ["j01", "j04", "j05"])
+        # UX4.4: j02, j06, j07 added to the light gate (a gate-coverage choice, not a Power BI answer)
+        self.assertEqual(light, ["j01", "j02", "j04", "j05", "j06", "j07"])
         self.assertEqual(len([job for job in jobs if job[1] == "dark"]), len(studio_journeys.JOURNEYS))
 
 
