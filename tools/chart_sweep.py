@@ -1157,11 +1157,11 @@ def ui_case(d, case: Case, r: Report, folder: Path, enabled: set[str], common, j
         d.shot(png, target=f"name={card}")
         card_text = d.snapshot(scope=f"name={card}")["text"]
         measured = j06._measure(png, card_text, False)
-        empty_text = "No data is available yet" in card_text
+        empty_text = "No data is available yet" in card_text or "Add fields to display rows" in card_text
         errors = [e for e in d.logs(since=started, level="error")]
         r.add("ui_no_exception", "CRASH" if errors else "PASS", "; ".join(str(e.get("text", e))[:200] for e in errors[:3]) or "no error in the log", "no exception")
         r.check("ui_not_empty", measured["ink"] > ink_floor(case.type_id) and not empty_text,
-                f"ink {measured['ink'] * 100:.2f} %" + ("; the card says No data is available yet." if empty_text else ""), "the visual draws its marks")
+                f"ink {measured['ink'] * 100:.2f} %" + ("; the card shows an empty-state message (No data is available yet / Add fields to display rows)." if empty_text else ""), "the visual draws its marks")
         clipped = common.findings(d, f"name={card}", "clipped_text")
         r.check("ui_clipped", not clipped, f"{len(clipped)} clipped text item(s)", "no label is clipped at the card edge")
         if case.shape == "S01" and palette == "dark":
@@ -1180,6 +1180,7 @@ def ui_click_and_resize(d, case: Case, r: Report, folder: Path, card: str, png: 
     for width, height in RESIZES:
         d.resize(width, height)
         d.wait("idle")
+        time.sleep(1.5)  # a map card repaints after the resize; 0.0 % ink at once was a settle artefact candidate (UX5.2 r2)
         name = j06.card_name(d) or card
         shot = folder / f"{case.id}_{width}x{height}.png"
         d.shot(shot, target=f"name={name}")
