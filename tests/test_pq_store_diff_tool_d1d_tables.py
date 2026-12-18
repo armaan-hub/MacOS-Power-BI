@@ -121,9 +121,12 @@ def test_malformed_parameter_table_is_the_same_on_both_paths() -> None:
     assert len(by_id) == 667
     not_same = {i: (r["status"], r.get("diff_reason") or r.get("refusal")) for i, r in by_id.items() if r["status"] != "same"}
     assert not_same == {}
-    # 639 steps are errors in the engine and the store gives the engine's error text; 28 run on both paths
-    assert sum(1 for r in by_id.values() if r.get("refusal")) == 639
-    assert sum(1 for r in by_id.values() if not r.get("refusal")) == 28
+    # 601 steps are errors in the engine and the store gives the engine's error text; 66 run on both paths.
+    # UX5.3 CL-001: it was 639 / 28. The 38 steps that stopped refusing are exactly the "Could not find ... delimiter occurrence" ones
+    # (14 Text Before Delimiter, 24 Text Between Delimiters; checked by listing the refusal text of each of the 639 on fix37): a missing
+    # delimiter now gives empty text, measured tx2_84/83/112/365 (Power BI, saved answers), no longer an error.
+    assert sum(1 for r in by_id.values() if r.get("refusal")) == 601
+    assert sum(1 for r in by_id.values() if not r.get("refusal")) == 66
 
 
 def test_shape_table_is_the_same_or_refused_by_name() -> None:
