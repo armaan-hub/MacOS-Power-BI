@@ -1,7 +1,7 @@
 """UX5.1 cleaning sweep: every Power Query command x messy synthetic data, one report row per case x check.
 
     QT_QPA_PLATFORM=offscreen PYTHONPATH=. python3 tools/clean_sweep.py [--data DIR] [--out DIR] [--only id,id]
-                                                                       [--no-ui] [--palettes dark,light] [--families a,b]
+                                                                       [--no-ui] [--palettes light] [--families a,b]
 
 Same pattern as tools/transfer_sweep.py (the real StudioController, the real Transform Data editor `TransformDataDialog`, and a UI pass
 with tools/studio_drive.py). Every case:
@@ -40,8 +40,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-DEFAULT_DATA = Path("/Users/armaan/pbi_scratch/ux5_data/clean")
-DEFAULT_OUT = Path("/Users/armaan/pbi_scratch/ux5_shots/ux5_1_sweep")
+SCRATCH = ROOT.parent  # the folder next to the repo (data and PNGs never go inside the repo)
+DEFAULT_DATA = Path(os.environ.get("CLEAN_SWEEP_DATA", str(SCRATCH / "ux5_data" / "clean")))
+DEFAULT_OUT = Path(os.environ.get("CLEAN_SWEEP_OUT", str(SCRATCH / "ux5_shots" / "ux5_1_sweep")))
 DOCS = "from docs, not measured"
 NA_REASON = "query management, not a cleaning command"
 UNMEASURED_REFUSAL = "Power BI behaviour not measured (docs: Format/Extract greyed on non-text, from docs, not measured)"
@@ -51,7 +52,7 @@ NBSP = "\u00a0"
 
 # measured = a saved Power BI answer key (briefs/pq_*_answers.json); docs = Power BI documentation page.
 RULES: dict[str, str] = {
-    "trim": "Text.Trim removes leading/trailing whitespace including U+00A0, tab and line feed: measured pq_text_answers tx1_71 / pq_text3_answers ws1_197 (nbsp), tn1_39 (tab), tn1_123 (lf)",
+    "trim": "Text.Trim removes leading/trailing whitespace including U+00A0, tab and line feed: measured pq_text_answers tx1_71 / pq_text3_answers ws1_197 (nbsp), tn1_39 (tab), tx2_46 / tx1_185 (Text.Trim of tab + x + line feed is x: the edge line feed)",
     "clean": "Text.Clean removes control characters (tab, line feed, U+0085) and keeps spaces and U+00A0: measured pq_text3_answers tn1_5 (0085), tn1_79 (000B), tn1_70 (lf)",
     "lower": f"Text.Lower: Power Query M Text.Lower page ({DOCS})",
     "upper": f"Text.Upper: Power Query M Text.Upper page ({DOCS})",
@@ -1820,8 +1821,8 @@ def ui_pass(files: dict[str, Path], data: Path, out: Path, palettes: list[str], 
             continue
         try:
             for cid, tab, button, op, fam in UI_COMMANDS:
-                if palette == "light" and cid not in UI_LIGHT:
-                    continue
+                if palette == "light" and "dark" in palettes and cid not in UI_LIGHT:
+                    continue  # (only when a dark run is also requested: the light PNGs of one command per family)
                 if only and cid not in only:
                     continue
                 report.case, report.family, report.command, report.shape = cid, "ui", f"UI: {op} ({button})", f"palette {palette}"
@@ -2093,6 +2094,7 @@ def run_e2e(qt, files: dict[str, Path], data: Path, out: Path, report: Report, f
             if not project.exists() or (only and cid not in only):
                 continue
             report.case, report.family, report.command, report.shape = cid, "e2e", spec["title"], "end to end (real app)"
+            report.title = spec["title"]
             try:
                 with StudioDriver(palette=palette, project=str(project), out=folder / "_app" / cid) as d:
                     d.wait("idle", timeout=60)
@@ -2125,7 +2127,25 @@ def run_e2e(qt, files: dict[str, Path], data: Path, out: Path, report: Report, f
                         exp = [shown_text(w) for w in want[:len(grid)]]
                         if got != exp:
                             problems.append(f"{column}: the Data view shows {got[:6]} != expected {exp[:6]}")
-                    note = f"the Data view shows {len(grid)} rows x {shown_cols} columns; {compared} expected column(s) in view compared cell by cell"
+                    # UX5.1 round 3: every other column in the viewport is compared too, with the model table's cell (the engine value the Data view must print;
+                    # a null prints '(null)': CL-016, counted, not a second gap)
+                    others = 0
+                    null_cells = 0
+                    for pos, column in enumerate(tab["headers"]):
+                        if column in spec["cells"] or pos >= shown_cols:
+                            continue
+                        others += 1
+                        got = [r[pos] for r in grid]
+                        want_col = [tab["rows"][i].get(column) for i in range(len(grid))]
+                        null_cells += sum(1 for w, g in zip(want_col, got) if w is None and g == "(null)")
+                        exp = [shown_text(w) for w in want_col]
+                        bad = [(g, e) for g, e, w in zip(got, exp, want_col) if g != e and not (w is None and g == "(null)")]
+                        if bad:
+                            problems.append(f"{column}: the Data view shows {[g for g, _ in bad][:4]} != the table cells {[e for _, e in bad][:4]}")
+                    compared += others
+                    note = (f"the Data view shows {len(grid)} rows x {shown_cols} columns; {compared} column(s) in view compared cell by cell "
+                            f"({len(spec['cells'])} against Python, {others} others against the model table"
+                            + (f"; {null_cells} null cell(s) print '(null)', CL-016" if null_cells else "") + f"; {len(tab['headers']) - shown_cols} column(s) outside the viewport)")
                     if problems:
                         report.add("ui_data_view", "GAP", "; ".join(problems)[:420], "the Data view shows the cleaned cells (computed in Python from the rows)", via="ui")
                     elif compared == 0:
@@ -2318,6 +2338,7 @@ def run_e2e_combine(qt, data: Path, out: Path, report: Report, fams: set[str] | 
     from studio_drive import StudioDriver
 
     report.case, report.family, report.command, report.shape = cid, "e2e", spec_title, "end to end (real app)"
+    report.title = spec_title
     try:
         with StudioDriver(palette=palettes[0], project=str(project), out=folder / "_app" / cid) as d:
             d.wait("idle", timeout=60)
@@ -2333,7 +2354,7 @@ def run_e2e_combine(qt, data: Path, out: Path, report: Report, fams: set[str] | 
             problems.append(f"the Data view shows {len(grid)} rows, the join has {len(want_n)}")
         else:
             for (region, units, mgr), row in zip(want_n, grid):  # Region, Units, then the key Code and Manager; a null Manager is shown as '(null)' (CL, class L)
-                if row[:2] != [str(region), str(units)] or (mgr is not None and row[-1] != mgr):
+                if row[:2] != [str(region), str(units)] or (mgr is not None and row[-1] != mgr) or (mgr is not None and len(row) == 4 and row[2] != str(region)):
                     problems.append(f"row {row} != expected {(region, units, mgr)}")
         report.add("ui_data_view", "UNCHECKED" if not grid else ("GAP" if problems else "PASS"),
                    "; ".join(problems)[:420] if problems else f"the Data view shows the {len(grid)} Merged rows x {min((len(r) for r in grid), default=0)} columns; Region, Units and every non-null Manager compared cell by cell",
@@ -2447,6 +2468,12 @@ def run_case(qt, c: Case, files: dict[str, Path], report: Report) -> dict[str, A
 
 # ------------------------------------------------------------------ output
 
+def mean_luminance(png: Path) -> float:
+    from PIL import Image, ImageStat
+
+    return float(ImageStat.Stat(Image.open(png).convert("L")).mean[0])
+
+
 def summary_line(counts: dict[str, int]) -> str:
     """The brief's form: DISABLED is counted in MISSING and shown."""
     missing = counts.get("MISSING", 0) + counts.get("DISABLED", 0)
@@ -2484,7 +2511,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--only", default="")
     parser.add_argument("--families", default="")
     parser.add_argument("--no-ui", action="store_true")
-    parser.add_argument("--palettes", default="dark,light")
+    parser.add_argument("--palettes", default="light", help="the app has ONE light theme since UX1.8 (analytics_studio/app_theme.py puts the light palette back), so a 'dark' run renders the same light pixels; default: light only")
     ns = parser.parse_args(argv)
     if os.environ.get("CLEAN_SWEEP_WATCHDOG"):  # debugging aid: dump every thread's stack when one case blocks (a modal exec() nobody answers)
         import faulthandler
@@ -2495,6 +2522,8 @@ def main(argv: list[str] | None = None) -> int:
             if target == forbidden.resolve() or forbidden.resolve() in target.parents:
                 print(f"refusing {target}: not inside the repo, Desktop or Downloads", file=sys.stderr)
                 return 2
+    if "dark" in ns.palettes.split(","):
+        print("note: the app forces one light theme (UX1.8, analytics_studio/app_theme.py puts the light palette back; tests/test_ux1_theme_contrast.py asserts dark == light); a 'dark' PNG is light too (the mean luminance is printed at the end)", flush=True)
     only = {x.strip() for x in ns.only.split(",") if x.strip()} or None
     fams = {x.strip() for x in ns.families.split(",") if x.strip()} or None
     files = write_data(ns.data)
@@ -2525,6 +2554,8 @@ def main(argv: list[str] | None = None) -> int:
         (ns.out).mkdir(parents=True, exist_ok=True)
         (ns.out / "inventory.json").write_text(json.dumps(inventory["items"], indent=1), encoding="utf-8")
     write_report(report, ns.out)
+    for png in sorted(ns.out.glob("ui/*/u01__*.png"))[:2] + sorted(ns.out.glob("e2e/e2e1_data__*.png"))[:1]:  # the palette check: the mean luminance of a few PNGs
+        print(f"mean luminance {png.relative_to(ns.out)}: {mean_luminance(png):.1f} (0 black, 255 white)", flush=True)
     print(json.dumps(report.counts()))
     print(summary_line(report.counts()))
     return 0
