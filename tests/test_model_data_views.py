@@ -457,6 +457,31 @@ class ModelDataViewTests(unittest.TestCase):
         reopened.deleteLater()
         self.app.processEvents()
 
+    def test_data_view_hint_wraps_inside_the_page_at_narrow_widths(self) -> None:
+        """UX4.4: the 500-rows hint wraps (it was one clipped line at 1280 px) and never runs past the page's right edge."""
+        path = self.root / "Hint.csv"
+        path.write_text("Name,Amount\nfirst,1\nsecond,2\n", encoding="utf-8")
+        controller = self.controller()
+        self.assertTrue(controller._commit_import(path, parse_file(path)))
+        engine, component, view = self.load_view(controller, "DataView.qml")
+        window = QQuickWindow()
+        view.setParentItem(window.contentItem())
+        window.show()
+        for width in (1000, 760):
+            window.resize(width, 700)
+            view.setWidth(width)
+            view.setHeight(700)
+            self.app.processEvents()
+            page = _quick_item_named(view, "dataPage")
+            hint = next(item for item in _quick_items(view)
+                        if str(item.property("text") or "").startswith("The table preview shows 500 rows"))
+            self.assertGreater(hint.property("lineCount"), 1, f"hint not wrapped at {width} px")
+            right_edge = hint.mapToItem(page, hint.boundingRect().topRight()).x()
+            self.assertLessEqual(right_edge, page.width() + 0.5, f"hint runs past the page at {width} px")
+            self.assertLessEqual(hint.property("contentWidth"), hint.width() + 0.5)
+        window.close()
+        view.deleteLater()
+
     def test_data_model_page_boundaries_for_exact_limit_and_empty_rows(self) -> None:
         source = self.root / "ExactLimit.csv"
         source.write_text(

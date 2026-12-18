@@ -1692,6 +1692,9 @@ Item {
                 text: "The table preview shows 500 rows per page; use Previous and Next to inspect all loaded rows. Use the funnel beside a column name to filter the Data view; use Transform data to save a Power Query filter. Column profiles use all rows in the active table."
                 color: "#47515a"
                 font.pixelSize: 11
+                wrapMode: Text.WordWrap
+                // UX4.4: wrap inside the page, not at the width some wider row pushes the column to (1000 px window)
+                Layout.maximumWidth: dataPage.width
             }
             }
         }
