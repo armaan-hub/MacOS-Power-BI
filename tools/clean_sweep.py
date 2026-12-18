@@ -783,12 +783,12 @@ def _filter_sort_cases() -> None:
          lambda: Expect(cells={"Id": [i for i, c in zip(ids, col(M, "Code")) if "Code" in c]}, rows=6), op="filter_rows", rule="filter")
     case("f05", "filter", "Filter Rows: is null", "an empty column", "messy",
          lambda e: (e.select("Empty"), e.form("filter_rows", option_combo="is_null")),
-         lambda: Expect(unchecked="no measured or documented answer whether Power Query reads an empty CSV field as null or as empty text"),
-         op="filter_rows", rule="filter")
+         lambda: Expect(rows=0), op="filter_rows",
+         rule="A CSV blank is empty text, not null (measured TASK 80, docs/plans/2026-11-29-pq-store-wiring-plan.md line 406): 'is null' keeps no row of an all-blank CSV column")
     case("f06", "filter", "Filter Rows: is not null (empty column)", "an empty column", "messy",
          lambda e: (e.select("Empty"), e.form("filter_rows", option_combo="is_not_null")),
-         lambda: Expect(unchecked="no measured or documented answer whether Power Query reads an empty CSV field as null or as empty text"),
-         op="filter_rows", rule="filter")
+         lambda: Expect(rows=12), op="filter_rows",
+         rule="A CSV blank is empty text, not null (measured TASK 80, docs/plans/2026-11-29-pq-store-wiring-plan.md line 406): 'is not null' keeps every row of an all-blank CSV column")
     case("f07", "filter", "Filter Rows: greater than (number)", "numbers stored as text -> Changed Type", "messy",
          lambda e: (e.select("Qty"), e.datatype("whole_number"), e.select("Qty"), e.form("filter_rows", option_combo="greater_than", value_edit="2")),
          lambda: Expect(cells={"Id": [i for i, q in zip(ids, col(M, "Qty")) if int(q) > 2]}, rows=6), op="filter_rows", rule="filter")
@@ -930,8 +930,8 @@ def _fill_group_pivot_cases() -> None:
     case("l02", "fill", "Fill Up", "null cells (Excel)", "fillx", lambda e: (e.select("Group"), e.ribbon("fill_up")),
          lambda: Expect(cells={"Group": ["A", "B", "B", "B", "C", "C"]}, rows=6), op="fill_up", m_has="Table.FillUp", rule="fill")
     case("l03", "fill", "Fill Down on empty-text cells from a CSV", "an empty column (CSV blanks)", "fill", lambda e: (e.select("Group"), e.ribbon("fill_down")),
-         lambda: Expect(unchecked="no measured or documented answer whether Power Query reads an empty CSV field as null or as empty text"),
-         op="fill_down", rule="fill")
+         lambda: Expect(cells={"Group": ["A", "", "", "B", "", "C"]}, rows=6), op="fill_down",
+         rule="A CSV blank is empty text, not null (measured TASK 80, plan line 406), and Fill Down only fills null cells (Table.FillDown page, from docs, not measured): the blanks stay")
     num = lambda r: int(r["Sales"])  # noqa: E731
     lr = long_rows()
     case("g01", "group", "Group By (Region, Sum of Qty)", "numbers stored as text", "messy",
@@ -1080,7 +1080,7 @@ def _shape_cases() -> None:
         ("w04", "Fill Down (error column)", lambda e: (typed(e), e.ribbon("fill_down")), lambda: Expect(rows=5), "fill_down"),
         ("w05", "Duplicate Column (error column)", lambda e: (typed(e), e.ribbon("duplicate_column")), lambda: Expect(cells={"Value - Copy": [1, 2, "#ERROR", 4, 5]}, rows=5), "duplicate_column"),
         ("w06", "Change Type: Text (error column)", lambda e: (typed(e), e.datatype("text")), lambda: Expect(rows=5), "convert_type"),
-        ("w07", "Filter Rows: greater than (error column)", lambda e: (typed(e), e.form("filter_rows", option_combo="greater_than", value_edit="1")), lambda: Expect(unchecked="no rule for a filter on a column that holds an error cell"), "filter_rows"),
+        ("w07", "Filter Rows: greater than (error column)", lambda e: (typed(e), e.form("filter_rows", option_combo="greater_than", value_edit="1")), lambda: Expect(rows=5, refused="Cannot evaluate row"), "filter_rows"),
         ("w08", "Replace Values (error column)", lambda e: (typed(e), e.dedicated("replace_value", {"replaceValuesFind": "1", "replaceValuesWith": "9"})),
          lambda: Expect(cells={"Value": [9, 2, "#ERROR", 4, 5]}, rows=5), "replace_value"),
         ("w09", "Remove Blank Rows (error column)", lambda e: (typed(e), e.menu("remove_blank_rows")), lambda: Expect(rows=5), "remove_blank_rows"),
@@ -1121,7 +1121,9 @@ def _shape_cases() -> None:
                     e.form("extract_text_between_delimiters", delimiter_edit="-", end_delimiter_edit="-", value_edit="0", end_occurrence_edit="0")),
          lambda: Expect(cells={"Date ISO": [r["Date ISO"] for r in M]}, rows=12, refused=REFUSED), op="extract_text_between_delimiters", step_name="Changed Type", rule=why)
     for cid, label, drive, expect, op in err_ops:
-        case(cid, "shapes", label, "an error cell (Changed Type makes 'x' an error)", "errors", drive, expect, op=op, rule="rows")
+        case(cid, "shapes", label, "an error cell (Changed Type makes 'x' an error)", "errors", drive, expect, op=op, step_name="Changed Type" if cid == "w07" else None,
+             rule=("Power BI fails a filter step on a column that holds an error cell: measured, docs/plans/2026-11-29-pq-store-wiring-plan.md line 355 ('filters and sorts raise') and TASK 80 (line 406)"
+                   if cid == "w07" else "rows"))
 
 
 _shape_cases()
