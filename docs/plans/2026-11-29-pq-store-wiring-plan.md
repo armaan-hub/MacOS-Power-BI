@@ -1388,3 +1388,7 @@ Open: NEW-9 pie Legend date + text, NEW-11 scatter ticks, Small multiples on oth
 ## 13.219 UX4.4 Power Query editor default ring, Data view hint, j02 Column2 (2026-12-18, iteration 537)
 Close & Apply default ring 1.02:1 -> 4.7:1 (accent, 2 px); ui_screenshots no_default_button 5 -> 0 with the hidden-tab rule named (Power BI Close & Apply on Home only, from docs, not measured); Data view hint wraps (clipped_text 0 at 1280 and 1000); j02 advanced_editor_text dark re-accepted + light created; gate runs light j01, j02, j04, j05, j06, j07; gate PASS (117089 passed, DIFF 0; 4 MB baseline cap kept by lossless recompression); Thinker PASS.
 Open: restrict the hidden-tab rule to powerQueryCloseApplyButton (ui_screenshots.py:253); Data view header Refresh clipped at 1000 px; j02 preview header clipped 'osts by regio'.
+
+## 13.221 UX5.1 cleaning sweep (2026-12-18, iteration 538)
+`tools/clean_sweep.py` + `docs/audits/ux5-cleaning-gaps.md` (CL-001..CL-022): PASS 572 / GAP 7 / CRASH 0 / MISSING 53 (38 DISABLED) / UNCHECKED 16; 8 end-to-end families with Data view cells and chart totals; light PNGs only (one light theme since UX1.8). One app fix: a text command on an import-typed column is refused when added (CL-005, `tests/test_ux5_clean.py`).
+Open: UX5.3 (class V rows CL-001/002/006/016/017/018), UX5.4 (class M: CL-007/008/009/014/019/020), measure q01-q12, CL-001, CL-003 on Power BI when the VM check is cleared.
