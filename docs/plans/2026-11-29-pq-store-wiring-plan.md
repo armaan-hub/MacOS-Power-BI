@@ -1392,3 +1392,7 @@ Open: restrict the hidden-tab rule to powerQueryCloseApplyButton (ui_screenshots
 ## 13.221 UX5.1 cleaning sweep (2026-12-18, iteration 538)
 `tools/clean_sweep.py` + `docs/audits/ux5-cleaning-gaps.md` (CL-001..CL-022): PASS 572 / GAP 7 / CRASH 0 / MISSING 53 (38 DISABLED) / UNCHECKED 16; 8 end-to-end families with Data view cells and chart totals; light PNGs only (one light theme since UX1.8). One app fix: a text command on an import-typed column is refused when added (CL-005, `tests/test_ux5_clean.py`).
 Open: UX5.3 (class V rows CL-001/002/006/016/017/018), UX5.4 (class M: CL-007/008/009/014/019/020), measure q01-q12, CL-001, CL-003 on Power BI when the VM check is cleared.
+
+## 13.222 UX5.2 chart sweep (2026-12-19, iteration 539)
+`tools/chart_sweep.py` + `docs/audits/ux5-chart-gaps.md` (CG-001..CG-018): 28 types x 13 shapes, PASS 2820 / GAP 172 / CRASH 0 / N/A 489 / MISSING 25; one app fix (CG-004 value axis on stacked and 100% area), j06 stackedArea and area100 baselines re-accepted (dark, light). Two sweep checks corrected, `ui_content` (OCR) added.
+Open: the class D groups CG-001/002/003/007/008/009/010/018 (next: a chart-fix task), CG-005/011/013..017 class L, S09 UI pass, gauge target clip check.
