@@ -219,6 +219,7 @@ def analyse(root, img) -> dict:
     disabled_no_reason: list[dict] = []
     missing_icon: list[dict] = []
     default_buttons: list[str] = []
+    ribbon_default_buttons: list[str] = []
     samples: list[dict] = []
 
     def visible(widget) -> bool:
@@ -246,6 +247,12 @@ def analyse(root, img) -> dict:
 
     for widget in widgets:
         if not visible(widget):
+            # UX4.4 (UI-031): the dialog's default QPushButton may sit on a ribbon tab that is not shown. Rule: "Power BI
+            # keeps Close & Apply on the Home tab only" (from docs, not measured: Microsoft "The Power Query editor"
+            # ribbon page), so on the other tabs the default is on the hidden Home page; it still counts for the dialog.
+            if (isinstance(widget, QPushButton) and widget.isDefault() and widget.isEnabledTo(root)
+                    and _ancestor_named(widget, "powerQueryRibbonTabs")):
+                ribbon_default_buttons.append(_describe(widget))
             continue
         enabled = widget.isEnabledTo(root)
         origin = to_root(widget, QPoint(0, 0))
@@ -421,7 +428,8 @@ def analyse(root, img) -> dict:
         "disabled_without_reason": disabled_no_reason,
         "missing_icon": missing_icon,
         "tab_order": focus_order,
-        "default_button": {"is_default": default_buttons, "auto_default": auto_default},
+        "default_button": {"is_default": default_buttons, "ribbon_page_default": ribbon_default_buttons,
+                          "auto_default": auto_default},
     }
 
 
@@ -877,6 +885,12 @@ def _run_palette(out: Path, palette: str, only: str | None, temp_name: str) -> d
     return json.loads(part_path.read_text(encoding="utf-8"))
 
 
+def dialog_has_default(checks: dict) -> bool:
+    """True when the dialog has a default QPushButton: a visible one, or one on the ribbon page that is not shown."""
+    default = checks["default_button"]
+    return bool(default["is_default"] or default.get("ribbon_page_default"))
+
+
 def _count_defects(checks: dict | None) -> dict[str, int]:
     if checks is None:
         return {}
@@ -886,7 +900,7 @@ def _count_defects(checks: dict | None) -> dict[str, int]:
         "clipped_text": len(checks["clipped_text"]),
         "disabled_without_reason": len(checks["disabled_without_reason"]),
         "missing_icon": len(checks["missing_icon"]),
-        "no_default_button": 0 if checks["default_button"]["is_default"] else 1,
+        "no_default_button": 0 if dialog_has_default(checks) else 1,
     }
 
 
@@ -969,7 +983,7 @@ def write_markdown(out: Path, report: dict) -> None:
                 f"{len(checks['low_contrast']['unmeasured'])} unmeasured; clipped {len(checks['clipped_text'])}; "
                 f"disabled without reason {len(checks['disabled_without_reason'])}; "
                 f"missing icons {len(checks['missing_icon'])}; tab stops {len(checks['tab_order'])}; "
-                f"default buttons {checks['default_button']['is_default']}"
+                f"default buttons {checks['default_button']['is_default'] or checks['default_button'].get('ribbon_page_default')}"
             )
         lines.append("")
     (out / "report.md").write_text("\n".join(lines), encoding="utf-8")
