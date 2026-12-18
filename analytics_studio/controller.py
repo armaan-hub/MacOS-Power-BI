@@ -609,6 +609,8 @@ _MULTI_VALUE_TYPES = frozenset({
 })
 # UX3.3: the stacked and 100% types draw one stack (a segment per value) when values have no axis
 _STACKED_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100"})
+# UX4.3: the four stacked and 100% bar and column types draw one segment per value for each category
+_STACKED_CATEGORY_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100"})
 _VISUAL_FIELD_AGGREGATIONS = {
     "sum": "Sum",
     "count": "Count",
@@ -24214,6 +24216,20 @@ class StudioController(QObject):
             # (a value well holds one DAX measure at a time, so there is no two-measure case)
             return self._value_columns_series(visual, visual_rows, [binding[1] for binding in y_bindings])
 
+        if (
+            x_col and legend_col is None and value_well == "Y-axis"
+            and visual.get("type") in _STACKED_CATEGORY_VALUE_TYPES and len(y_bindings) >= 2
+            and x_binding and x_binding[0] == bound_table_id and not _visual_measure_name(x_col)
+            and all(binding is not None and binding[0] == bound_table_id and not _visual_measure_name(binding[1])
+                    for binding in y_bindings)
+        ):
+            # UX4.3: a category and two or more value columns on a stacked or 100% chart: one stack per category,
+            # one segment per value (the legend names the values), like Power BI
+            return self._category_value_columns_series(
+                visual, visual_rows, x_col, [binding[1] for binding in y_bindings],
+                x_binding[0], bound_table_id, date_order,
+            )
+
         measure_name = _visual_measure_name(y_col)
         if (
             visual.get("type") in {"pie", "donut"} and measure_name is None and y_col
@@ -24457,6 +24473,68 @@ class StudioController(QObject):
         )
         return str((table or {}).get("column_types", {}).get(column, "text"))
 
+    def _category_value_columns_series(
+        self,
+        visual: dict[str, Any],
+        rows: list[dict[str, Any]],
+        category_column: str,
+        columns: list[str],
+        category_table_id: str,
+        bound_table_id: str,
+        date_order: dict[tuple[Any, ...], tuple[str, tuple]] | None,
+    ) -> list[dict[str, object]]:
+        """UX4.3: a stacked or 100% chart with a category and several value columns: one row per category whose
+        segments are the values in the order of the Y-axis well (the legend names the values)."""
+        from collections import defaultdict
+        from decimal import Decimal
+
+        totals: dict[str, defaultdict[tuple[Any, ...], Decimal]] = {c: defaultdict(Decimal) for c in columns}
+        counts: dict[str, defaultdict[tuple[Any, ...], int]] = {c: defaultdict(int) for c in columns}
+        aggregations: dict[str, str] = {}
+        for column in columns:
+            aggregation = str(visual.get("field_aggregations", {}).get(column, "sum")).casefold()
+            aggregations[column] = aggregation if aggregation in _VISUAL_FIELD_AGGREGATIONS else "sum"
+        category_values: dict[tuple[Any, ...], Any] = {}
+        for row in rows:
+            key = cell_key(row.get(category_column))
+            category_values.setdefault(key, row.get(category_column))
+            for column in columns:
+                raw = row.get(column)
+                if aggregations[column] == "count":
+                    if raw is None or raw == "" or is_cell_error(raw):
+                        continue
+                    amount = Decimal(1)
+                else:
+                    amount = _report_number(raw)
+                    if amount is None:
+                        continue
+                totals[column][key] += amount
+                counts[column][key] += 1
+        category_order = date_order if date_order is not None else self._active_model_column_sort_order(
+            category_table_id, category_column, bound_table_id, category_values,
+        )
+        categories = self._ordered_category_keys(
+            set(category_values), category_order,
+            lambda key: (
+                _report_cell_text(category_values[key]).casefold(),
+                _report_cell_text(category_values[key]), repr(key),
+            ),
+        )
+        series: list[dict[str, object]] = []
+        for key in categories:
+            segments: list[dict[str, object]] = []
+            for column in columns:
+                value = totals[column].get(key, Decimal(0))
+                if aggregations[column] == "average":
+                    value = value / counts[column][key] if counts[column].get(key) else Decimal(0)
+                segments.append({"label": column, "value": float(value)})
+            series.append({
+                "label": _report_cell_text(category_values[key]),
+                "value": float(sum((Decimal(str(s["value"])) for s in segments), Decimal(0))),
+                "segments": segments,
+            })
+        return series
+
     def _value_columns_series(
         self, visual: dict[str, Any], rows: list[dict[str, Any]], columns: list[str],
     ) -> list[dict[str, object]]:
@@ -24490,7 +24568,7 @@ class StudioController(QObject):
             series.append({"label": column, "value": float(total)})
         if visual.get("type") in _STACKED_VALUE_TYPES and series:
             return [{
-                "label": "",
+                "label": "(Blank)",  # UX4.3: Power BI labels the one stack with the blank category (from docs, not measured)
                 "value": float(sum(Decimal(str(point["value"])) for point in series)),
                 "segments": [dict(point) for point in series],
             }]
