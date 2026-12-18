@@ -2541,6 +2541,14 @@ def _read_zip_part_bounded(workbook: zipfile.ZipFile, info: zipfile.ZipInfo) -> 
     return content
 
 
+class _TimeStyles(set):
+    """Styles that carry a time part. ``with_date`` (UX4.2, rules 2) holds the ones that also carry a calendar part."""
+
+    def __init__(self, *args: Any) -> None:
+        super().__init__(*args)
+        self.with_date: set[int] = set()
+
+
 def _read_excel_styles(
     workbook: zipfile.ZipFile,
     main_ns: str,
@@ -2564,7 +2572,7 @@ def _read_excel_styles(
         return set(), set()
 
     date_styles: set[int] = set()
-    time_styles: set[int] = set()
+    time_styles: set[int] = _TimeStyles()
     built_in_dates = set(range(14, 23)) | {45, 46, 47}
     built_in_times = {18, 19, 20, 21, 45, 46, 47}
     for style_index, style in enumerate(cell_xfs):
@@ -2584,6 +2592,10 @@ def _read_excel_styles(
             date_styles.add(style_index)
             if number_format in built_in_times or (has_clock_part and not has_calendar_part):
                 time_styles.add(style_index)
+            elif has_clock_part and has_calendar_part and _IMPORT_RULES.get() >= IMPORT_RULES_CURRENT:
+                # UX4.2 DT-013 (rules 2): a cell formatted with a date AND a time holds a date-time; under rules 1 the time was dropped.
+                time_styles.add(style_index)
+                time_styles.with_date.add(style_index)
     return date_styles, time_styles
 
 
@@ -2715,6 +2727,10 @@ def _excel_cell_value(
             epoch = datetime(1904, 1, 1) if date_1904 else datetime(1899, 12, 30)
             parsed = epoch + timedelta(days=float(number))
             if style_index in time_styles:
+                if style_index in getattr(time_styles, "with_date", ()):
+                    # UX4.2 DT-013 (rules 2): a serial is a float, so 09:30:15 reads as 09:30:14.999999; keep milliseconds (a guess: not measured).
+                    nearest_ms = parsed + timedelta(microseconds=500)
+                    return nearest_ms.replace(microsecond=nearest_ms.microsecond // 1000 * 1000)
                 if Decimal(0) <= number < Decimal(1):
                     return datetime_time(
                         parsed.hour, parsed.minute, parsed.second, parsed.microsecond
