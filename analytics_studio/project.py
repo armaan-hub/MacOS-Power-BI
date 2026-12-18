@@ -16,7 +16,9 @@ from uuid import uuid4
 
 FORMAT_ID = "com.analytics-studio.project"
 FORMAT_VERSION = 95  # the version new and unformatted projects are written at
-MAX_FORMAT_VERSION = 98  # the newest version this build reads (REF1a: a script query reads a parameter)
+MAX_FORMAT_VERSION = 99  # the newest version this build reads (UX4.1: a source imported under import rules 2)
+MAX_IMPORT_RULES = 2  # UX4.1: the newest import-rules version a source may carry (a source without the key is rules 1)
+IMPORT_RULES_SOURCE_KINDS = {"csv", "excel", "json", "xml", "parquet", "sqlite"}
 MAX_M_SCRIPT_LENGTH = 32_000
 # Large-data store settings on a csv/parquet source (format v85). Local copies:
 # importing analytics_studio.store here would create an import cycle.
@@ -879,6 +881,8 @@ def validate_project(value: Any) -> dict[str, Any]:
             value = _migrate_v96_to_v97(value)
         elif version == 97:
             value = _migrate_v97_to_v98(value)
+        elif version == 98:
+            value = _migrate_v98_to_v99(value)
         else:
             raise UnsupportedProjectVersion(f"Project format version {version} is not supported.")
         version = value.get("format_version")
@@ -1120,6 +1124,15 @@ def validate_project(value: Any) -> dict[str, Any]:
                 raise ProjectFileError("Each file data source needs a non-empty 'path' field.")
             if "\x00" in source["path"]:
                 raise ProjectFileError("A data source path contains an invalid character.")
+        if "import_rules" in source:
+            rules = source["import_rules"]
+            if source["kind"] not in IMPORT_RULES_SOURCE_KINDS:
+                raise ProjectFileError("Only a data source read from a file may carry import_rules.")
+            if not isinstance(rules, int) or isinstance(rules, bool) or not 2 <= rules <= MAX_IMPORT_RULES:
+                raise ProjectFileError(
+                    f"The data source {source['id']!r} has an unsupported import_rules value; "
+                    f"a source without the key is read under the rules of every earlier build."
+                )
         if "store" in source:
             _validate_store_source(source)
 
@@ -1804,6 +1817,13 @@ def validate_project(value: Any) -> dict[str, Any]:
         for source in value.get("data_sources", [])
     ):
         value["format_version"] = 98
+    # UX4.1: a project with a table imported under import rules 2 is written at 99, so an older build refuses it with its
+    # normal "newer version" message instead of reading the table again under the old rules; every other project keeps its version.
+    if any(
+        isinstance(source, dict) and source.get("import_rules", 1) >= 2
+        for source in value.get("data_sources", [])
+    ):
+        value["format_version"] = 99
     return deepcopy(value)
 
 
@@ -2820,6 +2840,15 @@ def _check_query_files(source: dict[str, Any]) -> None:
         if entry["script_path"] in seen:
             raise ProjectFileError(f"The query {source['id']!r} lists the script path {entry['script_path']!r} twice.")
         seen.add(entry["script_path"])
+
+
+def _migrate_v98_to_v99(value: dict[str, Any]) -> dict[str, Any]:
+    """Version 99 lets a data source carry ``import_rules`` (UX4.1): 2 means the table was imported by a build that reads
+    grouped numbers as numbers, names a repeated header ``Name_1`` and types a column with no value ``any``. A source without
+    the key is rules 1 (every earlier import) and keeps reading as before. Only the version moves."""
+    migrated = deepcopy(value)
+    migrated["format_version"] = 99
+    return migrated
 
 
 def _migrate_v97_to_v98(value: dict[str, Any]) -> dict[str, Any]:

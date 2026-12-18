@@ -724,8 +724,11 @@ def import_csv_to_store(
     chunk_size_transcode: int = _1MB,
     scan_chunk_size: int = _8MB,
     width_tiers: tuple[int, ...] = _WIDTH_TIERS,
+    import_rules: int = 1,
 ) -> CsvImportSummary:
     """Import a CSV file into the store, streaming rows in Arrow batches.
+
+    ``import_rules`` (UX4.1): 2 names a repeated header ``Name``, ``Name_1``, ``Name_2`` like the in-memory parser.
 
     Parameters
     ----------
@@ -907,7 +910,7 @@ def import_csv_to_store(
             _check_column_limit(max_w)
 
             # UX3.1: same names as the in-memory parser (file_import._parse_csv): Column3 / Name_2 when a header row exists.
-            headers = _normalize_headers(raw_headers, max_w, power_bi_names=True)
+            headers = _normalize_headers(raw_headers, max_w, power_bi_names=True, rules=import_rules)
             _validate_headers_for_store(headers)
             table_col_defs = [(h, "text") for h in headers]
 

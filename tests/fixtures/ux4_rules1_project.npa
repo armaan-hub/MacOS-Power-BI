@@ -1,0 +1,70 @@
+{
+  "format": "com.analytics-studio.project",
+  "format_version": 95,
+  "project_id": "794b488b-0933-4d19-888d-77d02e4789fd",
+  "name": "ux4_rules1_project",
+  "created_at": "2026-12-18T04:47:17Z",
+  "modified_at": "2026-12-18T04:47:17Z",
+  "active_view": "Report",
+  "active_source_id": "515cd10b-3b82-41b9-ab9d-1bc431b7ea63",
+  "data_sources": [
+    {
+      "id": "515cd10b-3b82-41b9-ab9d-1bc431b7ea63",
+      "name": "ux4_rules1_source.csv",
+      "kind": "csv",
+      "path": "ux4_rules1_source.csv",
+      "parser_options": {
+        "delimiter": ",",
+        "encoding": "utf-8-sig",
+        "has_header": true
+      },
+      "transform_steps": []
+    }
+  ],
+  "query_parameters": [],
+  "query_functions": [],
+  "report": {
+    "theme": "Default",
+    "filters": [],
+    "pages": [
+      {
+        "id": "d4eb38d2-37e8-41ec-a9bf-18a81ed85062",
+        "name": "Overview",
+        "visuals": [],
+        "filters": [],
+        "visual_filters": [],
+        "visual_interactions": [],
+        "hidden": false
+      }
+    ],
+    "active_page_id": "d4eb38d2-37e8-41ec-a9bf-18a81ed85062",
+    "chart_types": {
+      "monthly": "column",
+      "region": "bar"
+    }
+  },
+  "model": {
+    "tables": [
+      {
+        "id": "515cd10b-3b82-41b9-ab9d-1bc431b7ea63",
+        "name": "ux4_rules1_source",
+        "source_id": "515cd10b-3b82-41b9-ab9d-1bc431b7ea63",
+        "column_types": {
+          "Region": "text",
+          "Amount": "text",
+          "Name": "text",
+          "Name_2": "text",
+          "Blank": "text"
+        },
+        "calculated_columns": [],
+        "column_summarizations": {},
+        "column_sort_by": {},
+        "group_by_columns": {},
+        "key_column": null,
+        "date_column": null
+      }
+    ],
+    "relationships": [],
+    "measures": []
+  }
+}

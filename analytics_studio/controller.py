@@ -67,6 +67,7 @@ from analytics_studio.project import (
 )
 from analytics_studio.data_sources import DATA_SOURCE_CATALOG
 from analytics_studio.file_import import (
+    IMPORT_RULES_CURRENT,
     FileImportError,
     ImportCandidate,
     kind_for_path,
@@ -2431,6 +2432,17 @@ class _StoreUndoRecord:
         self.grid_view = None
         self.tables_to_drop = []
 
+
+
+def _source_import_rules(source: dict[str, Any]) -> int:
+    """The import-rules version of a source record (UX4.1): a record without the key is rules 1, today's behaviour."""
+    value = source.get("import_rules", 1)
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 1 else 1
+
+
+def _import_rules_entry(rules: int) -> dict[str, int]:
+    """The ``import_rules`` key a record carries: only a table imported under rules 2 or later writes it."""
+    return {"import_rules": int(rules)} if rules and int(rules) >= IMPORT_RULES_CURRENT else {}
 
 class StudioController(QObject):
     """Owns application state and exposes deliberate, synchronous QML APIs."""
@@ -9457,6 +9469,7 @@ class StudioController(QObject):
                         source_path,
                         options=source.get("parser_options", {}),
                         expected_kind=kind,
+                        import_rules=_source_import_rules(source),
                     )
                 else:
                     raise ValueError(f"Unsupported source type: {kind or 'unknown'}")
@@ -10189,7 +10202,9 @@ class StudioController(QObject):
         staged = candidate
         if candidate.kind == "csv" and candidate.options.get("has_header", True):
             try:
-                staged = parse_file(path, options={**candidate.options, "has_header": False})
+                staged = parse_file(
+                    path, options={**candidate.options, "has_header": False}, import_rules=candidate.import_rules,
+                )
             except Exception:
                 staged = candidate  # keep the preview the user saw; no steps are added
         record = self._staged_import_source(path, staged)
@@ -10215,6 +10230,7 @@ class StudioController(QObject):
             "path": str(path),
             "parser_options": dict(candidate.options),
             "transform_steps": [],
+            **_import_rules_entry(candidate.import_rules),
         }
 
     def _import_file_path(
@@ -10302,7 +10318,10 @@ class StudioController(QObject):
                         if name == candidate_sheet:
                             cand = deepcopy(dialog.candidate)
                         else:
-                            cand = parse_file(path, options={**dialog.candidate.options, "sheet_name": name})
+                            cand = parse_file(
+                                path, options={**dialog.candidate.options, "sheet_name": name},
+                                import_rules=dialog.candidate.import_rules,
+                            )
                         pending_sources.append(self._stage_transform_import(path, cand))
                     except Exception as exc:
                         errors.append(f"{name}: {exc}")
@@ -10328,7 +10347,7 @@ class StudioController(QObject):
                         cand = dialog.candidate
                     else:
                         opts = {**dialog.candidate.options, "sheet_name": name}
-                        cand = parse_file(path, options=opts)
+                        cand = parse_file(path, options=opts, import_rules=dialog.candidate.import_rules)
                     if not self._commit_import(path, cand):
                         success = False
                         errors.append(f"{name}: Could not commit table import")
@@ -10383,6 +10402,7 @@ class StudioController(QObject):
             "path": str(path),
             "parser_options": dict(parsed.options),
             "transform_steps": transform_steps,
+            **_import_rules_entry(parsed.import_rules),
         }
         updated_sources = []
         source_replaced = False
@@ -10403,7 +10423,7 @@ class StudioController(QObject):
             "id": source_id,
             "name": table_name,
             "source_id": source_id,
-            "column_types": infer_column_types(parsed.headers, parsed.rows),
+            "column_types": infer_column_types(parsed.headers, parsed.rows, import_rules=parsed.import_rules),
         }
         table_replaced = False
         for index, table in enumerate(tables):
@@ -10586,6 +10606,7 @@ class StudioController(QObject):
                 request["kind"],
                 request.get("options"),
                 source_id=source_id,
+                import_rules=IMPORT_RULES_CURRENT,
                 cancel_event=cancel,
                 progress=adapt_progress,
             )
@@ -10794,6 +10815,7 @@ class StudioController(QObject):
             "parser_options": dict(result.options),
             "transform_steps": [],
             "store": store_dict,
+            **_import_rules_entry(result.import_rules),
         }
 
         table_record: dict[str, Any] = {
@@ -11070,6 +11092,7 @@ class StudioController(QObject):
                 options,
                 source_id=source_id,
                 generation=new_generation,
+                import_rules=_source_import_rules(source_record),
                 cancel_event=cancel,
                 progress=adapt_progress,
             )
@@ -17466,6 +17489,7 @@ class StudioController(QObject):
                     path,
                     options=source.get("parser_options", self._active_parser_options),
                     expected_kind=source.get("kind"),
+                    import_rules=_source_import_rules(source),
                 )
         candidate.set_source_identity(
             source_id,
@@ -17510,7 +17534,7 @@ class StudioController(QObject):
         """The import steps to show for ``raw`` when they run to exactly the plain parse's headers, rows and column types:
         ``steps`` as given, else with the Changed Type as a retag (it labels the types and leaves the cells as parsed,
         UX2.4), else a retag that lists the plain parse's types. None when none of them does."""
-        wanted_types = infer_column_types(parsed.headers, parsed.rows)
+        wanted_types = infer_column_types(parsed.headers, parsed.rows, import_rules=parsed.import_rules)
 
         def run(candidate_steps: list[dict[str, Any]]) -> bool:
             raw_types = source_types_of_candidate(raw)
@@ -21283,6 +21307,7 @@ class StudioController(QObject):
                         self._resolved_source_path(source),
                         options=source.get("parser_options", {}),
                         expected_kind=kind,
+                        import_rules=_source_import_rules(source),
                     )
                 if kind != "query":
                     raw.set_source_identity(

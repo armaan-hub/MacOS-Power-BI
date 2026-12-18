@@ -8,6 +8,7 @@ after the user confirms it.
 from __future__ import annotations
 
 import codecs
+import contextvars
 import csv
 from copy import copy
 from dataclasses import dataclass, field, replace
@@ -45,6 +46,13 @@ MAX_SQLITE_TEXT_BYTES = 80 * 1024 * 1024
 PARQUET_BATCH_SIZE = 1024
 MAX_DATA_ROWS = 100_000
 MAX_COLUMNS = 512
+# UX4.1: the import-rules version of a table imported by this build. A source record without ``import_rules`` is rules 1,
+# today's behaviour forever (open, refresh, re-apply, Transform data); a NEW import writes rules 2: grouped numbers
+# ("1,234.50") are numbers, a repeated header is Name, Name_1, Name_2 (Table.PromoteHeaders, tests/pq_promote_headers_answers.json
+# h0128), a column with no value is ``any``.
+IMPORT_RULES_LEGACY = 1
+IMPORT_RULES_CURRENT = 2
+_IMPORT_RULES: contextvars.ContextVar[int] = contextvars.ContextVar("import_rules", default=IMPORT_RULES_LEGACY)
 MAX_CELLS = 500_000
 HEAD_PREFIX_BYTES = 8 * 1024 * 1024
 AUTO_HEADER_PREFIX_ROWS = 64
@@ -113,6 +121,8 @@ class ImportCandidate:
     source_id: str | None = None
     header_row_used: int | None = None
     column_types: dict[str, str] | None = None  # None: guessed from the values; set by an M query source
+    # UX4.1: the import-rules version this table was read under (1: a source record without the key; 2: a new import).
+    import_rules: int = field(default=IMPORT_RULES_LEGACY, compare=False)
     # Model calculated columns materialised on this candidate. Appends and merges never take them (CALC1).
     calculated_headers: tuple[str, ...] = ()
     # WIRE1: columns holding durations (stored as days) from an earlier script step; a later script step refuses to read them.
@@ -437,8 +447,11 @@ def parse_file(
     *,
     cancel_event: threading.Event | None = None,
     progress_callback: Callable[[str], None] | None = None,
+    import_rules: int = IMPORT_RULES_LEGACY,
 ) -> ImportCandidate:
-    """Parse a supported file completely without changing application state."""
+    """Parse a supported file completely without changing application state.
+
+    ``import_rules`` (UX4.1): 1 reads the file as every earlier build did; a new import passes IMPORT_RULES_CURRENT."""
     source_path = Path(path).expanduser()
     control = _ImportControl(cancel_event, progress_callback)
     control.check_cancelled()
@@ -467,7 +480,12 @@ def parse_file(
         "sqlite": _parse_sqlite,
         "xml": _parse_xml,
     }[kind]
-    candidate = parser(source_path, normalized, control)
+    token = _IMPORT_RULES.set(int(import_rules))
+    try:
+        candidate = parser(source_path, normalized, control)
+    finally:
+        _IMPORT_RULES.reset(token)
+    candidate.import_rules = int(import_rules)
     source_key = hashlib.sha256(
         f"{kind}\0{source_path.resolve()}\0{json.dumps(normalized, sort_keys=True, default=str)}".encode("utf-8")
     ).hexdigest()[:24]
@@ -1630,6 +1648,8 @@ def parse_head(
     path: str | Path,
     options: Mapping[str, Any] | None = None,
     rows: int = 1000,
+    *,
+    import_rules: int = IMPORT_RULES_LEGACY,
 ) -> ImportCandidate:
     """Parse the first ``rows`` data rows of a CSV or Parquet file.
 
@@ -1646,10 +1666,15 @@ def parse_head(
         raise FileImportError("A head preview needs at least one row.")
     normalized = normalize_options(kind, options)
     _source_size(source_path)
-    if kind == "csv":
-        candidate = _parse_csv_head(source_path, normalized, rows)
-    else:
-        candidate = _parse_parquet_head(source_path, normalized, rows)
+    token = _IMPORT_RULES.set(int(import_rules))
+    try:
+        if kind == "csv":
+            candidate = _parse_csv_head(source_path, normalized, rows)
+        else:
+            candidate = _parse_parquet_head(source_path, normalized, rows)
+    finally:
+        _IMPORT_RULES.reset(token)
+    candidate.import_rules = int(import_rules)
     source_key = hashlib.sha256(
         f"{kind}\0{source_path.resolve()}\0{json.dumps(normalized, sort_keys=True, default=str)}".encode("utf-8")
     ).hexdigest()[:24]
@@ -2709,19 +2734,26 @@ def _excel_cell_value(
         return number
 
 
-def _normalize_headers(raw_headers: list[str], width: int, *, power_bi_names: bool = False) -> list[str]:
+def _normalize_headers(
+    raw_headers: list[str], width: int, *, power_bi_names: bool = False, rules: int | None = None,
+) -> list[str]:
     """Header names of a parsed file. ``power_bi_names`` (CSV and Excel imports, UX3.1): a blank header is ``Column2``
     (user's Power BI screens, briefs/UX1_7_import_steps_survey.md: "the nulls became Column2.."; from docs, not measured).
     The other file kinds keep ``Column 2``. A repeated header is ``Name_2`` for every file kind (fix37 behaviour; the
-    Power BI name of a repeated import header is not measured, see docs/audits/ux3-data-transfer-gaps.md DT-006)."""
+    Power BI name of a repeated import header is not measured, see docs/audits/ux3-data-transfer-gaps.md DT-006).
+    UX4.1 rules 2 (``rules``, else the import in progress): ``Name``, ``Name_1``, ``Name_2``, the answer of
+    Table.PromoteHeaders (tests/pq_promote_headers_answers.json h0128: ``a``, ``a_1``), for CSV and Excel only."""
     _check_column_limit(width)
+    if rules is None:
+        rules = _IMPORT_RULES.get()
+    first_suffix = 1 if (rules >= IMPORT_RULES_CURRENT and power_bi_names) else 2
     headers: list[str] = []
     used: set[str] = set()
     for index in range(width):
         value = raw_headers[index] if index < len(raw_headers) else ""
         base = value.strip() or (f"Column{index + 1}" if power_bi_names else f"Column {index + 1}")
         name = base
-        suffix = 2
+        suffix = first_suffix
         while name in used:
             name = f"{base}_{suffix}"
             suffix += 1
@@ -2730,14 +2762,18 @@ def _normalize_headers(raw_headers: list[str], width: int, *, power_bi_names: bo
     return headers
 
 
-def normalize_promoted_headers(raw_headers: list[str], width: int) -> list[str]:
+def normalize_promoted_headers(raw_headers: list[str], width: int, rules: int | None = None) -> list[str]:
     """Normalize names promoted from the first data row.
 
-    Power Query disambiguates duplicate promoted names with a dot and a
-    one-based suffix. A blank (null) name is ``Column`` plus its position with
+    Rules 1 (``rules``, else the import in progress): Power Query disambiguates duplicate promoted names with a dot and
+    a one-based suffix (``Name.1``). Rules 2 (UX4.1): ``Name_1``, the measured answer of Table.PromoteHeaders
+    (tests/pq_promote_headers_answers.json h0128), the same names Load gives. A blank (null) name is ``Column`` plus its position with
     no space, ``Column2`` (UX3.1; user's Power BI screens, from docs, not measured).
     """
     _check_column_limit(width)
+    if rules is None:
+        rules = _IMPORT_RULES.get()
+    joiner = "_" if rules >= IMPORT_RULES_CURRENT else "."
     headers: list[str] = []
     used: set[str] = set()
     for index in range(width):
@@ -2746,7 +2782,7 @@ def normalize_promoted_headers(raw_headers: list[str], width: int) -> list[str]:
         name = base
         suffix = 1
         while name in used:
-            name = f"{base}.{suffix}"
+            name = f"{base}{joiner}{suffix}"
             suffix += 1
         used.add(name)
         headers.append(name)

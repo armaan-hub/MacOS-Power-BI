@@ -82,6 +82,7 @@ class LargeImportResult:
     stats: TableStats
     options: dict[str, Any]
     generation: int = 1
+    import_rules: int = 1  # UX4.1: the import-rules version this table was read under
 
 
 def _check_cancel(cancel_event: Optional[threading.Event]) -> None:
@@ -97,6 +98,7 @@ def run_large_import(
     *,
     source_id: str,
     generation: int = 1,
+    import_rules: int = 1,
     cancel_event: Optional[threading.Event] = None,
     progress: Optional[Callable[[str], None]] = None,
     max_rows: int = 1_000_000,
@@ -129,6 +131,7 @@ def run_large_import(
                 cancel_event=cancel_event,
                 progress=progress,
                 max_rows=max_rows,
+                import_rules=import_rules,
             )
 
             _check_cancel(cancel_event)
@@ -139,6 +142,7 @@ def run_large_import(
                 target_table,
                 cancel_event=cancel_event,
                 progress=progress,
+                import_rules=import_rules,
             )
             source_arrow_types: list[str] = []
 
@@ -209,6 +213,7 @@ def run_large_import(
             stats=stats,
             options=opts,
             generation=generation,
+            import_rules=import_rules,
         )
 
     except BaseException as exc:

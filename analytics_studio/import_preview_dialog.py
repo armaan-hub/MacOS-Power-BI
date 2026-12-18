@@ -51,6 +51,7 @@ from analytics_studio.file_import import (
     normalize_options,
     parse_file,
     parse_head,
+    IMPORT_RULES_CURRENT,
 )
 from analytics_studio.power_query_values import cell_to_text
 from analytics_studio.transformations import infer_column_types
@@ -110,6 +111,7 @@ class _ImportParseTask(QRunnable):
                 progress_callback=lambda message: self.signals.progress.emit(
                     self.request_id, message
                 ),
+                import_rules=IMPORT_RULES_CURRENT,
             )
         except ImportCancelledError:
             self.signals.cancelled.emit(self.request_id)
@@ -147,7 +149,9 @@ class _ImportHeadTask(QRunnable):
             self.signals.cancelled.emit(self.request_id)
             return
         try:
-            candidate = parse_head(self.path, options=self.options, rows=LARGE_HEAD_ROWS)
+            candidate = parse_head(
+                self.path, options=self.options, rows=LARGE_HEAD_ROWS, import_rules=IMPORT_RULES_CURRENT,
+            )
         except Exception as exc:
             self.signals.failed.emit(
                 self.request_id,
@@ -265,7 +269,9 @@ class ImportPreviewTableModel(QAbstractTableModel):
             self._headers = list(candidate.headers)
             self._rows = list(candidate.rows[:row_limit])
             try:
-                self._column_types = infer_column_types(self._headers, self._rows)
+                self._column_types = infer_column_types(
+                    self._headers, self._rows, import_rules=getattr(candidate, "import_rules", 1),
+                )
             except Exception:
                 self._column_types = {}
         self.endResetModel()
@@ -1058,7 +1064,9 @@ class FileImportPreviewDialog(QDialog):
             return
 
         try:
-            candidate = parse_file(self.path, options=self._current_options())
+            candidate = parse_file(
+                self.path, options=self._current_options(), import_rules=IMPORT_RULES_CURRENT,
+            )
         except Exception as exc:
             if self._can_use_large_mode() and isinstance(exc, ImportLimitError):
                 self._enter_large_mode(exc.limit_kind)

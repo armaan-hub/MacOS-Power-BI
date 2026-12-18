@@ -250,16 +250,17 @@ class TransferTests(unittest.TestCase):
         book.save(path)
         self.assertEqual(self._table(self._load(path, "excel"))[1], ["Region and product", "Column2"])
 
-    def test_duplicate_header_keeps_the_fix37_name_in_load(self) -> None:
-        # DT-006 is OPEN (unmeasured): the import name of a repeated header stays Name_2 as in fix37 (saved answer h0128 says a_1,
-        # tests/test_pq_store_diff_tool_d0h.py expects s_2). The editor's Promoted Headers step says Name.1; not equalised here.
+    def test_duplicate_header_is_name_name_1_in_a_new_import(self) -> None:
+        # UX4.1 (DT-006): a table imported by this build (import rules 2) names a repeated header Name, Name_1, the measured answer of
+        # Table.PromoteHeaders (tests/pq_promote_headers_answers.json h0128: `a`, `a_1`). A project saved before keeps `Name_2` (rules 1,
+        # tests/test_ux4_import_rules.py).
         cases = {
             "excel": self._xlsx("dup.xlsx", [["Name", "Name", "Units"]] + [[f"a{i}", f"b{i}", i] for i in range(3)]),
             "csv": self._csv("dup.csv", "Name,Name,Units\na0,b0,0\na1,b1,1\na2,b2,2\n"),
         }
         for kind, path in cases.items():
             with self.subTest(kind=kind):
-                self.assertEqual(self._table(self._load(path, kind))[1], ["Name", "Name_2", "Units"])
+                self.assertEqual(self._table(self._load(path, kind))[1], ["Name", "Name_1", "Units"])
 
     def test_a_headerless_csv_is_column1_and_other_file_kinds_keep_their_names(self) -> None:
         headerless = parse_file(self._csv("nohdr.csv", "a,b\n1,2\n"), options={"has_header": False})

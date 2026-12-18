@@ -826,8 +826,9 @@ class ImportLifecycleTests(unittest.TestCase):
             options: dict[str, object],
             cancel_event: threading.Event,
             progress_callback: object,
+            import_rules: int = 1,  # UX4.1: the dialog reads under the current import rules
         ) -> None:
-            del options
+            del options, import_rules
             assert callable(progress_callback)
             progress_callback("Read 5,000 CSV rows…")
             parser_started.set()

@@ -69,6 +69,7 @@ def detect_column_types(
     cancel_event: Optional[threading.Event] = None,
     progress: Optional[Callable[[str], None]] = None,
     max_distinct_values: int = 5_000_000,
+    import_rules: int = 1,
 ) -> dict[str, str]:
     """Return {column: model type} for an all-text store table.
 
@@ -98,7 +99,8 @@ def detect_column_types(
         first = [row[0] for row in first_rows]
         # Blank cells (NULL or '') are passed exactly as stored; the old function filters them.
         decided = infer_column_types(
-            [header], [{header: value} for value in first], sample_size=sample_size
+            [header], [{header: value} for value in first], sample_size=sample_size,
+            import_rules=import_rules,
         )[header]
         if decided == "text" or len(first) < sample_size:
             # Text is final (monotone argument above). If fewer rows than the
@@ -128,7 +130,7 @@ def detect_column_types(
         full_rows = [{header: value} for value in first]
         full_rows.extend({header: value} for value in distinct)
         result[header] = infer_column_types(
-            [header], full_rows, sample_size=sample_size
+            [header], full_rows, sample_size=sample_size, import_rules=import_rules
         )[header]
         if progress is not None:
             progress(f"Detected types for column {index} of {total}...")

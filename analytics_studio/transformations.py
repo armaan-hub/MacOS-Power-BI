@@ -188,6 +188,7 @@ from analytics_studio.file_import import (
     MAX_CELLS,
     MAX_COLUMNS,
     MAX_DATA_ROWS,
+    _IMPORT_RULES,
     ImportCandidate,
     lineaged_row,
     normalize_promoted_headers,
@@ -1400,6 +1401,27 @@ def apply_transformations(
     parameters: dict[str, Any] | None = None,
     initial_types: dict[str, str] | None = None,
 ) -> ImportCandidate:
+    """``_apply_transformations`` under the import rules of ``candidate`` (UX4.1): a Promoted Headers step names a
+    repeated header ``Name_1`` for a table imported under rules 2 and ``Name.1`` for any older table."""
+    token = _IMPORT_RULES.set(int(getattr(candidate, "import_rules", 1) or 1))
+    try:
+        result = _apply_transformations(
+            candidate, steps, parameters=parameters, initial_types=initial_types
+        )
+    finally:
+        _IMPORT_RULES.reset(token)
+    if isinstance(result, ImportCandidate):
+        result.import_rules = candidate.import_rules  # the table keeps the rules it was imported under
+    return result
+
+
+def _apply_transformations(
+    candidate: ImportCandidate,
+    steps: Any,
+    *,
+    parameters: dict[str, Any] | None = None,
+    initial_types: dict[str, str] | None = None,
+) -> ImportCandidate:
     """Return a transformed copy of ``candidate`` after replaying ``steps``.
 
     ``initial_types`` are the column types of ``candidate`` (the model types of the source). They reach custom
@@ -1942,7 +1964,9 @@ def source_column_types(candidate: Any) -> dict[str, str]:
     column_types = getattr(candidate, "column_types", None)
     if column_types is not None:
         return dict(column_types)
-    return infer_column_types(candidate.headers, candidate.rows)
+    return infer_column_types(
+        candidate.headers, candidate.rows, import_rules=int(getattr(candidate, "import_rules", 1) or 1)
+    )
 
 
 def infer_column_types(
@@ -1950,12 +1974,19 @@ def infer_column_types(
     rows: list[dict[str, Any]],
     *,
     sample_size: int = 200,
+    import_rules: int = 1,
 ) -> dict[str, str]:
     """Infer conservative model types from a bounded sample of imported text.
 
     The first ``sample_size`` rows choose a candidate type. The complete column
     must also convert cleanly before the type is applied, and identifier-like
     fields stay text to preserve leading zeroes and large numeric keys.
+
+    ``import_rules`` is the import-rules version of the table being typed (UX4.1). Rules 1 (a table imported before
+    UX4, and every table that has no ``import_rules`` key) is today's behaviour forever, so a saved project keeps its
+    column types. Rules 2 (a table imported by this build) also reads en-US grouped numbers ("1,234.50", Power
+    Query: tests/pq_audit1_answers.json key 275) as numbers and types a column with no value ``any`` (Power Query,
+    from docs, not measured).
     """
     if not isinstance(sample_size, int) or isinstance(sample_size, bool) or sample_size < 1:
         raise ValueError("A type-detection sample must contain at least one row.")
@@ -1985,6 +2016,10 @@ def infer_column_types(
             and not is_cell_error(row.get(header, ""))
         ]
         if not sample_values:
+            if import_rules >= 2 and not any(
+                row.get(header, "") not in (None, "") for row in rows
+            ):
+                inferred[header] = "any"  # rules 2: a column of only nulls (from docs, not measured)
             continue
 
         native_type = _infer_native_type(sample_cells)
@@ -2005,19 +2040,20 @@ def infer_column_types(
             if candidate_type == "date" and _infer_iso_temporal_type(all_values) == "datetime":
                 candidate_type = "datetime"
             if candidate_type is None:
-                numeric_values = [_parse_number_for_inference(value) for value in sample_values]
+                grouped = import_rules >= 2
+                numeric_values = [_parse_number_for_inference(value, grouped=grouped) for value in sample_values]
                 if all(value is not None for value in numeric_values):
                     whole_numbers = all(
                         value == value.to_integral_value()
-                        and _WHOLE_NUMBER_TEXT.fullmatch(_without_grouping_commas(source, thousands_only=True)) is not None
+                        and _WHOLE_NUMBER_TEXT.fullmatch(_inference_text(source, grouped)) is not None
                         for value, source in zip(numeric_values, sample_values)
                     )
-                    all_numeric_values = [_parse_number_for_inference(value) for value in all_values]
+                    all_numeric_values = [_parse_number_for_inference(value, grouped=grouped) for value in all_values]
                     if not all(value is not None for value in all_numeric_values):
                         candidate_type = None
                     elif whole_numbers and all(
                         value == value.to_integral_value()
-                        and _WHOLE_NUMBER_TEXT.fullmatch(_without_grouping_commas(source, thousands_only=True)) is not None
+                        and _WHOLE_NUMBER_TEXT.fullmatch(_inference_text(source, grouped)) is not None
                         for value, source in zip(all_numeric_values, all_values)
                     ):
                         candidate_type = "whole_number"
@@ -2114,9 +2150,14 @@ def _without_grouping_commas(text: str, *, thousands_only: bool = False) -> str:
     return match.group(1) + match.group(2).replace(",", "") + (match.group(3) or "")
 
 
-def _parse_number_for_inference(value: str) -> Decimal | None:
+def _inference_text(text: str, grouped: bool) -> str:
+    """The text a type guess reads: the en-US grouped form without its commas under rules 2, the text itself under rules 1."""
+    return _without_grouping_commas(text, thousands_only=True) if grouped else text
+
+
+def _parse_number_for_inference(value: str, *, grouped: bool = False) -> Decimal | None:
     try:
-        number = Decimal(_without_grouping_commas(value, thousands_only=True))
+        number = Decimal(_inference_text(value, grouped))
     except (DecimalException, ValueError):
         return None
     return number if number.is_finite() else None

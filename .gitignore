@@ -21,3 +21,4 @@ dist/
 /g3.json
 *.npa
 *.npa.bak
+!tests/fixtures/ux4_rules1_project.npa
