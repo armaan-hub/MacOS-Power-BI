@@ -1195,6 +1195,29 @@ def ui_click_and_resize(d, case: Case, r: Report, folder: Path, card: str, png: 
 
 # ------------------------------------------------------------------ output
 
+PLACEHOLDER_TILES = ["azureMaps", "rScript", "pythonScript", "keyInfluencers", "decomposition", "qa", "scorecard", "paginated", "visualFilter",
+                     "quickVisual", "smartVisual"]  # gallery tiles in Main.qml with no `active: true` (Azure Maps, R, Python, Key influencers, Decomposition tree, Q&A, Scorecard, Paginated report, Visual filter, Quick visual, Smart visual)
+ABSENT_VISUALS = ["Multi-row card", "Legacy card", "Text slicer style", "Button slicer style", "List slicer style", "Smart narrative", "Power Apps visual",
+                  "Power Automate visual"]  # Power BI visuals the app has no tile or style for (from docs, not measured)
+
+
+def add_missing_visuals(report: Report) -> None:
+    """The 11 placeholder tiles and the Power BI visuals the app lacks, as MISSING rows (never GAP); checked against Main.qml so a tile made active drops out."""
+    qml = (ROOT / "analytics_studio" / "qml" / "Main.qml").read_text(encoding="utf-8")
+    report.case, report.engine, report.palette = None, "catalogue", ""
+    for key in PLACEHOLDER_TILES:
+        match = re.search(r'\{ type: "%s", name: "([^"]*)"[^}]*\}' % key, qml)
+        if match and "active: true" not in match.group(0):
+            report.rows.append({"case": f"placeholder_{key}", "type": "placeholders", "shape": "", "engine": "catalogue", "palette": "", "check": "tile_inactive",
+                                "status": "MISSING", "app": f"the gallery tile {match.group(1)!r} has no `active: true`: it draws nothing",
+                                "power_bi": f"the {match.group(1)} visual exists ({DOCS})"})
+    for name in ABSENT_VISUALS:
+        report.rows.append({"case": "absent_" + re.sub(r"\W+", "_", name.lower()), "type": "absent-visuals", "shape": "", "engine": "catalogue", "palette": "",
+                            "check": "visual_absent", "status": "MISSING", "app": f"no {name} in the app",
+                            "power_bi": f"Power BI has the {name} ({DOCS})"})
+    report.engine = "in-process"
+
+
 def write_report(report: Report, out: Path, args: dict[str, Any], elapsed: float) -> None:
     out.mkdir(parents=True, exist_ok=True)
     counts = report.counts()
@@ -1212,6 +1235,13 @@ def write_report(report: Report, out: Path, args: dict[str, Any], elapsed: float
         if row["status"] in ("GAP", "CRASH", "MISSING"):
             engine = row["engine"] + (f" {row['palette']}" if row["palette"] else "")
             cells = [row["case"], engine, row["check"], row["status"], row["app"], row["power_bi"]]
+            lines.append("| " + " | ".join(str(c).replace("|", "\\|").replace("\n", " ") for c in cells) + " |")
+    lines += ["", "## MISSING", "", "Counted in the MISSING column of the totals, never as GAP: the 11 placeholder tiles, the Power BI visuals the app lacks, and the wells the app lacks.", "",
+              "| case | engine | check | what the app shows | what Power BI does |", "|---|---|---|---|---|"]
+    for row in report.rows:
+        if row["status"] == "MISSING":
+            engine = row["engine"] + (f" {row['palette']}" if row["palette"] else "")
+            cells = [row["case"], engine, row["check"], row["app"], row["power_bi"]]
             lines.append("| " + " | ".join(str(c).replace("|", "\\|").replace("\n", " ") for c in cells) + " |")
     (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -1257,7 +1287,13 @@ def main(argv: list[str] | None = None) -> int:
         old = json.loads((ns.out / "report.json").read_text(encoding="utf-8"))["rows"]
         ran = {"ui"} if not ns.no_ui else set()
         ran |= {"in-process"} if not ns.no_inprocess else set()
-        report.rows = [row for row in old if row["engine"] not in ran] + report.rows
+        report.rows = [row for row in old if row["engine"] not in ran and row["engine"] != "catalogue"] + report.rows
+    if not only and not types and not shapes and not ns.shard:
+        add_missing_visuals(report)  # after the merge, so the rows exist once
+    if not only and not types and not shapes and not ns.shard:
+        absent = [t for t in ALL_TYPES if not any(row["type"] == t for row in report.rows)]
+        if absent:  # every gallery type must have rows; a type with none is a bug in the tool
+            print(f"BUG: no rows for {absent}", file=sys.stderr)
     write_report(report, ns.out, {"only": sorted(only), "types": sorted(types), "shapes": sorted(shapes), "shard": ns.shard}, time.monotonic() - started)
     print(json.dumps(report.counts()))
     return 0
