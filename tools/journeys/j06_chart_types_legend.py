@@ -26,6 +26,7 @@ PLOT_TYPES = {
     "treemap",
 }
 TABLE_TYPES = {"table", "matrix", "card"}
+LINE_COLUMN_TYPES = {"lineClusteredColumn", "lineStackedColumn"}
 CATEGORY_WELLS = ["visualFieldDrop_X_axis", "visualFieldDrop_Legend", "visualFieldDrop_Rows", "visualFieldDrop_Fields"]
 VALUE_WELLS = ["visualFieldDrop_Y_axis", "visualFieldDrop_Values", "visualFieldDrop_Fields"]
 SERIES_MIN = 3
@@ -127,6 +128,13 @@ def run_type(d, ctx, visual: str) -> None:
             d.drag("name=reportFieldName_Region", "name=visualFieldDrop_Legend")
             d.wait("idle")
             set_legend_on(d)
+        elif visual in LINE_COLUMN_TYPES:
+            # UX4.3: these wells are Column Y-axis and Line Y-axis, which the lists above do not name
+            d.drag("name=reportFieldName_Region", "name=visualFieldDrop_X_axis")
+            d.drag("name=reportFieldName_Sales", "name=visualFieldDrop_Column_Y_axis")
+            d.drag("name=reportFieldName_Cost", "name=visualFieldDrop_Line_Y_axis")
+            d.wait("idle")
+            legend = False  # the Column legend is not bound here; the check below is "drawn" only
         else:
             if category:
                 d.drag("name=reportFieldName_Region", f"name={category}")

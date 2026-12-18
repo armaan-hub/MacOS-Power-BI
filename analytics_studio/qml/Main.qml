@@ -1904,6 +1904,18 @@ ApplicationWindow {
                                                         return mainWindow.studioController.visualSeries(String(visual.title))
                                                     }
 
+                                                    // UX4.3: a column, bar or line chart with a Small multiples field is a grid of panels
+                                                    readonly property var panelData: {
+                                                        const type = String(modelData.type)
+                                                        const wells = modelData.fields || {}
+                                                        return (type === "column" || type === "bar" || type === "line")
+                                                            && (wells["Small multiples"] || []).length
+                                                            ? mainWindow.studioController.visualPanels(String(modelData.title))
+                                                            : ({ panels: [], more: 0 })
+                                                    }
+                                                    panels: panelData.panels
+                                                    panelsMore: panelData.more
+
                                                     lineSeries: {
                                                         const visual = mainWindow.studioController.activeVisualObjects.find(function(item) {
                                                             return String(item.title) === String(modelData.title)

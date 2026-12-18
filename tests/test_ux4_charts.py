@@ -112,3 +112,87 @@ def test_two_values_no_category_has_a_legend_and_a_category_label(studio, v_type
     series = run.controller.visualSeries(title)
     assert [row["label"] for row in series] == ["(Blank)"]  # the blank category, as Power BI (from docs, not measured)
     run.clear()
+
+
+# ------------------------------------------------------------------ Part C: Small multiples
+
+def _items_named(root, prefix):
+    from tools.ui_charts import _items
+    return [item for item in _items(root) if str(item.objectName()).startswith(prefix)]
+
+
+def test_small_multiples_controller_panels_have_the_right_sums(tmp_path: Path) -> None:
+    csv_text = "Region,Product,Sales\n" + "".join(
+        f"{region},{product},{amount}\n" for region, product, amount in [
+            ("North", "P1", 10), ("North", "P2", 5), ("South", "P1", 7), ("East", "P1", 3),
+            ("East", "P2", 4), ("West", "P2", 8), ("West", "P1", 1), ("West", "P1", 2)])
+    controller = _controller(tmp_path, csv_text)
+    controller.add_visual("column", "multiples", 40, 40, 360, 240)
+    controller.add_field_to_well("X-axis", "Product")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.add_field_to_well("Small multiples", "Region")
+    result = controller.visualPanels("multiples")
+    assert result["more"] == 0
+    panels = {p["label"]: {row["label"]: row["value"] for row in p["series"]} for p in result["panels"]}
+    assert list(panels) == ["East", "North", "South", "West"]  # alphabetical, no model sort order
+    assert panels == {
+        "East": {"P1": 3.0, "P2": 4.0}, "North": {"P1": 10.0, "P2": 5.0},
+        "South": {"P1": 7.0}, "West": {"P1": 3.0, "P2": 8.0}}
+
+
+def test_small_multiples_pages_after_nine_panels(tmp_path: Path) -> None:
+    csv_text = "Region,Product,Sales\n" + "".join(f"R{i:02d},P1,{i + 1}\n" for i in range(12))
+    controller = _controller(tmp_path, csv_text)
+    controller.add_visual("bar", "many", 40, 40, 360, 240)
+    controller.add_field_to_well("X-axis", "Product")
+    controller.add_field_to_well("Y-axis", "Sales")
+    controller.add_field_to_well("Small multiples", "Region")
+    result = controller.visualPanels("many")
+    assert len(result["panels"]) == 9 and result["more"] == 3
+
+
+@pytest.mark.parametrize("v_type", ["stackedColumn", "stackedBar", "column100", "bar100", "area", "pie", "scatter"])
+def test_other_types_keep_the_small_multiples_refusal(tmp_path: Path, v_type: str) -> None:
+    controller = _controller(tmp_path, TWO_BY_CATEGORY_CSV)
+    controller.add_visual(v_type, "other", 40, 40, 360, 240)
+    assert "Small multiples" not in [well["name"] for well in controller.activeVisualWells]
+    controller.add_field_to_well("Small multiples", "Region")
+    assert not controller._active_page()["visuals"][-1].get("fields", {}).get("Small multiples")
+
+
+@pytest.mark.parametrize("v_type", ["column", "bar", "line"])
+def test_small_multiples_render_a_grid_with_one_shared_axis(studio, v_type) -> None:  # noqa: F811
+    run, _ = studio
+    run.clear()
+    title = f"UX43 sm {v_type}"
+    run.controller.add_visual(v_type, title, 40, 40, CELL[0], CELL[1])
+    _settle(run.app, 0.2)
+    run.controller.add_field_to_well("X-axis", "Product")
+    run.controller.add_field_to_well("Y-axis", "Sales")
+    run.controller.add_field_to_well("Small multiples", "Region")
+    _settle(run.app, 0.9)
+    expected = {}
+    for row in run.rows:
+        expected[row["Region"]] = expected.get(row["Region"], 0) + float(row["Sales"])
+    panels = run.controller.visualPanels(title)["panels"]
+    assert [p["label"] for p in panels] == sorted(expected) and len(panels) == 4
+    for panel in panels:
+        assert round(sum(r["value"] for r in panel["series"]), 2) == round(expected[panel["label"]], 2)
+    from tools.ui_charts import _find_card
+
+    card = _find_card(run.window, title)
+    loaders = _items_named(card, "smallMultiplePanel_")
+    assert len(loaders) == 4
+    cards = [loader.property("item") for loader in loaders]
+    assert all(c is not None for c in cards)
+    assert [c.property("title") for c in cards] == sorted(expected)
+    _settle(run.app, 0.5)
+    ticks = [list(c.property("valueTickTexts").toVariant()) if hasattr(c.property("valueTickTexts"), "toVariant")
+             else list(c.property("valueTickTexts")) for c in cards]
+    assert ticks[0] and all(t == ticks[0] for t in ticks), ticks  # one shared value axis
+    # the panels lie in 2 columns and 2 rows, inside the card
+    xs = sorted({round(loader.mapToItem(card, 0, 0).x()) for loader in loaders})
+    ys = sorted({round(loader.mapToItem(card, 0, 0).y()) for loader in loaders})
+    assert len(xs) == 2 and len(ys) == 2
+    assert not _items_named(card, "smallMultiplesMore")[0].isVisible()
+    run.clear()

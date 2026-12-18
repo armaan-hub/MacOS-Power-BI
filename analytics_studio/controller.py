@@ -607,6 +607,9 @@ _MULTI_VALUE_TYPES = frozenset({
     "column", "bar", "line", "area", "funnel", "stackedColumn", "stackedBar", "bar100", "column100",
     "stackedArea", "area100", "pie", "donut",
 })
+# UX4.3: these types split into a grid of small charts, one per value of the Small multiples well
+_SMALL_MULTIPLE_TYPES = frozenset({"column", "bar", "line"})
+_SMALL_MULTIPLE_MAX_PANELS = 9
 # UX3.3: the stacked and 100% types draw one stack (a segment per value) when values have no axis
 _STACKED_VALUE_TYPES = frozenset({"stackedColumn", "stackedBar", "bar100", "column100", "stackedArea", "area100"})
 # UX4.3: the four stacked and 100% bar and column types draw one segment per value for each category
@@ -3889,7 +3892,9 @@ class StudioController(QObject):
             return []
         else:
             wells = ["Fields", "Tooltips"]
-            
+        if v_type in _SMALL_MULTIPLE_TYPES:  # UX4.3: a Small multiples well, after the Legend, as in Power BI
+            wells.insert(wells.index("Tooltips"), "Small multiples")
+
         assigned_fields = visual.get("fields", {})
         return [
             {
@@ -4874,6 +4879,52 @@ class StudioController(QObject):
     def visualSeries(self, visual_name: str) -> list[dict[str, object]]:
         series = self._generate_dynamic_visual_series(visual_name)
         return [dict(item) for item in series]
+
+    def _small_multiples_column(self, visual: dict[str, Any], bound_table_id: str) -> str | None:
+        """UX4.3: the plain column on the Small multiples well of a column, bar or line chart (None when there is none)."""
+        if visual.get("type") not in _SMALL_MULTIPLE_TYPES:
+            return None
+        binding = _visual_well_binding(visual.get("fields", {}).get("Small multiples", []), bound_table_id)
+        if not binding or binding[0] != bound_table_id or _visual_measure_name(binding[1]):
+            return None
+        return binding[1]
+
+    @Slot(str, result="QVariantMap")
+    def visualPanels(self, visual_name: str) -> dict[str, object]:
+        """UX4.3: the panels of a Small multiples chart: {"panels": [{"label", "series"}], "more": N}.
+
+        One panel per value of the Small multiples column (the model sort order, else alphabetical), at most nine; the
+        rest are counted in "more" (Power BI pages them, from docs, not measured). Empty when the well is empty."""
+        none: dict[str, object] = {"panels": [], "more": 0}
+        if self._store_tables_loaded():
+            return none
+        page = self._active_page()
+        visual = next((v for v in (page.get("visuals", []) if page else [])
+                       if isinstance(v, dict) and v.get("title") == visual_name), None)
+        if not visual:
+            return none
+        bound_table_id = str(visual.get("table_id") or self._active_model_table_id())
+        column = self._small_multiples_column(visual, bound_table_id)
+        if not column:
+            return none
+        rows_by_table, _, _ = self._report_filter_context(visual_name)
+        rows = rows_by_table.get(bound_table_id)
+        if rows is None:
+            return none
+        values: dict[tuple[Any, ...], Any] = {}
+        for row in rows:
+            values.setdefault(cell_key(row.get(column)), row.get(column))
+        binding = _visual_well_binding(visual["fields"]["Small multiples"], bound_table_id)
+        order = self._active_model_column_sort_order(binding[0] if binding else "", column, bound_table_id, values)
+        keys = self._ordered_category_keys(
+            list(values), order,
+            lambda key: (_report_cell_text(values[key]).casefold(), _report_cell_text(values[key]), repr(key)),
+        )
+        panels = []
+        for key in keys[:_SMALL_MULTIPLE_MAX_PANELS]:
+            series = self._generate_dynamic_visual_series(visual_name, small_value=key)
+            panels.append({"label": _report_cell_text(values[key]), "series": [dict(item) for item in series]})
+        return {"panels": panels, "more": max(0, len(keys) - _SMALL_MULTIPLE_MAX_PANELS)}
 
     def _visual_has_cell_errors(
         self,
@@ -24092,6 +24143,7 @@ class StudioController(QObject):
         *,
         include_highlights: bool = False,
         value_well: str | None = None,
+        small_value: tuple[Any, ...] | None = None,
     ) -> list[dict[str, object]]:
         if self._store_tables_loaded():
             if self._store_s1():
@@ -24163,6 +24215,10 @@ class StudioController(QObject):
             return []
         if self._visual_has_cell_errors(visual, visual_rows_by_table):
             return []
+        if small_value is not None:  # UX4.3: one panel of a Small multiples chart draws only its rows
+            small_column = self._small_multiples_column(visual, bound_table_id)
+            if small_column:
+                visual_rows = [row for row in visual_rows if cell_key(row.get(small_column)) == small_value]
 
         if visual.get("type") == "slicer":
             if not x_col or _visual_measure_name(x_col) is not None:

@@ -9,6 +9,25 @@ Rectangle {
     property string chartType: "column"
     property string emptyMessage: "No data is available yet."
     property var series: []
+    // UX4.3 Small multiples: {label, series} per panel (a grid of small charts of the same type), the count of panels
+    // left out, and the values every panel's value axis must span (one shared axis)
+    property var panels: []
+    property int panelsMore: 0
+    property var sharedAxisValues: []
+    readonly property bool hasPanels: (panels || []).length > 0
+    readonly property var panelAxisValues: {
+        const out = []
+        const list = root.panels || []
+        for (let i = 0; i < list.length; ++i) {
+            const rows = list[i].series || []
+            for (let j = 0; j < rows.length; ++j) {
+                const pieces = (rows[j].segments || []).length ? rows[j].segments : [rows[j]]
+                for (let k = 0; k < pieces.length; ++k)
+                    out.push(Number(pieces[k].value))
+            }
+        }
+        return out
+    }
     property var lineSeries: []
     property var highlightSeries: []
     property var highlightLineSeries: []
@@ -180,6 +199,9 @@ Rectangle {
             for (let j = 0; j < pieces.length; ++j)
                 vals.push(pieces[j])
         }
+        const shared = root.sharedAxisValues || []
+        for (let i = 0; i < shared.length; ++i)
+            vals.push({ value: shared[i] })
         let minV = 0
         let maxV = 0
         let count = 0
@@ -1984,9 +2006,69 @@ Rectangle {
             }
         }
 
+        Item {
+            id: panelArea
+            objectName: "smallMultiplesArea_" + root.visualName
+            visible: root.hasPanels
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            readonly property int panelCount: (root.panels || []).length
+            readonly property int panelColumns: panelCount <= 1 ? 1 : (panelCount <= 4 ? 2 : 3)
+            readonly property int panelRows: Math.max(1, Math.ceil(panelCount / panelColumns))
+            readonly property real noteHeight: root.panelsMore > 0 ? 16 : 0
+            Grid {
+                id: panelGrid
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: parent.height - panelArea.noteHeight
+                columns: panelArea.panelColumns
+                spacing: 8
+                Repeater {
+                    model: root.panels || []
+                    delegate: Loader {
+                        id: panelLoader
+                        objectName: "smallMultiplePanel_" + root.visualName + "_" + index
+                        readonly property var panel: modelData
+                        width: (panelGrid.width - panelGrid.spacing * (panelArea.panelColumns - 1)) / panelArea.panelColumns
+                        height: (panelGrid.height - panelGrid.spacing * (panelArea.panelRows - 1)) / panelArea.panelRows
+                        source: "ChartCard.qml"
+                        Binding { target: panelLoader.item; property: "title"; value: String(panelLoader.panel.label); when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "visualName"; value: root.visualName + "::" + String(panelLoader.panel.label); when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "chartType"; value: root.chartType; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "series"; value: panelLoader.panel.series; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "sharedAxisValues"; value: root.panelAxisValues; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "seriesColor"; value: root.seriesColor; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "showLegend"; value: index === 0 && root.showLegend; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "legendPosition"; value: root.legendPosition; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "showDataLabels"; value: root.showDataLabels; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "showXAxis"; value: root.showXAxis; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "showYAxis"; value: root.showYAxis; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "showGridlines"; value: root.showGridlines; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "titleColor"; value: root.titleColor; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "dataLabelColor"; value: root.dataLabelColor; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "titleFontSize"; value: 11; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "showBackground"; value: false; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "showBorder"; value: false; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "enabled"; value: false; when: panelLoader.item !== null }
+                    }
+                }
+            }
+            Text {
+                objectName: "smallMultiplesMore"
+                visible: root.panelsMore > 0
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                text: "+" + root.panelsMore + " more"
+                color: "#647382"
+                font.pixelSize: 11
+            }
+        }
+
         Canvas {
             id: chart
             objectName: "chartCanvas_" + root.visualName
+            visible: !root.hasPanels
             Layout.fillWidth: true
             Layout.fillHeight: true
             Accessible.ignored: true
