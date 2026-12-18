@@ -1014,6 +1014,23 @@ def _fill_group_pivot_cases() -> None:
     case("g02", "group", "Group By (Region, Count Rows)", "plain rows", "messy",
          lambda e: e.dedicated("group_by", {"groupByColumnCombo_0": "Region", "groupByOperation_0": "count_rows", "groupByNewName_0": "Rows"}),
          lambda: Expect(headers=["Region", "Rows"], cells={"Region": ["North", "South"], "Rows": [6, 6]}, rows=2), op="group_by", m_has="Table.Group", rule="group")
+    import statistics
+
+    for gid, op_id, label, fn in (("g04", "average", "Average", statistics.mean), ("g05", "median", "Median", statistics.median),
+                                  ("g06", "min", "Min", min), ("g07", "max", "Max", max)):
+        case(gid, "group", f"Group By (Region, {label} of Qty)", "numbers stored as text", "messy",
+             lambda e, op_id=op_id: (e.select("Qty"), e.datatype("whole_number"),
+                                     e.dedicated("group_by", {"groupByColumnCombo_0": "Region", "groupByOperation_0": op_id, "groupByAggColumn_0": "Qty", "groupByNewName_0": "Result"})),
+             lambda fn=fn: Expect(headers=["Region", "Result"], cells={"Region": ["North", "South"],
+                                                                      "Result": [fn([int(r["Qty"]) for r in M if r["Region"] == x]) for x in ("North", "South")]}, rows=2),
+             op="group_by", rule="group")
+    case("g08", "group", "Group By (Region, Count Distinct Rows)", "plain rows", "messy",
+         lambda e: e.dedicated("group_by", {"groupByColumnCombo_0": "Region", "groupByOperation_0": "count_distinct_rows", "groupByNewName_0": "Rows"}),
+         lambda: Expect(headers=["Region", "Rows"], cells={"Region": ["North", "South"],
+                                                         "Rows": [len({tuple(r.values()) for r in M if r["Region"] == x}) for x in ("North", "South")]}, rows=2), op="group_by", rule="group")
+    case("g09", "group", "Group By (Region, All Rows)", "plain rows", "messy",
+         lambda e: e.dedicated("group_by", {"groupByColumnCombo_0": "Region", "groupByOperation_0": "all_rows", "groupByNewName_0": "All"}),
+         lambda: Expect(robust=True), op="group_by", rule="group")  # the cells are nested tables: no cell comparison, only 'applies without an exception'
     case("g03", "group", "Group By (Region, Product: Sum of Sales)", "Region / Product / Month long block", "long",
          lambda e: (e.select("Sales"), e.datatype("whole_number"),
                     e.dedicated("group_by", {"groupByColumnCombo_0": "Region", "groupByOperation_0": "sum", "groupByAggColumn_0": "Sales", "groupByNewName_0": "Total"})),
@@ -2130,6 +2147,7 @@ def run_e2e(qt, files: dict[str, Path], data: Path, out: Path, report: Report, f
                     # UX5.1 round 3: every other column in the viewport is compared too, with the model table's cell (the engine value the Data view must print;
                     # a null prints '(null)': CL-016, counted, not a second gap)
                     others = 0
+                    py_compared = compared
                     null_cells = 0
                     for pos, column in enumerate(tab["headers"]):
                         if column in spec["cells"] or pos >= shown_cols:
@@ -2144,7 +2162,7 @@ def run_e2e(qt, files: dict[str, Path], data: Path, out: Path, report: Report, f
                             problems.append(f"{column}: the Data view shows {[g for g, _ in bad][:4]} != the table cells {[e for _, e in bad][:4]}")
                     compared += others
                     note = (f"the Data view shows {len(grid)} rows x {shown_cols} columns; {compared} column(s) in view compared cell by cell "
-                            f"({len(spec['cells'])} against Python, {others} others against the model table"
+                            f"({py_compared} against Python, {others} others against the model table"
                             + (f"; {null_cells} null cell(s) print '(null)', CL-016" if null_cells else "") + f"; {len(tab['headers']) - shown_cols} column(s) outside the viewport)")
                     if problems:
                         report.add("ui_data_view", "GAP", "; ".join(problems)[:420], "the Data view shows the cleaned cells (computed in Python from the rows)", via="ui")
