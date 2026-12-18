@@ -138,8 +138,11 @@ def run_type(d, ctx, visual: str) -> None:
         else:
             if category:
                 d.drag("name=reportFieldName_Region", f"name={category}")
+            if visual == "matrix":  # UX4.3: Region rows, Product columns, Sales values
+                d.drag("name=reportFieldName_Product", "name=visualFieldDrop_Columns")
             if value:
                 d.drag("name=reportFieldName_Sales", f"name={value}")
+            d.wait("idle")  # UX4.3: the matrix and the combo charts are drawn after the drops, not at the drop
             if legend:
                 d.drag("name=reportFieldName_Channel", "name=visualFieldDrop_Legend")
                 d.wait("idle")

@@ -4969,9 +4969,7 @@ class StudioController(QObject):
 
         One panel per value of the Small multiples column (the model sort order, else alphabetical), at most nine; the
         rest are counted in "more" (Power BI pages them, from docs, not measured). Empty when the well is empty."""
-        none: dict[str, object] = {"panels": [], "more": 0}
-        if self._store_tables_loaded():
-            return none
+        none: dict[str, object] = {"panels": [], "more": 0}  # a large table has no panels (its refusal says why)
         page = self._active_page()
         visual = next((v for v in (page.get("visuals", []) if page else [])
                        if isinstance(v, dict) and v.get("title") == visual_name), None)
