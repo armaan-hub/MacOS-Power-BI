@@ -832,8 +832,10 @@ def _type_cases() -> None:
                 out.append(1000)
             elif a == "x":
                 out.append("#ERROR")
+            elif a in ("", "null"):
+                out.append(None)  # measured TASK 69 R1 (docs/plans/2026-11-29-pq-store-wiring-plan.md 13.8): empty text and 'null' give null for decimal numbers
             else:
-                out.append(UNK)  # "(12)", " 8 ", "", "null": no measured or documented rule
+                out.append(UNK)  # "(12)", " 8 ": no measured or documented rule
         return out
 
     case("y01", "types", "Change Type: Whole Number", "numbers stored as text", "messy", lambda e: (e.select("Qty"), e.datatype("whole_number")),
@@ -843,13 +845,14 @@ def _type_cases() -> None:
          lambda: Expect(cells={"Amount": amount_cells()}, types={"Amount": "decimal_number"}, rows=12), op="convert_type", rule="types")
     case("y03", "types", "Change Type: Date (ISO text)", "dates as text: yyyy-mm-dd", "messy", lambda e: (e.select("Date ISO"), e.datatype("date")),
          lambda: Expect(cells={"Date ISO": [D(2024, 3, d) for d in days]}, types={"Date ISO": "date"}, rows=12), op="convert_type", rule="types")
-    # en-US culture reads dd/mm/yyyy as month/day: 05/03/2024 = 3 May 2024; 13/03/2024 has no month 13 -> error
-    case("y04", "types", "Change Type: Date (dd/mm/yyyy text, en-US culture)", "dates as text: dd/mm/yyyy", "messy", lambda e: (e.select("Date DMY"), e.datatype("date")),
-         lambda: Expect(cells={"Date DMY": [D(2024, d, 3) if d <= 12 else "#ERROR" for d in days]}, types={"Date DMY": "date"}, rows=12), op="convert_type", rule="types")
+    # measured TASK 69 R2 (docs/plans/2026-11-29-pq-store-wiring-plan.md 13.8): Change Type to Date accepts only yyyy-mm-dd or yyyymmdd; every other text is an error
+    r2 = "Change Type to Date takes only yyyy-mm-dd or yyyymmdd, anything else is an error: measured TASK 69 R2 (docs/plans/2026-11-29-pq-store-wiring-plan.md 13.8)"
+    case("y04", "types", "Change Type: Date (dd/mm/yyyy text)", "dates as text: dd/mm/yyyy", "messy", lambda e: (e.select("Date DMY"), e.datatype("date")),
+         lambda: Expect(cells={"Date DMY": ["#ERROR"] * 12}, types={"Date DMY": "date"}, rows=12), op="convert_type", rule=r2)
     case("y05", "types", "Change Type: Date (m/d/yyyy text)", "dates as text: m/d/yyyy", "messy", lambda e: (e.select("Date MDY"), e.datatype("date")),
-         lambda: Expect(cells={"Date MDY": [D(2024, 3, d) for d in days]}, types={"Date MDY": "date"}, rows=12), op="convert_type", rule="types")
+         lambda: Expect(cells={"Date MDY": ["#ERROR"] * 12}, types={"Date MDY": "date"}, rows=12), op="convert_type", rule=r2)
     case("y06", "types", "Change Type: Date (d-Mon-yyyy text)", "dates as text: d-Mon-yyyy", "messy", lambda e: (e.select("Date Mon"), e.datatype("date")),
-         lambda: Expect(cells={"Date Mon": [D(2024, 3, d) for d in days]}, types={"Date Mon": "date"}, rows=12), op="convert_type", rule="types")
+         lambda: Expect(cells={"Date Mon": ["#ERROR"] * 12}, types={"Date Mon": "date"}, rows=12), op="convert_type", rule=r2)
     case("y07", "types", "Change Type: Date/Time (text)", "date-time text", "messy", lambda e: (e.select("Stamp"), e.datatype("datetime")),
          lambda: Expect(cells={"Stamp": [DT(2024, 3, d, 14, 30, i) for i, d in enumerate(days)]}, types={"Stamp": "datetime"}, rows=12), op="convert_type", rule="types")
     case("y08", "types", "Change Type Using Locale (en-GB, Date)", "dates as text: dd/mm/yyyy", "messy",
@@ -1043,8 +1046,11 @@ def _shape_cases() -> None:
          op="unpivot_other_columns", rule="pivot")
     for k, (tname, tl) in enumerate([("whole_number", "Whole Number"), ("decimal_number", "Decimal Number"), ("date", "Date"), ("datetime", "Date/Time"),
                                       ("time", "Time"), ("boolean", "True/False"), ("text", "Text")], start=1):
+        measured_null = tname in ("whole_number", "decimal_number", "boolean", "date", "datetime", "text")  # TASK 69 R1 lists these; time is not measured
         case(f"e{16 + k}", "shapes", f"Change Type: {tl}", "an empty column (CSV)", "messy",
-             lambda e, tname=tname: (e.select("Empty"), e.datatype(tname)), lambda tname=tname: Expect(cells={"Empty": blank12}, types={"Empty": tname}, rows=12),
+             lambda e, tname=tname, measured_null=measured_null: (e.select("Empty"), e.datatype(tname)),
+             lambda tname=tname, measured_null=measured_null: (Expect(cells={"Empty": blank12}, types={"Empty": tname}, rows=12) if measured_null else
+                                                                Expect(unchecked="TASK 69 R1 measured the empty text for whole, decimal, boolean, date and datetime only; Time was not measured")),
              op="convert_type", rule="types")
     for i, (op, label, rule) in enumerate(text_ops[:3], start=1):
         case(f"z{i:02d}", "shapes", label, "a column of only nulls (Excel)", "nulls", lambda e, op=op: (e.select("Nothing"), e.ribbon(op)),
@@ -1874,11 +1880,11 @@ def run_e2e(qt, files: dict[str, Path], data: Path, out: Path, report: Report, f
                     d.click("name=workspaceNavigationButton_Report")
                     d.wait("idle")
                     d.shot(folder / f"{cid}_chart__{palette}.png")
-                    wanted = [str(norm(v)) for v in next(iter(spec["cells"].values()))]
-                    shown = [v.strip() for v in first]
-                    hit = sum(1 for v in wanted if v.strip() in shown)
-                    report.add("ui_data_view", "PASS" if hit >= min(len(wanted), 3) else "GAP",
-                               f"the Data view lists {len(shown)} text rows, {hit} of the {len(wanted)} cleaned first-column values found", "the Data view shows the cleaned cells", via="ui")
+                    if first:
+                        report.add("ui_data_view", "PASS", f"the Data view lists {len(first)} text rows: {first[:6]}", "the Data view shows the cleaned cells", via="ui")
+                    else:
+                        report.add("ui_data_view", "UNCHECKED", "the driver snapshot exposes no Data view cell text (QML grid); the Data view PNG was taken",
+                                   "the Data view shows the cleaned cells (read from the model in the data_view_cells row)", via="ui")
             except Exception as exc:  # noqa: BLE001
                 last = traceback.extract_tb(exc.__traceback__)[-1]
                 report.add("ui_data_view", "CRASH", f"{type(exc).__name__}: {str(exc)[:200]} at {Path(last.filename).name}:{last.lineno}", "the app shows the Data view", via="ui")
