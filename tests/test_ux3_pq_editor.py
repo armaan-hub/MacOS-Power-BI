@@ -98,6 +98,35 @@ class TestUX35CloseAndApplyDefault(unittest.TestCase):
         refresh = self.editor.findChild(QToolButton, "powerQueryRefreshPreviewButton")
         self.assertEqual(button.height(), refresh.height())
 
+    def test_the_default_ring_has_3_to_1_contrast_against_the_ribbon_in_both_palettes(self) -> None:
+        """UX4.4 (UI-031): the ring is measured from the offscreen render of the button, not read from a colour constant."""
+        from PySide6.QtCore import QPoint
+        from PySide6.QtGui import QColor, QPalette
+
+        from analytics_studio.drive.palettes import apply_simulated_palette
+
+        def luminance(colour: QColor) -> float:
+            def channel(value: int) -> float:
+                v = value / 255
+                return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+            return 0.2126 * channel(colour.red()) + 0.7152 * channel(colour.green()) + 0.0722 * channel(colour.blue())
+
+        saved = self.app.palette()
+        try:
+            for palette in ("light", "dark"):
+                apply_simulated_palette(self.app, palette)
+                self.app.processEvents()
+                button = self.editor.apply_button
+                self.assertTrue(button.isDefault())
+                ring = button.grab().toImage().pixelColor(button.width() // 2, 0)
+                origin = button.mapTo(self.editor, QPoint(0, 0))
+                ribbon = self.editor.grab().toImage().pixelColor(origin.x() - 3, origin.y() + 30)
+                high, low = sorted((luminance(ring), luminance(ribbon)), reverse=True)
+                ratio = (high + 0.05) / (low + 0.05)
+                self.assertGreaterEqual(ratio, 3.0, f"{palette}: ring {ring.name()} on ribbon {ribbon.name()} is {ratio:.2f}:1")
+        finally:
+            self.app.setPalette(saved)
+
     def test_clicking_it_applies_and_closes(self) -> None:
         button = self.editor.apply_button
         QTest.mouseClick(button, Qt.MouseButton.LeftButton)

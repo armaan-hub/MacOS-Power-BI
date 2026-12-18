@@ -801,11 +801,15 @@ class _RibbonDefaultButton(QPushButton):
             painter.setBrush(fill)
         else:
             painter.setBrush(Qt.BrushStyle.NoBrush)
-        border = QColor(accent)
+        # UX4.4 (UI-031): the default ring is the accent token (4.7:1 on the ribbon surface, the same in both palettes
+        # because the ribbon always paints LIGHT_TOKENS["surface"]), 2 px wide, drawn inside the button. It used to be
+        # the palette Highlight (pale blue, 1.02:1), so the default state was nearly invisible.
+        border = QColor(LIGHT_TOKENS["accent"])
+        width = 2 if enabled and self.isDefault() else 1
         if not (enabled and (self.isDefault() or self.underMouse() or self.hasFocus() or self.isDown())):
             border.setAlpha(0)
-        painter.setPen(QPen(border, 1))
-        painter.drawRoundedRect(rect, 2, 2)
+        painter.setPen(QPen(border, width))
+        painter.drawRoundedRect(rect.adjusted(width // 2, width // 2, -(width // 2), -(width // 2)), 2, 2)
         mode = QIcon.Mode.Normal if enabled else QIcon.Mode.Disabled
         icon_rect = QRect((self.width() - self.ICON_PX) // 2, 8, self.ICON_PX, self.ICON_PX)
         self.icon().paint(painter, icon_rect, Qt.AlignmentFlag.AlignCenter, mode)
