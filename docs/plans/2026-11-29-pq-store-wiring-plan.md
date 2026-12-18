@@ -1364,3 +1364,7 @@ Open: UX2.5 SHOULDs (Visualizations header, Get data focus ring, Rows group at 8
 ## 13.212 UX3.7 journeys stable under load, failing step named, light candidates (2026-12-18, iteration 531)
 Journey data folder exclusive (flock), load-only waits 180 s under --gate, gate prints JOURNEY FAIL <jNN> <palette> <step>: <reason>; j07+j08 dark+light 3 of 3 beside pytest load and a twin run (34 steps PASS each); 27 light candidates (j02 3, j06 22, j07 2) in briefs/UX3_7_light_request.md, none accepted.
 Open: light baselines need the user's OK (Q_UX3_7b); SHOULD: j07 fieldTable_sales waits ungated outside --gate.
+
+## 13.213 UX3.8 close-out: sweep, re-render, audit lists marked, .dmg, check list (2026-12-18, iteration 532)
+Sweep 106/7/0; UI counts clipped 0, missing_icon 0, no_default_button 5; charts well_missing 13 (Small multiples only); journeys 257 PASS, 27 FAIL (all no light baseline); frozen app 142 PASS; audits: UI 24 FIXED/5 CHANGED/2 OPEN, charts 14/5/0, transfer gaps 5 FIXED/5 OPEN; NEW-8..NEW-11; .dmg built, check list /Users/armaan/pbi_scratch/UX3_USER_CHECKLIST.md.
+Open: light baselines need the user's OK (Q_UX3_7b); DT-004/006/008/009/010; UI-024, UI-031; Small multiples.
