@@ -417,7 +417,32 @@ def _start_journeys(env: dict, run_folder: Path) -> subprocess.Popen | None:
     log = tempfile.TemporaryFile(mode="w+")
     process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, text=True)
     process.log = log
+    process.summary_path = run_folder / "journeys" / "summary.json"
     return process
+
+
+def journey_fail_lines(summary_path: Path, output: str = "") -> list[str]:
+    """`JOURNEY FAIL <jNN> <palette> <step>: <reason>` for every FAIL or XPASS step of a journeys run (UX3.7).
+
+    Read from the run's summary.json; when it is missing or unreadable (the runner crashed), the FAIL/XPASS lines of
+    the runner's own output are used, so the gate log always names the step and the reason.
+    """
+    try:
+        rows = json.loads(Path(summary_path).read_text(encoding="utf-8"))["steps"]
+    except (OSError, ValueError, KeyError, TypeError):
+        rows = []
+        for line in output.splitlines():
+            found = re.match(r"(FAIL|XPASS) (\S+) (\S+) (\S+): (.*)", line)
+            if found:
+                rows.append({"status": found.group(1), "journey": found.group(2), "palette": found.group(3),
+                             "step": found.group(4), "detail": found.group(5)})
+    lines = []
+    for row in rows:
+        if row.get("status") in ("FAIL", "XPASS"):
+            short = str(row.get("journey", "?")).split("_")[0]
+            detail = " ".join(str(row.get("detail", "")).split())
+            lines.append(f"JOURNEY FAIL {short} {row.get('palette', '?')} {row.get('step', '?')}: {detail[:300]}")
+    return lines
 
 
 def _output(process: subprocess.Popen) -> str:
@@ -586,6 +611,11 @@ def _gate(args, baseline: dict, partial: bool, env: dict, suite, smoke, journeys
             found = re.search(r"(\d+) FAIL, (\d+) XPASS", line)
             if journeys.returncode or found is None or int(found.group(1)) or int(found.group(2)):
                 failures.append(f"user journeys failed: {line}")
+                fail_lines = journey_fail_lines(journeys.summary_path, out)
+                for fail_line in fail_lines:
+                    print(fail_line)
+                if not fail_lines:
+                    print("JOURNEY FAIL ? ? ?: the runner gave no failing step; last output: " + " | ".join(out.strip().splitlines()[-3:])[:300])
 
     counts = {s: sum(1 for r in results if r["status"] == s) for s in ("match", "error-vs-refusal", "known-diff", "gap-reject", "DIFF", "CRASH")}
     if partial:
