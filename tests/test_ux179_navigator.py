@@ -182,10 +182,10 @@ class NavigatorExcelImportTests(unittest.TestCase):
         from analytics_studio import controller as controller_module
         orig_parse_file = controller_module.parse_file
 
-        def failing_parse(path, options=None):
+        def failing_parse(path, options=None, **kwargs):
             if options and options.get("sheet_name") == "Third":
                 raise RuntimeError("Corrupt sheet data")
-            return orig_parse_file(path, options=options)
+            return orig_parse_file(path, options=options, **kwargs)
 
         with (
             patch.object(FileImportPreviewDialog, "exec", new=select_regions_check_sales_and_third),

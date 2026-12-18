@@ -228,12 +228,12 @@ def test_stale_head_result_is_dropped(qapp, tmp_path, small_limit, monkeypatch) 
     release = threading.Event()
     calls: list[str] = []
 
-    def blocking_parse_head(path_, options=None, rows=1000):
+    def blocking_parse_head(path_, options=None, rows=1000, **kwargs):
         calls.append((options or {}).get("delimiter", ""))
         if len(calls) == 1:
             first_started.set()
             release.wait(10)
-        return real_parse_head(path_, options, rows=rows)
+        return real_parse_head(path_, options, rows=rows, **kwargs)
 
     monkeypatch.setattr(dialog_module, "parse_head", blocking_parse_head)
     dialog = FileImportPreviewDialog(path, replacing=False, large_mode_enabled=True,

@@ -148,6 +148,25 @@ class ImportRulesTests(unittest.TestCase):
         self.assertEqual([str(row["A"]) for row in converted.rows], ["1234.50", "20000"])
         self.assertFalse(any(is_cell_error(row["A"]) for row in converted.rows))
 
+    def test_transform_data_on_a_new_csv_import_uses_rules_2_and_records_them(self) -> None:
+        path = self._csv("tr.csv", 'Region,Amount,Name,Name,Blank\nA,"1,234.50",x,y,\nB,"2,000.00",x,y,\n')
+        controller = self.harness.controller()
+
+        def accept(dialog, seen):
+            dialog._accept_candidate()
+            return QDialog.DialogCode.Accepted if dialog.accepted_queries is not None else QDialog.DialogCode.Rejected
+
+        seen = self.harness.run(controller, path, kind="csv", action="transform", editor=accept)
+        steps = next(iter(seen["queries"].values()))["steps"]
+        changed = dict(map(tuple, next(s for s in steps if s["op"] == "transform_column_types")["columns"]))
+        self.assertEqual(changed["Amount"], "decimal_number")  # measured: key 275
+        self.assertEqual(changed["Blank"], "any")
+        source = controller._project["data_sources"][0]
+        self.assertEqual(source["import_rules"], IMPORT_RULES_CURRENT)
+        self.assertEqual(controller._project["model"]["tables"][0]["column_types"]["Amount"], "decimal_number")
+        self.assertEqual(controller._project["format_version"], MAX_FORMAT_VERSION)
+        self.assertEqual(self._table(controller)[1], ["Region", "Amount", "Name", "Name_1", "Blank"])
+
     # ------------------------------------------------------------------ A: a saved (rules 1) project never re-types
     def test_old_project_opens_with_text_amount_and_the_old_header_name(self) -> None:
         controller, _project = self._old_project()

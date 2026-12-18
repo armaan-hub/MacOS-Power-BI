@@ -46,7 +46,7 @@ def default_import_steps(raw: ImportCandidate) -> list[dict[str, Any]]:
     steps: list[dict[str, Any]] = [{"op": "promote_headers"}]
     if not promoted.headers:
         return steps
-    inferred = infer_column_types(promoted.headers, promoted.rows)
+    inferred = infer_column_types(promoted.headers, promoted.rows, import_rules=raw.import_rules)
     pairs = [
         [
             header,

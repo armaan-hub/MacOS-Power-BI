@@ -68,6 +68,14 @@ def write_cases(data: Path) -> dict[str, Path]:
     files: dict[str, Path] = {}
     regions = ["North", "South", "East", "West"]
 
+    # UX4.1: the rules-1 project (synthetic, written by fix37 code) and its csv, copied beside each other.
+    fixtures = Path(__file__).resolve().parents[1] / "tests" / "fixtures"
+    old_dir = data / "c01old"
+    old_dir.mkdir(parents=True, exist_ok=True)
+    for name in ("ux4_rules1_project.npa", "ux4_rules1_source.csv"):
+        (old_dir / name).write_bytes((fixtures / name).read_bytes())
+    files["c01old"] = old_dir / "ux4_rules1_project.npa"
+
     p = files["c01"] = data / "c01_thousands.csv"
     with p.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
@@ -363,6 +371,22 @@ def case_c01(h: Harness, r: Report, files: dict) -> None:
             "Transform Data Changed Type gives Amount a number type too")
 
 
+def case_c01old(h: Harness, r: Report, files: dict) -> None:
+    """UX4.1: a project saved before import rules 2 (tests/fixtures/ux4_rules1_project.npa, written by fix37 code) opens, and its
+    table keeps the rules it was imported under: Amount stays text, the repeated header stays Name_2, the blank column stays text."""
+    c = h.controller()
+    from unittest.mock import patch
+
+    with patch("analytics_studio.controller.QMessageBox.critical", new=h._box):
+        opened = c.open_project_path(files["c01old"])
+    t = next(iter(tables(c).values())) if opened else {"headers": [], "types": {}, "rows": []}
+    r.check("old_project_opens", bool(opened), f"opened={opened}; {h.messages[-1:]}", "the saved rules-1 project opens")
+    r.check("old_amount_stays_text", t["types"].get("Amount") == "text", t["types"].get("Amount"),
+            "a table imported before UX4 keeps Amount as text on open (import rules 1; no migration)")
+    r.check("old_duplicate_name_stays", t["headers"][3:4] == ["Name_2"], t["headers"], "the repeated header keeps its saved name Name_2")
+    r.check("old_blank_stays_text", t["types"].get("Blank") == "text", t["types"].get("Blank"), "the blank column keeps its saved type")
+
+
 def case_c02(h: Harness, r: Report, files: dict) -> None:
     c = h.controller()
     seen = h.run(c, files["c02"], kind="csv", action="load")
@@ -438,8 +462,9 @@ def case_c07(h: Harness, r: Report, files: dict) -> None:
     first, last = first_last(t["rows"], "Real date")
     r.check("real_date_values", str(first)[:10] == "2024-01-01" and str(last)[:10] == "2024-01-08", f"first={first!r} last={last!r}",
             "2024-01-01 .. 2024-01-08")
-    r.check("iso_text_stays_text", t["types"].get("ISO text") == "text", t["types"].get("ISO text"),
-            "text cells of an Excel sheet stay text (the sheet connector types by cell kind)")
+    r.check("iso_text_is_typed_date", t["types"].get("ISO text") == "date", t["types"].get("ISO text"),
+            "DT-009 KEPT (UX4.1; from docs, not measured; (guess) that Power BI types them date): Power Query's type detection works "
+            "on the values for Excel too, so ISO text cells are typed date. Measuring in parked brief Q_UX4_P")
     r.check("serial_number_type", t["types"].get("Serial") in NUMERIC, t["types"].get("Serial"),
             "a plain number cell stays a number (not turned into a date)")
     first, last = first_last(t["rows"], "Serial")
@@ -653,10 +678,11 @@ def case_c14(h: Harness, r: Report, files: dict) -> None:
         t = next(iter(tables(c).values()))
         seen = h.run(h.controller(), files[key], kind=kind, action="transform")
         q = next(iter(seen["queries"].values()))
-        r.check(f"{kind}_load_duplicate_name", t["headers"] == ["Name", "Name_2", "Units"], t["headers"],
-                "UNMEASURED (DT-006): the import keeps its fix37 name Name_2; the saved answer h0128 says a_1, the d0h test says s_2")
+        r.check(f"{kind}_load_duplicate_name", t["headers"] == ["Name", "Name_1", "Units"], t["headers"],
+                "UX4.1 import rules 2 (DT-006): a repeated header is Name, Name_1, the measured answer of Table.PromoteHeaders "
+                "(tests/pq_promote_headers_answers.json h0128: a, a_1)")
         r.check(f"{kind}_load_equals_transform", t["headers"] == q["headers"], f"load={t['headers']} transform={q['headers']}",
-                "Load and Transform Data show the same column names (DT-006: open, needs a Power BI answer)")
+                "Load and Transform Data show the same column names (DT-006: both Name_1 under import rules 2)")
 
 
 def case_c15(h: Harness, r: Report, files: dict) -> None:
@@ -679,6 +705,7 @@ def case_c15(h: Harness, r: Report, files: dict) -> None:
 
 CASES: list[tuple[str, str, Callable]] = [
     ("c01", "CSV comma, thousands separators in quotes", case_c01),
+    ("c01old", "a project saved before import rules 2 (c01 data, old record)", case_c01old),
     ("c02", "CSV semicolon delimiter, decimal comma", case_c02),
     ("c03", "CSV with BOM and a blank trailing line", case_c03),
     ("c04", "CSV with an all-blank column", case_c04),
