@@ -1376,3 +1376,7 @@ Open: fix those 4 journey steps then accept; gate light list (parity_check.py:41
 ## 13.216 UX4.1 number types and documented transfer rows (2026-12-18, iteration 534)
 Import rules 2 per imported source (grouped numbers, Name_1 repeated headers h0128, all-blank column `any`); rules-1 records unchanged; format_version 99 only for rules-2 projects. Sweep 117 PASS / 0 GAP; gate PASS (117037 passed); Thinker PASS.
 Open: store Changed Type pattern rejects `12,34`/`1,5`/`1,2,3` (store/pq_plan.py:153); `any` shows the text icon; DT-009/010 KEPT from docs, not measured (Q_UX4_P).
+
+## 13.217 UX4.2 data transfer sweep round 2 (2026-12-18, iteration 535)
+Sweep c01..c35 PASS 157 / GAP 15 -> PASS 172 / GAP 11 / CRASH 0; fixed DT-013 (Excel date-time, rules 2), DT-014 (Append unions columns), DT-015 (CSV file origin); gate PASS (117047 passed, DIFF 0); Thinker PASS.
+Open: DT-011/012 nested JSON and XML (need Record/List/Table cells, planner decision), DT-016/017/018/019/020 (docs/audits/ux3-data-transfer-gaps.md).
