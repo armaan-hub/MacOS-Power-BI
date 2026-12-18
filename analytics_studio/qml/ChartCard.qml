@@ -2013,7 +2013,14 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             readonly property int panelCount: (root.panels || []).length
-            readonly property int panelColumns: panelCount <= 1 ? 1 : (panelCount <= 4 ? 2 : 3)
+            // UX4.3 r2: a panel is at least minPanelWidth wide, so a small card gets as many columns as fit; a panel that is
+            // smaller than compactPanelWidth x compactPanelHeight drops its axis labels and keeps its title and bars
+            readonly property real minPanelWidth: 110
+            readonly property real compactPanelWidth: 150
+            readonly property real compactPanelHeight: 130
+            readonly property int panelColumns: Math.max(1, Math.min(
+                panelCount <= 1 ? 1 : (panelCount <= 4 ? 2 : 3),
+                Math.floor((width + panelGrid.spacing) / (minPanelWidth + panelGrid.spacing))))
             readonly property int panelRows: Math.max(1, Math.ceil(panelCount / panelColumns))
             readonly property real noteHeight: root.panelsMore > 0 ? 16 : 0
             Grid {
@@ -2030,6 +2037,7 @@ Rectangle {
                         id: panelLoader
                         objectName: "smallMultiplePanel_" + root.visualName + "_" + index
                         readonly property var panel: modelData
+                        readonly property bool compact: width < panelArea.compactPanelWidth || height < panelArea.compactPanelHeight
                         width: (panelGrid.width - panelGrid.spacing * (panelArea.panelColumns - 1)) / panelArea.panelColumns
                         height: (panelGrid.height - panelGrid.spacing * (panelArea.panelRows - 1)) / panelArea.panelRows
                         source: "ChartCard.qml"
@@ -2042,8 +2050,8 @@ Rectangle {
                         Binding { target: panelLoader.item; property: "showLegend"; value: index === 0 && root.showLegend; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "legendPosition"; value: root.legendPosition; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "showDataLabels"; value: root.showDataLabels; when: panelLoader.item !== null }
-                        Binding { target: panelLoader.item; property: "showXAxis"; value: root.showXAxis; when: panelLoader.item !== null }
-                        Binding { target: panelLoader.item; property: "showYAxis"; value: root.showYAxis; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "showXAxis"; value: root.showXAxis && !panelLoader.compact; when: panelLoader.item !== null }
+                        Binding { target: panelLoader.item; property: "showYAxis"; value: root.showYAxis && !panelLoader.compact; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "showGridlines"; value: root.showGridlines; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "titleColor"; value: root.titleColor; when: panelLoader.item !== null }
                         Binding { target: panelLoader.item; property: "dataLabelColor"; value: root.dataLabelColor; when: panelLoader.item !== null }

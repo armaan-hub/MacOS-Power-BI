@@ -317,3 +317,26 @@ def test_large_table_date_axis_in_one_year_groups_by_month_in_calendar_order(tmp
     assert [row["label"] for row in series] == [m for m in names if m in expected]
     assert {row["label"]: row["value"] for row in series} == expected
     controller._close_project_store()
+
+
+@pytest.mark.parametrize("v_type", ["column", "bar"])
+def test_small_multiples_at_the_default_card_size_drop_the_axis_labels(studio, v_type) -> None:  # noqa: F811
+    run, _ = studio
+    run.clear()
+    title = f"UX43 smsmall {v_type}"
+    run.controller.add_visual(v_type, title, 40, 40, 300, 230)
+    _settle(run.app, 0.2)
+    run.controller.add_field_to_well("X-axis", "Product")
+    run.controller.add_field_to_well("Y-axis", "Sales")
+    run.controller.add_field_to_well("Small multiples", "Region")
+    _settle(run.app, 1.0)
+    from tools.ui_charts import _find_card
+
+    card = _find_card(run.window, title)
+    loaders = _items_named(card, "smallMultiplePanel_")
+    assert len(loaders) == 4
+    for loader in loaders:
+        panel = loader.property("item")
+        assert loader.width() >= 110  # a panel keeps its minimum width (the columns that fit)
+        assert not panel.property("showXAxis") and not panel.property("showYAxis")  # compact: title and bars only
+    run.clear()
