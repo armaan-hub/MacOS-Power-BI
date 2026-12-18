@@ -43,6 +43,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 DEFAULT_DATA = Path("/Users/armaan/pbi_scratch/ux5_data/clean")
 DEFAULT_OUT = Path("/Users/armaan/pbi_scratch/ux5_shots/ux5_1_sweep")
 DOCS = "from docs, not measured"
+NA_REASON = "query management, not a cleaning command"
 UNMEASURED_REFUSAL = "Power BI behaviour not measured (docs: Format/Extract greyed on non-text, from docs, not measured)"
 NBSP = "\u00a0"
 
@@ -242,7 +243,7 @@ class Report:
                           "check": check, "status": status, "app": str(app)[:500], "power_bi": pbi, **extra})
 
     def counts(self) -> dict[str, int]:
-        out = {"PASS": 0, "GAP": 0, "CRASH": 0, "MISSING": 0, "DISABLED": 0, "UNCHECKED": 0}
+        out = {"PASS": 0, "GAP": 0, "CRASH": 0, "MISSING": 0, "DISABLED": 0, "UNCHECKED": 0, "N/A": 0}
         for row in self.rows:
             out[row["status"]] = out.get(row["status"], 0) + 1
         return out
@@ -453,6 +454,26 @@ class Editor:
         sub.ok_button.click()
         self.spin()
 
+    def advanced_filter(self, clauses: list[tuple[str, str, str, str]]) -> None:
+        """Advanced Filter: open it from the ribbon, add each clause (column, operator, value, join) with the Add clause button, press OK."""
+        d = self.dialog
+        self.via = "form"
+        d._select_ribbon_operation("filter_rows_advanced")
+        self.spin()
+        sub = d._operation_dialog
+        if sub is None:
+            raise RuntimeError(f"Advanced Filter opened no operation dialog (error shown: {self.error_text()!r})")
+        for column, operator, value, join in clauses:
+            d.column_combo.setCurrentIndex(d.column_combo.findText(column))
+            d.option_combo.setCurrentIndex(d.option_combo.findData(operator))
+            d.advanced_filter_join_combo.setCurrentIndex(d.advanced_filter_join_combo.findData(join))
+            d.value_edit.setText(value)
+            self.spin()
+            d.add_advanced_filter_clause_button.click()
+            self.spin()
+        sub.ok_button.click()
+        self.spin(6)
+
     def sub_dialog(self):
         """The modal command dialog that the last ribbon click opened (Replace Values, Split, Group By, Choose Columns ...)."""
         from PySide6.QtWidgets import QDialog
@@ -588,6 +609,37 @@ class Editor:
             handler()
         self.spin(6)
 
+    def ribbon_item(self, tab: str, path: str) -> None:
+        """Any ribbon button or drop-down item by its tab and label path ('Manage > Duplicate Query'): click or trigger it."""
+        from PySide6.QtWidgets import QTabWidget, QToolButton
+
+        self.via = "ribbon"
+        tabs = next(t for t in self.dialog.findChildren(QTabWidget) if t.objectName() == "powerQueryRibbonTabs")
+        parts = path.split(" > ")
+        for i in range(tabs.count()):
+            if tabs.tabText(i) != tab:
+                continue
+            tabs.setCurrentIndex(i)
+            for b in tabs.widget(i).findChildren(QToolButton):
+                label = (b.text() or b.toolTip() or b.objectName()).replace("\n", " ").strip()
+                if label != parts[0] or b.objectName() == "powerQueryRibbonCollapsedGroup":
+                    continue
+                if len(parts) == 1:
+                    if not b.isEnabled():
+                        raise Disabled(f"{tab} > {path} is greyed out")
+                    b.click()
+                else:
+                    menu = b.menu()
+                    action = next((a for a in menu.actions() if a.text() == parts[1]), None)
+                    if action is None:
+                        raise RuntimeError(f"{tab} > {parts[0]} has no item {parts[1]!r}")
+                    if not action.isEnabled():
+                        raise Disabled(f"{tab} > {path} is greyed out")
+                    action.trigger()
+                self.spin(6)
+                return
+        raise RuntimeError(f"the {tab} tab has no item {path!r}")
+
     def view_item(self, label: str) -> None:
         """A View tab button: click it (toggles) and click again."""
         from PySide6.QtWidgets import QTabWidget, QToolButton
@@ -644,6 +696,10 @@ class Refused(Exception):
     """The dialog's OK did not apply the command: it kept the dialog open and showed its reason."""
 
 
+class NotDrivable(Exception):
+    """The item opens something the headless sweep cannot answer (a native file chooser, a connection). Row status N/A with the named reason."""
+
+
 class Disabled(Exception):
     """The command is offered but greyed out."""
 
@@ -655,6 +711,7 @@ class Case:
         self.cid, self.family, self.command, self.shape, self.table = cid, family, command, shape, table
         self.drive, self.expect, self.op, self.m_has, self.rule = drive, expect, op, m_has, rule
         self.raw_grid, self.prep, self.pbi_note, self.step_name = raw_grid, prep, pbi_note, step_name
+        self.allow_box = ""  # an information box that is the command's own answer (Feature Guide), not an error box
 
 
 CASES: list[Case] = []
@@ -797,6 +854,17 @@ def _filter_sort_cases() -> None:
     case("f08", "filter", "Filter Rows: is null on mixed null / empty / 'null' (Excel)", "null vs empty vs 'null' (Excel)", "xlsx",
          lambda e: (e.select("Mixed"), e.form("filter_rows", option_combo="is_null")),
          lambda: Expect(cells={"Id": [1]}, rows=1), op="filter_rows", rule="filter")
+    codes = col(M, "Code")
+    north = [r == "North" for r in regions]
+    nine = ["9" in c for c in codes]
+    case("f09", "filter", "Advanced Filter: Region equals North AND Code contains 9", "plain rows", "messy",
+         lambda e: e.advanced_filter([("Region", "equals", "North", "and"), ("Code", "contains", "9", "and")]),
+         lambda: Expect(cells={"Id": [i for i, a, b in zip(ids, north, nine) if a and b]}, rows=sum(a and b for a, b in zip(north, nine))),
+         op="filter_rows_advanced", m_has="Table.SelectRows", step_name="Filtered Rows", rule="filter")
+    case("f10", "filter", "Advanced Filter: Region equals North OR Code contains 9", "plain rows", "messy",
+         lambda e: e.advanced_filter([("Region", "equals", "North", "and"), ("Code", "contains", "9", "or")]),
+         lambda: Expect(cells={"Id": [i for i, a, b in zip(ids, north, nine) if a or b]}, rows=sum(a or b for a, b in zip(north, nine))),
+         op="filter_rows_advanced", m_has="Table.SelectRows", step_name="Filtered Rows", rule="filter")
     case("s01", "sort", "Sort Ascending (text, ties keep file order)", "plain rows", "messy",
          lambda e: (e.select("Region"), e.ribbon_sort("asc")),
          lambda: Expect(cells={"Id": [i for i, r in zip(ids, regions) if r == "North"] + [i for i, r in zip(ids, regions) if r == "South"]}, rows=12),
@@ -1437,6 +1505,105 @@ def run_menu_cases(qt, files: dict[str, Path], report: Report, only: set[str] | 
     return n
 
 
+# Ribbon items that manage the query, not clean a table (UX5.1 round 3): one smoke row each: click or trigger it, no exception, close.
+SMOKE_ITEMS: list[tuple[str, str]] = [
+    ("Home", "Properties"), ("Home", "Manage > Duplicate Query"), ("Home", "Manage > Reference Query"),
+    ("Home", "Manage > Edit Source Settings"), ("Home", "Manage > Delete Query"), ("Home", "Advanced Editor"), ("Home", "Manage Parameters"),
+    ("Home", "Enter Data"), ("Add Column", "Manage Functions"),
+    ("Tools", "Add Step"), ("Tools", "Update Step"), ("Tools", "Remove Step"), ("Tools", "Move Step Up"), ("Tools", "Move Step Down"),
+    ("View", "Advanced Editor"), ("View", "Manage Parameters"), ("View", "Add Step"), ("View", "Update Step"), ("View", "Remove Step"),
+    ("View", "Move Step Up"), ("View", "Move Step Down"), ("View", "Feature Guide"), ("Help", "Feature Guide"),
+]
+# These need a live query (the editor the controller opens): greyed out in the stand-alone editor, so they are driven in the controller's editor.
+CONTROLLER_SMOKE: list[tuple[str, str]] = [
+    ("Home", "Refresh Preview"), ("Home", "Data Source Settings"), ("Home", "New Source > From File\u2026"), ("Home", "New Source > From Folder\u2026"),
+    ("Home", "New Source > SQL Server\u2026"), ("Home", "New Source > OData Feed\u2026"), ("Home", "New Source > Web\u2026"), ("Home", "Recent Sources > *"),
+]
+
+
+def run_smoke(qt, files: dict[str, Path], report: Report, only: set[str] | None, fams: set[str] | None) -> int:
+    """One smoke row per query-management ribbon item: no exception, no error box. Every modal window and file chooser is answered with Cancel."""
+    if fams and "smoke" not in fams:
+        return 0
+    from unittest.mock import patch
+
+    from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMenu
+
+    n = 0
+    for j, (tab, path) in enumerate(SMOKE_ITEMS, start=1):
+        cid = f"sm{j:02d}"
+        if only and cid not in only:
+            continue
+        c = Case(cid, "smoke", f"{tab} tab: {path}", "a query-management ribbon item", "messy", lambda e, tab=tab, path=path: e.ribbon_item(tab, path),
+                 lambda: Expect(robust=True), rule="rows")
+        if path == "Feature Guide":
+            c.allow_box = "Power Query feature guide"
+        started = time.monotonic()
+        with patch.object(QDialog, "exec", new=lambda self: 0), patch.object(QMenu, "exec", new=lambda self, *a, **k: None), \
+                patch.object(QFileDialog, "getOpenFileName", new=lambda *a, **k: ("", "")), patch.object(QFileDialog, "getOpenFileNames", new=lambda *a, **k: ([], "")), \
+                patch.object(QFileDialog, "getExistingDirectory", new=lambda *a, **k: ""), patch.object(QFileDialog, "getSaveFileName", new=lambda *a, **k: ("", "")), \
+                patch.object(QInputDialog, "getText", new=lambda *a, **k: ("", False)):
+            run_case(qt, c, files, report)
+        n += 1
+        print(f"{cid} smoke {tab}: {path}: {time.monotonic() - started:.1f}s", flush=True)
+    return n
+
+
+def run_smoke_controller(qt, files: dict[str, Path], report: Report, only: set[str] | None, fams: set[str] | None) -> int:
+    """The smoke rows that need a live query: driven in the editor the real controller opens (New Source, Recent Sources, Refresh Preview, Data Source Settings)."""
+    if fams and "smoke" not in fams:
+        return 0
+    wanted = [(f"smc{j:02d}", tab, path) for j, (tab, path) in enumerate(CONTROLLER_SMOKE, start=1) if not only or f"smc{j:02d}" in only]
+    if not wanted:
+        return 0
+    from unittest.mock import patch
+
+    from PySide6.QtWidgets import QDialog, QFileDialog, QInputDialog, QMenu, QMessageBox
+
+    import transfer_sweep as ts
+
+    h = ts.Harness()
+    c = h.controller()
+
+    def editor(dialog, seen) -> int:
+        e = Editor(qt, None, dialog=dialog)
+        for cid, tab, path in wanted:
+            report.case, report.family, report.command, report.shape = cid, "smoke", f"{tab} tab: {path}", "a query-management ribbon item (live query)"
+            report.title = f"{report.command} on {report.shape}"
+            shown: list[str] = []
+            if path.endswith(" > *"):  # Recent Sources lists the files opened so far: take the first one
+                for b in dialog.findChildren(__import__("PySide6.QtWidgets", fromlist=["QToolButton"]).QToolButton):
+                    if b.text().replace("\n", " ").strip() == "Recent Sources" and b.menu() is not None and b.menu().actions():
+                        path = f"Recent Sources > {b.menu().actions()[0].text()}"
+                        break
+            try:
+                with patch.object(QDialog, "exec", new=lambda self: 0), patch.object(QMenu, "exec", new=lambda self, *a, **k: None), \
+                        patch.object(QFileDialog, "getOpenFileName", new=lambda *a, **k: ("", "")), patch.object(QFileDialog, "getOpenFileNames", new=lambda *a, **k: ([], "")), \
+                        patch.object(QFileDialog, "getExistingDirectory", new=lambda *a, **k: ""), patch.object(QInputDialog, "getText", new=lambda *a, **k: ("", False)), \
+                        patch.object(QMessageBox, "critical", new=lambda _p, t, x, *a, **k: shown.append(f"{t}: {x}") or 0), \
+                        patch.object(QMessageBox, "warning", new=lambda _p, t, x, *a, **k: shown.append(f"{t}: {x}") or 0), \
+                        patch.object(QMessageBox, "information", new=lambda _p, t, x, *a, **k: shown.append(f"{t}: {x}") or 0):
+                    e.ribbon_item(tab, path)
+                    for w in list(qt.topLevelWidgets()):  # a non-modal window the item opened
+                        if isinstance(w, QDialog) and w.isVisible() and w is not dialog:
+                            w.reject()
+                err = e.error_text()
+                if shown:
+                    report.add("command", "CRASH", f"modal box: {shown[0][:300]}", "no error box", via="ribbon")
+                else:
+                    report.add("no_crash", "PASS", f"clicked '{path}': no exception, no error box" + (f"; the editor says: {err}" if err else ""),
+                               "the command opens its window or answers; it never raises", via="ribbon")
+            except Disabled as exc:
+                report.add("command", "DISABLED", str(exc), f"the command works ({DOCS})", item=path, group=tab)
+            except Exception as exc:  # noqa: BLE001
+                last = traceback.extract_tb(exc.__traceback__)[-1]
+                report.add("command", "CRASH", f"{type(exc).__name__}: {exc} at {Path(last.filename).name}:{last.lineno}", "no exception", via="ribbon")
+        return int(QDialog.DialogCode.Rejected)
+
+    h.run(c, files["messy"], kind="csv", action="transform", editor=editor)
+    return len(wanted)
+
+
 # ------------------------------------------------------------------ inventory: every command the editor offers, and the Power BI commands it lacks
 
 # Power BI commands (Power Query editor ribbon and menus) that are not in the app. From docs, not measured; each is re-checked against
@@ -1505,6 +1672,36 @@ def collect_inventory(editor_dialog) -> list[tuple[str, str, bool]]:
     return [(s, p, e) for (s, p), e in items.items()]
 
 
+def cl_of_disabled(surface: str, path: str) -> str:
+    """The gaps-list group (docs/audits/ux5-cleaning-gaps.md) a greyed-out item belongs to."""
+    leaf = path.split(" > ")[-1]
+    if path.startswith("Split Column"):
+        return "CL-011"
+    if leaf in ("Fixed decimal number", "Percentage", "Date/Time/Timezone", "Duration", "Binary"):
+        return "CL-010"
+    if "Date Filters" in path:
+        return "CL-012"
+    if leaf in ("Clear Sort", "Clear Filter") or path in ("Move > Left", "Move > To Beginning"):
+        return "CL-015"
+    if surface == "right-click column menu" or leaf in ("Add Column From Examples...", "Length", "JSON", "XML", "Drill Down", "Add as New Query"):
+        return "CL-013"
+    if leaf == "Combine Files":
+        return "CL-019"
+    return "(no CL group)"
+
+
+def cl_of_missing(label: str) -> str:
+    if label.startswith(("Date group", "Time group", "Duration group")):
+        return "CL-007"
+    if label.startswith(("Extract:", "Format:")):
+        return "CL-008"
+    if label.split(" ")[0] in ("Statistics", "Standard", "Scientific", "Trigonometry", "Rounding", "Information"):
+        return "CL-009"
+    if label in ("Invoke Custom Function", "Reverse Rows"):
+        return "CL-014"
+    return "(no CL group)"
+
+
 def run_inventory(report: Report, files: dict[str, Path], data: Path) -> dict[str, Any]:
     """One DISABLED row per greyed-out item, one MISSING row per Power BI command with no counterpart; returns counts for the report."""
     import transfer_sweep as ts
@@ -1555,10 +1752,10 @@ def run_inventory(report: Report, files: dict[str, Path], data: Path) -> dict[st
             continue
         seen_pairs.add(key)
         # a menu path is disabled in the app; buttons that need a live query connection (Refresh Preview, New Source ...) are context-disabled, not missing
-        if any(w in p for w in ("Refresh Preview", "Data Source Settings", "New Source", "Combine Files", "Merge Queries", "Append Queries", "Data Sources")):
-            continue
+        if any(w in p for w in ("Refresh Preview", "Data Source Settings", "New Source", "Merge Queries", "Append Queries", "Data Sources")):
+            continue  # needs a live query or a second query: context-disabled (the smoke rows drive them in the controller's editor; e2e8 drives Merge / Append)
         report.title = f"{s}: {p}"
-        report.add("offered", "DISABLED", f"'{p}' is in {s} and is greyed out", f"the command works ({DOCS})", via="inventory")
+        report.add("offered", "DISABLED", f"'{p}' is in {s} and is greyed out", f"the command works ({DOCS})", via="inventory", item=p, surface=s, cl=cl_of_disabled(s, p))
     names = {}
     for s_, p_, e_ in items:
         names.setdefault(p_.split(" > ")[-1].rstrip("…").rstrip(".").strip().lower(), []).append(e_)
@@ -1572,7 +1769,7 @@ def run_inventory(report: Report, files: dict[str, Path], data: Path) -> dict[st
         if found is not None or in_source:
             report.add("offered", "PASS", f"the app offers '{probe}'", f"{what} ({DOCS})", via="inventory")
         else:
-            report.add("offered", "MISSING", f"the app has no '{probe}' ({label})", f"{where}: {what} ({DOCS})", via="inventory")
+            report.add("offered", "MISSING", f"the app has no '{probe}' ({label})", f"{where}: {what} ({DOCS})", via="inventory", item=label, cl=cl_of_missing(label))
     return {"total": total, "disabled": len(seen_pairs), "items": items}
 
 
@@ -2171,6 +2368,9 @@ def run_case(qt, c: Case, files: dict[str, Path], report: Report) -> dict[str, A
             c.drive(editor)
             editor.spin(6)
         err = editor.error_text()
+        if shown and c.allow_box and all(x.split(": ", 1)[0] == c.allow_box for x in shown):
+            report.add("no_crash", "PASS", f"the command showed its information box: {shown[0][:200]}", "the command answers; no error box", via=editor.via)
+            return {"headers": editor.headers, "rows": editor.rows, "types": editor.types(), "steps": editor.step_names()}
         if shown:
             report.add("command", "CRASH", f"modal box: {shown[0]}", "no error box", rule=RULES.get(c.rule, c.rule))
             return None
@@ -2230,6 +2430,9 @@ def run_case(qt, c: Case, files: dict[str, Path], report: Report) -> dict[str, A
     except Disabled as exc:
         report.add("command", "DISABLED", str(exc), f"the command works ({DOCS})")
         return None
+    except NotDrivable as exc:
+        report.add("command", "N/A", str(exc), NA_REASON)
+        return None
     except Exception as exc:  # noqa: BLE001 - a sweep reports, it does not stop
         last = traceback.extract_tb(exc.__traceback__)[-1]
         report.add("command", "CRASH", f"{type(exc).__name__}: {exc} at {Path(last.filename).name}:{last.lineno}", "no exception")
@@ -2244,23 +2447,32 @@ def run_case(qt, c: Case, files: dict[str, Path], report: Report) -> dict[str, A
 
 # ------------------------------------------------------------------ output
 
+def summary_line(counts: dict[str, int]) -> str:
+    """The brief's form: DISABLED is counted in MISSING and shown."""
+    missing = counts.get("MISSING", 0) + counts.get("DISABLED", 0)
+    return (f"PASS {counts.get('PASS', 0)} / GAP {counts.get('GAP', 0)} / CRASH {counts.get('CRASH', 0)} / MISSING {missing} "
+            f"(DISABLED {counts.get('DISABLED', 0)} counted in MISSING) / UNCHECKED {counts.get('UNCHECKED', 0)} / N/A {counts.get('N/A', 0)}")
+
+
 def write_report(report: Report, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     counts = report.counts()
-    (out / "report.json").write_text(json.dumps({"counts": counts, "rows": report.rows}, indent=2, default=str), encoding="utf-8")
-    lines = ["# clean sweep", "", f"Counts: {counts}", "",
+    summary = summary_line(counts)
+    (out / "report.json").write_text(json.dumps({"summary": summary, "counts": counts, "rows": report.rows}, indent=2, default=str), encoding="utf-8")
+    lines = ["# clean sweep", "", summary, "", f"Counts: {counts}", "",
              f"Power BI rules are measured answer keys where named, otherwise {DOCS} (the Power BI answer check on the VM is parked).", ""]
     for key, label in (("family", "family"), ("shape", "shape")):
         tally: dict[str, Counter] = OrderedDict()
         for row in report.rows:
             tally.setdefault(row[key], Counter())[row["status"]] += 1
-        lines += [f"## Counts per {label}", "", f"| {label} | PASS | GAP | CRASH | MISSING | DISABLED | UNCHECKED |", "|---|---|---|---|---|---|---|"]
+        lines += [f"## Counts per {label}", "", f"| {label} | PASS | GAP | CRASH | MISSING | DISABLED | UNCHECKED | N/A |", "|---|---|---|---|---|---|---|---|"]
         for name, ctr in tally.items():
-            lines.append(f"| {name} | " + " | ".join(str(ctr.get(s, 0)) for s in ("PASS", "GAP", "CRASH", "MISSING", "DISABLED", "UNCHECKED")) + " |")
+            lines.append(f"| {name} | " + " | ".join(str(ctr.get(s, 0)) for s in ("PASS", "GAP", "CRASH", "MISSING", "DISABLED", "UNCHECKED", "N/A")) + " |")
         lines.append("")
     lines += ["## Rows", "", "| case | command | shape | check | status | via | what the app shows | what Power BI does |", "|---|---|---|---|---|---|---|---|"]
     for row in report.rows:
-        cells = [row["case"], row["command"], row["shape"], row["check"], row["status"], row.get("via", ""), row["app"], row["power_bi"]]
+        cells = [row["case"], row["command"], row["shape"], row["check"], row["status"], row.get("via", ""),
+                 row["app"] + (f" [item: {row['item']}; {row['cl']}]" if row.get("cl") else ""), row["power_bi"]]
         lines.append("| " + " | ".join(str(x).replace("|", "\\|").replace("\n", " ") for x in cells) + " |")
     (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -2304,6 +2516,8 @@ def main(argv: list[str] | None = None) -> int:
     run_e2e(qt, files, ns.data, ns.out, report, fams, only, not ns.no_ui, [p for p in ns.palettes.split(",") if p])
     run_e2e_combine(qt, ns.data, ns.out, report, fams, only, not ns.no_ui, [p for p in ns.palettes.split(",") if p])
     menu_cases = run_menu_cases(qt, files, report, only, fams)
+    run_smoke(qt, files, report, only, fams)
+    run_smoke_controller(qt, files, report, only, fams)
     run_combine_cases(report, files, ns.data, only, fams)
     if not only and (not fams or "inventory" in fams):
         inventory = run_inventory(report, files, ns.data)
@@ -2312,6 +2526,7 @@ def main(argv: list[str] | None = None) -> int:
         (ns.out / "inventory.json").write_text(json.dumps(inventory["items"], indent=1), encoding="utf-8")
     write_report(report, ns.out)
     print(json.dumps(report.counts()))
+    print(summary_line(report.counts()))
     return 0
 
 
